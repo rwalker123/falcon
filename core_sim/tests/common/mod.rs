@@ -38,6 +38,9 @@ pub mod reference_basket;
 /// A tribe and its guard Squad, for tests that send a unit from home - see its own docs.
 pub mod army_rig;
 
+/// A tribe on paper, for a gate that asks `has_tribe`.
+pub mod tribe_stub;
+
 /// The player-process helpers the tests that drive a built `sim_ai` share — see its own docs.
 pub mod ai_process;
 
@@ -166,3 +169,6 @@ pub fn mentions_key(value: &Value, key: &str) -> bool {
 
 /// The shared body of the two war playtests (#968) - see its own docs.
 pub mod war_playtest;
+
+/// The three-people warn-off playtest's real-sockets harness (#844) - see its own docs.
+pub mod warn_off_play;

@@ -331,6 +331,9 @@ signal army_event_link_requested(unit_id: int, hex: Vector2i)
 ## `Show` on a leader's old-age line: the `post=` token, the post's id (0 in the pool) and, for a living leader,
 ## their id (a dead one is never named to open).
 signal leader_place_link_requested(post: String, place_id: int, leader_id: int)
+## A source-related warn-off row's `Go there` link (#844): the line's `source=` token (`tile:x,y` or `herd:<id>`). `Main`
+## relays it to the HUD, which owns the herd roster and the map jump. A hostility line names no place and has no link.
+signal source_place_requested(token: String)
 
 # ---- state -----------------------------------------------------------------
 var _dock_edge: int = DEFAULT_EDGE
@@ -617,6 +620,8 @@ func _resolve_rung(kind: String, detail: String) -> String:
 			else HudEventVocab.RUNG_ROUTINE
 	if HudEventVocab.is_notable_dealing_line(kind, detail):
 		return HudEventVocab.RUNG_NOTABLE
+	if HudWarnVocab.is_bad_news(kind, detail, HudConst.PLAYER_FACTION_ID):
+		return HudEventVocab.RUNG_ALERT
 	var token := _detail_status_key(detail)
 	if token != "":
 		return String(HudEventVocab.DETAIL_STATUS_STYLE[token]["rung"])
@@ -1442,9 +1447,8 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	# THE PHRASE, never the raw tokens — see `detail_phrase`. Rendered here rather than stamped at
 	# ingest for the same reason the band label is: the raw detail stays the input to
 	# `_detail_status_key`, and a stored phrase would start matching prose.
-	# A sighting row's label already says everything its tokens do (who, where, how far): the army
-	# kinds and the predator pair alike, whose `herd=` / `species=` tokens are ids, never words.
-	var detail := "" if [HudEventVocab.KIND_ARMY_SIGHTED, HudEventVocab.KIND_SCOUTS_SIGHTED, HudEventVocab.KIND_ARMY_CLOSING, HudEventVocab.KIND_ARMY_AT_GATES, HudEventVocab.KIND_PREDATOR_SIGHTED, HudEventVocab.KIND_PREDATOR_CLOSING].has(String(event.get("kind", ""))) \
+	# Some labels already say everything their tokens do: `HudEventVocab.LABEL_ONLY_KINDS`.
+	var detail := "" if HudEventVocab.LABEL_ONLY_KINDS.has(String(event.get("kind", ""))) \
 		else detail_phrase(String(event["detail"]), String(event.get("kind", "")))
 	if detail != "":
 		var detail_label := _make_detail_label(detail)
@@ -1469,6 +1473,9 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	var link_band := _work_tab_link_band(event)
 	if link_band != HudConst.NO_BAND_ID:
 		line.add_child(_make_work_tab_link(link_band))
+	var place_token := _detail_token(String(event["detail"]), HudWarnVocab.DETAIL_SOURCE_KEY)
+	if (HudWarnVocab.KINDS.has(String(event.get("kind", ""))) or String(event.get("kind", "")) == HudEventVocab.KIND_DEALING) and not HudWarnVocab.source_from_token(place_token).is_empty():
+		line.add_child(_make_place_link(place_token))
 	if _offers_attack(event):
 		line.add_child(_make_attack_link(event))
 		line.add_child(_make_keep_going_link(event))
@@ -1596,6 +1603,25 @@ func _make_attack_link(event: Dictionary) -> Button:
 	link.size_flags_horizontal = Control.SIZE_SHRINK_END
 	return link
 
+## `(token: String) -> bool`: whether the HUD can place a source now (a herd only while it is in view), set by `Main`.
+var _place_known: Callable = Callable()
+
+func set_place_known(provider: Callable) -> void:
+	_place_known = provider
+
+func _make_place_link(token: String) -> Button:
+	var link := HudWidgets.build_inline_link(HudWarnVocab.PLACE_LINK_TEXT, HudStyle.SIGNAL,
+		func() -> void: source_place_requested.emit(token))
+	link.name = "PlaceLink"
+	link.tooltip_text = HudWarnVocab.PLACE_LINK_TIP
+	if _place_known.is_valid() and not bool(_place_known.call(token)):
+		link.disabled = true
+		link.tooltip_text = HudWarnVocab.PLACE_LINK_OUT_OF_VIEW
+	link.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
+	link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	link.size_flags_horizontal = Control.SIZE_SHRINK_END
+	return link
+
 func _make_keep_going_link(event: Dictionary) -> Button:
 	var seq := int(event.get("seq", 0))
 	var link := HudWidgets.build_inline_link(HudEventVocab.ARMY_SIGHTED_KEEP_GOING_TEXT, HudStyle.INK_DIM,
@@ -1679,6 +1705,8 @@ func _row_label(event: Dictionary) -> String:
 	# The camp events compose from the sim's UNSWAPPED sentence: the people swap above would otherwise
 	# rewrite the " of Faction N" span the camp's name is recovered from.
 	var camp_label := _camp_event_label(String(event.get("kind", "")), raw_label, detail)
+	if String(event.get("kind", "")) == HudEventVocab.KIND_ARMY_GOT_AWAY:
+		return HudAftermathVocab.escape_label(detail)
 	if String(event.get("kind", "")) == HudEventVocab.KIND_ARMY_SIGHTED:
 		return _army_sighted_label(raw_label, detail)
 	if String(event.get("kind", "")) == HudEventVocab.KIND_SCOUTS_SIGHTED:

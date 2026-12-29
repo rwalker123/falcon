@@ -53,6 +53,7 @@ const NO_BATTLE := 0
 const STATUS_HOME := "home"
 const STATUS_MARCHING := "marching"
 const STATUS_ARRIVED := "arrived"
+const STATUS_HOLDING := "holding"
 const STATUS_ENGAGED := "engaged"
 const STATUS_AWAITING_VICTORY := "awaiting_victory"
 const STATUS_RETURNING := "returning"
@@ -124,6 +125,10 @@ const VERB_MOVE := "move"
 const VERB_MARCH := "march"
 const VERB_RECALL := "recall"
 const VERB_VICTORY := "victory"
+## A unit holding a source: `raze`, or `take band=<id>` (#844).
+const VERB_SOURCE := "source"
+const PAYLOAD_SOURCE := "source"
+const PAYLOAD_SOURCE_ORDER := "source_order"
 ## `unit_attack <faction> <unit> <enemy_unit>`: send a unit at a SIGHTED army (a chase, not a march on a band).
 const VERB_ATTACK := "attack"
 ## `unit_station <faction> <unit> <band>`: a unit (any size) goes to stand at a member band of its guard's tribe.
@@ -135,7 +140,7 @@ const PAYLOAD_X := "x"
 const PAYLOAD_Y := "y"
 const MESSAGE_HEADQUARTERS := "Headquarters order sent."
 const VERBS := [VERB_NEW, VERB_WAR_PARTY, VERB_RESIZE, VERB_DISBAND, VERB_RENAME, VERB_ORDERS, VERB_REQUEST, VERB_MOVE,
-	VERB_MARCH, VERB_RECALL, VERB_VICTORY, VERB_ATTACK, VERB_STATION,
+	VERB_MARCH, VERB_RECALL, VERB_VICTORY, VERB_ATTACK, VERB_STATION, VERB_SOURCE,
 	VERB_HEADQUARTERS]
 
 ## The four victory orders, in the order the buttons are drawn; the word is the command's own.
@@ -175,13 +180,10 @@ const PAYLOAD_TARGET := "target_band"
 const PAYLOAD_ENEMY := "enemy_unit"
 ## The victory order word on a `victory` payload.
 const PAYLOAD_VICTORY := "order"
-## Present on a march payload only when the player typed a food-turns override.
-const PAYLOAD_FOOD := "food"
 
 const COMMAND_DEFAULT_WORD := "default"
 const COMMAND_FOLLOW_WORD := "follow"
 const COMMAND_UNIT_FORMAT := "unit=%d"
-const COMMAND_FOOD_FORMAT := "food=%d"
 
 const MESSAGE_NEW := "Unit made."
 const MESSAGE_WAR_PARTY := "War party sent."
@@ -288,12 +290,16 @@ const GUARD_GOVERNMENT_CITY := "city"
 
 const AWAY_REASON := "Away — recall it first"
 const STATUS_MARCHING_FORMAT := "Marching on %s"
-const STATUS_CHASING_FORMAT := "Chasing the %s"
+const STATUS_MARCHING_ARMY_FORMAT := "Marching on the %s"
 const STATUS_ARRIVED_FORMAT := "Arrived at %s"
 const STATUS_ENGAGED_FORMAT := "Fighting at %s"
 const STATUS_AWAITING_FORMAT := "Took %s — your orders"
 const STATUS_RETURNING_TEXT := "Returning home"
 const STATUS_ASSEMBLING_TEXT := "Assembling in camp"
+## Under the order of a unit that spends this turn assembling.
+const ORDER_SETS_OUT_NEXT := "Sets out next turn"
+const ORDER_SHOW_TIP := "Show it on the map"
+const ORDER_LINK_FORMAT := "%s →"
 const STATUS_TAG_ASSEMBLING := "Assembling"
 ## A sighted enemy army still assembling: the camp is the band the player knows at its tile, else the hex.
 const RAISING_AT_FORMAT := "%s are raising an army at %s"
@@ -316,14 +322,11 @@ const SUPPLY_TAG_OUT := "out of supply"
 const TAG_FORMAT := "%s · %s"
 const SUPPLY_TOOLTIP := "Food the party carries. Out of supply, it starves: warriors desert."
 const RECALL_TOOLTIP := "Turn the unit around; its soldiers go back to their band when it is home."
-const MARCH_FOOD_KEY := "Food (turns)"
-const MARCH_FOOD_PLACEHOLDER := "default"
-const MARCH_FOOD_TOOLTIP := "Turns of food to carry. Blank: sized to the trip."
 
 # ---- The root box: March on… / Recall… and the "who goes" chooser ------------------------------------------
 
 const ROOT_MARCH_TEXT := "March on…"
-const ROOT_MARCH_NOTE := "Choose who goes, from any army, then the target."
+const ROOT_MARCH_NOTE := "Tick who goes on the chart, then pick the target."
 const ROOT_MARCH_NONE_NOTE := "No Squad is at home with soldiers to send."
 const ROOT_RECALL_TEXT := "Recall…"
 const ROOT_RECALL_NONE_NOTE := "Nobody is marching."
@@ -369,15 +372,7 @@ const TAB_ICON_GAP := 6
 ## The stance bar's end marks sit this far from the slider.
 const STANCE_BAR_SEPARATION := 6
 const FIGURE_SYMBOL_NAME := "LearnedSymbol"
-const CHOOSER_MARCH_TITLE := "Who marches?"
-const CHOOSER_RECALL_TITLE := "Who comes home?"
-const CHOOSER_ALL_FORMAT := "%s (all of it)"
-const CHOOSER_SQUAD_FORMAT := "%s · %s · %s"
-const CHOOSER_GO_RECALL := "Recall them"
 const CHOOSER_CANCEL := "Cancel"
-const CHOOSER_INDENT := 22
-const CHOOSER_MODE_MARCH := "march"
-const CHOOSER_MODE_RECALL := "recall"
 const CHOOSER_MODE_STATION := "station"
 const MARCHING_STATUS_TEXT := "Marching"
 
@@ -467,6 +462,10 @@ const HELP_ARMY_KEY := "army"
 const HELP_TURNS_KEY := "turns"
 const MODE_ATTACK := "attack"
 const MODE_HELP := "help"
+## March on…, Send soldiers… at a site, and Recall…: the same chart, bar and pick set. A site names its place.
+const MODE_MARCH := "march"
+const MODE_SITE := "site"
+const MODE_RECALL := "recall"
 const SEND_BAR_NAME := "SendBar"
 const SEND_TITLE_NAME := "SendTitle"
 const SEND_COUNT_NAME := "SendCount"
@@ -482,6 +481,9 @@ const SEND_LEAVE_TEXT := "✕"
 const SEND_LEAVE_ATTACK_TOOLTIP := "Stop choosing who attacks."
 const SEND_LEAVE_HELP_TOOLTIP := "Close without sending anyone."
 const SEND_ATTACK_TITLE_FORMAT := "Attack · %s"
+const SEND_MARCH_TITLE := "March on…"
+const SEND_SITE_TITLE_FORMAT := "Send soldiers · %s"
+const SEND_RECALL_TITLE := "Recall"
 const SEND_HELP_TITLE_FORMAT := "Call for help · %s"
 const SEND_COUNT_FORMAT := "· %s"
 const SEND_ATTACK_TARGET_FALLBACK := "That army"
@@ -489,6 +491,10 @@ const SEND_EMPTY_TEXT := "Pick units on the chart"
 const SEND_SOLDIERS_TEXT := "soldiers"
 const SEND_VERSUS_TEXT := "vs"
 const SEND_GO_ATTACK_TEXT := "Attack"
+const SEND_GO_RECALL_TEXT := "Recall"
+const SEND_GO_SITE_TOOLTIP := "Send the ticked units to this place."
+const SEND_LEAVE_MARCH_TOOLTIP := "Stop choosing who marches."
+const SEND_LEAVE_RECALL_TOOLTIP := "Stop choosing who comes home."
 const SEND_GO_HELP_TEXT := "Answer call for help"
 const SEND_GO_ATTACK_TOOLTIP := "Send the ticked units at this army."
 const SEND_GO_HELP_TOOLTIP := "Send the ticked units to this camp."
@@ -502,6 +508,9 @@ const SEND_CANNOT_ATTACK_TIP := "Cannot attack right now."
 const SEND_ALL_WOUNDED_TIP := "All wounded"
 const SEND_CANNOT_HELP_TIP := "Cannot reach this camp."
 const SEND_STANDS_TIP := "Already answered."
+const SEND_AWAY_TIP := "Already away"
+const SEND_NO_SOLDIERS_TIP := "No soldiers"
+const SEND_NOT_AWAY_TIP := "Not away"
 const SEND_BAR_PADDING_H := 14
 const SEND_BAR_PADDING_V := 8
 const SEND_BAR_SEPARATION := 18
@@ -800,6 +809,10 @@ static func is_away(unit: Dictionary) -> bool:
 	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
 	return status != STATUS_HOME and status != ""
 
+## Whether the unit's march (or hold) is aimed at a SOURCE (a tile or a herd) rather than a band (#844).
+static func has_target_source(unit: Dictionary) -> bool:
+	return int(Dictionary(unit.get("target_source", {})).get("kind", 0)) != 0
+
 ## The unit's target, named: the wire name when the people knew it, else `Band <id>`.
 static func target_label(unit: Dictionary) -> String:
 	var named := String(unit.get(UNIT_TARGET_NAME_KEY, "")).strip_edges()
@@ -809,17 +822,38 @@ static func target_label(unit: Dictionary) -> String:
 static func at_home_text(home_name: String = "") -> String:
 	return AT_BAND_FORMAT % home_name if home_name != "" else AT_HOME_TEXT
 
-## "Marching on X" / "Arrived at X" / "Returning home"; a unit at home reads `At <home_name>`; an unknown status is its
-## raw word.
+## Where a unit that has orders is going: "Marching on X", whether X is an army, a source or a camp, and whether the player
+## pressed March on… or Attack. "" when the wire names no target.
+static func going_line(unit: Dictionary) -> String:
+	if int(unit.get(UNIT_TARGET_UNIT_KEY, 0)) != 0:
+		return STATUS_MARCHING_ARMY_FORMAT % target_label(unit)
+	if has_target_source(unit):
+		return HudWarnVocab.STATUS_MARCHING_ON_FORMAT % HudWarnVocab.source_words(Dictionary(unit.get("target_source", {})))
+	if int(unit.get(UNIT_TARGET_BAND_KEY, 0)) != 0 or String(unit.get(UNIT_TARGET_NAME_KEY, "")).strip_edges() != "":
+		return STATUS_MARCHING_FORMAT % target_label(unit)
+	return ""
+
+## What a unit does before it walks, under its order: `Sets out next turn`, `Mustering · 2 of 3 in`, else "".
+static func order_wait(unit: Dictionary) -> String:
+	match String(unit.get(UNIT_STATUS_KEY, STATUS_HOME)):
+		STATUS_ASSEMBLING:
+			return ORDER_SETS_OUT_NEXT
+		STATUS_MUSTERING:
+			return MusterBook.status_text(unit)
+	return ""
+
+## The unit's order in words: "Marching on X" from the moment it is given (assembling and mustering included), "Arrived at X",
+## "Returning home"; a unit at home reads `At <home_name>`; an unknown status is its raw word.
 static func status_line(unit: Dictionary, home_name: String = "") -> String:
 	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
 	match status:
 		STATUS_HOME, "":
 			return at_home_text(home_name)
+		STATUS_HOLDING:
+			return HudWarnVocab.STATUS_HOLDING_FORMAT % HudWarnVocab.source_words(Dictionary(unit.get("target_source", {})))
 		STATUS_MARCHING:
-			if int(unit.get(UNIT_TARGET_UNIT_KEY, 0)) != 0:
-				return STATUS_CHASING_FORMAT % target_label(unit)
-			return STATUS_MARCHING_FORMAT % target_label(unit)
+			var going := going_line(unit)
+			return going if going != "" else STATUS_TAG_MARCHING
 		STATUS_ARRIVED:
 			return STATUS_ARRIVED_FORMAT % target_label(unit)
 		STATUS_ENGAGED:
@@ -831,9 +865,11 @@ static func status_line(unit: Dictionary, home_name: String = "") -> String:
 		STATUS_RETURNING:
 			return STATUS_RETURNING_TEXT
 		STATUS_ASSEMBLING:
-			return STATUS_ASSEMBLING_TEXT
+			var headed := going_line(unit)
+			return headed if headed != "" else STATUS_ASSEMBLING_TEXT
 		STATUS_MUSTERING:
-			return MusterBook.status_text(unit)
+			var bound := going_line(unit)
+			return bound if bound != "" else MusterBook.status_text(unit)
 	return status
 
 ## The short word on a chart box: Marching / Arrived / Returning, `At <home_name>` at home, else the raw status.
@@ -842,6 +878,8 @@ static func status_tag(unit: Dictionary, home_name: String = "") -> String:
 	match status:
 		STATUS_HOME, "":
 			return at_home_text(home_name)
+		STATUS_HOLDING:
+			return HudWarnVocab.TAG_HOLDING
 		STATUS_MARCHING:
 			return STATUS_TAG_MARCHING
 		STATUS_ARRIVED:

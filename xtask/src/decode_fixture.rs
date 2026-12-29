@@ -562,7 +562,9 @@ fn build_planned_delta(
         // The cuts and the standing links are LEFT OUT while their sections move, which is what the
         // sim sends in play: the decoder must keep the parts a moving section does not restate.
         goodwill_cuts: None,
+        warn_off: None,
         standing_links: None,
+        treaty_peoples: None,
         trade_history,
         command_events,
         command_events_retention_turns: Some(plan.retention_turns),

@@ -54,6 +54,7 @@ mod subsistence;
 mod trade_history;
 mod treaties;
 mod vision;
+mod warn_off;
 
 use crate::codec::army::{
     decode_army_section, decode_army_section_delta, serialize_army_section,
@@ -126,6 +127,10 @@ use crate::codec::treaties::{
 use crate::codec::vision::{
     decode_vision_section, decode_vision_section_delta, serialize_vision_section,
     serialize_vision_section_delta,
+};
+use crate::codec::warn_off::{
+    decode_warn_off_section, decode_warn_off_section_delta, serialize_warn_off_section,
+    serialize_warn_off_section_delta,
 };
 use crate::state::economy::KnownTechFragment;
 use crate::state::map::{FloatRasterState, ScalarRasterState};
@@ -372,6 +377,7 @@ fn decode_snapshot_table(table: fb::WorldSnapshot<'_>) -> Result<WorldSnapshot, 
     decode_battles_section(required(table.battles(), "BattlesSection")?, &mut snapshot);
     decode_army_section(required(table.army(), "ArmySection")?, &mut snapshot);
     decode_leader_section(required(table.leaders(), "LeaderSection")?, &mut snapshot);
+    decode_warn_off_section(required(table.warnOff(), "WarnOffSection")?, &mut snapshot);
     decode_trade_history_section(
         required(table.tradeHistory(), "TradeHistorySection")?,
         &mut snapshot,
@@ -418,6 +424,7 @@ fn decode_delta_table(table: fb::WorldDelta<'_>) -> Result<WorldDelta, DecodeErr
     decode_battles_section_delta(required(table.battles(), "BattlesSection")?, &mut delta);
     decode_army_section_delta(required(table.army(), "ArmySection")?, &mut delta);
     decode_leader_section_delta(required(table.leaders(), "LeaderSection")?, &mut delta);
+    decode_warn_off_section_delta(required(table.warnOff(), "WarnOffSection")?, &mut delta);
     decode_trade_history_section_delta(
         required(table.tradeHistory(), "TradeHistorySection")?,
         &mut delta,
@@ -541,6 +548,7 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         // `decode_treaties_section`
         treaties: _,
         standing_links: _,
+        treaty_peoples: _,
         // `decode_trade_history_section`
         trade_history: _,
         // `decode_battles_section`
@@ -561,6 +569,8 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         goodwill: _,
         own_goodwill: _,
         goodwill_cuts: _,
+        // `decode_warn_off_section`
+        warn_off: _,
         tile_improvements: _,
     } = snapshot;
 }
@@ -668,6 +678,7 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         // `decode_treaties_section_delta`
         treaties: _,
         standing_links: _,
+        treaty_peoples: _,
         // `decode_trade_history_section_delta`
         trade_history: _,
         // `decode_battles_section_delta`
@@ -688,6 +699,8 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         goodwill: _,
         own_goodwill: _,
         goodwill_cuts: _,
+        // `decode_warn_off_section_delta`
+        warn_off: _,
         tile_improvements: _,
     } = delta;
 }
@@ -759,6 +772,7 @@ fn build_snapshot_flatbuffer<'a>(
     let battles = serialize_battles_section(builder, snapshot);
     let army = serialize_army_section(builder, snapshot);
     let leaders = serialize_leader_section(builder, snapshot);
+    let warn_off = serialize_warn_off_section(builder, snapshot);
 
     let snapshot_table = fb::WorldSnapshot::create(
         builder,
@@ -783,6 +797,7 @@ fn build_snapshot_flatbuffer<'a>(
             battles: Some(battles),
             army: Some(army),
             leaders: Some(leaders),
+            warnOff: Some(warn_off),
         },
     );
 
@@ -849,6 +864,7 @@ fn build_delta_flatbuffer<'a>(
     let battles = serialize_battles_section_delta(builder, delta);
     let army = serialize_army_section_delta(builder, delta);
     let leaders = serialize_leader_section_delta(builder, delta);
+    let warn_off = serialize_warn_off_section_delta(builder, delta);
 
     let delta_table = fb::WorldDelta::create(
         builder,
@@ -873,6 +889,7 @@ fn build_delta_flatbuffer<'a>(
             battles: Some(battles),
             army: Some(army),
             leaders: Some(leaders),
+            warnOff: Some(warn_off),
         },
     );
 
@@ -1384,6 +1401,7 @@ mod round_trip_tests {
             dealings: Some(world.dealings.clone()),
             treaties: Some(world.treaties.clone()),
             standing_links: Some(world.standing_links.clone()),
+            treaty_peoples: Some(world.treaty_peoples.clone()),
             trade_history: Some(world.trade_history.clone()),
             battles: Some(world.battles.clone()),
             leaders: Some(world.leaders.clone()),
@@ -1399,6 +1417,7 @@ mod round_trip_tests {
             goodwill: Some(world.goodwill.clone()),
             own_goodwill: Some(world.own_goodwill.clone()),
             goodwill_cuts: Some(world.goodwill_cuts.clone()),
+            warn_off: Some(world.warn_off.clone()),
             tile_improvements: Some(world.tile_improvements.clone()),
             contact_lessons: Some(world.contact_lessons.clone()),
         }
@@ -1469,6 +1488,7 @@ mod round_trip_tests {
             dealings: Some(Vec::new()),
             treaties: Some(Vec::new()),
             standing_links: Some(Vec::new()),
+            treaty_peoples: Some(Vec::new()),
             trade_history: Some(Vec::new()),
             battles: Some(Vec::new()),
             leaders: Some(Vec::new()),
@@ -1484,6 +1504,7 @@ mod round_trip_tests {
             goodwill: Some(Vec::new()),
             own_goodwill: Some(Vec::new()),
             goodwill_cuts: Some(Default::default()),
+            warn_off: Some(Default::default()),
             tile_improvements: Some(Vec::new()),
             contact_lessons: Some(Vec::new()),
             ..Default::default()

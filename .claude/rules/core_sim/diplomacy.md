@@ -340,7 +340,7 @@ feed is per-faction on the wire (`BandChangedHands`' shape). `status=` carries t
 | `offered` | the receiver | `dealing= kind= from=<faction> sender=<band> band=<band>` |
 | `accepted` / `refused` / `expired` / `declined` | both | the same tokens, minus `expedition=` (`declined`: a reply refused) |
 | `failed` | both | a reply taken after the receiver spent the return: `reason=receiver_short`; a stage-4 exchange that fell through |
-| `withdrawn` | the receiver only (a reply's: the band that named the return only) | the same |
+| `withdrawn` | the receiver only (a reply's: the band that named the return only); the sender too when hostility or a peace withdraws one no envoy carried (`withdraw_matching`) | the same |
 
 A reply's lines use its own orientation: the sender is the band that named the return. `kind=reply` rides
 every one of them.
@@ -656,6 +656,14 @@ governments that know it).
 
 ### The wire
 
+**Only a tribe makes a treaty** (#844): `propose_treaty` and the treaty `send_envoy` refuse unless both
+peoples hold a tribe (`dealings::check_tribes_for_treaty`, "only a tribe can make a treaty" /
+"their people have no tribe to make a treaty with"). Answering, countering and ending are unchanged,
+and a treaty in force survives a people losing its last tribe. `TreatySection.treatyPeoples:[uint]`
+(appended; sorted ascending) lists every people with a tribe that has a resident band one of the
+viewer's bands holds a live tie with, whatever the viewer's own tribe and hostility; the delta
+restates it with the section.
+
 `TreatySection` is appended last on **both** envelopes, **viewer-scoped**: `treaties` — the treaties
 the viewer's people is party to (`TreatyState`: the other people, `terms` (`roadRights`, `hospitality`,
 `bundles` as two goods lists each) and `formedTurn`) — and `standingLinks` — every pair of a viewer
@@ -700,6 +708,7 @@ gains `treaty` (the proposal's full terms; empty on other kinds) and `carrier` (
 
 ## See also
 
+- `.claude/rules/core_sim/warn-off.md` — demands, pay-to-stay, peace and hostility ride these dealings
 - `.claude/rules/core_sim/expeditions.md` → "A shipment is a party that WALKS IT" — the trade verb
   this extends
 - `.claude/rules/core_sim/factions.md` — the seat gate and the viewer-scoped sections

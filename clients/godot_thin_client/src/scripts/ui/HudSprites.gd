@@ -55,6 +55,13 @@ const SPRITE_PATHS := {
 	"trade": SPRITE_DIR + "trade.png",
 	"station": SPRITE_DIR + "station.png",
 	"envoy": SPRITE_DIR + "envoy.png",
+	"spears": SPRITE_DIR + "spears.png",
+	"leave": SPRITE_DIR + "leave.png",
+	"accept": SPRITE_DIR + "accept.png",
+	"refuse": SPRITE_DIR + "refuse.png",
+	"raze": SPRITE_DIR + "raze.png",
+	"take": SPRITE_DIR + "take.png",
+	"back": SPRITE_DIR + "back.png",
 	"road": SPRITE_DIR + "road.png",
 	"follow": SPRITE_DIR + "follow.png",
 	"food": SPRITE_DIR + "food.png",
@@ -122,6 +129,15 @@ static func for_mark_optional(mark_id: String) -> Texture2D:
 	if mark_id == "":
 		return null
 	return IconSprites.texture_for(SPRITE_DIR + mark_id + ".png", false)
+
+## The sim's id of a good that is not the art's name: the larder's `provisions` is drawn with the `food` mark.
+const GOOD_MARK_IDS := {"provisions": "food"}
+
+## **A GOOD'S ART BY ITS SIM ID** (a trade's goods, a payment): the mark the id maps to, else the file named by the id,
+## `null` where there is none yet (the caller draws `HudWidgets.good_mark`'s dot, never a hole). The one place the
+## id-to-art mapping lives, so every surface that names goods draws the same mark.
+static func for_good(good_id: String) -> Texture2D:
+	return for_mark_optional(String(GOOD_MARK_IDS.get(good_id, good_id)))
 
 ## Bundled sprite for an improvement-ladder VERB (`cultivate` / `sow` / `tame` / `corral` / `fell` /
 ## `coppice` / `quarry`), or `null` for a verb with no mark (`raise`, `dig`, a config-added step) — the

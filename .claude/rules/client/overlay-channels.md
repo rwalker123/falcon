@@ -1,6 +1,6 @@
 ---
 paths:
-  - "clients/godot_thin_client/src/scripts/ui/{BandOverlayRenderer,AnnotationRenderer,WorkBar,WorkTrailsLayer,WorkOverlayModel,WorkTradeModel}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/{BandOverlayRenderer,HexRegionBorder,AnnotationRenderer,WorkBar,WorkTrailsLayer,WorkOverlayModel,WorkTradeModel}.gd"
   - "clients/godot_thin_client/src/scripts/ui/overlay/**"
 ---
 
@@ -1230,11 +1230,27 @@ so the bare tile-outline fallback is only the LOD / overflow case.
   misses it — which is how the first cut shipped, with parties crossing the map and nothing saying
   what they walked to. Marked at **every** phase, `outbound` included: "this herd is already claimed"
   is what the player needs before committing a second crew.
-- **The tile outline takes the SOURCE's colour**, never a fixed green. A hunted herd's hex outlined in
-  the gather colour is a different claim and a wrong one. It is the only tile-level mark left, and it
-  earns its place as the LOD/overflow fallback: `compute_slots` returns early below
-  `ICON_MIN_DETAIL_RADIUS` and answers `-1` for an overflowed source, and in both cases there is no
-  marker to ring.
+- **The tile outline takes the PEOPLE's colour** (`MapView.faction_color`, the one lookup), for every
+  people that works the hex; the ring on the source's own marker keeps the JOB colour, which is what
+  says forage / hunt / dig. Ours come from the bands' own rows (`_draw_worked_mark` notes the hex); every
+  other people's come from `warn_off.foreign_workings` alone (`{source, x, y, faction, band}`, already
+  limited by the sim to what the player has in sight; `MapView.set_foreign_workings`, pushed by `Main`
+  beside the `warn_off` section, a delta without it keeps the last rows, cleared in
+  `BandOverlayRenderer.reset_world_state`) and never inferred from a patch's owner or a foreign band's
+  rows. Outline only: no ring, plate or badge. `_draw_people_outlines` draws **one outer border round
+  each group of touching hexes a people works** (`ui/HexRegionBorder.gd`): a hex draws only its edges toward
+  hexes that people does not work, and a lone hex keeps its whole outline. Every line runs
+  `PEOPLE_OUTLINE_INSET` of the radius inside its own hex, so where two peoples touch each keeps its own
+  line. On a hex several peoples work the lines nest in ascending faction id, each stepped in by
+  `PEOPLE_OUTLINE_INSET_STEP` (three stay outside the selected band's work outline at `OUTLINE_INSET`).
+  The selected band's hexes are in the border too, with the work outline inside it, so picking a band never
+  breaks the border. Alpha and
+  width (`WORKED_TILE_OUTLINE_ALPHA` / `_WIDTH`, 0.8 / 2.4) are raised so a people's colour reads at a
+  glance over terrain. It earns its place as the only tile-level mark and as the LOD/overflow fallback:
+  `compute_slots` returns early below `ICON_MIN_DETAIL_RADIUS` and answers `-1` for an overflowed source,
+  and in both cases there is no marker to ring. Frames: `map_people_borders_join` (shared edges, closed
+  ends, two peoples side by side) and `map_people_outlines`, asserted against
+  `MapView.faction_color` by sampling the frame.
 - **THE BAND→SOURCE LINK IS ONE ROUTINE FOR EVERY WEB** (`_draw_worked_link`): it takes the source's
   RING colour and applies the shared `WORKED_LINK_ALPHA` / `WORKED_LINK_WIDTH`, so a link can differ
   only in the hue the ring already stated — never in weight or opacity. **It docks to the source's own
@@ -1257,7 +1273,7 @@ digested mark model keeps ONE derivation for the map, the work board and the com
 `faction_knowledge` is cleared in `reset_world_state` — pushed in from another surface, keyed by
 tracks a new world reuses (`.claude/rules/core_sim/world-handoff.md`).
 
-Frames: `map_band_work` (both webs ringed, badges, the green/red outline split),
+Frames: `map_band_work` (both webs ringed, badges, the people-colour outline),
 `map_worked_ready` (the ⌃ contrast — a tended patch offers Sow, a tamed pen-ceiling deer offers
 Corral, a wild-ceiling wolf offers nothing), `map_raid_party_quarry`, `map_overflow_worked`,
 `map_band_label_overlap` (the slot-anchored labels), and the workings' own four in `map-markers.md`
@@ -1276,3 +1292,11 @@ and the tile card print one number. See `labor-ui.md` → "ONE CREW FIGURE FOR A
 `map-markers.md` -> "The step a source holds is on its marker". It reads the same `rung_quotes` the badge's
 build and ready faces read, so the three cannot name different rungs for one source.
 
+## The places view
+
+While the Shared sites screen shows, `MapView` holds a places view (`set_places_view`, fed by
+`WarnPlacesController.view_now()`): `PlacesLayer` shades every hex but the place hexes and our bands' hexes,
+draws each place in its state's look, glows the `answer` hexes without redrawing the map, draws a thin border round
+our touching worked hexes in OUR people's colour (shaded with the hex) and the picked hex thickly in white, and `BandOverlayRenderer.outlines_off`
+silences the other peoples' outlines. The shade is one shader quad over a per-hex lit mask, so it works at far
+zoom and across wrap images. The arc is in `warn-off.md` -> "The map in places view".

@@ -75,9 +75,10 @@ pub(crate) fn short_of_food(band: &PopulationCohortState, runway_floor_turns: f3
 }
 
 pub(crate) use sources::{
-    best_sustained_cluster_within, cluster_take, cluster_take_sustained, foreign_band_at,
-    herd_kit_id, honest_ceiling, is_food_site, is_walkable, kit_units_held, patch_per_worker_yield,
-    sustained_hands, workable_patch_at, worked_by_another_own_band, ClusterTake, IsDead, SourceKey,
+    barred_by_warn_off, best_sustained_cluster_within, cluster_take, cluster_take_sustained,
+    eaten_realized, foreign_band_at, herd_kit_id, honest_ceiling, is_food_site, is_walkable,
+    kit_units_held, patch_per_worker_yield, source_closed_to, sustained_hands, workable_patch_at,
+    ClusterTake, IsDead, SourceKey,
 };
 use sources::{hunting_kits_held, Source};
 
@@ -245,7 +246,7 @@ impl Food {
                 view.is_discovered(tile)
                     && is_food_site(view, tile)
                     && grid.distance(here, tile) <= band.work_range
-                    && !sources::worked_by_another_own_band(view, band, &SourceKey::Patch(tile))
+                    && !sources::source_closed_to(view, band, &SourceKey::Patch(tile))
             })
             .map(|patch| Source {
                 key: SourceKey::Patch(Tile::new(patch.x, patch.y)),
@@ -283,11 +284,7 @@ impl Food {
                     grid.distance(here, Tile::new(herd.x, herd.y)) <= memory.hunt_reach(band)
                 })
                 .filter(|herd| {
-                    !sources::worked_by_another_own_band(
-                        view,
-                        band,
-                        &SourceKey::Herd(herd.id.clone()),
-                    )
+                    !sources::source_closed_to(view, band, &SourceKey::Herd(herd.id.clone()))
                 })
                 .filter_map(|herd| {
                     let kit = herd_kit_id(view, herd);
@@ -376,6 +373,34 @@ impl Food {
             .find(|row| SourceKey::of_row(row).as_ref() == Some(key))
             .map(|row| row.floor);
         self.assign_role(band, role, workers, target_x, target_y, fauna_id, floor)
+    }
+
+    /// Whether `command` opens, staffs or builds on a source barred by a promise or a hold
+    /// ([`barred_by_warn_off`]); a stop or a release is never one.
+    fn names_barred_source(view: &SeatView, faction: u32, command: &CommandPayload) -> bool {
+        let key = match command {
+            CommandPayload::AssignLabor {
+                role,
+                target_x: Some(x),
+                target_y: Some(y),
+                ..
+            } if role == ROLE_FORAGE => SourceKey::Patch(Tile::new(*x, *y)),
+            CommandPayload::AssignLabor {
+                role,
+                fauna_id: Some(id),
+                ..
+            } if role == ROLE_HUNT => SourceKey::Herd(id.clone()),
+            CommandPayload::BuildRung {
+                target_x: Some(x),
+                target_y: Some(y),
+                ..
+            } => SourceKey::Patch(Tile::new(*x, *y)),
+            CommandPayload::BuildRung {
+                herd_id: Some(id), ..
+            } => SourceKey::Herd(id.clone()),
+            _ => return false,
+        };
+        barred_by_warn_off(view, faction, &key)
     }
 
     /// Whether the band already holds a row on `key` (staffed or not).
@@ -603,6 +628,15 @@ impl Specialist for Food {
             out.proposals.extend(self.build_storage(band));
             out.proposals.extend(self.answer_proposal(band));
         }
+        // **No rule opens, restaffs or builds on a source this people promised to leave or that is
+        // held against it** (`docs/plan_warn_off.md` §2, §3). The source lists already leave one
+        // out; this is the belt for a rule that re-issues a row it already holds.
+        out.proposals.retain(|proposal| {
+            !proposal
+                .commands
+                .iter()
+                .any(|command| Self::names_barred_source(view, self.faction, command))
+        });
         out
     }
 }

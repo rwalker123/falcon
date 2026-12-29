@@ -48,6 +48,8 @@ pub(crate) struct OwnBand {
     pub at: UVec2,
     /// Warriors of the band out of the fight while they heal (`WoundLedger::wounded_warriors`).
     pub wounded: u32,
+    /// The sources the band holds a row on, for the default band a `take` opens its row for.
+    pub rows: Vec<crate::warn_soldiers::HeldRow>,
 }
 
 /// The wire word of a unit's kind.
@@ -93,6 +95,19 @@ pub(crate) struct ArmyInputs<'a> {
     pub war: &'a WarConfig,
     /// The turn and the map a station walk is timed on (`army::station_walk_turns`).
     pub station_plan: &'a StationPlan,
+    /// Each unit that holds a source: whether something of the scattered people's stands there
+    /// (`warn_soldiers::built_on`, so `unit_source raze` would be accepted) and the tile the source
+    /// stands on now (`None` once a herd is gone).
+    pub holds: &'a BTreeMap<UnitId, HeldReading>,
+}
+
+/// What the capture reads off the registries about a source a unit holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HeldReading {
+    pub can_raze: bool,
+    pub tile: Option<UVec2>,
+    /// The work a take would open there (`warn_soldiers::wanted_work`).
+    pub wanted: Option<crate::warn_soldiers::WorkKind>,
 }
 
 /// **Every walk a guard's Squads can take**: each ordered pair of distinct member bands of every
@@ -307,6 +322,7 @@ pub(crate) fn unit_states(
         tuning,
         war,
         station_plan,
+        holds,
     } = *inputs;
     let names = ArmyNames::new(
         config,
@@ -500,6 +516,50 @@ pub(crate) fn unit_states(
                 hq_enemy_distance: 0,
                 lost_leader: false,
                 hq_enemy_near: false,
+                target_source: unit
+                    .march
+                    .as_ref()
+                    .and_then(|march| march.target.source())
+                    .map_or_else(crate::snapshot::warn_off::no_source, |(_, source)| {
+                        crate::snapshot::warn_off::source_state(source)
+                    }),
+                target_source_faction: unit
+                    .march
+                    .as_ref()
+                    .and_then(|march| march.target.source())
+                    .map_or(0, |(faction, _)| faction.0),
+                has_target_source_faction: unit
+                    .march
+                    .as_ref()
+                    .is_some_and(|march| march.target.source().is_some()),
+                can_raze: holds.get(&unit.id).is_some_and(|reading| reading.can_raze),
+                can_take: holds.contains_key(&unit.id),
+                // The band the verb would open the row for (`warn_soldiers::pick_take_band`).
+                take_band: unit
+                    .march
+                    .as_ref()
+                    .and_then(|march| march.target.source())
+                    .zip(holds.get(&unit.id).and_then(|reading| reading.tile))
+                    .and_then(|((_, source), tile)| {
+                        let reading = holds.get(&unit.id);
+                        crate::warn_soldiers::pick_take_band(
+                            bands.iter().map(|(id, band)| {
+                                (
+                                    *id,
+                                    band.at,
+                                    crate::warn_soldiers::works_what_a_take_opens(
+                                        &band.rows,
+                                        source,
+                                        reading.and_then(|r| r.wanted.as_ref()),
+                                    ),
+                                )
+                            }),
+                            tile,
+                            station_plan.grid_width,
+                            station_plan.wrap,
+                        )
+                    })
+                    .map_or(0, |band| band.0),
             }
         })
         .collect();

@@ -38,7 +38,8 @@ Scouting range is read-only there, `+N tiles · set by the tribe`; the stepper l
 
 ## The tribe page (`TribePage`)
 
-Three zones, `Tribe`, `Work` and `Military` (`CITY_ZONE_LAYOUT` names the first `City`); `MILITARY_ZONE` is
+Four zones, `Tribe`, `Work`, `Military` and `Peoples` (`CITY_ZONE_LAYOUT` names the first `City`; Peoples is "The
+Peoples tab" below); `MILITARY_ZONE` is
 `ZONE_SPEC_BEYOND_THRESHOLD`, so it is a column of its own on a wide dock and does not move the width at which the
 page tabs. The Tribe zone: the totalled People bar; the Food vital (stock and net summed; turns are
 summed stock over the summed `food_need`, since a tribe has no sim runway); the tribe's one scouting range (stepper
@@ -108,6 +109,17 @@ than stand (`ArmyTree.guard_want`), plus `Order of battle →`, which opens the 
 (a sub-turn gap) leaves the Levy picker alone in the box. A Defence box's `⚠ N short of weapons` alert is behind the
 tab, so the Military tab wears a hot badge counting the camps that show it (`camps_short_of_weapons`); every other
 page clears it.
+
+## The Peoples tab (#844)
+
+The tribe and city pages declare a last zone, `ZONE_PEOPLES` (not narrow-only: a tab after Military on a side
+dock, the last column, of `ZONE_PARTY_WIDTH` on a wide dock). `BandPanelController.build_group_peoples_zone`
+fills it: what waits on our answer for every band of the people (`DealingsRoster.build_group_treaty_block`,
+the same rows as a band's), then `PeoplesDiplomacy` in `MODE_FULL`. It is about the whole people, so every
+tribe's and city's page shows the same. The badge is the number waiting (hot), else nothing. A frame that
+moves its source (`_group_peoples_source_of`) re-renders the page from `refresh_connections`. The block is
+whole on a side dock and flow blocks on a wide one (`_mount_group_block`). Rationale for who may demand and
+where: `warn-off.md` -> "Who may warn off, and where".
 
 ## The `Band:` picker (tile card)
 
@@ -222,7 +234,7 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 |--------|---------|
 | `ui/hud/hud_tribe_vocab.gd` | `HudTribeVocab` — the wire keys, levy levels, command actions, every on-screen word and size the tribe surfaces use |
 | `ui/hud/TribeRoster.gd` | All-`static`: who is in a tribe or a city's wards, the switcher's subjects, member order, the gathering place, the three-way crew split |
-| `ui/hud/TribePage.gd` | Builds the tribe page's three zones from a `RefCounted` of collaborators and Callables; emits nothing itself; owns the fold button |
+| `ui/hud/TribePage.gd` | Builds the tribe page's zones from a `RefCounted` of collaborators and Callables; emits nothing itself; owns the fold button |
 | `ui/hud/TribePicker.gd` | All-`static`: the tribe-in-place-of-members entry list and the `Band:` row with its fold |
 | `tools/ui_preview/fixture_rushford_tribe.json` | Three real player bands from a playtest export (Rushford's 17 jobs and four orders, Millstone, Duskmere) with the herds and patches they work, read by the chapter's Rushford walk |
 | `tools/ui_preview/chapters/tribe_panel.gd` | The chapter: switcher count, tribe page, drill-in, both pickers' command lines, Crafting, the orb row |

@@ -7391,6 +7391,16 @@ table DealingState {
   // What the waiting party carries it as, on an OFFER-kind dealing: "gift" (the receiver's accept lands it
   // and takes no return) or "offer" (the receiver names a return). "" on every other kind. Appended.
   terms:string;
+  // WARN-OFF DEALINGS (docs/plan_warn_off.md): kinds "demand", "stay_offer" and "peace". `source` names the
+  // place a demand or stay offer is about (kind 0 = none, as on a peace dealing). `stayTurns`, `payerFaction`,
+  // `demanderFaction` and `payGoods` are the stay offer's terms (0 / empty on every other kind), and
+  // `answersDemand` says whether the offer answers a demand. Appended.
+  source:WarnSourceState;
+  stayTurns:uint;
+  payerFaction:uint;
+  demanderFaction:uint;
+  payGoods:DealingGoodsState;
+  answersDemand:bool;
 }
 
 table DealingsSection {
@@ -7418,6 +7428,9 @@ table GoodwillState {
   wordBroken:float;
   wordUnpaid:float;
   wordTotal:float;
+  // Appended (docs/plan_warn_off.md): the reasons a demand it complied with and an attack cost.
+  demanded:float;
+  attacked:float;
 }
 
 // THE WORD CUTS - published once so the client never restates them: below `waryBelow` reads wary,
@@ -7725,6 +7738,16 @@ table UnitState {
   // handles (0 for a unit with no headquarters).
   hqUnits:uint;
   hqUnitsLimit:uint;
+  // Appended (docs/plan_warn_off.md, #844): the source a unit marches on or holds (kind 0 = none), the people
+  // whose crew is scattered there (valid when `hasTargetSourceFaction`: faction 0 is real), whether `unit_source
+  // raze` / `take` would be accepted now (the unit holds a source with something of the scattered people's to
+  // act on / the unit holds a source), and the band `take` defaults to (0 = none).
+  targetSource:WarnSourceState;
+  targetSourceFaction:uint = 0;
+  hasTargetSourceFaction:bool = false;
+  canRaze:bool = false;
+  canTake:bool = false;
+  takeBand:ulong = 0;
 }
 
 // One leader over a unit and how much of their help gets to its hex. A soldier unit lists its own leader
@@ -7917,6 +7940,106 @@ table OccupationState {
   decideByTurn:ulong = 0;
 }
 
+// --- Warn-off (docs/plan_warn_off.md, issue #844) -------------------------------------------------
+// A SOURCE a people can be warned off: a tile (kind 1: x, y) or a herd (kind 2: herdId). Kind 0 = none.
+table WarnSourceState {
+  kind:ubyte;
+  x:uint;
+  y:uint;
+  herdId:string;
+}
+
+// ONE HOSTILITY the viewer's people is party to. `warLeader` is the attacker's war leader's name, empty when
+// the attack had none.
+table HostilityState {
+  otherFaction:uint;
+  sinceTurn:ulong;
+  lastAttackTurn:ulong;
+  startedBy:uint;
+  warLeader:string;
+}
+
+// A DEMAND one of the pair refused or ignored.
+table RefusedDemandState {
+  demander:uint;
+  refuser:uint;
+  source:WarnSourceState;
+  turn:ulong;
+}
+
+// A PROMISE to leave a source, made by `promiser` to `to`.
+table LeavePromiseState {
+  promiser:uint;
+  to:uint;
+  source:WarnSourceState;
+  turn:ulong;
+}
+
+// ONE PAY-TO-STAY CONTRACT the viewer's people is party to. `state` is "awaiting_payment" or "running";
+// `endsTurn` is the turn a running one lapses on (0 while awaiting payment).
+table StayContractState {
+  id:ulong;
+  payer:uint;
+  demander:uint;
+  source:WarnSourceState;
+  goods:DealingGoodsState;
+  turns:uint;
+  state:string;
+  endsTurn:ulong;
+}
+
+// ANOTHER PEOPLE WORKING A SOURCE THE VIEWER HAS IN SIGHT NOW. Never hands, rungs, progress or yields.
+// `band` is the working band's id only when that band's own row is already published to the viewer, else 0.
+table ForeignWorkingState {
+  source:WarnSourceState;
+  x:uint;
+  y:uint;
+  faction:uint;
+  band:ulong;
+  // Whether the viewer's own people works or owns this source (`works_source`).
+  oursToo:bool;
+}
+
+// The warn-off section: viewer-scoped. A delta restates every list when any moves (the lists are present,
+// possibly empty, exactly when the section changed).
+table WarnOffSection {
+  hostilities:[HostilityState];
+  refusedDemands:[RefusedDemandState];
+  leavePromises:[LeavePromiseState];
+  stayContracts:[StayContractState];
+  foreignWorkings:[ForeignWorkingState];
+  // `diplomacy.stay.default_turns`, echoed so a client never restates it.
+  stayDefaultTurns:uint;
+  // Appended (#844): sources soldiers hold, seen by the holding people and the people held against only.
+  heldSources:[HeldSourceState];
+  // Appended: the SENDING people's own envoys still walking with a demand or a stay offer (the receiver learns
+  // nothing before arrival). Peace and treaties are not in it.
+  onTheWay:[WarnOnTheWayState];
+}
+
+// ONE ENVOY STILL WALKING WITH A MESSAGE ABOUT A SOURCE: `from` the sending people (the viewer), `to` the people
+// it is bound for, `kind` the `DealingState.kind` word (`demand` / `stay_offer`), `source` what it is about and
+// `party` the envoy party's band id. Appended: `returning` is true once the envoy has delivered and walks home
+// carrying an answer the sender has not heard (the answer itself is never on the wire); false while it walks out.
+table WarnOnTheWayState {
+  from:uint;
+  to:uint;
+  kind:string;
+  source:WarnSourceState;
+  party:ulong;
+  returning:bool;
+}
+
+// ONE SOURCE SOLDIERS HOLD: `holder` is the people whose unit stands on it, `against` the people that cannot
+// put anyone back, `unit` the holding unit's id and `sinceTurn` the turn it began holding.
+table HeldSourceState {
+  holder:uint;
+  against:uint;
+  source:WarnSourceState;
+  unit:ulong;
+  sinceTurn:ulong;
+}
+
 // --- Treaties (docs/plan_early_diplomacy.md §3, issue #233) --------------------------------------
 // ONE STANDING EXCHANGE of an agreed trade: a shipment carrying `sent` between the two peoples is
 // paid `returned` on arrival. `sent` is from the SHIPPING people's point of view. No ratings.
@@ -7951,6 +8074,9 @@ table StandingLinkState {
 table TreatySection {
   treaties:[TreatyState];
   standingLinks:[StandingLinkState];
+  // The other peoples the viewer could make a treaty with now as far as tribes go: every people with a
+  // tribe that has a resident band one of the viewer's bands holds a live tie with. Ascending.
+  treatyPeoples:[uint];
 }
 
 // ONE GOOD THAT CROSSED A BAND'S STORE, BY CAUSE - a row of `PopulationCohortState.transferCrossings`.
@@ -8141,6 +8267,9 @@ table WorldSnapshot {
   army:ArmySection;
   // The viewer's people's leaders, appended after army: viewer-scoped.
   leaders:LeaderSection;
+  // Warn-off state, appended after leaders: viewer-scoped (pairs the viewer's people is party to, and the
+  // sources it has in sight that another people works).
+  warnOff:WarnOffSection;
 }
 
 table WorldDelta {
@@ -8174,6 +8303,8 @@ table WorldDelta {
   army:ArmySection;
   // Mirrors `WorldSnapshot.leaders`; the whole list is re-sent when it changes.
   leaders:LeaderSection;
+  // Mirrors `WorldSnapshot.warnOff`; every list is re-sent when any moves.
+  warnOff:WarnOffSection;
 }
 
 union SnapshotPayload {

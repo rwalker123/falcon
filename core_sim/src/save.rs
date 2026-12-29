@@ -228,7 +228,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 131 | Leaders age and die (#956): `Leader` gained `born_turn`, `dies_turn` and `notice_given`; `CommandEventKind` gained `LeaderOld`, appended. A version-130 blob lacks them |
 /// | 132 | Leaders have life stages (#956): `Leader` lost `born_turn`, `dies_turn` and `notice_given` and gained `stage`, `middle_turn` and `old_turn`. A version-131 blob has the old fields |
 /// | 133 | Leader statistics (#956): `Leader` and `Unit` gained `deeds`, `BandLeadership` gained `military_deeds`, and `BattleGroup.lead` became `Lead` (four shares). A version-132 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 133;
+/// | 134 | Warn-off state (#844): `SimState` gained `hostilities` (`Hostilities`, each pair of peoples at war with its since and last-attack turns, who began it and its war leader), `refused_demands`, `leave_promises` and `stay_contracts`; `Dealing` gained a `warn` payload and `DealingKind` the `Demand`, `StayOffer` and `Peace` kinds; `ShipmentTerms::Envoy` carries an `errand` (was `proposed`) and `ShipmentTerms::StayPayment` names a contract; `MarchTarget` gained `Source { faction, source }` and `MarchPhase` gained `HoldingSource { since_turn }` and `UnitMarch` gained `crew` (what the scattered crew was doing, so a take reopens that row) (soldiers sent at a source); a version-133 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 134;
 
 /// gzip level for the payload document.
 ///

@@ -454,7 +454,7 @@ pub fn overrun_headquarters(world: &mut World, fallen: &[FallenGuard]) {
     };
     let guards = soldier_hexes(oob, &standing);
     let registry = world.get_resource::<LeaderRegistry>();
-    let doomed: Vec<(UnitId, FactionId)> = oob
+    let doomed: Vec<(UnitId, FactionId, FactionId, Option<UnitId>)> = oob
         .units
         .values()
         .filter_map(|unit| {
@@ -474,7 +474,7 @@ pub fn overrun_headquarters(world: &mut World, fallen: &[FallenGuard]) {
                     && (guard.camp_taken || !standing.is_camp_of(unit.faction, at))
             });
             if let Some(guard) = by_fall {
-                return Some((unit.id, guard.enemy));
+                return Some((unit.id, unit.faction, guard.enemy, None));
             }
             if is_guarded(&standing, &guards, unit.faction, at) {
                 return None;
@@ -489,10 +489,22 @@ pub fn overrun_headquarters(world: &mut World, fallen: &[FallenGuard]) {
                 })
                 .filter(|(distance, ..)| *distance <= radius)
                 .min_by_key(|(distance, enemy, _)| (*distance, *enemy))
-                .map(|(.., faction)| (unit.id, faction))
+                .map(|(_, by, faction)| (unit.id, unit.faction, faction, Some(by)))
         })
         .collect();
-    for (unit, enemy) in doomed {
+    for (unit, owner, enemy, by) in doomed {
+        // An unguarded headquarters falls without a battle, so its people are attacked here.
+        let war_leader = by.and_then(|by| {
+            let oob = world.resource::<OrderOfBattle>().clone();
+            crate::hostility::leader_of_unit(world, &oob, by)
+        });
+        crate::hostility::open_hostility(
+            world,
+            enemy,
+            owner,
+            war_leader,
+            crate::hostility::HostilityCause::Field,
+        );
         overrun(world, unit, enemy);
     }
 }

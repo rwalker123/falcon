@@ -10,6 +10,7 @@ use super::draw::{patch, Canvas, Look, INSTANCE_FLOATS};
 use super::herd::{Herd, Zoom};
 use super::lanes::lane;
 use super::motion::{pop, smooth};
+use super::party::{Parties, PartyRow, When};
 use super::traffic::{Dispatcher, Hex, Route};
 use super::wonders;
 use super::{hex_center, hex_distance, neighbour, HEX_WIDTH, ROW_STEP};
@@ -51,6 +52,10 @@ const PAST_SIDES: f32 = 2.2;
 const STILL_CLOCK: f32 = 4.0;
 
 const PERSON: f32 = 0.35;
+/// Hex radius in pixels from which a travelling party is people and not an icon disc. It is the radius the
+/// band name pill appears at (`MapView.BAND_NAME_PILL_MIN_RADIUS`), which is what `LivingLandLayer.draws_party`
+/// asks, and it does not fade: a party is never drawn twice and never lost across the line.
+pub const PARTY_FROM: f32 = 24.0;
 
 /// Which of a camp's sites a carrier walks from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -112,6 +117,7 @@ pub struct World {
     hexes: HashMap<Hex, Placed>,
     herds: HashMap<String, Roaming>,
     camps: HashMap<Hex, Dispatcher>,
+    parties: Parties,
     lanes: HashMap<(Hex, Hex), Option<Arc<super::lanes::Lane>>>,
     fades: Fades,
     opened: bool,
@@ -138,6 +144,7 @@ impl Default for World {
             hexes: HashMap::new(),
             herds: HashMap::new(),
             camps: HashMap::new(),
+            parties: Parties::default(),
             lanes: HashMap::new(),
             fades: Fades {
                 people: 1.0,
@@ -179,6 +186,7 @@ impl World {
         self.hexes.clear();
         self.herds.clear();
         self.camps.clear();
+        self.parties.forget();
         self.lanes.clear();
         self.opened = false;
     }
@@ -226,6 +234,26 @@ impl World {
         self.settle_roads(supplies, t);
         self.opened = true;
         self.at_rest = false;
+    }
+
+    /// The travelling parties drawn as people, on dry ground (the caller has dropped any out of sight). Returns the ids it draws; the rest
+    /// keep their icon.
+    pub fn set_parties(&mut self, rows: &[PartyRow], t: f32) -> Vec<i64> {
+        let (size, wraps) = (self.size, self.wraps);
+        let here: Vec<PartyRow> = rows
+            .iter()
+            .filter(|r| self.dry(r.at.0, r.at.1))
+            .cloned()
+            .collect();
+        self.parties.set(&here, t, |at, to| {
+            let (a, b) = (hex_center(at.0, at.1), hex_center(to.0, to.1));
+            let (mut dx, dy) = (b.0 - a.0, b.1 - a.1);
+            if wraps {
+                let round = size.0 as f32 * HEX_WIDTH;
+                dx -= (dx / round).round() * round;
+            }
+            (dx, dy)
+        })
     }
 
     /// Nothing comes up or walks in on a still map: whatever is new is simply there.
@@ -454,6 +482,9 @@ impl World {
         if !f.still {
             self.draw_roads(&f, figures);
         }
+        if f.hex_px >= PARTY_FROM {
+            self.draw_parties(&f, figures);
+        }
         let Self {
             canvas, figures, ..
         } = self;
@@ -465,6 +496,29 @@ impl World {
             i.write(0.0, figures);
         }
         (&self.ground, &self.figures)
+    }
+
+    fn draw_parties(&mut self, f: &Frame, figures: f32) {
+        let round = self.size.0 as f32 * HEX_WIDTH;
+        let copies = if self.wraps {
+            (f.left / round).floor() as i32 - 1..=(f.right / round).ceil() as i32
+        } else {
+            0..=0
+        };
+        let visible = |x: f32, y: f32| {
+            (f.left - 1.0..f.right + 1.0).contains(&x) && (f.top - 1.0..f.bottom + 1.0).contains(&y)
+        };
+        for k in copies {
+            let shift = k as f32 * round;
+            let when = When {
+                t: if f.still { STILL_CLOCK } else { f.time },
+                still: f.still,
+                figures,
+                keep: 1.0,
+            };
+            self.parties
+                .draw(&mut self.canvas, &self.porters, when, shift, visible);
+        }
     }
 
     fn draw_roads(&mut self, f: &Frame, figures: f32) {
@@ -1094,5 +1148,52 @@ mod tests {
         let floats = w.frame(f).1.len();
         assert_eq!(floats % INSTANCE_FLOATS, 0);
         assert!(floats / INSTANCE_FLOATS < 40_000);
+    }
+
+    fn envoy(id: i64, at: Hex) -> PartyRow {
+        PartyRow {
+            id,
+            at,
+            toward: Some((at.0 + 3, at.1)),
+            workers: 1,
+            color: [0.2, 0.6, 0.9],
+            camp: false,
+        }
+    }
+
+    #[test]
+    fn a_party_is_drawn_on_dry_ground_with_or_without_anything_on_it() {
+        let mut w = world();
+        w.set_scene(vec![berries(10, 10, 0.5)], &[], 0.0);
+        let drawn = w.set_parties(
+            &[
+                envoy(1, (10, 10)),
+                envoy(2, (12, 10)),
+                envoy(3, (10, H + 1)),
+            ],
+            0.0,
+        );
+        assert_eq!(
+            drawn,
+            vec![1, 2],
+            "bare ground counts; off the map does not"
+        );
+    }
+
+    #[test]
+    fn a_party_is_people_only_from_the_zoom_the_icon_gives_way() {
+        let mut w = world();
+        w.set_scene(vec![berries(10, 10, 0.5)], &[], 0.0);
+        w.set_parties(&[envoy(1, (10, 10))], 0.0);
+        let at = |w: &mut World, px: f32, time: f32| {
+            let mut f = view(time);
+            f.hex_px = px;
+            f.still = true;
+            let people = w.frame(f).1.len();
+            people
+        };
+        let near = at(&mut w, PARTY_FROM, 5.0);
+        let far = at(&mut w, PARTY_FROM - 1.0, 5.0);
+        assert!(near > far, "people at {PARTY_FROM}, none below");
     }
 }

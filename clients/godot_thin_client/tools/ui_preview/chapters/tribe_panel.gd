@@ -127,13 +127,14 @@ func _grid_columns(root: Node, which: int) -> int:
 	var grids := _collect_meta(root, HudTribeVocab.BOX_GRID_META)
 	return int((grids[which] as Node).get_meta(HudTribeVocab.BOX_GRID_META)) if grids.size() > which else -1
 
-## **THE MILITARY TAB** of a city or tribe page: three tabs in order; the Guard and Defence boxes in the Military zone and
+## **THE MILITARY TAB** of a city or tribe page: four tabs in order; the Guard and Defence boxes in the Military zone and
 ## none in the City / Tribe zone, on the wide shell and on the narrow one.
 func _military_tab(panel: BandCityPanel, bandpanel, frame: String, first_tab: String) -> void:
 	var labels: Array = []
 	for zone in panel._zone_order():
 		labels.append(panel._tab_label_text(zone))
-	var expected := [first_tab, HudWorkVocab.ZONE_TAB_WORK, HudWorkVocab.ZONE_TAB_ARMY]
+	var expected := [first_tab, HudWorkVocab.ZONE_TAB_WORK, HudWorkVocab.ZONE_TAB_ARMY,
+		HudWorkVocab.ZONE_TAB_PEOPLES]
 	h._assert_hud("%s page: the tabs read %s (%s)" % [frame, str(expected), str(labels)], labels == expected)
 	for edge in [SIDE_BOTTOM, SIDE_LEFT]:
 		panel.set_dock(edge)
@@ -1019,12 +1020,125 @@ func run(harness) -> void:
 	# ---- THE LIVE TRIBE: Rushford, Millstone and Duskmere as a playtest export holds them ----------------
 	await _rushford_walk(panel, bandpanel, roster)
 
+	# ---- THE PEOPLES TAB: what waits on our answer and the whole diplomacy, on every dock -----------------
+	await _peoples_tab(panel, bandpanel, roster)
+
 	# Clean up so nothing downstream inherits the tribe or the panel.
 	h._hud.set_band_city_panel(null)
 	h._hud.set_reserved_inset(BAND_PANEL_RESERVER, SIDE_BOTTOM, 0.0)
 	panel.queue_free()
 	await h.get_tree().process_frame
 	h._hud.update_band_alerts([BandFx.band_fixture()])
+
+# ---- THE PEOPLES TAB OF THE TRIBE'S PAGE ----------------------------------------------------------------------------
+
+const OTHER_PEOPLE := 1
+const OTHER_NAME := "Brackfolk"
+const HOSTILE_PEOPLE := 2
+const HOSTILE_NAME := "Marshfolk"
+const OTHER_BAND := 4410
+const PLACE_AT := Vector2i(30, 20)
+const DEMAND_ID := 901
+const PROPOSAL_ID := 902
+const ULTRAWIDE := Vector2i(3840, 1050)
+const ULTRAWIDE_SETTLE_FRAMES := 4
+const TREATY_TURN := 44
+const FEED_TURN := 60
+
+func _dealing(id: int, kind: String, receiver_band: int, extra: Dictionary) -> Dictionary:
+	var dealing := {"id": id, "kind": kind, "sender_faction": OTHER_PEOPLE, "sender_band": OTHER_BAND,
+		"receiver_faction": FACTION, "receiver_band": receiver_band,
+		"source": {"kind": 1, "x": PLACE_AT.x, "y": PLACE_AT.y, "herd_id": ""}, "stay_turns": 0, "payer_faction": 0,
+		"demander_faction": 0, "pay_goods": {}, "answers_demand": false, "turns_left": 3, "goods_sent": {},
+		"goods_asked": {}, "treaty": {}, "terms": "", "carrier": "", "party_band": 0, "party_workers": 0, "shipper_band": 0}
+	dealing.merge(extra, true)
+	return dealing
+
+## The diplomacy a tribe's page carries: a people we trade with (a treaty, a place of theirs, a demand and a proposal waiting) and a
+## hostile one, with the sim's own list of those a treaty can be proposed to.
+func _peoples_feed(roster: Array) -> void:
+	FactionNames.update([{"faction": FACTION, "name": "Reedwater"}, {"faction": OTHER_PEOPLE, "name": OTHER_NAME},
+		{"faction": HOSTILE_PEOPLE, "name": HOSTILE_NAME}])
+	h._hud.update_overlay(FEED_TURN, {})
+	h._hud.update_goodwill({"known": [{"other_faction": OTHER_PEOPLE, "total": 0.6, "reported_turn": FEED_TURN - 2, "components": []}],
+		"own": [{"other_faction": OTHER_PEOPLE, "total": 0.1, "components": []}, {"other_faction": HOSTILE_PEOPLE, "total": -0.4, "components": []}],
+		"cuts": {"wary_below": -0.2, "friendly_above": 0.2}})
+	h._hud.update_treaties({"treaties": [{"other_faction": OTHER_PEOPLE, "formed_turn": TREATY_TURN,
+		"terms": {"road_rights": true, "hospitality": false, "bundles": []}}], "standing_links": [],
+		"treaty_peoples": [OTHER_PEOPLE]})
+	h._hud.update_warn_off({"hostilities": [{"other_faction": HOSTILE_PEOPLE, "since_turn": 41, "last_attack_turn": FEED_TURN - 2,
+		"started_by": HOSTILE_PEOPLE, "war_leader": ""}], "refused_demands": [], "leave_promises": [], "stay_contracts": [],
+		"foreign_workings": [{"source": {"kind": 1, "x": PLACE_AT.x, "y": PLACE_AT.y, "herd_id": ""}, "x": PLACE_AT.x, "y": PLACE_AT.y,
+			"faction": OTHER_PEOPLE, "band": OTHER_BAND, "ours_too": true}],
+		"held_sources": [], "stay_default_turns": 5})
+	h._hud.update_dealings([
+		_dealing(DEMAND_ID, "demand", int(GREYFEN["band_id"]), {"demander_faction": OTHER_PEOPLE}),
+		_dealing(PROPOSAL_ID, HudDealingsVocab.KIND_TREATY_PROPOSAL, int(PINEWOLD["band_id"]), {"treaty": {
+			"road_rights": true, "hospitality": false, "bundles": []}, "source": {"kind": 0, "x": 0, "y": 0, "herd_id": ""}})])
+	h._hud.update_band_alerts(roster)
+
+func _peoples_tab(panel: BandCityPanel, bandpanel, roster: Array) -> void:
+	_peoples_feed(roster)
+	panel.set_dock(SIDE_LEFT)
+	bandpanel.render_tribe(TRIBE_ID)
+	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
+	await h._settle()
+	await h._settle()
+	var text := _labels_text(_panel())
+	h._assert_hud("peoples tab, left dock: a tab of its own", panel.shows_zone(BandCityPanel.ZONE_PEOPLES) and not panel.is_wide_shell())
+	h._assert_hud("peoples tab: what waits on our answer is first, for every band of the tribe",
+		text.contains("%s want you to leave" % OTHER_NAME) and text.contains(HudDealingsVocab.TREATY_IN_FORMAT.split("%s")[0]))
+	h._assert_hud("peoples tab: then the whole diplomacy, with its strip and the places row",
+		NodeQuery.find_button_by_text(_panel(), HudWarnVocab.OFFER_PEACE_LABEL) != null
+		and NodeQuery.find_button_by_text(_panel(), HudDealingsVocab.TREATY_END_LABEL) != null
+		and _panel().find_child(HudWarnVocab.PLACES_ROW_NAME_PREFIX + str(OTHER_PEOPLE), true, false) != null)
+	h._assert_hud("peoples tab: the badge is the two answers waiting, hot",
+		String(_panel()._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == "2"
+		and bool(_panel()._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
+	await h._save("tribe_peoples_left")
+	# A wide bottom dock: the Peoples tab is the last column, after Tribe, Work and Military.
+	panel.set_dock(SIDE_BOTTOM)
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	await h._settle()
+	h._assert_hud("peoples tab, bottom dock: a column", panel.is_wide_shell() and panel.shows_zone(BandCityPanel.ZONE_PEOPLES)
+		and panel.shows_zone(BandCityPanel.ZONE_WORK) and panel.shows_zone(BandCityPanel.ZONE_BAND))
+	await h._save("tribe_peoples_bottom")
+	# The real ultrawide.
+	h.get_window().borderless = true
+	h.get_window().size = ULTRAWIDE
+	await h.get_tree().process_frame
+	await h.get_tree().process_frame
+	RenderingServer.force_draw()
+	await h.get_tree().process_frame
+	bandpanel.render_tribe(TRIBE_ID)
+	for _frame in ULTRAWIDE_SETTLE_FRAMES:
+		await h.get_tree().process_frame
+	RenderingServer.force_draw()
+	await h.get_tree().process_frame
+	var wide_image: Image = h.get_viewport().get_texture().get_image()
+	if wide_image == null:
+		push_warning("ui_preview: null image (dummy renderer?) -- skipping tribe_peoples_ultrawide.png; run without --headless to capture")
+	else:
+		h._assert_hud("ultrawide: the frame is %s (got %s)" % [str(ULTRAWIDE), str(wide_image.get_size())], wide_image.get_size() == ULTRAWIDE)
+		if wide_image.save_png("%s/tribe_peoples_ultrawide.png" % h.OUT_DIR) != OK:
+			h._fail("failed to save tribe_peoples_ultrawide")
+		else:
+			print("ui_preview: saved tribe_peoples_ultrawide.png")
+	h._assert_hud("peoples tab, 3840x1050: the Peoples column is on screen beside Tribe and Work",
+		panel.shows_zone(BandCityPanel.ZONE_PEOPLES) and panel.is_wide_shell())
+	h.get_window().borderless = false
+	h._pin_canvas(h.get_window())
+	await h._settle()
+	# Reset the feed so nothing downstream inherits it.
+	h._hud.update_dealings([])
+	h._hud.update_warn_off({})
+	h._hud.update_treaties({"treaties": [], "standing_links": [], "treaty_peoples": []})
+	h._hud.update_goodwill({})
+	FactionNames.reset()
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+
 
 # ---- helpers ----------------------------------------------------------------------------------------------
 

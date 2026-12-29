@@ -57,6 +57,9 @@ const MAX_TICKS_PER_STEP: u64 = 40;
 const LATER_ECONOMY_TICK: u64 = 40;
 /// The party a trade or a gift goes out with, and the cargo it carries (the file's player holds
 /// 60 hide, 30 bone, 60 fibre, 20 stone, 30 wood; the rival holds none of them).
+/// Bands each people opens with: the main camp and a small second one, so each holds a tribe
+/// (a treaty is between two tribes).
+const BANDS_PER_PEOPLE: usize = 2;
 const PARTY_WORKERS: u32 = 4;
 const CARGO: &[(&str, f32)] = &[("hide", 12.0), ("fibre", 12.0), ("bone", 6.0)];
 /// One gift: stone and wood, goods the rival holds none of and the trade cargo does not use, so a
@@ -153,7 +156,7 @@ impl Seat {
                 .filter(|c| c.faction == RIVAL_SEAT && !c.is_expedition)
                 .count();
             assert_eq!(
-                rival_bands, 1,
+                rival_bands, BANDS_PER_PEOPLE,
                 "the rival split at tick {}",
                 self.view.header.tick
             );
@@ -248,7 +251,7 @@ fn the_peoples_word_walks_from_a_fair_trade_to_a_refused_treaty() {
     // Both bands open as working economies: read the human's off its own frame, the rival's through
     // its own seat before the AI takes it.
     let economy = |frame: &WorldSnapshot, faction: u32, when: &str| {
-        let faults = economy_faults(frame, faction, 1);
+        let faults = economy_faults(frame, faction, BANDS_PER_PEOPLE);
         assert!(faults.is_empty(), "{when}: faction {faction}: {faults:?}");
     };
     let home_band = seat
@@ -535,7 +538,7 @@ fn the_peoples_word_walks_from_a_fair_trade_to_a_refused_treaty() {
     while seat.view.header.tick < start_tick + LATER_ECONOMY_TICK {
         seat.step();
     }
-    let later = economy_faults(&seat.view, HUMAN_SEAT, 1);
+    let later = economy_faults(&seat.view, HUMAN_SEAT, BANDS_PER_PEOPLE);
     assert!(
         later.is_empty(),
         "human economy at tick {}: {later:?}",
@@ -564,7 +567,7 @@ fn both_bands_hold_a_working_economy_for_forty_turns() {
             app.world
                 .insert_resource(core_sim::ViewerFaction(core_sim::FactionId(faction)));
             let frame = published(&mut app);
-            let faults = economy_faults(&frame, faction, 1);
+            let faults = economy_faults(&frame, faction, BANDS_PER_PEOPLE);
             assert!(
                 faults.is_empty(),
                 "faction {faction} at turn {turn}: {faults:?}"

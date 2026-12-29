@@ -135,6 +135,7 @@ pub mod staffing;
 pub mod writing;
 // The staffing of a band with no leader, frozen as main had it: parts of it (the tests seams, the whole-world helpers a
 // band with a leader reads from `staffing`) are reached only through the entries `staffing` dispatches to.
+pub mod hostility;
 #[allow(dead_code)]
 pub mod leaderless_staffing;
 pub mod logistics;
@@ -164,6 +165,9 @@ mod visibility;
 mod visibility_config;
 mod visibility_systems;
 pub mod war;
+pub mod warn_dealings;
+pub mod warn_off;
+pub mod warn_soldiers;
 mod wellbeing_config;
 pub mod word;
 pub mod work_party;
@@ -391,6 +395,10 @@ pub use great_discovery::{
     GreatDiscoveryLedger, GreatDiscoveryReadiness, GreatDiscoveryRecord, GreatDiscoveryRegistry,
     GreatDiscoveryResolvedEvent, GreatDiscoveryTelemetry, ObservationLedger,
 };
+pub use hostility::{
+    open_hostility, refusal_while_hostile, war_leader_is_gone, Hostilities, Hostility,
+    HostilityCause, WarLeader,
+};
 pub use hydrology::{generate_hydrology, HydrologyState};
 pub use knowledge_contact::{
     apply_contact_lessons, contact_lessons, learn_over_connections, trade_landings, ContactBand,
@@ -421,6 +429,15 @@ pub use trade_history::{
 pub use treaties::{
     credit_treaty_goodwill, dissolve_extinct_peoples, end_treaty, match_bundles, BreachCost,
     Bundle, BundleMatch, EnvoyOutcome, Treaties, Treaty, TreatyTerms, NO_TREATIES,
+};
+pub use warn_dealings::{
+    apply_leave, break_promise_if_any, fail_stay_payment, gate_demand, gate_peace, gate_stay_offer,
+    post_arrived_envoys, register_stay_payment, send_demand, send_peace, send_stay_offer,
+    EnvoyErrand, StayLaunch, StayTerms, WarnProposal, WarnTerms, NOBODY_THERE,
+};
+pub use warn_off::{
+    works_source, HerdNames, LeavePromises, RefusedDemands, SourceRef, StayContract, StayContracts,
+    StayState,
 };
 pub use word::{witness, PeoplesWord, WordEntry, WordSource};
 pub use writing::{
@@ -580,9 +597,9 @@ pub use tile_improvement::{
     TILE_KEEPING_LOAD,
 };
 pub use tribe::{
-    advance_tribes, found_scenario_tribe, points_per_turn, CloseInputs, LevyCarrier, LevyCeiling,
-    Tribe, TribeId, TribeLeader, TribeLeaderKind, TribeRegistry, TribeStanding, TribeWork,
-    MIN_TRIBE_BANDS,
+    advance_tribes, found_scenario_tribe, has_tribe, points_per_turn, CloseInputs, LevyCarrier,
+    LevyCeiling, Tribe, TribeId, TribeLeader, TribeLeaderKind, TribeRegistry, TribeStanding,
+    TribeWork, MIN_TRIBE_BANDS,
 };
 pub use turn_pipeline_config::{
     load_turn_pipeline_config_from_env, PopulationPhaseConfig, PowerPhaseConfig,
@@ -1155,6 +1172,11 @@ pub fn build_headless_app() -> App {
         .insert_resource(goodwill::Goodwill::default())
         .insert_resource(word::PeoplesWord::default())
         .insert_resource(treaties::Treaties::default())
+        .insert_resource(hostility::Hostilities::default())
+        .insert_resource(hostility::SkirmishQueue::default())
+        .insert_resource(warn_off::RefusedDemands::default())
+        .insert_resource(warn_off::LeavePromises::default())
+        .insert_resource(warn_off::StayContracts::default())
         .insert_resource(trade_history::TradeHistory::default())
         .insert_resource(goodwill::KnownGoodwill::default())
         .insert_resource(belief_handle)
@@ -1712,7 +1734,12 @@ pub fn build_headless_app() -> App {
                 systems::advance_expeditions.after(war::advance_war),
                 // Pending dealings: an offer `advance_expeditions` just posted is judged against
                 // its deadline and its waiting party in the same turn; silence is a refusal.
-                dealings::advance_dealings.after(systems::advance_expeditions),
+                // An envoy that arrived to demand, offer a stay or ask for peace posts its errand
+                // between the two, after rechecking what it was sent about.
+                // **A chased army that folded home is told the turn it did**, before the envoys.
+                war::tell_chases_lost.after(systems::advance_expeditions),
+                warn_dealings::post_arrived_envoys.after(war::tell_chases_lost),
+                dealings::advance_dealings.after(warn_dealings::post_arrived_envoys),
                 // **A stationed party's standing in a foreign host's camp raises the host people's
                 // opinion of its own.** It reads every party's phase (settled by
                 // `advance_expeditions`) and `PopulationCohort`, which the rest of the stage
@@ -1802,7 +1829,8 @@ pub fn build_headless_app() -> App {
                 // current: a carnivore with `aggression > 0` that has set off for a camp and
                 // stands on its tile opens a battle, or a carried-over one is fought on (`battle::system`).
                 battle::resolve_battles.after(systems::announce_bench_material_short),
-                battle::aftermath::advance_command_aftermath.after(battle::resolve_battles),
+                battle::aftermath::advance_command_aftermath
+                    .after(hostility::open_hostilities_from_skirmishes),
                 // Wellbeing migration runs after demographics + this turn's yield payouts so
                 // morale/discontent are current and productivity has already been applied at each
                 // yield site; it then relocates discontented people (population conserved).
@@ -1811,6 +1839,13 @@ pub fn build_headless_app() -> App {
                 war::end_empty_parties
                     .after(battle::aftermath::advance_command_aftermath)
                     .before(systems::advance_population_migration),
+                // Two peoples whose armies fought are hostile from here (`hostility.rs`), read before
+                // the aftermath: a leader who dies in their own attack still began the war.
+                (
+                    hostility::open_hostilities_from_battles.after(battle::resolve_battles),
+                    hostility::open_hostilities_from_skirmishes
+                        .after(hostility::open_hostilities_from_battles),
+                ),
                 systems::advance_population_migration
                     .after(battle::aftermath::advance_command_aftermath),
                 // A breeding population above its ceiling sheds the excess (#690): after
@@ -1994,6 +2029,13 @@ pub fn build_headless_app() -> App {
                     .after(army::pack_sighting::advance_pack_sightings)
                     .before(treaties::credit_treaty_goodwill),
                 treaties::credit_treaty_goodwill.after(goodwill::credit_link_goodwill),
+                // Cooling, expiry and the dropping of what no longer stands (`hostility.rs`).
+                hostility::advance_warn_off
+                    .after(treaties::credit_treaty_goodwill)
+                    // Exclusive: ordered behind the other exclusive passes of the stage.
+                    .after(knowledge_contact::learn_over_connections)
+                    .after(messengers::credit_far_kin_contact)
+                    .after(writing::credit_writing_practice),
                 // **Control**, per hex per people (`borders.md`): reads the bands, their work, the
                 // roads and the army as this stage leaves them, so it follows the chain that settles
                 // sight and sites and the systems that write what it reads.
@@ -2004,7 +2046,8 @@ pub fn build_headless_app() -> App {
                     .after(army::pack_sighting::advance_pack_sightings)
                     // The one writer of `Treaties` in the stage; control reads the walk's rights.
                     .after(treaties::dissolve_extinct_peoples)
-                    .after(treaties::credit_treaty_goodwill),
+                    .after(treaties::credit_treaty_goodwill)
+                    .after(hostility::advance_warn_off),
             )
                 .in_set(TurnStage::Visibility)
                 .run_if(capability_enabled(CapabilityFlags::ALWAYS_ON)),

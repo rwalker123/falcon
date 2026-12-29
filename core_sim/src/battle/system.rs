@@ -272,6 +272,8 @@ pub struct WitnessParams<'w, 's> {
     registry: Option<Res<'w, crate::orders::FactionRegistry>>,
     names: Option<Res<'w, crate::faction_names::FactionNames>>,
     band_name_rows: Query<'w, 's, (&'static BandId, &'static crate::components::BandName)>,
+    /// The recon skirmishes the pass fought, handed to the hostility system.
+    skirmish_queue: Option<ResMut<'w, crate::hostility::SkirmishQueue>>,
 }
 
 /// What the unit pass reads of detached parties, bundled for the same reason.
@@ -784,8 +786,9 @@ pub fn resolve_battles(
     mut parties: Query<PartyParts, Without<ResidentBand>>,
     party_walks: PartyWalkParams,
     army_config: Option<Res<crate::army_config::ArmyConfigHandle>>,
-    witness: WitnessParams,
+    mut witness: WitnessParams,
 ) {
+    let skirmishes = std::cell::RefCell::new(Vec::new());
     let recon_parties: BTreeMap<BandId, Entity> = party_walks
         .ids
         .iter()
@@ -886,6 +889,7 @@ pub fn resolve_battles(
                 recon_parties: &recon_parties,
                 marched: &marched,
                 leads: &leads,
+                skirmishes: &skirmishes,
             },
             &mut battles,
             tree,
@@ -1247,6 +1251,9 @@ pub fn resolve_battles(
         }
     }
 
+    if let Some(queue) = witness.skirmish_queue.as_deref_mut() {
+        queue.0.extend(skirmishes.into_inner());
+    }
     give_up_raids_that_opened_no_battle(&mut herds, &battles, &bands, &tiles);
 }
 

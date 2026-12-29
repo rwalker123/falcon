@@ -40,6 +40,31 @@ pub(crate) fn treaty_states(treaties: &Treaties, viewer: FactionId) -> Vec<Treat
         .collect()
 }
 
+/// **The peoples the viewer could make a treaty with now as far as tribes go**: every people with a
+/// tribe (`has_tribe`) that has a resident band one of the viewer's bands holds a live tie with
+/// (`tie_is_live`, the tie gate a proposal's destination passes). Whether the viewer has a tribe
+/// itself and whether the two are hostile are not asked here. Ascending.
+pub(crate) fn treaty_peoples(
+    bands: &[(BandId, FactionId, UVec2)],
+    viewer: FactionId,
+    connections: &ConnectionLedger,
+    has_tribe: impl Fn(FactionId) -> bool,
+) -> Vec<u32> {
+    let mut peoples: Vec<u32> = bands
+        .iter()
+        .filter(|(_, faction, _)| *faction != viewer && has_tribe(*faction))
+        .filter(|(other, _, _)| {
+            bands.iter().any(|(own, faction, _)| {
+                *faction == viewer && connections.tie_is_live(*own, *other)
+            })
+        })
+        .map(|(_, faction, _)| faction.0)
+        .collect();
+    peoples.sort_unstable();
+    peoples.dedup();
+    peoples
+}
+
 /// **The standing links one viewer's frame carries**: every pair of a resident band of the viewer's
 /// people and a resident band of ANOTHER people it holds a live tie with, joined end to end by a
 /// kept road ([`standing_link`], the one predicate `propose_treaty` and `propose_trade` ask). The

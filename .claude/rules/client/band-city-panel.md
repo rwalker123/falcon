@@ -48,6 +48,13 @@ paths:
 | `ui/hud/RungLinkIcon.gd` | A supply link's rung as a glyph (path dotted, trail dashed, dirt road solid pigment, paved road double; open ground a faint dot) |
 | `ui/hud/hud_trade_vocab.gd` | `HudTradeVocab` — the crossing codes (direction / link / cause), the tab's thresholds, words and sizes |
 | `ui/PenStatus.gd` | Single source of truth for **"is this pen's herd starving?"** — `FULLY_FED` / `FED_EPSILON` + `fed_fraction(herd)` / `is_starving(fed)`, reading `HerdTelemetryState.penFedFraction` (`< 1` ⇒ the pen's own pasture plus the fodder carried in did not cover its demand, so the herd is SHRINKING every turn — it is never a bill the keeper failed to pay, human food not being animal feed). Plus `herd_is_starving(herd)` for a caller holding only the herd dict. The ONE test all three surfaces ask — the herd drawer's **`Fed:`** row (`DetailFormat.pen_feed_value`, which carries the mark, the fed share, the pasture/fodder split and the shortfall; the CORRAL row states the rung alone, see `herd-readouts.md`), the map's distress badge (`MapView._draw_herd`) and the turn orb's `starving_pen` producer — so they can never disagree about which pen is dying |
+## The band page's Peoples tab is read-only once there is a tribe
+
+`ConnectionsRoster` takes the diplomacy mode from the `diplomacy` bundle (`_peoples_diplomacy`):
+`MODE_READ_ONLY` with a tribe (no waiting answers, no strip, no places row), `MODE_NO_TRIBE` without (the
+band's own answers and the strip without `Propose a treaty`). The tab's hot badge counts waiting answers only
+while there is no tribe. The tribe and city pages own the rest (`tribe-panel.md` -> "The Peoples tab").
+
 ## One page, one scroll
 
 **The rule: all of a page's content is placed in order along the dock's long axis, and the whole page scrolls
@@ -2465,7 +2472,7 @@ card is a count stepper (`militia_requested`, sent as `warrior_settings ... mili
 band's `working_age`), the amber `⚠ N short of weapons` alert (opens the militia TOE grid, `militia_toe`), the
 militia skill bar (`militia_skill_tier`), one line `N of <band>'s people serve as soldiers, levied by <gov>`
 when `levied_soldiers > 0`, the live predator alert in place of the hint, and `War party…` for a band in no
-tribe (`war_party_requested`, spelled `war_party <f> <band> <count> <target> [food=<n>]`). There is no
+tribe (`war_party_requested`, spelled `war_party <f> <band> <count> <target>`; the form has no food box, the server's optional `food=` stays unused). There is no
 stance, front, break choice, army count or Order of battle link on it; the link lives on the tribe page's
 guard line. Strings and tokens are `hud_battle_vocab.gd`.
 
@@ -3462,8 +3469,8 @@ before the shed does.
   costs no layout at all. `build_status_part` is a bare `Label` with no autowrap, so the note's
   LENGTH is a width budget in the 354px narrow-shell zone — keep a reworded note short, or the strip
   overruns its clipping host and `band_panel_preview`'s recursive bounds assertion says so.
-- **The herd DRAWER's own line took the same correction** (`DetailFormat.HERDERS_SHED_FORMAT`, now
-  *"…This herd wants N of the band's Husbandry hands."*). It is the same instruction one surface
+- **The herd DRAWER's own line took the same correction** (now the ⚠ row's hover,
+  `DetailFormat.HERDERS_SHED_HOVER_FORMAT`). It is the same instruction one surface
   over, and it has been stale twice for the same reason. See `herd-readouts.md` → the Herd staffing
   bullet.
 - **THE NOTE WINS THE `note` SLOT rather than yielding to whatever was in it.** It shares that slot
@@ -5041,7 +5048,7 @@ ring caret's offer test.
 title `Label` that was already there, so the strip's reservation does not move; the label CLIPS, this
 zone's standing rule, and the clause is appended rather than given its own child precisely so it is
 the first thing to go. `DetailFormat.standing_rung_face` routes through **`rung_row_value`**, the same
-fork the tile card's rung row goes through — so the hazard mark, `slipping`/`drifting`, `not being built`,
+fork the tile card's rung row goes through — so the hazard mark, `not being built`,
 `Held`, `Reverting` and the floored percent all arrive already decided, and the two surfaces cannot
 word one rung differently. It takes **no `declared_rung` and no `build_crew`**: both are countdown
 terms and a STANDING rung returns on `rung_row_value`'s first branch, so accepting them would
@@ -6253,17 +6260,18 @@ its own epsilon (0.005) and a two-decimal format.
   sheet's shape) opens in the drawer of the band whose Peoples tab it was pressed from: tick road rights /
   hospitality, add **agreed-trade bundles** (`_mount_bundle_editor`: what a shipment carries, what the
   receiver pays back, both named and neither drawn, since a treaty binds both peoples and moves no goods
-  until a shipment is made), then send it where it can go. **A bundle must carry something** (the sim
+  until a shipment is made), then send it. Who sends, where it goes and how many walk are never asked (see `warn-off.md`): the send is
+`Propose treaty` by road and by envoy alike, an envoy being a party of one, and its hover says who goes. **A bundle must carry something** (the sim
   refuses an empty carried-side, which any cargo would cover); one that does not greys the send with the
   reason in amber beside it. **Over the road** (`propose_treaty <f> <band> <dest_band> ...`) when a
   published standing link joins this band to a band of theirs (`treaties.standing_links`, never computed
-  here; a choice row when several); otherwise **by an envoy** (`send_envoy <f> <band> <party> <dest_band>
-  ...`): the party stepper beside the trade party picker's, the destination one of the bands of theirs the
+  here); otherwise **by an envoy** (`send_envoy <f> <band> 1 <dest_band>
+  ...`): the destination the known band of theirs nearest the sender, drawn from the bands of theirs the
   client can name (`known_bands_of_people`: foreign bands in sight, standing-link ends, dealing parties,
   then the bands a LIVE tie remembers, filed under their people by the tie's `subject_faction` -- clock 1,
   0 is a real people; a parked tie is refused by the sim and left out; a people met only through such a
-  tie is a Peoples row via `remembered_factions`), greyed with its reason where none is known. The sending band is the band whose page the sheet was opened
-  from.
+  tie is a Peoples row via `remembered_factions`), greyed with its reason where none is known. The sending band is `_sender_for_people`'s answer when the sheet
+  opens on a tribe's page, else the band whose page the sheet was opened from.
 - **An envoy's row** in the Parties zone is `Brackwater · Road rights · Hospitality` (its destination and
   the terms it carries, from the cohort's `envoy_terms`), one line clipped by the row, with the whole
   proposal on its hover, under the `✉` mark (mission `envoy`: no bundled art, the glyph branch).
@@ -6399,3 +6407,6 @@ are in `tribe-panel.md` -> "A city on screen".
 - A good's mark is `ProductionWidgets.icon_for`, the one good-id lookup shared with the bench:
   `provisions` is the HUD food mark, `fodder` the crop-role art, items and materials `hud/<id>`,
   plant goods their `FloraSprites` art. A good with none draws a faint dot.
+
+The Peoples row's name line ends with two `RegardFace`s, theirs then ours, in every mode; they replace the
+old goodwill and word cells. What they draw and say is in `warn-off.md` "Asks and answers".

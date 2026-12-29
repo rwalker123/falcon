@@ -748,6 +748,10 @@ fn refusing_sends_the_cargo_home() {
         dealing_events(&scene.app, RECEIVER_PEOPLE, "refused").len(),
         1
     );
+    // The sender's line says who answered; the receiver's own line does not carry `with=`.
+    assert!(dealing_events(&scene.app, SENDER_PEOPLE, "refused")[0]
+        .contains(&format!("with={}", RECEIVER_PEOPLE.0)));
+    assert!(!dealing_events(&scene.app, RECEIVER_PEOPLE, "refused")[0].contains("with="));
 
     let rows = run_home(&mut scene, party);
     assert!(scene.app.world.get::<Expedition>(party).is_none());
@@ -1163,6 +1167,7 @@ fn a_pending_dealing_round_trips_a_checkpoint() {
             goods_asked: LocalStore::new(),
             agreement: None,
             treaty: None,
+            warn: None,
             posted_turn: 0,
             expires_turn: 1,
         });

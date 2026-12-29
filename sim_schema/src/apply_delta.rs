@@ -149,6 +149,7 @@ impl WorldSnapshot {
             dealings,
             treaties,
             standing_links,
+            treaty_peoples,
             trade_history,
             battles,
             army,
@@ -164,6 +165,7 @@ impl WorldSnapshot {
             goodwill,
             own_goodwill,
             goodwill_cuts,
+            warn_off,
         } = delta;
 
         // --- header, and the one scalar carried on every frame -----------------------------------
@@ -309,6 +311,7 @@ impl WorldSnapshot {
         replace_if_some(&mut self.dealings, dealings);
         replace_if_some(&mut self.treaties, treaties);
         replace_if_some(&mut self.standing_links, standing_links);
+        replace_if_some(&mut self.treaty_peoples, treaty_peoples);
         replace_if_some(&mut self.trade_history, trade_history);
         replace_if_some(&mut self.battles, battles);
         replace_if_some(&mut self.army, army);
@@ -324,6 +327,7 @@ impl WorldSnapshot {
         replace_if_some(&mut self.goodwill, goodwill);
         replace_if_some(&mut self.own_goodwill, own_goodwill);
         replace_if_some(&mut self.goodwill_cuts, goodwill_cuts);
+        replace_if_some(&mut self.warn_off, warn_off);
 
         // --- the flattened `Option<Option<_>>` ---------------------------------------------------
         // The producer cannot say "cleared" (`capture.rs` flattens the whole-diff of an `Option`),
@@ -646,6 +650,7 @@ mod tests {
         delta.dealings = Some(Vec::new());
         delta.treaties = Some(Vec::new());
         delta.standing_links = Some(Vec::new());
+        delta.treaty_peoples = Some(Vec::new());
         delta.trade_history = Some(Vec::new());
         delta.battles = Some(Vec::new());
         delta.army = Some(Vec::new());
@@ -661,6 +666,7 @@ mod tests {
         delta.goodwill = Some(Vec::new());
         delta.own_goodwill = Some(Vec::new());
         delta.goodwill_cuts = Some(Default::default());
+        delta.warn_off = Some(Default::default());
 
         let mut applied = world.clone();
         applied.apply_delta(&delta).expect("applies");

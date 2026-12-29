@@ -3,6 +3,8 @@
     {
       "battle": 27,
       "break_point": 49.099998,
+      "can_raze": true,
+      "can_take": false,
       "command_medium": "army[0].command_medium",
       "command_range": 160,
       "defence_share": 70.470001,
@@ -11,12 +13,13 @@
       "food_turns": 105.800003,
       "front_order": "army[0].front_order",
       "government": "army[0].government",
-      "has_battle": true,
-      "has_headquarters": false,
+      "has_battle": false,
+      "has_headquarters": true,
       "has_home_band": false,
       "has_muster": true,
       "has_station": false,
-      "has_tribe": true,
+      "has_target_source_faction": true,
+      "has_tribe": false,
       "help_percent": 21.15,
       "helpers": [
         {
@@ -52,7 +55,7 @@
       ],
       "home_band": 80,
       "hq_enemy_distance": 19,
-      "hq_enemy_near": false,
+      "hq_enemy_near": true,
       "hq_exposed": true,
       "hq_goal_band": 56,
       "hq_goal_kind": "army[0].hq_goal_kind",
@@ -84,7 +87,7 @@
       "muster_x": 62,
       "muster_y": 51,
       "name": "army[0].name",
-      "near_breaking": true,
+      "near_breaking": false,
       "orders_from": 151,
       "own_orders": false,
       "parent": 65,
@@ -123,15 +126,23 @@
           "requested": 97
         }
       ],
-      "routed": false,
+      "routed": true,
       "shaken": false,
       "soldiers_want": 43,
       "station_band": 27,
       "status": "army[0].status",
       "strength": 58,
       "strength_last_battle": 178,
+      "take_band": 156,
       "target_band": 26,
       "target_name": "army[0].target_name",
+      "target_source": {
+        "herd_id": "army[0].target_source.herd_id",
+        "kind": 58,
+        "x": 106,
+        "y": 95
+      },
+      "target_source_faction": 137,
       "target_unit": 61,
       "tribe": 117,
       "walk_turns_left": 75,
@@ -144,6 +155,8 @@
     {
       "battle": 46,
       "break_point": 2.35,
+      "can_raze": false,
+      "can_take": true,
       "command_medium": "army[1].command_medium",
       "command_range": 151,
       "defence_share": 108.690002,
@@ -152,12 +165,13 @@
       "food_turns": 91.589996,
       "front_order": "army[1].front_order",
       "government": "army[1].government",
-      "has_battle": false,
-      "has_headquarters": true,
-      "has_home_band": true,
-      "has_muster": false,
+      "has_battle": true,
+      "has_headquarters": false,
+      "has_home_band": false,
+      "has_muster": true,
       "has_station": false,
-      "has_tribe": true,
+      "has_target_source_faction": true,
+      "has_tribe": false,
       "help_percent": 102.5,
       "helpers": [
         {
@@ -193,7 +207,7 @@
       ],
       "home_band": 187,
       "hq_enemy_distance": 36,
-      "hq_enemy_near": false,
+      "hq_enemy_near": true,
       "hq_exposed": true,
       "hq_goal_band": 113,
       "hq_goal_kind": "army[1].hq_goal_kind",
@@ -218,7 +232,7 @@
       "left_home_turn": 171,
       "level": 64,
       "level_word": "army[1].level_word",
-      "lost_leader": true,
+      "lost_leader": false,
       "morale": 88.519997,
       "muster_in": 30,
       "muster_of": 4,
@@ -227,7 +241,7 @@
       "name": "army[1].name",
       "near_breaking": true,
       "orders_from": 64,
-      "own_orders": false,
+      "own_orders": true,
       "parent": 56,
       "pursue": false,
       "readiness": 55.200001,
@@ -264,15 +278,23 @@
           "requested": 68
         }
       ],
-      "routed": true,
+      "routed": false,
       "shaken": true,
       "soldiers_want": 68,
       "station_band": 22,
       "status": "army[1].status",
       "strength": 187,
       "strength_last_battle": 67,
+      "take_band": 83,
       "target_band": 25,
       "target_name": "army[1].target_name",
+      "target_source": {
+        "herd_id": "army[1].target_source.herd_id",
+        "kind": 7,
+        "x": 149,
+        "y": 160
+      },
+      "target_source_faction": 18,
       "target_unit": 86,
       "tribe": 178,
       "walk_turns_left": 196,
@@ -285,6 +307,8 @@
     {
       "battle": 129,
       "break_point": 37.25,
+      "can_raze": false,
+      "can_take": true,
       "command_medium": "army[2].command_medium",
       "command_range": 74,
       "defence_share": 66.959999,
@@ -295,9 +319,10 @@
       "government": "army[2].government",
       "has_battle": false,
       "has_headquarters": true,
-      "has_home_band": false,
-      "has_muster": true,
-      "has_station": true,
+      "has_home_band": true,
+      "has_muster": false,
+      "has_station": false,
+      "has_target_source_faction": true,
       "has_tribe": false,
       "help_percent": 38.009998,
       "helpers": [
@@ -334,8 +359,8 @@
       ],
       "home_band": 134,
       "hq_enemy_distance": 1,
-      "hq_enemy_near": false,
-      "hq_exposed": true,
+      "hq_enemy_near": true,
+      "hq_exposed": false,
       "hq_goal_band": 114,
       "hq_goal_kind": "army[2].hq_goal_kind",
       "hq_goal_unit": 69,
@@ -349,7 +374,7 @@
       "hq_x": 11,
       "hq_y": 22,
       "id": 120,
-      "in_supply": false,
+      "in_supply": true,
       "kind": "army[2].kind",
       "last_battle_turn": 178,
       "leader": "army[2].leader",
@@ -370,7 +395,7 @@
       "orders_from": 53,
       "own_orders": true,
       "parent": 131,
-      "pursue": true,
+      "pursue": false,
       "readiness": 78.519997,
       "readiness_word": "army[2].readiness_word",
       "requested": [
@@ -412,8 +437,16 @@
       "status": "army[2].status",
       "strength": 172,
       "strength_last_battle": 132,
+      "take_band": 58,
       "target_band": 164,
       "target_name": "army[2].target_name",
+      "target_source": {
+        "herd_id": "army[2].target_source.herd_id",
+        "kind": 28,
+        "x": 176,
+        "y": 165
+      },
+      "target_source_faction": 151,
       "target_unit": 83,
       "tribe": 195,
       "walk_turns_left": 129,
@@ -426,6 +459,8 @@
     {
       "battle": 132,
       "break_point": 24.709999,
+      "can_raze": false,
+      "can_take": true,
       "command_medium": "army[3].command_medium",
       "command_range": 121,
       "defence_share": 56.59,
@@ -438,8 +473,9 @@
       "has_headquarters": true,
       "has_home_band": false,
       "has_muster": true,
-      "has_station": false,
-      "has_tribe": true,
+      "has_station": true,
+      "has_target_source_faction": false,
+      "has_tribe": false,
       "help_percent": 1.64,
       "helpers": [
         {
@@ -490,7 +526,7 @@
       "hq_x": 50,
       "hq_y": 39,
       "id": 149,
-      "in_supply": false,
+      "in_supply": true,
       "kind": "army[3].kind",
       "last_battle_turn": 199,
       "leader": "army[3].leader",
@@ -500,18 +536,18 @@
       "left_home_turn": 13,
       "level": 114,
       "level_word": "army[3].level_word",
-      "lost_leader": true,
+      "lost_leader": false,
       "morale": 43.419998,
       "muster_in": 108,
       "muster_of": 150,
       "muster_x": 117,
       "muster_y": 128,
       "name": "army[3].name",
-      "near_breaking": false,
+      "near_breaking": true,
       "orders_from": 158,
-      "own_orders": true,
+      "own_orders": false,
       "parent": 106,
-      "pursue": false,
+      "pursue": true,
       "readiness": 111.209999,
       "readiness_word": "army[3].readiness_word",
       "requested": [
@@ -553,8 +589,16 @@
       "status": "army[3].status",
       "strength": 181,
       "strength_last_battle": 141,
+      "take_band": 89,
       "target_band": 67,
       "target_name": "army[3].target_name",
+      "target_source": {
+        "herd_id": "army[3].target_source.herd_id",
+        "kind": 121,
+        "x": 59,
+        "y": 70
+      },
+      "target_source_faction": 32,
       "target_unit": 140,
       "tribe": 168,
       "walk_turns_left": 42,
@@ -567,6 +611,8 @@
     {
       "battle": 135,
       "break_point": 55.119999,
+      "can_raze": false,
+      "can_take": true,
       "command_medium": "army[4].command_medium",
       "command_range": 172,
       "defence_share": 57.240002,
@@ -580,6 +626,7 @@
       "has_home_band": false,
       "has_muster": true,
       "has_station": false,
+      "has_target_source_faction": true,
       "has_tribe": true,
       "help_percent": 95.419998,
       "helpers": [
@@ -617,7 +664,7 @@
       "home_band": 124,
       "hq_enemy_distance": 71,
       "hq_enemy_near": false,
-      "hq_exposed": true,
+      "hq_exposed": false,
       "hq_goal_band": 180,
       "hq_goal_kind": "army[4].hq_goal_kind",
       "hq_goal_unit": 171,
@@ -648,11 +695,11 @@
       "muster_x": 162,
       "muster_y": 151,
       "name": "army[4].name",
-      "near_breaking": false,
+      "near_breaking": true,
       "orders_from": 3,
-      "own_orders": true,
+      "own_orders": false,
       "parent": 173,
-      "pursue": false,
+      "pursue": true,
       "readiness": 61.700001,
       "readiness_word": "army[4].readiness_word",
       "requested": [
@@ -687,15 +734,23 @@
           "requested": 21
         }
       ],
-      "routed": true,
-      "shaken": false,
+      "routed": false,
+      "shaken": true,
       "soldiers_want": 47,
       "station_band": 23,
       "status": "army[4].status",
       "strength": 46,
       "strength_last_battle": 174,
+      "take_band": 144,
       "target_band": 134,
       "target_name": "army[4].target_name",
+      "target_source": {
+        "herd_id": "army[4].target_source.herd_id",
+        "kind": 126,
+        "x": 118,
+        "y": 107
+      },
+      "target_source_faction": 141,
       "target_unit": 177,
       "tribe": 9,
       "walk_turns_left": 103,
@@ -4539,7 +4594,9 @@
   ],
   "dealings": [
     {
+      "answers_demand": true,
       "carrier": "dealings[0].carrier",
+      "demander_faction": 186,
       "goods_asked": {
         "fodder": 17.43,
         "food": 44.740002,
@@ -4624,11 +4681,59 @@
       "kind": "dealings[0].kind",
       "party_band": 117,
       "party_workers": 87,
+      "pay_goods": {
+        "fodder": 55.630001,
+        "food": 78.610001,
+        "materials": [
+          {
+            "amount": 21.02,
+            "material_id": "hide",
+            "readings": [
+              {
+                "axis": "dealings[0].pay_goods.materials[0].readings[0].axis",
+                "band_name": "dealings[0].pay_goods.materials[0].readings[0].band_name",
+                "value": 93.389999
+              },
+              {
+                "axis": "dealings[0].pay_goods.materials[0].readings[1].axis",
+                "band_name": "dealings[0].pay_goods.materials[0].readings[1].band_name",
+                "value": 63.970001
+              }
+            ],
+            "variety_name": "dealings[0].pay_goods.materials[0].variety_name"
+          },
+          {
+            "amount": 98.949997,
+            "material_id": "fibre",
+            "readings": [
+              {
+                "axis": "dealings[0].pay_goods.materials[1].readings[0].axis",
+                "band_name": "dealings[0].pay_goods.materials[1].readings[0].band_name",
+                "value": 14.46
+              },
+              {
+                "axis": "dealings[0].pay_goods.materials[1].readings[1].axis",
+                "band_name": "dealings[0].pay_goods.materials[1].readings[1].band_name",
+                "value": 96.059998
+              }
+            ],
+            "variety_name": "dealings[0].pay_goods.materials[1].variety_name"
+          }
+        ]
+      },
+      "payer_faction": 157,
       "receiver_band": 8,
       "receiver_faction": 145,
       "sender_band": 16,
       "sender_faction": 9,
       "shipper_band": 96,
+      "source": {
+        "herd_id": "dealings[0].source.herd_id",
+        "kind": 26,
+        "x": 26,
+        "y": 15
+      },
+      "stay_turns": 37,
       "terms": "dealings[0].terms",
       "treaty": {
         "bundles": [
@@ -5049,7 +5154,9 @@
       "turns_left": 131
     },
     {
+      "answers_demand": false,
       "carrier": "dealings[1].carrier",
+      "demander_faction": 107,
       "goods_asked": {
         "fodder": 53.98,
         "food": 108.360001,
@@ -5134,11 +5241,59 @@
       "kind": "dealings[1].kind",
       "party_band": 84,
       "party_workers": 180,
+      "pay_goods": {
+        "fodder": 104.860001,
+        "food": 16.950001,
+        "materials": [
+          {
+            "amount": 40.009998,
+            "material_id": "hide",
+            "readings": [
+              {
+                "axis": "dealings[1].pay_goods.materials[0].readings[0].axis",
+                "band_name": "dealings[1].pay_goods.materials[0].readings[0].band_name",
+                "value": 20.73
+              },
+              {
+                "axis": "dealings[1].pay_goods.materials[0].readings[1].axis",
+                "band_name": "dealings[1].pay_goods.materials[0].readings[1].band_name",
+                "value": 92.790001
+              }
+            ],
+            "variety_name": "dealings[1].pay_goods.materials[0].variety_name"
+          },
+          {
+            "amount": 81.709999,
+            "material_id": "fibre",
+            "readings": [
+              {
+                "axis": "dealings[1].pay_goods.materials[1].readings[0].axis",
+                "band_name": "dealings[1].pay_goods.materials[1].readings[0].band_name",
+                "value": 58.549999
+              },
+              {
+                "axis": "dealings[1].pay_goods.materials[1].readings[1].axis",
+                "band_name": "dealings[1].pay_goods.materials[1].readings[1].band_name",
+                "value": 42.709999
+              }
+            ],
+            "variety_name": "dealings[1].pay_goods.materials[1].variety_name"
+          }
+        ]
+      },
+      "payer_faction": 6,
       "receiver_band": 59,
       "receiver_faction": 168,
       "sender_band": 111,
       "sender_faction": 84,
       "shipper_band": 105,
+      "source": {
+        "herd_id": "dealings[1].source.herd_id",
+        "kind": 113,
+        "x": 3,
+        "y": 14
+      },
+      "stay_turns": 104,
       "terms": "dealings[1].terms",
       "treaty": {
         "bundles": [
@@ -5559,7 +5714,9 @@
       "turns_left": 66
     },
     {
+      "answers_demand": false,
       "carrier": "dealings[2].carrier",
+      "demander_faction": 60,
       "goods_asked": {
         "fodder": 58.599998,
         "food": 25.98,
@@ -5644,11 +5801,59 @@
       "kind": "dealings[2].kind",
       "party_band": 51,
       "party_workers": 41,
+      "pay_goods": {
+        "fodder": 45.700001,
+        "food": 57.509998,
+        "materials": [
+          {
+            "amount": 102.790001,
+            "material_id": "hide",
+            "readings": [
+              {
+                "axis": "dealings[2].pay_goods.materials[0].readings[0].axis",
+                "band_name": "dealings[2].pay_goods.materials[0].readings[0].band_name",
+                "value": 46.040001
+              },
+              {
+                "axis": "dealings[2].pay_goods.materials[0].readings[1].axis",
+                "band_name": "dealings[2].pay_goods.materials[0].readings[1].band_name",
+                "value": 100.790001
+              }
+            ],
+            "variety_name": "dealings[2].pay_goods.materials[0].variety_name"
+          },
+          {
+            "amount": 14.46,
+            "material_id": "fibre",
+            "readings": [
+              {
+                "axis": "dealings[2].pay_goods.materials[1].readings[0].axis",
+                "band_name": "dealings[2].pay_goods.materials[1].readings[0].band_name",
+                "value": 97.529999
+              },
+              {
+                "axis": "dealings[2].pay_goods.materials[1].readings[1].axis",
+                "band_name": "dealings[2].pay_goods.materials[1].readings[1].band_name",
+                "value": 56.66
+              }
+            ],
+            "variety_name": "dealings[2].pay_goods.materials[1].variety_name"
+          }
+        ]
+      },
+      "payer_faction": 55,
       "receiver_band": 110,
       "receiver_faction": 51,
       "sender_band": 154,
       "sender_faction": 159,
       "shipper_band": 146,
+      "source": {
+        "herd_id": "dealings[2].source.herd_id",
+        "kind": 128,
+        "x": 196,
+        "y": 185
+      },
+      "stay_turns": 143,
       "terms": "dealings[2].terms",
       "treaty": {
         "bundles": [
@@ -6069,7 +6274,9 @@
       "turns_left": 133
     },
     {
+      "answers_demand": false,
       "carrier": "dealings[3].carrier",
+      "demander_faction": 21,
       "goods_asked": {
         "fodder": 49.360001,
         "food": 57.560001,
@@ -6154,11 +6361,59 @@
       "kind": "dealings[3].kind",
       "party_band": 18,
       "party_workers": 86,
+      "pay_goods": {
+        "fodder": 18.370001,
+        "food": 80.57,
+        "materials": [
+          {
+            "amount": 63.650002,
+            "material_id": "hide",
+            "readings": [
+              {
+                "axis": "dealings[3].pay_goods.materials[0].readings[0].axis",
+                "band_name": "dealings[3].pay_goods.materials[0].readings[0].band_name",
+                "value": 89.139999
+              },
+              {
+                "axis": "dealings[3].pay_goods.materials[0].readings[1].axis",
+                "band_name": "dealings[3].pay_goods.materials[0].readings[1].band_name",
+                "value": 109.519997
+              }
+            ],
+            "variety_name": "dealings[3].pay_goods.materials[0].variety_name"
+          },
+          {
+            "amount": 24.559999,
+            "material_id": "fibre",
+            "readings": [
+              {
+                "axis": "dealings[3].pay_goods.materials[1].readings[0].axis",
+                "band_name": "dealings[3].pay_goods.materials[1].readings[0].band_name",
+                "value": 38.470001
+              },
+              {
+                "axis": "dealings[3].pay_goods.materials[1].readings[1].axis",
+                "band_name": "dealings[3].pay_goods.materials[1].readings[1].band_name",
+                "value": 67.910004
+              }
+            ],
+            "variety_name": "dealings[3].pay_goods.materials[1].variety_name"
+          }
+        ]
+      },
+      "payer_faction": 184,
       "receiver_band": 33,
       "receiver_faction": 34,
       "sender_band": 81,
       "sender_faction": 146,
       "shipper_band": 51,
+      "source": {
+        "herd_id": "dealings[3].source.herd_id",
+        "kind": 127,
+        "x": 181,
+        "y": 192
+      },
+      "stay_turns": 58,
       "terms": "dealings[3].terms",
       "treaty": {
         "bundles": [
@@ -6579,7 +6834,9 @@
       "turns_left": 92
     },
     {
+      "answers_demand": false,
       "carrier": "dealings[4].carrier",
+      "demander_faction": 126,
       "goods_asked": {
         "fodder": 97.669998,
         "food": 93.839996,
@@ -6664,11 +6921,59 @@
       "kind": "dealings[4].kind",
       "party_band": 161,
       "party_workers": 107,
+      "pay_goods": {
+        "fodder": 61.709999,
+        "food": 93.730003,
+        "materials": [
+          {
+            "amount": 84.690002,
+            "material_id": "hide",
+            "readings": [
+              {
+                "axis": "dealings[4].pay_goods.materials[0].readings[0].axis",
+                "band_name": "dealings[4].pay_goods.materials[0].readings[0].band_name",
+                "value": 65.830002
+              },
+              {
+                "axis": "dealings[4].pay_goods.materials[0].readings[1].axis",
+                "band_name": "dealings[4].pay_goods.materials[0].readings[1].band_name",
+                "value": 70.589996
+              }
+            ],
+            "variety_name": "dealings[4].pay_goods.materials[0].variety_name"
+          },
+          {
+            "amount": 28.08,
+            "material_id": "fibre",
+            "readings": [
+              {
+                "axis": "dealings[4].pay_goods.materials[1].readings[0].axis",
+                "band_name": "dealings[4].pay_goods.materials[1].readings[0].band_name",
+                "value": 4.79
+              },
+              {
+                "axis": "dealings[4].pay_goods.materials[1].readings[1].axis",
+                "band_name": "dealings[4].pay_goods.materials[1].readings[1].band_name",
+                "value": 43.02
+              }
+            ],
+            "variety_name": "dealings[4].pay_goods.materials[1].variety_name"
+          }
+        ]
+      },
+      "payer_faction": 97,
       "receiver_band": 100,
       "receiver_faction": 93,
       "sender_band": 108,
       "sender_faction": 29,
       "shipper_band": 76,
+      "source": {
+        "herd_id": "dealings[4].source.herd_id",
+        "kind": 54,
+        "x": 158,
+        "y": 147
+      },
+      "stay_turns": 25,
       "terms": "dealings[4].terms",
       "treaty": {
         "bundles": [
@@ -15653,7 +15958,9 @@
     },
     "known": [
       {
+        "attacked": 16.75,
         "breach": 27.33,
+        "demanded": 104.190002,
         "exchanges": 81.139999,
         "gifts": 106.110001,
         "link": 64.790001,
@@ -15668,7 +15975,9 @@
         "word_unpaid": 75.129997
       },
       {
+        "attacked": 25.540001,
         "breach": 76.059998,
+        "demanded": 10.98,
         "exchanges": 60.77,
         "gifts": 76.540001,
         "link": 19.129999,
@@ -15683,7 +15992,9 @@
         "word_unpaid": 5.97
       },
       {
+        "attacked": 94.839996,
         "breach": 76.43,
+        "demanded": 92.769997,
         "exchanges": 43.240002,
         "gifts": 86.459999,
         "link": 47.369999,
@@ -15698,7 +16009,9 @@
         "word_unpaid": 84.980003
       },
       {
+        "attacked": 32.029999,
         "breach": 110.089996,
+        "demanded": 96.57,
         "exchanges": 79.230003,
         "gifts": 78.550003,
         "link": 77.82,
@@ -15713,7 +16026,9 @@
         "word_unpaid": 32.43
       },
       {
+        "attacked": 107.110001,
         "breach": 24.299999,
+        "demanded": 1.35,
         "exchanges": 30.299999,
         "gifts": 86.550003,
         "link": 105.099998,
@@ -15730,7 +16045,9 @@
     ],
     "own": [
       {
+        "attacked": 53.25,
         "breach": 17.99,
+        "demanded": 62.959999,
         "exchanges": 88.629997,
         "gifts": 65.889999,
         "link": 32.990002,
@@ -15745,7 +16062,9 @@
         "word_unpaid": 77.910004
       },
       {
+        "attacked": 14.87,
         "breach": 104.919998,
+        "demanded": 64.760002,
         "exchanges": 45.950001,
         "gifts": 73.760002,
         "link": 48.209999,
@@ -15760,7 +16079,9 @@
         "word_unpaid": 6.84
       },
       {
+        "attacked": 55.029999,
         "breach": 3.38,
+        "demanded": 17.1,
         "exchanges": 98.809998,
         "gifts": 97.690002,
         "link": 65.690002,
@@ -15775,7 +16096,9 @@
         "word_unpaid": 29.83
       },
       {
+        "attacked": 103.040001,
         "breach": 35.43,
+        "demanded": 89.220001,
         "exchanges": 94.470001,
         "gifts": 109.860001,
         "link": 36.790001,
@@ -15790,7 +16113,9 @@
         "word_unpaid": 108.809998
       },
       {
+        "attacked": 91.839996,
         "breach": 73.940002,
+        "demanded": 53.380001,
         "exchanges": 15.5,
         "gifts": 106.779999,
         "link": 87.410004,
@@ -70489,6 +70814,10 @@
           "road_rights": true
         }
       }
+    ],
+    "treaty_peoples": [
+      90,
+      69
     ]
   },
   "turn": 41,
@@ -70580,5 +70909,627 @@
       "medium_index": 82
     }
   ],
+  "warn_off": {
+    "foreign_workings": [
+      {
+        "band": 114,
+        "faction": 103,
+        "ours_too": true,
+        "source": {
+          "herd_id": "warn_off.foreign_workings[0].source.herd_id",
+          "kind": 42,
+          "x": 114,
+          "y": 103
+        },
+        "x": 103,
+        "y": 114
+      },
+      {
+        "band": 187,
+        "faction": 184,
+        "ours_too": false,
+        "source": {
+          "herd_id": "warn_off.foreign_workings[1].source.herd_id",
+          "kind": 97,
+          "x": 51,
+          "y": 62
+        },
+        "x": 196,
+        "y": 185
+      },
+      {
+        "band": 64,
+        "faction": 169,
+        "ours_too": false,
+        "source": {
+          "herd_id": "warn_off.foreign_workings[2].source.herd_id",
+          "kind": 160,
+          "x": 156,
+          "y": 145
+        },
+        "x": 193,
+        "y": 4
+      },
+      {
+        "band": 33,
+        "faction": 138,
+        "ours_too": false,
+        "source": {
+          "herd_id": "warn_off.foreign_workings[3].source.herd_id",
+          "kind": 199,
+          "x": 69,
+          "y": 80
+        },
+        "x": 38,
+        "y": 27
+      },
+      {
+        "band": 142,
+        "faction": 67,
+        "ours_too": false,
+        "source": {
+          "herd_id": "warn_off.foreign_workings[4].source.herd_id",
+          "kind": 38,
+          "x": 118,
+          "y": 107
+        },
+        "x": 115,
+        "y": 126
+      }
+    ],
+    "held_sources": [
+      {
+        "against": 193,
+        "holder": 104,
+        "since_turn": 166,
+        "source": {
+          "herd_id": "warn_off.held_sources[0].source.herd_id",
+          "kind": 101,
+          "x": 175,
+          "y": 186
+        },
+        "unit": 120
+      },
+      {
+        "against": 122,
+        "holder": 77,
+        "since_turn": 139,
+        "source": {
+          "herd_id": "warn_off.held_sources[1].source.herd_id",
+          "kind": 118,
+          "x": 190,
+          "y": 179
+        },
+        "unit": 41
+      },
+      {
+        "against": 95,
+        "holder": 78,
+        "since_turn": 124,
+        "source": {
+          "herd_id": "warn_off.held_sources[2].source.herd_id",
+          "kind": 187,
+          "x": 153,
+          "y": 164
+        },
+        "unit": 178
+      },
+      {
+        "against": 168,
+        "holder": 107,
+        "since_turn": 145,
+        "source": {
+          "herd_id": "warn_off.held_sources[3].source.herd_id",
+          "kind": 52,
+          "x": 168,
+          "y": 157
+        },
+        "unit": 83
+      },
+      {
+        "against": 101,
+        "holder": 132,
+        "since_turn": 114,
+        "source": {
+          "herd_id": "warn_off.held_sources[4].source.herd_id",
+          "kind": 17,
+          "x": 107,
+          "y": 118
+        },
+        "unit": 52
+      }
+    ],
+    "hostilities": [
+      {
+        "last_attack_turn": 50,
+        "other_faction": 198,
+        "since_turn": 121,
+        "started_by": 132,
+        "war_leader": "warn_off.hostilities[0].war_leader"
+      },
+      {
+        "last_attack_turn": 99,
+        "other_faction": 153,
+        "since_turn": 28,
+        "started_by": 21,
+        "war_leader": "warn_off.hostilities[1].war_leader"
+      },
+      {
+        "last_attack_turn": 80,
+        "other_faction": 112,
+        "since_turn": 179,
+        "started_by": 86,
+        "war_leader": "warn_off.hostilities[2].war_leader"
+      },
+      {
+        "last_attack_turn": 185,
+        "other_faction": 35,
+        "since_turn": 198,
+        "started_by": 127,
+        "war_leader": "warn_off.hostilities[3].war_leader"
+      },
+      {
+        "last_attack_turn": 30,
+        "other_faction": 138,
+        "since_turn": 5,
+        "started_by": 160,
+        "war_leader": "warn_off.hostilities[4].war_leader"
+      }
+    ],
+    "leave_promises": [
+      {
+        "promiser": 181,
+        "source": {
+          "herd_id": "warn_off.leave_promises[0].source.herd_id",
+          "kind": 177,
+          "x": 91,
+          "y": 102
+        },
+        "to": 145,
+        "turn": 15
+      },
+      {
+        "promiser": 196,
+        "source": {
+          "herd_id": "warn_off.leave_promises[1].source.herd_id",
+          "kind": 34,
+          "x": 178,
+          "y": 167
+        },
+        "to": 88,
+        "turn": 186
+      },
+      {
+        "promiser": 51,
+        "source": {
+          "herd_id": "warn_off.leave_promises[2].source.herd_id",
+          "kind": 7,
+          "x": 13,
+          "y": 24
+        },
+        "to": 131,
+        "turn": 173
+      },
+      {
+        "promiser": 2,
+        "source": {
+          "herd_id": "warn_off.leave_promises[3].source.herd_id",
+          "kind": 200,
+          "x": 188,
+          "y": 177
+        },
+        "to": 50,
+        "turn": 8
+      },
+      {
+        "promiser": 121,
+        "source": {
+          "herd_id": "warn_off.leave_promises[4].source.herd_id",
+          "kind": 53,
+          "x": 183,
+          "y": 194
+        },
+        "to": 197,
+        "turn": 27
+      }
+    ],
+    "on_the_way": [
+      {
+        "from": 11,
+        "kind": "warn_off.on_the_way[0].kind",
+        "party": 99,
+        "returning": true,
+        "source": {
+          "herd_id": "warn_off.on_the_way[0].source.herd_id",
+          "kind": 158,
+          "x": 46,
+          "y": 35
+        },
+        "to": 84
+      },
+      {
+        "from": 46,
+        "kind": "warn_off.on_the_way[1].kind",
+        "party": 136,
+        "returning": false,
+        "source": {
+          "herd_id": "warn_off.on_the_way[1].source.herd_id",
+          "kind": 149,
+          "x": 191,
+          "y": 2
+        },
+        "to": 165
+      },
+      {
+        "from": 133,
+        "kind": "warn_off.on_the_way[2].kind",
+        "party": 25,
+        "returning": false,
+        "source": {
+          "herd_id": "warn_off.on_the_way[2].source.herd_id",
+          "kind": 108,
+          "x": 72,
+          "y": 61
+        },
+        "to": 126
+      },
+      {
+        "from": 16,
+        "kind": "warn_off.on_the_way[3].kind",
+        "party": 174,
+        "returning": false,
+        "source": {
+          "herd_id": "warn_off.on_the_way[3].source.herd_id",
+          "kind": 91,
+          "x": 1,
+          "y": 12
+        },
+        "to": 175
+      },
+      {
+        "from": 167,
+        "kind": "warn_off.on_the_way[4].kind",
+        "party": 167,
+        "returning": false,
+        "source": {
+          "herd_id": "warn_off.on_the_way[4].source.herd_id",
+          "kind": 42,
+          "x": 114,
+          "y": 103
+        },
+        "to": 56
+      }
+    ],
+    "refused_demands": [
+      {
+        "demander": 3,
+        "refuser": 17,
+        "source": {
+          "herd_id": "warn_off.refused_demands[0].source.herd_id",
+          "kind": 114,
+          "x": 34,
+          "y": 23
+        },
+        "turn": 138
+      },
+      {
+        "demander": 46,
+        "refuser": 106,
+        "source": {
+          "herd_id": "warn_off.refused_demands[1].source.herd_id",
+          "kind": 121,
+          "x": 163,
+          "y": 174
+        },
+        "turn": 31
+      },
+      {
+        "demander": 57,
+        "refuser": 179,
+        "source": {
+          "herd_id": "warn_off.refused_demands[2].source.herd_id",
+          "kind": 200,
+          "x": 188,
+          "y": 177
+        },
+        "turn": 8
+      },
+      {
+        "demander": 36,
+        "refuser": 124,
+        "source": {
+          "herd_id": "warn_off.refused_demands[3].source.herd_id",
+          "kind": 191,
+          "x": 165,
+          "y": 176
+        },
+        "turn": 173
+      },
+      {
+        "demander": 175,
+        "refuser": 45,
+        "source": {
+          "herd_id": "warn_off.refused_demands[4].source.herd_id",
+          "kind": 46,
+          "x": 38,
+          "y": 27
+        },
+        "turn": 134
+      }
+    ],
+    "stay_contracts": [
+      {
+        "demander": 115,
+        "ends_turn": 55,
+        "goods": {
+          "fodder": 43.869999,
+          "food": 27.950001,
+          "materials": [
+            {
+              "amount": 84.220001,
+              "material_id": "hide",
+              "readings": [
+                {
+                  "axis": "warn_off.stay_contracts[0].goods.materials[0].readings[0].axis",
+                  "band_name": "warn_off.stay_contracts[0].goods.materials[0].readings[0].band_name",
+                  "value": 74.690002
+                },
+                {
+                  "axis": "warn_off.stay_contracts[0].goods.materials[0].readings[1].axis",
+                  "band_name": "warn_off.stay_contracts[0].goods.materials[0].readings[1].band_name",
+                  "value": 72.800003
+                }
+              ],
+              "variety_name": "warn_off.stay_contracts[0].goods.materials[0].variety_name"
+            },
+            {
+              "amount": 91.790001,
+              "material_id": "fibre",
+              "readings": [
+                {
+                  "axis": "warn_off.stay_contracts[0].goods.materials[1].readings[0].axis",
+                  "band_name": "warn_off.stay_contracts[0].goods.materials[1].readings[0].band_name",
+                  "value": 7.76
+                },
+                {
+                  "axis": "warn_off.stay_contracts[0].goods.materials[1].readings[1].axis",
+                  "band_name": "warn_off.stay_contracts[0].goods.materials[1].readings[1].band_name",
+                  "value": 70.690002
+                }
+              ],
+              "variety_name": "warn_off.stay_contracts[0].goods.materials[1].variety_name"
+            }
+          ]
+        },
+        "id": 152,
+        "payer": 84,
+        "source": {
+          "herd_id": "warn_off.stay_contracts[0].source.herd_id",
+          "kind": 18,
+          "x": 74,
+          "y": 63
+        },
+        "state": "warn_off.stay_contracts[0].state",
+        "turns": 167
+      },
+      {
+        "demander": 150,
+        "ends_turn": 40,
+        "goods": {
+          "fodder": 86.309998,
+          "food": 3.61,
+          "materials": [
+            {
+              "amount": 30.76,
+              "material_id": "hide",
+              "readings": [
+                {
+                  "axis": "warn_off.stay_contracts[1].goods.materials[0].readings[0].axis",
+                  "band_name": "warn_off.stay_contracts[1].goods.materials[0].readings[0].band_name",
+                  "value": 19.629999
+                },
+                {
+                  "axis": "warn_off.stay_contracts[1].goods.materials[0].readings[1].axis",
+                  "band_name": "warn_off.stay_contracts[1].goods.materials[0].readings[1].band_name",
+                  "value": 44.790001
+                }
+              ],
+              "variety_name": "warn_off.stay_contracts[1].goods.materials[0].variety_name"
+            },
+            {
+              "amount": 33.830002,
+              "material_id": "fibre",
+              "readings": [
+                {
+                  "axis": "warn_off.stay_contracts[1].goods.materials[1].readings[0].axis",
+                  "band_name": "warn_off.stay_contracts[1].goods.materials[1].readings[0].band_name",
+                  "value": 107.519997
+                },
+                {
+                  "axis": "warn_off.stay_contracts[1].goods.materials[1].readings[1].axis",
+                  "band_name": "warn_off.stay_contracts[1].goods.materials[1].readings[1].band_name",
+                  "value": 82.5
+                }
+              ],
+              "variety_name": "warn_off.stay_contracts[1].goods.materials[1].variety_name"
+            }
+          ]
+        },
+        "id": 101,
+        "payer": 175,
+        "source": {
+          "herd_id": "warn_off.stay_contracts[1].source.herd_id",
+          "kind": 185,
+          "x": 171,
+          "y": 182
+        },
+        "state": "warn_off.stay_contracts[1].state",
+        "turns": 40
+      },
+      {
+        "demander": 49,
+        "ends_turn": 37,
+        "goods": {
+          "fodder": 77.110001,
+          "food": 71.349998,
+          "materials": [
+            {
+              "amount": 17.110001,
+              "material_id": "hide",
+              "readings": [
+                {
+                  "axis": "warn_off.stay_contracts[2].goods.materials[0].readings[0].axis",
+                  "band_name": "warn_off.stay_contracts[2].goods.materials[0].readings[0].band_name",
+                  "value": 48.540001
+                },
+                {
+                  "axis": "warn_off.stay_contracts[2].goods.materials[0].readings[1].axis",
+                  "band_name": "warn_off.stay_contracts[2].goods.materials[0].readings[1].band_name",
+                  "value": 66.32
+                }
+              ],
+              "variety_name": "warn_off.stay_contracts[2].goods.materials[0].variety_name"
+            },
+            {
+              "amount": 81.540001,
+              "material_id": "fibre",
+              "readings": [
+                {
+                  "axis": "warn_off.stay_contracts[2].goods.materials[1].readings[0].axis",
+                  "band_name": "warn_off.stay_contracts[2].goods.materials[1].readings[0].band_name",
+                  "value": 33.470001
+                },
+                {
+                  "axis": "warn_off.stay_contracts[2].goods.materials[1].readings[1].axis",
+                  "band_name": "warn_off.stay_contracts[2].goods.materials[1].readings[1].band_name",
+                  "value": 18.709999
+                }
+              ],
+              "variety_name": "warn_off.stay_contracts[2].goods.materials[1].variety_name"
+            }
+          ]
+        },
+        "id": 158,
+        "payer": 10,
+        "source": {
+          "herd_id": "warn_off.stay_contracts[2].source.herd_id",
+          "kind": 160,
+          "x": 100,
+          "y": 89
+        },
+        "state": "warn_off.stay_contracts[2].state",
+        "turns": 85
+      },
+      {
+        "demander": 44,
+        "ends_turn": 6,
+        "goods": {
+          "fodder": 42.91,
+          "food": 3.64,
+          "materials": [
+            {
+              "amount": 12.09,
+              "material_id": "hide",
+              "readings": [
+                {
+                  "axis": "warn_off.stay_contracts[3].goods.materials[0].readings[0].axis",
+                  "band_name": "warn_off.stay_contracts[3].goods.materials[0].readings[0].band_name",
+                  "value": 1.49
+                },
+                {
+                  "axis": "warn_off.stay_contracts[3].goods.materials[0].readings[1].axis",
+                  "band_name": "warn_off.stay_contracts[3].goods.materials[0].readings[1].band_name",
+                  "value": 64.269997
+                }
+              ],
+              "variety_name": "warn_off.stay_contracts[3].goods.materials[0].variety_name"
+            },
+            {
+              "amount": 77.989998,
+              "material_id": "fibre",
+              "readings": [
+                {
+                  "axis": "warn_off.stay_contracts[3].goods.materials[1].readings[0].axis",
+                  "band_name": "warn_off.stay_contracts[3].goods.materials[1].readings[0].band_name",
+                  "value": 93.690002
+                },
+                {
+                  "axis": "warn_off.stay_contracts[3].goods.materials[1].readings[1].axis",
+                  "band_name": "warn_off.stay_contracts[3].goods.materials[1].readings[1].band_name",
+                  "value": 32.790001
+                }
+              ],
+              "variety_name": "warn_off.stay_contracts[3].goods.materials[1].variety_name"
+            }
+          ]
+        },
+        "id": 3,
+        "payer": 173,
+        "source": {
+          "herd_id": "warn_off.stay_contracts[3].source.herd_id",
+          "kind": 7,
+          "x": 133,
+          "y": 144
+        },
+        "state": "warn_off.stay_contracts[3].state",
+        "turns": 94
+      },
+      {
+        "demander": 111,
+        "ends_turn": 107,
+        "goods": {
+          "fodder": 95.720001,
+          "food": 19.129999,
+          "materials": [
+            {
+              "amount": 5.15,
+              "material_id": "hide",
+              "readings": [
+                {
+                  "axis": "warn_off.stay_contracts[4].goods.materials[0].readings[0].axis",
+                  "band_name": "warn_off.stay_contracts[4].goods.materials[0].readings[0].band_name",
+                  "value": 66.830002
+                },
+                {
+                  "axis": "warn_off.stay_contracts[4].goods.materials[0].readings[1].axis",
+                  "band_name": "warn_off.stay_contracts[4].goods.materials[0].readings[1].band_name",
+                  "value": 4.05
+                }
+              ],
+              "variety_name": "warn_off.stay_contracts[4].goods.materials[0].variety_name"
+            },
+            {
+              "amount": 16.27,
+              "material_id": "fibre",
+              "readings": [
+                {
+                  "axis": "warn_off.stay_contracts[4].goods.materials[1].readings[0].axis",
+                  "band_name": "warn_off.stay_contracts[4].goods.materials[1].readings[0].band_name",
+                  "value": 45.75
+                },
+                {
+                  "axis": "warn_off.stay_contracts[4].goods.materials[1].readings[1].axis",
+                  "band_name": "warn_off.stay_contracts[4].goods.materials[1].readings[1].band_name",
+                  "value": 109.029999
+                }
+              ],
+              "variety_name": "warn_off.stay_contracts[4].goods.materials[1].variety_name"
+            }
+          ]
+        },
+        "id": 132,
+        "payer": 136,
+        "source": {
+          "herd_id": "warn_off.stay_contracts[4].source.herd_id",
+          "kind": 6,
+          "x": 158,
+          "y": 147
+        },
+        "state": "warn_off.stay_contracts[4].state",
+        "turns": 171
+      }
+    ],
+    "stay_default_turns": 20
+  },
   "world_epoch": 25
 }

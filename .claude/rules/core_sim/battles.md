@@ -464,6 +464,10 @@ of another people as a detached party; the unit stays in the order of battle, ma
   `ceil(workers x war.starving_desertion_share)` soldiers, who go back into the home band's cohort as workers (the Squad's want is unchanged). A
   returning party is aimed at its home band by `war::aim_returning_parties` (before `advance_band_movement`, after `follow_armies`: every way a unit is turned home, a settled battle, a broken group, a recall, leaves the party `Returning` and it steps home on the very next movement step) and then left to `advance_expeditions`' ordinary `Returning` arm and fold-back; the turn after it folds, a
   unit whose party is gone has `march` cleared and `sent` zeroed (`settle_folded_units`): a Squad's survivors are workers again and the levy restaffs its row on the next turn; a war party is removed. **A party with no one left ends where it stands** (`war::end_empty_parties`, after `resolve_battles`, before `advance_tribe_levy`): an Attack party whose cohort holds no one (its working bracket is 0; a party's head count is whole from the launch and a battle kills whole soldiers, so it reaches 0 exactly; wounded are inside that bracket) is folded through `fold_party_into_band` (gear back on the home shelf, worn as it is) and settled the same turn, so the Squad reads home at once and the levy restaffs it next turn instead of after an empty walk. Any survivor, wounded included, still walks home. Pinned by `tests/war.rs` `a_party_that_loses_every_soldier_ends_where_it_stands_and_the_guard_refills` / `a_party_with_a_survivor_is_still_away`; whole losses by `a_battle_kills_and_wounds_whole_soldiers`.
+- **A source is a target too** (#844, `warn-off.md` -> "Soldiers sent at a source"): `MarchTarget::Source { faction, source }`,
+  sent with `unit_march ... tile <x> <y> | herd <id>` or `war_party ...` the same way, and `MarchPhase::HoldingSource
+  { since_turn }` (wire word `holding`, not `is_holding()`) is where it ends; `unit_source <f> <unit> raze | take
+  [band=<id>]` acts on it. A march on a source halts on the tile (no gates). Lever: `war.source_hold_turns` (10).
 - **`unit_recall <faction> <unit>`** (`apply_unit_recall`) turns an away unit's party `Returning` and marks the unit
   `Returning` (it is refused for a unit that is not away). `recall_expedition` on the party's own id has the same effect,
   and the unit reads `Returning` from the next turn.
@@ -622,6 +626,18 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   sorties and fights it in the open. A unit homed at the camp but stationed elsewhere is not exempt, and one homed
   elsewhere but stationed at the camp is. A unit walking to defend is away, so it is never in the garrison the camp
   fields (`stands_at` is `None` while away): the camp battle's own side and the units joining it are disjoint. A chase of an army that is not at the gates of the chaser's own camp is unchanged.
+- **A chase that loses its army says so** (`CommandEventKind::ArmyGotAway`, `army_got_away`). `war::tell_chases_lost`
+  (exclusive, `.after(advance_expeditions)`, before `post_arrived_envoys`) finds each unit chasing an army
+  (`MarchTarget::Army`; `Marching`, `Arrived` or `AtGates`, never returning or fighting) whose target has no live party
+  and ends the chase through `end_lost_chase` (the one function `step_party` also ends a lost chase through): the unit
+  takes its camp back (`resume_march`) or goes home, and ONE line goes to the chaser's people. It runs the turn the enemy
+  folds, while the enemy unit is still in the tree (`settle_folded_units` removes it next turn); it changes orders only,
+  the walk starts next turn. Detail `status=fell_back|gone unit= enemy_unit= against= fought=0|1 next=home|camp [camp=]
+  x= y= enemy_name= unit_name=`; `fell_back` when the enemy unit was still marked returning, else `gone`; `fought` is
+  `last_battle.turn >= left_home_turn`; names ride last with spaces as underscores. The label reads `<enemy> of Faction n
+  fell back before <chaser>` or `<enemy> of Faction n is gone; <chaser> gives up the chase`; an enemy out of the tree is
+  named by the march's `target_name`. An army destroyed later in the stage (after the system ran) is told by the
+  `step_party` path next turn, through the same function.
 - **Last seen.** An enemy army that is still away but out of sight stays in the set with `in_sight` false at its last
   known tile, size, level and status for `war.last_seen_fade_turns` turns (`combat_config.json` -> `war`, opening **5**;
   kept while `tick - last_seen_turn <= fade`, `0` keeps none), then drops. It is **not a target**: `SightedArmies::get`
@@ -971,7 +987,8 @@ goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
   their soldier units; then only when that camp is taken or a unit breaks there. The nearest
   enemy unit is credited, then the lowest unit id. The leader dies
   (`headquarters_leader_death`), its people die as combat casualties on the home band, it re-forms
-  at home for the levy to refill, and both peoples get `headquarters_overrun`.
+  at home for the levy to refill, and both peoples get `headquarters_overrun`. It is an attack, so
+  the two peoples are hostile (`warn-off.md` -> "Hostility").
 - **Sighted** outside a camp of its people like a recon party (`SightKind::Headquarters`, key
   `HQ_KEY_BASE`, count = its people), and a legal `unit_attack` target.
 - **Sent at.** The chaser halts within `war.contact_radius` of its hex. An away soldier unit of its

@@ -87,7 +87,9 @@ fn roamers(
             continue;
         };
         let returning = match march.phase {
-            MarchPhase::Marching | MarchPhase::AtGates { .. } => false,
+            MarchPhase::Marching
+            | MarchPhase::AtGates { .. }
+            | MarchPhase::HoldingSource { .. } => false,
             MarchPhase::Returning => true,
             // A chaser that has walked up to what it follows halts `Arrived`; it is still in
             // contact with it.
@@ -786,7 +788,7 @@ fn chase_contacts(
             .units
             .get(&chaser.unit)
             .and_then(|u| u.march.as_ref())
-            .map(|m| m.target)
+            .map(|m| m.target.clone())
         {
             Some(MarchTarget::Army { unit, .. }) => Some(unit),
             Some(MarchTarget::Headquarters { unit, .. }) => {

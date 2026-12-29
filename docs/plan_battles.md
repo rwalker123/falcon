@@ -815,8 +815,8 @@ governments already use for work: nothing is borrowed.
 - **On turn 1 there is only the band**, so its militia is all the fighting it has; guards and the
   national army become real as a tribe, a city or a nation forms.
 - **Marching is ordered from the root of the order of battle.** March on… and Recall… sit in
-  the full view's top bar, for the whole people, never on a unit; a chooser lists every Squad,
-  grouped by its army and unit, and the player ticks who goes. A guard not called up can only
+  the full view's top bar, for the whole people, never on a unit; the chart ticks who goes (a tick square
+  on every unit that can go, a parent ticking its leaves; no food is asked, soldiers pack for the walk). A guard not called up can only
   be sent within its government's lands.
 
 ### Where leaders come from (#956)

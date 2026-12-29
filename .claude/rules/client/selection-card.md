@@ -1006,8 +1006,7 @@ phrase the tint tests are one string — the BUILT badges' own shape.
 
 **AND A FULL-WIDTH SENTENCE THAT LEADS WITH THE MARK IS A WARNING**, which is now a rule in
 `detail_bbcode` rather than a list of known sentences. It tested `line == OVERGRAZING_WARNING` by
-equality, so every other hazard sentence rendered in the muted `INK_DIM` a descriptive line gets —
-including `HERDERS_SHED_FORMAT`, the one line in the client that says animals are drifting off.
+equality, so every other hazard sentence rendered in the muted `INK_DIM` a descriptive line gets.
 
 ### RETIRED — `Keepers:`, `Keeping:`, and finally `At risk:` itself
 
@@ -1017,8 +1016,8 @@ including `HERDERS_SHED_FORMAT`, the one line in the client that says animals ar
 > panel. Again, way too wordy… get rid of the short 2 work… completely and make the tooltip be the
 > 'This ground is slipping…' text."*
 >
-> **What renders now is one row and one hover.** The rung row appends a state word —
-> `🌾 Tended 90% ⚠ slipping` (`🐄 Domesticated 100% ⚠ drifting` on the animal web) — and the block's
+> **What renders now is one row and one hover.** The rung row appends the hazard mark alone —
+> `🌾 Tended 90% ⚠` (`🐄 Domesticated 100% ⚠` on the animal web; the state word was dropped, the hover says it) — and the block's
 > `tooltip_text` carries the remedy alone: *"This ground is slipping — add hands to this row's
 > crew."* (it named the Agriculture role until `docs/plan_site_crews.md` retired the keeping pools).
 > **No shortfall figure and no countdown appear on this card at all.**
@@ -1051,7 +1050,7 @@ The rest of this section records how the row got there, and is superseded by the
   this rung is sliding back"* was the row saying a build's crew is under the rate, on a surface that is
   not the row the player would act on. `BUILD_TURNS_NEVER` says it where the meter is.
 - **`Keepers:` stated a DEMAND in hands, every turn, on a herd where nothing was wrong.** What a head
-  count is for is *am I short* — which `HERDERS_SHED_FORMAT` carries, with the count, and only when the
+  count is for is *am I short* — which the rung row's ⚠ hover carries, with the count, and only when the
   pool has failed to cover this herd. `KEEPERS_ROW`, `HERDERS_STAFFED_FORMAT`, `HERDERS_UNDER_FORMAT`,
   `herders_label` and `herders_value_hex` are gone.
 - **`At risk:` is WARN-inked now** (`_value_hex`'s own case). It fell through to neutral INK for as

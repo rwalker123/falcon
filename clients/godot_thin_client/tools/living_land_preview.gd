@@ -244,6 +244,7 @@ func _board() -> void:
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	await _check_fog()
 	await _check_hidden_chip()
+	await _check_parties()
 	await _check_icons_return()
 
 func _shoot_rocky() -> void:
@@ -300,6 +301,22 @@ func _check_markers() -> void:
 	_check("a step being built keeps its badge, on the plants", bool(tended["badged"]))
 	_check("a neighbour's field and pen are marked as theirs",
 		_map._living_land.foreign_land().size() == 2 * LivingLandLayer.FOREIGN_STRIDE)
+	_check_one_edge_per_people()
+
+## A field the land draws and the warn-off section also names wears one edge, not two.
+func _check_one_edge_per_people() -> void:
+	var land: PackedInt32Array = _map._living_land.foreign_land()
+	if land.size() < LivingLandLayer.FOREIGN_STRIDE:
+		return
+	var overlays := _map._band_overlays
+	overlays._people_on_tiles.clear()
+	overlays.set_foreign_workings([{"x": land[0], "y": land[1], "faction": land[2]}])
+	overlays._note_foreign_workings(_map.last_hex_radius, _map.last_origin)
+	overlays._note_foreign_land(_map.last_hex_radius, _map.last_origin)
+	overlays.set_foreign_workings([])
+	var noted: Dictionary = overlays._people_on_tiles
+	_check("a field two sources name wears one edge",
+		noted.size() == 2 and noted[Vector2i(land[0], land[1])]["factions"].keys() == [land[2]])
 
 ## The board opens on counts alone, and three presses of N come back round to them.
 func _check_label_steps() -> void:
@@ -400,6 +417,106 @@ func _check_hidden_chip() -> void:
 	_check("its farm is in plain sight", _on_land(_map.secondary_food_key(CROWDED.x, CROWDED.y)))
 	var hidden: Dictionary = _map._band_overlays.hidden_source_state().get(CROWDED, {})
 	_check("so the chip does not report it, %s" % [hidden], hidden.is_empty())
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+
+## A travelling party is people on the land, and its disc comes back where the people cannot be told apart.
+const PARTY_ID := 9000
+const PARTY_OPEN := Vector2i(6, 19)           # plain open ground
+const PARTY_OPEN_GOAL := Vector2i(7, 19)
+const PARTY_CAMP := Vector2i(3, 5)            # a camp is drawn here
+const PARTY_CAMP_GOAL := Vector2i(4, 5)
+const PARTY_ENVOY_WAITS := Vector2i(5, 5)
+const PARTY_TRADE := Vector2i(9, 19)
+const PARTY_TRADE_GOAL := Vector2i(10, 19)
+const PARTY_PAIR := Vector2i(12, 19)
+const PARTY_FOREIGN := Vector2i(14, 19)
+const PARTY_FOREIGN_GOAL := Vector2i(15, 19)
+const PARTY_TRADE_SIZE := 6
+const PARTY_ENVOY_SIZE := 1
+const PARTY_ZOOM := 120.0
+const PARTY_FAR_ZOOM := 20.0   # the view stops short of it
+const PARTY_BELOW := 0.9
+
+func _party(offset: int, tile: Vector2i, goal: Vector2i, size: int, mission: String, faction: int) -> Dictionary:
+	var row := {"entity": PARTY_ID + offset, "band_id": PARTY_ID + offset, "name": "Party %d" % offset,
+		"faction": faction, "current_x": tile.x, "current_y": tile.y, "size": size,
+		"is_expedition": true, "expedition_mission": mission, "expedition_phase": "outbound",
+		"labor_assignments": []}
+	if goal != tile:
+		row["is_traveling"] = true
+		row["travel_target_x"] = goal.x
+		row["travel_target_y"] = goal.y
+	return row
+
+func _party_soldiers(id: int, tile: Vector2i) -> Dictionary:
+	return {"id": id, "name": "Guard %d" % id, "kind": "unit", "parent": 0, "x": tile.x, "y": tile.y,
+		"warriors": PARTY_TRADE_SIZE, "level": 0, "status": HudArmyVocab.STATUS_MARCHING, "home_band": 0,
+		"has_home_band": false, "station_band": 0, "has_station": false, "walking_to": 0, "walk_turns_left": 0,
+		"battle": 0, "in_supply": true, "target_band": 0, "target_unit": 0}
+
+## The parties come up over half a second or so, so let them walk in first.
+func _shoot_party(title: String) -> void:
+	for i in COST_FRAMES:
+		await get_tree().process_frame
+	await _shoot(title)
+
+func _drawn(offset: int, tile: Vector2i) -> bool:
+	return _map.living_land_draws_party(tile, PARTY_ID + offset)
+
+func _check_parties() -> void:
+	_check("the layer draws parties from the zoom the name pill appears at",
+		is_equal_approx(_map._living_land._engine.party_from(), MapView.BAND_NAME_PILL_MIN_RADIUS))
+	var snap := _board_snapshot()
+	var rows: Array = snap["populations"]
+	rows.append(_party(1, PARTY_OPEN, PARTY_OPEN_GOAL, PARTY_ENVOY_SIZE, "envoy", HudConst.PLAYER_FACTION_ID))
+	rows.append(_party(2, PARTY_CAMP, PARTY_CAMP_GOAL, PARTY_ENVOY_SIZE, "envoy", HudConst.PLAYER_FACTION_ID))
+	rows.append(_party(3, PARTY_ENVOY_WAITS, PARTY_ENVOY_WAITS, PARTY_ENVOY_SIZE, "envoy", HudConst.PLAYER_FACTION_ID))
+	rows.append(_party(4, PARTY_TRADE, PARTY_TRADE_GOAL, PARTY_TRADE_SIZE, "trade", HudConst.PLAYER_FACTION_ID))
+	rows.append(_party(5, PARTY_PAIR, PARTY_PAIR + Vector2i.RIGHT, PARTY_ENVOY_SIZE, "trade", HudConst.PLAYER_FACTION_ID))
+	rows.append(_party(6, PARTY_PAIR, PARTY_PAIR + Vector2i.RIGHT, PARTY_ENVOY_SIZE, "envoy", HudConst.PLAYER_FACTION_ID))
+	rows.append(_party(7, PARTY_FOREIGN, PARTY_FOREIGN_GOAL, PARTY_ENVOY_SIZE, "envoy", RIVAL))
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(snap))
+	_look_at(Vector2(PARTY_OPEN.x, PARTY_OPEN.y), PARTY_ZOOM)
+	await _shoot_party("living_party_open")
+	_check("an envoy crossing open land is people", _drawn(1, PARTY_OPEN))
+	_check("a trade party of six is people", _drawn(4, PARTY_TRADE))
+	_check("two parties on one hex are both people", _drawn(5, PARTY_PAIR) and _drawn(6, PARTY_PAIR))
+	_check("a party that is not the player's is people too", _drawn(7, PARTY_FOREIGN))
+	_look_at(Vector2(PARTY_TRADE.x, PARTY_TRADE.y), PARTY_ZOOM)
+	await _shoot_party("living_party_trade")
+	_look_at(Vector2(PARTY_PAIR.x, PARTY_PAIR.y), PARTY_ZOOM)
+	await _shoot_party("living_party_pair")
+	_look_at(Vector2(PARTY_FOREIGN.x, PARTY_FOREIGN.y), PARTY_ZOOM)
+	await _shoot_party("living_party_foreign")
+	_look_at(Vector2(PARTY_CAMP.x, PARTY_CAMP.y), PARTY_ZOOM)
+	await _shoot_party("living_party_over_camp")
+	_check("an envoy over a camp is people", _drawn(2, PARTY_CAMP))
+	# Soldiers on the same hexes: over the camp the hex is a deck, on open land one army stands beside the envoy.
+	_map.set_army_units([_party_soldiers(1, PARTY_CAMP), _party_soldiers(2, PARTY_OPEN)])
+	await _shoot_party("living_party_deck")
+	_check("the camp and the army are a deck", _map.tile_has_deck(PARTY_CAMP))
+	_check("an envoy on a deck's hex is still people", _drawn(2, PARTY_CAMP))
+	_check("and is not its camp card", int(_map.camp_on_tile(PARTY_CAMP).get("entity", -1)) != PARTY_ID + 2)
+	_check("an envoy beside an army on open land is people and not a card",
+		_drawn(1, PARTY_OPEN) and not _map.tile_has_deck(PARTY_OPEN))
+	_map.set_army_units([])
+	_look_at(Vector2(PARTY_ENVOY_WAITS.x, PARTY_ENVOY_WAITS.y), PARTY_ZOOM)
+	await _shoot_party("living_party_waiting")
+	_check("an envoy waiting in a camp is people", _drawn(3, PARTY_ENVOY_WAITS))
+	_look_at(Vector2(PARTY_OPEN.x, PARTY_OPEN.y), PARTY_FAR_ZOOM)
+	await _shoot("living_party_far")
+	_check("the view cannot go out past where the icon gives way, so the gate is asked at a smaller hex",
+		_map.last_hex_radius > MapView.BAND_NAME_PILL_MIN_RADIUS)
+	var shown_radius := _map.last_hex_radius
+	_map.last_hex_radius = MapView.BAND_NAME_PILL_MIN_RADIUS * PARTY_BELOW
+	_check("below that hex size the disc is back", not _drawn(1, PARTY_OPEN) and not _drawn(4, PARTY_TRADE))
+	_map.last_hex_radius = shown_radius
+	_check("and at the size it was drawn at the people are back", _drawn(1, PARTY_OPEN))
+	_look_at(Vector2(PARTY_OPEN.x, PARTY_OPEN.y), PARTY_ZOOM)
+	_toggle(MapToggles.LIVING_LAND, false)
+	await _shoot("living_party_off")
+	_check("with the layer off the disc is back", not _drawn(1, PARTY_OPEN) and not _drawn(4, PARTY_TRADE))
+	_toggle(MapToggles.LIVING_LAND, true)
 	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
 
 func _check_icons_return() -> void:

@@ -23,8 +23,8 @@ What a hex holds is drawn on the hex itself: the plants that grow there, herds g
 - **Camps** grow from tents to huts, a village, a town and a city.
 - **A sacred site** has a cairn with offerings. A **monument** you raise is a carved standing stone.
 - **Natural wonders** you have found stand on the land too: a Great Peak towers over the land around it, its summit gold above the clouds, and a Verdant Basin is a terraced spring under one giant tree. Snow or flowers spread onto the ground beside them.
-- **People** work where you sent them and walk home with what they gathered. More figures mean more hands.
-- **Another people's** fields and pens have a thin edge in their colour.
+- **People** work where you sent them and walk home with what they gathered. More figures mean more hands. A trade party or an envoy on its way is one to three figures walking across the hexes, in the colour of its people; zoom far out, or turn the living land off, and it is a small round mark again.
+- **Another people's** fields and pens, and every hex they are working, have a thin edge in their colour. Hexes you work have one in yours.
 
 A small tag shows how many people work each place. Press **N** to add the names of things, again to hide both, and again to bring the counts back. Your own fields and pens, the wood and stone you have found, sacred sites, monuments and wonders stay on ground you only remember. Herds and other people's land show only where you can see now.
 
@@ -35,6 +35,8 @@ Icons still stand for anything a crowded hex has no room to draw.
 Click a tile to select what is on it. If more than one thing is there, click the same tile again to step through each band, then each army, then each herd, then the land itself. An army shows as one line per people, and clicking yours opens the order of battle.
 
 **Selecting a band shows its work.** Every hex the band works gets an outline inside its border, in the colour of the job (food, a material, a build). The outline fills clockwise as hands are put on the job, and a faint remainder shows how many more it could use. A thin trail runs from each worked hex back to the camp, and small dots travelling along it are the goods coming home, each kind of good in its own colour. Point at a chip in the work bar to fade every other kind of work. A round mark on a hex's top corner means something needs you: red for a build that has stalled, amber for a source being over-cut, slipping or overstaffed, and gold when the next step is ready. A ring around the band's token splits by kind of work.
+
+**Worked hexes have a border in the colour of the people who work them,** yours included, whether or not a band is selected. Hexes that touch share one border round the group. A hex worked by two peoples wears both borders, one inside the other.
 
 **Hovering a hex shows a card.** Point at any hex and a card appears beside it: the terrain and its coordinates, small tags (the food kind, temperature, a river, `last seen` for ground you only remember, the name of each band working the hex), then a row for each herd, forage patch, working and job on the hex. Every figure names what it counts: `128 head`, `40 stone left`, `3 of 3 hunters`. A bar shows how full a herd, patch or seam is, or how well a job is staffed. A small pen or field icon after a name marks a penned herd or a cultivated patch. A wood stand that has been cut shows what it grows back each turn. A job that needs you says so beneath its name. The rates a job brings in appear only for the band you have selected; a build is named for what is being built and shows how much is done.
 

@@ -889,8 +889,12 @@ func event_attention() -> Array:
 ##
 ## **NON-LOCATING AND CARRYING ITS BAND**: the row opens the receiving band's Dealings tab
 ## (`ATTENTION_PANEL_SUBJECT`), where the answer is given; a map jump would put the player on a hex
-## with nothing to press. `warn` and never `blocking` -- silence is a refusal, the sim's rule, and the
-## orb's job is to say what walking away costs, not to hold the turn. Capped like the awaiting rows.
+## with nothing to press. `warn` and never `blocking`. Only an item between OUR OWN bands is here: another people's ask
+## is `DealingAskController`'s, with a card of its own and a row that holds the turn. Capped like the awaiting rows.
+## The orb row's label: one waiting item reads generically, several say how many.
+func _dealing_attention_label(rows: Array) -> String:
+    return HudDealingsVocab.ATTENTION_LABEL if rows.size() == 1 else HudDealingsVocab.ATTENTION_LABEL_MANY_FORMAT % rows.size()
+
 func build_dealing_attention() -> Array:
     var per_band: Dictionary = {}
     var order: Array[int] = []
@@ -899,6 +903,9 @@ func build_dealing_attention() -> Array:
             continue
         var dealing: Dictionary = dealing_variant
         if int(dealing.get("receiver_faction", HudConst.NO_FACTION_ID)) != HudConst.PLAYER_FACTION_ID:
+            continue
+        # Another people's ask has its own card and its own rows (`DealingAskController`); what is left is our own bands'.
+        if HudAskVocab.is_ask(dealing):
             continue
         var band_id := int(dealing.get("receiver_band", HudConst.NO_BAND_ID))
         if band_id == HudConst.NO_BAND_ID:
@@ -928,11 +935,32 @@ func build_dealing_attention() -> Array:
             "kind": HudDealingsVocab.ATTENTION_KIND_DEALING,
             "owner": band_id,
             "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-            "label": HudDealingsVocab.ATTENTION_LABEL if rows.size() == 1 \
-                else HudDealingsVocab.ATTENTION_LABEL_MANY_FORMAT % rows.size(),
+            "label": _dealing_attention_label(rows),
             "detail": HudDealingsVocab.ATTENTION_DETAIL_FORMAT % [people, band_name],
             HudAttentionVocab.ATTENTION_PANEL_SUBJECT: band_id,
             "x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING,
+        })
+    # A source held against us by another people's soldiers is an alert that jumps to the place (#844).
+    for row in _band_labor.warn_off().rows("held_sources"):
+        var source: Dictionary = row.get("source", {})
+        if int(row.get("against", -1)) != HudConst.PLAYER_FACTION_ID \
+                or int(source.get("kind", HudWarnVocab.SOURCE_NONE)) == HudWarnVocab.SOURCE_NONE:
+            continue
+        # A tile jumps to itself; a herd to the hex it stands on while it is in view, else the row does not locate.
+        var at := Vector2i(int(source.get("x", 0)), int(source.get("y", 0)))
+        if int(source.get("kind", HudWarnVocab.SOURCE_NONE)) == HudWarnVocab.SOURCE_HERD:
+            var herd := _band_labor.find_world_herd(String(source.get("herd_id", "")))
+            at = Vector2i(int(herd.get("x", HudAttentionVocab.ATTENTION_NON_LOCATING)),
+                int(herd.get("y", HudAttentionVocab.ATTENTION_NON_LOCATING))) if not herd.is_empty() \
+                else Vector2i(HudAttentionVocab.ATTENTION_NON_LOCATING, HudAttentionVocab.ATTENTION_NON_LOCATING)
+        var holder := FactionMark.faction_name(int(row.get("holder", -1)))
+        items.append({
+            "kind": HudWarnVocab.ATTENTION_KIND_HELD,
+            "owner": int(row.get("unit", 0)),
+            "severity": HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL,
+            "label": HudWarnVocab.ORB_HELD_FORMAT % holder,
+            "detail": HudWarnVocab.source_words(source),
+            "x": at.x, "y": at.y,
         })
     return items
 

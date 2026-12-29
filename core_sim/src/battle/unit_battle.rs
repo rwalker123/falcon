@@ -56,6 +56,8 @@ pub(super) struct UnitPass<'a> {
     pub marched: &'a std::collections::BTreeSet<UnitId>,
     /// What leaders add to each unit this turn.
     pub leads: &'a crate::leader_help::Leads,
+    /// **Skirmishes this pass fought**, for the hostility system to read (the pass has no world).
+    pub skirmishes: &'a std::cell::RefCell<Vec<crate::hostility::SkirmishTrigger>>,
 }
 
 /// A feed line for the attacking people, who do not own the camp's band.

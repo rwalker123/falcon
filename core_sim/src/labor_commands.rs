@@ -1088,6 +1088,16 @@ pub fn apply_assign_labor(
     // **A STAFFED ROW IS NEVER UNSTAFFED BY A COUNT** (#871): its count is the player's Max and `0`
     // means no Max; `stop_labor` ends the row.
     let unstaffing = workers == 0 && !target.is_need_row() && !target.is_staffed();
+    // **A source soldiers hold against this people cannot be worked** (`warn_soldiers::held_against`):
+    // refused first, naming the soldiers' people and the place, and no promise is broken. Taking
+    // hands off it is never refused.
+    if !unstaffing {
+        if let Some(reason) = crate::warn_off::SourceRef::of_target(&target)
+            .and_then(|source| crate::warn_soldiers::held_refusal(world, faction, &source))
+        {
+            return Err(refused(event_kind, format!("assign_labor: {reason}")));
+        }
+    }
     let staffing_a_standing_pool = matches!(
         target,
         LaborTarget::Roadwork | LaborTarget::Tile { .. } | LaborTarget::Band { .. }
@@ -1288,6 +1298,16 @@ pub fn apply_assign_labor(
     // rather than losing what was on the road with the row.
     if let Some(row) = dropped_row.as_ref() {
         crate::bring_the_dropped_party_home(world, band.entity, row);
+    }
+    // **A PLAYER ORDER THAT WORKS A SOURCE BREAKS A PROMISE TO LEAVE IT** (`docs/plan_warn_off.md`
+    // §2), judged once the order has stood: it staffed hands, or it is a staffed row (which works
+    // with no hands), or it keeps a hunt by need (which musters by itself), and the row was not
+    // dropped. An order that staffs nobody and leaves no row breaks nothing, and a refused order
+    // never reaches here.
+    if dropped_row.is_none() && (applied > 0 || target.is_staffed() || target.is_need_row()) {
+        if let Some(source) = crate::warn_off::SourceRef::of_target(&target) {
+            crate::warn_dealings::break_promise_if_any(world, faction, &source);
+        }
     }
     if let (Some(rung), true) = (off_site_sow, applied > 0 || target.is_staffed()) {
         let ladder = world.resource::<LadderConfigHandle>().get();

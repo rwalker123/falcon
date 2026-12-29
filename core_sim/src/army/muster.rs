@@ -342,6 +342,7 @@ mod tests {
                 resume: None,
                 muster: hex,
                 by_report: false,
+                crew: None,
             }),
             last_battle: None,
             left_home_turn: 0,

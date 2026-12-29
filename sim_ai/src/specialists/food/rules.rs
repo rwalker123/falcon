@@ -20,9 +20,9 @@ use super::ledger::{
     survives, Book, Change, PatchBook, Projection, Reassignment, BEST_FLOOR,
 };
 use super::sources::{
-    cluster_sites, crew_take, deal_free_hands, eaten_realized, foreign_band_at, is_walkable,
-    keeping_hands, patch_per_worker_yield, surplus_hands, sustained_hands, workable_patch_at,
-    DealtSite, KeptSite, Source, SourceKey,
+    cluster_sites, crew_take, deal_free_hands, eaten_realized, foreign_band_at, has_live_claim,
+    is_walkable, keeping_hands, patch_per_worker_yield, surplus_hands, sustained_hands,
+    workable_patch_at, DealtSite, KeptSite, Source, SourceKey,
 };
 use super::{
     Food, INTENT_ASSIGN, INTENT_DRAWDOWN, INTENT_FEED_MOVE, INTENT_HOLD, INTENT_HUNT,
@@ -470,6 +470,9 @@ impl Food {
                 .find(|(kept, _)| kept == key)
                 .map_or(0, |(_, floor)| *floor)
                 .max(keeping_hands(view, row))
+                // A source this people has a live claim on keeps a hand: a draw thins it, never
+                // empties it (a troubled row is emptied by `row_to_empty`, not through here).
+                .max(u32::from(has_live_claim(view, band.faction, key)))
         };
         let mut drawn = Drawn {
             hands: idle.min(want),
@@ -668,8 +671,10 @@ impl Food {
             };
             return Some((row, key.clone(), true, why));
         }
+        // The lowest row is only the lowest: a source this people has a live claim on is not it.
         worked
             .into_iter()
+            .filter(|(_, key)| !has_live_claim(view, band.faction, key))
             .min_by(|(a, _), (b, _)| {
                 Self::row_rate(memory, band, a).total_cmp(&Self::row_rate(memory, band, b))
             })
@@ -2026,6 +2031,11 @@ impl Food {
             if !patch.build_destination_rung.is_empty() {
                 continue;
             }
+            // Another people's patch may be gathered from but not built on: the sim refuses the
+            // climb, and asking would spend the band's one upgrade of the turn on it.
+            if patch.owner.is_some_and(|owner| owner != self.faction) {
+                continue;
+            }
             let climb = if !patch.quote(crate::rungs::PLANT_TENDED).reached {
                 cultivation.then_some(Climb::Tended)
             } else if goals.ground_rung == GroundRung::Field
@@ -3184,6 +3194,13 @@ impl Food {
             .iter()
             .filter(|row| row.kind == ROLE_FORAGE && row.workers > 0 && !Self::is_paused(row))
             .filter(|row| {
+                !has_live_claim(
+                    view,
+                    band.faction,
+                    &SourceKey::Patch(Tile::new(row.target_x, row.target_y)),
+                )
+            })
+            .filter(|row| {
                 workable_patch_at(view, Tile::new(row.target_x, row.target_y))
                     .is_some_and(|patch| patch.build_destination_rung.is_empty())
             })
@@ -4095,6 +4112,171 @@ mod tests {
         );
     }
 
+    /// **A SOURCE THE SEAT PROMISED TO LEAVE, OR THAT SOLDIERS HOLD AGAINST IT, IS NOT A SOURCE**
+    /// (`docs/plan_warn_off.md` §2, §3) - not for `Food`'s source list, `Land`'s cluster reading nor
+    /// the land reading (`ground.rs`) - and a rule that still names it sends nothing. The same frame
+    /// without the promise shows the source in every one of them.
+    #[test]
+    fn a_promised_or_held_source_is_no_source_for_food_land_or_the_ground_reading() {
+        use sim_runtime::{HeldSourceState, LeavePromiseState, WarnSourceState};
+        let tile_source = |tile: Tile| WarnSourceState {
+            kind: sim_runtime::WARN_SOURCE_TILE,
+            x: tile.x,
+            y: tile.y,
+            herd_id: String::new(),
+        };
+        let herd_source = || WarnSourceState {
+            kind: sim_runtime::WARN_SOURCE_HERD,
+            herd_id: HERD_ID.to_owned(),
+            ..Default::default()
+        };
+        let promise = |source: WarnSourceState, promiser: u32| LeavePromiseState {
+            promiser,
+            to: FACTION + 1,
+            source,
+            turn: 1,
+        };
+        let held = |source: WarnSourceState, against: u32| HeldSourceState {
+            holder: FACTION + 1,
+            against,
+            source,
+            unit: 1,
+            since_turn: 1,
+        };
+        // Where each reading sees the patch and the herd.
+        let seen = |view: &SeatView| {
+            let memory = memory_forecasting(view);
+            let band = own_band(view);
+            let sources = food().reachable_sources(view, &memory, band);
+            let in_food = (
+                sources
+                    .iter()
+                    .any(|s| s.key == SourceKey::Patch(RICH_PATCH)),
+                sources.iter().any(|s| matches!(s.key, SourceKey::Herd(_))),
+            );
+            let cluster =
+                crate::specialists::food::cluster_take(view, &memory, band, HERE, 17, &|_| false);
+            let in_land = (
+                cluster.sites.iter().any(|(tile, _, _)| *tile == RICH_PATCH),
+                false,
+            );
+            let reading = Reading::read(view, &memory, band);
+            let in_ground = (
+                reading
+                    .sites
+                    .iter()
+                    .any(|site| site.herd_id.is_none() && Tile::new(site.x, site.y) == RICH_PATCH),
+                reading.sites.iter().any(|site| site.herd_id.is_some()),
+            );
+            (in_food, in_land, in_ground)
+        };
+        // The ground reading carries only sources that give food: the patch regrows.
+        let regrowing = |view: &mut SeatView| {
+            for patch in &mut view.snapshot.forage_patches {
+                patch.regrowth_samples = vec![0.0, 1.0, 0.0];
+            }
+        };
+        let open = a_view_with(regrowing);
+        let ((food_patch, food_herd), (land_patch, _), (ground_patch, ground_herd)) = seen(&open);
+        assert!(
+            food_patch && food_herd && land_patch && ground_patch && ground_herd,
+            "**LIVENESS**: without the promise every reading has the patch and the herd"
+        );
+        let barred = |edit: &dyn Fn(&mut sim_runtime::WarnOffState)| {
+            let view = a_view_with(|view| {
+                regrowing(view);
+                edit(&mut view.snapshot.warn_off);
+            });
+            seen(&view)
+        };
+        let gone = |readings: ((bool, bool), (bool, bool), (bool, bool)), patch: bool| {
+            let ((food_patch, food_herd), (land_patch, _), (ground_patch, ground_herd)) = readings;
+            if patch {
+                assert!(!food_patch && !land_patch && !ground_patch, "{readings:?}");
+                assert!(
+                    food_herd && ground_herd,
+                    "the herd is untouched: {readings:?}"
+                );
+            } else {
+                assert!(!food_herd && !ground_herd, "{readings:?}");
+                assert!(
+                    food_patch && land_patch && ground_patch,
+                    "the patch is untouched: {readings:?}"
+                );
+            }
+        };
+        gone(
+            barred(&|warn| {
+                warn.leave_promises = vec![promise(tile_source(RICH_PATCH), FACTION)];
+            }),
+            true,
+        );
+        gone(
+            barred(&|warn| {
+                warn.held_sources = vec![held(tile_source(RICH_PATCH), FACTION)];
+            }),
+            true,
+        );
+        gone(
+            barred(&|warn| {
+                warn.leave_promises = vec![promise(herd_source(), FACTION)];
+            }),
+            false,
+        );
+        gone(
+            barred(&|warn| {
+                warn.held_sources = vec![held(herd_source(), FACTION)];
+            }),
+            false,
+        );
+        // Another people's promise, or a hold against another people, bars nothing of ours.
+        let other = barred(&|warn| {
+            warn.leave_promises = vec![promise(tile_source(RICH_PATCH), FACTION + 1)];
+            warn.held_sources = vec![held(tile_source(RICH_PATCH), FACTION + 1)];
+        });
+        assert_eq!(other, seen(&open));
+    }
+
+    /// **No rule opens, restaffs or builds on a barred source**: the post-filter's reading of a
+    /// command, and that a stop on it stays allowed.
+    #[test]
+    fn a_command_on_a_barred_source_is_named_and_a_stop_is_not() {
+        use sim_runtime::{LeavePromiseState, WarnSourceState};
+        let view = a_view_with(|view| {
+            view.snapshot.warn_off.leave_promises = vec![LeavePromiseState {
+                promiser: FACTION,
+                to: FACTION + 1,
+                source: WarnSourceState {
+                    kind: sim_runtime::WARN_SOURCE_TILE,
+                    x: RICH_PATCH.x,
+                    y: RICH_PATCH.y,
+                    herd_id: String::new(),
+                },
+                turn: 1,
+            }];
+        });
+        let specialist = food();
+        let barred = specialist.assign(own_band(&view), &SourceKey::Patch(RICH_PATCH), 1);
+        let open = specialist.assign(own_band(&view), &SourceKey::Patch(NEAR_PATCH), 1);
+        let stop = specialist
+            .release(own_band(&view), &SourceKey::Patch(RICH_PATCH), 0)
+            .expect("a release");
+        assert!(Food::names_barred_source(&view, FACTION, &barred));
+        assert!(!Food::names_barred_source(&view, FACTION, &open));
+        assert!(!Food::names_barred_source(&view, FACTION, &stop));
+        let build = CommandPayload::BuildRung {
+            faction_id: FACTION,
+            band_id: None,
+            verb: "cultivate".to_owned(),
+            target_x: Some(RICH_PATCH.x),
+            target_y: Some(RICH_PATCH.y),
+            herd_id: None,
+            material: None,
+            branch: None,
+        };
+        assert!(Food::names_barred_source(&view, FACTION, &build));
+    }
+
     /// **A PATCH A SIBLING CAMPS ON OR WALKS TO IS THE SIBLING'S** - a band split to feed opens its
     /// row a turn or two after it arrives, so the parent must not take the patch meanwhile (bench
     /// seed 3, t5). Between two bands bound for one tile the lower band id keeps it.
@@ -4899,6 +5081,31 @@ mod tests {
         // and the sim staffs the build.
         assert_eq!(proposal.commands.len(), 1);
         assert_eq!(proposal.cost.workers, 9);
+    }
+
+    /// **A patch another people owns is never climbed**: the sim refuses it, and the refused order
+    /// would be the band's one upgrade of the turn. The same patch owned by this people is.
+    #[test]
+    fn a_patch_another_people_owns_is_not_upgraded() {
+        let owned_by = |owner: u32| {
+            let mut view = a_parked_band();
+            for patch in &mut view.snapshot.forage_patches {
+                if Tile::new(patch.x, patch.y) == RICH_PATCH {
+                    patch.owner = Some(owner);
+                }
+            }
+            food()
+                .upgrade_the_ground(
+                    &view,
+                    &plan_with_food_share(1.0),
+                    &memory(),
+                    own_band(&view),
+                    &Reassignment::NONE,
+                )
+                .is_some()
+        };
+        assert!(owned_by(FACTION), "its own patch climbs");
+        assert!(!owned_by(FACTION + 1), "another people's does not");
     }
 
     /// **A build the band cannot keep once it stands is not declared** (`docs/plan_site_crews.md`
@@ -6561,6 +6768,188 @@ mod tests {
             ),
             0.1
         );
+    }
+
+    /// The tile row of a source in the warn-off wire's shape.
+    fn warn_tile(tile: Tile) -> sim_runtime::WarnSourceState {
+        sim_runtime::WarnSourceState {
+            kind: sim_runtime::WARN_SOURCE_TILE,
+            x: tile.x,
+            y: tile.y,
+            herd_id: String::new(),
+        }
+    }
+
+    /// A view whose two forage rows pay differently, the lower being `NEAR_PATCH`'s.
+    fn two_forage_rows_view(claim: impl FnOnce(&mut SeatView)) -> SeatView {
+        a_view_with(|view| {
+            let band = &mut view.snapshot.populations[0];
+            band.idle_workers = 0;
+            band.labor_assignments = vec![
+                forage_row(NEAR_PATCH, 4, 1.6),
+                forage_row(RICH_PATCH, 4, 2.0),
+            ];
+            claim(view);
+        })
+    }
+
+    fn lowest_tile(view: &SeatView) -> Option<(Tile, &'static str)> {
+        food()
+            .row_to_empty(view, &memory(), own_band(view))
+            .map(|(row, _, _, why)| (Tile::new(row.target_x, row.target_y), why))
+    }
+
+    /// **A source this people has a live claim on is never the merely lowest row.** With no claim
+    /// the lowest-paying row is the one to empty; each of the three claims (a pending demand of
+    /// ours, a refusal of ours, a hold of ours) moves the choice to the next lowest row, and a
+    /// claim of another people's, or a claim on another source, moves nothing.
+    #[test]
+    fn a_source_with_a_live_claim_is_never_the_merely_lowest_row() {
+        let unclaimed = two_forage_rows_view(|_| {});
+        assert_eq!(
+            lowest_tile(&unclaimed),
+            Some((NEAR_PATCH, WHY_LOWEST_ROW)),
+            "a people with no claim behaves as before"
+        );
+        let pending_demand = two_forage_rows_view(|view| {
+            view.snapshot.dealings = vec![sim_runtime::DealingState {
+                kind: "demand".into(),
+                sender_faction: FACTION,
+                source: warn_tile(NEAR_PATCH),
+                ..Default::default()
+            }];
+        });
+        let refused = two_forage_rows_view(|view| {
+            view.snapshot.warn_off.refused_demands = vec![sim_runtime::RefusedDemandState {
+                demander: FACTION,
+                refuser: FACTION + 1,
+                source: warn_tile(NEAR_PATCH),
+                turn: 1,
+            }];
+        });
+        let held = two_forage_rows_view(|view| {
+            view.snapshot.warn_off.held_sources = vec![sim_runtime::HeldSourceState {
+                holder: FACTION,
+                against: FACTION + 1,
+                source: warn_tile(NEAR_PATCH),
+                unit: 1,
+                since_turn: 1,
+            }];
+        });
+        for (name, view) in [
+            ("pending demand", pending_demand),
+            ("refusal", refused),
+            ("hold", held),
+        ] {
+            assert_eq!(
+                lowest_tile(&view),
+                Some((RICH_PATCH, WHY_LOWEST_ROW)),
+                "{name}: the next lowest row is considered"
+            );
+        }
+        let theirs = two_forage_rows_view(|view| {
+            view.snapshot.warn_off.refused_demands = vec![
+                sim_runtime::RefusedDemandState {
+                    demander: FACTION + 1,
+                    refuser: FACTION,
+                    source: warn_tile(NEAR_PATCH),
+                    turn: 1,
+                },
+                sim_runtime::RefusedDemandState {
+                    demander: FACTION,
+                    refuser: FACTION + 1,
+                    source: warn_tile(FAR_PATCH),
+                    turn: 1,
+                },
+            ];
+        });
+        assert_eq!(
+            lowest_tile(&theirs),
+            Some((NEAR_PATCH, WHY_LOWEST_ROW)),
+            "another people's demand, or a claim on another source, protects nothing"
+        );
+    }
+
+    /// **A troubled row is still emptied**, claim or no claim: the claim only exempts a row from
+    /// being the lowest.
+    #[test]
+    fn a_troubled_row_with_a_live_claim_is_still_emptied() {
+        let view = a_view_with(|view| {
+            let band = &mut view.snapshot.populations[0];
+            band.idle_workers = 0;
+            band.labor_assignments = vec![
+                forage_row(RICH_PATCH, 4, 2.0),
+                LaborAssignmentState {
+                    overdraws: true,
+                    sustainable_yield: 1.0,
+                    ..hunt_row(6, 8.0, 0)
+                },
+            ];
+            view.snapshot.warn_off.held_sources = vec![sim_runtime::HeldSourceState {
+                holder: FACTION,
+                against: FACTION + 1,
+                source: sim_runtime::WarnSourceState {
+                    kind: sim_runtime::WARN_SOURCE_HERD,
+                    x: 0,
+                    y: 0,
+                    herd_id: HERD_ID.into(),
+                },
+                unit: 1,
+                since_turn: 1,
+            }];
+        });
+        let (row, _, troubled, _) = food()
+            .row_to_empty(&view, &memory(), own_band(&view))
+            .expect("a troubled row");
+        assert_eq!((row.kind.as_str(), troubled), (ROLE_HUNT, true));
+    }
+
+    /// **A claimed row alone is not emptied at all**: nothing else is lowest, so the rule
+    /// proposes no row to empty.
+    #[test]
+    fn a_claimed_only_row_is_not_emptied() {
+        let view = a_view_with(|view| {
+            let band = &mut view.snapshot.populations[0];
+            band.idle_workers = 0;
+            band.labor_assignments = vec![forage_row(NEAR_PATCH, 4, 1.6)];
+            view.snapshot.warn_off.refused_demands = vec![sim_runtime::RefusedDemandState {
+                demander: FACTION,
+                refuser: FACTION + 1,
+                source: warn_tile(NEAR_PATCH),
+                turn: 1,
+            }];
+        });
+        assert_eq!(lowest_tile(&view), None);
+    }
+
+    /// **A draw thins a claimed row but never empties it**: asked for every hand, the rows tier
+    /// leaves the claimed row one.
+    #[test]
+    fn a_draw_never_empties_a_claimed_row() {
+        let view = two_forage_rows_view(|view| {
+            view.snapshot.warn_off.held_sources = vec![sim_runtime::HeldSourceState {
+                holder: FACTION,
+                against: FACTION + 1,
+                source: warn_tile(NEAR_PATCH),
+                unit: 1,
+                since_turn: 1,
+            }];
+        });
+        let band = own_band(&view);
+        let rows: Vec<&LaborAssignmentState> = band.labor_assignments.iter().collect();
+        let drawn = food().draw(&view, &memory(), band, &[], &rows, &[], 100, 0);
+        let left = drawn
+            .reductions
+            .iter()
+            .find(|(key, _)| *key == SourceKey::Patch(NEAR_PATCH))
+            .map(|(_, left)| *left);
+        assert_eq!(left, Some(1), "the claimed row keeps a hand");
+        let other = drawn
+            .reductions
+            .iter()
+            .find(|(key, _)| *key == SourceKey::Patch(RICH_PATCH))
+            .map(|(_, left)| *left);
+        assert_eq!(other, Some(0), "an unclaimed row is emptied as before");
     }
 
     /// **A hunt row in its window is priced at its forecast, not its zero turn.** One hunter

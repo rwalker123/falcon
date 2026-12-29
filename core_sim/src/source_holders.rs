@@ -22,6 +22,12 @@
 //!   command path builds it from the world ([`SourceHolders::from_world`]).
 //! - [`OtherBands`] is that map as one band sees it: the OTHER bands of its people only.
 //!
+//! **A promised source is held too** (`docs/plan_warn_off.md`; `.claude/rules/core_sim/warn-off.md`):
+//! [`SourceHolders::with_promises`] loads the people's `LeavePromises`, and
+//! [`OtherBands::promised`] makes [`OtherBands::blocks_candidate`] and
+//! [`OtherBands::outranks_my_listed_row`] answer true for it, so a chief neither lists a source his
+//! people promised to leave nor keeps a listed row on one. This is the one seam the automatic paths use.
+//!
 //! Who reads it: `food_orders::manage_food_orders` and `keep_on_hand::manage_dig_rows` (a chief never
 //! lists a source another band of his people holds, and retires a duplicate row he loses),
 //! `assign_labor` and the staffing preview ([`other_band_working`]), and the AI seat's source picks.
@@ -30,7 +36,7 @@
 //! improvement, a band improvement, Roadwork, Scout and Warrior are not take sources: several bands
 //! may build one tile improvement together.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::{Resource, World};
 
@@ -40,6 +46,7 @@ use crate::components::{BandId, LaborAllocation, LaborTarget, PopulationCohort};
 use crate::grid_utils::hex_distance_wrapped;
 use crate::keep_on_hand::source_key;
 use crate::orders::FactionId;
+use crate::warn_off::{LeavePromises, SourceRef};
 
 /// **THE KEY OF A TAKE SOURCE ROW**, `None` for any other target.
 pub fn take_source_key(target: &LaborTarget) -> Option<String> {
@@ -92,11 +99,38 @@ pub struct SourceHolders {
     by_key: BTreeMap<String, Vec<Holder>>,
     /// Each band's camp, for the nearest-band rule.
     camps: BTreeMap<BandId, UVec2>,
+    /// The sources each people promised to leave (`LeavePromises`): off limits to every automatic
+    /// path of that people, and no source a chief may list or keep a row on.
+    promised: BTreeSet<(FactionId, SourceRef)>,
     /// The grid width and whether it wraps: what the distance reads.
     geometry: (u32, bool),
 }
 
 impl SourceHolders {
+    /// These holdings plus the sources each people has promised to leave. A promise stays with the
+    /// people that made it, so a band that changes people is judged by its new people's promises.
+    pub fn with_promises(mut self, promises: &LeavePromises) -> Self {
+        self.promised = promises
+            .iter()
+            .map(|(promiser, _, source, _)| (promiser, source.clone()))
+            .collect();
+        self
+    }
+
+    /// These holdings plus the sources soldiers hold against each people
+    /// ([`crate::warn_soldiers::held_sources`]): off limits to every automatic path exactly as a
+    /// promised one is, through the same set - there is no second seam. The hold lifts with the unit.
+    pub fn with_held(mut self, oob: Option<&crate::army::OrderOfBattle>) -> Self {
+        if let Some(oob) = oob {
+            self.promised.extend(
+                crate::warn_soldiers::held_sources(oob)
+                    .into_iter()
+                    .map(|held| (held.against, held.source)),
+            );
+        }
+        self
+    }
+
     /// The holdings of `bands` (a band with no durable id holds nothing here).
     pub fn from_bands<'a>(
         bands: impl IntoIterator<
@@ -132,6 +166,10 @@ impl SourceHolders {
         world: &World,
         over: &BTreeMap<bevy::prelude::Entity, LaborAllocation>,
     ) -> Self {
+        let promises = world
+            .get_resource::<LeavePromises>()
+            .cloned()
+            .unwrap_or_default();
         let width = world
             .get_resource::<crate::resources::TileRegistry>()
             .map_or(0, |registry| registry.width);
@@ -156,6 +194,8 @@ impl SourceHolders {
             }),
             (width, wrap),
         )
+        .with_promises(&promises)
+        .with_held(world.get_resource::<crate::army::OrderOfBattle>())
     }
 
     /// These holdings plus the sources a scenario load has reserved (a reservation is a player row of
@@ -223,9 +263,16 @@ impl SourceHolders {
                 (!others.is_empty()).then(|| (key.clone(), others))
             })
             .collect();
+        let promised = self
+            .promised
+            .iter()
+            .filter(|(promiser, _)| *promiser == faction)
+            .map(|(_, source)| source.clone())
+            .collect();
         OtherBands {
             me: band,
             held,
+            promised,
             camps: self.camps.clone(),
             geometry: self.geometry,
         }
@@ -238,6 +285,8 @@ pub struct OtherBands {
     me: Option<BandId>,
     /// Per key: `(band, listed, protected)` of every other band's row.
     held: BTreeMap<String, Vec<(BandId, bool, bool)>>,
+    /// The sources this band's people promised to leave.
+    promised: BTreeSet<SourceRef>,
     camps: BTreeMap<BandId, UVec2>,
     geometry: (u32, bool),
 }
@@ -246,6 +295,13 @@ impl OtherBands {
     /// No other band holds anything (a fixture, or a band alone of its people).
     pub fn none() -> Self {
         Self::default()
+    }
+
+    /// **Has this band's people promised to leave the source `key` names?** No automatic path opens,
+    /// staffs, lists or keeps a row on such a source; a player's own order is never asked.
+    pub fn promised(&self, key: &str) -> bool {
+        !self.promised.is_empty()
+            && SourceRef::of_key(key).is_some_and(|source| self.promised.contains(&source))
     }
 
     /// Whether any other band of the people holds a row on `key`.
@@ -300,6 +356,10 @@ impl OtherBands {
     /// is ahead of this one (nearer, ties to the lower `BandId`). An `improved` source keeps the first-
     /// holder rule: the lower `BandId` wins between chief rows, as before.
     pub fn outranks_my_listed_row(&self, key: &str, tile: UVec2, improved: bool) -> bool {
+        // A promised source is nobody's to hold: a chief row that stands on one is retired.
+        if self.promised(key) {
+            return true;
+        }
         let me = self.me.map_or(u64::MAX, |band| band.0);
         self.held.get(key).is_some_and(|rows| {
             rows.iter().any(|(band, listed, protected)| {
@@ -327,6 +387,9 @@ impl OtherBands {
         mine_listed: bool,
         improved: bool,
     ) -> bool {
+        if self.promised(key) {
+            return true;
+        }
         if mine_listed {
             return self.outranks_my_listed_row(key, tile, improved);
         }

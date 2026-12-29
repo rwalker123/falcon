@@ -36,8 +36,9 @@ use sim_runtime::{
     SettlementStageViewState, SnapshotHeader, SourcePriorityState, StanceAxisState, StanceState,
     StartMarkerState, StockWarningState, TemperatureSurvivabilityState, TerrainOverlayState,
     TerrainSample, TileImprovementState, TileState, VictoryModeSnapshotState, VictoryResultState,
-    VictorySnapshotState, VoiceLineState, VoiceMediumState, WorldDelta, WorldSnapshot,
-    GRAZE_PHASE_COLLAPSING, GRAZE_PHASE_NONE, GRAZE_PHASE_STRESSED, GRAZE_PHASE_THRIVING,
+    VictorySnapshotState, VoiceLineState, VoiceMediumState, WarnOffState, WorldDelta,
+    WorldSnapshot, GRAZE_PHASE_COLLAPSING, GRAZE_PHASE_NONE, GRAZE_PHASE_STRESSED,
+    GRAZE_PHASE_THRIVING,
 };
 
 use sim_runtime::{
@@ -139,6 +140,7 @@ mod subsistence;
 mod trade_history;
 mod treaties;
 mod vision;
+mod warn_off;
 
 pub use campaign::*;
 pub use capture::*;
@@ -1199,6 +1201,7 @@ mod tests {
             dealings: Vec::new(),
             treaties: Vec::new(),
             standing_links: Vec::new(),
+            treaty_peoples: Vec::new(),
             trade_history: Vec::new(),
             battles: Vec::new(),
             army: Vec::new(),
@@ -1214,6 +1217,7 @@ mod tests {
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
+            warn_off: Default::default(),
             tile_improvements: Vec::new(),
             deposits: Vec::new(),
             demographics: Vec::new(),
@@ -1305,6 +1309,7 @@ mod tests {
             dealings: Vec::new(),
             treaties: Vec::new(),
             standing_links: Vec::new(),
+            treaty_peoples: Vec::new(),
             trade_history: Vec::new(),
             battles: Vec::new(),
             army: Vec::new(),
@@ -1320,6 +1325,7 @@ mod tests {
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
+            warn_off: Default::default(),
             tile_improvements: Vec::new(),
             deposits: Vec::new(),
             demographics: Vec::new(),
@@ -1406,6 +1412,7 @@ mod tests {
             dealings: Vec::new(),
             treaties: Vec::new(),
             standing_links: Vec::new(),
+            treaty_peoples: Vec::new(),
             trade_history: Vec::new(),
             battles: Vec::new(),
             army: Vec::new(),
@@ -1421,6 +1428,7 @@ mod tests {
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
+            warn_off: Default::default(),
             tile_improvements: Vec::new(),
             deposits: Vec::new(),
             demographics: Vec::new(),

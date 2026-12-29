@@ -260,6 +260,7 @@ func _ready() -> void:
 	await _drive_work_priority()
 	_drive_band_order()
 	_drive_warrior_verbs()
+	_drive_warn_off()
 	_drive_chief_proposal()
 	_drive_tribe_scout()
 	_drive_tribe_rename()
@@ -859,6 +860,54 @@ func _drive_band_order() -> void:
 ## settings (each sent alone, then all together) and a battle's orders, run through the builders and
 ## so through the real parser. The refusals beside them: a militia word the grammar lacks, a retreat
 ## ordered of the militia, the pack, and a payload that names no setting must each build NO line.
+## WARN OFF A SOURCE (#844): every new verb and every new form of an old one, through the real parser.
+## The warned people's band: the BandId the line must carry, and a different ECS entity handle.
+const WARN_DEST := {"destination_band_id": 31, "destination_entity": 32}
+
+func _drive_warn_off() -> void:
+	var tile := {"kind": HudWarnVocab.SOURCE_TILE, "x": 66, "y": 12, "herd_id": ""}
+	var herd := {"kind": HudWarnVocab.SOURCE_HERD, "x": 0, "y": 0, "herd_id": "herd-9"}
+	var base := {"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID, "dest_band": 31, "people": "Brackfolk",
+		"source_words": "the land"}
+	var food := [{"id": "food", "is_material": false, "amount": 4.0}]
+	for source in [tile, herd]:
+		var demand := base.duplicate()
+		demand.merge({"command": HudWarnVocab.COMMAND_DEMAND_LEAVE, "source": source, "envoy": 2 if source == herd else 0})
+		_record("demand_leave", demand, MAIN_SCRIPT.format_diplomacy_command(demand), {}, WARN_DEST)
+		var stay := base.duplicate()
+		stay.merge({"command": HudWarnVocab.COMMAND_OFFER_STAY, "source": source, "turns": 5, "pay": food})
+		_record("offer_stay", stay, MAIN_SCRIPT.format_diplomacy_command(stay), {}, WARN_DEST)
+	var peace := base.duplicate()
+	peace.merge({"command": HudWarnVocab.COMMAND_PROPOSE_PEACE, "envoy": 2, "give": []})
+	_record("propose_peace", peace, MAIN_SCRIPT.format_diplomacy_command(peace), {}, WARN_DEST)
+	var peace_road := peace.duplicate()
+	peace_road["envoy"] = 0
+	_record("propose_peace", peace_road, MAIN_SCRIPT.format_diplomacy_command(peace_road), {}, WARN_DEST)
+	var peace_goods := peace.duplicate()
+	peace_goods["give"] = food
+	_record("propose_peace", peace_goods, MAIN_SCRIPT.format_diplomacy_command(peace_goods), {}, WARN_DEST)
+	var counter := {"command": HudDealingsVocab.COMMAND_ANSWER_DEALING, "faction": HudConst.PLAYER_FACTION_ID,
+		"dealing_id": 7, "answer": HudDealingsVocab.ANSWER_COUNTER, "turns": 5, "pay": food}
+	_record("answer_dealing", counter, MAIN_SCRIPT.format_diplomacy_command(counter), {}, {"expected_dealing_id": 7, "expected_reply": "counter_stay"})
+	for source in [tile, herd]:
+		var march := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_MARCH, "unit": 5,
+			HudArmyVocab.PAYLOAD_TARGET: 31, HudArmyVocab.PAYLOAD_SOURCE: source}
+		_record("unit_march", march, MAIN_SCRIPT.format_unit_order(march))
+	var party_source := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_WAR_PARTY,
+		HudArmyVocab.PAYLOAD_BAND: BAND_ID, HudArmyVocab.PAYLOAD_WARRIORS: 3, HudArmyVocab.PAYLOAD_TARGET: 31,
+		HudArmyVocab.PAYLOAD_SOURCE: tile}
+	_record("war_party", party_source, MAIN_SCRIPT.format_unit_order(party_source))
+	var raze := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_SOURCE, "unit": 5,
+		HudArmyVocab.PAYLOAD_SOURCE_ORDER: HudWarnVocab.SOURCE_ORDER_RAZE}
+	_record("unit_source", raze, MAIN_SCRIPT.format_unit_order(raze))
+	var take := raze.duplicate()
+	take[HudArmyVocab.PAYLOAD_SOURCE_ORDER] = HudWarnVocab.SOURCE_ORDER_TAKE
+	take[HudArmyVocab.PAYLOAD_BAND] = 0
+	_record("unit_source", take, MAIN_SCRIPT.format_unit_order(take))
+	var unaimed := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_SOURCE, "unit": 5}
+	if not MAIN_SCRIPT.format_unit_order(unaimed).is_empty():
+		_fail("unit_source: a line was built with no order")
+
 func _drive_warrior_verbs() -> void:
 	var base := {"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID}
 	for settings in [
@@ -896,7 +945,7 @@ func _drive_warrior_verbs() -> void:
 	_record("war_party", party_band, MAIN_SCRIPT.format_unit_order(party_band))
 	var party_army := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_WAR_PARTY,
 		HudArmyVocab.PAYLOAD_BAND: BAND_ID, HudArmyVocab.PAYLOAD_WARRIORS: 3,
-		HudArmyVocab.PAYLOAD_TARGET_UNIT: 900, HudArmyVocab.PAYLOAD_FOOD: 4}
+		HudArmyVocab.PAYLOAD_TARGET_UNIT: 900}
 	_record("war_party", party_army, MAIN_SCRIPT.format_unit_order(party_army))
 	var party_both := party_army.duplicate()
 	party_both[HudArmyVocab.PAYLOAD_TARGET] = 31
@@ -1697,7 +1746,7 @@ const EXPECTED_KINDS := {
 	# and walked home from, each a bare accept / refuse), TWO gift
 	# settings (off, on), the proposal over a link, the treaty proposal over a link, the envoy, ending a
 	# treaty, and the per-people hospitality both ways.
-	"answer_dealing": 7,
+	"answer_dealing": 8,
 	"set_accept_own_gifts": 2,
 	"propose_trade": 1,
 	"propose_treaty": 1,
@@ -1759,7 +1808,14 @@ const EXPECTED_KINDS := {
 	"supply_not_now": 1,
 	"band_goal": 1,
 	# The war party at a band, then at a sighted army (`unit=`).
-	"war_party": 2,
+	"war_party": 3,
+	# WARN OFF A SOURCE (#844): the demand and the stay offer at a tile and at a herd, peace by road, bare by envoy and with goods, a
+	# march at a tile and at a herd, and the holding unit's Raze and Take.
+	"demand_leave": 2,
+	"offer_stay": 2,
+	"propose_peace": 3,
+	"unit_march": 2,
+	"unit_source": 2,
 	# A band post, a tribe post, and a tribe post with the band post left behind filled. See `_drive_assign_leader`.
 	"assign_leader": 3,
 	# The header pencil on a tribe or city page.
@@ -1868,7 +1924,8 @@ func _push_diplomacy_world() -> void:
 		"treaties": [{"other_faction": FOREIGN_FACTION, "formed_turn": 5, "terms": {
 			"road_rights": true, "hospitality": true, "bundles": []}}],
 		"standing_links": [{"viewer_band": BAND_ID, "other_band": DESTINATION_ID,
-			"other_faction": FOREIGN_FACTION}]})
+			"other_faction": FOREIGN_FACTION}],
+		"treaty_peoples": [FOREIGN_FACTION, ENVOY_FACTION]})
 	_hud.update_goodwill({"known": [], "own": [], "cuts": {
 		"wary_below": GOODWILL_CUT_WARY, "friendly_above": GOODWILL_CUT_FRIENDLY}})
 	_hud.update_dealings(_dealing_fixtures())
@@ -1923,6 +1980,8 @@ func _show_tab(tab: StringName) -> void:
 	band["tile_info"] = {"x": tile.x, "y": tile.y, "visibility_state": "active"}
 	_panel.set_active_tab(tab)
 	_hud.show_unit_selection(band)
+	if _on_tribe_page:
+		_hud._bandpanel.render_tribe(GUARD_TRIBE)
 
 ## Every node under `root` carrying `meta`, in tree order.
 func _all_with_meta(root: Node, meta: StringName) -> Array:
@@ -2139,10 +2198,22 @@ func _drive_scout_pack() -> void:
 	_hud.notify_targeting_click({"x": TARGET_X, "y": TARGET_Y})
 	await _settle()
 
+## The tribe the guard's band joins for the Peoples strip.
+const GUARD_TRIBE := 7
+## While true `_show_tab` lands on the tribe's page, not the band's.
+var _on_tribe_page := false
+
 ## The Peoples tab's verbs: a treaty proposed over the road, one carried by an envoy, ended, and the
 ## per-people hospitality flipped both ways (the closing one confirming, for it breaches a treaty).
 func _drive_treaties_and_hospitality() -> void:
 	_hud._band_labor.reconcile_pending(_hud._band_labor.current_turn() + 1)
+	# The strip (propose, end, hospitality) is the tribe's page's: the band is a member of a tribe, and its page is up.
+	var tribal := _band_fixture()
+	tribal[HudTribeVocab.KEY_TRIBE_ID] = GUARD_TRIBE
+	tribal[HudTribeVocab.KEY_TRIBE_NAME] = "Ashfell"
+	_hud.update_band_alerts([tribal, _party_fixture()])
+	_on_tribe_page = true
+	_hud._bandpanel.render_tribe(GUARD_TRIBE)
 	# ---- over the road to the first people ---------------------------------------------------------
 	_show_tab(BandCityPanel.ZONE_PEOPLES)
 	await _settle()

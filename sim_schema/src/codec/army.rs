@@ -62,6 +62,7 @@ fn create_units<'a>(
             let helpers = builder.create_vector(&helper_rows);
             let hq_goal_kind = builder.shared_string(&unit.hq_goal_kind);
             let command_medium = builder.shared_string(&unit.command_medium);
+            let target_source = crate::codec::warn_off::create_source(builder, &unit.target_source);
             fb::UnitState::create(
                 builder,
                 &fb::UnitStateArgs {
@@ -142,6 +143,12 @@ fn create_units<'a>(
                     hqEnemyNear: unit.hq_enemy_near,
                     hqUnits: unit.hq_units,
                     hqUnitsLimit: unit.hq_units_limit,
+                    targetSource: Some(target_source),
+                    targetSourceFaction: unit.target_source_faction,
+                    hasTargetSourceFaction: unit.has_target_source_faction,
+                    canRaze: unit.can_raze,
+                    canTake: unit.can_take,
+                    takeBand: unit.take_band,
                 },
             )
         })
@@ -351,6 +358,12 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         hq_enemy_near: unit.hqEnemyNear(),
         hq_units: unit.hqUnits(),
         hq_units_limit: unit.hqUnitsLimit(),
+        target_source: crate::codec::warn_off::decode_source(unit.targetSource()),
+        target_source_faction: unit.targetSourceFaction(),
+        has_target_source_faction: unit.hasTargetSourceFaction(),
+        can_raze: unit.canRaze(),
+        can_take: unit.canTake(),
+        take_band: unit.takeBand(),
     }
 }
 
