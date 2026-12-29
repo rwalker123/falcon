@@ -42,7 +42,7 @@ SOURCES = {
     "sheep_c": BIGSOUNDBANK.format("2348"),
     "wolf": PARKS.format("nri/avElement/nri-WolfDENA"),
     "elk": PARKS.format("imr/avElement/yell-ElkBugle2"),
-    "boar": KEPT / "boar.flac",  # felixblume, Freesound 612995, CC0: four bursts of its 246 seconds
+    "boar": KEPT / "boar.flac",  # felix.blume, Freesound 612995, CC0: four bursts of its 246 seconds
     "seal": KEPT / "seal.flac",  # polymorpheva, Freesound 91560, CC0: its first 19 seconds, before a siren
     "stag": KEPT / "stag.flac",  # naturenotesuk, Freesound 757773, CC Attribution 4.0: four bouts of its 148 seconds
     "elephant": COMMONS.format("4/40/Elephant_voice_-_trumpeting.ogg"),  # Info-farmer, CC0
