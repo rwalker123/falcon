@@ -72,6 +72,7 @@ Zoom scales everything: nearly silent with the whole map in view, full from `ZOO
 | BigSoundBank (Joseph Sardin) | CC0 |
 | US National Park Service: wolf, elk | Public domain; asks for credit "where appropriate" |
 | Freesound 612995 (felixblume): boar | CC0 |
+| Freesound 91560 (polymorpheva): seals | CC0 |
 | Freesound 757773 (naturenotesuk): red deer | CC Attribution 4.0 |
 | Wikimedia Commons: elephant (Info-farmer), geese (US Fish and Wildlife Service) | CC0; public domain |
 

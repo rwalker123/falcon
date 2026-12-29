@@ -76,6 +76,7 @@ const CALLS := {
 	"elk": {TAKES: 2, GAIN: 0.3, QUIET_MIN: 30.0, QUIET_MAX: 60.0},
 	"deer": {TAKES: 4, GAIN: 0.45, QUIET_MIN: 20.0, QUIET_MAX: 45.0},
 	"boar": {TAKES: 4, GAIN: 0.5, QUIET_MIN: 14.0, QUIET_MAX: 32.0},
+	"seal": {TAKES: 3, GAIN: 0.45, QUIET_MIN: 12.0, QUIET_MAX: 28.0},
 	"horse": {TAKES: 3, GAIN: 0.5, QUIET_MIN: 14.0, QUIET_MAX: 32.0},
 	"aurochs": {TAKES: 2, GAIN: 0.55, QUIET_MIN: 14.0, QUIET_MAX: 32.0},
 	"sheep": {TAKES: 3, GAIN: 0.5, QUIET_MIN: 8.0, QUIET_MAX: 22.0},
