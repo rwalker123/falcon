@@ -14,7 +14,7 @@ The zoom rail beside the minimap has **＋** and **－** buttons, the current zo
 
 ## What you hear
 
-Select a hex and you hear it: surf, wind in the grass, birds in a forest, frogs in a marsh. Select a band and you hear people around their fire. Select a herd and you hear the animals, though some kinds have no sound yet. Where your people are cutting wood or breaking stone, you hear them at it. Zoom in to hear more, and out to hear less.
+Select a hex and you hear it: surf, wind in the grass, birds in a forest, frogs in a marsh. Select a band and you hear its fire and people at work. As it grows it sounds bigger: voices and children in a village, a market and carts in a town, a crowded street in a city. Select a herd and you hear the animals, though some kinds have no sound yet. Where your people are cutting wood or breaking stone, you hear them at it. Zoom in to hear more, and out to hear less.
 
 With nothing selected, you hear the land in the middle of the screen. On the Production screen you hear the crafts being worked on: flint being chipped, hides scraped, bone and wood carved, baskets woven.
 
@@ -125,5 +125,4 @@ Some places are remarkable: landmarks, and sites that invite your people to sett
 - **The way drawn on the map.** Point at a hex to see the way there and how many turns it takes. *Not built.* (#1194)
 - **Borders and territory.** Ground your people claim, which others can recognise or contest. *Not built.* (#695, #285)
 - **More wondrous sites.** Riches, ruins, other tribes, and landmarks spanning many tiles, each with its own reward. *Partly built:* two kinds of site exist. (#207)
-- **Settlements you can hear growing.** A village will sound busier than a band, and a city busier still. *Not built:* every camp sounds the same. (#1217)
 - **Minerals.** Salt, clay, obsidian, copper, tin and gold, found where the rocks put them. *Not built.* (#325)

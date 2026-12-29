@@ -8,6 +8,14 @@ const SUFFIX := ".mp3"
 
 const PEOPLE := "fireside"
 
+## The settlement stages (`settlement_stage_config.json`) that sound bigger than a fire: `PEOPLE` is the rest,
+## and an army or a party.
+const PEOPLE_BY_STAGE := {
+	"village": "village",
+	"town": "town",
+	"city": "city",
+}
+
 ## What people at work on a hex sound like, by the material they are taking. No row, no sound.
 const WORK_BY_MATERIAL := {
 	"wood": "cutting_wood",
@@ -75,6 +83,9 @@ const BED_GAIN := {
 	"forest": 0.6,
 	"marsh": 0.55,
 	PEOPLE: 0.7,
+	"village": 0.75,
+	"town": 0.8,
+	"city": 0.85,
 	"cutting_wood": 0.7,
 	"breaking_stone": 0.55,
 	"knapping": 0.5,
@@ -121,6 +132,10 @@ const CALL_FILES := {
 ## The loop for a biome id, "" for ground with none (unexplored).
 static func land_for(terrain_id: int) -> String:
 	return String(LAND_BY_TERRAIN.get(TerrainDefinitions.get_names_dict().get(terrain_id, ""), ""))
+
+
+static func people_for(stage: String) -> String:
+	return String(PEOPLE_BY_STAGE.get(stage, PEOPLE))
 
 
 static func bed_path(bed: String) -> String:

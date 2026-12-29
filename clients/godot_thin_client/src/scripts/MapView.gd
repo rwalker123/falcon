@@ -2829,19 +2829,22 @@ func _herd_by_id(herd_id: String) -> Dictionary:
 
 ## What the player is looking at, for `EnvironmentSound`: the selected band, army or herd with the ground it
 ## stands on, else the selected hex. With nothing selected, or the selection scrolled out of view, it is the
-## hex in the middle of the view and `chosen` is false. `work` is the materials crews are taking there. {} for a hex never seen. An animal the fog hides is
+## hex in the middle of the view and `chosen` is false. `stage` is the size of the
+## selected band's settlement, as the map draws it; `work` is the materials crews are taking there. {} for a hex never seen. An animal the fog hides is
 ## left out, so a sound never says more than the map does.
 func sound_subject() -> Dictionary:
 	if terrain_overlay.is_empty() or grid_width <= 0:
 		return {}
 	var tile := selected_tile
 	var people := selected_army_key != ""
+	var stage := ""
 	for unit: Dictionary in units:
 		if selected_unit_id != -1 and int(unit.get("entity", -1)) == selected_unit_id and not _unit_hidden_by_fog(unit):
 			var pos := Array(unit.get("pos", []))
 			if pos.size() == 2:
 				tile = Vector2i(int(pos[0]), int(pos[1]))
 			people = true
+			stage = String(HudFormat.settlement_stage_view(unit)["id"])
 			break
 	var herd := _herd_by_id(selected_herd_id)
 	if not herd.is_empty():
@@ -2863,6 +2866,7 @@ func sound_subject() -> Dictionary:
 		"zoom": zoom_factor,
 		"chosen": chosen,
 		"people": people,
+		"stage": stage,
 		"work": _band_overlays.materials_worked_at(tile),
 		"herd_id": String(herd.get("id", "")),
 		"species": FoodIcons.species_key_for(String(herd.get("label", herd.get("id", "")))) if not herd.is_empty() else "",

@@ -17,7 +17,7 @@ Production screen shows, its benches are heard instead.
 | Selected | Heard |
 |---|---|
 | A hex's land | The ground: sea, river, marsh, grass, forest or bare wind |
-| A band or an army | A fire and low talk in front, the ground faint behind |
+| A band or an army | Its people in front, the ground faint behind; see "The settlements" |
 | A hex where the player's crews cut wood or break stone | The axe or the pick in front, the ground faint behind |
 | A herd | Its call now and then, the ground faint behind |
 | A herd with no recording yet | The ground alone, at its own level |
@@ -47,6 +47,22 @@ remembers, and answers `{}` for a hex never seen. The guard asserts both.
 
 It is an autoload so a run's sounds fade across the scene swap at its end, as the music does. It plays only
 under `Main.tscn`, so no harness makes a noise.
+
+## The settlements
+
+A selected band sounds as big as the map draws it (`HudFormat.settlement_stage_view`: its tribe's stage, else its own).
+An army or a party is the smallest.
+
+| Stage | In front | Behind |
+|---|---|---|
+| nomadic, camp (`fireside`) | A fire | Someone chipping flint and working a hide |
+| `village` | Talk | Children, hammering, a fire |
+| `town` | An ox cart, a market | Hammering, children |
+| `city` | A packed street, a carriage, wagons, hooves | |
+
+**Each has a sound of its own in front**: a bigger crowd alone could not be told apart. **The camp has no talk**: a
+recorded crowd sounds like a crowd however quiet it is, and the ear follows a few clear voices. Hammering is dulled
+and given an echo (`nearby`), or it is beside the listener. Children are dulled too: pitch cuts through more than level.
 
 ## The benches
 
@@ -87,6 +103,7 @@ Zoom scales everything: nearly silent with the whole map in view, full from `ZOO
 | Freesound 59961 (Benboncan): wood carving | CC Attribution 4.0 |
 | Freesound 184383 and 743230 (qubodup): stone and flint; bone | CC0 |
 | Freesound 612995 (felix.blume): boar | CC0 |
+| Freesound 437076, 437078, 437091 (craigsmith): carriage, ox cart, wagon | CC0 |
 | Freesound 91560 (polymorpheva): seals | CC0 |
 | Freesound 157162 (inchadney): grouse | CC Attribution 4.0 |
 | Freesound 757773 (naturenotesuk): red deer | CC Attribution 4.0 |
@@ -101,8 +118,8 @@ NonCommercial. **An Attribution recording needs its row in `manual/14_credits.md
 title, the person, the page, the licence and that it was changed. Freesound's page gives the exact text to use.
 
 The mammoth is an elephant slowed down, the aurochs a cow slowed down, wild fowl borrow the geese and ibex
-the goat (`CALL_FILES`). The two invented species are slowed too: steppe runners a sheep, marsh grazers a goat. The talk is a modern crowd, layered three times and dulled so no word can be made
-out; keep it that way when changing `fireside`.
+the goat (`CALL_FILES`). The two invented species are slowed too: steppe runners a sheep, marsh grazers a goat. The talk is modern crowds, layered
+and dulled so no word can be made out: keep `voices` that way.
 
 `at_work` lays out single strokes with a person's uneven rhythm, for a recording too short to loop whole. The crafts
 are cut the same way: a hide is a hand on a drum skin, with the drum's own note filtered out, flint is the lighter blows on rock, bone is one half-second stroke at

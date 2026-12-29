@@ -46,7 +46,7 @@ func _check_recordings() -> void:
 	_expect(not names.is_empty(), "no biomes to check")
 	for id in names:
 		_expect(Table.land_for(id) != "", "biome %s has no sound" % names[id])
-	for bed in Table.LAND_BY_TERRAIN.values() + [Table.PEOPLE] + Table.WORK_BY_MATERIAL.values() + Table.BENCH_BY_CRAFT.values():
+	for bed in Table.LAND_BY_TERRAIN.values() + [Table.PEOPLE] + Table.PEOPLE_BY_STAGE.values() + Table.WORK_BY_MATERIAL.values() + Table.BENCH_BY_CRAFT.values():
 		_expect(Table.BED_GAIN.has(bed), "%s has no level" % bed)
 		_expect(ResourceLoader.exists(Table.bed_path(bed)), "%s has no recording" % bed)
 	for species in Table.CALLS:
@@ -56,12 +56,14 @@ func _check_recordings() -> void:
 
 
 func _check_levels() -> void:
-	var land := {"terrain_id": SEA, "zoom": CLOSE_ZOOM, "chosen": true, "people": false, "work": [], "herd_id": "", "species": ""}
+	var land := {"terrain_id": SEA, "zoom": CLOSE_ZOOM, "chosen": true, "people": false, "stage": "", "work": [], "herd_id": "", "species": ""}
 	var alone := float(Sound.targets_for(land)["sea"])
 	var camped := Sound.targets_for(land.merged({"people": true}, true))
 	_expect(float(camped["sea"]) < alone, "the sea does not drop behind a band")
 	_expect(float(camped["sea"]) < float(camped[Table.PEOPLE]), "the sea is louder than the band beside it")
 	_expect(float(Sound.targets_for(land.merged({"zoom": 1.0}, true))["sea"]) < alone, "zooming out is not quieter")
+	var town := Sound.targets_for(land.merged({"people": true, "stage": "town"}, true))
+	_expect(town.has("town") and not town.has(Table.PEOPLE), "a town sounds like a camp: %s" % town)
 	var worked := Sound.targets_for(land.merged({"work": ["wood"]}, true))
 	_expect(float(worked["sea"]) < float(worked["cutting_wood"]), "the ground is louder than the axe on it")
 	var one: Array[String] = ["weaving"]
@@ -106,6 +108,10 @@ func _check_map() -> void:
 	map.selected_herd_id = ""
 	map.selected_unit_id = BAND_ENTITY
 	_expect(bool(map.sound_subject()["people"]), "a selected band is not heard")
+	map.units[0]["settlement_stage_id"] = "village"
+	_expect(map.sound_subject()["stage"] == "village", "a village is not heard as one")
+	map.units[0]["tribe_settlement_stage_id"] = "city"
+	_expect(map.sound_subject()["stage"] == "city", "a city's band is not heard as the city")
 	_expect(map.sound_subject()["work"].is_empty(), "a hex nobody works is heard being worked")
 	map._ingest_deposit_workings([{"tile_x": middle.x, "tile_y": middle.y, "material": "wood"}])
 	map.units[0]["labor_assignments"] = [{"kind": "extract", "material": "wood", "workers": 3,

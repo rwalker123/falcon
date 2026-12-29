@@ -106,7 +106,8 @@ static func targets_for(subject: Dictionary) -> Dictionary[String, float]:
 	var near := zoom_gain(float(subject["zoom"]))
 	var people := bool(subject["people"])
 	if people:
-		targets[Table.PEOPLE] = float(Table.BED_GAIN[Table.PEOPLE]) * near
+		var settled := Table.people_for(subject["stage"])
+		targets[settled] = float(Table.BED_GAIN[settled]) * near
 	var in_front := people or Table.CALLS.has(subject["species"])
 	for material: String in subject["work"]:
 		if Table.WORK_BY_MATERIAL.has(material):

@@ -33,6 +33,12 @@ SOURCES = {
     "stream": BIGSOUNDBANK.format("3222"),
     "fire": BIGSOUNDBANK.format("0989"),
     "talk": BIGSOUNDBANK.format("2969"),
+    "gathering": BIGSOUNDBANK.format("3515"),
+    "hundred": BIGSOUNDBANK.format("2970"),
+    "market": BIGSOUNDBANK.format("3381"),
+    "street": BIGSOUNDBANK.format("2676"),
+    "children": BIGSOUNDBANK.format("2746"),
+    "hooves": BIGSOUNDBANK.format("0979"),
     "cloth": BIGSOUNDBANK.format("1104"),
     "wicker": BIGSOUNDBANK.format("0865"),
     "goats": BIGSOUNDBANK.format("1377"),
@@ -48,6 +54,10 @@ SOURCES = {
     "boar": KEPT / "boar.flac",  # felix.blume, Freesound 612995, CC0: four bursts of its 246 seconds
     "bone": KEPT / "bone.flac",  # qubodup, Freesound 743230, CC0: all half a second
     "carving": KEPT / "carving.flac",  # Benboncan, Freesound 59961, CC Attribution 4.0: 47 of its 153 seconds
+    # craigsmith, Freesound pack 24827, CC0: studio effects of the 1930s and 40s, without the spoken label each opens with
+    "ox_cart": KEPT / "ox_cart.flac",  # 437078
+    "carriage": KEPT / "carriage.flac",  # 437076
+    "wagon": KEPT / "wagon.flac",  # 437091
     "seal": KEPT / "seal.flac",  # polymorpheva, Freesound 91560, CC0: its first 19 seconds, before a siren
     "grouse": KEPT / "grouse.flac",  # inchadney, Freesound 157162, CC Attribution 4.0: four calls of its 264 seconds
     "skin": KEPT / "skin.flac",  # hubertmichel, Freesound 40540, CC Attribution 3.0: a hand on a drum skin, all 2 seconds
@@ -218,13 +228,64 @@ def river():
     return band(cut("stream", 20, 64), 80, 7000)
 
 
+SETTLED_SECONDS = 60
+
+
+def voices(layers, high):
+    """Talk too soft and too layered to follow a word of. Each layer: recording, where it starts, how loud."""
+    talk = sum(even(band(cut(name, at, at + SETTLED_SECONDS), 140, high), 2.0) / recording(name).std() * gain
+               for name, at, gain in layers)
+    return talk / talk.std()
+
+
+def around(name, start, end, low, high):
+    """One thing going on among them, over and over; as loud as the voices until it is turned down."""
+    x = band(cut(name, start, end), low, high)
+    x = np.tanh(x / (6 * x.std())) * 6
+    n = SETTLED_SECONDS * RATE
+    once = loop(x, 2.0)
+    return np.vstack([once] * int(np.ceil(n / len(once))))[:n]
+
+
+# Each size has a sound of its own in front. A bigger crowd alone is too subtle to tell them apart.
+
+def nearby(work, high):
+    """Someone at work a little way off: dull, with the air between."""
+    n = SETTLED_SECONDS * RATE
+    x = band(np.vstack([work] * int(np.ceil(n / len(work))))[:n], 150, high)
+    x = in_the_open(x, .5)[:n]
+    return x / x.std()
+
+
+def hammering(high):
+    return nearby(around("carving", 0, 47, 150, high), high)
+
+
 def fireside():
-    """A small band: a fire, and talk too soft and too layered to follow a word of."""
-    n = 60
-    talk = sum(even(band(cut("talk", s, s + n), 140, 1300), 2.0) * g for s, g in ((26, 1.), (50, .8), (72, .7)))
-    fire = band(cut("fire", 2, 2 + n), 250, 9000)
-    fire = np.tanh(fire / (6 * fire.std())) * 6 * fire.std()
-    return talk / talk.std() + 1.1 * fire / fire.std()
+    """A small band: a fire, and someone chipping flint and working a hide beside it. No talk: a crowd is a crowd
+    however quiet, and the ear follows a few clear voices."""
+    return 1.5 * around("fire", 2, 64, 250, 9000) + .3 * nearby(knapping(), 3500) + .28 * nearby(tanning(), 2500)
+
+
+def village():
+    """A hundred and more: children playing and someone at work, among people talking."""
+    return (.7 * voices([("gathering", 2, 1.), ("gathering", 45, .8), ("talk", 40, .8)], 1500)
+            + .24 * around("children", 3, 68, 350, 1600) + .28 * hammering(1800)
+            + .4 * around("fire", 2, 64, 250, 7000))
+
+
+def town():
+    """Hundreds: a market, with an ox cart creaking through it."""
+    return (.9 * voices([("hundred", 10, 1.), ("market", 60, 1.), ("gathering", 30, .7), ("hundred", 120, .8)], 1800)
+            + 1.0 * around("ox_cart", .2, 43, 90, 4000) + .18 * hammering(1500)
+            + .12 * around("children", 3, 68, 350, 1600))
+
+
+def city():
+    """A thousand and more: a packed street, with hooves and iron wheels on stone."""
+    return (voices([("street", 18, 1.), ("market", 150, .8), ("hundred", 60, .8), ("market", 230, .7)], 2200)
+            + .75 * around("carriage", .2, 33.5, 120, 5000) + .9 * around("wagon", 0, 33, 120, 5000)
+            + .7 * around("hooves", 14, 52, 200, 5000))
 
 
 # ---- work: also beds, each already a loop ----
@@ -348,7 +409,7 @@ def geese():
     return [fade(band(cut("geese", a, b), 250, 7000), .3, .8) for a, b in ((0, 4.5), (4, 8.2))]
 
 
-BEDS = [sea, grass, forest, marsh, bare, river, fireside]
+BEDS = [sea, grass, forest, marsh, bare, river, fireside, village, town, city]
 WORK = [cutting_wood, breaking_stone, knapping, tanning, bone_working, woodworking, weaving]
 CALLS = [wolf, mammoth, elk, deer, boar, seal, horse, aurochs, sheep, goat, geese, grouse,
          steppe_runner, marsh_grazer]
