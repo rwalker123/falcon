@@ -2493,6 +2493,7 @@ fn decode_population(
             build_toe: decode_build_toe(row.buildToe()),
             is_queued: row.isQueued(),
             build_fraction: row.buildFraction(),
+            is_repair: row.isRepair(),
         }),
         tribe_threshold: cohort.tribeThreshold(),
         tribe_weights: cohort
@@ -2993,6 +2994,7 @@ fn create_band_improvements<'a>(
                     buildToe: build_toe,
                     isQueued: row.is_queued,
                     buildFraction: row.build_fraction,
+                    isRepair: row.is_repair,
                 },
             )
         })

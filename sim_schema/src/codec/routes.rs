@@ -50,6 +50,7 @@ fn create_routes<'a>(
                     buildTurnsRemaining: route.build_turns_remaining,
                     upkeepMaterialDemand: route.upkeep_material_demand,
                     upkeepMaterialSupplied: route.upkeep_material_supplied,
+                    isRepair: route.is_repair,
                 },
             )
         })
@@ -160,6 +161,7 @@ fn create_tile_improvements<'a>(
                     ownerTribe: improvement.owner_tribe,
                     openToPeople: improvement.open_to_people,
                     storeGoals: Some(store_goals),
+                    isRepair: improvement.is_repair,
                 },
             )
         })
@@ -293,6 +295,7 @@ fn decode_tile_improvement(improvement: fb::TileImprovementState<'_>) -> TileImp
                     .collect()
             })
             .unwrap_or_default(),
+        is_repair: improvement.isRepair(),
     }
 }
 
@@ -324,5 +327,6 @@ fn decode_route(route: fb::RouteState<'_>) -> RouteState {
         build_turns_remaining: route.buildTurnsRemaining(),
         upkeep_material_demand: route.upkeepMaterialDemand(),
         upkeep_material_supplied: route.upkeepMaterialSupplied(),
+        is_repair: route.isRepair(),
     }
 }

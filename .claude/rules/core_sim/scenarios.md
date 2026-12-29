@@ -180,6 +180,11 @@ There is no scenario special case after Startup. `ScenarioSetup` is inserted **b
   a held working's rung both open the working through `DepositRegistry::open`, so they compose in
   either order. Setter refusals are all collected, and any one stops the load before a command is
   replayed.
+- **A held rung opens KEPT.** `write_completion` stamps the seated patch, herd, store or working's
+  `upkeep_supplied` at its keeping basis, so the first Logistics pass counts no shortfall turn before a turn has run
+  (a farm whose keeper walks out past `band_work_range` on turn 1 otherwise slipped on turn 2 under a grace of 1).
+  A save carries the registry whole, and a rung finished in play resets its `neglect_turns`, so neither needs it.
+  Pinned by `scenario_loader::a_farm_a_scenario_seats_opens_kept_and_does_not_slip_while_its_keeper_walks_out`.
 - **`finish_scenario` resets a `leader: true` band's build-turn leadership** (a band of about a hundred banks
   the practice for a chief on the build turn, and that chief's pass would list sources the file's labor rows
   hold): the leadership record is defaulted and the chief's orders and the rows they listed are dropped. A

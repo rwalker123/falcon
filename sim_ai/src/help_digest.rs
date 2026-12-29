@@ -21,7 +21,10 @@ use tracing::info;
 
 use crate::geometry::Tile;
 use crate::import_record::{replay_record, TickPoint};
-use crate::instruments::scoreboard::{ScoreRow, DEATH_CAUSES, NOT_FOOD_LIMITED_TURNS};
+use crate::instruments::scoreboard::{
+    detail_token, ScoreRow, DEATH_CAUSES, DEATH_CAUSE_AGE, DEATH_CAUSE_COLD, DEATH_CAUSE_HEAT,
+    DEATH_CAUSE_HUNGER, EVENT_TICK_LAG, NOT_FOOD_LIMITED_TURNS,
+};
 use crate::llm_digest::{io_at, parse_ticks, DigestError, DIGESTS_DIR, INDEX_FILE, TICKS_AUTO};
 use crate::orchestrator::llm::{round1, signed1};
 use crate::rungs::{ANIMAL_PASTORAL, ANIMAL_PEN};
@@ -605,7 +608,12 @@ fn band_lines(
             "  Soldiers who would fight bare-handed: {bare_soldiers}."
         ));
     }
-    let needs = needs_you(band, previous_size);
+    let needs = needs_you(
+        band,
+        previous_size,
+        &TurnLosses::of(view, band),
+        view.tick(),
+    );
     if !needs.is_empty() {
         lines.push("  Needs you:".to_owned());
         lines.extend(needs.into_iter().map(|row| format!("    - {row}")));
@@ -624,8 +632,6 @@ fn band_lines(
 /// `BandFoodStatus.DEFAULT_CRITICAL_TURNS` (`band_status_config.json` `food_turns.critical`): a
 /// runway under this many turns is starving.
 const FOOD_CRITICAL_TURNS: f32 = 5.0;
-/// `BandFoodStatus.DEFAULT_WARN_MORALE` (`band_status_config.json` `morale.warn`).
-const MORALE_WARN: f32 = 0.40;
 /// `SourceForecast.FOOD_FLOW_MIN`: a shortfall this size or more is a shortfall the display states.
 const FOOD_FLOW_MIN: f32 = 0.001;
 /// `SourceForecast.YIELD_DECIMALS`: the orb prints a shortfall to this many places.
@@ -635,21 +641,64 @@ const TRIGGER_FOOD_FALLING: &str = "food_falling";
 const TRIGGER_LOW_YIELD: &str = "low_yield";
 const TRIGGER_SPOILING: &str = "spoiling";
 const TRIGGER_LAND_SHORTFALL: &str = "land_shortfall";
-/// `DetailFormat.MORALE_CAUSE_*` and the plain (no terrain-rating) labels of `morale_cause_label`.
-const MORALE_CAUSE_LABELS: [(u8, &str); 6] = [
-    (1, "terrain"),
-    (2, "climate"),
-    (3, "unrest"),
-    (4, "far from its sacred ground"),
-    (5, "too many to hold together"),
-    (6, "the leader is failing"),
-];
-const MORALE_CAUSE_WAR: u8 = 7;
-const MORALE_CAUSE_WAR_LABEL: &str = "the camp was taken or warriors lost";
-/// `HudAttentionVocab.DECLINE_REASON_*`.
-const DECLINE_STARVING: &str = "starving";
+/// `HudAttentionVocab.DECLINE_REASON_*`. A reason is a CAUSE: the row is raised only when one holds.
 const DECLINE_PEOPLE_LEAVING: &str = "people leaving";
-const DECLINE_LOW_MORALE: &str = "low morale";
+const DECLINE_LETHAL_COLD: &str = "lethal cold";
+const DECLINE_LETHAL_HEAT: &str = "lethal heat";
+const DECLINE_HUNGER: &str = "died of hunger";
+/// `DECLINE_REASON_KILLED_HUNTING_FORMAT`, with the species lower-cased as the client does.
+const DECLINE_KILLED_HUNTING_PREFIX: &str = "killed hunting ";
+/// `DECLINE_REASON_BATTLE_FORMAT`, less the turn stamp: `7 of Rushford's people fell`.
+const DECLINE_BATTLE_SUFFIX: &str = "people fell";
+/// The command-event kinds the losing-population row reads (`AttentionController.EVENT_KIND_*`).
+const EVENT_KIND_DIED: &str = "died";
+const EVENT_KIND_HUNT_DANGER: &str = "hunt_danger";
+/// The detail tokens those events carry.
+const EVENT_TOKEN_CAUSE: &str = "cause";
+/// `hunt_danger` ends `species=<name>`; the name has spaces, so it is the trailing remainder.
+const EVENT_SPECIES_MARKER: &str = "species=";
+
+/// What the turn just resolved did to one band's people, read off the frame's command events
+/// (`AttentionController.ingest_command_events`): only rows stamped with the turn that resolved
+/// count, since a full frame carries the whole retained ring.
+#[derive(Default)]
+struct TurnLosses {
+    /// Non-age deaths by cause token.
+    deaths: BTreeSet<String>,
+    /// The species a hunt killed this band's hunters on.
+    hunted: Option<String>,
+}
+
+impl TurnLosses {
+    fn of(view: &SeatView, band: &PopulationCohortState) -> Self {
+        let tick = view.tick();
+        let mut losses = Self::default();
+        for event in
+            view.snapshot.command_events.iter().filter(|event| {
+                event.tick + EVENT_TICK_LAG == tick && event.faction == band.faction
+            })
+        {
+            let detail = event.detail.as_deref().unwrap_or_default();
+            match event.kind.as_str() {
+                EVENT_KIND_DIED if event.band == band.band_id => {
+                    if let Some(cause) = detail_token(detail, EVENT_TOKEN_CAUSE) {
+                        if cause != DEATH_CAUSE_AGE {
+                            losses.deaths.insert(cause.to_owned());
+                        }
+                    }
+                }
+                // A hunt_danger row names its band as `died` does; one with none counts for nobody.
+                EVENT_KIND_HUNT_DANGER if event.band == band.band_id => {
+                    if let Some((_, species)) = detail.split_once(EVENT_SPECIES_MARKER) {
+                        losses.hunted = Some(species.trim().to_lowercase());
+                    }
+                }
+                _ => {}
+            }
+        }
+        losses
+    }
+}
 
 fn severity_tag(critical: bool) -> &'static str {
     if critical {
@@ -664,29 +713,43 @@ fn runway_is_critical(turns: f32) -> bool {
     (0.0..NOT_FOOD_LIMITED_TURNS).contains(&turns) && turns < FOOD_CRITICAL_TURNS
 }
 
-/// `AttentionController._decline_reason`, less its two branches that read client-only state (a held
-/// battle panel, the band's tile temperature and terrain rating): the terrain and cold labels use
-/// their plain (not "harsh") wording.
-fn decline_reason(band: &PopulationCohortState, short_of_food: bool) -> String {
-    if short_of_food || runway_is_critical(band.turns_of_food) {
-        return DECLINE_STARVING.to_owned();
+/// `AttentionController._decline_reason`, less the held-battle-panel test (a client-only fact).
+/// The reason is the sim's own account of the turn: the first of a fight of the turn just resolved,
+/// cold, heat, hunger (skipped where a starving row already stands), hunters killed, people
+/// leaving. A break-away names the band that left, not one that shrank, so it is no cause here. Old age, people sent out, a split and morale alone are not
+/// causes, so a shrink with none of them is `None` and raises no row.
+fn decline_reason(
+    band: &PopulationCohortState,
+    losses: &TurnLosses,
+    tick: u64,
+    starving_row: bool,
+) -> Option<String> {
+    let fresh_battle = band.has_last_battle
+        && band.last_battle_killed > 0
+        && u64::from(band.last_battle_turn) + EVENT_TICK_LAG >= tick;
+    if fresh_battle {
+        return Some(format!(
+            "{} of {}'s {DECLINE_BATTLE_SUFFIX}",
+            band.last_battle_killed,
+            band_name(band)
+        ));
+    }
+    if losses.deaths.contains(DEATH_CAUSE_COLD) {
+        return Some(DECLINE_LETHAL_COLD.to_owned());
+    }
+    if losses.deaths.contains(DEATH_CAUSE_HEAT) {
+        return Some(DECLINE_LETHAL_HEAT.to_owned());
+    }
+    if losses.deaths.contains(DEATH_CAUSE_HUNGER) && !starving_row {
+        return Some(DECLINE_HUNGER.to_owned());
+    }
+    if let Some(species) = &losses.hunted {
+        return Some(format!("{DECLINE_KILLED_HUNTING_PREFIX}{species}"));
     }
     if band.last_emigrated > 0 {
-        return DECLINE_PEOPLE_LEAVING.to_owned();
+        return Some(DECLINE_PEOPLE_LEAVING.to_owned());
     }
-    if band.morale_cause == MORALE_CAUSE_WAR {
-        return MORALE_CAUSE_WAR_LABEL.to_owned();
-    }
-    if let Some((_, label)) = MORALE_CAUSE_LABELS
-        .iter()
-        .find(|(cause, _)| *cause == band.morale_cause)
-    {
-        return (*label).to_owned();
-    }
-    if fixed(band.morale) < MORALE_WARN {
-        return DECLINE_LOW_MORALE.to_owned();
-    }
-    String::new()
+    None
 }
 
 /// The chief's published rows for the band: `(build offer, land advice)`, as
@@ -710,7 +773,12 @@ fn chief_rows(
 /// (`food_falling` / `low_yield` / `spoiling`), then the land warning. Producers that need
 /// client-only state (pending edits, pens and herds a band keeps, expeditions, tribe and city
 /// rows, the command-event rows) are not here.
-fn needs_you(band: &PopulationCohortState, previous_size: Option<u32>) -> Vec<String> {
+fn needs_you(
+    band: &PopulationCohortState,
+    previous_size: Option<u32>,
+    losses: &TurnLosses,
+    tick: u64,
+) -> Vec<String> {
     let name = band_name(band);
     let mut rows = Vec::new();
     let (offer, advice) = chief_rows(band);
@@ -731,18 +799,16 @@ fn needs_you(band: &PopulationCohortState, previous_size: Option<u32>) -> Vec<St
             severity_tag(true)
         ));
     }
-    // Producer 2 - losing population: smaller than the band was a turn ago.
+    // Producer 2 - losing population: smaller than the band was a turn ago AND something that turn
+    // killed or drove out its people. A shrink with no such cause raises no row.
+    let starving_row = short || runway_is_critical(band.turns_of_food);
     if previous_size.is_some_and(|before| band.size < before) {
-        let reason = decline_reason(band, short);
-        rows.push(format!(
-            "[{}] {name} losing population{}",
-            severity_tag(false),
-            if reason.is_empty() {
-                String::new()
-            } else {
-                format!(": {reason}")
-            }
-        ));
+        if let Some(reason) = decline_reason(band, losses, tick, starving_row) {
+            rows.push(format!(
+                "[{}] {name} losing population: {reason}",
+                severity_tag(false)
+            ));
+        }
     }
     // Producer 3 - idle workers, else the first of the chief's offers whose trigger matches. The
     // sim's sentence rides under whichever row carries it.
@@ -932,7 +998,7 @@ pub fn run(args: HelpDigestArgs) -> Result<(), DigestError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sim_runtime::LeaderBankState;
+    use sim_runtime::{CommandEventState, LeaderBankState};
 
     #[test]
     fn auto_takes_every_fifth_tick_from_two_and_the_last() {
@@ -976,6 +1042,39 @@ mod tests {
         assert!(!text.contains("Hurt:") && !text.contains("Militia:") && !text.contains("Herd"));
     }
 
+    fn starving_band() -> PopulationCohortState {
+        PopulationCohortState {
+            band_id: 3,
+            name: "Rushford".to_owned(),
+            size: 10,
+            turns_of_food: NOT_FOOD_LIMITED_TURNS,
+            ..Default::default()
+        }
+    }
+
+    fn event(kind: &str, band: u64, detail: &str) -> CommandEventState {
+        CommandEventState {
+            tick: LOSS_TICK - 1,
+            kind: kind.to_owned(),
+            detail: Some(detail.to_owned()),
+            band,
+            ..Default::default()
+        }
+    }
+
+    const LOSS_TICK: u64 = 9;
+
+    fn losing_rows(band: &PopulationCohortState, events: Vec<CommandEventState>) -> Vec<String> {
+        let mut view = SeatView {
+            snapshot: sim_runtime::WorldSnapshot::default(),
+            last_acted_tick: None,
+        };
+        view.snapshot.header.tick = LOSS_TICK;
+        view.snapshot.command_events = events;
+        let losses = TurnLosses::of(&view, band);
+        needs_you(band, Some(band.size + 2), &losses, LOSS_TICK)
+    }
+
     #[test]
     fn needs_you_lists_the_orbs_rows_for_a_band() {
         let band = PopulationCohortState {
@@ -992,12 +1091,20 @@ mod tests {
             }],
             ..Default::default()
         };
-        let rows = needs_you(&band, Some(12));
+        let hunger = event("died", 3, "band=3 count=1 bracket=working cause=hunger");
+        let mut view = SeatView {
+            snapshot: sim_runtime::WorldSnapshot::default(),
+            last_acted_tick: None,
+        };
+        view.snapshot.header.tick = LOSS_TICK;
+        view.snapshot.command_events = vec![hunger];
+        let losses = TurnLosses::of(&view, &band);
+        // Hunger is the starving row's own story, so the losing row is not raised for it.
+        let rows = needs_you(&band, Some(12), &losses, LOSS_TICK);
         assert_eq!(
             rows,
             vec![
                 "[critical] Rushford starving: short 0.40 food — more hands on food".to_owned(),
-                "[warn] Rushford losing population: starving".to_owned(),
                 "[warn] 2 idle workers: Rushford. Chief says: \"Dig a storage pit.\"".to_owned(),
             ]
         );
@@ -1005,7 +1112,126 @@ mod tests {
             turns_of_food: NOT_FOOD_LIMITED_TURNS,
             ..Default::default()
         };
-        assert!(needs_you(&calm, None).is_empty());
+        assert!(needs_you(&calm, None, &TurnLosses::default(), LOSS_TICK).is_empty());
+    }
+
+    #[test]
+    fn a_shrink_with_no_cause_raises_no_losing_row() {
+        let band = starving_band();
+        // Old age, a morale-low band and a death of another band are no cause.
+        let events = vec![
+            event("died", 3, "band=3 count=1 bracket=elder cause=age"),
+            event("died", 4, "band=4 count=1 bracket=working cause=cold"),
+        ];
+        let low_morale = PopulationCohortState {
+            morale: 0,
+            ..starving_band()
+        };
+        assert!(losing_rows(&band, events.clone()).is_empty());
+        assert!(losing_rows(&low_morale, events).is_empty());
+        // A band that did not shrink raises none whatever the events say.
+        let cold = event("died", 3, "band=3 count=1 bracket=working cause=cold");
+        let mut view = SeatView {
+            snapshot: sim_runtime::WorldSnapshot::default(),
+            last_acted_tick: None,
+        };
+        view.snapshot.header.tick = LOSS_TICK;
+        view.snapshot.command_events = vec![cold];
+        let losses = TurnLosses::of(&view, &band);
+        assert!(needs_you(&band, Some(band.size), &losses, LOSS_TICK).is_empty());
+    }
+
+    #[test]
+    fn each_cause_raises_the_losing_row_with_its_reason() {
+        let band = starving_band();
+        let row = |reason: &str| vec![format!("[warn] Rushford losing population: {reason}")];
+        assert_eq!(
+            losing_rows(
+                &band,
+                vec![event("died", 3, "band=3 count=1 bracket=child cause=cold")]
+            ),
+            row("lethal cold")
+        );
+        assert_eq!(
+            losing_rows(
+                &band,
+                vec![event("died", 3, "band=3 count=1 bracket=child cause=heat")]
+            ),
+            row("lethal heat")
+        );
+        assert_eq!(
+            losing_rows(
+                &band,
+                vec![event(
+                    "died",
+                    3,
+                    "band=3 count=2 bracket=working cause=hunger"
+                )]
+            ),
+            row("died of hunger")
+        );
+        assert_eq!(
+            losing_rows(
+                &band,
+                vec![event(
+                    "hunt_danger",
+                    3,
+                    "killed=1.200 wounded=0.500 band=3 species=Wild Aurochs"
+                )]
+            ),
+            row("killed hunting wild aurochs")
+        );
+        // A hunt line naming no band counts for nobody.
+        assert!(losing_rows(
+            &band,
+            vec![event(
+                "hunt_danger",
+                0,
+                "killed=1.200 wounded=0.500 species=Wild Aurochs"
+            )]
+        )
+        .is_empty());
+        let leaving = PopulationCohortState {
+            last_emigrated: 2,
+            ..starving_band()
+        };
+        assert_eq!(losing_rows(&leaving, Vec::new()), row("people leaving"));
+        // A break-away names the band that LEFT, so it gives a row to no other band.
+        for side in ["lost", "gained"] {
+            assert!(losing_rows(
+                &band,
+                vec![event(
+                    "band_broke_away",
+                    3,
+                    &format!("band=3 from=1 to=2 side={side}")
+                )]
+            )
+            .is_empty());
+        }
+        let fought = PopulationCohortState {
+            has_last_battle: true,
+            last_battle_killed: 7,
+            last_battle_turn: (LOSS_TICK - 1) as u32,
+            ..starving_band()
+        };
+        assert_eq!(
+            losing_rows(&fought, Vec::new()),
+            row("7 of Rushford's people fell")
+        );
+        // A battle of an earlier turn is not why the band shrank now.
+        let old_fight = PopulationCohortState {
+            last_battle_turn: (LOSS_TICK - 5) as u32,
+            ..fought
+        };
+        assert!(losing_rows(&old_fight, Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn an_event_of_an_earlier_turn_is_no_cause() {
+        let band = starving_band();
+        let mut stale = event("died", 3, "band=3 count=1 bracket=working cause=cold");
+        stale.tick = LOSS_TICK - 4;
+        assert!(losing_rows(&band, vec![stale]).is_empty());
     }
 
     fn band_report(band: PopulationCohortState, snapshot: sim_runtime::WorldSnapshot) -> String {

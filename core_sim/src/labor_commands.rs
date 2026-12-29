@@ -1013,9 +1013,10 @@ pub fn apply_assign_labor(
         // the warriors do.
         LaborTarget::Roadwork => CommandEventKind::CancelOrder,
         LaborTarget::Extract { .. } => CommandEventKind::Extraction,
-        // A tile or band improvement has no web's channel; it reports on the generic one, as the
-        // pools do.
-        LaborTarget::Tile { .. } | LaborTarget::Band { .. } => CommandEventKind::CancelOrder,
+        // A tile or band improvement (a store) is work on the ground, the channel the chief's
+        // approval of the same build reports on. It rode the cancel-order channel, so a build
+        // started with no Max read "cancel_order ... band x0 (no max)".
+        LaborTarget::Tile { .. } | LaborTarget::Band { .. } => CommandEventKind::Extraction,
     };
 
     // **THE SCOUT ROW IS A RANGE, NOT A HEAD COUNT** (#875): the count slot names the tiles past the
@@ -1407,13 +1408,32 @@ pub fn apply_assign_labor(
     } else {
         String::new()
     };
+    // A store's line names the build, as the approval's does ("build a drying rack"), not the
+    // row's kind ("band x0").
+    let line = match &target {
+        LaborTarget::Tile { branch, .. } | LaborTarget::Band { branch, .. } => {
+            let ladder = world.resource::<LadderConfigHandle>().get();
+            let phrase = ladder
+                .rungs_of(*branch)
+                .into_iter()
+                .find(|rung| rung.order > crate::intensification::FIRST_RUNG_ORDER)
+                .map(crate::chief_proposals::proposal_phrase)
+                .unwrap_or_else(|| kind_label.to_string());
+            if applied == 0 && !target.is_staffed() {
+                format!("{}: hands taken off work to {phrase}", band.label)
+            } else {
+                format!("{}: {phrase} x{}{}", band.label, applied, clamp_note)
+            }
+        }
+        _ => format!("{} {} x{}{}", band.label, kind_label, applied, clamp_note),
+    };
     push_band_event(
         world,
         tick,
         event_kind,
         faction,
         band.id,
-        format!("{} {} x{}{}", band.label, kind_label, applied, clamp_note),
+        line,
         Some(format!(
             "status=applied role={} workers={} assigned_total={} available={}",
             kind_label, applied, assigned_total, available

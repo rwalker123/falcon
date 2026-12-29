@@ -2084,6 +2084,10 @@ table BandImprovementState {
   buildToe:[PoolToeLine];
   // The meter on the rung being raised, 0..1 (`TileImprovementState.buildFraction`'s twin, appended last).
   buildFraction:float = 0;
+  // WHETHER THE DECLARED BUILD ON THIS SOURCE IS A REPAIR (appended last): the sim declared it again because a
+  // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
+  // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
+  isRepair:bool = false;
 }
 
 // An amount of one material: a recipe input per PASS (the bench's material efficiency already
@@ -4219,6 +4223,10 @@ table ForagePatchState {
   // resets (a herd's shortfall below one whole animal is not neglect). Gate an "under-kept" alert on THIS,
   // never on `upkeepShortfall` and a threshold of the client's own. Read `hasNeglectGrace` first.
   upkeepNeglected:bool = false;
+  // WHETHER THE DECLARED BUILD ON THIS SOURCE IS A REPAIR (appended last): the sim declared it again because a
+  // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
+  // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
+  isRepair:bool = false;
 }
 
 // ONE LEG OF A DECLARED BUILD'S CLIMB (appended) - a rung the entry has still to raise, and what it
@@ -5215,6 +5223,10 @@ table HerdTelemetryState {
   // The camp of the VIEWER'S OWN this wild pack has set off for (`bandId`), 0 = none. Read off the viewer's
   // `SightedPacks`; a pack set off for another people's camp says nothing here. Appended last.
   headingForBand:ulong;
+  // WHETHER THE DECLARED BUILD ON THIS SOURCE IS A REPAIR (appended last): the sim declared it again because a
+  // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
+  // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
+  isRepair:bool = false;
 }
 
 table CommandEventState {
@@ -7011,6 +7023,10 @@ table DepositState {
   buildersKitted:uint = 0;
   buildersCap:uint = 0;
   buildToe:[PoolToeLine];
+  // WHETHER THE DECLARED BUILD ON THIS SOURCE IS A REPAIR (appended last): the sim declared it again because a
+  // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
+  // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
+  isRepair:bool = false;
 }
 
 // --- Roads: the roads in the ground (arc #532, docs/plan_standing_upkeep.md 4.13b) --------------
@@ -7223,6 +7239,10 @@ table RouteState {
   buildersKitted:uint = 0;
   buildersCap:uint = 0;
   buildToe:[PoolToeLine];
+  // WHETHER THE DECLARED BUILD ON THIS SOURCE IS A REPAIR (appended last): the sim declared it again because a
+  // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
+  // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
+  isRepair:bool = false;
 }
 
 // ONE IMPROVEMENT ON ONE TILE OF A TILE-KIND BRANCH - a row of `RouteSection.tileImprovements`. The
@@ -7353,6 +7373,10 @@ table TileImprovementState {
   //   storeGoals      - the most of each good a tribe's store takes from its members (`store_goal`);
   //                     a good with no row takes as much as members can spare. Own-people gate.
   storeGoals:[StoreGoalState];
+  // WHETHER THE DECLARED BUILD ON THIS SOURCE IS A REPAIR (appended last): the sim declared it again because a
+  // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
+  // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
+  isRepair:bool = false;
 }
 
 // ONE GOAL OF A TRIBE'S STORE (`TileImprovementState.storeGoals`): the good (`provisions` for food,

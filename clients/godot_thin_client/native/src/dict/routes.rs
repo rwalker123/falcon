@@ -126,6 +126,7 @@ pub(crate) fn routes_to_array(list: Vector<'_, ForwardsUOffset<fb::RouteState<'_
             "build_blocked_reason",
             route.buildBlockedReason().unwrap_or_default(),
         );
+        let _ = dict.insert("is_repair", route.isRepair());
         // …and THIS TURN'S DRAW against the band's stores — what full coverage would take, and what
         // the shelf actually paid of it. **`demand - supplied` IS the shortfall, verbatim**, the
         // same identity `upkeep_demand`/`upkeep_supplied` hold one block up, so nothing here

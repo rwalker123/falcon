@@ -261,10 +261,18 @@ than stalled**. What the meters no longer do is *create* an entry nobody asked f
 | **between zero and its cost** | that rung is what this entry is raising |
 | **at its cost** | there is nothing left to raise — **the entry leaves the queue** |
 
-**A rung that erodes back below its cost is NOT re-adopted.** It is held — or, unstaffed, lost — by the
-site's own crew, and repairing it is a fresh decision the player makes by putting it back in the queue.
-The earlier cut adopted it automatically, which was right when adoption cost nothing and is wrong now
-that it costs the head of a queue.
+**A slipped rung is declared again by the sim and is a build like any other.** A finished rung that
+falls below its top is declared as a climb back every turn it stays slipped, and it is staffed as any
+declared build is: its site's priority, the one-builder step, the rung's `max_builders`, tools and
+materials. The player's own order on the source replaces it, and `unqueue` stops it until the rung is
+finished and slips again. A rung that was never finished is not adopted.
+
+**Only while the site is kept.** A repair is declared only on a turn the site's keeping was met in
+full, and is withdrawn while it is short. Otherwise repairs alone would hold an unkept rung for less
+than its keeping costs, and upkeep would stop being the price of holding.
+
+The mechanism is `core_sim/src/repair.rs`; `.claude/rules/core_sim/intensification.md` -> "A SLIPPED
+RUNG IS DECLARED AGAIN BY THE SIM" owns the detail.
 
 **`abandon_improvement` stays retired; what came back is disposal, not arbitration.** §2.5's
 `abandon` drops a band's *holding* of a source outright — the row, its declaration and its queue entry

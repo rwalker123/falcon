@@ -2440,6 +2440,8 @@ pub struct BandImprovementState {
     pub is_queued: bool,
     /// The meter on the rung being raised, `0..=1`. Appended last.
     pub build_fraction: f32,
+    /// Whether the declared build here is a repair the sim declared again for a slipped rung (appended last).
+    pub is_repair: bool,
 }
 
 impl Default for BandImprovementState {
@@ -2467,6 +2469,7 @@ impl Default for BandImprovementState {
             build_toe: Vec::new(),
             is_queued: false,
             build_fraction: 0.0,
+            is_repair: false,
         }
     }
 }

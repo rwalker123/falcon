@@ -408,6 +408,33 @@ fn the_players_priority_group_comes_before_distance() {
     assert_eq!(deal(&rows, STEADY_CREW), vec![0, STEADY_CREW]);
 }
 
+/// **A REPAIR IS A BUILD LIKE ANY OTHER, SO THE PLAYER'S PRIORITY ORDERS IT AMONG THEM.** The sim
+/// declares a slipped rung's repair and marks it; the mark never reaches the deal, so a repair row
+/// is the same `is_build` row an ordered build is. With one builder's worth of hands, whichever of
+/// the two sits at the higher priority is crewed, and the reverse.
+#[test]
+fn a_high_priority_build_is_crewed_ahead_of_a_normal_one_and_the_reverse() {
+    const ONE_BUILDER: u32 = 1;
+    const FAR: u32 = 4;
+    const NEAR: u32 = 1;
+    let high_far = StaffRowInput {
+        priority: SourcePriority::High,
+        ..build(FAR, ONE_BUILDER)
+    };
+    let rows = [build(NEAR, ONE_BUILDER), high_far];
+    assert_eq!(
+        deal(&rows, ONE_BUILDER),
+        vec![0, ONE_BUILDER],
+        "the High build is dealt the only hand, though the Normal one is nearer"
+    );
+    let high_near = StaffRowInput {
+        priority: SourcePriority::High,
+        ..build(NEAR, ONE_BUILDER)
+    };
+    let rows = [high_near, build(FAR, ONE_BUILDER)];
+    assert_eq!(deal(&rows, ONE_BUILDER), vec![ONE_BUILDER, 0]);
+}
+
 // ---------------------------------------------------------------------------------------------
 // The town scenario
 // ---------------------------------------------------------------------------------------------

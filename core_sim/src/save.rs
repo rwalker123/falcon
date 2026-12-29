@@ -233,7 +233,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 136 | A march recorded after the turn's roads pass waits in the log until the next turn: `SimState` gained `route_traffic` (`RouteTrafficLog`), and `BandTravel` gained `told_no_way` (a band following a herd it cannot reach has been told); a version-135 blob lacks both |
 /// | 137 | Leave the kill: `LaborTarget::Hunt` gained `leave_kill`; a version-136 blob lacks it |
 /// | 138 | Goods weather and the goods store (#1077): `SimState` gained `goods_weather`, and `TileImprovement` gained `goods_materials` / `goods_items`, the goods a long move left in a storehouse; stage 2 of the same issue: `TileImprovement.owner` became `StoreOwner` (band or tribe) with `store_goals`, `QueuedMove` gained `store` (the store a queued move draws from) and `TransferCrossing` gained `store` (the store tile of a store crossing). A version-137 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 138;
+/// | 139 | A slipped rung is declared again by the sim (#1077): `LaborAllocation` gained `repairs` (the declared builds the sim declared) and `repairs_stopped` (repairs the player unqueued, held until the rung is finished and slips again). A version-138 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 139;
 
 /// gzip level for the payload document.
 ///

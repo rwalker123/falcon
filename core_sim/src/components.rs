@@ -7438,13 +7438,23 @@ pub struct LaborAllocation {
     /// `fauna::herd_build_verb` read the meters, so an entry on ground that has moved on is **dead
     /// rather than stalled**, and the declaration answers only for a meter at zero.
     ///
-    /// **Nothing enrols itself, and a rung that erodes back below its cost is not re-adopted.**
-    /// Repairing it is a fresh decision the player makes by declaring it again.
+    /// **A finished rung that slips below its top is repaired by the sim itself**
+    /// ([`LaborAllocation::repairs`]): the declaration is made for the band, marked, and dealt
+    /// only spare hands. A source that was never finished is not enrolled.
     ///
     /// **It is intent, not telemetry**, so it rides the manual `PartialEq` below beside the
     /// assignments and the fund mode, and it is `SimState` by the same route they are
     /// (`capture_sim_state` clones the whole component).
     pub builds: Vec<BuildDeclaration>,
+    /// **THE DECLARATIONS IN [`Self::builds`] THE SIM MADE ITSELF TO REPAIR A SLIPPED RUNG** - a
+    /// stored mark beside the declaration. A repair is a build like any other and is staffed like
+    /// one; the mark only says the sim declared it (`is_repair` on the wire). The player's order of
+    /// the same build removes the mark (`declare_build_replacing`), and stopping the build drops it
+    /// ([`Self::stop_build`]). Intent, saved, inside the allocation's equality.
+    pub repairs: Vec<BuildSource>,
+    /// **REPAIRS THE PLAYER STOPPED**, held until the rung is no longer slipped (back at its top,
+    /// or lost), so `unqueue` stays in force until the rung is finished again and slips again.
+    pub repairs_stopped: Vec<BuildSource>,
     /// **The band's militia**: how many of its workers answer the call when its camp is attacked
     /// or a war party is raised. A count, clamped to the working-age workers in camp at use; a
     /// new band opens at `battle.militia_opening_share` of its workers.
@@ -7553,6 +7563,8 @@ impl PartialEq for LaborAllocation {
             && self.handed_rows == other.handed_rows
             && self.upkeep_fund_mode == other.upkeep_fund_mode
             && self.builds == other.builds
+            && self.repairs == other.repairs
+            && self.repairs_stopped == other.repairs_stopped
             && self.militia == other.militia
     }
 }
@@ -9133,6 +9145,9 @@ impl LaborAllocation {
         if !self.holds_build_source(&source, &road_holding_unchanged) {
             return None;
         }
+        // An order of the build is the player's (or a leader's) decision: it is never a repair.
+        self.repairs.retain(|held| held != &source);
+        self.repairs_stopped.retain(|held| held != &source);
         match self.builds.iter_mut().find(|entry| entry.source == source) {
             Some(entry) => {
                 let displaced = entry.clone();
@@ -9154,6 +9169,36 @@ impl LaborAllocation {
         };
         self.builds.remove(idx);
         self.build_crews.retain(|(held, _)| held != source);
+        self.repairs.retain(|held| held != source);
+        true
+    }
+
+    /// **THE PLAYER STOPS A BUILD** (`unqueue`): [`Self::stop_build`], and a stopped repair stays
+    /// stopped until the rung is back at its top and slips again (`repairs_stopped`).
+    pub fn stop_build_by_order(&mut self, source: &BuildSource) -> bool {
+        let was_repair = self.is_repair(source);
+        let stopped = self.stop_build(source);
+        if stopped && was_repair {
+            self.repairs_stopped.push(source.clone());
+        }
+        stopped
+    }
+
+    /// Whether the declared build on `source` is a repair the sim made.
+    pub fn is_repair(&self, source: &BuildSource) -> bool {
+        self.repairs.iter().any(|held| held == source)
+    }
+
+    /// **DECLARE A REPAIR OF `source`** unless this band already declares a build there or the
+    /// player stopped the repair. Returns whether it was declared.
+    pub fn declare_repair(&mut self, source: BuildSource, job: BuildJob) -> bool {
+        if self.has_build(&source) || self.repairs_stopped.iter().any(|held| held == &source) {
+            return false;
+        }
+        if !self.declare_build(source.clone(), job) {
+            return false;
+        }
+        self.repairs.push(source);
         true
     }
 
@@ -9247,6 +9292,8 @@ impl LaborAllocation {
         let declared = &self.builds;
         self.build_crews
             .retain(|(source, _)| declared.iter().any(|entry| &entry.source == source));
+        self.repairs
+            .retain(|source| declared.iter().any(|entry| &entry.source == source));
         dropped
     }
 

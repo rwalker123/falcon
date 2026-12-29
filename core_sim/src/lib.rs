@@ -114,6 +114,7 @@ mod power;
 mod provinces;
 mod recipes_config;
 pub mod record;
+pub mod repair;
 mod resources;
 pub mod roaming_skills;
 pub mod routes;
@@ -1626,6 +1627,12 @@ pub fn build_headless_app() -> App {
                 // credited right after the tile improvements have settled the turn (decay included)
                 // so a rung that just slipped back to its root pays nothing.
                 belief::advance_improvement_belief
+                    .after(tile_improvement::advance_tile_improvements)
+                    .after(band_improvement::advance_band_improvements),
+                // **A SLIPPED RUNG DECLARES ITS OWN REPAIR**, after every decay pass has written
+                // the turn's standing; the labor pass in Population staffs it.
+                repair::declare_repairs
+                    .after(belief::advance_improvement_belief)
                     .after(tile_improvement::advance_tile_improvements)
                     .after(band_improvement::advance_band_improvements),
             )

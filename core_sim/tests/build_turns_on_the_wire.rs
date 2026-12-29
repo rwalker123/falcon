@@ -1635,3 +1635,30 @@ fn a_blocked_head_publishes_no_supply_against_the_zero_demand_it_publishes() {
          never publish a shortfall it could not have covered ({supplied} against {demand})"
     );
 }
+
+/// **A REPAIR IS FLAGGED ON THE ENCODED PATCH ROW, AND A PLAYER'S BUILD IS NOT.** `isRepair` says how
+/// a declared build looks (the sim declared it again for a slipped rung); staffing treats both alike.
+/// One fixture, both readings: the liveness half (the flag turns on) and the control (it starts off
+/// on the very same declared build).
+#[test]
+fn a_declared_repair_is_flagged_on_the_patch_row_and_a_players_build_is_not() {
+    const ONE_BUILDER: u32 = 1;
+    let (mut app, source) = world_with_a_patch(ONE_BUILDER, HALF_BUILT);
+    recapture_snapshot_in_place(&mut app.world);
+    assert!(
+        !published_patch_field(&app, source, |patch| patch.isRepair()),
+        "a build the player declared is not a repair"
+    );
+
+    let mut query = app.world.query::<&mut LaborAllocation>();
+    for mut allocation in query.iter_mut(&mut app.world) {
+        allocation
+            .repairs
+            .push(core_sim::BuildSource::Patch(source));
+    }
+    recapture_snapshot_in_place(&mut app.world);
+    assert!(
+        published_patch_field(&app, source, |patch| patch.isRepair()),
+        "the same declared build, marked a repair by the sim, publishes as one"
+    );
+}

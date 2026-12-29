@@ -572,16 +572,29 @@ fn proposal_for(
 /// tribes that no longer exist. Run after `advance_tribe_levy` (it reads the fresh levy) and after every
 /// command that changes the works or the ceiling.
 pub fn refresh_tribe_proposals(world: &mut World) {
+    refresh_tribe_proposals_for(world, None);
+}
+
+/// [`refresh_tribe_proposals`] for the tribes of the named peoples alone (`None` is every people);
+/// the turn's own pass runs for all.
+pub fn refresh_tribe_proposals_for(
+    world: &mut World,
+    only: Option<&std::collections::BTreeSet<FactionId>>,
+) {
     let tick = world.resource::<SimulationTick>().0;
-    let ids: Vec<TribeId> = world
+    let all: Vec<(TribeId, FactionId)> = world
         .resource::<TribeRegistry>()
         .iter()
-        .map(|tribe| tribe.id)
+        .map(|tribe| (tribe.id, tribe.faction))
         .collect();
     world
         .resource_mut::<TribeProposalBook>()
         .tribes
-        .retain(|id, _| ids.contains(id));
+        .retain(|id, _| all.iter().any(|(tribe, _)| tribe == id));
+    let ids = all
+        .into_iter()
+        .filter(|(_, faction)| only.is_none_or(|peoples| peoples.contains(faction)))
+        .map(|(id, _)| id);
     for id in ids {
         let mut deferred = world
             .resource::<TribeProposalBook>()

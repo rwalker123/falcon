@@ -8112,6 +8112,10 @@ fn handle_band_order(
 /// (`core_sim::chief_proposals`). The sim re-validates the proposal (it may be stale), declares the
 /// build as a player's declaration would and raises the keep orders it carries, in one step; the band
 /// is then restaffed so the builders show on the wire at once and the next proposal is offered.
+/// What a refused `approve_proposal` feed line opens with, ahead of the build's own phrase
+/// ("Could not dig a storage pit").
+const REFUSED_APPROVAL_PREFIX: &str = "Could not";
+
 fn handle_approve_proposal(app: &mut bevy::prelude::App, faction: FactionId, band_id: u64) {
     if select_starting_band(
         app,
@@ -8124,10 +8128,23 @@ fn handle_approve_proposal(app: &mut bevy::prelude::App, faction: FactionId, ban
     {
         return;
     }
+    // The build on offer, named before the answer: a refusal is titled by it, not by the verb's
+    // family ("Work the ground failed").
+    let phrase = app
+        .world
+        .resource::<core_sim::chief_proposals::ChiefProposalBook>()
+        .current(BandId(band_id))
+        .map(|offer| offer.phrase.clone());
     if let Err(reason) =
         core_sim::chief_proposals::approve_proposal(&mut app.world, faction, BandId(band_id))
     {
-        emit_command_failure(app, CommandEventKind::Extraction, faction, reason);
+        let mut entry = command_failure_entry(app, CommandEventKind::Extraction, faction, reason);
+        if let Some(phrase) = phrase {
+            entry.label = format!("{REFUSED_APPROVAL_PREFIX} {phrase}");
+        }
+        push_command_entry(app, entry.with_band(BandId(band_id)));
+        // The dead offer leaves the frame with the refusal (the recapture after every command
+        // re-derives the offers).
         return;
     }
     info!(
@@ -10375,6 +10392,9 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             return;
         }
     }
+    app.world
+        .get_resource_or_insert_with(OffersDirty::default)
+        .mark(commanding_faction(&command).map(|(faction, _)| faction));
     match command {
         Command::ExportMap { path } => {
             write_map_export(app, path);
@@ -11086,7 +11106,45 @@ fn recapture_and_broadcast(app: &mut bevy::prelude::App) {
     // turn publishes — the flat delta, or the flat full frame when this world has one pending.
     // There is no second, serial path: `capture_snapshot` hands the world over and returns, here as
     // on the turn (#393).
+    // **An offer never outlives what it rests on.** A chief's and a tribe leader's offers are
+    // re-derived here, once, ahead of every recapture, so no command (a tribe approval, the
+    // player's own build order, a stop, a cancel, a levy change) leaves a stale offer on the frame
+    // for a click that `prepare_approval` must refuse. Neither pass moves an idle streak or
+    // credits an approval (`advance = false`).
+    // Only after a command: on a turn recapture the turn's own pass has just run.
+    let dirty = std::mem::take(&mut *app.world.get_resource_or_insert_with(OffersDirty::default));
+    if dirty.any {
+        let only = (!dirty.everyone).then_some(&dirty.peoples);
+        core_sim::chief_proposals::refresh_proposals_for(&mut app.world, false, only);
+        core_sim::tribe_proposals::refresh_tribe_proposals_for(&mut app.world, only);
+    }
     recapture_snapshot_in_place(&mut app.world);
+}
+
+/// **A command was applied since the offers were last re-derived.** Set at the top of
+/// [`apply_command`] for every verb (a new verb cannot forget it), cleared by the refresh in
+/// [`recapture_and_broadcast`].
+///
+/// **Only the sender's own offers are re-derived** (a rival's command does not pay for the player's
+/// bands); a command with no faction on it re-derives everybody's. Another people's offer that the
+/// command made stale is cleared by the turn's own pass, which runs for every people.
+#[derive(bevy::prelude::Resource, Default)]
+struct OffersDirty {
+    any: bool,
+    everyone: bool,
+    peoples: std::collections::BTreeSet<FactionId>,
+}
+
+impl OffersDirty {
+    fn mark(&mut self, sender: Option<FactionId>) {
+        self.any = true;
+        match sender {
+            Some(faction) => {
+                self.peoples.insert(faction);
+            }
+            None => self.everyone = true,
+        }
+    }
 }
 
 fn handle_order_submission(
@@ -16937,6 +16995,180 @@ mod tests {
             extraction_failure_contains(&app, "Nobody is proposing"),
             "{:?}",
             extraction_failure_reasons(&app)
+        );
+    }
+
+    /// The build key the chief's offer on the frame carries now, after the post-command refresh.
+    fn offered_key(app: &mut bevy::prelude::App, band: u64) -> Option<String> {
+        recapture_and_broadcast(app);
+        wire_proposal(app, band).map(|proposal| proposal.build_key)
+    }
+
+    /// **AN OFFER NEVER OUTLIVES WHAT IT RESTS ON**: the player orders the offered build himself and
+    /// the chief's offer is off the next frame, with no turn between. His own cancel may bring it back.
+    #[test]
+    fn the_players_own_order_of_the_offered_build_clears_the_chiefs_offer() {
+        let (mut app, faction, band) = proposal_world(true);
+        let offered = offered_key(&mut app, band).expect("the chief offers a build");
+        send_command_line(
+            &mut app,
+            &format!("assign_labor {} {band} band camp_stores 0", faction.0),
+        );
+        let after = offered_key(&mut app, band);
+        assert_ne!(after.as_ref(), Some(&offered), "the build is taken on");
+        send_command_line(&mut app, &format!("cancel_order {} {band} all", faction.0));
+        assert_eq!(
+            offered_key(&mut app, band).as_ref(),
+            Some(&offered),
+            "a cancelled build may be offered again"
+        );
+    }
+
+    /// **A refused approval clears itself and names the build**: a stale offer is refused, leaves
+    /// the frame at once, and the feed line is titled by the build, never by the verb's family.
+    #[test]
+    fn a_refused_approval_leaves_no_offer_and_its_feed_line_names_the_build() {
+        let (mut app, faction, band) = proposal_world(true);
+        let offered = offered_key(&mut app, band).expect("the chief offers a build");
+        let stale = "camp_stores:no_such_rung".to_string();
+        {
+            let mut book = app
+                .world
+                .resource_mut::<core_sim::chief_proposals::ChiefProposalBook>();
+            let state = book.bands.get_mut(&BandId(band)).expect("the band's book");
+            state.current.as_mut().expect("an offer").build_key = stale.clone();
+        }
+        send_command_line(&mut app, &format!("approve_proposal {} {band}", faction.0));
+        assert!(
+            extraction_failure_contains(&app, "no longer possible"),
+            "{:?}",
+            extraction_failure_reasons(&app)
+        );
+        let titled =
+            app.world.resource::<CommandEventLog>().iter().any(|entry| {
+                entry.label == format!("{REFUSED_APPROVAL_PREFIX} build a drying rack")
+            });
+        assert!(titled, "the refusal is titled by the build");
+        let after = offered_key(&mut app, band);
+        assert_ne!(after.as_ref(), Some(&stale), "the dead ask left the frame");
+        assert_eq!(after.as_ref(), Some(&offered), "the real offer stands");
+    }
+
+    /// A build started with no Max is logged as the build it is, on the ground's channel.
+    #[test]
+    fn a_store_started_with_no_max_is_logged_as_the_build() {
+        let (mut app, faction, band) = proposal_world(false);
+        send_command_line(
+            &mut app,
+            &format!("assign_labor {} {band} band camp_stores 0", faction.0),
+        );
+        let lines: Vec<String> = app
+            .world
+            .resource::<CommandEventLog>()
+            .iter()
+            .filter(|entry| matches!(entry.kind, CommandEventKind::Extraction))
+            .map(|entry| entry.label.clone())
+            .collect();
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("build a drying rack")),
+            "{lines:?}"
+        );
+        assert!(
+            !app.world
+                .resource::<CommandEventLog>()
+                .iter()
+                .any(|entry| matches!(entry.kind, CommandEventKind::CancelOrder)),
+            "no cancel_order line for a start"
+        );
+    }
+
+    const STOREHOUSES_PLAYTEST: &str = include_str!("../../scenarios/storehouses_playtest.json");
+
+    /// The storehouses playtest as a played game loads it (the shipped equipment roster, the file's
+    /// config layer), one turn ended: four bands, a tribe, chiefs.
+    fn storehouses_world() -> (bevy::prelude::App, core_sim::scenario::ScenarioApplied) {
+        use core_sim::scenario::{build_scenario_world, parse_scenario, ScenarioContext};
+        let context = build_test_app();
+        let plan = parse_scenario(
+            STOREHOUSES_PLAYTEST,
+            &ScenarioContext::from_world(&context.world),
+        )
+        .expect("the playtest parses");
+        let (mut app, applied) = plan
+            .with_config_layer(|| {
+                let mut app = build_test_app();
+                app.world
+                    .insert_resource(core_sim::EquipmentConfigHandle::default());
+                build_scenario_world(&mut app, &plan).map(|applied| (app, applied))
+            })
+            .expect("the config layer")
+            .expect("the playtest builds");
+        core_sim::run_turn(&mut app);
+        (app, applied)
+    }
+
+    /// The tribe's offer key for Duskmere's storehouse, and the chief's for the same tile.
+    const TRIBE_STOREHOUSE_KEY: &str = "storage:goods_stores:storehouse@17,11";
+    const CHIEF_STOREHOUSE_KEY: &str = "goods_stores:storehouse@17,11";
+
+    /// The playtest with the tribe's monument put off, so the tribe leader offers the storehouse for
+    /// Duskmere (band 3) that Duskmere's own chief also offers. Both are asserted on the frame.
+    fn both_offer_duskmeres_storehouse() -> (bevy::prelude::App, u64, u64) {
+        let (mut app, applied) = storehouses_world();
+        let (home, duskmere) = (applied.bands["home"].0, applied.bands["east"].0);
+        send_command_line(
+            &mut app,
+            &format!("tribe_proposal 0 {home} defer monument@13,11"),
+        );
+        recapture_and_broadcast(&mut app);
+        assert_eq!(
+            offered_key(&mut app, duskmere).as_deref(),
+            Some(CHIEF_STOREHOUSE_KEY),
+            "the chief offers the storehouse"
+        );
+        assert_eq!(
+            tribe_offer_key(&app).as_deref(),
+            Some(TRIBE_STOREHOUSE_KEY),
+            "and so does the tribe leader"
+        );
+        (app, home, duskmere)
+    }
+
+    fn tribe_offer_key(app: &bevy::prelude::App) -> Option<String> {
+        app.world
+            .resource::<core_sim::tribe_proposals::TribeProposalBook>()
+            .current(core_sim::TribeId(1))
+            .map(|offer| offer.key.clone())
+    }
+
+    /// **Ray's case**: the tribe approves the store for Duskmere and the chief's offer for the same
+    /// build is off the next frame, with no turn between.
+    #[test]
+    fn the_tribes_approval_of_a_store_clears_the_chiefs_offer_for_it() {
+        let (mut app, home, duskmere) = both_offer_duskmeres_storehouse();
+        send_command_line(
+            &mut app,
+            &format!("tribe_proposal 0 {home} approve {TRIBE_STOREHOUSE_KEY}"),
+        );
+        assert_ne!(
+            offered_key(&mut app, duskmere).as_deref(),
+            Some(CHIEF_STOREHOUSE_KEY),
+            "the chief's offer for the tribe's store is gone"
+        );
+    }
+
+    /// The reverse: the chief's approval takes the tribe's offer for that store off the frame.
+    #[test]
+    fn the_chiefs_approval_of_a_store_clears_the_tribes_offer_for_it() {
+        let (mut app, _, duskmere) = both_offer_duskmeres_storehouse();
+        send_command_line(&mut app, &format!("approve_proposal 0 {duskmere}"));
+        recapture_and_broadcast(&mut app);
+        assert_ne!(
+            tribe_offer_key(&app).as_deref(),
+            Some(TRIBE_STOREHOUSE_KEY),
+            "the tribe's offer for the chief's store is gone"
         );
     }
 

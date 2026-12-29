@@ -415,6 +415,9 @@ fn spawn_builder(
 /// `a_kept_cultivate_finishes_in_its_stated_turns_and_an_unkept_one_is_slower` pins from both sides.
 const A_KEEPER: u32 = 1;
 
+/// The durable id the repair test gives its band (the declaring pass queries `BandId`).
+const FIXTURE_REPAIR_BAND: u64 = 77;
+
 /// [`spawn_forager`] with an explicit head-count — the dip test needs a crew the carry binds.
 fn spawn_forager_of(
     app: &mut App,
@@ -4558,7 +4561,7 @@ fn a_rung_that_erodes_below_its_cost_is_still_held_and_can_be_repaired() {
 // THE BUILD VERB IS DERIVED FROM THE METER (`docs/plan_standing_upkeep.md` §2.4)
 // ---------------------------------------------------------------------------------------------
 
-/// **COMPLETE → ERODE → REPAIR → COMPLETE, AND THE REPAIR IS A FRESH DECISION.**
+/// **COMPLETE → ERODE → REPAIR → COMPLETE, AND THE SIM DECLARES THE REPAIR.**
 ///
 /// The whole round trip on one band, and the two halves of the rule that governs it
 /// (`docs/plan_standing_upkeep.md` §2.4):
@@ -4566,17 +4569,12 @@ fn a_rung_that_erodes_below_its_cost_is_still_held_and_can_be_repaired() {
 /// - **The eroded rung still DERIVES its own verb.** `forage::patch_build_verb` reads a meter below
 ///   its cost as *building that rung*, so the player never has to work out **which** job a repair
 ///   is, and a rung that slipped is repairable without re-issuing a verb they never withdrew.
-/// - **⛔ BUT NOTHING RE-ADOPTS IT.** Deriving the verb says *what* a repair would be; it does not
-///   put the source back in the band's **build queue**. Repairing is a fresh decision the player
-///   makes by **re-queueing** — which is the point of the change: a queue funded all-hands-on-the-head
-///   would otherwise let a one-percent-eroded Field displace the build the player actually ordered,
-///   be topped up, fall back below its cost, and oscillate there forever while the real build stood
-///   still.
+/// - **A SLIPPED RUNG IS DECLARED AGAIN BY THE SIM, and it is a build like any other.** Deriving the
+///   verb says *what* the repair is; `repair::declare_repairs` puts it in the band's builds (marked
+///   as a repair, which only changes how it reads), and staffing deals it hands by the ordinary rules.
 ///
-/// So a repair is the same two things any build is — **the declaration and the pool** — and the
-/// derivation's job is only to name the rung.
 #[test]
-fn a_rung_completes_erodes_and_is_repaired_only_by_re_queueing_it() {
+fn a_rung_completes_erodes_and_is_repaired_by_the_sim_with_no_order() {
     let mut app = spawn_world();
     let (tile, coord) = prime_thriving_patch(&mut app);
     grant_cultivation_knowledge(&mut app, FactionId(0));
@@ -4646,37 +4644,47 @@ fn a_rung_completes_erodes_and_is_repaired_only_by_re_queueing_it() {
         "a meter below its cost declares its own rung — the player names no verb"
     );
 
-    // ⛔ **(2) BUT NOTHING RE-ADOPTS IT** (`docs/plan_standing_upkeep.md` §2.4). Repairing an eroded
-    // rung is a **fresh decision**, made by putting the source back in the queue — which is what
-    // keeps a one-percent-eroded Field from displacing the build the player actually ordered off
-    // the head of a pool funded all-hands-on-one.
-    //
-    // So a repair is two things, as any build is: the declaration, and the pool.
+    // **(2) THE SIM DECLARES THE REPAIR ITSELF** (`docs/plan_standing_upkeep.md` §2.4). A rung that
+    // was finished and slipped is a build like any other, declared by the sim with no command — and
+    // staffed through the ordinary deal, so the only thing the test does is run the declaring pass.
     let builders = build_crew(&app);
     set_forage_workers(&mut app, band, builders);
+    app.world
+        .entity_mut(band)
+        .insert(core_sim::BandId(FIXTURE_REPAIR_BAND));
     {
-        let mut allocation = app
-            .world
-            .get_mut::<LaborAllocation>(band)
-            .expect("band exists");
+        let allocation = app.world.get::<LaborAllocation>(band).expect("band exists");
         assert!(
             allocation.builds.is_empty(),
             "fixture: completion retired the entry and nothing has re-enrolled it"
         );
-        assert!(allocation.declare_build(
-            core_sim::BuildSource::Patch(coord),
-            core_sim::BuildJob::Climb(shipped::plant_tended()),
-        ));
     }
-    // **And the keeping goes back on with them.** Since
-    // §4.6a the meter is billed while it is raised, so a repair run with the role empty is racing
-    // its own rot and would top out below the cost it is climbing back to.
+    let source = core_sim::BuildSource::Patch(coord);
+    // **While the keeping is short there is no repair** — upkeep stays the price of holding.
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    assert!(
+        !app.world
+            .get::<LaborAllocation>(band)
+            .expect("band exists")
+            .has_build(&source),
+        "a slipped rung nobody keeps is not declared for repair"
+    );
+    // **The keeping goes back on, and with it the repair.** Since §4.6a the meter is billed while it
+    // is raised, so a repair run with the role empty would be racing its own rot.
     set_maintain_workers(&mut app, band, tended_keeping_crew());
     core_sim::seat_builders(&mut app.world, band, builders);
     run_turns_with_forage(&mut app, 1);
+    app.world.run_system_once(advance_cultivation);
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    {
+        let allocation = app.world.get::<LaborAllocation>(band).expect("band exists");
+        assert!(allocation.has_build(&source), "the slip is declared again");
+        assert!(allocation.is_repair(&source), "and marked as a repair");
+    }
+    run_turns_with_forage(&mut app, 1);
     assert!(
         progress_of(&app, coord) > eroded,
-        "re-queueing it and staffing the pool repairs it: {eroded} -> {}",
+        "the declared repair, staffed like any build, climbs: {eroded} -> {}",
         progress_of(&app, coord)
     );
 
@@ -4700,6 +4708,323 @@ fn a_rung_completes_erodes_and_is_repaired_only_by_re_queueing_it() {
         ),
         None,
         "and a full meter declares nothing — the source is maintaining again"
+    );
+}
+
+/// A tended patch seated at its top with a keeper band, then slipped one turn's rot below it: the
+/// subject of the repair-rule tests. Returns the band, the patch tile and the build source.
+fn slipped_tended_patch(app: &mut App) -> (bevy::prelude::Entity, UVec2, core_sim::BuildSource) {
+    let (tile, coord) = prime_thriving_patch(app);
+    grant_cultivation_knowledge(app, FactionId(0));
+    seat_tended_patch(app, coord);
+    let band = spawn_forager(app, tile, coord, None);
+    app.world
+        .entity_mut(band)
+        .insert(core_sim::BandId(FIXTURE_REPAIR_BAND));
+    {
+        let mut registry = app.world.resource_mut::<ForageRegistry>();
+        let patch = registry.patch_mut(coord).expect("patch");
+        patch.peak_rung = Some(shipped::plant_tended());
+        let (_, bleed) = cultivation_config(app);
+        let mut registry = app.world.resource_mut::<ForageRegistry>();
+        registry
+            .patch_mut(coord)
+            .expect("patch")
+            .decay_ladder(bleed, &core_sim::LadderConfig::builtin());
+    }
+    (band, coord, core_sim::BuildSource::Patch(coord))
+}
+
+/// **A SLIPPED RUNG IS DECLARED BY THE SIM, `unqueue` HOLDS IT, AND A SECOND SLIP DECLARES IT AGAIN.**
+#[test]
+fn an_unqueued_repair_stays_stopped_until_the_rung_is_finished_and_slips_again() {
+    let mut app = spawn_world();
+    let (band, coord, source) = slipped_tended_patch(&mut app);
+
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    assert!(app
+        .world
+        .get::<LaborAllocation>(band)
+        .unwrap()
+        .is_repair(&source));
+
+    assert!(app
+        .world
+        .get_mut::<LaborAllocation>(band)
+        .unwrap()
+        .stop_build_by_order(&source));
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    assert!(
+        !app.world
+            .get::<LaborAllocation>(band)
+            .unwrap()
+            .has_build(&source),
+        "an unqueued repair is not declared again while the rung stays slipped"
+    );
+
+    // Finish the rung, let the pass see it standing, then slip it again.
+    seat_tended_patch(&mut app, coord);
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    {
+        let (_, bleed) = cultivation_config(&app);
+        let mut registry = app.world.resource_mut::<ForageRegistry>();
+        registry
+            .patch_mut(coord)
+            .expect("patch")
+            .decay_ladder(bleed, &core_sim::LadderConfig::builtin());
+    }
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    assert!(
+        app.world
+            .get::<LaborAllocation>(band)
+            .unwrap()
+            .is_repair(&source),
+        "slipping again declares it again"
+    );
+}
+
+/// **A PLAYER'S OWN ORDER ON THE SOURCE CLEARS THE MARK**, and the sim does not declare over it.
+#[test]
+fn a_players_order_on_a_slipped_rung_clears_the_repair_mark() {
+    let mut app = spawn_world();
+    let (band, _coord, source) = slipped_tended_patch(&mut app);
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    {
+        let mut allocation = app.world.get_mut::<LaborAllocation>(band).unwrap();
+        assert!(allocation.declare_build(
+            source.clone(),
+            core_sim::BuildJob::Climb(shipped::plant_tended())
+        ));
+        assert!(!allocation.is_repair(&source), "the order clears the mark");
+    }
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    let allocation = app.world.get::<LaborAllocation>(band).unwrap();
+    assert!(allocation.has_build(&source) && !allocation.is_repair(&source));
+}
+
+/// **A RUNG THAT WAS NEVER FINISHED IS NOT ADOPTED** — only a position that fell from a finished top
+/// is a repair.
+#[test]
+fn a_never_finished_rung_is_not_adopted_as_a_repair() {
+    let mut app = spawn_world();
+    let (tile, coord) = prime_thriving_patch(&mut app);
+    grant_cultivation_knowledge(&mut app, FactionId(0));
+    let band = spawn_forager(&mut app, tile, coord, None);
+    app.world
+        .entity_mut(band)
+        .insert(core_sim::BandId(FIXTURE_REPAIR_BAND));
+    {
+        let half = cultivate_cost(&app) / 2.0;
+        let mut registry = app.world.resource_mut::<ForageRegistry>();
+        let patch = registry.patch_mut(coord).expect("patch");
+        patch.set_ladder_position(half, &core_sim::LadderConfig::builtin());
+        patch.owner = Some(FactionId(0));
+    }
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    assert!(!app
+        .world
+        .get::<LaborAllocation>(band)
+        .unwrap()
+        .has_build(&core_sim::BuildSource::Patch(coord)));
+}
+
+/// **THE MARK RIDES THE BAND RECORD**, so a save keeps it.
+#[test]
+fn the_repair_mark_survives_a_serde_round_trip() {
+    let mut app = spawn_world();
+    let (band, _coord, source) = slipped_tended_patch(&mut app);
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    let allocation = app.world.get::<LaborAllocation>(band).unwrap().clone();
+    let json = serde_json::to_string(&allocation).expect("serialise");
+    let back: LaborAllocation = serde_json::from_str(&json).expect("deserialise");
+    assert!(back.is_repair(&source));
+}
+
+/// **THE TURNS A REPAIR WATCH RUNS**, long enough to see whether a repaired rung stays repaired.
+const REPAIR_WATCH_TURNS: u32 = 20;
+
+/// One turn of the repair watch, in the live order: the forage and decay passes, then the declaring
+/// pass (which reads the keeping verdict the decay pass just wrote), then the labor pass that staffs
+/// the declaration. Returns whether a repair stood declared as the labor pass began.
+fn repair_watch_turn(
+    app: &mut App,
+    band: bevy::prelude::Entity,
+    source: &core_sim::BuildSource,
+) -> bool {
+    core_sim::reseat_builders(&mut app.world);
+    app.world.run_system_once(advance_forage_regrowth);
+    app.world.run_system_once(advance_cultivation);
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    let declared = app
+        .world
+        .get::<LaborAllocation>(band)
+        .unwrap()
+        .is_repair(source);
+    app.world.run_system_once(advance_labor_allocation);
+    declared
+}
+
+/// **A KEPT RUNG, ONCE REPAIRED, STAYS REPAIRED — there is no flapping where the keeping is met.** The
+/// repair climbs the meter back, completion retires it, and the standing keeping holds the top, so
+/// over the whole watch the repair is declared for the turns it takes and never again.
+#[test]
+fn a_kept_rung_is_repaired_once_and_does_not_slip_again() {
+    let mut app = spawn_world();
+    let (band, coord, source) = slipped_tended_patch(&mut app);
+    set_maintain_workers(&mut app, band, tended_keeping_crew());
+    let builders = build_crew(&app);
+    set_forage_workers(&mut app, band, builders);
+    let declared_turns: Vec<u32> = (0..REPAIR_WATCH_TURNS)
+        .filter(|_| repair_watch_turn(&mut app, band, &source))
+        .collect();
+    assert_eq!(
+        declared_turns.len(),
+        1,
+        "one repair, then the standing keeping holds the top"
+    );
+    assert!(
+        (progress_of(&app, coord) - cultivate_cost(&app)).abs() < 1e-3,
+        "the rung is back at its top and holds there"
+    );
+}
+
+/// The meter after each turn of a watch run with the repair pass on or off, and whether a repair
+/// was ever declared. `keepers` staffs the keeping role and `gatherers` the patch's own row.
+fn meter_series(repairs_on: bool, keepers: u32, gatherers: u32, turns: u32) -> (Vec<f32>, bool) {
+    let mut app = spawn_world();
+    let (band, coord, source) = slipped_tended_patch(&mut app);
+    set_maintain_workers(&mut app, band, keepers);
+    set_forage_workers(&mut app, band, gatherers);
+    let mut series = Vec::new();
+    let mut ever_declared = false;
+    for _ in 0..turns {
+        if repairs_on {
+            ever_declared |= repair_watch_turn(&mut app, band, &source);
+        } else {
+            run_turns_with_forage(&mut app, 1);
+        }
+        series.push(progress_of(&app, coord));
+    }
+    (series, ever_declared)
+}
+
+/// **UPKEEP STAYS THE PRICE OF HOLDING: NOBODY KEEPING IT, THE RUNG ROTS EXACTLY AS IF THERE WERE NO
+/// REPAIR RULE.** The sim declares a repair only on a turn the site's keeping was met in full, so an
+/// unkept rung is never repaired: its meter, turn by turn, is the meter of a world without the pass.
+#[test]
+fn an_unkept_rung_is_lost_on_the_same_turn_with_or_without_the_repair_rule() {
+    let (with, declared) = meter_series(
+        true,
+        NO_CREW_ON_THIS_ACTIVITY,
+        NO_CREW_ON_THIS_ACTIVITY,
+        REPAIR_WATCH_TURNS,
+    );
+    let (without, _) = meter_series(
+        false,
+        NO_CREW_ON_THIS_ACTIVITY,
+        NO_CREW_ON_THIS_ACTIVITY,
+        REPAIR_WATCH_TURNS,
+    );
+    assert!(
+        !declared,
+        "no repair is declared while nobody keeps the rung"
+    );
+    assert_eq!(
+        with, without,
+        "the rung rots turn for turn as it would without the pass"
+    );
+    assert!(
+        with.last().unwrap() < with.first().unwrap(),
+        "and it really does rot"
+    );
+}
+
+/// **A PARTLY KEPT SITE IS SHORT, SO NO REPAIR.** Half the keeping hands leave a shortfall, which the
+/// decay pass counts as neglect, so the repair pass sees the same shortfall and declares nothing.
+#[test]
+fn a_partly_kept_site_is_not_repaired() {
+    let half = tended_keeping_crew() / 2;
+    assert!(
+        half > 0 && half < tended_keeping_crew(),
+        "fixture: a real half"
+    );
+    let (with, declared) = meter_series(true, half, NO_CREW_ON_THIS_ACTIVITY, REPAIR_WATCH_TURNS);
+    let (without, _) = meter_series(false, half, NO_CREW_ON_THIS_ACTIVITY, REPAIR_WATCH_TURNS);
+    assert!(!declared, "a short keeping declares no repair");
+    assert_eq!(with, without);
+}
+
+/// **THE PARTY WALKS TO A FAR FARM: SLIPS WHILE AWAY, IS REPAIRED ONCE ON ARRIVAL, AND DOES NOT SLIP
+/// AGAIN.** The keeping is absent for a few turns (the party on the road), the rung slips and no
+/// repair is declared; when the keepers arrive the keeping is met, the repair is declared exactly
+/// once and the rung stays at its top.
+#[test]
+fn a_far_farms_slip_is_repaired_once_when_the_party_arrives() {
+    const TURNS_ON_THE_ROAD: u32 = 6;
+    let mut app = spawn_world();
+    let (band, coord, source) = slipped_tended_patch(&mut app);
+    set_maintain_workers(&mut app, band, NO_CREW_ON_THIS_ACTIVITY);
+    set_forage_workers(&mut app, band, NO_CREW_ON_THIS_ACTIVITY);
+    let mut away_declared = false;
+    for _ in 0..TURNS_ON_THE_ROAD {
+        away_declared |= repair_watch_turn(&mut app, band, &source);
+    }
+    assert!(
+        !away_declared,
+        "nothing is repaired while the party is walking"
+    );
+    assert!(
+        progress_of(&app, coord) < cultivate_cost(&app),
+        "fixture: the rung slipped while the keepers were away"
+    );
+    // The party arrives: the keeping is met again.
+    set_maintain_workers(&mut app, band, tended_keeping_crew());
+    let builders = build_crew(&app);
+    set_forage_workers(&mut app, band, builders);
+    let declared_turns: Vec<u32> = (0..REPAIR_WATCH_TURNS)
+        .filter(|_| repair_watch_turn(&mut app, band, &source))
+        .collect();
+    assert_eq!(declared_turns.len(), 1, "repaired once: {declared_turns:?}");
+    assert!(
+        (progress_of(&app, coord) - cultivate_cost(&app)).abs() < 1e-3,
+        "back at the top, and it stays there"
+    );
+}
+
+/// **A BIG CREW, A SLIP OF NINE-TENTHS OF A WORK UNIT: BACK AT THE TOP WITHIN TWO TURNS, WITH NO
+/// COMMAND.** The repair is declared by the sim and staffed like any build, so the thirteen hands a
+/// player has on the ground (the reported farm at `(9,11)`) clear a slip that small at once.
+#[test]
+fn a_large_crew_repairs_a_small_slip_within_two_turns_with_no_order() {
+    const THE_REPORTED_CREW: u32 = 13;
+    const THE_REPORTED_SLIP: f32 = 0.9;
+    const REPAIR_BUDGET_TURNS: u32 = 2;
+    let mut app = spawn_world();
+    let (band, coord, source) = slipped_tended_patch(&mut app);
+    set_maintain_workers(&mut app, band, tended_keeping_crew());
+    set_forage_workers(&mut app, band, THE_REPORTED_CREW);
+    let top = cultivate_cost(&app);
+    {
+        let mut registry = app.world.resource_mut::<ForageRegistry>();
+        registry
+            .patch_mut(coord)
+            .expect("patch")
+            .set_ladder_position(top - THE_REPORTED_SLIP, &core_sim::LadderConfig::builtin());
+    }
+    for _ in 0..REPAIR_BUDGET_TURNS {
+        repair_watch_turn(&mut app, band, &source);
+    }
+    assert!(
+        (progress_of(&app, coord) - top).abs() < 1e-3,
+        "back at its top in {REPAIR_BUDGET_TURNS} turns: {}",
+        progress_of(&app, coord)
+    );
+    assert!(
+        !app.world
+            .get::<LaborAllocation>(band)
+            .unwrap()
+            .has_build(&source),
+        "and the finished repair is retired like any build"
     );
 }
 

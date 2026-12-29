@@ -3195,3 +3195,28 @@ fn a_leaders_stage_keys_need_a_leader_and_an_order() {
         );
     }
 }
+
+/// The farm Foxhollow keeps three tiles out, past `band_work_range`, so its keeper walks out on the
+/// first turn and keeps nothing while walking.
+const FOXHOLLOW_FARM: UVec2 = UVec2::new(9, 11);
+/// Turns the seated farm is watched; the farm's own `grace_turns` is 1, so a counted opening
+/// shortfall slipped it on the second.
+const SEATED_FARM_TURNS: usize = 5;
+
+#[test]
+fn a_farm_a_scenario_seats_opens_kept_and_does_not_slip_while_its_keeper_walks_out() {
+    let (mut app, _applied) =
+        load_shipped(STOREHOUSES_PLAYTEST).expect("the storehouses playtest loads");
+    let held = |app: &App| {
+        app.world
+            .resource::<core_sim::ForageRegistry>()
+            .patch(FOXHOLLOW_FARM)
+            .expect("the farm is seated")
+            .is_field()
+    };
+    assert!(held(&app), "the farm opens finished");
+    for turn in 1..=SEATED_FARM_TURNS {
+        run_turn(&mut app);
+        assert!(held(&app), "the farm has slipped by turn {turn}");
+    }
+}

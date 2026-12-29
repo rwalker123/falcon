@@ -1212,6 +1212,17 @@ fn approved_declared(world: &World, view: &BandView, approved: &ApprovedBuild) -
 /// that changes what a proposal rests on. `advance` is true only for the turn's own pass: it moves the
 /// idle streaks and credits completed approvals; a command's refresh leaves both alone.
 pub fn refresh_proposals(world: &mut World, advance: bool) {
+    refresh_proposals_for(world, advance, None);
+}
+
+/// [`refresh_proposals`] for the bands of the named peoples alone (`None` is every people). A
+/// command re-derives only the offers of the people that sent it; the turn's own pass runs for
+/// all, so another people's offer a command made stale is cleared by the next turn.
+pub fn refresh_proposals_for(
+    world: &mut World,
+    advance: bool,
+    only: Option<&std::collections::BTreeSet<crate::orders::FactionId>>,
+) {
     let bands = resident_bands(world);
     let tick = world.resource::<SimulationTick>().0;
     let labor = world.resource::<LaborConfigHandle>().get();
@@ -1220,6 +1231,9 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
         book.bands
             .retain(|id, _| bands.iter().any(|band| band.id == *id));
         for view in &bands {
+            if only.is_some_and(|peoples| !peoples.contains(&view.faction)) {
+                continue;
+            }
             let (idle, spare_crafters, led, keeper, falling, low_yield) = {
                 let (Some(cohort), Some(allocation)) = (
                     world.get::<PopulationCohort>(view.entity),

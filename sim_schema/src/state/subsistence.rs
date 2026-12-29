@@ -911,6 +911,8 @@ pub struct HerdTelemetryState {
     /// The viewer's own camp this wild pack has set off for (a band id), `0` for none. Appended last.
     #[serde(default)]
     pub heading_for_band: u64,
+    /// Whether the declared build here is a repair the sim declared again for a slipped rung (appended last).
+    pub is_repair: bool,
 }
 
 /// The `-1` "no Corral queued" sentinel of the pen-site pair.
@@ -1033,6 +1035,7 @@ impl Default for HerdTelemetryState {
             owner: None,
             builder_band: 0,
             heading_for_band: 0,
+            is_repair: false,
         }
     }
 }
@@ -1589,6 +1592,8 @@ pub struct ForagePatchState {
     /// `rung_key`, never a field, so a new step is a config edit. Appended last.
     #[serde(default)]
     pub rung_quotes: Vec<RungQuoteState>,
+    /// Whether the declared build here is a repair the sim declared again for a slipped rung (appended last).
+    pub is_repair: bool,
 }
 
 /// **"This working does not run out"** — the wire value of [`DepositState::turns_remaining`] on a
@@ -1846,6 +1851,8 @@ pub struct DepositState {
     /// (`docs/plan_site_crews.md` §2.3) — its crew kept with more of its own hands. The row's `ⓘ`.
     #[serde(default)]
     pub upkeep_tools_short: bool,
+    /// Whether the declared build here is a repair the sim declared again for a slipped rung (appended last).
+    pub is_repair: bool,
 }
 
 /// **NO HAND WAS SPENT KEEPING** — `upkeep_hands`' reading on a source nobody keeps.
@@ -1905,6 +1912,7 @@ impl Default for DepositState {
             offered_kit_ids: Vec::new(),
             upkeep_hands: NO_UPKEEP_HANDS,
             upkeep_tools_short: false,
+            is_repair: false,
         }
     }
 }

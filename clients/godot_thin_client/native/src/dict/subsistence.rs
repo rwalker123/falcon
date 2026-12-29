@@ -261,6 +261,7 @@ pub(crate) fn herds_to_array(
         if let Some(build_blocked_reason) = herd.buildBlockedReason() {
             let _ = dict.insert("build_blocked_reason", build_blocked_reason);
         }
+        let _ = dict.insert("is_repair", herd.isRepair());
         // **WHO PREYED ON THIS HERD THIS TURN, AND HOW MUCH** — the cause behind a
         // `predators_ate_growth` block. `predator_eaten_by` is the predator's fauna_config species KEY
         // (`"wolf"`), empty when nothing preyed on the herd; `predator_eaten` is the biomass drawn, in
@@ -950,6 +951,7 @@ pub(crate) fn forage_patches_to_array(
         if let Some(build_blocked_reason) = patch.buildBlockedReason() {
             let _ = dict.insert("build_blocked_reason", build_blocked_reason);
         }
+        let _ = dict.insert("is_repair", patch.isRepair());
         // The plant twin of the herd row's DESTINATION and its remaining LEGS — and the web the
         // distinction is real on: this patch carries ONE position in cumulative work units
         // (`plant:tended` runs 0→50, `plant:farm` 50→125), so a `sow` declared on untended ground is
@@ -1535,6 +1537,7 @@ pub(crate) fn tile_improvements_to_array(
             &crate::dict::population::kit_toe_to_array(row.upkeepToe()),
         );
         let _ = dict.insert("is_queued", row.isQueued());
+        let _ = dict.insert("is_repair", row.isRepair());
         // The improvement as a fixed store (#709): `store_capacity` 0 = not a store; read
         // `has_store_owner` before `store_owner_band`.
         let _ = dict.insert("stored_food", f64::from(row.storedFood()));
@@ -1625,6 +1628,7 @@ pub(crate) fn band_improvements_to_array(
             &crate::dict::population::kit_toe_to_array(row.upkeepToe()),
         );
         let _ = dict.insert("is_queued", row.isQueued());
+        let _ = dict.insert("is_repair", row.isRepair());
         let _ = dict.insert("build_fraction", f64::from(row.buildFraction()));
         crate::dict::population::insert_build_crew(
             &mut dict,

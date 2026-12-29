@@ -5467,6 +5467,7 @@ pub(crate) fn band_improvement_rows(
                 builders_cap: crew.cap,
                 build_toe: crew.toe,
                 is_queued: queued,
+                is_repair: allocation.is_some_and(|allocation| allocation.is_repair(&source)),
                 build_fraction: improvement.build_fraction(ladder),
             }
         })

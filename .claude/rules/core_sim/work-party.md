@@ -940,6 +940,21 @@ The earlier check alone
 - **Crafters making only spares count as free** (`BandBench::spare_crew_total`, #1079): they open the offer as
   idle hands do, but they are not idle, so they never add to `idle_turns` or to the idle count. With nobody
   idle the words are `3 spare hands · Orrin proposes: ...`, at every escalation.
+- **An offer never outlives what it rests on** (server `recapture_and_broadcast`): the chief's and the
+  tribe leader's offers are re-derived (`refresh_proposals(.., false)`, `refresh_tribe_proposals`) in
+  the first recapture after **any command** (`OffersDirty`, set by `apply_command`; a turn's own
+  recapture does not run them again). So a tribe approval, the player's own build order, a stop, a
+  cancel or a levy change clears the stale ask on the next frame, with no turn. Neither pass moves an
+  idle streak or credits an approval.
+  - **Only the sender's people are re-derived** (`refresh_proposals_for`,
+    `refresh_tribe_proposals_for`; a command with no faction re-derives all). Another people's offer
+    the command made stale is cleared by the turn's own pass, which runs for every people.
+  - A refused `approve_proposal` is titled by the build, `Could not <phrase>`
+    (`REFUSED_APPROVAL_PREFIX`, the rung's `proposal_phrase`), not by the verb's family.
+  - A tile or band build started with `assign_labor` reports on the ground's channel (`Extraction`)
+    and names the build (`Duskmere: build a drying rack x0 (no max)`), not as a `cancel_order` row.
+  - The chief and the tribe may both offer the same store: no rule de-duplicates them, they differ in
+    whose store it is, and the refresh drops whichever stops being a candidate.
 - **Approve** (`approve_proposal <faction> <band>`): `chief_proposals::prepare_approval` re-runs the
   candidates (the offer may be stale) and refuses if the chosen build is gone. A band or tile build is then
   placed, and a forage patch's new row staged (`set_staffed_row`) and declared

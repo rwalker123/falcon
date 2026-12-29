@@ -804,9 +804,12 @@ fn write_completion(
                 .resource::<TileRegistry>()
                 .index(tile.x, tile.y)
                 .ok_or("the patch's tile is off the map")?;
-            let composition = {
+            let (composition, tile_capacity) = {
                 let ground = world.get::<Tile>(entity).ok_or("the patch has no tile")?;
-                tile_flora_composition(&flora, &labor.forage, ground, map_seed).into_owned()
+                (
+                    tile_flora_composition(&flora, &labor.forage, ground, map_seed).into_owned(),
+                    crate::forage::tile_forage_capacity(&labor.forage, ground),
+                )
             };
             // The crop is committed where the rung `requires_crop`: the named one, or the default
             // pick, resolved through the seam the labor arm and `assign_labor` both read.
@@ -837,6 +840,13 @@ fn write_completion(
             if !patch.complete_rung_as_built(faction, laid, crop.as_deref(), multiplier, ladder) {
                 return Err("the patch could not be raised (another people owns it)".to_string());
             }
+            // A seated rung opens KEPT: see `kept_on_opening`.
+            patch.upkeep_supplied = crate::forage::patch_keeping_basis(
+                patch,
+                ladder,
+                crate::forage::patch_land_capacity(patch, Some(tile_capacity)),
+                &labor.forage,
+            );
         }
         HeldKind::Herd => {
             let id = held.herd.as_deref().ok_or("a herd needs 'herd'")?;
@@ -871,6 +881,7 @@ fn write_completion(
             if !herd.complete_rung_as_built(faction, laid, &fauna, ladder, pen_tile) {
                 return Err("the herd could not be raised (another people owns it)".to_string());
             }
+            herd.upkeep_supplied = crate::fauna::herd_keeping_basis(herd, &fauna, ladder);
         }
         HeldKind::Tile => {
             let tile = tile.ok_or("a tile store needs 'at'")?;
@@ -878,16 +889,16 @@ fn write_completion(
             // be: the owner a store needs to hold food (`settlement.rs` counts only an owned store).
             let owner = nearest_band(world, faction, tile).map(|(id, _)| id);
             let (base, width) = tile_rung_span(laid_id, ladder);
-            world
-                .resource_mut::<TileImprovementRegistry>()
-                .place_owned(
-                    tile,
-                    laid_id.branch,
-                    faction,
-                    owner.map(crate::tile_improvement::StoreOwner::Band),
-                    ladder,
-                )
-                .set_position(base + width, ladder);
+            let mut registry = world.resource_mut::<TileImprovementRegistry>();
+            let improvement = registry.place_owned(
+                tile,
+                laid_id.branch,
+                faction,
+                owner.map(crate::tile_improvement::StoreOwner::Band),
+                ladder,
+            );
+            improvement.set_position(base + width, ladder);
+            improvement.upkeep_supplied = improvement.keeping_basis(ladder);
         }
         HeldKind::Deposit => {
             let tile = tile.ok_or("a working needs 'at'")?;
@@ -895,11 +906,23 @@ fn write_completion(
                 .material
                 .as_deref()
                 .ok_or("a working needs 'material'")?;
-            world
-                .resource_mut::<DepositRegistry>()
+            let extraction = world.resource::<ExtractionConfigHandle>().get();
+            let entity = world
+                .resource::<TileRegistry>()
+                .index(tile.x, tile.y)
+                .ok_or("the working's tile is off the map")?;
+            let ground = world
+                .get::<Tile>(entity)
+                .ok_or("the working has no tile")?
+                .clone();
+            let mut registry = world.resource_mut::<DepositRegistry>();
+            let source = registry
                 .source_mut(tile, material)
-                .ok_or("the working vanished while it was being climbed")?
-                .complete_rung_as_built(laid_id, ladder);
+                .ok_or("the working vanished while it was being climbed")?;
+            source.complete_rung_as_built(laid_id, ladder);
+            let measure = crate::extraction::deposit_measure(source, &ground, &extraction);
+            source.upkeep_supplied =
+                crate::extraction::deposit_keeping_basis(source, measure, ladder);
         }
     }
     Ok(())

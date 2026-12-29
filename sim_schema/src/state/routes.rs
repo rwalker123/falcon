@@ -161,6 +161,8 @@ pub struct RouteState {
     /// See [`Self::upkeep_material_demand`].
     #[serde(default)]
     pub upkeep_material_supplied: f32,
+    /// Whether the declared build here is a repair the sim declared again for a slipped rung (appended last).
+    pub is_repair: bool,
 }
 
 /// The serde default of [`RouteState::build_turns_remaining`] — the *no estimate* sentinel, so a
@@ -242,6 +244,8 @@ pub struct TileImprovementState {
     pub open_to_people: bool,
     /// A tribe store's goals, one row per good set (#1077); own people only.
     pub store_goals: Vec<StoreGoalState>,
+    /// Whether the declared build here is a repair the sim declared again for a slipped rung (appended last).
+    pub is_repair: bool,
 }
 
 /// **ONE GOAL OF A TRIBE'S STORE** (`snapshot.fbs` `StoreGoalState`).
@@ -303,6 +307,7 @@ impl Default for TileImprovementState {
             owner_tribe: 0,
             open_to_people: false,
             store_goals: Vec::new(),
+            is_repair: false,
         }
     }
 }

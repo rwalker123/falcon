@@ -188,15 +188,30 @@ live in two slots:
 > stalled, and a slipping Field can never re-imply a Cultivate.
 >
 > `RungDef::build_accrual` banks nothing unless the rung's verb is in flight, and completion ends the
-> declaration — so a completed rung that erodes back below its cost has nothing declared, and the
-> derivation is what lets the player see **which** job a repair is without working it out.
+> declaration — so a completed rung that erodes back below its cost has nothing declared until the
+> sim declares the repair (below); the derivation is what names **which** job the repair is.
 >
-> ⛔ **AN ERODED RUNG IS NOT RE-ADOPTED** (`docs/plan_standing_upkeep.md` §2.4). Deriving the verb
-> says *what* a repair would be; it does not declare the build. Repairing is a fresh decision the
-> player makes by declaring it again — which keeps a one-percent-eroded Field from drawing builders
-> away from the build they actually ordered.
-> `forage_cultivation::an_eroded_rung_is_still_funded_by_the_keeping_pool` and its repair twin pin
-> both halves.
+> ⛔ **A SLIPPED RUNG IS DECLARED AGAIN BY THE SIM** (`docs/plan_standing_upkeep.md` §2.4). Deriving
+> the verb says *what* the repair is; `repair::declare_repairs` declares it, and it is a build like any
+> other. A finished rung that falls below its top (`peak_rung` names the highest rung ever completed, raised on completion and
+> lowered by a loss) is declared as a climb back by `repair::declare_repairs`, every turn while it
+> stays slipped, and staffing treats the entry as any declared build: the same site priority, the same
+> one-builder step, the rung's `max_builders`, tools, materials, blocked reasons and countdown. The
+> declaration carries a mark, `LaborAllocation::repairs`, that changes only how the build is drawn
+> (`isRepair` on the six source rows, viewer-scoped like `isQueued`) and denies a repair the
+> directed-work leader credit a player's build earns. A player's own order on the source clears the
+> mark. `unqueue` stops the repair and holds it (`repairs_stopped`) until the rung is finished and slips
+> again. A rung that was never finished (no `peak_rung`) is never adopted, a store whose owner left is
+> repaired by nobody, and a repair may ask a bench or a neighbour for inputs like any build. The
+> repair ends on its own: the slipped rung's `standing.held` has dropped and `raising` names it, so the
+> climb to the peak rung brings it back, and completion retires the declaration.
+> A repair is declared only on a turn the site's keeping was met in full (the decay pass's own
+> `keeping_is_short` verdict, work and materials alike); while the keeping is short none is declared and
+> a standing one is withdrawn, so upkeep stays the price of holding and an unkept rung rots as it would
+> without the pass
+> (`forage_cultivation::an_unkept_rung_is_lost_on_the_same_turn_with_or_without_the_repair_rule`).
+> `forage_cultivation::a_rung_completes_erodes_and_is_repaired_by_the_sim_with_no_order` and
+> `an_unqueued_repair_stays_stopped_until_the_rung_is_finished_and_slips_again` pin it.
 >
 > There is no `abandon_improvement` (proto field 46 is reserved, never reused): a command that
 > cleared a *derived* value would either do nothing or fight the derivation, and the commitment is

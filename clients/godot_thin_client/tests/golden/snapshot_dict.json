@@ -7459,6 +7459,7 @@
       "default_kit_id": "deposits[0].default_kit_id",
       "has_neglect_grace": true,
       "is_queued": false,
+      "is_repair": false,
       "ladder_position": 30.639999,
       "material": "deposits[0].material",
       "neglect_grace_remaining": 93,
@@ -7491,7 +7492,7 @@
           "required": 110.779999
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 34,
       "upkeep_workers_needed": 83
     },
@@ -7522,6 +7523,7 @@
       "default_kit_id": "deposits[1].default_kit_id",
       "has_neglect_grace": false,
       "is_queued": true,
+      "is_repair": true,
       "ladder_position": 57.09,
       "material": "deposits[1].material",
       "neglect_grace_remaining": 98,
@@ -7554,7 +7556,7 @@
           "required": 15.93
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 171,
       "upkeep_workers_needed": 112
     },
@@ -7585,6 +7587,7 @@
       "default_kit_id": "deposits[2].default_kit_id",
       "has_neglect_grace": false,
       "is_queued": true,
+      "is_repair": false,
       "ladder_position": 72.639999,
       "material": "deposits[2].material",
       "neglect_grace_remaining": 31,
@@ -7617,7 +7620,7 @@
           "required": 34.529999
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 128,
       "upkeep_workers_needed": 125
     },
@@ -7648,6 +7651,7 @@
       "default_kit_id": "deposits[3].default_kit_id",
       "has_neglect_grace": false,
       "is_queued": true,
+      "is_repair": false,
       "ladder_position": 14.47,
       "material": "deposits[3].material",
       "neglect_grace_remaining": 28,
@@ -7680,7 +7684,7 @@
           "required": 111.519997
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 73,
       "upkeep_workers_needed": 74
     },
@@ -7711,6 +7715,7 @@
       "default_kit_id": "deposits[4].default_kit_id",
       "has_neglect_grace": false,
       "is_queued": true,
+      "is_repair": false,
       "ladder_position": 66.779999,
       "material": "deposits[4].material",
       "neglect_grace_remaining": 9,
@@ -7743,7 +7748,7 @@
           "required": 1.16
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 166,
       "upkeep_workers_needed": 47
     }
@@ -9335,6 +9340,7 @@
       "fodder_per_biomass": 74.5,
       "has_neglect_grace": true,
       "has_owner": true,
+      "is_repair": false,
       "material_per_biomass": [
         {
           "amount": 66.779999,
@@ -9842,7 +9848,7 @@
           "required": 111.769997
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 58,
       "upkeep_workers_needed": 99,
       "x": 0,
@@ -10849,6 +10855,7 @@
       "fodder_per_biomass": 95.839996,
       "has_neglect_grace": false,
       "has_owner": false,
+      "is_repair": true,
       "material_per_biomass": [
         {
           "amount": 93.660004,
@@ -11356,7 +11363,7 @@
           "required": 35.0
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 51,
       "upkeep_workers_needed": 48,
       "x": 1,
@@ -12363,6 +12370,7 @@
       "fodder_per_biomass": 104.449997,
       "has_neglect_grace": false,
       "has_owner": true,
+      "is_repair": true,
       "material_per_biomass": [
         {
           "amount": 90.150002,
@@ -12854,7 +12862,7 @@
           "material_id": "forage_patches[2].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": true,
+      "upkeep_neglected": false,
       "upkeep_next_worker_turn": 92,
       "upkeep_shortfall": 101.790001,
       "upkeep_supplied": 78.580002,
@@ -12870,7 +12878,7 @@
           "required": 95.160004
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 48,
       "upkeep_workers_needed": 133,
       "x": 2,
@@ -13877,6 +13885,7 @@
       "fodder_per_biomass": 57.59,
       "has_neglect_grace": false,
       "has_owner": false,
+      "is_repair": true,
       "material_per_biomass": [
         {
           "amount": 93.290001,
@@ -14368,7 +14377,7 @@
           "material_id": "forage_patches[3].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": true,
+      "upkeep_neglected": false,
       "upkeep_next_worker_turn": 19,
       "upkeep_shortfall": 99.82,
       "upkeep_supplied": 108.919998,
@@ -14384,7 +14393,7 @@
           "required": 87.709999
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 89,
       "upkeep_workers_needed": 42,
       "x": 3,
@@ -15391,6 +15400,7 @@
       "fodder_per_biomass": 31.799999,
       "has_neglect_grace": false,
       "has_owner": true,
+      "is_repair": true,
       "material_per_biomass": [
         {
           "amount": 81.360001,
@@ -15882,7 +15892,7 @@
           "material_id": "forage_patches[4].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": true,
+      "upkeep_neglected": false,
       "upkeep_next_worker_turn": 14,
       "upkeep_shortfall": 51.860001,
       "upkeep_supplied": 23.540001,
@@ -15898,7 +15908,7 @@
           "required": 15.61
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 174,
       "upkeep_workers_needed": 191,
       "x": 0,
@@ -16573,6 +16583,7 @@
       "huntable": false,
       "husbandry_ceiling": "herds[0].husbandry_ceiling",
       "id": "herds[0].id",
+      "is_repair": false,
       "keeping": "herds[0].keeping",
       "label": "herds[0].label",
       "material_per_biomass": [
@@ -17086,7 +17097,7 @@
           "material_id": "herds[0].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": false,
+      "upkeep_neglected": true,
       "upkeep_next_worker_turn": 13,
       "upkeep_shortfall": 10.37,
       "upkeep_supplied": 24.889999,
@@ -17102,7 +17113,7 @@
           "required": 91.910004
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 111,
       "upkeep_workers_needed": 156,
       "x": 0,
@@ -17208,6 +17219,7 @@
       "huntable": true,
       "husbandry_ceiling": "herds[1].husbandry_ceiling",
       "id": "herds[1].id",
+      "is_repair": true,
       "keeping": "herds[1].keeping",
       "label": "herds[1].label",
       "material_per_biomass": [
@@ -17721,7 +17733,7 @@
           "material_id": "herds[1].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": true,
+      "upkeep_neglected": false,
       "upkeep_next_worker_turn": 134,
       "upkeep_shortfall": 8.97,
       "upkeep_supplied": 47.07,
@@ -17843,6 +17855,7 @@
       "huntable": true,
       "husbandry_ceiling": "herds[2].husbandry_ceiling",
       "id": "herds[2].id",
+      "is_repair": false,
       "keeping": "herds[2].keeping",
       "label": "herds[2].label",
       "material_per_biomass": [
@@ -18356,7 +18369,7 @@
           "material_id": "herds[2].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": false,
+      "upkeep_neglected": true,
       "upkeep_next_worker_turn": 175,
       "upkeep_shortfall": 75.959999,
       "upkeep_supplied": 46.810001,
@@ -18478,6 +18491,7 @@
       "huntable": true,
       "husbandry_ceiling": "herds[3].husbandry_ceiling",
       "id": "herds[3].id",
+      "is_repair": false,
       "keeping": "herds[3].keeping",
       "label": "herds[3].label",
       "material_per_biomass": [
@@ -18991,7 +19005,7 @@
           "material_id": "herds[3].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": false,
+      "upkeep_neglected": true,
       "upkeep_next_worker_turn": 8,
       "upkeep_shortfall": 65.800003,
       "upkeep_supplied": 62.220001,
@@ -19007,7 +19021,7 @@
           "required": 14.3
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 180,
       "upkeep_workers_needed": 153,
       "x": 3,
@@ -19113,6 +19127,7 @@
       "huntable": true,
       "husbandry_ceiling": "herds[4].husbandry_ceiling",
       "id": "herds[4].id",
+      "is_repair": false,
       "keeping": "herds[4].keeping",
       "label": "herds[4].label",
       "material_per_biomass": [
@@ -19626,7 +19641,7 @@
           "material_id": "herds[4].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": false,
+      "upkeep_neglected": true,
       "upkeep_next_worker_turn": 97,
       "upkeep_shortfall": 23.950001,
       "upkeep_supplied": 41.919998,
@@ -19642,7 +19657,7 @@
           "required": 40.25
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 51,
       "upkeep_workers_needed": 128,
       "x": 0,
@@ -26617,6 +26632,7 @@
           "current_rung": "populations[0].band_improvements[0].current_rung",
           "has_neglect_grace": true,
           "is_queued": false,
+          "is_repair": false,
           "neglect_grace_remaining": 111,
           "neglect_turns": 46,
           "upkeep_demand": 46.330002,
@@ -26630,7 +26646,7 @@
               "required": 82.940002
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 165
         },
         {
@@ -26666,6 +26682,7 @@
           "current_rung": "populations[0].band_improvements[1].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": true,
           "neglect_grace_remaining": 4,
           "neglect_turns": 93,
           "upkeep_demand": 72.309998,
@@ -26679,7 +26696,7 @@
               "required": 50.630001
             }
           ],
-          "upkeep_tools_short": true,
+          "upkeep_tools_short": false,
           "upkeep_workers_needed": 106
         },
         {
@@ -26715,6 +26732,7 @@
           "current_rung": "populations[0].band_improvements[2].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 13,
           "neglect_turns": 200,
           "upkeep_demand": 17.82,
@@ -26728,7 +26746,7 @@
               "required": 21.120001
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 27
         },
         {
@@ -26764,6 +26782,7 @@
           "current_rung": "populations[0].band_improvements[3].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 130,
           "neglect_turns": 175,
           "upkeep_demand": 87.949997,
@@ -26777,7 +26796,7 @@
               "required": 62.459999
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 88
         },
         {
@@ -26813,6 +26832,7 @@
           "current_rung": "populations[0].band_improvements[4].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 59,
           "neglect_turns": 186,
           "upkeep_demand": 53.59,
@@ -26826,7 +26846,7 @@
               "required": 34.450001
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 193
         }
       ],
@@ -34683,6 +34703,7 @@
           "current_rung": "populations[1].band_improvements[0].current_rung",
           "has_neglect_grace": true,
           "is_queued": false,
+          "is_repair": false,
           "neglect_grace_remaining": 14,
           "neglect_turns": 147,
           "upkeep_demand": 75.379997,
@@ -34696,7 +34717,7 @@
               "required": 75.620003
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 36
         },
         {
@@ -34732,6 +34753,7 @@
           "current_rung": "populations[1].band_improvements[1].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": true,
           "neglect_grace_remaining": 121,
           "neglect_turns": 92,
           "upkeep_demand": 101.580002,
@@ -34745,7 +34767,7 @@
               "required": 50.360001
             }
           ],
-          "upkeep_tools_short": true,
+          "upkeep_tools_short": false,
           "upkeep_workers_needed": 159
         },
         {
@@ -34781,6 +34803,7 @@
           "current_rung": "populations[1].band_improvements[2].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 160,
           "neglect_turns": 81,
           "upkeep_demand": 19.370001,
@@ -34794,7 +34817,7 @@
               "required": 74.860001
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 94
         },
         {
@@ -34830,6 +34853,7 @@
           "current_rung": "populations[1].band_improvements[3].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 195,
           "neglect_turns": 154,
           "upkeep_demand": 46.279999,
@@ -34843,7 +34867,7 @@
               "required": 38.84
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 73
         },
         {
@@ -34879,6 +34903,7 @@
           "current_rung": "populations[1].band_improvements[4].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 138,
           "neglect_turns": 103,
           "upkeep_demand": 25.620001,
@@ -34892,7 +34917,7 @@
               "required": 46.169998
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 176
         }
       ],
@@ -42647,6 +42672,7 @@
           "current_rung": "populations[2].band_improvements[0].current_rung",
           "has_neglect_grace": true,
           "is_queued": false,
+          "is_repair": false,
           "neglect_grace_remaining": 113,
           "neglect_turns": 76,
           "upkeep_demand": 43.689999,
@@ -42660,7 +42686,7 @@
               "required": 22.610001
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 87
         },
         {
@@ -42696,6 +42722,7 @@
           "current_rung": "populations[2].band_improvements[1].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": true,
           "neglect_grace_remaining": 30,
           "neglect_turns": 99,
           "upkeep_demand": 92.169998,
@@ -42709,7 +42736,7 @@
               "required": 89.07
             }
           ],
-          "upkeep_tools_short": true,
+          "upkeep_tools_short": false,
           "upkeep_workers_needed": 76
         },
         {
@@ -42745,6 +42772,7 @@
           "current_rung": "populations[2].band_improvements[2].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 195,
           "neglect_turns": 42,
           "upkeep_demand": 14.81,
@@ -42758,7 +42786,7 @@
               "required": 23.809999
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 185
         },
         {
@@ -42794,6 +42822,7 @@
           "current_rung": "populations[2].band_improvements[3].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 56,
           "neglect_turns": 121,
           "upkeep_demand": 44.580002,
@@ -42807,7 +42836,7 @@
               "required": 37.73
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 6
         },
         {
@@ -42843,6 +42872,7 @@
           "current_rung": "populations[2].band_improvements[4].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 109,
           "neglect_turns": 104,
           "upkeep_demand": 4.08,
@@ -42856,7 +42886,7 @@
               "required": 11.06
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 139
         }
       ],
@@ -50713,6 +50743,7 @@
           "current_rung": "populations[3].band_improvements[0].current_rung",
           "has_neglect_grace": true,
           "is_queued": false,
+          "is_repair": false,
           "neglect_grace_remaining": 32,
           "neglect_turns": 169,
           "upkeep_demand": 1.48,
@@ -50726,7 +50757,7 @@
               "required": 18.49
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 174
         },
         {
@@ -50762,6 +50793,7 @@
           "current_rung": "populations[3].band_improvements[1].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": true,
           "neglect_grace_remaining": 123,
           "neglect_turns": 146,
           "upkeep_demand": 53.029999,
@@ -50775,7 +50807,7 @@
               "required": 24.190001
             }
           ],
-          "upkeep_tools_short": true,
+          "upkeep_tools_short": false,
           "upkeep_workers_needed": 1
         },
         {
@@ -50811,6 +50843,7 @@
           "current_rung": "populations[3].band_improvements[2].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 166,
           "neglect_turns": 51,
           "upkeep_demand": 85.849998,
@@ -50824,7 +50857,7 @@
               "required": 67.269997
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 180
         },
         {
@@ -50860,6 +50893,7 @@
           "current_rung": "populations[3].band_improvements[3].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 1,
           "neglect_turns": 4,
           "upkeep_demand": 42.91,
@@ -50873,7 +50907,7 @@
               "required": 95.410004
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 71
         },
         {
@@ -50909,6 +50943,7 @@
           "current_rung": "populations[3].band_improvements[4].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 44,
           "neglect_turns": 157,
           "upkeep_demand": 75.93,
@@ -50922,7 +50957,7 @@
               "required": 53.490002
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 2
         }
       ],
@@ -58677,6 +58712,7 @@
           "current_rung": "populations[4].band_improvements[0].current_rung",
           "has_neglect_grace": true,
           "is_queued": false,
+          "is_repair": false,
           "neglect_grace_remaining": 91,
           "neglect_turns": 50,
           "upkeep_demand": 4.53,
@@ -58690,7 +58726,7 @@
               "required": 62.630001
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 9
         },
         {
@@ -58726,6 +58762,7 @@
           "current_rung": "populations[4].band_improvements[1].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": true,
           "neglect_grace_remaining": 104,
           "neglect_turns": 145,
           "upkeep_demand": 56.68,
@@ -58739,7 +58776,7 @@
               "required": 14.71
             }
           ],
-          "upkeep_tools_short": true,
+          "upkeep_tools_short": false,
           "upkeep_workers_needed": 22
         },
         {
@@ -58775,6 +58812,7 @@
           "current_rung": "populations[4].band_improvements[2].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 65,
           "neglect_turns": 164,
           "upkeep_demand": 8.77,
@@ -58788,7 +58826,7 @@
               "required": 91.169998
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 127
         },
         {
@@ -58824,6 +58862,7 @@
           "current_rung": "populations[4].band_improvements[3].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 126,
           "neglect_turns": 187,
           "upkeep_demand": 88.029999,
@@ -58837,7 +58876,7 @@
               "required": 92.050003
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 76
         },
         {
@@ -58873,6 +58912,7 @@
           "current_rung": "populations[4].band_improvements[4].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 23,
           "neglect_turns": 166,
           "upkeep_demand": 56.869999,
@@ -58886,7 +58926,7 @@
               "required": 18.92
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 69
         }
       ],
@@ -66973,6 +67013,7 @@
       "has_keeper": false,
       "has_neglect_grace": false,
       "holds_link_to_tiles": 83,
+      "is_repair": true,
       "keeper_band_id": 96,
       "keeper_remoteness": 49.759998,
       "neglect_grace_remaining": 80,
@@ -67014,6 +67055,7 @@
       "has_keeper": true,
       "has_neglect_grace": true,
       "holds_link_to_tiles": 76,
+      "is_repair": false,
       "keeper_band_id": 1,
       "keeper_remoteness": 63.98,
       "neglect_grace_remaining": 35,
@@ -67055,6 +67097,7 @@
       "has_keeper": true,
       "has_neglect_grace": false,
       "holds_link_to_tiles": 93,
+      "is_repair": true,
       "keeper_band_id": 42,
       "keeper_remoteness": 57.91,
       "neglect_grace_remaining": 14,
@@ -67096,6 +67139,7 @@
       "has_keeper": true,
       "has_neglect_grace": false,
       "holds_link_to_tiles": 86,
+      "is_repair": true,
       "keeper_band_id": 131,
       "keeper_remoteness": 110.849998,
       "neglect_grace_remaining": 65,
@@ -67137,6 +67181,7 @@
       "has_keeper": true,
       "has_neglect_grace": false,
       "holds_link_to_tiles": 39,
+      "is_repair": true,
       "keeper_band_id": 84,
       "keeper_remoteness": 61.41,
       "neglect_grace_remaining": 164,
@@ -68095,9 +68140,10 @@
       "has_owner_tribe": false,
       "has_store_owner": false,
       "is_queued": true,
+      "is_repair": false,
       "neglect_grace_remaining": 28,
       "neglect_turns": 69,
-      "open_to_people": false,
+      "open_to_people": true,
       "owner_tribe": 6,
       "store_capacity": 106.93,
       "store_goals": [
@@ -68106,7 +68152,7 @@
           "value": 41
         }
       ],
-      "store_in_reach": true,
+      "store_in_reach": false,
       "store_owner_band": 31,
       "store_spoiled": 79.93,
       "stored_food": 28.75,
@@ -68118,7 +68164,7 @@
         }
       ],
       "stored_weight": 33.610001,
-      "stores_goods": false,
+      "stores_goods": true,
       "tile_x": 1,
       "tile_y": 12,
       "turns_until_lost": 86,
@@ -68133,7 +68179,7 @@
           "required": 108.529999
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_needed": 122
     },
     {
@@ -68171,9 +68217,10 @@
       "has_owner_tribe": true,
       "has_store_owner": true,
       "is_queued": false,
+      "is_repair": false,
       "neglect_grace_remaining": 199,
       "neglect_turns": 78,
-      "open_to_people": false,
+      "open_to_people": true,
       "owner_tribe": 153,
       "store_capacity": 19.26,
       "store_goals": [
@@ -68182,7 +68229,7 @@
           "value": 148
         }
       ],
-      "store_in_reach": true,
+      "store_in_reach": false,
       "store_owner_band": 154,
       "store_spoiled": 32.43,
       "stored_food": 21.709999,
@@ -68194,7 +68241,7 @@
         }
       ],
       "stored_weight": 85.349998,
-      "stores_goods": false,
+      "stores_goods": true,
       "tile_x": 184,
       "tile_y": 173,
       "turns_until_lost": 79,
@@ -68209,7 +68256,7 @@
           "required": 35.419998
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_needed": 197
     },
     {
@@ -68247,9 +68294,10 @@
       "has_owner_tribe": true,
       "has_store_owner": false,
       "is_queued": true,
+      "is_repair": true,
       "neglect_grace_remaining": 74,
       "neglect_turns": 103,
-      "open_to_people": true,
+      "open_to_people": false,
       "owner_tribe": 200,
       "store_capacity": 30.91,
       "store_goals": [
@@ -68270,7 +68318,7 @@
         }
       ],
       "stored_weight": 20.040001,
-      "stores_goods": false,
+      "stores_goods": true,
       "tile_x": 103,
       "tile_y": 114,
       "turns_until_lost": 8,
@@ -68285,7 +68333,7 @@
           "required": 91.32
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_needed": 16
     },
     {
@@ -68323,9 +68371,10 @@
       "has_owner_tribe": true,
       "has_store_owner": false,
       "is_queued": true,
+      "is_repair": false,
       "neglect_grace_remaining": 13,
       "neglect_turns": 200,
-      "open_to_people": false,
+      "open_to_people": true,
       "owner_tribe": 27,
       "store_capacity": 27.129999,
       "store_goals": [
@@ -68346,7 +68395,7 @@
         }
       ],
       "stored_weight": 87.18,
-      "stores_goods": true,
+      "stores_goods": false,
       "tile_x": 198,
       "tile_y": 187,
       "turns_until_lost": 73,
@@ -68399,9 +68448,10 @@
       "has_owner_tribe": true,
       "has_store_owner": false,
       "is_queued": true,
+      "is_repair": false,
       "neglect_grace_remaining": 48,
       "neglect_turns": 177,
-      "open_to_people": false,
+      "open_to_people": true,
       "owner_tribe": 114,
       "store_capacity": 102.809998,
       "store_goals": [
@@ -68410,7 +68460,7 @@
           "value": 77
         }
       ],
-      "store_in_reach": true,
+      "store_in_reach": false,
       "store_owner_band": 59,
       "store_spoiled": 33.720001,
       "stored_food": 109.93,
@@ -68422,7 +68472,7 @@
         }
       ],
       "stored_weight": 50.450001,
-      "stores_goods": false,
+      "stores_goods": true,
       "tile_x": 29,
       "tile_y": 40,
       "turns_until_lost": 146,

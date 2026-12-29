@@ -249,6 +249,10 @@ pub(crate) fn tile_improvement_states(
                 builders_kitted: crew.kitted,
                 builders_cap: crew.cap,
                 build_toe: crew.toe,
+                is_repair: build_kits.is_repair(&crate::components::BuildSource::Tile {
+                    tile: improvement.tile,
+                    branch: improvement.branch,
+                }),
                 is_queued: queued,
                 build_fraction: improvement.build_fraction(ladder),
             }
@@ -382,6 +386,7 @@ pub(crate) fn route_states(
                 builders_kitted: crew.kitted,
                 builders_cap: crew.cap,
                 build_toe: crew.toe,
+                is_repair: build_kits.is_repair(&crate::components::BuildSource::Road(tile)),
             }
         })
         .collect()

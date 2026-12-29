@@ -5975,6 +5975,7 @@ fn settle_hunt_band_side(
     fauna: &FaunaConfig,
     tick: u64,
     faction: FactionId,
+    band: Option<BandId>,
     wound_turns: u32,
     cohort: &mut PopulationCohort,
     event_log: &mut CommandEventLog,
@@ -6016,9 +6017,14 @@ fn settle_hunt_band_side(
                     species_name,
                     fauna::lives_phrase(lives)
                 ),
+                // `band=` stays ahead of `species=`: a species name has spaces, so it is the
+                // trailing remainder of the detail.
                 Some(format!(
-                    "killed={:.3} wounded={:.3} species={}",
-                    killed_f, wounded_f, species_name
+                    "killed={:.3} wounded={:.3}{} species={}",
+                    killed_f,
+                    wounded_f,
+                    band.map_or(String::new(), |id| format!(" band={}", id.0)),
+                    species_name
                 )),
             ));
         }
@@ -10252,6 +10258,7 @@ pub fn advance_labor_allocation(
                             &fauna,
                             tick.0,
                             faction,
+                            band_id,
                             crate::wounds::wound_clock(combat_config.war.wound_heal_turns),
                             &mut cohort,
                             &mut event_log,
@@ -11062,6 +11069,7 @@ pub fn advance_labor_allocation(
                         &fauna,
                         tick.0,
                         faction,
+                        band_id,
                         crate::wounds::wound_clock(combat_config.war.wound_heal_turns),
                         &mut cohort,
                         &mut event_log,
@@ -12439,16 +12447,19 @@ pub fn advance_labor_allocation(
             });
             // A completion another band finished retires nothing here and announces nothing: this
             // band never had the entry.
+            let was_repair = allocation.is_repair(source);
             if !allocation.stop_build(source) {
                 continue;
             }
             // **A finished build of a directed-work rung is work that succeeded**: it banks a
             // quantum of practice toward a leader. A rung flag, not a test of which rung it is
             // (`RungDef::directed_work`); the pen's ring and a herd's output commitment are not
-            // rung builds and bank nothing.
+            // rung builds and bank nothing. **A repair banks nothing**: it puts back a rung the
+            // band already earned its practice for, so a slipping rung would farm leaders.
             // A tribe work earns for the TRIBE, once however many members carried it, and not
             // for the carrying band.
-            if let (BuildJob::Climb(rung), Some(leadership)) = (job, band_leadership.as_deref_mut())
+            if let (BuildJob::Climb(rung), Some(leadership), false) =
+                (job, band_leadership.as_deref_mut(), was_repair)
             {
                 if let Some(def) = ladder.rung_by_id(*rung) {
                     match tribe_work {
@@ -16244,6 +16255,7 @@ mod labor_yield_tests {
         /// Elsewhere on the map.
         const ELSEWHERE: UVec2 = UVec2::new(1, 0);
         /// The hunt's fractional dead — a well-guarded party takes a fraction of a death.
+        const THE_BAND: u64 = 7;
         const KILLED: f32 = 1.5;
         /// More dead than the fixture's working bracket holds.
         const KILLED_PAST_THE_BRACKET: f32 = 1_000.0;
@@ -16281,6 +16293,7 @@ mod labor_yield_tests {
             &fauna,
             0,
             FactionId(0),
+            Some(crate::components::BandId(THE_BAND)),
             0,
             &mut cohort,
             &mut log,
@@ -16296,6 +16309,16 @@ mod labor_yield_tests {
             belief.get(STANDING)
         );
         assert_eq!(belief.get(ELSEWHERE), crate::belief::NO_BELIEF);
+        // The published line names the band, ahead of the species (a trailing multi-word value).
+        let detail = log
+            .iter()
+            .find(|e| e.kind == crate::CommandEventKind::HuntDanger)
+            .and_then(|e| e.detail.clone())
+            .expect("a whole life lost tells a hunt_danger line");
+        assert!(
+            detail.contains(&format!(" band={THE_BAND} species=Test Game")),
+            "{detail}"
+        );
 
         let left = cohort.working.to_f32();
         let before = belief.get(STANDING);
@@ -16305,6 +16328,7 @@ mod labor_yield_tests {
             &fauna,
             0,
             FactionId(0),
+            None,
             0,
             &mut cohort,
             &mut log,
