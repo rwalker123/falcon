@@ -42,7 +42,7 @@ SOURCES = {
     "sheep_c": BIGSOUNDBANK.format("2348"),
     "wolf": PARKS.format("nri/avElement/nri-WolfDENA"),
     "elk": PARKS.format("imr/avElement/yell-ElkBugle2"),
-    "stag": KEPT / "stag.flac",  # naturenotesuk, Freesound 757773, CC Attribution: four bouts of its 148 seconds
+    "stag": KEPT / "stag.flac",  # naturenotesuk, Freesound 757773, CC Attribution 4.0: four bouts of its 148 seconds
     "elephant": COMMONS.format("4/40/Elephant_voice_-_trumpeting.ogg"),  # Info-farmer, CC0
     "geese": COMMONS.format("a/aa/Geese_Honking_%28loud%29.ogg"),  # US Fish and Wildlife Service, public domain
 }
