@@ -4,7 +4,7 @@
 
 | Sound | Recorded by |
 |---|---|
-| Red deer | **Red Deer Stag Bellowing** by naturenotesuk, freesound.org/s/757773. Creative Commons Attribution. Cut and filtered for the game |
+| Red deer | **Red Deer Stag Bellowing** by naturenotesuk, freesound.org/people/naturenotesuk/sounds/757773. Creative Commons Attribution. Cut and filtered for the game |
 | Wolf and elk | The US National Park Service |
 | Geese | The US Fish and Wildlife Service |
 | Mammoth | An elephant recorded by Info-farmer, from Wikimedia Commons. Slowed down for the game |
