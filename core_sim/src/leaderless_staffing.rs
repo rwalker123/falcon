@@ -2537,6 +2537,7 @@ pub fn work_kit_plan<'a>(
             }
         }
     }
+    crate::staffing::stock_keeping_tools(world.sources, allocation, &mut unlimited);
     let inputs = build_staff_inputs(world, allocation, &unlimited, available);
     let mut shelf: BTreeMap<Arc<str>, u32> = BTreeMap::new();
     for row in &inputs.rows {
@@ -2612,6 +2613,17 @@ pub fn work_kit_plan<'a>(
         want.priority = want.priority.max(row.priority);
         want.distance = want.distance.min(row.distance);
     }
+    crate::staffing::keeping_tool_units(
+        world.sources,
+        allocation,
+        &unlimited,
+        inputs
+            .targets
+            .iter()
+            .zip(&staffed)
+            .map(|(target, crew)| (target, crew.total())),
+        &mut item_units,
+    );
     let mut wants: Vec<KitWant> = wants.into_values().collect();
     wants.sort_by(|a, b| {
         b.priority

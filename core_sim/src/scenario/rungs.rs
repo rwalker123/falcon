@@ -22,12 +22,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::bands::{FactionSection, FactionSetup};
+use super::bands::{FactionSection, FactionSetup, ItemStock, LarderEntry, MaterialStock};
 use super::herds::HerdEntry;
 use super::{round_export, ExportIds, ScenarioContext, ScenarioRefusal};
 use crate::command_seam::SOURCE_NAMED_NOT_ASSIGNED;
 use crate::command_seam::{apply_build_rung, BuildRungRequest};
 use crate::components::{BandId, LaborTarget, TakeSelection};
+use crate::demographics_config::StoreHolds;
+use crate::equipment_config::EquipmentConfigHandle;
 use crate::extraction::DepositRegistry;
 use crate::extraction_config::ExtractionConfigHandle;
 use crate::fauna_config::FaunaConfigHandle;
@@ -38,7 +40,9 @@ use crate::forage::{
 use crate::grid_utils::hex_distance_wrapped;
 use crate::intensification::{LadderConfig, RungDef, RungTrait, SourceKind};
 use crate::labor_config::LaborConfigHandle;
+use crate::materials_config::MaterialsConfigHandle;
 use crate::orders::FactionId;
+use crate::recipes_config::RecipesConfigHandle;
 use crate::resources::{SimulationConfig, TileRegistry};
 use crate::tile_improvement::{tile_rung_span, TileImprovementRegistry};
 use crate::{
@@ -75,6 +79,40 @@ pub struct HeldRung {
     /// The crop a patch is committed to, where a rung on the chain `requires_crop`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub species: Option<String>,
+    /// What a held tile store starts out holding, and whether it was left behind. A tile store
+    /// (`food_stores`, `goods_stores`) only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub store: Option<HeldStore>,
+}
+
+/// **A held tile store's opening state**: who keeps it and what lies in it. The contents are written
+/// after the build turn, as the file says them (nothing is aged, worn or spoiled by the write).
+#[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HeldStore {
+    /// The store has no owner, as one a band left behind. Absent or `false`: the faction's band
+    /// nearest it keeps it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left_behind: bool,
+    /// Food in the store, a food store only: one keeping class and an amount, as a band's `larder` entry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub food: Option<LarderEntry>,
+    /// Materials in the store, a goods store only, in a band's `stock.materials` shapes.
+    #[serde(
+        default,
+        deserialize_with = "super::bands::unique_keys",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    #[schemars(with = "BTreeMap<String, MaterialStock>")]
+    pub materials: BTreeMap<String, MaterialStock>,
+    /// Equipment in the store, a goods store only, in a band's `stock.items` shapes.
+    #[serde(
+        default,
+        deserialize_with = "super::bands::unique_keys",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    #[schemars(with = "BTreeMap<String, ItemStock>")]
+    pub items: BTreeMap<String, ItemStock>,
 }
 
 /// `CommandPayload::BuildRung`, with no faction (the section's own) and the band named by its
@@ -280,6 +318,9 @@ fn check_held(
                 format!("'{species}' is not a species on the flora roster"),
             ));
         }
+    }
+    if let Some(store) = &held.store {
+        check_held_store(store, kind, rung_id, &path("store"), ctx, refusals);
     }
     let source = match (kind, held.at, &held.herd, &held.material) {
         (HeldKind::Patch, Some([x, y]), _, _) => Some(format!("patch ({x}, {y})")),
@@ -507,6 +548,182 @@ fn climb_held(world: &mut World, faction: FactionId, held: &HeldRung) -> Result<
         write_completion(world, faction, kind, held, tile, laid, &ladder)
             .map_err(|reason| format!("{named}: {reason}"))?;
     }
+    if let (HeldKind::Tile, Some(tile)) = (kind, tile) {
+        fill_held_store(world, held, tile, rung.branch)
+            .map_err(|reason| format!("{}: {reason}", held.rung))?;
+    }
+    Ok(())
+}
+
+/// **Pass 1 for a held store's `store` key**: it belongs on a tile store, food goes in a food store
+/// and goods in a goods store, every name exists, and the contents fit the room the rung gives.
+fn check_held_store(
+    store: &HeldStore,
+    kind: HeldKind,
+    rung: RungId,
+    at: &str,
+    ctx: &ScenarioContext,
+    refusals: &mut Vec<ScenarioRefusal>,
+) {
+    let refuse = |field: &str, reason: String, refusals: &mut Vec<ScenarioRefusal>| {
+        refusals.push(ScenarioRefusal::new(format!("{at}{field}"), reason));
+    };
+    let spec = (kind == HeldKind::Tile)
+        .then(|| ctx.demographics.keeping.store_spec(&ctx.ladder, rung))
+        .flatten();
+    let Some(spec) = spec else {
+        refuse(
+            "",
+            "'store' is for a tile store (a storage pit, a granary or a storehouse) only"
+                .to_string(),
+            refusals,
+        );
+        return;
+    };
+    let is_food = spec.holds == StoreHolds::Food;
+    if let Some(food) = &store.food {
+        let class_at = ".food.class";
+        if !is_food {
+            refuse(
+                ".food",
+                "a goods store holds goods, not food".to_string(),
+                refusals,
+            );
+        } else if !ctx
+            .demographics
+            .keeping
+            .classes
+            .iter()
+            .any(|class| class.id == food.class)
+        {
+            refuse(
+                class_at,
+                format!("'{}' is not a keeping class", food.class),
+                refusals,
+            );
+        } else if !spec.holds(&food.class) {
+            refuse(
+                class_at,
+                format!("this store does not keep '{}' food", food.class),
+                refusals,
+            );
+        }
+        if !food.amount.is_finite() || food.amount <= 0.0 {
+            refuse(
+                ".food.amount",
+                "food in a store is an amount above zero".to_string(),
+                refusals,
+            );
+        } else if is_food && food.amount > spec.capacity {
+            refuse(
+                ".food.amount",
+                format!(
+                    "{} is more than the store holds ({} food)",
+                    food.amount, spec.capacity
+                ),
+                refusals,
+            );
+        }
+    }
+    if is_food {
+        if !store.materials.is_empty() {
+            refuse(
+                ".materials",
+                "a food store holds food, not materials".to_string(),
+                refusals,
+            );
+        }
+        if !store.items.is_empty() {
+            refuse(
+                ".items",
+                "a food store holds food, not items".to_string(),
+                refusals,
+            );
+        }
+        return;
+    }
+    let before = refusals.len();
+    super::bands::check_stock_goods(&store.items, &store.materials, at, ctx, refusals);
+    if refusals.len() > before {
+        return;
+    }
+    let weight = goods_weight_of(store, ctx);
+    if weight > spec.capacity {
+        refuse(
+            "",
+            format!(
+                "these goods weigh {weight}, more than the store holds ({} weight)",
+                spec.capacity
+            ),
+            refusals,
+        );
+    }
+}
+
+/// The carry weight of a store's stated goods: each item unit at `item_carry_weight`, each material
+/// unit at its own weight.
+fn goods_weight_of(store: &HeldStore, ctx: &ScenarioContext) -> f32 {
+    let items: u32 = store
+        .items
+        .values()
+        .map(|entry| match entry {
+            ItemStock::Count(count) => *count,
+            ItemStock::Worn(worn) => worn.count,
+        })
+        .sum();
+    let materials: f32 = store
+        .materials
+        .iter()
+        .map(|(id, entry)| {
+            let units: u32 = match entry {
+                MaterialStock::Units(units) => *units,
+                MaterialStock::Batches(batches) => batches.iter().map(|batch| batch.units).sum(),
+            };
+            let weight = ctx.materials.material(id).map_or(0.0, |def| def.weight);
+            units as f32 * weight
+        })
+        .sum();
+    items as f32 * ctx.carry.item_carry_weight + materials
+}
+
+/// **Pass 2: write a held store's owner and contents** after its rung is laid. Nothing is aged: the
+/// food goes in at age 0 and goods as fresh batches, and the first turn weathers them as it would any.
+fn fill_held_store(
+    world: &mut World,
+    held: &HeldRung,
+    tile: UVec2,
+    branch: crate::ladder_ids::BranchId,
+) -> Result<(), String> {
+    let Some(store) = &held.store else {
+        return Ok(());
+    };
+    let equipment = world.resource::<EquipmentConfigHandle>().get();
+    let recipes = world.resource::<RecipesConfigHandle>().get();
+    let materials = world.resource::<MaterialsConfigHandle>().get();
+    let mut registry = world.resource_mut::<TileImprovementRegistry>();
+    let improvement = registry
+        .get_mut(tile, branch)
+        .ok_or_else(|| format!("there is no store at ({}, {})", tile.x, tile.y))?;
+    if store.left_behind {
+        improvement.owner = None;
+    }
+    if let Some(food) = &store.food {
+        improvement
+            .contents
+            .add(&food.class, crate::scalar::scalar_from_f32(food.amount));
+    }
+    super::bands::deposit_items(
+        &mut improvement.goods_items,
+        &store.items,
+        &equipment,
+        &recipes,
+        &materials,
+    );
+    super::bands::deposit_materials(
+        &mut improvement.goods_materials,
+        &store.materials,
+        &materials,
+    );
     Ok(())
 }
 
@@ -725,6 +942,7 @@ pub(super) fn export_held(
                 herd: None,
                 material: None,
                 species: patch.species.clone(),
+                store: None,
             }));
         }
     }
@@ -750,6 +968,7 @@ pub(super) fn export_held(
                 herd: Some(scenario_id.to_string()),
                 material: None,
                 species: None,
+                store: None,
             }));
         }
     }
@@ -773,6 +992,7 @@ pub(super) fn export_held(
                 herd: None,
                 material: Some(key.2.clone()),
                 species: None,
+                store: None,
             }));
         }
     }

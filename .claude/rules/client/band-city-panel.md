@@ -6440,6 +6440,16 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
   bands, each named `Storage pit · 3 hexes` / `Storehouse · 2 hexes`. A store's contents are not on
   `open_stores`; they come from the tile improvement row (`stored_goods`, `stored_food`, `store_goals`,
   `has_owner_tribe`) through `SupplyController.set_store_reader` (`Hud._open_store_info`).
+- **A store focus lists everything the store holds** (whole units, most held first), a good the band has never
+  held included. `SupplyPlan.with_store_rows` gives such a good an empty reading (`HudStoresVocab.empty_row`: stock 0,
+  not short, no goal; group food for the larder and fodder, material for a catalogue material, else kit), and
+  `SupplySheet._subject()` returns that augmented band while the sheet has a store focus, so `unit_weight`, the head
+  and the stepper caps read it like any row. `Fetch` shows whenever an open store holds one whole unit of anything.
+  With the picked good not wanted (nothing short, not below goal) the head reads `The storehouse holds 8 spears`, the
+  left figure is the store's held count (head `THE STORE HOLDS`), the planned bar fills toward what the store holds,
+  the neighbours are not listed, `Fill every need` is absent when nothing on the list is short, and the picked good's
+  fill button reads `Take all` (`SupplyPlan.take_all`: all the store holds that the pack has room for). A short good
+  keeps the neighbours and both fill buttons.
 - **The receiver carries the fetch.** The most a stepper takes is the least of what the store holds, what
   `fetch_room` carries at the good's weight, and whole units. `fetch_room` is a carry weight, so the pack room
   is shared across every store and good in the sheet (`SupplyPlan.room_left`, `unit_weight`). When the limit

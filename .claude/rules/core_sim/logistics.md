@@ -63,7 +63,9 @@ moves goods.
   hands come from `kit_hands`: **what the band's work would use against an unlimited shelf** — the
   per-item units of `staffing::work_kit_plan(..).item_units` (the leader plan, or the leaderless plan for a
   band with no leader, picked by `staffing::band_work_kit_need`, the one function the outfitting window's
-  `refresh_band_work_kit_wants` also reads) — not the crews the deal seats at the current kit. The settled
+  `refresh_band_work_kit_wants` also reads) — not the crews the deal seats at the current kit. The keepers' tool (hoes for a tilled patch, from the rung's `pool_toe`) is in the plan too
+  (`staffing::keeping_tool_units`, over a shelf `stock_keeping_tools` stocks), so the first pass, before the turn has struck
+  any keeping bill, already holds those units back from `giveable` and from a tribe store's put-in. The settled
   take/keeping tool lines stay as a per-item floor (`max`), and a declared build's line (levied builds
   included) is added, since the plan stages no builders. The pass strikes the plan once per band per turn
   and stores it in `WorkKitHands` (derived, not saved; refreshed at every recapture) for the snapshot's

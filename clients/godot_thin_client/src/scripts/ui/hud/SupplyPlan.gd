@@ -251,20 +251,71 @@ static func store_cap(subject: Dictionary, store: Dictionary, good: String, amou
 	var room := room_left(subject, amounts, good, String(store["key"]))
 	return mini(held, int(floorf(room / weight)))
 
-## The goods the subject could take from the store at `key`: its rows whose good the store holds, most held first.
-static func fetchable_goods(subject: Dictionary, key: String) -> Array:
-	var out: Array = []
-	if not store_reader.is_valid():
-		return out
+## The group a good a band has no row for belongs to: the larder's and fodder are food, a catalogue material a material, any other
+## an equipment item (kit).
+static func group_of_unrowed(good: String) -> String:
+	if good == HudStoresVocab.GOOD_FOOD or good == HudStoresVocab.GOOD_FODDER:
+		return HudStoresVocab.GROUP_FOOD
+	if MaterialCarry.has_material(good):
+		return HudStoresVocab.GROUP_MATERIAL
+	return HudStoresVocab.GROUP_KIT
+
+## `subject` with an empty reading for every good the store at `key` holds that the band has no row for, so the sheet reads a good the
+## band has never held like any other (`unit_weight` finds its group, the head finds a row). The sim accepts such a fetch.
+static func with_store_rows(subject: Dictionary, key: String) -> Dictionary:
+	if key == "" or not store_reader.is_valid():
+		return subject
+	var rows: Array = HudStoresVocab.rows_of(subject).duplicate()
+	var added := false
 	for ref_variant in subject.get(HudStoresVocab.KEY_OPEN_STORES, []):
 		if not (ref_variant is Dictionary) or store_key(ref_variant as Dictionary) != key:
 			continue
 		var info: Dictionary = store_reader.call(subject, ref_variant)
 		for good in held_goods(info.get("improvement", {})):
-			var row := HudStoresVocab.row_of(subject, String(good))
+			if HudStoresVocab.row_of(subject, String(good)).is_empty() and not _has_row(rows, String(good)):
+				rows.append(HudStoresVocab.empty_row(String(good), group_of_unrowed(String(good))))
+				added = true
+	if not added:
+		return subject
+	var out := subject.duplicate()
+	out[HudStoresVocab.KEY_ROWS] = rows
+	return out
+
+static func _has_row(rows: Array, good: String) -> bool:
+	for row in rows:
+		if String((row as Dictionary).get("good", "")) == good:
+			return true
+	return false
+
+## Everything the store at `key` holds in whole units, most held first, as the band's rows: its own where it has one, else an empty
+## reading.
+static func fetchable_goods(subject: Dictionary, key: String) -> Array:
+	var out: Array = []
+	if not store_reader.is_valid():
+		return out
+	var read := with_store_rows(subject, key)
+	for ref_variant in subject.get(HudStoresVocab.KEY_OPEN_STORES, []):
+		if not (ref_variant is Dictionary) or store_key(ref_variant as Dictionary) != key:
+			continue
+		var info: Dictionary = store_reader.call(subject, ref_variant)
+		for good in held_goods(info.get("improvement", {})):
+			var row := HudStoresVocab.row_of(read, String(good))
 			if not row.is_empty():
 				out.append(row)
 	return out
+
+## What "Take all" plans for `good` from the store at `key`: everything it holds that the pack has room for, `{key: amount}`; `{}` when
+## nothing fits.
+static func take_all(subject: Dictionary, key: String, good: String, others_planned: Dictionary) -> Dictionary:
+	var basis := others_planned.duplicate(true)
+	basis.erase(good)
+	for store_variant in store_entries(subject, good):
+		var store: Dictionary = store_variant
+		if String(store["key"]) != key:
+			continue
+		var take := store_cap(subject, store, good, basis)
+		return {key: take} if take > 0 else {}
+	return {}
 
 ## Does this store give the subject anything it can use: the Fetch button's test.
 static func can_fetch_from(subject: Dictionary, x: int, y: int, branch: String) -> bool:

@@ -1,0 +1,639 @@
+{
+  "name": "storehouses_playtest",
+  "opening": false,
+  "note": "Storehouses playtest. One people, four camps, no rivals; every camp is fed and fully kitted from turn 1. Rushford (about 100 people, chief Jessamy) stands at (13,11) and leads the Rushford tribe with Millstone (60 people, chief Gwyn) at (13,14) and Duskmere (60 people, chief Willem) at (17,11). Foxhollow (40 people, no leader, no tribe) stands apart at (7,12). Things to try, in order. 1. The tribe's storehouse at (13,12) starts with 50 of its 200 weight of hide, wood and spears. On turn 1 Rushford and Millstone put in what they can spare and it climbs to about 110, then about 195 by turn 15. To cap what it takes, press Goals on the Rushford tribe page (the works row the tribe shares) or on the store's hex, and set a number for a good. 2. Two stores were left behind with nobody to keep them: a storehouse at (11,11) with 15 hide and 8 spears, and a storage pit at (12,10) with 200 dry food. Both are open to Rushford; Millstone can reach the storehouse. Click the store's hex and press Fetch to bring goods home. Nothing pulls from them by itself while nobody is short. With no one keeping them they fall in: the pit on turn 24 and the storehouse on turn 34, and what is inside is lost with them. 3. Select Duskmere. Its camp is 5 tiles from the tribe store and from every store with room, so its hide, fibre and kit lie in the open and wear out. Willem offers a storehouse on turn 1 for hide and fibre; approve it. 4. Select Foxhollow. It has no leader, so its Stores tab offers Build a storehouse (about 2 weight a turn saved) from turn 1. Its own storage pit at (7,12) has room from turn 1, but a pit holds food only. Send it on a long move on turn 1: about 9 food goes into the pit, and about 40 pieces of gear and about 340 units of materials are left behind. 5. Rushford and Millstone also offer a storehouse of their own on turn 1, and Millstone offers a drying rack from turn 2.",
+  "world": {
+    "preset": "earthlike",
+    "width": 80,
+    "height": 52,
+    "seed": 41733,
+    "profile": "late_forager_tribe",
+    "archetypes": {
+      "major": 0,
+      "minor": 0
+    }
+  },
+  "factions": [
+    {
+      "faction": 0,
+      "knowledge": [
+        "messengers",
+        "ritual",
+        "storage",
+        "knapping",
+        "woodcraft",
+        "bone_working",
+        "tanning",
+        "weaving",
+        "cultivation",
+        "seed_selection",
+        "worked_land",
+        "herd_lore",
+        "travois"
+      ],
+      "rungs": [
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              14,
+              10
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              14,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              9
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              14,
+              14
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              13
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              13,
+              13
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              11,
+              14
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              17,
+              12
+            ],
+            "species": "wild_emmer"
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              16,
+              10
+            ],
+            "species": "wild_emmer"
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              17,
+              13
+            ],
+            "species": "wild_emmer"
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              9,
+              11
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              9,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "goods_stores:storehouse",
+            "at": [
+              13,
+              12
+            ],
+            "store": {
+              "materials": {
+                "hide": 20,
+                "wood": 10
+              },
+              "items": {
+                "spears": 6
+              }
+            }
+          }
+        },
+        {
+          "held": {
+            "rung": "goods_stores:storehouse",
+            "at": [
+              11,
+              11
+            ],
+            "store": {
+              "left_behind": true,
+              "materials": {
+                "hide": 15
+              },
+              "items": {
+                "spears": 8
+              }
+            }
+          }
+        },
+        {
+          "held": {
+            "rung": "food_stores:storage_pit",
+            "at": [
+              12,
+              10
+            ],
+            "store": {
+              "left_behind": true,
+              "food": {
+                "class": "dry",
+                "amount": 200
+              }
+            }
+          }
+        },
+        {
+          "held": {
+            "rung": "food_stores:storage_pit",
+            "at": [
+              7,
+              12
+            ]
+          }
+        }
+      ],
+      "bands": [
+        {
+          "id": "home",
+          "at": [
+            13,
+            11
+          ],
+          "size": 100,
+          "ages": {
+            "children": 0.1,
+            "working": 0.8,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 500
+            }
+          ],
+          "leader": true,
+          "stock": {
+            "kits": {
+              "gathering": 31,
+              "tillage": 14,
+              "sledding": 52
+            },
+            "items": {},
+            "materials": {
+              "bone": 2,
+              "fibre": 8,
+              "hide": 8,
+              "wood": 10,
+              "stone": 6
+            }
+          }
+        },
+        {
+          "id": "south",
+          "at": [
+            13,
+            14
+          ],
+          "size": 60,
+          "ages": {
+            "children": 0.1,
+            "working": 0.8,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 400
+            }
+          ],
+          "leader": true,
+          "stock": {
+            "kits": {
+              "gathering": 44,
+              "tillage": 13,
+              "sledding": 28
+            },
+            "items": {},
+            "materials": {
+              "bone": 2,
+              "fibre": 8,
+              "hide": 8,
+              "wood": 10,
+              "stone": 6
+            }
+          }
+        },
+        {
+          "id": "east",
+          "at": [
+            17,
+            11
+          ],
+          "size": 60,
+          "ages": {
+            "children": 0.1,
+            "working": 0.8,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 400
+            }
+          ],
+          "leader": true,
+          "stock": {
+            "kits": {
+              "gathering": 80,
+              "tillage": 6,
+              "sledding": 40,
+              "big_game": 20
+            },
+            "items": {
+              "axe": 4,
+              "wedges": 4
+            },
+            "materials": {
+              "bone": 4,
+              "fibre": 120,
+              "hide": 120,
+              "wood": 20,
+              "stone": 10
+            }
+          }
+        },
+        {
+          "id": "lone",
+          "at": [
+            7,
+            12
+          ],
+          "size": 40,
+          "ages": {
+            "children": 0.2,
+            "working": 0.6,
+            "elders": 0.2
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 300
+            }
+          ],
+          "stock": {
+            "kits": {
+              "gathering": 30,
+              "tillage": 10
+            },
+            "items": {},
+            "materials": {
+              "bone": 4,
+              "fibre": 60,
+              "hide": 60,
+              "wood": 20,
+              "stone": 200
+            }
+          }
+        }
+      ],
+      "tribes": [
+        {
+          "bands": [
+            "home",
+            "south",
+            "east"
+          ],
+          "works": [
+            {
+              "band": "south",
+              "branch": "goods_stores",
+              "at": [
+                13,
+                12
+              ],
+              "target_rung": null,
+              "priority": null
+            }
+          ]
+        }
+      ],
+      "labor": [
+        {
+          "band_order": {
+            "band": "home",
+            "kind": "food",
+            "action": "release"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 14,
+            "target_y": 10
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 12,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 14,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 12,
+            "target_y": 9
+          }
+        },
+        {
+          "band_order": {
+            "band": "home",
+            "kind": "wood",
+            "action": "set",
+            "target": 200,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "home",
+            "kind": "stone",
+            "action": "set",
+            "target": 200,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "south",
+            "kind": "food",
+            "action": "release"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 10,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 14,
+            "target_y": 14
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 10,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 12,
+            "target_y": 13
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 10,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 13,
+            "target_y": 13
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 10,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 11,
+            "target_y": 14
+          }
+        },
+        {
+          "band_order": {
+            "band": "south",
+            "kind": "wood",
+            "action": "set",
+            "target": 200,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "south",
+            "kind": "stone",
+            "action": "set",
+            "target": 200,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "east",
+            "kind": "food",
+            "action": "release"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "east",
+            "role": "forage",
+            "workers": 10,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 17,
+            "target_y": 12,
+            "species": "wild_emmer"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "east",
+            "role": "forage",
+            "workers": 10,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 16,
+            "target_y": 10,
+            "species": "wild_emmer"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "east",
+            "role": "forage",
+            "workers": 10,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 17,
+            "target_y": 13,
+            "species": "wild_emmer"
+          }
+        },
+        {
+          "band_order": {
+            "band": "east",
+            "kind": "wood",
+            "action": "set",
+            "target": 200,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "east",
+            "kind": "stone",
+            "action": "set",
+            "target": 200,
+            "priority": "low"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "lone",
+            "role": "forage",
+            "workers": 14,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 9,
+            "target_y": 11
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "lone",
+            "role": "forage",
+            "workers": 14,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 9,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "lone",
+            "role": "tile",
+            "workers": 2,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 7,
+            "target_y": 12,
+            "species": "food_stores"
+          }
+        }
+      ],
+      "roads": [],
+      "pens": [],
+      "bench": []
+    }
+  ],
+  "tiles": [
+    {
+      "at": [
+        13,
+        11
+      ],
+      "belief": 12.0
+    }
+  ],
+  "herds": [],
+  "rivals": [],
+  "config": {},
+  "deposits": []
+}

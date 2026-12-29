@@ -1137,13 +1137,29 @@ impl Plan {
         units
     }
 
+    /// The group of a good a book has no row for: food and fodder are food, a material of the roster
+    /// a material, and anything else a store can hold an equipment item (the same split
+    /// [`group_of_good`] makes off the equipment roster).
+    fn group_without_a_row(&self, good: &str) -> GoodGroup {
+        if good == FOOD || good == FODDER {
+            GoodGroup::Food
+        } else if self.materials.material(good).is_some() {
+            GoodGroup::Material
+        } else {
+            GoodGroup::Kit
+        }
+    }
+
     /// Fetch up to `want` units of `good` from open store `store` for book `to`, capped by what the
     /// store still holds and what the fetcher's own pack can carry this turn (the load comes off
     /// `to`'s carry, never a sender's). Returns what was planned.
     fn plan_from_store(&mut self, store: usize, to: usize, good: &str, want: u32) -> u32 {
-        let Some(group) = self.books[to].goods.get(good).map(|f| f.inputs.group) else {
-            return 0;
-        };
+        // A fetcher with no row for the good (spears it never held) still carries it home: the store
+        // names the good, so the group is the roster's (a material, else a kit item).
+        let group = self.books[to]
+            .goods
+            .get(good)
+            .map_or_else(|| self.group_without_a_row(good), |f| f.inputs.group);
         let weight = unit_load(group, good, &self.books[to].carry, &self.materials);
         let by_store = self.stores[store]
             .held

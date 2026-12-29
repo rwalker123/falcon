@@ -451,6 +451,7 @@ pub struct ScenarioContext {
     pub flora: Arc<FloraConfig>,
     pub extraction: Arc<ExtractionConfig>,
     pub fauna: Arc<FaunaConfig>,
+    pub carry: crate::carry::CarryConfig,
 }
 
 impl ScenarioContext {
@@ -468,6 +469,11 @@ impl ScenarioContext {
             flora: world.resource::<FloraConfigHandle>().get(),
             extraction: world.resource::<ExtractionConfigHandle>().get(),
             fauna: world.resource::<FaunaConfigHandle>().get(),
+            carry: world
+                .resource::<crate::expedition_config::ExpeditionConfigHandle>()
+                .get()
+                .carry
+                .clone(),
         }
     }
 }

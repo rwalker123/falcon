@@ -119,8 +119,8 @@ func open_sheet(band: Dictionary, mode: String, good: String, store_focus: Strin
 func set_store_reader(reader: Callable) -> void:
 	SupplyPlan.store_reader = reader
 
-## **FETCH**: the Supply sheet on the store at (x, y, branch), for `band`, listing the goods that store holds which the band uses.
-## A band that does not list the store in its `open_stores`, or finds nothing there it uses, opens nothing.
+## **FETCH**: the Supply sheet on the store at (x, y, branch), for `band`, listing everything that store holds, a good the band has never held included.
+## A band that does not list the store in its `open_stores`, or finds nothing there, opens nothing.
 func open_fetch(band: Dictionary, x: int, y: int, branch: String) -> void:
 	var key := SupplyPlan.store_key({"x": x, "y": y, "branch": branch})
 	var goods := SupplyPlan.fetchable_goods(band, key)

@@ -992,6 +992,18 @@ const STORE_CARRY_FULL := "Your band is carrying all it can this turn"
 const FETCH_MESSAGE_FORMAT := "Fetching %s from a %s to %s"
 ## What a store reads as when the frame carries no row for its tile.
 const STORE_GIVER_FALLBACK := "Store"
+## The head of a sheet opened on a store when the picked good is not wanted: what the store holds, never a shortage.
+const STORE_HEAD_FORMAT := "The %s holds %d %s"
+const STORE_HEAD_FALLBACK := "store"
+## The left column's head on a store focus with nothing short.
+const LEFT_STORE_HEAD := "THE STORE HOLDS"
+## Takes all that fits of the picked good, on a store focus where it is not short.
+const TAKE_ALL := "Take all"
+const TAKE_ALL_FULL_TIP := "Your band is carrying all it can this turn."
+
+## A band's reading of a good it has no row for: none held, nothing wanted, no goal. `group` is the good's own.
+static func empty_row(good: String, group: String) -> Dictionary:
+    return {"good": good, "group": group, "stock": 0.0, "goal": 0.0, "short": 0, "status": STATUS_KEPT_UP, "coming": 0, "leaving": 0}
 const STORE_GOAL_VERB := "store_goal"
 ## The `store_goal` payload: `value` is the goal in units; `clear` is true for the way back to Any.
 const KEY_GOAL_VALUE := "value"

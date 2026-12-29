@@ -16,7 +16,7 @@ const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 67
+const EXPECTED_CHECKPOINTS := 80
 
 var h
 
@@ -188,6 +188,7 @@ func run(harness) -> void:
 	await _sheet_with_stores()
 	await _lone_band()
 	await _fetch_on_the_tile_card()
+	await _unrowed()
 	await _goal_sheet()
 	await _add_a_good()
 	await _offers()
@@ -326,9 +327,70 @@ func _fetch_on_the_tile_card() -> void:
 	await _card(_ashfell(_refs()), [_house({"stored_goods": [], "stored_weight": 0.0})], HOUSE_X, HOUSE_Y)
 	h._assert_hud("an empty store gets no Fetch", _find_all_meta(h._hud, "store_fetch").is_empty())
 	await _card(_ashfell(_refs()), [_house({"stored_goods": [{"good": "wood", "group": "material", "amount": 9.0}]})], HOUSE_X, HOUSE_Y)
-	h._assert_hud("a store holding only what the band has no use for gets no Fetch", _find_all_meta(h._hud, "store_fetch").is_empty())
+	h._assert_hud("a store holding only a good the band has never held still shows `Fetch`", _find_all_meta(h._hud, "store_fetch").size() == 1)
 	await _card(_ashfell(_refs()), [_house(), _pit()], PIT_X, PIT_Y)
 	h._assert_hud("the pit's card offers its own Fetch (food)", _find_all_meta(h._hud, "store_fetch").size() == 1)
+
+# ---- 3b. A GOOD THE BAND HAS NEVER HELD --------------------------------------------------------------------------
+
+## Ashfell with nothing short and a stores row for food and hide only: no row for spears.
+func _calm() -> Dictionary:
+	var band := _ashfell(_refs())
+	band["store_rows"] = [_good("provisions", "food", 80.0, {"goal": 40.0}), _good("hide", "material", 14.0, {"goal": 10.0})]
+	return band
+
+func _unrowed() -> void:
+	var band := _calm()
+	await _card(band, [_house()], HOUSE_X, HOUSE_Y)
+	var fetch := _find_all_meta(h._hud, "store_fetch")
+	h._assert_hud("a band with nothing short still gets `Fetch` on a store holding hide and spears", fetch.size() == 1)
+	_press(fetch[0] as Button)
+	await h._settle()
+	var sheet: SupplySheet = h._hud._supply.sheet()
+	var needs := _find_all_meta(sheet, "supply_need").map(func(n): return String(n.get_meta("supply_need")))
+	h._assert_hud("the sheet lists everything the store holds, most held first, row or no row (%s)" % str(needs),
+		sheet.is_open() and needs == ["hide", "spears"] and sheet.good() == "hide")
+	var supply: SupplyController = h._hud._supply
+	var hide_noun := HudStoresVocab.count_label("hide", 15, supply._names, supply.count_names())
+	var spear_noun := HudStoresVocab.count_label("spears", 8, supply._names, supply.count_names())
+	var head_of := func() -> String: return String(_find_all_meta(sheet, "supply_head")[0].get_meta("supply_head"))
+	h._assert_hud("a good with a row, not short: the head says what the store holds (%s)" % head_of.call(),
+		head_of.call() == "The storehouse holds 15 %s" % hide_noun)
+	var spear_need: Button = _find_all_meta(sheet, "supply_need").filter(func(n): return n.get_meta("supply_need") == "spears")[0]
+	h._assert_hud("…and the left figure is the held count (%s)" % _texts(spear_need), _texts(spear_need).contains("8") and not _texts(spear_need).contains("short"))
+	_press(spear_need)
+	await h._settle()
+	h._assert_hud("a REAL press on Spears (no row) picks it; the head reads `The storehouse holds 8 %s` (%s)" % [spear_noun, head_of.call()],
+		sheet.good() == "spears" and head_of.call() == "The storehouse holds 8 %s" % spear_noun
+		and not head_of.call().contains("short") and not head_of.call().contains("covered"))
+	h._assert_hud("…the neighbour is not offered, only the store (%d givers, %d stores)" % [_find_all_meta(sheet, "supply_giver").size(), _find_all_meta(sheet, "supply_store").size()],
+		_find_all_meta(sheet, "supply_giver").is_empty() and _find_all_meta(sheet, "supply_store").size() == 1)
+	h._assert_hud("…and no `Fill every need`, one `Take all`",
+		_find_all_meta(sheet, "supply_fill_all").is_empty() and _find_all_meta(sheet, "supply_fill_good").size() == 1
+		and (_find_all_meta(sheet, "supply_fill_good")[0] as Button).text == "Take all")
+	await h._save("fetch_unrowed_spears")
+	_press(_find_all_meta(sheet, "supply_fill_good")[0] as Button)
+	await h._settle()
+	h._assert_hud("a REAL press on Take all plans the 8 the store holds (%s)" % str(sheet.amounts()),
+		int((sheet.amounts().get("spears", {}) as Dictionary).get(SupplyPlan.store_key({"x": HOUSE_X, "y": HOUSE_Y, "branch": GOODS_BRANCH}), 0)) == 8)
+	_lines.clear()
+	_press(_find_all_meta(sheet, "supply_move")[0] as Button)
+	await h._settle()
+	h._assert_hud("a REAL press on Move sends the fetch for spears (%s)" % str(_lines),
+		_lines == ["supply_move 0 store %d %d %s %d spears 8" % [HOUSE_X, HOUSE_Y, GOODS_BRANCH, ASHFELL]])
+	# A store holding ONLY a good the band has never held.
+	var only := _house({"stored_goods": [{"good": "spears", "group": "kit", "amount": 8.0}], "stored_weight": 8.0})
+	await _card(band, [only], HOUSE_X, HOUSE_Y)
+	fetch = _find_all_meta(h._hud, "store_fetch")
+	h._assert_hud("a store holding only spears still shows `Fetch` to a band with no spears row", fetch.size() == 1)
+	await h._save("fetch_unrowed_only_store")
+	# A good that IS short still offers the neighbour and keeps both fill buttons (the present behaviour).
+	await _card(_ashfell(_refs()), [_house()], HOUSE_X, HOUSE_Y)
+	_press(_find_all_meta(h._hud, "store_fetch")[0] as Button)
+	await h._settle()
+	h._assert_hud("a short good on a store focus keeps the neighbour and `Fill every need`",
+		not _find_all_meta(sheet, "supply_giver").is_empty() and not _find_all_meta(sheet, "supply_fill_all").is_empty())
+	h._hud._supply.close_sheet()
 
 # ---- 4. THE TRIBE STORE'S GOALS -------------------------------------------------------------------------------------
 

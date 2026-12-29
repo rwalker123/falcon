@@ -979,7 +979,7 @@ func set_supply(controller: SupplyController) -> void:
     _supply = controller
 
 ## **THE STORE'S ACTIONS ON THE LAND CARD** (#1077, piece 2), mounted in the drawer's action host under the card. `Fetch` shows on a
-## store the open band lists in its `open_stores` and that holds something it uses, and opens the Supply sheet on that store; `Goals`
+## store the open band lists in its `open_stores` and that holds something, and opens the Supply sheet on that store; `Goals`
 ## shows on a store of our tribe's and opens the tribe store sheet. A tile with both a pit and a storehouse names the store on each.
 const STORE_ACTION_SEPARATION := 6
 const STORE_ACTION_NAMED_FORMAT := "%s · %s"

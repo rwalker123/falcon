@@ -308,13 +308,18 @@ pub fn apply_supply_move_from_store(
     if held == 0 {
         return Err(format!("The store at ({x}, {y}) holds no {good}."));
     }
+    let equipment = world
+        .get_resource::<crate::equipment_config::EquipmentConfigHandle>()
+        .map_or_else(crate::equipment_config::EquipmentConfig::builtin, |h| {
+            h.get()
+        });
+    // A fetch needs no row in the taker's books: the store holds the good, so it is a real one, and
+    // a taker with no row for it (spears it never held) weighs it by its group like any arrival.
     let goods = world_band_goods(world, taker.entity);
-    let group = match goods.get(good) {
-        Some(figures) => figures.inputs.group,
-        None => {
-            return Err(format!("Band {} has no use for {good}.", to.0));
-        }
-    };
+    let group = goods.get(good).map_or_else(
+        || crate::logistics_pass::group_of_good(&equipment, good),
+        |figures| figures.inputs.group,
+    );
     let queued = world.resource::<LogisticsState>().queued.clone();
     let carry = crate::dealings::pack_of(world, taker.faction);
     let materials = world

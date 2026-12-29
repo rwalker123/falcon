@@ -643,13 +643,18 @@ fn apply_to_member(
             branch: work.branch,
         };
         // The improvement exists where a build is declared (the band's own `build` verb places it).
-        if work.target_rung.is_some() {
+        {
             let mut improvements =
                 world.resource_mut::<crate::tile_improvement::TileImprovementRegistry>();
             // A store the tribe's work builds is the tribe's from its first work, and a member's
-            // existing store the tribe takes up becomes the tribe's (its goods stay in it).
+            // existing store the tribe takes up becomes the tribe's (its goods stay in it), whether
+            // or not the work names a rung to climb to.
             let owner = crate::tile_improvement::StoreOwner::Tribe(id);
-            if improvements.get(work.tile, work.branch).is_none() {
+            if let Some(existing) = improvements.get_mut(work.tile, work.branch) {
+                if existing.faction == faction {
+                    existing.owner = Some(owner);
+                }
+            } else if work.target_rung.is_some() {
                 improvements.place_owned(
                     work.tile,
                     work.branch,
@@ -657,10 +662,6 @@ fn apply_to_member(
                     Some(owner),
                     &scene.ladder,
                 );
-            } else if let Some(existing) = improvements.get_mut(work.tile, work.branch) {
-                if existing.faction == faction {
-                    existing.owner = Some(owner);
-                }
             }
         }
         let held_at_or_above = work.target_rung.is_some_and(|rung| {

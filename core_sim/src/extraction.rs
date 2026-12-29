@@ -959,12 +959,27 @@ pub fn crew_keep_hands(
     ladder: &LadderConfig,
     workers: u32,
 ) -> f32 {
-    // The LIVE bill at the state the next turn will find, never the stamp (`fauna::herd_crew_keeping`).
+    crate::fauna::crew_keep_hands(
+        crew_keeping(working, ground, config, ladder),
+        equipment,
+        band_kit,
+        workers,
+    )
+}
+
+/// **WHAT KEEPING ONE WORKING OWES** - its held rung and the LIVE bill at the state the next turn
+/// will find, never the stamp (`fauna::herd_crew_keeping`). `None` where the rung declares no upkeep.
+pub fn crew_keeping(
+    working: &DepositSource,
+    ground: &Tile,
+    config: &ExtractionConfig,
+    ladder: &LadderConfig,
+) -> Option<crate::fauna::CrewKeeping> {
     let demand = deposit_upkeep_demand(working, deposit_measure(working, ground, config), ladder);
-    if demand <= NO_UPKEEP_DEMAND {
-        return NO_HANDS_ON_THE_DEPOSIT;
-    }
-    crate::systems::prospective_keep_hands(equipment, band_kit, working.rung(), demand, workers)
+    (demand > NO_UPKEEP_DEMAND).then(|| crate::fauna::CrewKeeping {
+        rung: working.rung(),
+        demand,
+    })
 }
 
 /// **WHAT A CREW WOULD CUT A TURN ONCE `held` IS RAISED ONE RUNG** — the next rung's own bare rate ×

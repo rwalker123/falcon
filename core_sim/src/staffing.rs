@@ -2193,6 +2193,74 @@ pub struct WorkKitPlan {
     pub crews: Vec<(LaborTarget, StaffedCrew)>,
 }
 
+/// **STOCK THE UNLIMITED SHELF WITH THE TOOLS THE BAND'S KEEPERS CARRY** - a site's keepers are
+/// armed from the rung's own requirement (`pool_toe`), not from the row's take kit, so a shelf
+/// stocked from the take kits alone has no hoes for a patch's keepers and prices them bare. Both
+/// work-kit plans ([`work_kit_plan`] and `leaderless_staffing::work_kit_plan`) stock through this.
+pub fn stock_keeping_tools(
+    sources: &ClaimSources<'_>,
+    allocation: &LaborAllocation,
+    unlimited: &mut BandEquipment,
+) {
+    let equipment = sources.equipment;
+    for row in allocation
+        .assignments
+        .iter()
+        .filter(|row| row.target.is_sim_staffed())
+    {
+        let declared = declared_on(allocation, &row.target);
+        let Some(keeping) = crate::take_claims::planned_keeping(sources, declared, &row.target)
+        else {
+            continue;
+        };
+        let toe = equipment.pool_toe(keeping.rung.branch, Some(&keeping.rung.wire_key()));
+        for tool in toe.tools() {
+            if unlimited.count_of(&tool.item) != NOBODY {
+                continue;
+            }
+            if let Some(def) = equipment.item(&tool.item) {
+                unlimited.stock(
+                    &tool.item,
+                    UNLIMITED_SHELF_UNITS,
+                    &def.default_tier().id,
+                    None,
+                );
+            }
+        }
+    }
+}
+
+/// **THE TOOL UNITS A BAND'S KEEPERS WOULD USE** - per item, over every row of `crews` (target and
+/// the heads the plan dealt it): the units the uncontended settlement of each site's own keeping
+/// claim issues against `unlimited` ([`crate::systems::prospective_keeping_issue`]), the figure
+/// the labor pass's keeping lines (`last_keeping_issued`) state once keepers are seated. The take
+/// kit's `item_units` leave them out, and the settled lines only hold them once the turn has
+/// struck the keeping bills, so without this the pass saw the hoes of a band's farmers as spare
+/// on the first pass of a world.
+pub fn keeping_tool_units<'t>(
+    sources: &ClaimSources<'_>,
+    allocation: &LaborAllocation,
+    unlimited: &BandEquipment,
+    crews: impl IntoIterator<Item = (&'t LaborTarget, u32)>,
+    into: &mut BTreeMap<String, u32>,
+) {
+    for (target, heads) in crews {
+        let declared = declared_on(allocation, target);
+        let Some(keeping) = crate::take_claims::planned_keeping(sources, declared, target) else {
+            continue;
+        };
+        for (item, units) in crate::systems::prospective_keeping_issue(
+            sources.equipment,
+            unlimited,
+            keeping.rung,
+            keeping.demand,
+            heads,
+        ) {
+            *into.entry(item).or_default() += units as u32;
+        }
+    }
+}
+
 /// **RUN THE DEAL AGAINST AN UNLIMITED SHELF** over the band's real rows, pool, Maxes, floors and
 /// priorities, and read off the kitted heads each row gets - the crews that last. The band's own ledger is replaced by one
 /// holding [`UNLIMITED_SHELF_UNITS`] fresh units of every item any row's kit references, so the
@@ -2221,6 +2289,7 @@ pub fn work_kit_plan<'a>(
             }
         }
     }
+    stock_keeping_tools(world.sources, allocation, &mut unlimited);
     let inputs = build_staff_inputs(world, allocation, &unlimited, available);
     let mut shelf: BTreeMap<Arc<str>, u32> = BTreeMap::new();
     for row in &inputs.rows {
@@ -2300,6 +2369,17 @@ pub fn work_kit_plan<'a>(
         want.priority = want.priority.max(row.priority);
         want.distance = want.distance.min(row.distance);
     }
+    keeping_tool_units(
+        world.sources,
+        allocation,
+        &unlimited,
+        inputs
+            .targets
+            .iter()
+            .zip(&staffed)
+            .map(|(target, crew)| (target, crew.total())),
+        &mut item_units,
+    );
     let mut wants: Vec<KitWant> = wants.into_values().collect();
     wants.sort_by(|a, b| {
         b.priority

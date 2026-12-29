@@ -3908,3 +3908,8 @@ The orb offers need the bottom-right corner, so the chapter clears the band pane
 `command_guard.gd` drives a store fetch and both goal forms; `xtask/src/command_guard.rs` checks the parsed
 store tile and goal fields (`expected_store`, `expected_goal`).
 
+`logistics_fetch.gd` also walks a band with nothing short and no spears row (`_unrowed`): `Fetch` on a store holding hide
+and spears, the head `The storehouse holds 8 ...`, the held-count figure, no neighbour and no `Fill every need`, a
+REAL press on `Take all` and on Move sending `supply_move 0 store 35 9 goods_stores 9401 spears 8`, and `Fetch` on a store
+holding only spears. Frames: `fetch_unrowed_spears`, `fetch_unrowed_only_store`.
+
