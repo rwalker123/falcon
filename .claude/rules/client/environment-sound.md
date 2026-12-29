@@ -21,7 +21,7 @@ Production screen shows, its benches are heard instead.
 | A hex where the player's crews cut wood or break stone | The axe or the pick in front, the ground faint behind |
 | A herd | Its call now and then, the ground faint behind |
 | A herd with no recording yet | The ground alone, at its own level |
-| Nothing, or a selection scrolled out of view | The ground in the middle of the view, quieter |
+| Nothing, or a selection scrolled out of view | The ground, and any work, in the middle of the view, quieter |
 | A hex never seen | Nothing |
 | The Production screen, in front | The crafts being worked in the scope it shows; nothing for idle benches |
 

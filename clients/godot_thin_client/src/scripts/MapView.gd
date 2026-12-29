@@ -2844,7 +2844,9 @@ func sound_subject() -> Dictionary:
 			if pos.size() == 2:
 				tile = Vector2i(int(pos[0]), int(pos[1]))
 			people = true
-			stage = String(HudFormat.settlement_stage_view(unit)["id"])
+			# A party on the move is no settlement, however many went.
+			if not bool(unit.get("is_expedition", false)):
+				stage = String(HudFormat.settlement_stage_view(unit)["id"])
 			break
 	var herd := _herd_by_id(selected_herd_id)
 	if not herd.is_empty():

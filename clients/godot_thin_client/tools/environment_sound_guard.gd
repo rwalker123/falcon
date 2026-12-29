@@ -66,6 +66,8 @@ func _check_levels() -> void:
 	_expect(town.has("town") and not town.has(Table.PEOPLE), "a town sounds like a camp: %s" % town)
 	var worked := Sound.targets_for(land.merged({"work": ["wood"]}, true))
 	_expect(float(worked["sea"]) < float(worked["cutting_wood"]), "the ground is louder than the axe on it")
+	var passing := Sound.targets_for(land.merged({"work": ["wood"], "chosen": false}, true))
+	_expect(float(passing["cutting_wood"]) < float(worked["cutting_wood"]), "work nobody selected is as loud as work selected")
 	var one: Array[String] = ["weaving"]
 	var two: Array[String] = ["weaving", "tanning"]
 	var alone_at_bench := Sound.targets_for({Sound.CRAFTS: one})
@@ -112,6 +114,9 @@ func _check_map() -> void:
 	_expect(map.sound_subject()["stage"] == "village", "a village is not heard as one")
 	map.units[0]["tribe_settlement_stage_id"] = "city"
 	_expect(map.sound_subject()["stage"] == "city", "a city's band is not heard as the city")
+	map.units[0]["is_expedition"] = true
+	_expect(map.sound_subject()["stage"] == "", "a party sounds like a settlement")
+	map.units[0]["is_expedition"] = false
 	_expect(map.sound_subject()["work"].is_empty(), "a hex nobody works is heard being worked")
 	map._ingest_deposit_workings([{"tile_x": middle.x, "tile_y": middle.y, "material": "wood"}])
 	map.units[0]["labor_assignments"] = [{"kind": "extract", "material": "wood", "workers": 3,

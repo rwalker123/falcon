@@ -21,9 +21,10 @@ const FIRST_CALL_SECONDS := 0.3
 ## No two calls sound quite alike, though the recordings are few.
 const CALL_PITCH_SPREAD := 0.05
 
-## What the land keeps behind the people or animals in front of it, and under a hex nobody selected.
+## What the land keeps behind the people, work or animals in front of it.
 const LAND_BEHIND := 0.3
-const LAND_UNCHOSEN := 0.6
+## What everything keeps on a hex nobody selected, only the middle of the view.
+const UNCHOSEN := 0.6
 
 ## The whole map in view is nearly silent; from `ZOOM_FULL` in, everything is at full strength.
 const ZOOM_FAR := 1.0
@@ -86,7 +87,9 @@ func _subject() -> Dictionary:
 ## `subject` is `MapView.sound_subject`, or the crafts under `CRAFTS`; {} for silence.
 func _listen_to(subject: Dictionary) -> void:
 	_targets = targets_for(subject)
-	_zoom_gain = zoom_gain(float(subject.get("zoom", ZOOM_FAR)))
+	# Off the map there is no zoom: a call still sounding fades from the level it had.
+	if subject.has("zoom"):
+		_zoom_gain = zoom_gain(float(subject["zoom"]))
 	var herd_id := String(subject.get("herd_id", ""))
 	if herd_id == _herd_id:
 		return
@@ -104,6 +107,8 @@ static func targets_for(subject: Dictionary) -> Dictionary[String, float]:
 	if subject.has(CRAFTS):
 		return _bench_targets(subject[CRAFTS])
 	var near := zoom_gain(float(subject["zoom"]))
+	if not bool(subject["chosen"]):
+		near *= UNCHOSEN
 	var people := bool(subject["people"])
 	if people:
 		var settled := Table.people_for(subject["stage"])
@@ -117,8 +122,6 @@ static func targets_for(subject: Dictionary) -> Dictionary[String, float]:
 	var land := Table.land_for(int(subject["terrain_id"]))
 	if land != "":
 		var share := LAND_BEHIND if in_front else 1.0
-		if not bool(subject["chosen"]):
-			share *= LAND_UNCHOSEN
 		targets[land] = float(Table.BED_GAIN[land]) * share * near
 	return targets
 
