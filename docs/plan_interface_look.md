@@ -4,9 +4,12 @@ Issues **#1205** (Work tab and Tile panel), **#1226** (the look), **#1220** (lay
 Settled with Ray in pictures, 2026-12-28 to 2026-12-30. Client only: no schema, no sim, no commands.
 
 **The prototype is the reference.** Playable: https://claude.ai/artifact/BTVUAFAENi9zQTLvNf8JE5
-(pages "Turn and map" and "Many wards"). Pictures, paintings and source are kept in
+(pages "One job", "Turn and map" and "Many wards"). Pictures, paintings and source are kept in
 `docs/prototypes/interface_look/`. Where this page and a picture disagree, the picture wins, except
 for the points in "Changed since the pictures".
+
+**This changes how the game looks and is worked, never what it does.** Every rule, limit and command stays as
+it is today. A picture that shows something the game cannot do is wrong, and the game wins.
 
 ## 1. The idea
 
@@ -114,6 +117,9 @@ that belongs to it here is working in the new one.**
 herd, an army and a store alike. A verb that cannot be used now is dim with no underline, and pointing at
 it says why.
 
+**A list that can grow is a stepper, `‹ name ›`,** and pressing the name opens the whole list. Only a choice that
+will always be two or three words (Priority, Leave standing) is written out.
+
 ### One job (was the compose sheets)
 
 Pressing a job, on a hex or from a kind of work, fills the bottom panel with that one job. The pictures are
@@ -123,7 +129,7 @@ Pressing a job, on a hex or from a kind of work, fills the bottom panel with tha
 |---|---|
 | Max workers | **Hands**: how many work and what they bring, then `at most − 12 +` |
 | Leave standing | **Leave standing**: the setting large, "69% now" beside it, a bar with a gold mark at the setting, then Everything · Best · Learning. Stone does not grow back, so it shows **Left** instead |
-| Kit | **Kit**: what they carry, and what is short |
+| Kit | **Kit**: how many are equipped, then `‹ Spears ›`. Only kits that work on this herd or place are offered, so aurochs never show traps. The name opens the big view, which lists them all with what is short, however many there come to be |
 | Priority | **Priority**: Low · Normal · High |
 | Ladder chip, "Take it to…", builders, extend the pen | **Improve**: the next step, its turns and hands, and "Build". A finished farm shows its **Crop** there |
 | Chief's strip | "The elders send them". The columns then show facts only, and "Crew it yourself" brings the controls. "Let the elders" gives it back |
@@ -135,9 +141,16 @@ Pressing a job, on a hex or from a kind of work, fills the bottom panel with tha
 A setting applies as it is changed. A new job starts with the word "Start", since nothing is sent
 before that.
 
-- **A store is a job too:** what it holds, how much to keep, who looks after it, keepers, priority.
-- **"Stores" is its big view** and takes the order sheet's place: every good the ward keeps, with a bar, a
-  mark at the goal, the change each turn and − + for how much to keep. "Any" means no goal.
+- **A whole kind of work** (all the wood, stone, food or fodder a leader looks after) is what the order sheet
+  was. Its row in the list opens it: hands and when the store is full, how much to keep, priority, a stepper
+  through its places, and "Crew it all yourself". Its big view lists every place with its hands and yield, and
+  for fodder what eats it. Pictures: `Kind…`.
+- **A store:** what it holds, its hands, priority, "Fetch" and "Stop". "Take over" and "Send workers" show when
+  nobody looks after it, as today. A tribe's storehouse opens its goods, each with its goal, in the same list
+  as Stores.
+- **"Stores" is the Stores tab made large:** every good with a bar, a mark at the goal, the change each turn and
+  − + for the goal, what is short first. A good's name opens Supply, "Send" ends the heading line, and the tab's
+  other marks stay: goods lying in the open, "Build" a storehouse, hands that need the good, what is on its way.
 - **The figure for each step of the ladder counts the tools for that step,** so 9 hands at "0.6 a hand"
   match the "+5.4 wood" beside them.
 - **Ward Focus** is a line under the ward's name, and a column in All wards.
@@ -164,7 +177,7 @@ before that.
 
 - **Only the land you know,** no frame. Pressing or dragging moves the view.
 - **"Map" and − + sit on its top edge,** half overlapping it over a soft fade, with the map moved down.
-  When a map view is on, its name replaces the word "Map", with its colour key and ✕ under it.
+  When a map view is on, its colour key takes the place of the word "Map", with its name and ✕ just above.
 - **Shapes:** round for your wards, a diamond for one in danger, a square for another people.
 - **The map view zooms out to all known land.** The camera cannot do this today: its furthest zoom fills
   the screen instead of fitting the world. The world also wraps, so known land is cut at its widest gap.
@@ -195,7 +208,8 @@ before that.
 
 ## 8. The steps
 
-Each is one PR that Ray can play before the next starts. Until the last, the game shows both looks.
+All of it goes in one PR (#1242), step by step. Ray can play each step before the next starts. Until the last,
+the game shows both looks.
 
 1. (#1233) **Pictures for what the prototype does not show:** one job and its big view, an own band, a herd and
    a rival army in the bottom panel, a store, and the foot of the list. Agreed before step 2.
@@ -216,7 +230,8 @@ Two ideas from the turn orb round come after the main build: letting leaders alw
 
 ## 9. Changed since the pictures
 
-- "Map" and − + go on top of the small map (Ray, 2026-12-30).
+- `Many`, `Wards`, `Ward`, `Log` and the Tile panel boards still show "Map" and − + under the small map. They go
+  on top of it, as in `Turn` and `Job`.
 - The list is fixed on the left, so the panel no longer docks to other edges.
 - The four colour themes (`ember`, `loam`, `kiln`, `console`) go with `HudStyle`, since the new look
   fixes what each colour means. #569 needs a new subject then.
