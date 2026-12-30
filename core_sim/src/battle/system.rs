@@ -126,6 +126,100 @@ pub fn army_weapons_in_use(
     in_use
 }
 
+/// **WHAT A BAND'S MILITIA NEEDS OF THE SHELF** (#1077): one weapon per militiaman is something the
+/// band needs, so a weapon kept for them is not spare. Struck by [`militia_weapon_need`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MilitiaNeed {
+    /// **Units of each item the militia draws** from the camp's shelf (the muster's draw with the
+    /// militia, less the muster's draw with none).
+    pub draw: BTreeMap<String, u32>,
+    /// Militiamen no weapon on the shelf arms ([`Muster::militia_short`]): the muster's own figure.
+    pub short: u32,
+    /// **The least of each item the band keeps in hand**: the units away with posted parties, plus
+    /// the army's draw, plus the militia's draw. A floor on the band's hands, never a sum with them.
+    pub floor: BTreeMap<String, u32>,
+}
+
+impl MilitiaNeed {
+    /// Whether the militia need anything at all.
+    pub fn is_none(&self) -> bool {
+        self.short == 0 && self.draw.is_empty()
+    }
+}
+
+/// **THE MILITIA'S WEAPON NEED**, struck by the muster itself ([`muster`] over [`camp_weapons`]),
+/// never a second copy of the rule. The draw is the muster's with the militia less its draw with
+/// none; `short` is the militiamen no weapon arms, equal to the published `militiaShort` for a band
+/// with no garrison. A weapon a worker also uses arms both, as the muster does. Militia `0` is no
+/// need.
+pub fn militia_weapon_need(
+    equipment: &EquipmentConfig,
+    battle: &crate::combat_config::BattleConfig,
+    cohort: &PopulationCohort,
+    allocation: &LaborAllocation,
+    wear: &BandEquipment,
+    hq: HqHeads,
+) -> MilitiaNeed {
+    let camp = Camp::of(cohort, allocation, hq);
+    let weapons = camp_weapons(equipment, wear, allocation);
+    let orders = UnitOrders::opening(battle);
+    let strike = |militia: f32| {
+        muster(&MusterInput {
+            warriors: camp.warriors,
+            defence_share: orders.defence_share,
+            workers_in_camp: camp.callable(),
+            militia,
+            weapons: &weapons,
+            bare: Bare {
+                attack: 0.0,
+                defense: 0.0,
+            },
+            army_order: Default::default(),
+            front: Default::default(),
+            pursuit: Default::default(),
+            battle,
+        })
+    };
+    let drawn_by = |muster: &Muster, group_of: fn(&Muster) -> &BattleGroup| {
+        let mut by_item: BTreeMap<String, u32> = BTreeMap::new();
+        for contingent in &group_of(muster).contingents {
+            if let Some(item) = &contingent.weapon {
+                *by_item.entry(item.clone()).or_default() += contingent.standing().ceil() as u32;
+            }
+        }
+        by_item
+    };
+    let with = strike(allocation.militia as f32);
+    let without = strike(0.0);
+    let army = drawn_by(&without, |m| &m.army);
+    let mut draw = drawn_by(&with, |m| &m.militia);
+    draw.retain(|_, units| *units > 0);
+    let mut floor = army;
+    for (item, units) in &draw {
+        *floor.entry(item.clone()).or_default() += units;
+    }
+    let mut away: BTreeMap<String, u32> = BTreeMap::new();
+    for assignment in &allocation.assignments {
+        let Some(party) = &assignment.party else {
+            continue;
+        };
+        for item in assignment.kit_choice(equipment).uses() {
+            let per_unit = equipment
+                .item(item)
+                .map_or(1, |def| def.workers_per_unit.max(1));
+            *away.entry(item.to_string()).or_default() += party.workers.div_ceil(per_unit);
+        }
+    }
+    for (item, units) in away {
+        *floor.entry(item).or_default() += units;
+    }
+    MilitiaNeed {
+        draw,
+        short: with.militia_short.max(0.0).ceil() as u32,
+        floor,
+    }
+}
+
 /// **Every wielded weapon a ledger holds**, per item and tier, less `away` units per item. The
 /// marching party's kit is its own ledger with nothing away.
 pub fn weapons_on_hand(

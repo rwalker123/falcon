@@ -2005,13 +2005,24 @@
           "hint": "Where goods and gear only a declared build wants rank."
         },
         {
+          "pointer": "/purpose_tiers/militia_gear",
+          "label": "Militia weapons first",
+          "type": "int",
+          "min": 0,
+          "max": 5,
+          "step": 1,
+          "default": 2,
+          "unit": "rank",
+          "hint": "Where the one weapon per militiaman the band's militia draw ranks. Lower is served first."
+        },
+        {
           "pointer": "/purpose_tiers/coming_up",
           "label": "Coming up first",
           "type": "int",
           "min": 0,
           "max": 5,
           "step": 1,
-          "default": 2,
+          "default": 3,
           "unit": "rank",
           "hint": "Where kit that is only wearing out ranks. Lower is served first."
         }

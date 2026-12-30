@@ -35,7 +35,7 @@ Goods the band is short of come first, the most urgent at the top. In a bottom d
 
 ## Keeping goods safe
 
-Goods lying in the open wear out. Spare kit and most materials lose a little every turn: hide, fibre, cordage, leather and crops grown for trade go fastest, wood and bone last about four times as long, and stone never wears. Ten spare spears lose about one every six turns. Kit your people are working with, and the weapons your soldiers carry, only wear with use. Weapons kept back for the militia are spare, so they wear.
+Goods lying in the open wear out. Spare kit and most materials lose a little every turn: hide, fibre, cordage, leather and crops grown for trade go fastest, wood and bone last about four times as long, and stone never wears. Ten spare spears lose about one every six turns. Kit your people are working with, and the weapons your soldiers carry, only wear with use. Weapons kept for the militia are not in use, so they wear too, though the camp will not give them away.
 
 A **storehouse** stops it. Goods in a storehouse do not wear out, but it holds only so much weight; whatever doesn't fit stays in the open. When it can't take everything, it takes what wears out fastest. Your people learn **Storage** by watching food rot and goods wear out, and then a band can build:
 
@@ -51,7 +51,7 @@ They are built and kept up like any other improvement (see Food and work). On th
 
 **Moving camp.** On a long move, what the band can't carry goes into stores in reach that have room for it. The rest is left behind and lost. The warning before the move tells you which is which.
 
-**A tribe's stores.** A store built as one of the tribe's shared works belongs to the tribe. Its bands in reach put in what they can spare, never going short to do it, and any of them can draw on it. With a chief leading the tribe, press **Goals** on the tribe's page or on the store's hex to set the most of each good the store should take. *Any* takes what comes until the store is full, and *None* keeps that good out.
+**A tribe's stores.** A store built as one of the tribe's shared works belongs to the tribe. Its bands in reach put in what they can spare, never going short to do it (a camp keeps one weapon for each militiaman), and any of them can draw on it. With a chief leading the tribe, press **Goals** on the tribe's page or on the store's hex to set the most of each good the store should take. *Any* takes what comes until the store is full, and *None* keeps that good out.
 
 ## Moving goods between your bands
 
@@ -85,7 +85,7 @@ A band with a chief keeps its own stores. Its chief sets a **goal** for each goo
 - **Setting a goal.** On the band's Stores tab, drag the goal mark on a row (point at it and it says what the goal is), or select it and use ← → (Shift moves 5). Food and fodder goals are in turns of eating; materials and kit in units. The Work tab names the goal its orders are filling to; you set the goal on Stores.
 - **Kit goals.** Kit rows also show a fixed mark at what the workers need; point at it to read the number. The goal starts a little above that, so there are spares for what wears out, and you can set it lower if you accept some workers going without.
 - **Asking.** A chief asks for help only when he can't keep up: when his band will run short in the next 5 turns, not just when he is below his goal. Other chiefs of your people in reach answer him first, without asking you. The orb asks you only for what he can't make on his own bench or get from another chief.
-- **Making kit.** When a chief is short of kit, he takes spares from your other bands first, then his own bench makes the rest, up to his goal. What his bench is already making counts: the orb does not ask you for it. Spares beyond what his people need are made last, only by crafters with nothing else to do.
+- **Making kit.** When a chief is short of kit, he takes spares from your other bands first, then his own bench makes the rest, up to his goal. A weapon for each militiaman counts as need, not a spare, and is made after the work gear (its order reads *for the militia*). What his bench is already making counts: the orb does not ask you for it. Spares beyond what his people need are made last, only by crafters with nothing else to do.
 - **When his bench can't keep up.** If his people would still be short in 5 turns, the closest bench with room and materials makes the kit and sends it to him. That can be another chief's bench, or a bench of one of your own bands. Your bands with no chief never give anything away unless you say so: when a chief wants kit one of their benches could make, it waits under **Make next**, marked for that chief's band, for you to pick, even with **Auto** on. Once you make it, it is sent to him by itself. Crafters there do this only when they have nothing else to do, unless you raise the order's priority.
 - **What a chief gives.** He gives depending on how badly the other band needs it. To a band going hungry, he gives everything above a small safety margin. Otherwise, he gives only what is above his goal. He never gives away kit his workers are carrying.
 

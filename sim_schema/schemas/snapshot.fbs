@@ -5798,8 +5798,9 @@ table BenchOrder {
   // chief), `byChief` says which. Appended last.
   byChief:bool = false;
   // WHY THE CHIEF QUEUED IT: 0 ordinary (the band's own need), 1 neighbour (made for another band's
-  // request), 2 spare (made up to a goal). A neighbour or spare order still at Low is worked by spare
-  // hands only. Appended after byChief.
+  // request), 2 spare (made up to a goal), 3 militia (the weapons the band's militia draw). A neighbour
+  // or spare order still at Low is worked by spare hands only; a militia one is crewed as any Low order.
+  // Appended after byChief.
   purpose:ubyte = 0;
   // THE ASKING BANDS this order's units still owed are made for: own demand first, then the tribe's,
   // then askers in request order. Empty for an order nobody asked for.

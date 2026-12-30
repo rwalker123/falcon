@@ -151,6 +151,8 @@ const TIP_ORDERED_WAIT_FORMAT := " · waiting: %s"
 const KEY_ORDERED := "ordered"
 const KEY_ORDERED_WAIT := "ordered_wait"
 const KEY_ORDER_BLOCKED := "order_blocked"
+## Stamped by `with_orders` on a good whose every craft-suggestion source is the militia's (#1077).
+const KEY_MILITIA_ONLY := "militia_only"
 const KEEP_TURNS_FORMAT := "keep %d turns · %d %s"
 const KEEP_UNITS_FORMAT := "keep %d %s"
 const KEEP_KIT_FORMAT := "keep %d · %d carried"
@@ -226,6 +228,8 @@ const TIP_OUT_TEXT := " · none left"
 const TIP_HELPS_GROWTH_FORMAT := "Your tamed herds won't starve without it. %d a turn would let them grow bigger."
 const TIP_SPARE_FORMAT := " · %d to spare"
 const TIP_PEOPLE_FORMAT := " · %d people go without"
+## The same line where the shortage is the militia's alone (a weapon each): no work goes without a tool.
+const TIP_MILITIA_FORMAT := " · %d of the militia go without"
 ## Each sentence below opens its own tooltip line, after the figures above.
 const TIP_LINE_JOIN := "\n"
 ## A neighbour's bench is making `making` units for this band (`StoreRowState.making`, `maker_band`).
@@ -670,10 +674,20 @@ static func with_orders(band: Dictionary) -> Dictionary:
                 row[KEY_ORDERED_WAIT] = String(owed["wait"])
             if int(owed["blocked_units"]) > 0:
                 row[KEY_ORDER_BLOCKED] = String(owed["blocked_reason"])
+            if militia_only_good(band, String(row.get("good", ""))):
+                row[KEY_MILITIA_ONLY] = true
         rows.append(row)
     var out := band.duplicate()
     out[KEY_ROWS] = rows
     return out
+
+## Is the band's whole shortage of `good` the militia's (#1077)? True when its craft suggestion for the good has sources
+## and every one is the militia's: the people going without are then the militia, not workers short of a tool.
+static func militia_only_good(band: Dictionary, good: String) -> bool:
+    for suggestion in band.get(HudCraftingVocab.BAND_CRAFT_SUGGESTIONS_KEY, []):
+        if String((suggestion as Dictionary).get(HudCraftingVocab.SUGGESTION_ITEM_ID_KEY, "")) == good:
+            return ProductionSuggestionText.only_militia(suggestion)
+    return false
 
 ## What is STILL short once the queued moves, the bench's orders and a neighbour's bench are counted: `0` = covered by an order.
 ## Starts from the shortage BEFORE the bench (the wire's `short` already nets what the bench finishes, so taking the order off
@@ -714,7 +728,8 @@ static func tip_text(row: Dictionary, names: Dictionary = {}, maker_name: String
     if is_helps_growth(row):
         tip += TIP_LINE_JOIN + TIP_HELPS_GROWTH_FORMAT % int(ceilf(float(row.get("use", 0.0))))
     if float(row.get("people_without", 0.0)) >= 1.0:
-        tip += TIP_PEOPLE_FORMAT % int(roundf(float(row.get("people_without", 0.0))))
+        tip += (TIP_MILITIA_FORMAT if bool(row.get(KEY_MILITIA_ONLY, false)) else TIP_PEOPLE_FORMAT) \
+            % int(roundf(float(row.get("people_without", 0.0))))
     if making_of(row) > 0:
         tip += TIP_LINE_JOIN + TIP_MAKING_FORMAT % [maker_name, making_of(row)]
     if ordered_of(row) > 0:

@@ -706,6 +706,11 @@ in a camp that never moves.
 - **A store gives before a neighbour does**: nobody goes without for it.
 - **The people who fetch are the carriers.** A store has no porters, so what a band takes from one
   comes off that band's own pack for the turn.
+- **A short militia takes any weapon it may hold.** A band whose militia has fewer weapons than
+  militiamen fetches up to the shortfall of any weapon a militiaman may hold from the open stores
+  in its reach, the best for the militia first and the nearest store first, before it asks a
+  neighbour or its bench for clubs. What it fetches comes off its club shortage, and the units stay
+  with the band that turn (they are not given away or put back).
 - **An owner that comes back into reach has its store back**, with whatever is still in it.
 - **A tribe's store with no goal set** takes whatever its members can spare, until it is full. A goal
   set for a good is the most of it the store takes. No member is taken below what it keeps for

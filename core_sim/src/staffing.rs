@@ -3430,6 +3430,10 @@ pub struct GearFacts {
     /// Whether the band has hands with nothing to do (the last staffing's idle plus the crews at
     /// spare-only orders).
     pub idle_hands: bool,
+    /// **The militiamen no weapon arms** (#1077), on the item the militia are armed with
+    /// (`army_weapon`): the militia's whole share of what the chief's bench makes, never the
+    /// unlimited plan's.
+    pub militia: BTreeMap<String, u32>,
 }
 
 impl GearFacts {
@@ -3445,6 +3449,7 @@ impl GearFacts {
         materials: &crate::materials_config::MaterialsConfig,
         equipment: &crate::equipment_config::EquipmentConfig,
         idle_hands: bool,
+        militia: &crate::battle::MilitiaNeed,
     ) -> Self {
         let mut facts = Self {
             brief,
@@ -3452,6 +3457,9 @@ impl GearFacts {
             idle_hands,
             ..Self::default()
         };
+        if let (Some(item), true) = (equipment.army_weapon.as_deref(), militia.short > 0) {
+            facts.militia.insert(item.to_string(), militia.short);
+        }
         for (item, recipe_id) in &gear.recipe_of {
             facts
                 .live
@@ -3473,6 +3481,8 @@ impl GearFacts {
 pub struct GearSizing {
     pub need: u32,
     pub neighbour: u32,
+    /// The militiamen no weapon arms (#1077): sized only when no need or neighbour is.
+    pub militia: u32,
     pub spare: u32,
 }
 
@@ -3481,18 +3491,22 @@ impl GearSizing {
     pub fn units(&self) -> u32 {
         if self.need + self.neighbour > NOBODY {
             self.need + self.neighbour
+        } else if self.militia > NOBODY {
+            self.militia
         } else {
             self.spare
         }
     }
 
-    /// Why the order exists: need first, then a neighbour's, else spare.
+    /// Why the order exists: need first, then a neighbour's, then the militia's, else spare.
     pub fn purpose(&self) -> crate::components::ChiefOrderPurpose {
         use crate::components::ChiefOrderPurpose;
         if self.need > NOBODY {
             ChiefOrderPurpose::Need
         } else if self.neighbour > NOBODY {
             ChiefOrderPurpose::Neighbour
+        } else if self.militia > NOBODY {
+            ChiefOrderPurpose::Militia
         } else {
             ChiefOrderPurpose::Spare
         }
@@ -3505,7 +3519,8 @@ pub fn opening_priority(purpose: crate::components::ChiefOrderPurpose) -> Source
     match purpose {
         crate::components::ChiefOrderPurpose::Need => SourcePriority::Normal,
         crate::components::ChiefOrderPurpose::Neighbour
-        | crate::components::ChiefOrderPurpose::Spare => SourcePriority::Low,
+        | crate::components::ChiefOrderPurpose::Spare
+        | crate::components::ChiefOrderPurpose::Militia => SourcePriority::Low,
     }
 }
 
@@ -3548,6 +3563,7 @@ pub fn chief_gear_sizings(
                 GearSizing {
                     need,
                     neighbour,
+                    militia: facts.militia.get(item).copied().unwrap_or(NOBODY),
                     spare: NOBODY,
                 },
             )
@@ -3555,7 +3571,11 @@ pub fn chief_gear_sizings(
         .collect();
     let any_neighbour = sizings.values().any(|sizing| sizing.neighbour > NOBODY);
     for (item, sizing) in &mut sizings {
-        if sizing.need > NOBODY || sizing.neighbour > NOBODY || any_neighbour {
+        if sizing.need > NOBODY
+            || sizing.neighbour > NOBODY
+            || sizing.militia > NOBODY
+            || any_neighbour
+        {
             continue;
         }
         let live = facts.live.get(item).copied().unwrap_or(NOBODY);
@@ -3717,6 +3737,7 @@ pub(crate) fn queue_chief_gear(
                     &materials,
                     equipment,
                     idle_hands,
+                    &crate::logistics_pass::world_militia_need(world, band, equipment, band_kit),
                 ),
             )
         },

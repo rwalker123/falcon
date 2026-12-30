@@ -181,6 +181,12 @@ const SOURCE_KIND_BUILD := "build"
 ## A NEIGHBOUR'S REQUEST that this band's bench make the item for him (#1079): `asked_band` is the asker's durable
 ## band id; `job`, `material` and the target keys are empty, so no reader may take it for a crew or a tile.
 const SOURCE_KIND_ASKED := "asked"
+## THE BAND'S MILITIA short of weapons (#1077): `missing_units` is the militiamen no weapon arms; no job, tile, herd or band.
+const SOURCE_KIND_MILITIA := "militia"
+## The militia's source name on a hover line (where other sources show a crew noun or a tile) and its people noun
+## in `N … without`.
+const MILITIA_SOURCE_NAME := "The militia"
+const MILITIA_NOUN := "militia"
 const SOURCE_ASKED_BAND_KEY := "asked_band"
 ## Every source asked: `Ashfell needs 3`, `Ashfell and 1 more need 5` (units = the sources' missing units, rounded up).
 const SUGGESTION_ASKED_ONE_FORMAT := "%s needs %d"
@@ -273,9 +279,10 @@ static func bench_owed(band: Dictionary, good: String) -> Dictionary:
 		var order: Dictionary = order_variant
 		if not recipes.has(String(order.get(ORDER_RECIPE_ID_KEY, ""))):
 			continue
-		# Only what is made for THIS band's own need counts (`purpose` 0: the player's orders and the chief's own-need ones). A
+		# Only what is made for THIS band's own need counts (`purpose` 0: the player's orders and the chief's own-need ones; 3: the militia's weapons, the band's own too). A
 		# neighbour's request (1) and spare kit up to a goal (2) are not this band's shortage.
-		if int(order.get(ORDER_PURPOSE_KEY, ORDER_PURPOSE_OWN)) != ORDER_PURPOSE_OWN:
+		var purpose := int(order.get(ORDER_PURPOSE_KEY, ORDER_PURPOSE_OWN))
+		if purpose != ORDER_PURPOSE_OWN and purpose != ORDER_PURPOSE_MILITIA:
 			continue
 		var owed := int(order.get(ORDER_COUNT_KEY, 0)) - int(order.get(ORDER_MADE_KEY, 0)) \
 			- int(order.get(ORDER_FOR_TRIBE_KEY, 0))
@@ -560,6 +567,10 @@ const ORDER_PURPOSE_KEY := "purpose"
 const ORDER_PURPOSE_OWN := 0
 const ORDER_PURPOSE_NEIGHBOUR := 1
 const ORDER_PURPOSE_SPARE := 2
+## 3: made only for the band's militia (#1077) - the band's own need, opening at Low and crewed normally.
+const ORDER_PURPOSE_MILITIA := 3
+## Who a militia order is for, set in the `for %s` mark where a neighbour's order names its band.
+const MILITIA_MARK_NAME := "the militia"
 ## The asking bands the order's owed units are made for: `[{band_id, units}]`, own demand and the tribe's first.
 const ORDER_FOR_BANDS_KEY := "for_bands"
 const ORDER_FOR_BAND_ID_KEY := "band_id"

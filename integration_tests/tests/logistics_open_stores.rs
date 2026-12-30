@@ -704,6 +704,9 @@ fn gear_and_materials_from_an_open_storehouse_arrive_with_tier_wear_and_reading(
     let mut p = a_pair();
     let at = tile_of(&p.app, p.taker);
     raise_storehouse(&mut p.app, at, p.faction, None);
+    // Neither band has a militia: one short of weapons would take the store's spears itself.
+    set_militia(&mut p.app, p.taker, 0, 0);
+    set_militia(&mut p.app, p.giver, 0, 0);
     let before_hide = p
         .app
         .world
@@ -1012,4 +1015,125 @@ fn a_fetch_larger_than_the_published_room_is_clamped_to_it() {
     );
     let (_, after) = published_fetch(&mut p.app, p.taker_id);
     assert!(after < 1.0 + EPSILON, "the room is spent: {after}");
+}
+
+const CLUBS: &str = "clubs";
+const CLUB_TIER: &str = "plain";
+/// Militiamen a short band calls (never past its workers in camp).
+const MILITIA: u32 = 4;
+/// Clubs lying in the storehouse beside the spears.
+const STORED_CLUBS: u32 = 5;
+/// Spears a store holds for the sharing test: fewer than two short bands want between them.
+const SHARED_SPEARS: u32 = 5;
+
+/// Replace `band`'s shelf with `clubs` clubs and set its militia.
+fn set_militia(app: &mut App, band: Entity, clubs: u32, militia: u32) {
+    let mut kit = core_sim::BandEquipment::default();
+    kit.stock(CLUBS, clubs, CLUB_TIER, None);
+    *app.world
+        .get_mut::<core_sim::BandEquipment>(band)
+        .expect("ledger") = kit;
+    app.world
+        .get_mut::<core_sim::LaborAllocation>(band)
+        .expect("allocation")
+        .militia = militia;
+}
+
+/// Stock the storehouse on `tile` with `spears` flint spears and `clubs` plain clubs.
+fn fill_arms(app: &mut App, tile: UVec2, spears: u32, clubs: u32) {
+    let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
+    let house = registry
+        .get_mut(tile, goods_stores())
+        .expect("the storehouse");
+    for (item, count, tier) in [(SPEARS, spears, FLINT_TIER), (CLUBS, clubs, CLUB_TIER)] {
+        house.goods_items.place_batches(
+            item,
+            vec![core_sim::EquipmentBatch {
+                count,
+                tier: tier.to_string(),
+                grade: None,
+                wear: 0.0,
+            }],
+        );
+    }
+}
+
+/// Units of `item` a band was handed out of stores over the last turn.
+fn fetched(app: &App, band: Entity, item: &str) -> f32 {
+    app.world
+        .get::<PopulationCohort>(band)
+        .expect("band")
+        .last_turn_transfer_crossings
+        .iter()
+        .filter(|c| c.cause == TransferCause::FromStore && c.commodity == item)
+        .map(|c| c.amount)
+        .sum()
+}
+
+/// A pair with an empty storehouse on the taker's tile, the giver armed and with no militia.
+fn pair_with_arms(spears: u32, clubs: u32) -> (Pair, UVec2) {
+    let mut p = a_pair();
+    let at = tile_of(&p.app, p.taker);
+    raise_storehouse(&mut p.app, at, p.faction, None);
+    {
+        let mut registry = p.app.world.resource_mut::<TileImprovementRegistry>();
+        let house = registry
+            .get_mut(at, goods_stores())
+            .expect("the storehouse");
+        house.goods_items = Default::default();
+    }
+    fill_arms(&mut p.app, at, spears, clubs);
+    set_militia(&mut p.app, p.giver, 0, 0);
+    (p, at)
+}
+
+/// **A SHORT MILITIA TAKES ANY WEAPON IT MAY HOLD FROM AN OPEN STORE, THE BEST FIRST** (#1077): spears
+/// before clubs, and the club it would have asked for drops by the spears it took.
+#[test]
+fn an_unarmed_militia_takes_spears_before_clubs_and_its_club_ask_drops() {
+    let (mut p, _) = pair_with_arms(STORED_SPEARS, STORED_CLUBS);
+    set_militia(&mut p.app, p.taker, 0, MILITIA);
+    run_turn(&mut p.app);
+    let spears = fetched(&p.app, p.taker, SPEARS);
+    let clubs = fetched(&p.app, p.taker, CLUBS);
+    assert_eq!(spears, STORED_SPEARS as f32, "the best weapon first");
+    assert_eq!(
+        clubs,
+        (MILITIA - STORED_SPEARS) as f32,
+        "the club ask dropped by the spears fetched: nothing asked twice"
+    );
+}
+
+/// A band with no militia, or one already armed, takes no weapon for it.
+#[test]
+fn a_band_with_no_militia_or_an_armed_one_takes_no_weapon() {
+    for (clubs, militia) in [(0, 0), (MILITIA, MILITIA)] {
+        let (mut p, _) = pair_with_arms(STORED_SPEARS, STORED_CLUBS);
+        set_militia(&mut p.app, p.taker, clubs, militia);
+        run_turn(&mut p.app);
+        assert_eq!(fetched(&p.app, p.taker, SPEARS), 0.0, "{clubs}/{militia}");
+        assert_eq!(fetched(&p.app, p.taker, CLUBS), 0.0, "{clubs}/{militia}");
+    }
+}
+
+/// Two short bands beside one store share it: neither is over-drawn and the store is never below nothing.
+#[test]
+fn two_short_militias_share_one_store_without_over_drawing_it() {
+    let (mut p, at) = pair_with_arms(SHARED_SPEARS, 0);
+    set_militia(&mut p.app, p.taker, 0, MILITIA);
+    set_militia(&mut p.app, p.giver, 0, MILITIA);
+    run_turn(&mut p.app);
+    let (a, b) = (
+        fetched(&p.app, p.taker, SPEARS),
+        fetched(&p.app, p.giver, SPEARS),
+    );
+    assert_eq!(
+        a + b,
+        SHARED_SPEARS as f32,
+        "liveness: the store is shared out: {a} + {b}"
+    );
+    assert!(a <= MILITIA as f32 && b <= MILITIA as f32);
+    let registry = p.app.world.resource::<TileImprovementRegistry>();
+    let house = registry.get(at, goods_stores()).expect("the storehouse");
+    assert_eq!(house.goods_items.count_of(SPEARS), 0);
 }

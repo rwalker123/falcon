@@ -96,6 +96,14 @@ fn a_giver_and_an_empty_taker(giver_larder: f32) -> Pair {
         .map(|(e, _)| e)
         .expect("the split's band");
     run_turn(&mut app);
+    // **These claims are about food.** A militia wants a weapon each (#1077), a want no giver here
+    // can answer; none keeps the fills to the larder.
+    for band in [parent, taker] {
+        app.world
+            .get_mut::<core_sim::LaborAllocation>(band)
+            .expect("an allocation")
+            .militia = 0;
+    }
     set_larder(&mut app, parent, giver_larder);
     set_larder(&mut app, taker, 0.0);
     let faction = app

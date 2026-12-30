@@ -6043,15 +6043,20 @@ pub enum ChiefOrderPurpose {
     Neighbour,
     /// Kit made up to the chief's goal for it, nobody lacking it yet.
     Spare,
+    /// **The weapons his militia draw** (#1077): one per militiaman no weapon arms. Opens at Low
+    /// like the stock-keeping orders, but is crewed normally at Low, never by spare hands only, so
+    /// it takes no hand from a Normal order.
+    Militia,
 }
 
 impl ChiefOrderPurpose {
-    /// The wire code of `BenchOrder.purpose`: `0` need (ordinary), `1` neighbour, `2` spare.
+    /// The wire code of `BenchOrder.purpose`: `0` need (ordinary), `1` neighbour, `2` spare, `3` militia.
     pub fn wire_code(self) -> u8 {
         match self {
             ChiefOrderPurpose::Need => 0,
             ChiefOrderPurpose::Neighbour => 1,
             ChiefOrderPurpose::Spare => 2,
+            ChiefOrderPurpose::Militia => 3,
         }
     }
 }
@@ -6146,7 +6151,10 @@ impl BenchOrder {
     /// still at the Low priority it opened at. Both staffings deal it after every other site, from
     /// the hands left over; the player raising it to Normal or High makes it an ordinary order.
     pub fn is_spare_hands_only(&self) -> bool {
-        self.purpose != ChiefOrderPurpose::Need && self.priority == SourcePriority::Low
+        !matches!(
+            self.purpose,
+            ChiefOrderPurpose::Need | ChiefOrderPurpose::Militia
+        ) && self.priority == SourcePriority::Low
     }
 
     /// **Items this order still owes** — `count − made`, never below zero.

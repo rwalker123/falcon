@@ -734,3 +734,177 @@ fn a_zero_goal_on_an_empty_storehouse_keeps_that_good_out() {
     assert_eq!(house.goods_materials.material_total(HIDE).to_f32(), 0.0);
     assert!(house.goods_materials.material_total(BONE).to_f32() > 0.0);
 }
+
+const CLUBS: &str = "clubs";
+const CLUB_TIER: &str = "plain";
+/// Militiamen the chief's band calls in the weapons claims.
+const MILITIA_CALLED: u32 = 6;
+/// Clubs held over the militia in the second claim.
+const SPARE_CLUBS: u32 = 4;
+/// Clubs the open air may wear out of an idle shelf over the run (weathering is unchanged).
+const WEATHERED_AWAY: u32 = 2;
+
+/// Replace `band`'s shelf with `clubs` clubs and set its militia to `militia`.
+fn arm_militia(app: &mut App, band: Entity, clubs: u32, militia: u32) {
+    let mut kit = core_sim::BandEquipment::default();
+    kit.stock(CLUBS, clubs, CLUB_TIER, None);
+    *app.world
+        .get_mut::<core_sim::BandEquipment>(band)
+        .expect("ledger") = kit;
+    app.world
+        .get_mut::<core_sim::LaborAllocation>(band)
+        .expect("allocation")
+        .militia = militia;
+}
+
+fn clubs_held(app: &App, band: Entity) -> u32 {
+    app.world
+        .get::<core_sim::BandEquipment>(band)
+        .expect("ledger")
+        .live_units(
+            CLUBS,
+            &app.world
+                .resource::<core_sim::EquipmentConfigHandle>()
+                .get(),
+        )
+}
+
+/// A pair seated as a tribe with an empty storehouse on the taker's tile.
+fn tribe_with_storehouse() -> Pair {
+    let mut p = a_pair();
+    let at = tile_of(&p.app, p.taker);
+    let id = seat_tribe(&mut p);
+    let ladder = p.app.world.resource::<LadderConfigHandle>().get();
+    let rung = RungId::new(BranchId::new(GOODS_STORES), "storehouse");
+    let (base, width) = tile_rung_span(rung, &ladder);
+    p.app
+        .world
+        .resource_mut::<TileImprovementRegistry>()
+        .place_owned(
+            at,
+            BranchId::new(GOODS_STORES),
+            p.faction,
+            Some(StoreOwner::Tribe(id)),
+            &ladder,
+        )
+        .set_position(base + width, &ladder);
+    p
+}
+
+fn clubs_crossed(app: &App, band: Entity, cause: TransferCause) -> f32 {
+    app.world
+        .get::<PopulationCohort>(band)
+        .expect("band")
+        .last_turn_transfer_crossings
+        .iter()
+        .filter(|c| c.cause == cause && c.commodity == CLUBS)
+        .map(|c| c.amount)
+        .sum()
+}
+
+/// **A BAND NEVER STORES A WEAPON ITS MILITIA NEEDS** (#1077): clubs equal to the militia go into no
+/// tribe store, and with more only the extra goes in, over 20 turns with no ping-pong. The giver
+/// never drops below its militia.
+#[test]
+fn a_militia_keeps_its_weapons_out_of_the_tribe_store() {
+    for (clubs, may_put) in [
+        (MILITIA_CALLED, 0.0),
+        (MILITIA_CALLED + SPARE_CLUBS, SPARE_CLUBS as f32),
+    ] {
+        let mut p = tribe_with_storehouse();
+        arm_militia(&mut p.app, p.giver, clubs, MILITIA_CALLED);
+        arm_militia(&mut p.app, p.taker, 0, 0);
+        let mut put = 0.0;
+        for turn in 0..LONG_RUN {
+            run_turn(&mut p.app);
+            let into = clubs_crossed(&p.app, p.giver, TransferCause::IntoStore);
+            let from = clubs_crossed(&p.app, p.giver, TransferCause::FromStore);
+            put += into;
+            assert!(
+                into == 0.0 || from == 0.0,
+                "turn {turn}: put in {into}, drew {from}"
+            );
+        }
+        assert!(
+            clubs == MILITIA_CALLED || put > 0.0,
+            "LIVENESS: clubs over the militia's need are put in"
+        );
+        assert!(
+            put <= may_put,
+            "{clubs} clubs against a militia of {MILITIA_CALLED}: put in {put}, may put {may_put}"
+        );
+        // The clubs lying in the open wear as spare gear does (a tail unit breaks in about ten
+        // turns), so the band may hold one fewer than it began with, never a put-in's worth fewer.
+        assert!(
+            clubs_held(&p.app, p.giver) + put as u32 + WEATHERED_AWAY >= clubs,
+            "the clubs stay with the band"
+        );
+    }
+}
+
+/// Spears in the tribe store, fewer than the militia it arms.
+const TRIBE_SPEARS: u32 = 3;
+
+/// **A MILITIA ARMED FROM A TRIBE STORE NEVER SENDS THE WEAPON BACK** (#1077): over 20 turns no band
+/// puts spears into the store while it draws them, and the taker puts none in at all.
+#[test]
+fn a_militia_armed_from_a_tribe_store_does_not_ping_pong() {
+    let mut p = tribe_with_storehouse();
+    let at = tile_of(&p.app, p.taker);
+    p.app
+        .world
+        .resource_mut::<TileImprovementRegistry>()
+        .get_mut(at, BranchId::new(GOODS_STORES))
+        .expect("the storehouse")
+        .goods_items
+        .place_batches(
+            "spears",
+            vec![core_sim::EquipmentBatch {
+                count: TRIBE_SPEARS,
+                tier: "flint".to_string(),
+                grade: None,
+                wear: 0.0,
+            }],
+        );
+    arm_militia(&mut p.app, p.giver, 0, 0);
+    arm_militia(&mut p.app, p.taker, 0, MILITIA_CALLED_SMALL);
+    // Fed bands keep their workers, so the militia the store arms stays four strong all run.
+    for band in [p.giver, p.taker] {
+        set_larder(&mut p.app, band, FED_LARDER);
+    }
+    let mut drawn = 0.0;
+    for turn in 0..LONG_RUN {
+        run_turn(&mut p.app);
+        for band in [p.giver, p.taker] {
+            let crossed = |cause| {
+                p.app
+                    .world
+                    .get::<PopulationCohort>(band)
+                    .expect("band")
+                    .last_turn_transfer_crossings
+                    .iter()
+                    .filter(|c| c.cause == cause && c.commodity == "spears")
+                    .map(|c| c.amount)
+                    .sum::<f32>()
+            };
+            let (into, from) = (
+                crossed(TransferCause::IntoStore),
+                crossed(TransferCause::FromStore),
+            );
+            assert!(
+                into == 0.0 || from == 0.0,
+                "turn {turn}: put in {into}, drew {from}"
+            );
+            if band == p.taker {
+                drawn += from;
+                assert_eq!(into, 0.0, "turn {turn}: the militia's spears go back");
+            }
+        }
+    }
+    assert!(drawn > 0.0, "LIVENESS: the militia drew the store's spears");
+}
+
+/// Food each band holds in the ping-pong test: more than twenty turns eat.
+const FED_LARDER: f32 = 5_000.0;
+/// Militiamen of the taker in the ping-pong test.
+const MILITIA_CALLED_SMALL: u32 = 4;

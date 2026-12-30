@@ -547,6 +547,9 @@ pub(crate) fn hunt_turn_lines(
         levied,
         take_rows,
         equipment,
+        // **The militia's line is the standing pass's** (#1077): a mustered hunt crew leaves the
+        // camp's weapons where they are, and the passes' larger reading keeps the standing one.
+        &Default::default(),
     ))
 }
 
@@ -2634,6 +2637,19 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         )),
         _ => None,
     };
+    // **THE MILITIA'S WEAPON NEED** (#1077): the muster's own draw over the camp's shelf, the one
+    // figure the suggestions, the hands and the stores rows read.
+    let militia_need = match (allocation, expedition) {
+        (Some(alloc), None) => crate::battle::militia_weapon_need(
+            kit_levers.config,
+            kit_levers.battle,
+            cohort,
+            alloc,
+            &kit,
+            hq,
+        ),
+        _ => Default::default(),
+    };
     // **THE LAST CAMP BATTLE** rides the same own-resident-band gate as the card.
     let own_battle = warrior_card.as_ref().and(cohort.last_camp_battle);
     // **THE CAMP'S STRENGTH**: read from the same inputs the card's preview is.
@@ -3332,6 +3348,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     tiers: &logistics.purpose_tiers,
                     spares: &spares,
                     asked: &asked,
+                    militia: &militia_need,
                 },
                 &kit,
                 Some(crate::craft_suggestions::ForecastInputs {
@@ -3418,6 +3435,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     &levied,
                     tribe_rows,
                     craft_inputs.equipment,
+                    &militia_need,
                 );
                 let passes: Vec<&[crate::craft_suggestions::ToolShortfallLine]> =
                     std::iter::once(lines.as_slice())
@@ -3483,6 +3501,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 &levied,
                 take_rows,
                 craft_inputs.equipment,
+                &militia_need,
             );
             crate::snapshot::crafting::kit_need_states(
                 crate::craft_suggestions::band_kit_needs(
@@ -3515,12 +3534,15 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 })
                 .collect();
             let army = crate::logistics_pass::army_hands(alloc, take_rows.iter().copied());
+            let militia_units =
+                crate::logistics_pass::militia_hands(craft_inputs.equipment, &militia_need);
             let hands = crate::logistics_pass::kit_hands(
                 alloc,
                 &levied,
                 take_rows.iter().copied(),
                 craft_inputs.equipment,
                 &work_kit_units,
+                &militia_need,
             );
             let needed = crate::logistics_pass::kit_needed_now(
                 alloc,
@@ -3529,6 +3551,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 craft_inputs.equipment,
                 &hands,
                 idle_hands,
+                &militia_need,
             );
             let build_piles = crate::craft_suggestions::declared_build_piles(
                 alloc,
@@ -3559,6 +3582,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     hands: &hands,
                     bench,
                     army_hands: &army,
+                    militia_hands: &militia_units,
                     needed: &needed,
                     for_others: &for_others,
                     bench_lent: &bench_lent_orders,

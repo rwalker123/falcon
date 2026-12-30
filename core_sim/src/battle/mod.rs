@@ -30,12 +30,13 @@ use std::collections::BTreeMap;
 use bevy::prelude::{Resource, UVec2};
 use serde::{Deserialize, Serialize};
 
+pub use muster::militia_weapon_order;
 pub use skill::{BandSkill, SkillTier};
 pub use surprise::{is_surprised, WorldView};
 pub use system::{
     army_weapons_in_use, camp_preview, camp_strength_of, camp_weapons, guard_strength_of,
-    muster_carried_battles, pack_pursuit, record_last_camp_battle, resolve_battles, BattleConfigs,
-    CampKit, HqHeads,
+    militia_weapon_need, muster_carried_battles, pack_pursuit, record_last_camp_battle,
+    resolve_battles, BattleConfigs, CampKit, HqHeads, MilitiaNeed,
 };
 
 use crate::army::{OrderOfBattle, UnitId};

@@ -272,6 +272,10 @@ pub struct GoodInputs {
     pub build_hands: f32,
     /// A kit's hands that are warriors' (the warrior take row's weapon line). `0` for any other good.
     pub army_hands: f32,
+    /// A kit's hands that are the militia's (their draw, and the militiamen no weapon arms): a
+    /// shortage that is this and the work's alike ranks at the smaller of the two tiers. `0` for any
+    /// other good.
+    pub militia_hands: f32,
 }
 
 /// An empty row of one good: nothing held, made, used or asked for. `workers_per_unit` is `1`, one
@@ -308,6 +312,7 @@ impl Default for GoodInputs {
             ask_runout_net: 0.0,
             build_hands: 0.0,
             army_hands: 0.0,
+            militia_hands: 0.0,
         }
     }
 }
@@ -500,13 +505,36 @@ fn purpose_of(inputs: &GoodInputs, short: u32, cfg: &LogisticsConfig) -> Purpose
         let wanted = inputs.needed_now > NO_FLOW;
         let only_builds = wanted && inputs.build_hands + WHOLE_UNIT_TOLERANCE >= inputs.needed_now;
         let only_warriors = wanted && inputs.army_hands + WHOLE_UNIT_TOLERANCE >= inputs.needed_now;
-        return if only_builds {
-            Purpose::Build
-        } else if only_warriors {
-            Purpose::ArmyGear
-        } else {
-            Purpose::WorkGear
-        };
+        if only_builds {
+            return Purpose::Build;
+        }
+        if only_warriors {
+            return Purpose::ArmyGear;
+        }
+        // **The militia's weapons** (#1077): a kit short for them and for work (or the army) alike
+        // ranks at the smaller of the tiers; short for them alone, at theirs.
+        if inputs.militia_hands > NO_FLOW {
+            let militia_only =
+                wanted && inputs.militia_hands + WHOLE_UNIT_TOLERANCE >= inputs.needed_now;
+            if militia_only {
+                return Purpose::MilitiaGear;
+            }
+            let other = if wanted
+                && inputs.army_hands > NO_FLOW
+                && inputs.army_hands + inputs.militia_hands + WHOLE_UNIT_TOLERANCE
+                    >= inputs.needed_now
+            {
+                Purpose::ArmyGear
+            } else {
+                Purpose::WorkGear
+            };
+            return if cfg.purpose_tiers.of(Purpose::MilitiaGear) < cfg.purpose_tiers.of(other) {
+                Purpose::MilitiaGear
+            } else {
+                other
+            };
+        }
+        return Purpose::WorkGear;
     }
     if inputs.committed > NO_FLOW {
         let without = GoodInputs {
@@ -843,6 +871,7 @@ mod tests {
             committed: 0.0,
             build_hands: 0.0,
             army_hands: 0.0,
+            militia_hands: 0.0,
             asked_use: use_per_turn,
             asked_net: net,
             ask_runout_net: net,
@@ -929,6 +958,7 @@ mod tests {
             committed: 0.0,
             build_hands: 0.0,
             army_hands: 0.0,
+            militia_hands: 0.0,
             asked_use: wear,
             asked_net: -wear,
             ask_runout_net: -wear,
@@ -1129,6 +1159,7 @@ mod tests {
             committed,
             build_hands: 0.0,
             army_hands: 0.0,
+            militia_hands: 0.0,
             asked_use: 0.0,
             asked_net: 0.0,
             ask_runout_net: 0.0,

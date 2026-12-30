@@ -51,6 +51,8 @@ pub enum Purpose {
     Build,
     /// Kit that is only wearing out: nobody is without it yet.
     ComingUp,
+    /// **The weapons the band's militia draw** (#1077): one per militiaman.
+    MilitiaGear,
 }
 
 /// **The tier of each [`Purpose`], smaller first**, read by the craft suggestions' ranking and the
@@ -64,6 +66,8 @@ pub struct PurposeTiers {
     pub army_gear: u8,
     /// Tier of a declared build's goods and gear.
     pub build: u8,
+    /// Tier of the weapons the militia draw.
+    pub militia_gear: u8,
     /// Tier of kit that is only coming up short.
     pub coming_up: u8,
 }
@@ -74,7 +78,8 @@ impl Default for PurposeTiers {
             work_gear: 0,
             army_gear: 0,
             build: 1,
-            coming_up: 2,
+            militia_gear: 2,
+            coming_up: 3,
         }
     }
 }
@@ -86,6 +91,7 @@ impl PurposeTiers {
             Purpose::WorkGear => self.work_gear,
             Purpose::ArmyGear => self.army_gear,
             Purpose::Build => self.build,
+            Purpose::MilitiaGear => self.militia_gear,
             Purpose::ComingUp => self.coming_up,
         }
     }

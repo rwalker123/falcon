@@ -67,6 +67,19 @@ static func only_asked(suggestion: Dictionary) -> bool:
 			return false
 	return true
 
+## **EVERY SOURCE IS THE BAND'S MILITIA** (#1077): the shortage is weapons for the militia, no crew of work.
+static func only_militia(suggestion: Dictionary) -> bool:
+	var sources: Array = suggestion.get(HudCraftingVocab.SUGGESTION_SOURCES_KEY, [])
+	if sources.is_empty():
+		return false
+	for source in sources:
+		if not (source is Dictionary) or not is_militia(source):
+			return false
+	return true
+
+static func is_militia(source: Dictionary) -> bool:
+	return String(source.get(HudCraftingVocab.SOURCE_KIND_KEY, "")) == HudCraftingVocab.SOURCE_KIND_MILITIA
+
 static func is_asked(source: Dictionary) -> bool:
 	return String(source.get(HudCraftingVocab.SOURCE_KIND_KEY, "")) == HudCraftingVocab.SOURCE_KIND_ASKED
 
@@ -163,6 +176,8 @@ static func _build_label(source: Dictionary, herd_label_for_id: Callable) -> Str
 ## `workers` — a suggestion drawn from hunters and builders at once is about workers. A neighbour's request
 ## (kind `asked`, no job) is no crew, so it makes a mixed suggestion read `workers` too.
 static func _crew_noun(suggestion: Dictionary) -> String:
+	if only_militia(suggestion):
+		return HudCraftingVocab.MILITIA_NOUN
 	var noun := ""
 	for source_variant in suggestion.get(HudCraftingVocab.SUGGESTION_SOURCES_KEY, []):
 		if not (source_variant is Dictionary):
@@ -200,13 +215,19 @@ static func tooltip(suggestion: Dictionary, material: bool, book: ProductionBook
 static func _source_line(source: Dictionary, material: bool) -> String:
 	var job := String(source.get(HudCraftingVocab.SOURCE_JOB_KEY, ""))
 	var who := job_crew_noun(job)
-	if who == "":
+	if is_militia(source):
+		who = HudCraftingVocab.MILITIA_SOURCE_NAME
+	elif who == "":
 		who = _job_source_name(job)
+	# A kind this client has no words for still names itself: never a blank before the colon.
+	if who == "":
+		who = String(source.get(HudCraftingVocab.SOURCE_KIND_KEY, "")).capitalize()
 	var fauna := String(source.get(HudCraftingVocab.SOURCE_FAUNA_ID_KEY, ""))
 	var kind := String(source.get(HudCraftingVocab.SOURCE_KIND_KEY, ""))
 	if fauna != "":
 		who = HudCraftingVocab.SUGGESTION_SOURCE_ON_FAUNA_FORMAT % [who, fauna.capitalize()]
-	elif kind != HudCraftingVocab.SOURCE_KIND_POOL and _source_names_a_tile(job):
+	elif kind != HudCraftingVocab.SOURCE_KIND_POOL and not is_militia(source) and job != "" \
+			and _source_names_a_tile(job):
 		who = HudCraftingVocab.SUGGESTION_SOURCE_AT_TILE_FORMAT % [who,
 			int(source.get(HudCraftingVocab.SOURCE_TARGET_X_KEY, 0)),
 			int(source.get(HudCraftingVocab.SOURCE_TARGET_Y_KEY, 0))]

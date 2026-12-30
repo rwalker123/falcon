@@ -589,7 +589,8 @@ func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, b
 	return spec
 
 ## **WHO AN ORDER IS MADE FOR, AND WHY** (#1079), beside the `for the tribe` mark: `for Ashfell` / `for Ashfell +1` (a line
-## per band on the hover). A neighbour's order standing at Low says only spare hands work it.
+## per band on the hover). A neighbour's order standing at Low says only spare hands work it. A militia order
+## (purpose 3) wears `for the militia`.
 func _asked_marks(order: Dictionary) -> Array:
 	var marks: Array = []
 	var purpose := int(order.get(HudCraftingVocab.ORDER_PURPOSE_KEY, HudCraftingVocab.ORDER_PURPOSE_OWN))
@@ -612,6 +613,8 @@ func _asked_marks(order: Dictionary) -> Array:
 		if low_tip != "":
 			tip += HudCraftingVocab.SUGGESTION_TOOLTIP_SEPARATOR + low_tip
 		marks.append(_mark(words, tip))
+	elif purpose == HudCraftingVocab.ORDER_PURPOSE_MILITIA:
+		marks.append(_mark(HudCraftingVocab.FOR_BAND_MARK_FORMAT % HudCraftingVocab.MILITIA_MARK_NAME, ""))
 	return marks
 
 ## Kit made past what anyone lacks, up to the chief's goal.

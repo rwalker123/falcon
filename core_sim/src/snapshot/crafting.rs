@@ -930,6 +930,8 @@ const SUGGESTION_SOURCE_BUILD: &str = "build";
 const SUGGESTION_SOURCE_BENCH: &str = "bench";
 /// A neighbour's request that this band's bench make the item for it.
 const SUGGESTION_SOURCE_ASKED: &str = "asked";
+/// The wire word of the band's militia's line (#1077).
+const SUGGESTION_SOURCE_MILITIA: &str = "militia";
 
 /// **THE CRAFT SUGGESTIONS ON THE WIRE** — numbers and join keys only; the client owns the words, as
 /// it does for the craft offers.
@@ -988,6 +990,10 @@ pub(crate) fn craft_suggestion_states(
                         SupplySource::Asked { band, .. } => {
                             state.kind = SUGGESTION_SOURCE_ASKED.to_string();
                             state.asked_band = band.0;
+                            None
+                        }
+                        SupplySource::Militia => {
+                            state.kind = SUGGESTION_SOURCE_MILITIA.to_string();
                             None
                         }
                         SupplySource::Bench { craft } => {

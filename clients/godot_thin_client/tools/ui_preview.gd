@@ -99,6 +99,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/dealing_asks.gd",
 	"res://tools/ui_preview/chapters/send_modes.gd",
 	"res://tools/ui_preview/chapters/stage_fit.gd",
+	"res://tools/ui_preview/chapters/logistics_militia.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in

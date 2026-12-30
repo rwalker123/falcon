@@ -112,10 +112,27 @@ moves goods.
   included) and without the bench, since `committed` carries both needs whole once. A rate would ask
   past the end of a queue. The ask's runout reads a third figure, `GoodInputs.ask_runout_net`: work less
   the standing draw, the builds' draw included, the bench left out.
-- **Purposes.** `Purpose { WorkGear, ArmyGear, Build, ComingUp }` and `purpose_tiers` order both the craft
+- **Purposes.** `Purpose { WorkGear, ArmyGear, Build, ComingUp, MilitiaGear }` and `purpose_tiers` order both the craft
   suggestions (`craft_suggestions::rank_of`: a suggestion ranks at the smallest tier among its lines, keyed by
   the people going without over the lines at that tier) and the asks (`priority_order`: hungry floor, tier,
-  people going without). `SupplySource::purpose` names a line's purpose.
+  people going without). `SupplySource::purpose` names a line's purpose. A kit row short for the militia and
+  for work (or the army) alike ranks at the smaller of the two tiers (`purpose_of` reads
+  `GoodInputs.militia_hands`); short for the militia alone it is `MilitiaGear`.
+- **The militia's weapons are the band's need** (#1077). A band's militia is a setting, not a labor row, so
+  `battle::militia_weapon_need` strikes its need by the muster itself (`muster` over `camp_weapons`, never a
+  second copy of the rule): `draw` (units per item the militia draw: the muster with the militia less the
+  muster with none), `short` (militiamen no weapon arms, equal to the published `militiaShort` for a band
+  with no garrison) and `floor` (units away with posted parties + the army's draw + the militia's draw, per
+  item). `kit_hands` makes `hands` at least `floor` by `max` (never a sum with the work's hands) and adds
+  `short` on `army_weapon`; `kit_needed_now` does the same for a band with no leader, so `giveable`, the
+  tribe-store put-in, the asks and the rows follow with no special case: a band never gives away or stores
+  a weapon its militia needs. The militia's own part is `KitHands.militia` (`militia_hands`), kept apart as
+  `army` is. `KitHands.issued` does not include it (weathering is unchanged: militia weapons are spare and
+  wear in the open). The need reaches the lists as `SupplySource::Militia` (one line: `army_weapon`,
+  `required` = short + clubs drawn, `filled` = clubs drawn), skipped by `kit_hands` and `kit_needed_now`
+  so it is counted once. Militia 0 is no need; lowering it frees the weapons on the next pass. A mustered
+  hunt-turn pass carries no militia line (the standing pass's is kept by the larger-of-passes rule).
+  Missing weapons come from open stores first ("Open stores give first" below).
 
 ## Made and used, by source (#1156)
 
@@ -249,7 +266,7 @@ intent `supply:level:<to_band>`.
 
 | File | Keys |
 |---|---|
-| `src/data/logistics_config.json` | `look_ahead_turns`, `starving_turns`, `safety_turns` (food, fodder, material), `default_goal_turns_material`, `kit_wear_per_turn`, `bench_lead_turns`, `not_now_turns`, `stock_warning` (`danger_turns` 2, `warn_turns` 6, `ring_turns` 12), `purpose_tiers` (`work_gear` 0, `army_gear` 0, `build` 1, `coming_up` 2: smaller is served first), `weathering` (`gear_open_life_turns` 60, `material_open_life_turns` per material, 0 = never). Workbench kind `logistics`, env `LOGISTICS_CONFIG_PATH`. |
+| `src/data/logistics_config.json` | `look_ahead_turns`, `starving_turns`, `safety_turns` (food, fodder, material), `default_goal_turns_material`, `kit_wear_per_turn`, `bench_lead_turns`, `not_now_turns`, `stock_warning` (`danger_turns` 2, `warn_turns` 6, `ring_turns` 12), `purpose_tiers` (`work_gear` 0, `army_gear` 0, `build` 1, `militia_gear` 2, `coming_up` 3: smaller is served first), `weathering` (`gear_open_life_turns` 60, `material_open_life_turns` per material, 0 = never). Workbench kind `logistics`, env `LOGISTICS_CONFIG_PATH`. |
 
 `supply_network_config.json`'s `throughput_per_turn`, `friction` and `min_transfer_fraction` fed the
 retired pooling and are removed; the file now holds the link reaches and the books. The rung field
@@ -270,7 +287,8 @@ used and not stored, wears out.
   and `battle::army_weapons_in_use` stands in for it - the muster's own draw (warriors first, best
   weapon first) over `camp_weapons` with no militia - taken from the units no work row holds, so a
   unit is never counted twice. **The militia are not in use**: they pick a weapon up only in a fight,
-  so weapons kept for them are spare and want a storehouse. Stationed garrisons carry their own
+  so weapons kept for them are spare and wear in the open, though the band still never gives them away
+  or puts them into a tribe's store (they are in `hands`, not in `issued`). Stationed garrisons carry their own
   weapons and are not read from the camp's shelf. Spare materials are the whole stock. A band with idle people, spears on the
   shelf and nobody hunting weathers those spears. A travelling band is no exception: what it carries
   unused wears, and it has no shelter unless a store of its own lies in reach where it stands.
@@ -354,6 +372,18 @@ used and not stored, wears out.
   `TransferCause::FromStore` on the fetcher's ledger with the store tile on the crossing
   (`TransferCrossing.store`). Food crossings close the larder identity as `transferReceived`. A
   neighbour's stock is left alone for what the store covered.
+- **A short militia is armed from the open stores first** (`arm_militia_from_open_stores`, the first
+  part of step 2b). Any weapon a militiaman may hold arms one, so a band whose militia is short
+  (`MilitiaNeed.short`, one weapon per militiaman the shelf does not arm) takes up to that many units
+  of ANY such weapon before its ordinary shortages: the best for the militia first
+  (`battle::militia_weapon_order`, the muster's own pick: highest defence worth of the item's default
+  tier, ties by item id), the nearest store first, within the fetcher's carry. Each unit fetched
+  comes off the band's `army_weapon` (club) shortage and its stock ask, so nothing is asked for or
+  fetched twice. A unit fetched this way is `Book.kept` for the pass: never given to a neighbour
+  and never put into a tribe store the same turn; the next turn's muster arms it, so no ping-pong.
+  Neighbours are still asked for clubs only. `supply_fill` does the same before its own store draw
+  (`world_militia_fit` gives the short and the order). Pinned by `logistics_open_stores.rs` and
+  `logistics_tribe_stores.rs`.
 - **`supply_move` names a store as the source**: `supply_move <faction_id> store <x> <y> <branch>
   <to_band> <good> <amount>` (`SupplyMoveCommand.store`, `SupplyStoreSource { x, y, branch }`; the band
   form is unchanged). The move queues as `QueuedMove.store`, is clamped at queue time to what the store

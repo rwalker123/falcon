@@ -7089,6 +7089,21 @@ pub fn advance_labor_allocation(
                     &materials_cfg,
                     &equipment_cfg,
                     idle_hands_before,
+                    &band_id.map_or_else(Default::default, |id| {
+                        crate::battle::militia_weapon_need(
+                            &equipment_cfg,
+                            &combat_config.battle,
+                            &cohort,
+                            &allocation,
+                            &band_kit,
+                            crate::battle::HqHeads::of(
+                                order_of_battle.as_deref(),
+                                id,
+                                allocation.workers_on(&LaborTarget::Warrior),
+                                band_pos,
+                            ),
+                        )
+                    }),
                 );
                 if crate::staffing::queue_chief_gear_orders(
                     live_bench,

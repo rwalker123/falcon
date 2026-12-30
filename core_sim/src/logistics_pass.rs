@@ -55,6 +55,9 @@ pub struct BandFacts<'a> {
     /// Units of each item the band's warriors want (the warrior take row's weapon line,
     /// [`army_hands`]): a kit ask only they make is an army-gear ask.
     pub army_hands: &'a BTreeMap<String, f32>,
+    /// Units of each item the band's militia want ([`militia_hands`], #1077): the one weapon per
+    /// militiaman. Ranks a kit ask by the militia's tier.
+    pub militia_hands: &'a BTreeMap<String, f32>,
     /// What a band with no leader is really going without ([`kit_needed_now`]); read only for such a
     /// band, a leader band's shortfall stays on `hands`.
     pub needed: &'a KitNeedNow,
@@ -187,21 +190,21 @@ pub fn kit_hands<'a>(
     take_rows: impl IntoIterator<Item = (usize, &'a str, f32, f32)>,
     equipment: &EquipmentConfig,
     plan_units: &BTreeMap<String, u32>,
+    militia: &crate::battle::MilitiaNeed,
 ) -> BTreeMap<String, f32> {
+    use crate::craft_suggestions::SupplySource;
     let mut hands: BTreeMap<String, f32> = plan_units
         .iter()
         .map(|(item, units)| (item.clone(), *units as f32))
         .collect();
     let mut settled: BTreeMap<String, f32> = BTreeMap::new();
     let mut builds: BTreeMap<String, f32> = BTreeMap::new();
-    for line in band_tool_shortfall_lines(allocation, levied, take_rows, equipment) {
-        let into = if matches!(
-            line.source,
-            crate::craft_suggestions::SupplySource::Build { .. }
-        ) {
-            &mut builds
-        } else {
-            &mut settled
+    for line in band_tool_shortfall_lines(allocation, levied, take_rows, equipment, militia) {
+        let into = match line.source {
+            SupplySource::Build { .. } => &mut builds,
+            // The militia's own part is struck below, a floor and a short, never one more settled line.
+            SupplySource::Militia => continue,
+            _ => &mut settled,
         };
         *into.entry(line.item).or_default() += line.required;
     }
@@ -212,7 +215,34 @@ pub fn kit_hands<'a>(
     for (item, required) in builds {
         *hands.entry(item).or_default() += required;
     }
+    // **The militia's weapons are the band's need** (#1077): the units away with posted parties, the
+    // army's draw and the militia's draw are a floor under the hands (never a sum with the work's),
+    // and the militiamen no weapon arms are one more club each.
+    for (item, floor) in &militia.floor {
+        let held = hands.entry(item.clone()).or_default();
+        *held = held.max(*floor as f32);
+    }
+    if let (Some(item), true) = (equipment.army_weapon.as_deref(), militia.short > 0) {
+        *hands.entry(item.to_string()).or_default() += militia.short as f32;
+    }
     hands
+}
+
+/// **THE UNITS OF EACH ITEM THE BAND'S MILITIA WANT**: the units they draw, and on `army_weapon`
+/// the militiamen no weapon arms besides. The part of [`KitHands::hands`] that is the militia's.
+pub fn militia_hands(
+    equipment: &EquipmentConfig,
+    militia: &crate::battle::MilitiaNeed,
+) -> BTreeMap<String, f32> {
+    let mut wanted: BTreeMap<String, f32> = militia
+        .draw
+        .iter()
+        .map(|(item, units)| (item.clone(), *units as f32))
+        .collect();
+    if let (Some(item), true) = (equipment.army_weapon.as_deref(), militia.short > 0) {
+        *wanted.entry(item.to_string()).or_default() += militia.short as f32;
+    }
+    wanted
 }
 
 /// **THE UNITS OF EACH ITEM THE BAND'S WARRIORS WANT**: the `required` of the take rows' kit lines that
@@ -264,6 +294,7 @@ pub fn kit_needed_now<'a>(
     equipment: &EquipmentConfig,
     plan: &BTreeMap<String, f32>,
     idle: u32,
+    militia: &crate::battle::MilitiaNeed,
 ) -> KitNeedNow {
     use crate::craft_suggestions::SupplySource;
     let take_rows: Vec<(usize, &str, f32, f32)> = take_rows.into_iter().collect();
@@ -274,8 +305,13 @@ pub fn kit_needed_now<'a>(
     };
     let mut working: BTreeMap<String, f32> = BTreeMap::new();
     let mut builds: BTreeMap<String, f32> = BTreeMap::new();
-    for line in band_tool_shortfall_lines(allocation, levied, take_rows.iter().copied(), equipment)
-    {
+    for line in band_tool_shortfall_lines(
+        allocation,
+        levied,
+        take_rows.iter().copied(),
+        equipment,
+        militia,
+    ) {
         match &line.source {
             SupplySource::Pool(_) | SupplySource::Site(_) => {
                 *working.entry(line.item).or_default() += line.required;
@@ -290,8 +326,11 @@ pub fn kit_needed_now<'a>(
                     *working.entry(line.item).or_default() += line.required;
                 }
             }
-            SupplySource::Take { .. } | SupplySource::Bench { .. } | SupplySource::Asked { .. } => {
-            }
+            // The militia's part is struck below, whole: they are always at hand.
+            SupplySource::Take { .. }
+            | SupplySource::Bench { .. }
+            | SupplySource::Asked { .. }
+            | SupplySource::Militia => {}
         }
     }
     for (row, item, required, _) in &take_rows {
@@ -305,6 +344,15 @@ pub fn kit_needed_now<'a>(
             required.min(crate::staffing::units_for(hands, per_unit(item)) as f32)
         };
         *working.entry(item.to_string()).or_default() += counted;
+    }
+    // **The militia's weapons are needed now** whatever the leader does (#1077): the floor, and the
+    // militiamen no weapon arms on `army_weapon`. Never above the plan, which the loop below caps.
+    for (item, floor) in &militia.floor {
+        let held = working.entry(item.clone()).or_default();
+        *held = held.max(*floor as f32);
+    }
+    if let (Some(item), true) = (equipment.army_weapon.as_deref(), militia.short > 0) {
+        *working.entry(item.to_string()).or_default() += militia.short as f32;
     }
     let mut idle_left = idle;
     let mut total: BTreeMap<String, f32> = BTreeMap::new();
@@ -333,6 +381,8 @@ pub struct KitHands {
     pub hands: BTreeMap<String, f32>,
     /// [`army_hands`]: the part of it that is the warriors'.
     pub army: BTreeMap<String, f32>,
+    /// [`militia_hands`]: the part of it that is the militia's (#1077).
+    pub militia: BTreeMap<String, f32>,
     /// [`kit_needed_now`]: what a band with no leader is really going without.
     pub needed: KitNeedNow,
     /// **The whole units of each item really ISSUED this turn**: the settled `filled` of every take
@@ -380,12 +430,14 @@ pub fn world_hands_over(
         })
         .collect();
     let levied = crate::auto_craft::levied_builds_of(world, band);
+    let militia = world_militia_need(world, band, equipment, &wear);
     let hands = kit_hands(
         allocation,
         &levied,
         take_rows.iter().copied(),
         equipment,
         plan_units,
+        &militia,
     );
     // **The Warrior row's line is left out of the issue**: it asks for `army_weapon` and reads all of
     // its live units as filled, which is not what the soldiers hold - they arm from the best
@@ -404,6 +456,8 @@ pub fn world_hands_over(
             .copied()
             .filter(|(row, _, _, _)| !is_warrior_row(*row)),
         equipment,
+        // **The militia's weapons are not issued**: they are spare and wear in the open (#1077).
+        &Default::default(),
     ) {
         *issued_units.entry(line.item).or_default() += line.filled;
     }
@@ -425,6 +479,7 @@ pub fn world_hands_over(
     KitHands {
         issued,
         army: army_hands(allocation, take_rows.iter().copied()),
+        militia: militia_hands(equipment, &militia),
         needed: kit_needed_now(
             allocation,
             &levied,
@@ -432,9 +487,69 @@ pub fn world_hands_over(
             equipment,
             &hands,
             idle,
+            &militia,
         ),
         hands,
     }
+}
+
+/// **A BAND'S MILITIA'S WEAPON NEED, STRUCK OFF THE WORLD** (#1077): [`crate::battle::militia_weapon_need`]
+/// over the band's own shelf, with the headquarters people its levy row holds. Nothing for a world
+/// with no combat config, or a band with no cohort or allocation.
+pub fn world_militia_need(
+    world: &World,
+    band: Entity,
+    equipment: &EquipmentConfig,
+    wear: &crate::components::BandEquipment,
+) -> crate::battle::MilitiaNeed {
+    let (Some(cohort), Some(allocation), Some(combat)) = (
+        world.get::<PopulationCohort>(band),
+        world.get::<LaborAllocation>(band),
+        world.get_resource::<crate::combat_config::CombatConfigHandle>(),
+    ) else {
+        return Default::default();
+    };
+    let hq = world
+        .get::<BandId>(band)
+        .map_or_else(Default::default, |id| {
+            crate::battle::HqHeads::of(
+                world.get_resource::<crate::army::OrderOfBattle>(),
+                *id,
+                allocation.workers_on(&crate::components::LaborTarget::Warrior),
+                world
+                    .get::<crate::components::Tile>(cohort.current_tile)
+                    .map(|tile| tile.position),
+            )
+        });
+    crate::battle::militia_weapon_need(
+        equipment,
+        &combat.get().battle,
+        cohort,
+        allocation,
+        wear,
+        hq,
+    )
+}
+
+/// **WHAT A BAND'S MILITIA MAY BE ARMED WITH FROM AN OPEN STORE** (#1077): the militiamen no weapon
+/// arms ([`world_militia_need`]'s `short`) and every item a militiaman may hold, best first
+/// ([`crate::battle::militia_weapon_order`]). Any such weapon arms one, so a short band fetches them
+/// before it asks for clubs. Nothing for a band with no militia short.
+pub fn world_militia_fit(
+    world: &World,
+    band: Entity,
+    equipment: &EquipmentConfig,
+) -> (u32, Vec<String>) {
+    let wear = crate::auto_craft::band_wear(world, band, equipment);
+    let short = world_militia_need(world, band, equipment, &wear).short;
+    if short == 0 {
+        return (0, Vec::new());
+    }
+    let order = crate::battle::militia_weapon_order(
+        equipment,
+        equipment.weapons_for(crate::equipment_config::KitJob::Militia),
+    );
+    (short, order)
 }
 
 /// **WHAT A BAND'S DECLARED BUILDS STILL HAVE TO DRAW**, off the world's claim sources: the input
@@ -509,6 +624,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         bench,
         build_piles,
         army_hands,
+        militia_hands,
         needed,
         for_others,
         bench_lent,
@@ -806,6 +922,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             parked: parked - parked_for_others,
             build_hands,
             army_hands: army_hands.get(&item).copied().unwrap_or(0.0),
+            militia_hands: militia_hands.get(&item).copied().unwrap_or(0.0),
             asked_use: wear_units,
             asked_net: made_units - wear_units,
             ask_runout_net: made_units - wear_units,
@@ -1057,12 +1174,27 @@ struct Book {
     stock_asks: BTreeMap<String, u32>,
     /// The band's EXPLICIT stored goals (`LaborAllocation::goals`), in units: a request routed for it never takes it past one.
     explicit_goals: BTreeMap<String, u32>,
+    /// **Militiamen no weapon on the shelf arms** ([`world_militia_fit`]): any weapon the militia may
+    /// hold fetched from an open store arms one, so it comes off this and off the `army_weapon` ask.
+    militia_short: u32,
+    /// The items a militiaman may hold, best first (the muster's own order).
+    militia_order: Vec<String>,
+    /// The item the militia's shortfall is asked on (`army_weapon`).
+    militia_ask: Option<String>,
+    /// **Units fetched for the militia this pass**: the muster arms them next turn, so they are
+    /// never given away or put into a store the same turn.
+    kept: BTreeMap<String, u32>,
 }
 
 impl Book {
     fn stock(&self, good: &str) -> f32 {
         self.goods.get(good).map_or(0.0, |f| f.inputs.stock)
             + self.moved.get(good).copied().unwrap_or(0.0)
+    }
+
+    /// What the band may let go of: its stock less what it fetched for its militia this pass.
+    fn unkept_stock(&self, good: &str) -> f32 {
+        self.stock(good) - self.kept.get(good).copied().unwrap_or(0) as f32
     }
 }
 
@@ -1113,7 +1245,7 @@ impl Plan {
             return 0;
         };
         let weight = unit_load(group, good, &self.books[from].carry, &self.materials);
-        let by_stock = self.books[from].stock(good).max(0.0).floor() as u32;
+        let by_stock = self.books[from].unkept_stock(good).max(0.0).floor() as u32;
         let by_carry = pack_fit(self.books[from].carry_left, weight, u32::MAX);
         let units = want.min(by_stock).min(by_carry);
         if units == 0 {
@@ -1215,7 +1347,12 @@ impl Plan {
             .goods
             .get(good)
             .map_or(Urgency::Routine, |f| f.urgency);
-        want.min(giveable(&held.inputs, giver.stock(good), urgency, cfg))
+        want.min(giveable(
+            &held.inputs,
+            giver.unkept_stock(good),
+            urgency,
+            cfg,
+        ))
     }
 
     /// The givers in reach of `to`, closest first. `leaders` picks chief bands or leaderless ones.
@@ -1327,6 +1464,7 @@ pub fn advance_logistics(world: &mut World) {
             .map(|need| need.item_units)
             .unwrap_or_default();
         let kit = world_hands_over(world, entity, &equipment, &plan_units);
+        let (militia_short, militia_order) = world_militia_fit(world, entity, &equipment);
         planned.push((id, plan_units));
         let wear = crate::auto_craft::band_wear(world, entity, &equipment);
         let build_piles = world_build_piles(world, entity, cohort.faction);
@@ -1349,6 +1487,7 @@ pub fn advance_logistics(world: &mut World) {
             bench: world.get::<BandBench>(entity),
             build_piles: &build_piles,
             army_hands: &kit.army,
+            militia_hands: &kit.militia,
             needed: &kit.needed,
             for_others: &for_others,
             bench_lent: &[],
@@ -1373,6 +1512,10 @@ pub fn advance_logistics(world: &mut World) {
                 .get::<LaborAllocation>(entity)
                 .map(|allocation| allocation.goals.clone())
                 .unwrap_or_default(),
+            militia_short,
+            militia_order,
+            militia_ask: equipment.army_weapon.clone(),
+            kept: BTreeMap::new(),
         });
     }
     // The figure the snapshot's stores rows read, struck once with the one the asks are filled from.
@@ -1677,6 +1820,7 @@ fn fetch_from_open_stores(plan: &mut Plan, cfg: &LogisticsConfig) {
     if plan.stores.is_empty() {
         return;
     }
+    arm_militia_from_open_stores(plan);
     let mut asks: Vec<Ask> = Vec::new();
     for (i, book) in plan.books.iter().enumerate() {
         if !plan.fetch.contains_key(&i) {
@@ -1719,6 +1863,53 @@ fn fetch_from_open_stores(plan: &mut Plan, cfg: &LogisticsConfig) {
                 }
                 if let Some(stock_ask) = plan.books[to].stock_asks.get_mut(&ask.good) {
                     *stock_ask = stock_ask.saturating_sub(got);
+                }
+            }
+        }
+    }
+}
+
+/// **A BAND WHOSE MILITIA IS SHORT TAKES ANY WEAPON THE MILITIA MAY HOLD FROM THE OPEN STORES IN ITS
+/// REACH** (#1077), before its ordinary shortages: up to `militia_short` units, the best weapon for
+/// the militia first ([`crate::battle::militia_weapon_order`]), the nearest store first, within the
+/// fetcher's carry. What is fetched comes off the `army_weapon` (club) shortage, so nothing is asked
+/// for or fetched twice, and is kept ([`Book::kept`]): never given away or put back this turn. The
+/// next turn's muster arms them.
+fn arm_militia_from_open_stores(plan: &mut Plan) {
+    let mut order: Vec<usize> = (0..plan.books.len())
+        .filter(|i| plan.books[*i].militia_short > 0 && plan.fetch.contains_key(i))
+        .collect();
+    order.sort_by_key(|i| {
+        (
+            plan.books[*i].pos.y,
+            plan.books[*i].pos.x,
+            plan.books[*i].id,
+        )
+    });
+    for to in order {
+        let items = plan.books[to].militia_order.clone();
+        let reachable = plan.fetch[&to].clone();
+        for item in items {
+            for (_, store) in &reachable {
+                let left = plan.books[to].militia_short;
+                if left == 0 {
+                    break;
+                }
+                let got = plan.plan_from_store(*store, to, &item, left);
+                if got == 0 {
+                    continue;
+                }
+                let book = &mut plan.books[to];
+                book.militia_short -= got;
+                *book.kept.entry(item.clone()).or_default() += got;
+                if let Some(ask) = book.militia_ask.clone() {
+                    if let Some(figures) = book.goods.get_mut(&ask) {
+                        figures.short = figures.short.saturating_sub(got);
+                        figures.short_before_bench = figures.short_before_bench.saturating_sub(got);
+                    }
+                    if let Some(stock_ask) = book.stock_asks.get_mut(&ask) {
+                        *stock_ask = stock_ask.saturating_sub(got);
+                    }
                 }
             }
         }
@@ -1825,7 +2016,7 @@ fn put_into_tribe_stores(
                 {
                     continue;
                 }
-                let stock = book.stock(&good);
+                let stock = book.unkept_stock(&good);
                 let mut spare = giveable(&figures.inputs, stock, Urgency::Routine, cfg);
                 if good == FOOD && !book.has_leader {
                     let keeps = default_food_turns * figures.inputs.asked_use;
@@ -1914,7 +2105,7 @@ fn fill_ask(plan: &mut Plan, to: usize, ask: &Ask, source: GiveFrom, cfg: &Logis
         let Some(figures) = plan.books[giver].goods.get(&ask.good) else {
             continue;
         };
-        let held = plan.books[giver].stock(&ask.good);
+        let held = plan.books[giver].unkept_stock(&ask.good);
         let mut spare = if source == GiveFrom::MadeToOrder {
             NOTHING_SPARE
         } else {
@@ -1991,7 +2182,7 @@ fn bench_briefs(
                     let held = plan.books[from].goods.get(&inputs.good)?;
                     Some(giveable(
                         &held.inputs,
-                        plan.books[from].stock(&inputs.good),
+                        plan.books[from].unkept_stock(&inputs.good),
                         Urgency::Slipping,
                         cfg,
                     ))
@@ -2785,6 +2976,7 @@ mod tests {
             committed: 0.0,
             build_hands: 0.0,
             army_hands: 0.0,
+            militia_hands: 0.0,
             asked_use: 5.0,
             asked_net: 0.0,
             ask_runout_net: 0.0,
@@ -2808,6 +3000,10 @@ mod tests {
                 .clone(),
             stock_asks: BTreeMap::new(),
             explicit_goals: BTreeMap::new(),
+            militia_short: 0,
+            militia_order: Vec::new(),
+            militia_ask: None,
+            kept: BTreeMap::new(),
         }
     }
 
@@ -2953,6 +3149,7 @@ mod tests {
             &equipment,
             &hands,
             idle,
+            &Default::default(),
         );
         let counted = needed.total.get(item).copied().unwrap_or(0.0);
         let mut inputs = kit_inputs(item, stock, plan, leader);
@@ -3015,6 +3212,7 @@ mod tests {
             committed: 0.0,
             build_hands: 0.0,
             army_hands: 0.0,
+            militia_hands: 0.0,
             asked_use: 0.0,
             asked_net: 0.0,
             ask_runout_net: 0.0,
@@ -3097,7 +3295,15 @@ mod tests {
         let equipment = EquipmentConfig::builtin();
         let allocation = LaborAllocation::default();
         let plan = BTreeMap::from([(BASKETS.to_string(), 3.0), (TRAPS.to_string(), 3.0)]);
-        let needed = kit_needed_now(&allocation, &Default::default(), [], &equipment, &plan, 2);
+        let needed = kit_needed_now(
+            &allocation,
+            &Default::default(),
+            [],
+            &equipment,
+            &plan,
+            2,
+            &Default::default(),
+        );
         let counted: f32 = needed.total.values().sum();
         let people_per_unit = |item: &str| equipment.item(item).map_or(1, |d| d.workers_per_unit);
         let people: f32 = needed
@@ -3123,7 +3329,15 @@ mod tests {
             ..LaborAllocation::default()
         };
         let plan = BTreeMap::from([(HOES.to_string(), 1.0)]);
-        let nobody = kit_needed_now(&allocation, &Default::default(), [], &equipment, &plan, 0);
+        let nobody = kit_needed_now(
+            &allocation,
+            &Default::default(),
+            [],
+            &equipment,
+            &plan,
+            0,
+            &Default::default(),
+        );
         assert_eq!(nobody.total.get(HOES).copied().unwrap_or(0.0), 0.0);
         allocation.build_crews = vec![(
             source,
@@ -3132,7 +3346,15 @@ mod tests {
                 ..BuildCrew::default()
             },
         )];
-        let seated = kit_needed_now(&allocation, &Default::default(), [], &equipment, &plan, 0);
+        let seated = kit_needed_now(
+            &allocation,
+            &Default::default(),
+            [],
+            &equipment,
+            &plan,
+            0,
+            &Default::default(),
+        );
         assert_eq!(seated.total.get(HOES).copied(), Some(1.0));
         assert_eq!(seated.builds.get(HOES).copied(), Some(1.0));
         let mut inputs = kit_inputs(HOES, 0.0, 1.0, false);
@@ -3181,6 +3403,7 @@ mod tests {
             committed: 0.0,
             build_hands: 0.0,
             army_hands: 0.0,
+            militia_hands: 0.0,
             asked_use: 0.0,
             asked_net: 0.0,
             ask_runout_net: 0.0,

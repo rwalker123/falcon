@@ -1455,6 +1455,12 @@ by `auto_craft::a_tool_that_pays_for_itself_is_auto_crafted_and_a_little_work_ge
 
 ### A neighbour's request is a suggestion line (#1079)
 
+`SupplySource::Militia` (#1077, wire kind `militia`) is the band's militia's line: one weapon per militiaman
+no weapon arms, item `army_weapon`, ranked at `purpose_tiers.militia_gear`. Auto queues an item whose
+suggestion lines are all the militia's at Low as a `ChiefOrderPurpose::Militia` order, crewed normally
+at Low (never `is_spare_hands_only`); a chief sizes it from `GearFacts.militia` (the militia `short`
+alone, never the unlimited plan) when no need or neighbour is sized, and `opening_priority` opens it at Low.
+
 `SupplySource::Asked { band, purpose }` is a request that this bench make an item for another band
 (`BenchBrief.make_for`, via `craft_suggestions::asked_lines`: filled = what the band holds beyond the
 `keep` it holds for its own people). It is one more consumer in `suggestions_over`, and `sort_by_rank` orders by tier, then the band's own before a

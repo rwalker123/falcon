@@ -95,6 +95,7 @@ pub fn world_band_goods(world: &World, entity: Entity) -> BTreeMap<String, GoodF
         hands: &kit.hands,
         bench: world.get::<crate::components::BandBench>(entity),
         army_hands: &kit.army,
+        militia_hands: &kit.militia,
         needed: &kit.needed,
         for_others: &for_others,
         bench_lent: &[],
@@ -450,6 +451,51 @@ pub fn apply_supply_fill(
     // gives before any neighbour is asked. What it brings comes off the shortage, and its load off the
     // asker's pack.
     let mut queued = 0;
+    // **Any weapon the militia may hold arms a militiaman**: a band whose militia is short takes the
+    // best of them from the open stores first, and what it takes comes off its club shortage.
+    if let Some(equipment) = world
+        .get_resource::<crate::equipment_config::EquipmentConfigHandle>()
+        .map(|handle| handle.get())
+    {
+        let wanted_here = good.is_none_or(|g| {
+            equipment
+                .army_weapon
+                .as_deref()
+                .is_some_and(|club| good_key(g) == club)
+        });
+        let (mut militia_short, order) =
+            crate::logistics_pass::world_militia_fit(world, taker.entity, &equipment);
+        if wanted_here {
+            for item in order {
+                for (_, store) in open_stores_for(world, taker.entity, to, faction) {
+                    if militia_short == 0 {
+                        break;
+                    }
+                    if store.held.get(&item).is_none_or(|held| held.floor() < 1.0) {
+                        continue;
+                    }
+                    let Ok(units) = apply_supply_move_from_store(
+                        world,
+                        faction,
+                        to,
+                        (store.tile.x, store.tile.y, store.branch.as_str()),
+                        &item,
+                        militia_short,
+                    ) else {
+                        continue;
+                    };
+                    queued += units;
+                    militia_short -= units;
+                    if let Some(club) = equipment.army_weapon.as_deref() {
+                        for figures in short.iter_mut().filter(|f| f.inputs.good == club) {
+                            figures.short = figures.short.saturating_sub(units);
+                        }
+                    }
+                }
+            }
+            short.retain(|f| f.short > 0);
+        }
+    }
     for figures in &mut short {
         let key = figures.inputs.good.clone();
         let stores = open_stores_for(world, taker.entity, to, faction);

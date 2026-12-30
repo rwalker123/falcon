@@ -281,6 +281,23 @@ fn fill_idle_bench(
                     );
                 }
             }
+            // **A line only the militia's opens at Low too, crewed normally** (#1077): the weapons
+            // their draw leaves short wait behind every Normal order for hands, never spare-hands-only.
+            let only_militia = suggestions.iter().any(|suggestion| {
+                suggestion.item == item
+                    && suggestion
+                        .sources
+                        .iter()
+                        .all(|line| line.source.is_militia())
+            });
+            if only_militia {
+                if let Some(order) = bench.orders.last_mut() {
+                    order.purpose = crate::components::ChiefOrderPurpose::Militia;
+                    order.priority = crate::staffing::opening_priority(
+                        crate::components::ChiefOrderPurpose::Militia,
+                    );
+                }
+            }
             true
         }
         AutoPick::TopUp { order, count } => {
@@ -579,11 +596,13 @@ pub fn band_tribe_demands(
     let bench = world.get::<BandBench>(band)?;
     let wear = band_wear(world, band, &configs.equipment);
     let reading = band_take_gear(world, band, cohort, allocation, bench, &wear, &configs);
+    let militia = crate::logistics_pass::world_militia_need(world, band, &configs.equipment, &wear);
     let lines = band_tool_shortfall_lines(
         allocation,
         &reading.levied,
         reading.take_rows(),
         &configs.equipment,
+        &militia,
     );
     let passes: Vec<&[crate::craft_suggestions::ToolShortfallLine]> =
         std::iter::once(lines.as_slice())
@@ -664,6 +683,7 @@ fn band_suggestions_and_offers(
     } else {
         Vec::new()
     };
+    let militia = crate::logistics_pass::world_militia_need(world, band, &configs.equipment, &wear);
     let mut suggestions = band_suggestions(
         allocation,
         &reading.levied,
@@ -676,6 +696,7 @@ fn band_suggestions_and_offers(
             tiers: &tiers,
             spares: &spares,
             asked: &asked,
+            militia: &militia,
         },
         &wear,
         Some(ForecastInputs {

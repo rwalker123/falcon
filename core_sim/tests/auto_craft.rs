@@ -128,6 +128,12 @@ fn auto_bench(app: &mut App, band: Entity, crew: u32) {
         .expect("a spawned band carries a bench");
     bench.orders.clear();
     bench.auto_skipped.clear();
+    // The fixture's band is bare of tools, and a militia would want clubs (#1077): the militia
+    // fixtures below set theirs after this.
+    app.world
+        .get_mut::<LaborAllocation>(band)
+        .expect("a spawned band carries an allocation")
+        .militia = 0;
     let _ = crew;
 }
 
@@ -916,5 +922,218 @@ fn kit_parts_survive_a_save_and_kits_made_reaches_the_wire() {
     assert_eq!(
         (kit.kits, kit.done, kit.kits_made),
         (KIT_COUNT_LOWERED, KIT_PART_MADE, 0)
+    );
+}
+
+/// Militiamen the militia fixtures call; no weapon in the band arms any of them.
+const MILITIA: u32 = 5;
+/// The weapons a fixture band holds against its militia.
+const SOME_CLUBS: u32 = 2;
+/// The tier a fresh club is made at.
+const CLUB_TIER: &str = "plain";
+
+/// The headless band with `MILITIA` militiamen and nothing in its shelf or on its bench.
+fn militia_world(clubs: u32) -> (App, Entity) {
+    let (mut app, band) = world();
+    auto_bench(&mut app, band, STANDING_CREW);
+    short_of(&mut app, band, &[]);
+    {
+        let mut allocation = app
+            .world
+            .get_mut::<LaborAllocation>(band)
+            .expect("allocation");
+        allocation.militia = MILITIA;
+    }
+    app.world
+        .get_mut::<BandEquipment>(band)
+        .expect("ledger")
+        .stock(CLUBS, clubs, CLUB_TIER, None);
+    (app, band)
+}
+
+fn militia_need(app: &App, band: Entity) -> core_sim::battle::MilitiaNeed {
+    let equipment = app
+        .world
+        .resource::<core_sim::EquipmentConfigHandle>()
+        .get();
+    let wear = app
+        .world
+        .get::<BandEquipment>(band)
+        .expect("ledger")
+        .clone();
+    core_sim::logistics_pass::world_militia_need(&app.world, band, &equipment, &wear)
+}
+
+/// **AN UNARMED MILITIA IS SUGGESTED CLUBS, AND AUTO QUEUES THEM AT LOW** (#1077): the order is the
+/// militia's, crewed as any Low order (not spare-hands-only), and it is sized to the militiamen no
+/// weapon arms, the clubs the militia already draw left out.
+#[test]
+fn an_unarmed_militia_is_suggested_clubs_and_auto_queues_them_at_low() {
+    let (mut app, band) = militia_world(SOME_CLUBS);
+    bank_bone(&mut app, band);
+    bank_hide_and_fibre(&mut app, band);
+    learn(&mut app, band, "bone_working");
+    let need = militia_need(&app, band);
+    assert_eq!(
+        (need.short, need.draw.get(CLUBS).copied()),
+        (MILITIA - SOME_CLUBS, Some(SOME_CLUBS)),
+        "LIVENESS: the clubs arm some of the militia and the rest are short"
+    );
+    set_auto_craft(&mut app.world, band, true);
+    turn(&mut app);
+    let order = &bench(&app, band).orders[0];
+    assert_eq!(item_of(&app, &order.recipe_id), CLUBS);
+    assert_eq!(order.purpose, core_sim::ChiefOrderPurpose::Militia);
+    assert_eq!(order.priority, core_sim::SourcePriority::Low);
+    assert!(
+        !order.is_spare_hands_only(),
+        "crewed normally at Low, never by spare hands only"
+    );
+}
+
+/// **MILITIA 0 IS NO NEED**, and a band whose clubs equal its militia is short of none.
+#[test]
+fn a_militia_of_none_or_fully_armed_asks_for_nothing() {
+    let (mut app, band) = militia_world(MILITIA);
+    let need = militia_need(&app, band);
+    assert_eq!(
+        (need.short, need.draw.get(CLUBS).copied()),
+        (0, Some(MILITIA))
+    );
+    app.world
+        .get_mut::<LaborAllocation>(band)
+        .expect("allocation")
+        .militia = 0;
+    let need = militia_need(&app, band);
+    assert!(
+        need.is_none(),
+        "lowering the militia frees the weapons: {need:?}"
+    );
+    bank_bone(&mut app, band);
+    bank_hide_and_fibre(&mut app, band);
+    learn(&mut app, band, "bone_working");
+    set_auto_craft(&mut app.world, band, true);
+    turn(&mut app);
+    assert!(bench(&app, band).orders.is_empty(), "nothing to make");
+}
+
+/// **A WORK-GEAR LACK IS MADE FIRST**: with baskets short for work and clubs only for the militia,
+/// Auto's first order is the baskets.
+#[test]
+fn a_work_gear_lack_is_made_before_the_militias_clubs() {
+    let (mut app, band) = militia_world(0);
+    short_of(&mut app, band, &[(SECOND_SITE, BASKETS, 2.0)]);
+    bank_bone(&mut app, band);
+    bank_hide_and_fibre(&mut app, band);
+    learn(&mut app, band, "bone_working");
+    assert!(
+        militia_need(&app, band).short > 0,
+        "LIVENESS: the militia is short of clubs too"
+    );
+    set_auto_craft(&mut app.world, band, true);
+    turn(&mut app);
+    assert_eq!(
+        queued_items(&app, band).first().map(String::as_str),
+        Some(BASKETS)
+    );
+}
+
+/// **A CHIEF'S BAND QUEUES THE MILITIA'S CLUBS AT LOW**, sized from the militia's short alone, and
+/// the order takes no hand a Normal order is owed.
+#[test]
+fn a_chiefs_militia_clubs_open_at_low_and_are_never_spare_hands_only() {
+    let sizing = core_sim::staffing::GearSizing {
+        militia: MILITIA,
+        ..Default::default()
+    };
+    assert_eq!(sizing.units(), MILITIA);
+    assert_eq!(sizing.purpose(), core_sim::ChiefOrderPurpose::Militia);
+    assert_eq!(
+        core_sim::staffing::opening_priority(sizing.purpose()),
+        core_sim::SourcePriority::Low
+    );
+    let (mut app, band) = militia_world(0);
+    let recipes = app.world.resource::<RecipesConfigHandle>().get();
+    let recipe_id = recipes
+        .recipes()
+        .find(|(_, recipe)| recipe.row_key() == Some(CLUBS))
+        .map(|(id, _)| id.to_string())
+        .expect("a clubs recipe");
+    let mut bench = app.world.get_mut::<BandBench>(band).expect("bench");
+    assert!(core_sim::auto_craft::ensure_gear_order(
+        &mut bench, &recipes, CLUBS, &recipe_id, sizing,
+    ));
+    let order = &bench.orders[0];
+    assert!(order.by_chief && order.count == MILITIA);
+    assert_eq!(order.priority, core_sim::SourcePriority::Low);
+    assert!(!order.is_spare_hands_only());
+}
+
+const SPEARS: &str = "spears";
+
+/// **THE MILITIA'S SHORT IS THE PUBLISHED `militiaShort`** for a band with no garrison, on the frame
+/// a client decodes.
+#[test]
+fn the_militia_short_is_the_published_militia_short() {
+    let (mut app, band) = militia_world(SOME_CLUBS);
+    let id = *app.world.get::<core_sim::BandId>(band).expect("id");
+    let need = militia_need(&app, band);
+    assert!(need.short > 0, "LIVENESS: some of the militia is unarmed");
+    core_sim::recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<core_sim::SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let frame = sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("a valid frame");
+    let cohort = frame
+        .populations
+        .iter()
+        .find(|cohort| cohort.band_id == id.0)
+        .expect("the band");
+    assert_eq!(cohort.militia_short, need.short as f32);
+    assert!(
+        cohort
+            .craft_suggestions
+            .iter()
+            .any(|suggestion| suggestion.item_id == CLUBS
+                && suggestion.sources.iter().any(|line| line.kind == "militia")),
+        "the clubs are suggested on a militia line"
+    );
+}
+
+/// **A WEAPON THE WORK ALSO USES ARMS BOTH, AND IS NOT COUNTED TWICE** (#1077): the hunters' spears
+/// in camp arm the militia, and the hands for them are the larger of the two, never the sum.
+#[test]
+fn hunters_spears_in_camp_arm_the_militia_and_are_not_counted_twice() {
+    let (mut app, band) = militia_world(0);
+    app.world
+        .get_mut::<BandEquipment>(band)
+        .expect("ledger")
+        .stock(SPEARS, MILITIA, "flint", None);
+    short_of(&mut app, band, &[(FIRST_SITE, SPEARS, MILITIA as f32)]);
+    let need = militia_need(&app, band);
+    assert_eq!(need.short, 0, "the spears arm the whole militia");
+    assert_eq!(need.draw.get(SPEARS).copied(), Some(MILITIA));
+    let equipment = app
+        .world
+        .resource::<core_sim::EquipmentConfigHandle>()
+        .get();
+    let hands = core_sim::logistics_pass::world_hands(&app.world, band, &equipment);
+    assert_eq!(
+        hands.hands.get(SPEARS).copied(),
+        Some(MILITIA as f32),
+        "work and militia want the same spears: one set, not two"
+    );
+    assert!(
+        hands.hands.get(CLUBS).copied().unwrap_or(0.0) == 0.0,
+        "no clubs are wanted: {:?}",
+        hands.hands
+    );
+    assert!(
+        hands.issued.get(SPEARS).copied().unwrap_or(0) <= MILITIA,
+        "issued holds no militia weapon beyond the work's own line"
     );
 }
