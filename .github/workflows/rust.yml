@@ -10,7 +10,7 @@ name: Rust
 #
 # ⛔ A MERGE TO `main` DOES NOT RUN THIS. The PR already ran it, and a second full run per merge was
 # 40% of all Actions minutes. `main` runs it in three cases:
-#   - a release: `scripts/release_build.sh` and release.yml start it on the branch they published
+#   - a release: `scripts/release_build.sh` starts it on the branch it published
 #     (`workflow_dispatch`; also `gh workflow run rust.yml`);
 #   - a merge that changes one of the files under `push: paths` below. Those are what the Rust cache
 #     key is made of, and PRs can restore only a cache saved on `main` (see pr-build). Without this

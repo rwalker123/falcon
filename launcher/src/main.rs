@@ -1,4 +1,4 @@
-//! ShadowScale desktop launcher.
+//! Out of the Cradle desktop launcher.
 //!
 //! The game ships as two programs: a simulation SERVER that binds a block of
 //! four local TCP ports, and PLAYER programs that connect to them — today one,
@@ -81,7 +81,7 @@ const PORTS_FILE_EXTENSION: &str = ".json";
 
 /// Directory name under the per-user app-data root. Contract twin of
 /// `PORTS_FILE_DIR` in `core_sim/src/port_alloc.rs`.
-const APP_DATA_DIR: &str = "ShadowScale";
+const APP_DATA_DIR: &str = "OutOfTheCradle";
 /// Per-user app-data root on macOS, relative to `$HOME`. Mirrors
 /// `MACOS_APP_SUPPORT` in `core_sim/src/port_alloc.rs`.
 const MACOS_APP_SUPPORT: &str = "Library/Application Support";
@@ -115,7 +115,7 @@ const SERVER_PORT_ALLOC_EXIT_CODE: i32 = 2;
 /// adds the `.exe` suffix below).
 const SERVER_STEM: &str = "server";
 /// Name of the client executable/bundle inside the package.
-const CLIENT_STEM: &str = "ShadowScaleClient";
+const CLIENT_STEM: &str = "OutOfTheCradleClient";
 /// Name of the AI player executable inside the package, beside the server
 /// (crate `sim_ai`; Windows adds the `.exe` suffix below).
 const AI_STEM: &str = "sim_ai";
@@ -218,7 +218,7 @@ const HUMAN_PLAYER_LABEL: &str = "the game";
 /// …and a rival's.
 const AI_PLAYER_LABEL: &str = "a rival player";
 
-/// On macOS both children live in `ShadowScale.app/Contents/Helpers/`, one level
+/// On macOS both children live in `Out of the Cradle.app/Contents/Helpers/`, one level
 /// up from the launcher's own `Contents/MacOS/`.
 #[cfg(target_os = "macos")]
 const MACOS_HELPERS_DIR: &str = "Helpers";
@@ -429,7 +429,7 @@ impl Layout {
         Ok(layout)
     }
 
-    /// macOS: the launcher is `ShadowScale.app/Contents/MacOS/shadowscale_launcher`
+    /// macOS: the launcher is `Out of the Cradle.app/Contents/MacOS/outofthecradle_launcher`
     /// and the two children are staged as helpers in `Contents/Helpers/`, which
     /// keeps a single icon in Finder and a single code-signed bundle.
     #[cfg(target_os = "macos")]
@@ -447,7 +447,7 @@ impl Layout {
     }
 
     /// Windows: a flat package directory, the launcher sitting beside both
-    /// children as `ShadowScale.exe`.
+    /// children as `Out of the Cradle.exe`.
     #[cfg(windows)]
     fn platform_layout(exe_dir: &Path) -> Result<Self, String> {
         Ok(Self {
@@ -487,7 +487,7 @@ fn macos_bundle_executable(bundle: &Path) -> Result<PathBuf, String> {
     let exec_dir = bundle.join(MACOS_BUNDLE_EXEC_DIR);
     let entries = fs::read_dir(&exec_dir).map_err(|err| {
         format!(
-            "Could not look inside the game app:\n{}\n\n{err}\n\n{UNZIP_HINT}",
+            "Could not look inside the game app:\n{}\n\n{err}\n\n{REINSTALL_HINT}",
             exec_dir.display()
         )
     })?;
@@ -503,22 +503,22 @@ fn macos_bundle_executable(bundle: &Path) -> Result<PathBuf, String> {
     }
 
     Err(format!(
-        "The game app contains no runnable program:\n{}\n\n{UNZIP_HINT}",
+        "The game app contains no runnable program:\n{}\n\n{REINSTALL_HINT}",
         exec_dir.display()
     ))
 }
 
 /// Shared tail for "a file we expected in the package isn't there" errors. By
 /// far the most common cause is a partially expanded ZIP.
-const UNZIP_HINT: &str = "The package may not be fully unzipped — expand the ZIP again and \
-                          launch from the expanded folder (not from inside the ZIP).";
+const REINSTALL_HINT: &str = "Some of the game's files are missing. Download it and install it \
+                              again. If you have the ZIP, unzip all of it before you open the game.";
 
 fn require_file(path: &Path, what: &str) -> Result<(), String> {
     if path.is_file() {
         Ok(())
     } else {
         Err(format!(
-            "Could not find {what}:\n{}\n\n{UNZIP_HINT}",
+            "Could not find {what}:\n{}\n\n{REINSTALL_HINT}",
             path.display()
         ))
     }
@@ -527,20 +527,20 @@ fn require_file(path: &Path, what: &str) -> Result<(), String> {
 #[cfg(target_os = "macos")]
 fn unexpected_layout(exe_dir: &Path) -> String {
     format!(
-        "ShadowScale is not installed as expected:\n{}\n\n{UNZIP_HINT}",
+        "Out of the Cradle is not installed as expected:\n{}\n\n{REINSTALL_HINT}",
         exe_dir.display()
     )
 }
 
 fn current_exe_dir() -> Result<PathBuf, String> {
     let exe = std::env::current_exe()
-        .map_err(|err| format!("Could not locate the ShadowScale program: {err}"))?;
+        .map_err(|err| format!("Could not locate the Out of the Cradle program: {err}"))?;
     // Canonicalize so a symlinked launcher still resolves the package layout
     // relative to the real file.
     let exe = exe.canonicalize().unwrap_or(exe);
     exe.parent().map(Path::to_path_buf).ok_or_else(|| {
         format!(
-            "ShadowScale is not installed in a folder: {}",
+            "Out of the Cradle is not installed in a folder: {}",
             exe.display()
         )
     })
@@ -583,7 +583,7 @@ fn ports_file_path(data_dir: &Path) -> PathBuf {
 fn env_path(key: &str) -> Result<PathBuf, String> {
     std::env::var_os(key)
         .map(PathBuf::from)
-        .ok_or_else(|| format!("The {key} environment variable is not set, so ShadowScale cannot find a place to store its files."))
+        .ok_or_else(|| format!("The {key} environment variable is not set, so Out of the Cradle cannot find a place to store its files."))
 }
 
 // ---------------------------------------------------------------------------
@@ -806,7 +806,7 @@ fn wait_for_ready(session: &mut Session, ports_file: &Path) -> Result<(), String
         }
         if Instant::now() >= deadline {
             return Err(format!(
-                "The simulation server did not finish starting within {} seconds, so ShadowScale \
+                "The simulation server did not finish starting within {} seconds, so Out of the Cradle \
                  could not launch.",
                 READY_TIMEOUT.as_secs()
             ));
@@ -838,7 +838,7 @@ fn ports_file_complete(path: &Path) -> bool {
 fn server_exit_message(code: Option<i32>) -> String {
     match code {
         Some(SERVER_PORT_ALLOC_EXIT_CODE) => "The simulation server could not bind its local \
-             ports; another copy of ShadowScale may already be running. Close it and try again."
+             ports; another copy of Out of the Cradle may already be running. Close it and try again."
             .to_string(),
         Some(code) => format!("The simulation server stopped unexpectedly (exit code {code})."),
         None => "The simulation server stopped unexpectedly.".to_string(),
@@ -1236,7 +1236,7 @@ mod process_group {
 
     fn last_error(action: &str) -> String {
         let code = std::io::Error::last_os_error();
-        format!("ShadowScale could not {action}: {code}")
+        format!("Out of the Cradle could not {action}: {code}")
     }
 }
 
@@ -1267,7 +1267,7 @@ use process_group::ProcessGroup;
 // ---------------------------------------------------------------------------
 
 /// Title of the error dialog on every platform.
-const ERROR_DIALOG_TITLE: &str = "ShadowScale";
+const ERROR_DIALOG_TITLE: &str = "Out of the Cradle";
 
 /// Shows `message` where the player will actually see it.
 ///
@@ -1366,7 +1366,7 @@ mod tests {
     fn fake_layout() -> Layout {
         Layout {
             server: PathBuf::from("server"),
-            client: PathBuf::from("ShadowScaleClient"),
+            client: PathBuf::from("OutOfTheCradleClient"),
             ai: PathBuf::from("sim_ai"),
         }
     }
@@ -1653,17 +1653,17 @@ mod tests {
     #[test]
     fn a_viewer_line_per_seat_names_the_program_the_run_and_the_page() {
         let sim_ai = Path::new("/pkg/Contents/Helpers/sim_ai");
-        let run_dir = Path::new("/data/ShadowScale/runs/run-1757600000-42");
+        let run_dir = Path::new("/data/OutOfTheCradle/runs/run-1757600000-42");
         let lines = viewer_lines(sim_ai, run_dir, &[HUMAN_FACTION_ID, 1, 2]);
         assert_eq!(
             lines,
             vec![
-                "/pkg/Contents/Helpers/sim_ai viewer /data/ShadowScale/runs/run-1757600000-42 \
-                 --seat 0 --out /data/ShadowScale/runs/run-1757600000-42/seat_0.html",
-                "/pkg/Contents/Helpers/sim_ai viewer /data/ShadowScale/runs/run-1757600000-42 \
-                 --seat 1 --out /data/ShadowScale/runs/run-1757600000-42/seat_1.html",
-                "/pkg/Contents/Helpers/sim_ai viewer /data/ShadowScale/runs/run-1757600000-42 \
-                 --seat 2 --out /data/ShadowScale/runs/run-1757600000-42/seat_2.html",
+                "/pkg/Contents/Helpers/sim_ai viewer /data/OutOfTheCradle/runs/run-1757600000-42 \
+                 --seat 0 --out /data/OutOfTheCradle/runs/run-1757600000-42/seat_0.html",
+                "/pkg/Contents/Helpers/sim_ai viewer /data/OutOfTheCradle/runs/run-1757600000-42 \
+                 --seat 1 --out /data/OutOfTheCradle/runs/run-1757600000-42/seat_1.html",
+                "/pkg/Contents/Helpers/sim_ai viewer /data/OutOfTheCradle/runs/run-1757600000-42 \
+                 --seat 2 --out /data/OutOfTheCradle/runs/run-1757600000-42/seat_2.html",
             ]
         );
         assert!(viewer_lines(sim_ai, run_dir, &[]).is_empty());
@@ -1674,17 +1674,17 @@ mod tests {
     #[test]
     fn the_recipe_file_is_the_heading_and_one_viewer_line_per_seat() {
         let sim_ai = Path::new("/pkg/Contents/Helpers/sim_ai");
-        let run_dir = Path::new("/data/ShadowScale/runs/run-1757600000-42");
+        let run_dir = Path::new("/data/OutOfTheCradle/runs/run-1757600000-42");
         let body = viewer_recipe(sim_ai, run_dir, &[HUMAN_FACTION_ID, 1]);
         let lines: Vec<&str> = body.lines().collect();
         assert_eq!(
             lines,
             vec![
                 VIEWER_RECIPE_HEADING,
-                "/pkg/Contents/Helpers/sim_ai viewer /data/ShadowScale/runs/run-1757600000-42 \
-                 --seat 0 --out /data/ShadowScale/runs/run-1757600000-42/seat_0.html",
-                "/pkg/Contents/Helpers/sim_ai viewer /data/ShadowScale/runs/run-1757600000-42 \
-                 --seat 1 --out /data/ShadowScale/runs/run-1757600000-42/seat_1.html",
+                "/pkg/Contents/Helpers/sim_ai viewer /data/OutOfTheCradle/runs/run-1757600000-42 \
+                 --seat 0 --out /data/OutOfTheCradle/runs/run-1757600000-42/seat_0.html",
+                "/pkg/Contents/Helpers/sim_ai viewer /data/OutOfTheCradle/runs/run-1757600000-42 \
+                 --seat 1 --out /data/OutOfTheCradle/runs/run-1757600000-42/seat_1.html",
             ]
         );
         assert!(body.ends_with('\n'), "every line is terminated");
@@ -1709,7 +1709,7 @@ mod tests {
     /// leaves anything that is not a run alone.
     #[test]
     fn creating_a_run_prunes_the_oldest_beyond_the_kept_count() {
-        let runs = std::env::temp_dir().join(format!("shadowscale_runs_{}", std::process::id()));
+        let runs = std::env::temp_dir().join(format!("outofthecradle_runs_{}", std::process::id()));
         let _ = fs::remove_dir_all(&runs);
         for n in 0..KEPT_RUNS + 2 {
             fs::create_dir_all(runs.join(format!("{RUN_ID_PREFIX}{:010}-1", n)))

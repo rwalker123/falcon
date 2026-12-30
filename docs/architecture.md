@@ -10,7 +10,7 @@
 - **Benchmark & Tests**: Criterion harness (`cargo bench -p core_sim --bench turn_bench`) and determinism tests ensure turn consistency.
 
 ### Brand & Campaign Labels
-- The game is **Out of the Cradle** (the window title, the title screen and the export product name; `project.godot` `config/name`). Code, crates, the bundle identifier and executable names keep the `ShadowScale` codename. The art and its prompts live in `clients/godot_thin_client/assets/branding/`.
+- The game is **Out of the Cradle** (the window title, the title screen and the export product name; `project.godot` `config/name`). The packages, apps, bundle identifiers and per-user data folder carry it too, as `Out of the Cradle` or `OutOfTheCradle`. Code, crates and the native extension library keep the `shadow_scale` codename. The art and its prompts live in `clients/godot_thin_client/assets/branding/`.
 - UI copy: campaign and marketing strings are loaded from localization tables and treated as data, so alternating labels are possible without rebuilds.
 - Implementation status: `core_sim` loads `core_sim/src/data/start_profiles.json`, stores campaign label text/keys in a `CampaignLabel` resource, and serializes them via the `SnapshotHeader.campaignLabel` FlatBuffer field.
 - **The HUD does not display the campaign label.** Its one client-side reader is the Inspector's Map tab (`ui/inspector/MapPanel.gd`), beside the start-profile controls the label belongs to. The top-left title block the game shell used to carry was retired: it restated a fixed string on every frame of play and earned none of the screen it took.

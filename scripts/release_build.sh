@@ -1,43 +1,43 @@
 #!/usr/bin/env bash
-# Builds the Windows + macOS playtest packages ON THIS MAC and publishes them as the rolling
-# `latest` pre-release on GitHub. No GitHub runner is involved: a macOS runner bills at ten times
-# the Linux rate, and these are the same two scripts (build_windows.sh / build_macos.sh) the CI
-# workflow ran, so a local build and the old CI build are identical. `.github/workflows/release.yml`
-# is kept as a fallback for when no Mac is available (docs/desktop_builds.md → "Releases").
+# Builds the Windows + macOS playtest packages ON THIS MAC and publishes them to Cloudflare R2,
+# where invited playtesters download them (scripts/publish_build.sh). This is the only way a release
+# is made: GitHub neither builds nor hosts them (docs/desktop_builds.md → "Releases").
 #
 # It builds what is on GitHub, never your working tree: the branch is checked out, detached at
 # origin/<branch>, in a build checkout of its own (a git worktree at $FALCON_RELEASE_DIR, default
 # ~/Library/Caches/falcon-release). That checkout keeps its target/ and Godot import cache between
 # builds, so after the first one only what changed is rebuilt.
 #
-# Every publish DELETES AND RECREATES the single `latest` pre-release, so building a branch
-# replaces the main build for everyone who downloads it. The build number continues from the
-# current release's `(b<N>)`.
+# Every publish REPLACES the `daily` and `stable` downloads, so building a branch replaces the main
+# build for everyone who downloads it. The build number is one past the newest one taken,
+# including by a publish that failed.
 #
 # Usage:  scripts/release_build.sh [--ref <branch>] [--no-publish]
 #   --ref <branch>   the branch to build (default: main). It must be pushed, and a local copy
 #                    with commits GitHub lacks is refused.
-#   --no-publish     build both packages and stop: the zips stay in the build checkout's dist/
-#                    and the `latest` release is left as it is.
+#   --no-publish     build both packages and stop: the files stay in the build checkout's dist/
+#                    and the published downloads are left as they are.
 #
 # After publishing, it starts the full Rust checks (.github/workflows/rust.yml) on the branch:
 # merges to main do not run them, so a release is when they run. The release does not wait for them.
 #
 # Needs: gh (logged in), and the one-time setup in docs/desktop_builds.md → "Building locally"
 # (rustup target x86_64-pc-windows-msvc, cargo-xwin, Homebrew llvm, flatc, Godot 4.7 + export
-# templates). Each missing piece is named before anything is built.
+# templates) and "Download storage" (rclone and its key). Each missing piece is named before
+# anything is built.
 #
-# Exit status: 0 when both packages built and the release is up; 1 when a build or the publish
+# Exit status: 0 when both packages built and the downloads are up; 1 when a build or the publish
 # failed; 2 on a usage or setup problem before anything was built.
 set -euo pipefail
 
 ref="main"
 publish=1
-release_tag="latest"
+# The lowest number a build may take: b377 and earlier were published before the storage kept count.
+first_build=378
 build_dir="${FALCON_RELEASE_DIR:-$HOME/Library/Caches/falcon-release}"
 windows_target="x86_64-pc-windows-msvc"
 
-usage() { sed -n '/^# Usage:/,/^# templates)/p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '/^# Usage:/,/^# anything is built/p' "$0" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -83,6 +83,7 @@ else
     done
 fi
 command -v zip >/dev/null || missing+=("zip")
+command -v makensis >/dev/null || missing+=("makensis, for the Windows installer: brew install makensis")
 if [[ ${#missing[@]} -gt 0 ]]; then
     echo "Cannot build a release yet. Missing:" >&2
     printf '  - %s\n' "${missing[@]}" >&2
@@ -117,10 +118,18 @@ fi
 sha="$(git rev-parse "origin/$ref")"
 short_sha="$(git rev-parse --short "origin/$ref")"
 
-# --- build number: one past the release being replaced ----------------------------------------
-current_name="$(gh release view "$release_tag" --json name -q .name 2>/dev/null || true)"
-last_build="$(grep -oE '\(b[0-9]+\)' <<<"$current_name" | tr -dc '0-9' || true)"
-build_number=$(( ${last_build:-0} + 1 ))
+# --- build number: one past the newest number taken -------------------------------------------
+# Read before building, so a missing key or an unreachable bucket stops here and not after the build.
+if last_build="$("$repo_root/scripts/publish_build.sh" --last-build)"; then
+    build_number=$(( last_build + 1 ))
+    (( build_number >= first_build )) || build_number="$first_build"
+elif [[ "$publish" -eq 0 ]]; then
+    echo "warning: no download storage to number from; calling this build b$first_build" >&2
+    build_number="$first_build"
+else
+    echo "Cannot publish, so nothing was built. (--no-publish builds without the storage.)" >&2
+    exit 2
+fi
 
 # --- the build checkout -----------------------------------------------------------------------
 # One build at a time: two would share the checkout's target/ and dist/.
@@ -160,11 +169,14 @@ if ! BUILD_NUMBER="$build_number" "$build_dir/scripts/build_windows.sh"; then
     echo "FAILED — the Windows package did not build. Nothing was published." >&2
     exit 1
 fi
-windows_zip="$build_dir/dist/windows/ShadowScale-windows-b$build_number.zip"
-macos_zip="$build_dir/dist/macos/ShadowScale-macos-b$build_number.zip"
-for zip_path in "$windows_zip" "$macos_zip"; do
-    if [[ ! -f "$zip_path" ]]; then
-        echo "FAILED — the build finished but $zip_path is missing. Nothing was published." >&2
+downloads=(
+    "$build_dir/dist/windows/OutOfTheCradle-setup-b$build_number.exe"
+    "$build_dir/dist/windows/OutOfTheCradle-windows-b$build_number.zip"
+    "$build_dir/dist/macos/OutOfTheCradle-macos-b$build_number.dmg"
+)
+for download in "${downloads[@]}"; do
+    if [[ ! -f "$download" ]]; then
+        echo "FAILED — the build finished but $download is missing. Nothing was published." >&2
         exit 1
     fi
 done
@@ -173,45 +185,24 @@ minutes=$(( (SECONDS - begin) / 60 ))
 if [[ "$publish" -eq 0 ]]; then
     echo
     echo "BUILT — b$build_number of '$ref' ($short_sha) in ${minutes} min; not published (--no-publish):"
-    echo "  $windows_zip"
-    echo "  $macos_zip"
+    printf '  %s\n' "${downloads[@]}"
     exit 0
 fi
 
-# --- publish: delete and recreate the one rolling pre-release ---------------------------------
-# Asset names carry the build number, so updating in place would let old zips accumulate.
-notes="$(cat <<EOF
-Playtest build **b${build_number}** from \`${sha}\`.
-
-**Downloads**
-- \`ShadowScale-windows-b${build_number}.zip\` — unzip, double-click \`ShadowScale.exe\`.
-- \`ShadowScale-macos-b${build_number}.zip\` — unzip, double-click \`ShadowScale.app\`. The first
-  launch needs a one-time approval in System Settings > Privacy & Security; see \`README.txt\`.
-
-Neither build is code-signed by a paid developer account, so SmartScreen (Windows) /
-Gatekeeper (macOS) will warn once. The macOS bundle is ad-hoc signed, which avoids the
-harder "app is damaged" failure but does not remove the prompt.
-EOF
-)"
+# --- publish ----------------------------------------------------------------------------------
 cd "$repo_root"
-gh release delete "$release_tag" --yes --cleanup-tag >/dev/null 2>&1 || true
-if ! gh release create "$release_tag" "$windows_zip" "$macos_zip" \
-        --prerelease \
-        --target "$sha" \
-        --title "Latest playtest build (b${build_number})" \
-        --notes "$notes" >/dev/null; then
-    echo "FAILED — both packages built, but publishing the release failed." >&2
-    echo "The zips are in $build_dir/dist/. Rerunning rebuilds only what changed." >&2
+publish_command=(scripts/publish_build.sh "$build_number" "$sha" "${downloads[@]}")
+if ! "${publish_command[@]}"; then
+    echo "FAILED — both packages built, but publishing them failed. Retry without rebuilding:" >&2
+    printf '  %s\n' "${publish_command[*]}" >&2
     exit 1
 fi
 
 echo
 echo "PASSED — build b$build_number of '$ref' ($short_sha) in ${minutes} min."
-echo "Release: $(gh release view "$release_tag" --json url -q .url)"
-gh release view "$release_tag" --json assets -q '.assets[] | "  \(.name)"'
 
 # --- the full Rust checks, on GitHub's runners ------------------------------------------------
-# The release is already up, so failing to start them is a warning, not a failed release.
+# The downloads are already up, so failing to start them is a warning, not a failed release.
 if gh workflow run rust.yml --ref "$ref" >/dev/null; then
     echo "Started the full Rust checks on '$ref': gh run list --workflow rust.yml"
 else

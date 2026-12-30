@@ -62,8 +62,8 @@ The ports file lets the client discover a bumped block. **Both halves derive its
 environment only** — no shared library, so the two derivations must be kept identical by hand:
 
 `SIM_PORTS_FILE` verbatim if set (a full path, not a directory); else Windows
-`%LOCALAPPDATA%\ShadowScale\ports.json`, macOS `$HOME/Library/Application Support/ShadowScale/ports.json`,
-Linux/other `$XDG_STATE_HOME/ShadowScale/ports.json` (falling back to `$HOME/.local/state/…`).
+`%LOCALAPPDATA%\OutOfTheCradle\ports.json`, macOS `$HOME/Library/Application Support/OutOfTheCradle/ports.json`,
+Linux/other `$XDG_STATE_HOME/OutOfTheCradle/ports.json` (falling back to `$HOME/.local/state/…`).
 Deliberately **not** the temp dir, where AV heuristics are most aggressive; parent dirs are
 created as needed. On the client it is a **real filesystem path, not `res://`/`user://`** —
 opened with `FileAccess.open(abs_path, READ)`.

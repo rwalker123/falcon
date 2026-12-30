@@ -94,6 +94,19 @@ dd { margin: 0; font: 600 22px/1.2 var(--serif); color: #f0ae62; }
 blockquote { margin-bottom: 40px; }
 blockquote p { font: 500 clamp(27px, 3.4vw, 44px)/1.2 var(--serif); color: var(--title); max-width: 24ch; margin-bottom: 14px; }
 
+/* Playtest downloads under the title */
+.invited { margin-top: 32px; }
+.invited p { margin-bottom: 10px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+.buttons a { padding: 11px 24px; border-radius: 6px; background: var(--ochre); color: #1c1206; font: 600 20px/1.2 var(--serif); text-decoration: none; }
+.buttons a:hover { background: #f0ae62; }
+
+/* The playtest page (playtest.html) */
+.intro.playtest { padding-top: 72px; }
+.playtest h2 { font-size: 26px; margin: 40px 0 14px; }
+.playtest dl { max-width: 460px; }
+.playtest dl div { grid-template-columns: minmax(0, 1fr) auto auto; gap: 28px; }
+
 .foot .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding-block: 32px; font-size: 15px; }
 .foot span { font: 600 19px/1.4 var(--serif); }
 

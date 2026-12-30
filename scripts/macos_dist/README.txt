@@ -1,16 +1,16 @@
-ShadowScale — macOS Playtest Build
-==================================
+Out of the Cradle — macOS Playtest Build
+========================================
 
 HOW TO RUN
 ----------
-1. Unzip this folder anywhere (Desktop is fine).
-2. Double-click  ShadowScale.app
+1. Drag  Out of the Cradle  onto the  Applications  folder beside it.
+2. Open it from Applications.
 
    The FIRST time, macOS will refuse to open it, because this build is not signed
    by a paid Apple Developer account. To allow it:
 
      - Open  System Settings > Privacy & Security
-     - Scroll to the bottom. There will be a line about ShadowScale being blocked.
+     - Scroll to the bottom. There will be a line about Out of the Cradle being blocked.
      - Click  Open Anyway , then confirm.
 
    macOS remembers this, so it is a one-time step.
@@ -23,8 +23,8 @@ HOW TO RUN
 
 WHAT'S IN HERE
 --------------
-  ShadowScale.app   <- double-click this. The game and the simulation both live
-                       inside it; there is nothing else to run.
+  Out of the Cradle.app   <- double-click this. The game and the simulation both
+                             live inside it; there is nothing else to run.
   README.txt
 
 NOTES
@@ -33,7 +33,7 @@ NOTES
   127.0.0.1 (localhost). No internet connection is needed to play.
 
 * Nothing is installed and nothing keeps running after you quit. To uninstall,
-  drag the folder to the Trash.
+  drag the app from Applications to the Trash.
 
 * If the game window opens but stays blank, give it a few seconds (it is waiting
   for the simulation's first snapshot). If it never fills, quit and reopen.
