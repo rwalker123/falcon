@@ -15,6 +15,10 @@ What comes after the city. *Not built:* leadership currently stops at the city. 
 - **Borders**: a city claims the land it holds, and asks other peoples to recognise the claim. No one is ever stopped from entering; you tell a trespasser to leave, and act if they refuse (#1056)
 - **Corruption, policies and edicts**
 
+## A new look for the screen
+
+The map fills the whole screen, with see-through panels over it. The biggest heading is whatever needs you most, a painting shows the ground you select, and the layout fits itself to small and very wide screens. *Not built.* (#1205)
+
 ## Founding and seasonal camps
 
 Choose to begin as settled founders rather than a roaming band, and set up seasonal camps with buildings you carry with you. *Not built.*

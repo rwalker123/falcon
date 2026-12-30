@@ -187,19 +187,22 @@ before that.
 
 Each is one PR that Ray can play before the next starts. Until the last, the game shows both looks.
 
-1. **Pictures for what the prototype does not show:** one job and its big view, an own band, a herd and
+1. (#1233) **Pictures for what the prototype does not show:** one job and its big view, an own band, a herd and
    a rival army in the bottom panel, a store, and the foot of the list. Agreed before step 3.
-2. **The look and the Tile panel:** the layout owner, the glass, the type and the size rule, first seen
+2. (#1234) **The look and the Tile panel:** the layout owner, the glass, the type and the size rule, first seen
    on the bottom panel. Events go to the top; the small map and orb go bottom right as they are.
-3. **One job:** the settings in the bottom panel and the job's big view. The compose sheets go.
-4. **The list:** on the left over the map, for every page. The docking choice and the work bar go.
+3. (#1235) **One job:** the settings in the bottom panel and the job's big view. The compose sheets go.
+4. (#1236) **The list:** on the left over the map, for every page. The docking choice and the work bar go.
    The other tabs sit in the new frame with their old insides.
-5. **All wards and All events.**
-6. **The turn orb and "Needs you".**
-7. **The small map and the map view.**
+5. (#1237) **All wards and All events.**
+6. (#1238) **The turn orb and "Needs you".**
+7. (#1239) **The small map and the map view.**
 8. **Steam Deck finish** (#1220): what the size rule and the steps above left.
 
 After these, under #1226: Knowledge, Production, Peoples (#1163), Military and the menus.
+
+Two ideas from the turn orb round come after the main build: letting leaders always do a kind of work
+(#1240, a new rule), and map views for Peoples and Wards (#1241).
 
 ## 9. Changed since the pictures
 
