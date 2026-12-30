@@ -17,6 +17,20 @@ var _view: MapView = null
 var _secondary_slot_lookup: Dictionary = {}
 var _secondary_overflow: Dictionary = {}
 var _belief_places: Dictionary = {}
+## Every store on the ground this frame (`LivingLandLayer.store_places`: `{tile, store, branch, going, progress, stalled}`), pushed in ahead of
+## `compute_slots` like the sacred places are.
+var _store_places: Array = []
+
+## A store going up is drawn dimmed and ringed, and the ring fills clockwise from the top as the build comes on (red when it is
+## stalled), so a finished one and a frame read apart at a glance and the frame says how far it is. On the land the same edge runs
+## round a `NN%` plate hung on the store's mark.
+const STORE_GOING_ALPHA := 0.55
+const STORE_RING_FACTOR := 0.62
+## As thick as the build edge of a source's plate, and drawn at full strength over the dimmed icon.
+const STORE_RING_WIDTH := BandOverlayRenderer.BADGE_EDGE_WIDTH
+const STORE_RING_SEGMENTS := 24
+## How far under the store's foot its plate hangs, in plate heights.
+const STORE_PLATE_DROP := 0.9
 
 ## The WORKED workings this frame, pushed in by `MapView._draw` — see `set_worked_workings`.
 ##   key (`working_key`) -> {"tile": Vector2i, "material": String, "crew": int}
@@ -105,6 +119,13 @@ func compute_slots() -> void:
 		wkeys.sort()
 		for wkey in wkeys:
 			_append_secondary(per_tile, wtile, wkey)
+	# THE STORES, LAST OF ALL (so no icon that exists today moves). Sorted on the key, which carries the branch, so a hex holding a pit
+	# and a storehouse keeps their order whatever order the rows came in.
+	for place in _store_ordered():
+		var stile: Vector2i = (place as Dictionary)["tile"]
+		if _view._visibility_state_at(stile.x, stile.y) == "unexplored":
+			continue
+		_append_secondary(per_tile, stile, store_key(stile.x, stile.y, String((place as Dictionary)["branch"])))
 	for tile in per_tile:
 		var keys: Array = per_tile[tile]
 		for i in range(keys.size()):
@@ -159,6 +180,10 @@ func food_key(x: int, y: int) -> String:
 
 static func herd_key(herd_id: String) -> String:
 	return "herd:%s" % herd_id
+
+## A store's: one per `(tile, branch)` — the pit and the granary are rungs of the one food branch, the storehouse is the goods branch.
+func store_key(x: int, y: int, branch: String) -> String:
+	return "store:%d,%d:%s" % [x, y, branch]
 
 ## …and the SACRED SITE's: one per tile, however many bands hold it.
 func belief_key(x: int, y: int) -> String:
@@ -291,6 +316,69 @@ func draw_workings(radius: float, origin: Vector2) -> void:
 			_view._draw_marker_glyph(icon_center, String(face.get("glyph", "")),
 				_secondary_icon_size(radius), _view.SECONDARY_ICON_COLOR)
 
+## The stores on the ground this frame, pushed in by `MapView._draw` ahead of `compute_slots`.
+func set_store_places(places: Array) -> void:
+	_store_places = places
+
+func _store_ordered() -> Array:
+	var ordered := _store_places.duplicate()
+	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return store_key(a["tile"].x, a["tile"].y, a["branch"]) < store_key(b["tile"].x, b["tile"].y, b["branch"]))
+	return ordered
+
+## Every store's icon in the edge slot `compute_slots` gave it: the store's own mark (`HudSprites`), at the size of the other secondary
+## icons. One going up is dimmed and ringed. A store the land draws has an anchor, so it has no slot here.
+func draw_stores(radius: float, origin: Vector2) -> void:
+	for place in _store_places:
+		var tile: Vector2i = place["tile"]
+		var key := store_key(tile.x, tile.y, String(place["branch"]))
+		var slot: int = _secondary_slot_lookup.get(key, -1)
+		var going := bool(place["going"])
+		if slot < 0:
+			if going:
+				_draw_store_plate(key, place, radius, origin)
+			continue
+		var sprite := HudSprites.for_mark(String(HudStorageVocab.STORE_ART.get(String(place["store"]), "")))
+		if sprite == null:
+			continue
+		var icon_center := slot_center(_view._hex_center_wrapped(tile.x, tile.y, radius, origin), slot, radius)
+		var size := _secondary_icon_size(radius)
+		_view._draw_marker_sprite(icon_center, sprite, size, Color(1.0, 1.0, 1.0, STORE_GOING_ALPHA if going else 1.0))
+		if going:
+			var color: Color = HudStyle.DANGER if bool(place.get("stalled", false)) else HudStyle.HEALTHY
+			var ring := float(size) * STORE_RING_FACTOR
+			# A stalled build's whole ring is red, so it reads even before any of it has come on.
+			var track_alpha := 1.0 if bool(place.get("stalled", false)) else BandOverlayRenderer.RING_TRACK_ALPHA_FACTOR
+			_view.draw_arc(icon_center, ring, 0.0, TAU, STORE_RING_SEGMENTS, Color(color, color.a * track_alpha), STORE_RING_WIDTH)
+			var start := BandOverlayRenderer.RING_ARC_START_ANGLE
+			_view.draw_arc(icon_center, ring, start, start + clampf(float(place.get("progress", 0.0)), 0.0, 1.0) * TAU,
+				STORE_RING_SEGMENTS, color, STORE_RING_WIDTH)
+
+## A store the land draws has no icon: one going up carries its `NN%` on a plate at its mark, the edge of the plate filling clockwise
+## (red when stalled), clear of the camp's name. The plate goes with the other counts when they are put away.
+func _draw_store_plate(key: String, place: Dictionary, radius: float, origin: Vector2) -> void:
+	var anchor: Vector2 = _view.living_anchor(key)
+	if anchor == LivingLandLayer.NO_ANCHOR or not ClientSettings.is_map_toggle_on(MapToggles.LIVING_COUNTS):
+		return
+	var font: Font = ThemeDB.fallback_font
+	if font == null:
+		return
+	var tile: Vector2i = place["tile"]
+	var text := "%d%%" % HudFormat.progress_percent(float(place.get("progress", 0.0)))
+	var run: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MapView.MARKER_BADGE_FONT_SIZE)
+	var at: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin) + anchor * radius
+	# The plate hangs at the store's foot (its mark), clear of the camp's name and of the band's food dot.
+	var blocked: Array[Rect2] = _view.nameplates().duplicate()
+	var token := radius * MapView.BAND_TOKEN_RADIUS_FACTOR
+	var dot_radius := token * _view.BAND_FOOD_DOT_RADIUS_FACTOR
+	var dot_at: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin) + Vector2(token, -token) * _view.BAND_FOOD_DOT_OFFSET_FACTOR
+	blocked.append(Rect2(dot_at - Vector2(dot_radius, dot_radius), Vector2(dot_radius, dot_radius) * 2.0))
+	var center := LivingLandMarks.badge_spot(at + Vector2(0.0, run.y * STORE_PLATE_DROP), blocked, radius)
+	var box: Rect2 = _view._draw_pill_plate(center, run, MapView.MARKER_BADGE_PAD_X, MapView.MARKER_BADGE_BG)
+	_view._band_overlays.draw_build_edge(box, float(place.get("progress", 0.0)), bool(place.get("stalled", false)))
+	_view.draw_string(font, center + Vector2(-run.x * 0.5, run.y * BandOverlayRenderer.BADGE_BASELINE_FACTOR), text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, MapView.MARKER_BADGE_FONT_SIZE, MapView.MARKER_BADGE_FG)
+
 ## The side, in px, every secondary marker is drawn at — public so the sacred-ground urn (drawn by
 ## `BandOverlayRenderer`) sizes to the same corner box.
 func secondary_icon_size(radius: float) -> int:
@@ -342,17 +430,16 @@ func draw_secondary_overflow(radius: float, origin: Vector2) -> void:
 
 ## The rolled-up marks for one tile's hidden sources, "" when it hides nothing worked.
 func _hidden_marks(tile: Vector2i) -> String:
-	var state: Dictionary = _hidden_source_state.get(tile, {})
-	if state.is_empty() or not bool(state.get("worked", false)):
-		return ""
 	var marks := ""
-	if bool(state.get("warn", false)):
-		marks += OVERFLOW_WARN_MARK
-	if bool(state.get("ready", false)):
-		marks += OVERFLOW_READY_MARK
-	if marks == "":
-		marks = OVERFLOW_WORKED_MARK
-	return " " + marks
+	var state: Dictionary = _hidden_source_state.get(tile, {})
+	if not state.is_empty() and bool(state.get("worked", false)):
+		if bool(state.get("warn", false)):
+			marks += OVERFLOW_WARN_MARK
+		if bool(state.get("ready", false)):
+			marks += OVERFLOW_READY_MARK
+		if marks == "":
+			marks = OVERFLOW_WORKED_MARK
+	return "" if marks == "" else " " + marks
 
 ## Pushed each frame by `MapView._draw` from `BandOverlayRenderer.hidden_source_state()` — threaded
 ## across rather than held, so neither renderer depends on the other.

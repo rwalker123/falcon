@@ -1691,9 +1691,14 @@ never had a sled"* are the same empty ledger and are not the same sentence to a 
 it and nothing may** — it must not become a repair discount. The checkpoint carries it for free,
 because `BandRecord::equipment` clones the whole component.
 
-**IDLE STOCK DOES NOT ROT.** Nothing charges a batch that did not go out and nothing decays one over
-turns, so stockpiling ahead of a hard season is a real strategy. Both halves pinned by
-`wear_runs_the_stock_out_one_batch_at_a_time_and_idle_stock_does_not_rot`.
+**IDLE STOCK WEARS ONLY IN THE OPEN.** Use charges a batch only when it goes out. A unit nobody
+holds this turn lies spare and **weathers**: `durability / gear_open_life_turns` of condition a
+turn, at the durability of the tier lying spare (`BandEquipment::weather_open`, from the tail of the
+issue order, the most worn issued first), not through the wear window, so the wear rate a forecast
+reads never sees it. A unit under a storehouse's roof does not weather, so stockpiling ahead of a
+hard season costs a roof (`logistics.md` -> "Goods left in the open wear out"). Pinned by
+`wear_runs_the_stock_out_one_batch_at_a_time_and_idle_stock_does_not_rot` (use does not decay a
+batch that did not go out) and `core_sim/tests/goods_weathering.rs`.
 
 ## The partly-equipped party — ten spears arm ten hunters, and the eleventh goes bare
 

@@ -593,8 +593,10 @@ const FORMING: &str = include_str!("../scenarios/tribe_forming_playtest.json");
 const FORMING_TURN: u32 = 18;
 /// The slack the pace is pinned with: formed by `FORMING_TURN + SLACK`, not before `FORMING_TURN - SLACK`.
 const FORMING_SLACK: u32 = 3;
+/// More storage offers than three bands can bring (a pit, a granary and a storehouse each).
+const MOST_STORAGE_OFFERS: usize = 9;
 
-/// The monument offer the tribe leader has on the book, if any.
+/// The offer the tribe leader has on the book, if any.
 fn tribe_offer(app: &App) -> Option<sim_schema::TribeProposalState> {
     app.world
         .resource::<core_sim::tribe_proposals::TribeProposalBook>()
@@ -604,7 +606,8 @@ fn tribe_offer(app: &App) -> Option<sim_schema::TribeProposalState> {
 }
 
 #[test]
-fn the_forming_scenario_opens_with_no_tribe_and_three_bands_become_one_that_proposes_a_monument() {
+fn the_forming_scenario_opens_with_no_tribe_and_three_bands_become_one_that_offers_storage_then_a_monument(
+) {
     let mut app = load(FORMING);
     assert_eq!(
         app.world.resource::<TribeRegistry>().len(),
@@ -617,11 +620,31 @@ fn the_forming_scenario_opens_with_no_tribe_and_three_bands_become_one_that_prop
         if formed_on.is_none() && app.world.resource::<TribeRegistry>().len() == 1 {
             formed_on = Some(turn);
             assert_eq!(members(&app), 3, "all three bands are members");
-            assert_eq!(
-                tribe_offer(&app).map(|offer| offer.kind),
-                Some("monument".to_string()),
-                "the leader's first offer is the monument, the turn the tribe forms"
-            );
+            // Storage is offered first (`leadership.md`): goods lie in the open until there is a store.
+            // Each storage offer put off, the next kind on the list is the monument.
+            let mut offered = tribe_offer(&app).expect("an offer the turn the tribe forms");
+            assert_eq!(offered.kind, "storage", "storage comes first");
+            let (faction, seat) = app
+                .world
+                .resource::<TribeRegistry>()
+                .iter()
+                .map(|tribe| (tribe.faction, *tribe.members.iter().next().unwrap()))
+                .next()
+                .unwrap();
+            for _ in 0..MOST_STORAGE_OFFERS {
+                if offered.kind != "storage" {
+                    break;
+                }
+                core_sim::tribe_proposals::defer_tribe_proposal(
+                    &mut app.world,
+                    faction,
+                    seat,
+                    &offered.key,
+                )
+                .expect("the offer is put off");
+                offered = tribe_offer(&app).expect("another offer follows");
+            }
+            assert_eq!(offered.kind, "monument", "the monument follows storage");
         }
         if turn < FORMING_TURN - FORMING_SLACK {
             assert_eq!(

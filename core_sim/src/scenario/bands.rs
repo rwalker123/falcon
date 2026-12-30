@@ -38,7 +38,7 @@ use crate::materials_config::{MaterialsConfigHandle, READING_MAX, READING_MIN};
 use crate::orders::{FactionId, FactionRegistry};
 use crate::recipes_config::RecipesConfigHandle;
 use crate::resources::{
-    CommandEventLog, DiscoveryProgressLedger, SimulationConfig, SimulationTick,
+    CommandEventLog, DiscoveryProgressLedger, SimulationConfig, SimulationTick, TileRegistry,
 };
 use crate::scalar::scalar_from_f32;
 use crate::settlement;
@@ -48,7 +48,9 @@ use crate::starting_loadout::{
     allocation_load, expand_kits, faction_carry, party_held_items, window_people, KitAllocation,
     LoadoutSupply, LoadoutWindow, OPENING_MATERIAL_READING,
 };
+use crate::supply_network_config::SupplyNetworkConfigHandle;
 use crate::treaties::Treaties;
+use crate::tribe::TribeRegistry;
 use crate::TileImprovementRegistry;
 
 /// How far the three age shares may sit from summing to one. Shares are written by hand to two
@@ -792,7 +794,20 @@ fn check_stock(
             Some(_) => {}
         }
     }
-    for (item, entry) in &stock.items {
+    check_stock_goods(&stock.items, &stock.materials, at, ctx, refusals);
+}
+
+/// Pass 1 for loose items and materials: each id must exist on its roster and each tier, wear,
+/// batch and reading must be one the roster allows. A band's `stock` and a held store's contents
+/// are checked through this one function.
+pub(super) fn check_stock_goods(
+    items: &BTreeMap<String, ItemStock>,
+    materials: &BTreeMap<String, MaterialStock>,
+    at: &str,
+    ctx: &ScenarioContext,
+    refusals: &mut Vec<ScenarioRefusal>,
+) {
+    for (item, entry) in items {
         let Some(definition) = ctx.equipment.item(item) else {
             refusals.push(ScenarioRefusal::new(
                 format!("{at}.items.{item}"),
@@ -820,7 +835,7 @@ fn check_stock(
             ));
         }
     }
-    for (material, entry) in &stock.materials {
+    for (material, entry) in materials {
         let Some(definition) = ctx.materials.material(material) else {
             refusals.push(ScenarioRefusal::new(
                 format!("{at}.materials.{material}"),
@@ -899,58 +914,81 @@ pub(super) fn apply_stock(world: &mut World, setup: &ScenarioSetup) {
                     BandEquipment::anchor_grade(&recipes, &materials_table, &item_id),
                 );
             }
-            for (item_id, entry) in &stock.items {
-                let Some(item) = equipment.item(item_id) else {
-                    continue;
-                };
-                let (count, tier, wear) = match entry {
-                    ItemStock::Count(count) => (*count, item.default_tier().id.as_str(), 0.0),
-                    ItemStock::Worn(worn) => (worn.count, worn.tier.as_str(), worn.wear),
-                };
-                ledger.stock_worn(
-                    item_id,
-                    count,
-                    tier,
-                    BandEquipment::anchor_grade(&recipes, &materials_table, item_id),
-                    wear,
-                );
-            }
+            deposit_items(
+                &mut ledger,
+                &stock.items,
+                &equipment,
+                &recipes,
+                &materials_table,
+            );
             world.entity_mut(entity).insert(ledger);
             let Some(mut cohort) = world.get_mut::<PopulationCohort>(entity) else {
                 continue;
             };
-            for (material_id, entry) in &stock.materials {
-                let Some(def) = materials_table.material(material_id) else {
-                    continue;
-                };
-                let opening: BTreeMap<String, f32> = def
-                    .characteristics
-                    .iter()
-                    .map(|axis| (axis.clone(), OPENING_MATERIAL_READING))
-                    .collect();
-                let batches: Vec<(u32, BTreeMap<String, f32>)> = match entry {
-                    MaterialStock::Units(units) => vec![(*units, opening)],
-                    MaterialStock::Batches(batches) => batches
-                        .iter()
-                        .map(|batch| {
-                            let mut readings = opening.clone();
-                            readings.extend(batch.readings.clone());
-                            (batch.units, readings)
-                        })
-                        .collect(),
-                };
-                for (units, readings) in batches {
-                    let Some(key) = materials_table.band_key(material_id, &readings) else {
-                        continue;
-                    };
-                    cohort.stores.deposit_material(
-                        material_id,
-                        key,
-                        scalar_from_f32(units as f32),
-                        &readings,
-                    );
-                }
-            }
+            deposit_materials(&mut cohort.stores, &stock.materials, &materials_table);
+        }
+    }
+}
+
+/// **Mint stocked items into a ledger**, each a batch at its tier with the wear on the unit in hand.
+/// A band's `stock` and a held store's contents both write through this.
+pub(super) fn deposit_items(
+    ledger: &mut BandEquipment,
+    items: &BTreeMap<String, ItemStock>,
+    equipment: &EquipmentConfig,
+    recipes: &crate::recipes_config::RecipesConfig,
+    materials_table: &crate::materials_config::MaterialsConfig,
+) {
+    for (item_id, entry) in items {
+        let Some(item) = equipment.item(item_id) else {
+            continue;
+        };
+        let (count, tier, wear) = match entry {
+            ItemStock::Count(count) => (*count, item.default_tier().id.as_str(), 0.0),
+            ItemStock::Worn(worn) => (worn.count, worn.tier.as_str(), worn.wear),
+        };
+        ledger.stock_worn(
+            item_id,
+            count,
+            tier,
+            BandEquipment::anchor_grade(recipes, materials_table, item_id),
+            wear,
+        );
+    }
+}
+
+/// **Deposit stocked materials into a store** at the opening reading or the batches' stated readings.
+/// A band's `stock` and a held store's contents both write through this.
+pub(super) fn deposit_materials(
+    store: &mut crate::components::LocalStore,
+    materials: &BTreeMap<String, MaterialStock>,
+    materials_table: &crate::materials_config::MaterialsConfig,
+) {
+    for (material_id, entry) in materials {
+        let Some(def) = materials_table.material(material_id) else {
+            continue;
+        };
+        let opening: BTreeMap<String, f32> = def
+            .characteristics
+            .iter()
+            .map(|axis| (axis.clone(), OPENING_MATERIAL_READING))
+            .collect();
+        let batches: Vec<(u32, BTreeMap<String, f32>)> = match entry {
+            MaterialStock::Units(units) => vec![(*units, opening)],
+            MaterialStock::Batches(batches) => batches
+                .iter()
+                .map(|batch| {
+                    let mut readings = opening.clone();
+                    readings.extend(batch.readings.clone());
+                    (batch.units, readings)
+                })
+                .collect(),
+        };
+        for (units, readings) in batches {
+            let Some(key) = materials_table.band_key(material_id, &readings) else {
+                continue;
+            };
+            store.deposit_material(material_id, key, scalar_from_f32(units as f32), &readings);
         }
     }
 }
@@ -1319,9 +1357,30 @@ pub(super) fn apply_leadership_practice(world: &mut World, setup: &ScenarioSetup
     let demographics = world.resource::<DemographicsConfigHandle>().get();
     let stages = world.resource::<SettlementStageConfigHandle>().get();
     let mut query = world.query_filtered::<(&BandId, &PopulationCohort), With<ResidentBand>>();
+    let camps: std::collections::BTreeMap<BandId, UVec2> = query
+        .iter(world)
+        .filter_map(|(band, cohort)| {
+            Some((*band, world.get::<Tile>(cohort.current_tile)?.position))
+        })
+        .collect();
+    let credit = settlement::tribe_store_credit(
+        world.get_resource::<TileImprovementRegistry>(),
+        world.resource::<TribeRegistry>(),
+        &camps,
+        world
+            .resource::<SupplyNetworkConfigHandle>()
+            .get()
+            .reach_tiles,
+        world.resource::<TileRegistry>().width,
+        world
+            .resource::<SimulationConfig>()
+            .map_topology
+            .wrap_horizontal,
+    );
     let readings = settlement::read_bands(
         query.iter(world),
         world.get_resource::<TileImprovementRegistry>(),
+        &credit,
         &ladder,
         &demographics.keeping,
     );

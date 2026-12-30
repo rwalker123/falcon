@@ -18,6 +18,7 @@ use super::{Alarm, Engage, GroundRung, Plan, Stance, VictoryOrder};
 use crate::geometry::Tile;
 use crate::instruments::scoreboard::{ScoreRow, DEATH_CAUSE_HUNGER, NOT_FOOD_LIMITED_TURNS};
 use crate::profile::AiProfile;
+use crate::specialists::food::steady_income;
 use crate::specialists::food::{
     cluster_take_sustained, Food, NoSplit, ParentOutlook, SplitOption, ROLE_FORAGE, ROLE_HUNT,
 };
@@ -601,14 +602,21 @@ pub fn digest(
         .filter(|cohort| cohort.faction == faction)
         .map(|cohort| cohort.food_need)
         .sum();
+    // Steady income (what the rows average), never the turn's landing: a hunt lands in lumps.
+    let steady: f32 = snapshot
+        .populations
+        .iter()
+        .filter(|cohort| cohort.faction == faction)
+        .map(steady_income)
+        .sum();
     out.push(String::new());
     out.push("FOOD (units: food per turn; stock in food)".to_owned());
     out.push(format!(
         "Stock {}, income {}/turn, need {}/turn, net {}/turn.",
         round1(row.food_stock),
-        round1(row.food_income),
+        round1(steady),
         round1(need),
-        round1(row.food_income - need),
+        round1(steady - need),
     ));
     out.push(format!(
         "Smallest runway across bands: {}.",
@@ -631,7 +639,7 @@ pub fn digest(
             band.working_age,
             band.idle_workers,
             runway_text(band.turns_of_food),
-            round1(band.food_income),
+            round1(steady_income(band)),
             round1(band.food_need),
             if band.is_traveling { ", traveling" } else { "" },
             rows_of(ROLE_FORAGE),

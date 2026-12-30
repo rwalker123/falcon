@@ -32,7 +32,7 @@ A big kill needs enough hunters to carry it, and what is left behind rots. The w
 
 ## Improving land and herds
 
-The work sheet has a tickbox to **improve** what you are working. Improvements cost work, and the build meter falls back if you neglect it.
+The work sheet has a tickbox to **improve** what you are working. Improvements cost work, and the build meter falls back if you neglect it. An improvement that has slipped below finished (a farm at 95%) is a **repair**, not a new build: its work row shows a mallet on an amber fill, its tile line reads "needs repair" until builders are on it, then "being repaired". It is crewed like any other build.
 
 | Kind | First step | Next step |
 |---|---|---|
@@ -43,7 +43,7 @@ Other improvements follow the same pattern:
 
 - **Roads**: a trail, graded to a dirt road, then paved
 - **Workings**: felling and coppicing wood, quarrying stone
-- **Storage**: a drying rack, a dug storage pit, then a granary
+- **Storage**: a drying rack, a dug storage pit, then a granary for food; a storehouse for materials and kit
 - **Monuments**: raised on a sacred site
 
 ## Roles
@@ -69,7 +69,7 @@ Production is a map overlay. Turn it on by pressing **⚒** on a band's action b
 - **Made and used.** A good's **Stock** tab shows, under **Each turn**, two bars, **Made** and **Used**, drawn to the same scale. Under each bar is where that amount comes from or goes: **Work**, **Benches**, **Upkeep**, **Roads**, **Builds** or **Fighting**. Below that, **Quality** lists what you hold, one line for each lot or grade, and a bench tool's page says what it is **Used for**. With several bands in view, the figures are their total, and a **Who's making it** tab lists the bands with an order for the good.
 - **Running out.** A warning at the top counts the goods that are nearly gone. Its **‹** and **›** buttons step through them, soonest first, and open each one's page; pressing the words steps forward.
 - **Make a good.** On a good's **Make** tab, set how many, pick a recipe (short materials show in red; point at a row to see what you hold), and press **Make** at the foot. You are taken to the band's bench, where the new order lights up. With several bands in view, tick the bands instead: each is marked Idle, Making, or Busy with something else, and **All idle** ticks every idle one. A band that cannot make the good is greyed, with the reason beside it.
-- **The benches list** groups your bands under their tribes, with bands in no tribe after them. Press a tribe's name to see that tribe alone. Each band has a card: its crafters, what it is making and how far along, or **Idle** with a **Make something** button. Press a card to open that bench; the link at the top of the panel takes you back.
+- **The benches list** groups your bands under their tribes, with bands in no tribe after them. Press a tribe's name to see that tribe alone. Each band has a card: its crafters, what it is making and how far along, or **Idle** with a **Make something** button. Each card has the bench's **Auto** switch at the right end of its name line: press it to turn Auto on or off for that band without opening the bench, and an idle bench with Auto on says why it made nothing. When it waits for a material another store or band has, the band asks for it. Press the rest of a card to open that bench; the link at the top of the panel takes you back.
 - **Who asked for it.** An order marked **Chief** was queued by the band's chief to equip a crew. One marked **Auto** came from the bench's Auto switch. An order with no mark is yours. A second mark says who the goods are for: **for Ashfell** when another band asked for them. Those, and the extra kit a chief queues up to his goal, are made only by crafters with nothing else to do, unless you raise their priority. Point at a **Chief** mark, or open the row, to see that an order is extra kit. The band sets the count of Chief and Auto orders, so they show a plain count with no **−** or **+**, and a Chief order has no ✕ either. To make more, press **Make** and start your own order.
 - **A bench** is one list. Its first line says how many people are crafting there. Every order, and every kit order, is one row: its state dot, icon, name, a bar, how many are made out of how many, with a **−** and **+** to change that without opening the row, ten at a time with Shift held (Chief and Auto orders have none), and no other words. The dot says how it stands: green is being worked, a hollow ring is queued with nobody on it yet, amber is waiting for hands and red is short of a material or a tool. Point at the dot for the time left or the reason. Press a row to open it: each thing holding it back, or how it is going, is listed with its own dot, above its priority (Low, Normal or High) and who is crafting. A kit's count is whole kits; it opens to its parts, shown indented. To make more of one piece, make that piece. The list is grouped **High**, **Normal**, **Low**, and the bench works it in that order. Drag a row by the dots on its left to change its priority or its place: a bright line shows where it will land, and **Esc** drops it. A group with nothing in it shows **Drag here**. A kit moves as one. The **up** arrow moves a row up one place, and from the top of a group into the one above. **Make next** suggests what to build, with a **Make** button. It also lists what another band has asked this bench to make. The bench's one **Make** button opens **What to make**: a search box, then tabs for Kits, Gear, Bench tools and Materials, each showing its tiles. Searching looks through all of them. What the band can make now comes first, and the rest are greyed with the reason when you hover or press them. Press a tile to choose the recipe and how many, then **Make**. A kit is made as one order.
 
@@ -81,7 +81,7 @@ Pens are built and mended with hurdles, and better hurdles go further. Hide hurd
 
 **Tools serve a craft.** One tool covers a whole craft, including the materials made from it. The tanning frame works hide and leather, the loom works fibre and cord, and the new **carpenter's bench** works wood and timber. Wood is now its own craft, **woodworking**. A recipe that uses several materials is made with the tool for the one whose quality it reads.
 
-Kits wear out with use, so keep making them. Soldiers and the militia carry weapons (clubs and spears), not kits. The kits are:
+Kits wear out with use, and spare ones wear out lying in the open (see Logistics), so keep making them. Soldiers and the militia carry weapons (clubs and spears), not kits. The kits are:
 
 | Kit | For |
 |---|---|
@@ -102,6 +102,6 @@ Kits wear out with use, so keep making them. Soldiers and the militia carry weap
 - **What a kept herd gives.** Milk, eggs and wool from living animals instead of slaughter, with you choosing how much to take. *Partly built:* the simulation supports it, but there is no control for it yet. (#630, #632)
 - **Cash crops.** Tobacco, cotton, tea and grapes that pay in trade rather than food, competing with grain for the best ground. *Partly built:* the plants exist as materials. (#205)
 - **Fodder and mixed farming.** Grow hay to carry herds through lean times or keep more animals than the pasture feeds. *Partly built:* fodder exists in trade and orders; the full loop is unfinished. (#204, #592)
-- **Better ways to keep food.** Root pits, fermenting, pickling and salting, then silos, storehouses and warehouses. *Not built:* storage stops at the granary. (#952, #709)
+- **Better ways to keep food.** Root pits, fermenting, pickling and salting, then silos and warehouses. *Not built:* food storage stops at the granary, and goods storage at the storehouse. (#952, #709)
 - **Prepared ground.** Improvements that go faster on ground suited to them. *Not built.* (#555)
 - **Sea fishing.** *Not built:* only river fish exist. (#280)

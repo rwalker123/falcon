@@ -449,3 +449,58 @@ a low clump of magenta and pink wildflowers with green leaves; a low clump of wh
 ferns; a big lush fern with broad leaves; a patch of low moss with tiny blue flowers. Row 4: a low drift of
 fresh snow with an icy blue edge and a few dark stones; a cluster of upright pale blue ice crystals in snow;
 a dark jagged rock capped with snow; a small wind-bent snow-covered pine.
+
+
+== art/stores.png ==
+
+(Reference image: art/works.png on white.)
+
+Game asset sprite sheet, 16 separate objects in a strict 4 columns by 4 rows grid, each centred in its own
+equal cell with generous empty margin, nothing touching another cell, no text, no grid lines, no ground plate,
+no cast shadow. Style: exactly the hand-painted strategy game map miniatures of the reference sheet (like
+Civilization VI improvements), painterly with crisp readable silhouettes, chunky proportions so they read when
+tiny, rich saturated natural colour, soft light from the top-left, high three-quarter bird's-eye camera at
+about 50 degrees, every object seen from the same camera. Subject: the stores of an early people. Row 1, four
+versions of a finished food storage pit, low and wide on the ground: a round pit lined with stones, half
+covered by a round woven straw lid, showing baskets of grain and roots inside, a ring of dug earth around it.
+Row 2, four versions of the same pit still being dug: a raw round hole in the earth with heaps of loose soil
+beside it, digging sticks and a basket of earth, no lid, nothing stored. Row 3, four versions of a finished
+storehouse for goods: a low broad open-fronted timber shed with a steep hide-and-bark roof, clearly full of
+stacked bundled hides, tied bundles of spears, coils of rope and stacked wood; no hay, no grain, no doors,
+brown and tan rather than golden, so it does not look like a barn or a house. Row 4, buildings half built:
+first and second, the same broad storehouse as a bare timber frame of posts and rafters with a few roof poles
+and a pile of cut poles beside it, no roof covering and no walls; third and fourth, a round raised granary on
+stilts half built, stilts and round platform with bare upright posts, no roof, a ladder and a pile of poles
+beside it.
+
+
+== art/city.png ==
+
+(Reference image: the house and townhouse of art/extra.png and the longhouse and hut of art/works.png, two by two on
+white.)
+
+Game asset sprite sheet, 16 separate objects in a strict 4 columns by 4 rows grid, each centred in its own
+equal cell with generous empty margin, nothing touching another cell, no text, no grid lines, no ground plate,
+no cast shadow. Style: exactly the hand-painted strategy game map miniatures of the reference sheet (like
+Civilization VI city buildings), painterly with crisp readable silhouettes, chunky proportions so they read
+when tiny, rich saturated natural colour, no black outlines, soft light from the top-left, high three-quarter
+bird's-eye camera at about 50 degrees, every object seen from the same camera and turned the same way as the
+houses in the reference. Subject: the buildings of a prosperous old stone city, clearly grander and later than
+the timber-framed houses of the reference. All are built of pale cream cut stone with blue-grey slate roofs,
+no timber framing, no thatch, no red clay. Row 1, four versions of a small two-storey city house: narrow, pale
+stone walls, steep blue-grey slate roof, a chimney, a few tall windows, a small door. Row 2, four versions of
+a city hall: a large, wide, symmetrical public building of pale stone with a blue-grey slate roof, a columned
+front entrance with broad steps, and one tall central clock tower with a small copper-green cupola on top. Row
+3, four versions of a grander city hall: the same pale stone and slate, an arcaded ground floor, rows of tall
+windows, a square bell tower rising from the middle of the roof with a small gold finial. Row 4, four more
+versions of the small city house, each a slightly different shape: one with a corner turret, one with a
+stepped gable, one with dormer windows, one with a small walled garden.
+
+The last cell of this sheet is not from that prompt: it is the townhouse of art/extra.png with a chimney, painted from
+its own picture (1024 x 1024) and laid over the walled garden house:
+
+The same single two-storey timber-framed town house exactly as in the reference image: same painted style, same shape,
+same size and position in the frame, same camera, same colours, same windows, door, timber frame and red clay roof.
+Change one thing only: add a sturdy square chimney of pale grey-brown stone with a dark open top, rising from the ridge
+of the roof near its right-hand end, about a fifth of the building's height above the ridge, lit from the top-left like
+the rest. No smoke. One object, centred, empty margin around it, no text, no ground plate, no cast shadow.

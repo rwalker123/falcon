@@ -1962,8 +1962,8 @@ publishes both, so a fixture giving them two numbers describes a row no server c
 |---|---|---|---|---|---|
 | local forage | — | — | — | — | **no block** |
 | walking out (deer) | 6 | 2 | 0 | 0 | crew line, `Walking out — reaches the herd in 2 turns` |
-| running (deer) | 8 | 0 | 1 | 3 | crew `· 1 on the road`, `Next load home in 3 turns` |
-| running, inedible (wolf) | 5 | 0 | 1 | 1 | crew `· 1 on the road`, `Next load home in 1 turn` |
+| running (deer) | 8 | 0 | 1 | 3 | crew `· 1 on the road`, `Load in 3 turns` |
+| running, inedible (wolf) | 5 | 0 | 1 | 1 | crew `· 1 on the road`, `Load in 1 turn` |
 
 ⛔ **THE WOLF POSTING WAS THE UNSUPPLIED ONE, AND IS RE-STAGED AS AN ORDINARY FAR POSTING.** Under
 the retired eat-first rule it carried `party_deficit` 1.2 and drew a DANGER `Needs … from home` line,
@@ -1985,7 +1985,7 @@ that read the wrong row's party lands on a figure a claim names.
 | …and it carries NO next-load line | nobody has reached the herd; a `0` drops it |
 | the rate line contains `net_rate_home` | a far row states what ARRIVES, never `0.0 · in transit` |
 | the running crew line carries `· 1 on the road` | the live road count |
-| `Next load home in 3 turns`, and the block is those TWO lines | `nextLoadHomeIn` is what it reads, and nothing follows it |
+| `Load in 3 turns`, and the block is those TWO lines | `nextLoadHomeIn` is what it reads, and nothing follows it |
 | the running posting has NO walk-out line | the claim that keeps an arrived posting from re-promising its arrival |
 | `in 1 turn`, not `in 1 turns` | every pack passes through one on its way home |
 | the INEDIBLE posting draws the same two lines a running posting does | a pelt take is an ordinary posting |
@@ -2023,7 +2023,7 @@ draws no walker line.
 
 **Sabotage-verified** by drawing the next-load line on `nextLoadHomeIn == 0` (`elif > 0` → `else`):
 **EXIT=1, exactly 3 of this block's claims fail** — the walking-out posting's two-line count
-(`Next load home in 0 turns` appears), its no-next-load absence, and the PNG-less forage walk
+(`Load in 0 turns` appears), its no-next-load absence, and the PNG-less forage walk
 out — while every presence claim stays green. Restored: green.
 
 **And by re-adding a `Needs 1.20 food a turn from home` line to every posted row's block: EXIT=1,

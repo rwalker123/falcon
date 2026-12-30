@@ -2,7 +2,7 @@ class_name TribePicker
 extends RefCounted
 
 ## **THE TRIBE ON A PICKER** - all-`static` (`.claude/rules/client/tribe-panel.md`). Once a player band is in a
-## tribe, every list that picks "who" lists the TRIBE in place of its members, with a fold beside it; opening the
+## tribe, every list that picks "who" lists the TRIBE in place of its members, with its fold as the pulldown's last entry; opening the
 ## fold lists the members indented beneath it, and a lone band is listed on its own. The same entry list serves the
 ## tile card's `Band:` row and the Production overlay's picker, so the two cannot disagree about it.
 
@@ -69,7 +69,7 @@ static func _has_city(bands: Array) -> bool:
 			return true
 	return false
 
-## The `Band:` row: key, option picker, and the fold button beside it while a tribe exists. `on_band` takes
+## The `Band:` row: key and option picker, whose last entry is the fold while a tribe exists. `on_band` takes
 ## the picked band's entity, `on_tribe` a tribe id, and `on_fold` flips the fold (the caller re-renders).
 static func build_row(bands: Array, selected_band: Dictionary, selected_tribe: int, fold_open: bool,
 		on_band: Callable, on_tribe: Callable, on_fold: Callable) -> HBoxContainer:
@@ -102,11 +102,17 @@ static func build_row(bands: Array, selected_band: Dictionary, selected_tribe: i
 			popup.set_item_indent(i, int((list[i] as Dictionary)[ENTRY_INDENT]))
 	row.add_child(picker)
 	if has_tribe(bands):
-		var city_row := _has_city(bands)
-		var open_tip := HudTribeVocab.CITY_PICKER_FOLD_OPEN_TIP if city_row else HudTribeVocab.PICKER_FOLD_OPEN_TIP
-		var closed_tip := HudTribeVocab.CITY_PICKER_FOLD_CLOSED_TIP if city_row else HudTribeVocab.PICKER_FOLD_CLOSED_TIP
-		var fold := TribePage.build_fold_button(fold_open, open_tip if fold_open else closed_tip, on_fold)
-		fold.custom_minimum_size.x = HudTribeVocab.PICKER_FOLD_WIDTH
-		fold.set_meta(HudTribeVocab.PICKER_FOLD_META, fold_open)
-		row.add_child(fold)
+		# The fold is the pulldown's LAST ENTRY (the Production strip's own words), not a bare triangle beside it.
+		var fold_index := picker.item_count
+		picker.add_item(HudTribeVocab.PICKER_FOLD_HIDE_ENTRY if fold_open else HudTribeVocab.PICKER_FOLD_SHOW_ENTRY, fold_index)
+		var face := face_of(bands, selected_band, selected_tribe)
+		picker.select(selected_index)
+		picker.text = face
+		picker.item_selected.connect(func(index: int) -> void:
+			if index != fold_index:
+				return
+			# Picking the fold must not leave its words on the closed face: the pick is still the current one.
+			picker.select(selected_index)
+			picker.text = face
+			on_fold.call())
 	return row

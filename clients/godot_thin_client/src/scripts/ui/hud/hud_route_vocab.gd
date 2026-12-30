@@ -1190,9 +1190,20 @@ static func catalog_rung_key(entry: Dictionary) -> String:
 static func catalog_order(entry: Dictionary) -> int:
 	return int(entry.get(RUNG_CATALOG_ORDER, RUNG_CATALOG_NO_ORDER))
 
+## A TILE branch's rung (a store, the gathering place) by its `label`: its `display_name` is only the id made into a title, and
+## `Unstored` / `Unhoused` are not words for a player (`No store` / `No roof` are). `""` for any other branch, whose names stay
+## the `display_name` ones.
+static func tile_rung_label(entry: Dictionary) -> String:
+	if String(entry.get(RUNG_CATALOG_SOURCE_KIND, "")) != SOURCE_KIND_TILE:
+		return ""
+	return String(entry.get(RUNG_CATALOG_LABEL, "")).strip_edges()
+
 ## The sim's own word for this rung. **The raw wire key where the catalog carries none**, which is the
 ## honest answer rather than a blank row — the same rule `rung_label` follows one section up.
 static func catalog_display_name(entry: Dictionary) -> String:
+	var label := tile_rung_label(entry)
+	if label != "":
+		return label
 	var name := String(entry.get(RUNG_CATALOG_DISPLAY_NAME, "")).strip_edges()
 	return name if name != "" else catalog_rung_key(entry)
 

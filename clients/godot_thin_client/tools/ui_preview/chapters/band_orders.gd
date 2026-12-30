@@ -14,7 +14,7 @@ const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
-const EXPECTED_CHECKPOINTS := 86
+const EXPECTED_CHECKPOINTS := 87
 
 var h
 var _workings
@@ -411,7 +411,7 @@ func _food_sheets() -> void:
 	h._assert_hud("…lists a hunt source", _has_text("Hunt Red Deer"))
 	h._assert_hud("…and names a patch by its real tile, not (-1, -1)",
 		_has_text("Harvest (%d, %d)" % [HARVEST_X, HARVEST_Y]) and not _has_text("(-1, -1)"))
-	h._assert_hud("…and that he works every row at Best", _has_text("works every row at Best and never overdraws."))
+	h._assert_hud("…and that he works every row at Best", _has_text("Every row works at Best and never overdraws."))
 	h._assert_hud("…and the by-products", _has_text("Also brings in hide +0.4 and bone +0.2 a turn."))
 	var above := chief_band(true, true, true, 26.0)
 	_push(above)
@@ -419,7 +419,13 @@ func _food_sheets() -> void:
 	await h._settle()
 	await h._save("band_orders_food_above")
 	h._assert_hud("above the target he eases every row to Learning",
-		_has_text("Above 20 turns — Orrin eases every row to Learning."))
+		_has_text("Above 20 turns, every row eases to Learning."))
+	var crewed := chief_band(true, true, false, 26.0)
+	_push(crewed)
+	h._hud._drawercompose.refresh_compose_sheet()
+	await h._settle()
+	h._assert_hud("…and a food order the player crews himself says nothing of easing",
+		not _has_text("eases every row") and not _has_text("works at Best and never"))
 
 	h._hud._drawercompose.open_order_sheet(int(band["entity"]), "fodder")
 	await h._settle()

@@ -179,11 +179,17 @@ for a resident band (never an `Expedition`, whose packs have their own rules):
   across in trips. The base is `supply_network_config.json` `reach_tiles` (3), the radius within
   which same-faction bands already pool for free, so it needs no lever of its own.
 - **Past it, the band sheds down to its carry as it departs**, measured from the tile it stands on
-  then to that order's target, and what it drops is **lost**: there is no storage object to leave it
-  in. An order cancelled or replaced before the turn advances sheds nothing; a replacement is
-  measured afresh (every new `BandTravel` starts undeparted). The pending flag rides the order
-  (`BandRecord::travel`), so a save between the order and the turn keeps the shed pending. When storage exists, that becomes where the
-  leftover goes.
+  then to that order's target. What it drops goes **first into the stores of its own in reach of the
+  tile it leaves** (`goods_cache::plan_cache`: food by keeping class into a pit or granary, gear and
+  materials into a storehouse, shortest open life first, a good that never wears last) and only what
+  no store has room for is **lost**. An order cancelled or replaced before the turn advances sheds
+  nothing; a replacement is measured afresh (every new `BandTravel` starts undeparted). The pending
+  flag rides the order (`BandRecord::travel`), so a save between the order and the turn keeps the
+  shed pending. Goods put away are real contents of the store and return to the band that owns it
+  when it is back in reach and not travelling (`goods_cache::return_cached_*`, crossings
+  `into_store` / `from_store`, wire causes 13 / 14). What is really lost teaches `storage` once, in
+  the turn it is lost: the food at 1 and the goods by carry weight times
+  `knowledge.storage_lesson_goods_weight`.
 - **Food first, then tools before materials.** If the food tier alone overfills the packs, food and
   hay scale down to fit and every item and material is left. Otherwise, in the room left: if the
   items alone fit, every item is kept and the materials are cut (proportional, floored); if not, the
@@ -220,6 +226,10 @@ the snapshot publishes the same plan as the band's long-move forecast
 (`PopulationCohortState.longMoveLeavesFood` / `longMoveLeavesItems` / `longMoveLeavesMaterials`).
 So the warning the client shows before a move and what the move then drops cannot disagree, and the
 client mirrors none of the rule.
+
+**The food put away is a ledger term too**, `foodIntoStore`; the forecast `longMoveStores*` (food,
+whole items, materials) is the same pure plan the departure applies, and `longMoveLeaves*` /
+`foodLeftBehind` mean only what is lost.
 
 **The dropped food is a ledger term**, `foodLeftBehind` (`campaign.md` → the food identity), with a
 `status=left_behind` feed line naming what was dropped. Dropped hay is simply gone, because the fodder

@@ -112,7 +112,7 @@ func _scope_picker(bands: Array, scope: Dictionary, fold_open: bool) -> OptionBu
 			"on_pick": func() -> void: scope_chosen.emit(entry_scope)})
 	if TribePicker.has_tribe(bands):
 		# The tribe fold lives IN the dropdown, as its last entry — a bare triangle beside it said nothing.
-		picks.append({"label": HudProductionVocab.FOLD_HIDE_ENTRY if fold_open else HudProductionVocab.FOLD_SHOW_ENTRY,
+		picks.append({"label": HudTribeVocab.PICKER_FOLD_HIDE_ENTRY if fold_open else HudTribeVocab.PICKER_FOLD_SHOW_ENTRY,
 			"on_pick": func() -> void: fold_toggled.emit()})
 	var face_glyph := ProductionScope.entry_glyph(scope, bands)
 	var face := ProductionScope.name_of(scope, bands)

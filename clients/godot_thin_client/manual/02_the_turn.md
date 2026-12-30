@@ -12,7 +12,7 @@ The orb in the bottom-right corner shows the turn number.
 
 Things the orb warns about include:
 
-- a band that is starving or losing people (for example *"short 12 food — more hands on food"*)
+- a band that is starving, or losing people to cold, heat, hunger, a fight, a hunt that went wrong or people leaving (for example *"short 12 food — more hands on food"*; old age and people you sent out yourself never raise it)
 - idle workers, or a party waiting for orders
 - a starving pen of animals
 - something new your people have learned

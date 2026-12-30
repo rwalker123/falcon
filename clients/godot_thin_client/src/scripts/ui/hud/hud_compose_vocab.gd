@@ -1088,7 +1088,13 @@ const VERB_HOVER_ARROW := "→"
 ## (`long_move_leaves_*`) as an AMBER hover detail — never a client mirror of the shedding rule. Each
 ## part with nothing to leave is dropped; within the reach, or when nothing would be left, the banner
 ## is unchanged. Whole numbers, so food and materials are rounded for display.
-const MOVE_LEAVES_FORMAT := "Too far to carry it all — leaves %s behind"
+## The banner is TWO parts, each only when non-empty: what the stores in reach take (`long_move_stores_*`) and
+## what is lost (`long_move_leaves_*`, which holds only the LOST remainder since #1077). The warning ink
+## is the second part's alone: a good put in a store is kept.
+const MOVE_STORES_FORMAT := "Goes into stores: %s"
+const MOVE_LEFT_BEHIND_FORMAT := "Left behind: %s"
+## The two parts of the banner, side by side.
+const MOVE_PARTS_JOIN := " · "
 const MOVE_LEAVES_FOOD_FORMAT := "%d food"
 const MOVE_LEAVES_GEAR_FORMAT := "%d gear"
 const MOVE_LEAVES_MATERIALS_FORMAT := "%d materials"
@@ -1099,6 +1105,10 @@ const MOVE_FERRY_REACH_KEY := "move_ferry_reach_tiles"
 const MOVE_LEAVES_FOOD_KEY := "long_move_leaves_food"
 const MOVE_LEAVES_ITEMS_KEY := "long_move_leaves_items"
 const MOVE_LEAVES_MATERIALS_KEY := "long_move_leaves_materials"
+const MOVE_STORES_FOOD_KEY := "long_move_stores_food"
+const MOVE_STORES_ITEMS_KEY := "long_move_stores_items"
+const MOVE_STORES_MATERIALS_KEY := "long_move_stores_materials"
+
 const COMPOSE_TITLE_TRADE := "Load a shipment"
 
 ## The send's hover text. It names the one thing that gates the verb — a live tie — because a player

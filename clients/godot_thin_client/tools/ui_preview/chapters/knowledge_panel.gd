@@ -418,7 +418,7 @@ func _assert_copy_coverage() -> void:
 	var offenders: Array[String] = []
 	for node in nodes:
 		for text in [String(node[HudKnowledgeVocab.NODE_NOTE]), String(node[HudKnowledgeVocab.NODE_HINT]),
-				HudKnowledgeVocab.learned_by_tail(node), String(node[HudKnowledgeVocab.NODE_VERB])]:
+				HudKnowledgeVocab.learned_by_tail(node), " ".join(PackedStringArray(node[HudKnowledgeVocab.NODE_VERB]))]:
 			for word in banned:
 				if text.to_lower().contains(word):
 					offenders.append("%s: %s" % [node[HudKnowledgeVocab.NODE_KEY], text])
@@ -497,6 +497,10 @@ func _knowledge_frames() -> void:
 	await _reading_frame("seed_selection", "knowledge_reading_pace_bands")
 	await _reading_frame("penning", "knowledge_reading_paused")
 	await _reading_frame(CRAFT_WEAVING, "knowledge_reading_craft_pace")
+	# Storage sits under Food: its reading shows three chips.
+	await _press_tab(&"food")
+	await _reading_frame("storage", "knowledge_reading_storage")
+	await _press_tab(HudKnowledgeVocab.TAB_NOW)
 	await _reading_frame("herding", "knowledge_reading_ready")
 	await _reading_frame("cultivation", "knowledge_reading_in_use")
 	await _reading_frame("woodcraft", "knowledge_reading_pace_alone")
@@ -969,6 +973,24 @@ func _assert_ladder_usage() -> void:
 	# stops the claim above passing on a rule that answers "in use" for everything.
 	_assert_unspent("Seed Selection (a TENDED patch is below Field)", "seed_selection", tended, true)
 
+	# STORAGE: three chips, and a faction with only a storehouse (a tribe's, with nothing else built) is using it.
+	var bare := _model(tracks, [], [])
+	var storehouse := _model(tracks, [], [])
+	storehouse[KnowledgeRoster.MODEL_TILE_IMPROVEMENTS] = [{"tile_x": 3, "tile_y": 3, "branch": "goods_stores",
+		"current_rung": "goods_stores:storehouse", "own_people": true, "has_owner_tribe": true}]
+	var storage_node := _roster_node(storehouse, "storage")
+	h._assert_hud("knowledge — Storage's chips are `Drying rack`, `Storage pit`, `Storehouse` (%s)" % str(storage_node[HudKnowledgeVocab.NODE_VERB]),
+		storage_node[HudKnowledgeVocab.NODE_VERB] == ["Drying rack", "Storage pit", "Storehouse"])
+	h._assert_hud("knowledge — Storage's note names the storehouse and its hint offers rack, pit or storehouse",
+		String(storage_node[HudKnowledgeVocab.NODE_NOTE]) == "Build a drying rack and storage pits to make food last, and a storehouse to stop goods wearing out."
+		and String(storage_node[HudKnowledgeVocab.NODE_HINT]) == "Build a drying rack, a storage pit or a storehouse.")
+	_assert_unspent("Storage (only a storehouse stands: in use)", "storage", storehouse, false)
+	_assert_unspent("Storage (nothing built: ready to use)", "storage", bare, true)
+	var multi: Array[String] = []
+	for node in KnowledgeRoster.flatten(KnowledgeRoster.build_domains(storehouse)):
+		if (node[HudKnowledgeVocab.NODE_VERB] as Array).size() > 1:
+			multi.append(String(node[HudKnowledgeVocab.NODE_KEY]))
+	h._assert_hud("knowledge — only Storage shows several chips; every other knowledge keeps one (%s)" % str(multi), multi == ["storage"])
 	# PAIR 3 — the animal web, whose verbs scan the HERDS rather than the patches. A patch standing on
 	# a plant rung must not satisfy an animal knowledge, which is what the pool split is for.
 	var penned := _model(tracks, [], [_herd("pen", RungFx.DOMESTICATION_COMPLETE, true)])

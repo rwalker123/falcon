@@ -3481,7 +3481,7 @@ fn build_is_stalled_on_materials(
     build_material_wants(in_flight, f32::INFINITY, ladder)
         .keys()
         .any(|id| {
-            stores.material_total(id.as_str()).to_f32() <= crate::components::MATERIAL_DUST_UNITS
+            crate::logistics::goods_hundredths(stores.material_total(id.as_str()).to_f32()) <= 0
         })
 }
 
@@ -3858,9 +3858,11 @@ pub fn bill_and_stock_roads(
                     )
                 })
                 .collect();
-            let settled = settle_scarce_material_store(
+            // A road's keeping is a per-turn share: every claim here is upkeep and stays exact.
+            let settled = settle_scarce_material_claims(
                 &bids,
                 cohort.stores.material_total(id.as_str()).to_f32(),
+                bids.len(),
             );
             for (claim, paid) in claims.iter().zip(&settled) {
                 if *paid <= NOTHING_DEMANDED {
@@ -4218,15 +4220,31 @@ fn settle_scarce_store(demands: &[(SourcePriority, f32)], available: f32) -> Vec
 /// millions of turns. Both ends snap: a store under the line has nothing to settle, and a share
 /// under it settles to nothing, so the coverage is exactly zero and the quote is `Blocked` /
 /// `Materials` ("no hurdles"). Every material settlement goes through this.
-fn settle_scarce_material_store(demands: &[(SourcePriority, f32)], held: f32) -> Vec<f32> {
+///
+/// **TWO KINDS OF CLAIM, TWO READINGS.** `demands[..builds_from]` are per-turn UPKEEP, a share of a
+/// flow, so they stay exact: a small pen owing a few thousandths of a hurdle a turn is paid what it
+/// owes, never rounded to nothing. `demands[builds_from..]` are declared builds' piles, "enough to
+/// finish something", judged at two decimals (`logistics::has_enough`): a pile a hundredth short is
+/// paid whole, and one under half a hundredth is nothing.
+fn settle_scarce_material_claims(
+    demands: &[(SourcePriority, f32)],
+    held: f32,
+    builds_from: usize,
+) -> Vec<f32> {
     let available = if held < crate::components::MATERIAL_DUST_UNITS {
         NOTHING_DEMANDED
     } else {
         held
     };
     let mut settled = settle_scarce_store(demands, available);
-    for share in &mut settled {
-        if *share < crate::components::MATERIAL_DUST_UNITS {
+    for (index, (share, (_, wanted))) in settled.iter_mut().zip(demands).enumerate() {
+        if index < builds_from {
+            if *share < crate::components::MATERIAL_DUST_UNITS {
+                *share = NOTHING_DEMANDED;
+            }
+        } else if crate::logistics::has_enough(*share, *wanted) {
+            *share = *wanted;
+        } else if crate::logistics::goods_hundredths(*share) <= 0 {
             *share = NOTHING_DEMANDED;
         }
     }
@@ -5404,10 +5422,6 @@ fn spend_counted(
     }
 }
 
-/// **HOW FAR A SIMULATED DRAW MAY FALL SHORT OF A CLAIM AND STILL COUNT AS SERVING IT** — the
-/// fixed-point rounding of converting panels to units and back, far below anything a player owes.
-const MATERIAL_SETTLE_TOLERANCE: f32 = 0.0001;
-
 /// **STANDARD PANELS ONE HELD UNIT OF `id` COVERS ON AVERAGE** when counted by `axis` — the store's
 /// whole cover over its whole count. `None` (a plain count) and an empty store are exactly `1.0`,
 /// and so is a store whose units all read the standard (cover and count are the same fixed-point
@@ -5547,8 +5561,12 @@ fn settle_material_upkeep(
         for ((_, priority), wanted) in builds.iter().zip(&wanted_by_build) {
             claims.push((*priority, *wanted / build_avg));
         }
-        let settled =
-            settle_scarce_material_store(&claims, stores.material_total(id.as_str()).to_f32());
+        // The first `assignments.len()` claims are upkeep (exact); the builds' piles follow.
+        let settled = settle_scarce_material_claims(
+            &claims,
+            stores.material_total(id.as_str()).to_f32(),
+            assignments.len(),
+        );
         // The panels each claim is paid, in claim order.
         let mut paid: Vec<f32> = claims
             .iter()
@@ -5618,7 +5636,7 @@ fn settle_material_upkeep(
                         .to_f32(),
                 };
                 // A claim the draw served in full is paid exactly what it asked.
-                if drawn < requested - MATERIAL_SETTLE_TOLERANCE {
+                if !crate::logistics::has_enough(drawn, requested) {
                     paid[at] = drawn;
                 }
             }
@@ -5975,6 +5993,7 @@ fn settle_hunt_band_side(
     fauna: &FaunaConfig,
     tick: u64,
     faction: FactionId,
+    band: Option<BandId>,
     wound_turns: u32,
     cohort: &mut PopulationCohort,
     event_log: &mut CommandEventLog,
@@ -6016,9 +6035,14 @@ fn settle_hunt_band_side(
                     species_name,
                     fauna::lives_phrase(lives)
                 ),
+                // `band=` stays ahead of `species=`: a species name has spaces, so it is the
+                // trailing remainder of the detail.
                 Some(format!(
-                    "killed={:.3} wounded={:.3} species={}",
-                    killed_f, wounded_f, species_name
+                    "killed={:.3} wounded={:.3}{} species={}",
+                    killed_f,
+                    wounded_f,
+                    band.map_or(String::new(), |id| format!(" band={}", id.0)),
+                    species_name
                 )),
             ));
         }
@@ -7083,6 +7107,21 @@ pub fn advance_labor_allocation(
                     &materials_cfg,
                     &equipment_cfg,
                     idle_hands_before,
+                    &band_id.map_or_else(Default::default, |id| {
+                        crate::battle::militia_weapon_need(
+                            &equipment_cfg,
+                            &combat_config.battle,
+                            &cohort,
+                            &allocation,
+                            &band_kit,
+                            crate::battle::HqHeads::of(
+                                order_of_battle.as_deref(),
+                                id,
+                                allocation.workers_on(&LaborTarget::Warrior),
+                                band_pos,
+                            ),
+                        )
+                    }),
                 );
                 if crate::staffing::queue_chief_gear_orders(
                     live_bench,
@@ -10252,6 +10291,7 @@ pub fn advance_labor_allocation(
                             &fauna,
                             tick.0,
                             faction,
+                            band_id,
                             crate::wounds::wound_clock(combat_config.war.wound_heal_turns),
                             &mut cohort,
                             &mut event_log,
@@ -11062,6 +11102,7 @@ pub fn advance_labor_allocation(
                         &fauna,
                         tick.0,
                         faction,
+                        band_id,
                         crate::wounds::wound_clock(combat_config.war.wound_heal_turns),
                         &mut cohort,
                         &mut event_log,
@@ -11682,7 +11723,13 @@ pub fn advance_labor_allocation(
                     // **The improvement is placed LAZILY, by the first crew** - the `assign_labor`
                     // command places it too; this covers a hand-built fixture. It is the placing
                     // faction's: another people's crew banks, keeps and builds nothing here.
-                    tile_improvements.place_owned(*tile, *branch, faction, band_id, &ladder);
+                    tile_improvements.place_owned(
+                        *tile,
+                        *branch,
+                        faction,
+                        band_id.map(crate::tile_improvement::StoreOwner::Band),
+                        &ladder,
+                    );
                     if tile_improvements
                         .get(*tile, *branch)
                         .is_none_or(|improvement| improvement.faction != faction)
@@ -12433,16 +12480,19 @@ pub fn advance_labor_allocation(
             });
             // A completion another band finished retires nothing here and announces nothing: this
             // band never had the entry.
+            let was_repair = allocation.is_repair(source);
             if !allocation.stop_build(source) {
                 continue;
             }
             // **A finished build of a directed-work rung is work that succeeded**: it banks a
             // quantum of practice toward a leader. A rung flag, not a test of which rung it is
             // (`RungDef::directed_work`); the pen's ring and a herd's output commitment are not
-            // rung builds and bank nothing.
+            // rung builds and bank nothing. **A repair banks nothing**: it puts back a rung the
+            // band already earned its practice for, so a slipping rung would farm leaders.
             // A tribe work earns for the TRIBE, once however many members carried it, and not
             // for the carrying band.
-            if let (BuildJob::Climb(rung), Some(leadership)) = (job, band_leadership.as_deref_mut())
+            if let (BuildJob::Climb(rung), Some(leadership), false) =
+                (job, band_leadership.as_deref_mut(), was_repair)
             {
                 if let Some(def) = ladder.rung_by_id(*rung) {
                     match tribe_work {
@@ -15372,6 +15422,62 @@ impl MigrationTally {
 }
 
 #[cfg(test)]
+mod material_settlement_tests {
+    use super::*;
+
+    /// What a declared build's pile asks of the store in these tests.
+    const PILE: f32 = 1.0;
+
+    /// **A DECLARED BUILD IS PAID WHOLE AT TWO DECIMALS**: a store 0.0005 or 0.005 under the pile pays
+    /// it in full, one 0.006 under pays it proportionally short, and a store under half a hundredth
+    /// pays nothing.
+    #[test]
+    fn a_declared_builds_pile_is_judged_at_two_decimals() {
+        let demands = [(SourcePriority::Normal, PILE)];
+        for under in [0.0005_f32, 0.005] {
+            assert_eq!(
+                settle_scarce_material_claims(&demands, PILE - under, 0),
+                vec![PILE],
+                "{under} under is enough"
+            );
+        }
+        let short = settle_scarce_material_claims(&demands, PILE - 0.006, 0);
+        assert!(short[0] < PILE && short[0] > 0.0, "{short:?}");
+        assert_eq!(settle_scarce_material_claims(&demands, 0.004, 0), vec![0.0]);
+    }
+
+    /// What a tiny pen owes a turn in these tests: under half a hundredth.
+    const SLIVER_OWED: f32 = 0.003;
+
+    /// **PER-TURN UPKEEP IS A SHARE AND STAYS EXACT**: a pen owing 0.003 with no hurdles in the band
+    /// is short, never paid or zeroed by two-decimal rounding.
+    #[test]
+    fn a_pen_owing_a_sliver_with_no_hurdles_is_short() {
+        let claims = [(SourcePriority::High, SLIVER_OWED)];
+        assert_eq!(settle_scarce_material_claims(&claims, 0.0, 1), vec![0.0]);
+        // With a thousandth held it is paid exactly what the store holds, not rounded away.
+        let paid = settle_scarce_material_claims(&claims, 0.002, 1);
+        assert!((paid[0] - 0.002).abs() < 1e-6, "{paid:?}");
+        // Whole when the store covers it.
+        let whole = settle_scarce_material_claims(&claims, 1.0, 1);
+        assert_eq!(whole, vec![SLIVER_OWED]);
+    }
+
+    /// A small pen at High is paid in full ahead of a bigger pen, from a store of 0.3 against
+    /// claims of 0.003 and 0.5.
+    #[test]
+    fn a_small_high_pen_is_paid_in_full_beside_a_bigger_claim() {
+        let claims = [
+            (SourcePriority::High, SLIVER_OWED),
+            (SourcePriority::Normal, 0.5),
+        ];
+        let paid = settle_scarce_material_claims(&claims, 0.3, 2);
+        assert_eq!(paid[0], SLIVER_OWED);
+        assert!((paid[1] - (0.3 - SLIVER_OWED)).abs() < 1e-5, "{paid:?}");
+    }
+}
+
+#[cfg(test)]
 mod keeping_split_tests {
     //! The per-site keeping split, at the level the labor loop cannot reach: how many keepers a
     //! pool's bill needs when its sites stand on rungs that want different tools
@@ -16238,6 +16344,7 @@ mod labor_yield_tests {
         /// Elsewhere on the map.
         const ELSEWHERE: UVec2 = UVec2::new(1, 0);
         /// The hunt's fractional dead — a well-guarded party takes a fraction of a death.
+        const THE_BAND: u64 = 7;
         const KILLED: f32 = 1.5;
         /// More dead than the fixture's working bracket holds.
         const KILLED_PAST_THE_BRACKET: f32 = 1_000.0;
@@ -16275,6 +16382,7 @@ mod labor_yield_tests {
             &fauna,
             0,
             FactionId(0),
+            Some(crate::components::BandId(THE_BAND)),
             0,
             &mut cohort,
             &mut log,
@@ -16290,6 +16398,16 @@ mod labor_yield_tests {
             belief.get(STANDING)
         );
         assert_eq!(belief.get(ELSEWHERE), crate::belief::NO_BELIEF);
+        // The published line names the band, ahead of the species (a trailing multi-word value).
+        let detail = log
+            .iter()
+            .find(|e| e.kind == crate::CommandEventKind::HuntDanger)
+            .and_then(|e| e.detail.clone())
+            .expect("a whole life lost tells a hunt_danger line");
+        assert!(
+            detail.contains(&format!(" band={THE_BAND} species=Test Game")),
+            "{detail}"
+        );
 
         let left = cohort.working.to_f32();
         let before = belief.get(STANDING);
@@ -16299,6 +16417,7 @@ mod labor_yield_tests {
             &fauna,
             0,
             FactionId(0),
+            None,
             0,
             &mut cohort,
             &mut log,

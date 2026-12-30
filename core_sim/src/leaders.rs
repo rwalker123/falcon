@@ -733,7 +733,7 @@ pub fn release_tribe_post(registry: &mut LeaderRegistry, tribe: TribeId) {
 
 /// Whether the tribe's leader view still names somebody who may hold it: the settled holder of the
 /// tribe's post, or (acting) the holder of a member band's post.
-fn tribe_post_stands(registry: &LeaderRegistry, tribe: &Tribe) -> bool {
+pub fn tribe_post_stands(registry: &LeaderRegistry, tribe: &Tribe) -> bool {
     let Some(leader) = registry.get(tribe.leader.id) else {
         return false;
     };

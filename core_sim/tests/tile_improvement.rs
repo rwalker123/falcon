@@ -12,6 +12,7 @@
 use std::sync::Arc;
 
 use bevy::app::App;
+use bevy::ecs::system::RunSystemOnce;
 use bevy::math::UVec2;
 use bevy::prelude::{Entity, With};
 use core_sim::{
@@ -290,6 +291,99 @@ fn an_unstaffed_improvement_decays_after_its_grace() {
     run_until(&mut app, "the decay back to the floor", |app| {
         held_rung(app, tile) == rung(ROOT_RUNG)
     });
+}
+
+fn source_of(tile: UVec2) -> BuildSource {
+    BuildSource::Tile {
+        tile,
+        branch: branch(),
+    }
+}
+
+/// **A SLIPPED TILE IMPROVEMENT IS DECLARED AGAIN BY THE SIM, as a repair, with no order.** Built to
+/// its rung, then knocked a small way below the rung's top (what an unkept bleed does), it is declared
+/// as a climb back by the band that works it, marked a repair.
+#[test]
+fn a_slipped_improvement_is_declared_for_repair_by_the_sim() {
+    /// How far below its top the rung is knocked, in work units.
+    const SLIP: f32 = 0.25;
+    let mut app = spawn_world();
+    let (band, faction, _, tile) = first_band(&mut app);
+    begin_building(&mut app, band, faction, tile);
+    run_until(&mut app, "the climb to the grafted rung", |app| {
+        held_rung(app, tile) == rung(BUILT_RUNG)
+    });
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    {
+        let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
+        let improvement = registry
+            .get_mut(tile, branch())
+            .expect("the improvement stands");
+        let top = improvement.position();
+        improvement.set_position(top - SLIP, &ladder);
+    }
+    assert!(
+        !app.world
+            .get::<LaborAllocation>(band)
+            .expect("the band has an allocation")
+            .has_build(&source_of(tile)),
+        "fixture: completion retired the climb and nothing has declared it again"
+    );
+    // **While its keeping is short the slip is not repaired** (upkeep stays the price of holding)...
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .get_mut(tile, branch())
+        .expect("the improvement stands")
+        .neglect_turns = 1;
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    assert!(
+        !app.world
+            .get::<LaborAllocation>(band)
+            .expect("the band has an allocation")
+            .has_build(&source_of(tile)),
+        "a short keeping declares no repair"
+    );
+    // ...and once the keeping is met again it is.
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .get_mut(tile, branch())
+        .expect("the improvement stands")
+        .neglect_turns = 0;
+    app.world.run_system_once(core_sim::repair::declare_repairs);
+    let allocation = app
+        .world
+        .get::<LaborAllocation>(band)
+        .expect("the band has an allocation");
+    assert!(allocation.has_build(&source_of(tile)));
+    assert!(allocation.is_repair(&source_of(tile)));
+}
+
+/// **NOBODY WORKS IT, NOBODY IS ASKED TO REPAIR IT.** With the row dropped there is no band holding
+/// the improvement, so the slip is not declared on anyone's behalf.
+#[test]
+fn an_improvement_no_band_works_is_declared_for_repair_by_nobody() {
+    const TURNS_PAST_THE_BLEED: u32 = 12;
+    let mut app = spawn_world();
+    let (band, faction, _, tile) = first_band(&mut app);
+    begin_building(&mut app, band, faction, tile);
+    run_until(&mut app, "the climb to the grafted rung", |app| {
+        held_rung(app, tile) == rung(BUILT_RUNG)
+    });
+    app.world
+        .get_mut::<LaborAllocation>(band)
+        .expect("the band has an allocation")
+        .assignments
+        .clear();
+    for _ in 0..TURNS_PAST_THE_BLEED {
+        app.update();
+        assert!(
+            !app.world
+                .get::<LaborAllocation>(band)
+                .expect("the band has an allocation")
+                .has_build(&source_of(tile)),
+            "no repair is declared for ground nobody holds"
+        );
+    }
 }
 
 /// **DISTANCE IS NOTHING SPECIAL**: an improvement beyond `band_work_range` is worked by a work

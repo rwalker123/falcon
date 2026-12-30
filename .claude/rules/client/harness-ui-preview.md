@@ -3829,6 +3829,51 @@ it), the ledger's group folds, the Owned cell's tier-word negative, the shrug di
 nothing for a shrug), the event-bar overlay bound and the re-render rect and scroll-offset pair (the overlay's
 panels mount once and keep their scroll; `ProductionLayout` is pure arithmetic over the room).
 
+## `chapters/logistics_stores.gd` — goods left in the open and the storehouse (#1077, piece 1)
+
+Appended LAST in `CHAPTERS`, after `logistics_make_for`. Frames: `stores_open_wide`, `stores_open_narrow`,
+`stores_storehouse_pick_banner`, `targeting_banner_long_move_stores`, `storehouse_rows_floating`, `work_groundwork_stores`,
+`tile_card_store_abandoned`, `tile_card_store_tribe`, `tile_card_store_full`.
+
+- The Stores tab is judged at a full roster (18 goods, five losing goods to the open). The two bar tones are
+  read back off the frame's pixels (`_pixel`), not only asserted at the producer.
+- `Build a storehouse` is pressed with a real press and release (`InputProbe.press_left` / `release_left`).
+  `left_click` is wrong here: it moves the pointer away before the release, which cancels a button press.
+- Its absence is asserted for the three reasons: lesson unknown, build declared, and no row at all (the sim's
+  shape when a storehouse of the band's own stands). Every `storage_saves` fixture row carries
+  `tile_kept: true`, as the sim sends it. The head line is `INK_DIM` in each absence.
+- The banner's colours are asserted on pixels (`_count_pixels` over the label's rect, the amber part right of
+  the ink part), not on the BBCode.
+- The tile card is read as `get_parsed_text()` with runs of whitespace squeezed: a keyed row renders as a table,
+  so `Owner: Nobody's` does not appear as one string.
+- The long-move banner expectation in `chapters/tile_panel.gd` is `Left behind: ...` (the old `Too far to
+  carry it all` sentence is retired).
+- Every fixture states the sim's own shape: store contents, owner and `turns_until_lost` only on the viewer's
+  own stores.
+
+## `chapters/logistics_fetch.gd` - fetching from a store and the tribe store sheet (#1077, piece 2)
+
+Ashfell (9401, camp 33,9; a storehouse at 35,9 and a pit at 36,9; `fetch_room` 40), a neighbour and a lone band.
+Frames: `fetch_sheet_pit_limit`, `fetch_sheet_pack_full`, `fetch_sheet_no_neighbour`, `store_page_fetch`,
+`fetch_sheet_from_card`, `store_goal_sheet_full` / `_scrolled` (twenty goods plus a goal-only one), `store_card_line`, `store_page_tribe` / `_tribe_unkept` / `_band_own` / `_falling` / `_building` / `_monument`, `store_page_long_1500x900` / `_3840x1050` (every material and several gear items: title and footer inside the card and window and outside the scroll, the last good scrolled to), `store_build_sheet`,
+`store_goal_sheet_no_leader`, `store_goal_full_list`, `tribe_works_open_row`, `offer_storehouse_chief`, `offer_storehouse_tribe`. REAL
+presses (`InputProbe`) assert the sent lines: `supply_move 0 store 36 9 food_stores 9401 provisions 22`,
+`store_goal 0 35 9 goods_stores hide 19` / `... clear`, `... fibre 0` (`-` from Any), `... pitch 1` and `... salt 0` (goods it does not hold yet), `approve_proposal 0 9401`, and the tribe proposal approve.
+The orb offers need the bottom-right corner, so the chapter clears the band panel's reserved strip first.
+`command_guard.gd` drives a store fetch and both goal forms; `xtask/src/command_guard.rs` checks the parsed
+store tile and goal fields (`expected_store`, `expected_goal`).
+
+`logistics_fetch.gd` also walks a band with nothing short and no spears row (`_unrowed`): `Fetch` on a store holding hide
+and spears, the head `The storehouse holds 8 ...`, the held-count figure, no neighbour and no `Fill every need`, a
+REAL press on `Take all` and on Move sending `supply_move 0 store 35 9 goods_stores 9401 spears 8`, and `Fetch` on a store
+holding only spears. Frames: `fetch_unrowed_spears`, `fetch_unrowed_only_store`.
+
+`logistics_stores.gd` also walks the Stores tab's icons (`_icon_states`): a band with every status in the table, read as data
+through `StoreRowView.cells()`, each cell's hover by position, every row inside the side dock's width (and the narrowest
+column that holds the fullest row), a cloud on each of seven wearing rows (one column, none on stone or food), Build in the STORES head in both docks, and a REAL press on a row. Frames:
+`stores_icons_side`, `stores_icons_bottom`. Its rung catalog fixtures carry the id as a title in `display_name` (as the
+server does) and the config's word in `label`, so the tile card's `No store` is only reachable through `label`.
+
 ## `chapters/stage_narrow.gd` and `stage_fit.gd` — surfaces inside their stage (#1185)
 
 Both hold every stage surface to its region. `stage_narrow.gd` stages each one once at a 568px region;

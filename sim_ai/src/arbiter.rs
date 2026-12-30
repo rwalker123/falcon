@@ -17,7 +17,10 @@
 //!    it sets (`Cost::rows`, keyed as `view::row_key`), never the band itself, because the sim
 //!    takes several labor orders for one band in a turn and two proposals on one band collide
 //!    only where they set the same row or both walk it; workers past the specialist's share of
-//!    the working-age pool is `over_budget`.
+//!    the working-age pool is `over_budget`. **An answer to a chief's offer** (`approve_proposal` /
+//!    `defer_proposal`) collides with a labor command (`assign_labor` / `stop_labor`) on its band,
+//!    either way round: the sim re-derives the offer after each labor command, so the answer
+//!    sent after one finds it gone.
 //! 6. **Emit** — the accepted proposals' commands, in order. `ready` is the loop's, and always
 //!    follows.
 //!
@@ -213,6 +216,9 @@ struct Claims {
     rows: BTreeSet<String>,
     /// The take sources a row was opened on, whichever band holds it.
     sources: BTreeSet<String>,
+    /// Bands whose chief's offer an accepted proposal answers, and bands it sends labor for.
+    answers: BTreeSet<u64>,
+    labors: BTreeSet<u64>,
 }
 
 impl Claims {
@@ -226,6 +232,8 @@ impl Claims {
                 .sources
                 .iter()
                 .any(|source| self.sources.contains(source))
+            || cost.answers.iter().any(|band| self.labors.contains(band))
+            || cost.labors.iter().any(|band| self.answers.contains(band))
     }
 
     fn take(&mut self, cost: &Cost) {
@@ -233,6 +241,8 @@ impl Claims {
         self.splits.extend(cost.splits.iter().copied());
         self.rows.extend(cost.rows.iter().cloned());
         self.sources.extend(cost.sources.iter().cloned());
+        self.answers.extend(cost.answers.iter().copied());
+        self.labors.extend(cost.labors.iter().copied());
     }
 }
 
@@ -496,6 +506,95 @@ mod tests {
             accepted.len(),
             2,
             "the first band and the other source stand"
+        );
+    }
+
+    /// **AN ANSWER TO A CHIEF'S OFFER AND A LABOR COMMAND ON THE SAME BAND CANNOT BOTH GO IN ONE TURN**:
+    /// the sim re-derives the offer after the labor command, so the answer finds it gone (bench seed
+    /// 18, t52: `stop_labor` on band 2, then `approve_proposal` refused). The higher score stands; a
+    /// labor command on ANOTHER band is no conflict.
+    #[test]
+    fn an_answer_to_an_offer_and_a_labor_command_on_its_band_collide() {
+        let approve = |band: u64| CommandPayload::ApproveProposal {
+            faction_id: 1,
+            band_id: band,
+        };
+        let stop = |band: u64| CommandPayload::StopLabor {
+            faction_id: 1,
+            band_id: band,
+            target_x: Some(3),
+            target_y: Some(4),
+            herd_id: None,
+            material: None,
+            branch: None,
+            roadwork: false,
+        };
+        let offered = vec![
+            offer_with(
+                SPECIALIST_FOOD,
+                "food:proposal:1",
+                1.0,
+                0,
+                BAND_A,
+                vec![approve(BAND_A)],
+                false,
+            ),
+            offer_with(
+                SPECIALIST_FOOD,
+                "food:hunt:1",
+                0.5,
+                0,
+                BAND_A,
+                vec![stop(BAND_A)],
+                false,
+            ),
+            offer_with(
+                SPECIALIST_FOOD,
+                "food:hunt:2",
+                0.4,
+                0,
+                BAND_B,
+                vec![stop(BAND_B)],
+                false,
+            ),
+        ];
+        let (accepted, decisions) = run(offered, ARGMAX_TOP_K, &SeatMemory::default());
+        assert_eq!(
+            rejection(&decisions, "food:hunt:1"),
+            Some(REJECTED_CONFLICT),
+            "the stop on the band whose offer is answered collides"
+        );
+        assert_eq!(
+            rejection(&decisions, "food:hunt:2"),
+            None,
+            "another band's stop stands"
+        );
+        assert_eq!(accepted.len(), 2);
+        // The other way round: the stop scores higher, so the answer is the one dropped.
+        let offered = vec![
+            offer_with(
+                SPECIALIST_FOOD,
+                "food:hunt:1",
+                1.0,
+                0,
+                BAND_A,
+                vec![stop(BAND_A)],
+                false,
+            ),
+            offer_with(
+                SPECIALIST_FOOD,
+                "food:proposal:1",
+                0.5,
+                0,
+                BAND_A,
+                vec![approve(BAND_A)],
+                false,
+            ),
+        ];
+        let (_, decisions) = run(offered, ARGMAX_TOP_K, &SeatMemory::default());
+        assert_eq!(
+            rejection(&decisions, "food:proposal:1"),
+            Some(REJECTED_CONFLICT)
         );
     }
 

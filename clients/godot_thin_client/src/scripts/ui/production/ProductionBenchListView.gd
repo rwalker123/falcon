@@ -13,6 +13,8 @@ signal place_opened(entity: int)
 signal make_opened(entity: int)
 ## A tribe's heading was pressed: scope to that tribe, as its entry in the bar's picker does.
 signal tribe_opened(tribe_id: int)
+## A card's Auto switch: that band's entity and the state asked for.
+signal auto_requested(entity: int, on: bool)
 
 func _init() -> void:
 	name = "ProductionBenchListView"
@@ -111,7 +113,7 @@ func _card(band: Dictionary, tribe_scope: bool, book: ProductionBook) -> Control
 		if for_tribe > 0 or not lines.is_empty():
 			tag = HudProductionVocab.FOR_TRIBE_TAG_CITY if TribeRoster.is_ward(band) else HudProductionVocab.FOR_TRIBE_TAG
 	return ProductionBenchCard.build(band, book, func() -> void: place_opened.emit(entity), tag, lines,
-		func() -> void: make_opened.emit(entity))
+		func() -> void: make_opened.emit(entity), func(on: bool) -> void: auto_requested.emit(entity, on))
 
 ## One line per (item, state): `making` from the queued orders, `needed` from the suggestions. Every figure is
 ## the sim's (`for_tribe` on an order, `for_tribe_count` on a suggestion).

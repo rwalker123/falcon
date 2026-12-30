@@ -1304,3 +1304,394 @@ fn a_forage_row_short_of_baskets_has_them_made_and_its_armed_heads_rise() {
 fn a_band_with_no_baskets_at_all_has_them_made_and_its_armed_heads_rise() {
     run_the_basket_kit_case(0);
 }
+
+// ---------------------------------------------------------------------------------------------
+// WHAT AUTO WAITS FOR IS A NEED (#1077): the item's inputs read as `committed`
+// ---------------------------------------------------------------------------------------------
+
+/// The fibre one bone awl needs (the recipe's own amount), and the sliver the band holds of it.
+const FIBRE_PER_HOES: f32 = 2.0;
+const FIBRE_ON_HAND: f32 = 0.5;
+/// What an open store beside the band holds of it.
+const FIBRE_IN_STORE: f32 = 21.0;
+const STORE_TURNS: usize = 10;
+
+/// A finished ownerless storehouse on the band's own tile holding `FIBRE_IN_STORE` fibre: open to any
+/// band of its people in reach.
+fn open_store_with_fibre(app: &mut App, band: Entity) {
+    let (faction, tile) = {
+        let cohort = app.world.get::<PopulationCohort>(band).unwrap();
+        let position = app
+            .world
+            .get::<core_sim::Tile>(cohort.current_tile)
+            .unwrap()
+            .position;
+        (cohort.faction, position)
+    };
+    let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+    let materials = app.world.resource::<MaterialsConfigHandle>().get();
+    let rung = core_sim::RungId::new(core_sim::BranchId::new("goods_stores"), "storehouse");
+    let (base, width) = core_sim::tile_rung_span(rung, &ladder);
+    let readings: BTreeMap<String, f32> = FIBRE_AXES
+        .iter()
+        .map(|(axis, value)| ((*axis).to_string(), *value))
+        .collect();
+    let key = materials.band_key(FIBRE, &readings).expect("fibre");
+    let mut registry = app
+        .world
+        .resource_mut::<core_sim::TileImprovementRegistry>();
+    let store = registry.place_owned(
+        tile,
+        core_sim::BranchId::new("goods_stores"),
+        faction,
+        None,
+        &ladder,
+    );
+    store.set_position(base + width, &ladder);
+    store
+        .goods_materials
+        .deposit_material(FIBRE, key, scalar_from_f32(FIBRE_IN_STORE), &readings);
+}
+
+/// The Rushford case: a band whose next Auto item (hoes) needs 1.0 fibre holds 0.9995 of it.
+fn rushford() -> (App, Entity) {
+    rushford_holding(FIBRE_ON_HAND)
+}
+
+/// [`rushford`] with `fibre` of fibre banked.
+fn rushford_holding(fibre: f32) -> (App, Entity) {
+    let (mut app, band) = auto_band(6, 0, false);
+    bank(&mut app, band, HIDE, PLENTY, &HIDE_AXES);
+    bank(&mut app, band, FIBRE, fibre, &FIBRE_AXES);
+    // The band knows bone-working: the awl's craft is no reason to wait.
+    let faction = app.world.get::<PopulationCohort>(band).unwrap().faction;
+    let threshold = app
+        .world
+        .resource::<core_sim::LadderConfigHandle>()
+        .get()
+        .knowledge
+        .completion_threshold;
+    app.world
+        .resource_mut::<core_sim::DiscoveryProgressLedger>()
+        .add_progress(
+            faction,
+            core_sim::crafting::BONE_WORKING_DISCOVERY_ID,
+            scalar_from_f32(threshold),
+        );
+    (app, band)
+}
+
+/// **AUTO'S WAIT IS A NEED**: the one item Auto waits for reads as one item's inputs, so the band is
+/// short of the 1.0 fibre it lacks and the next pass fetches it from the open store; the order is then
+/// started, nothing is put back over ten turns, and the wait is no need once the order stands.
+#[test]
+fn what_auto_waits_for_is_fetched_from_an_open_store_and_the_awl_gets_started() {
+    let (mut app, band) = rushford();
+    let queued = auto_craft_fill(&mut app.world, band);
+    assert!(
+        !queued,
+        "liveness: nothing is drawable, Auto waits: {:?}",
+        bench(&app, band)
+            .orders
+            .iter()
+            .map(|o| o.recipe_id.clone())
+            .collect::<Vec<_>>()
+    );
+    let need = core_sim::auto_craft::auto_wait_need(&app.world, band);
+    let waiting = read_wait_frame(&mut app, band).reason;
+    assert_eq!(
+        need.get(FIBRE).copied(),
+        Some(FIBRE_PER_HOES),
+        "one item's fibre: {need:?} (waiting: {waiting:?})"
+    );
+    open_store_with_fibre(&mut app, band);
+    core_sim::logistics_pass::advance_logistics(&mut app.world);
+    assert!(
+        total(&app, band, FIBRE) >= FIBRE_PER_HOES,
+        "the fibre was fetched: {}",
+        total(&app, band, FIBRE)
+    );
+    assert!(
+        auto_craft_fill(&mut app.world, band),
+        "the order is started"
+    );
+    let after = core_sim::auto_craft::auto_wait_need(&app.world, band);
+    assert!(
+        !after.contains_key(HIDE) && after.get(FIBRE) != Some(&FIBRE_PER_HOES),
+        "the awl is queued: its inputs are no longer a wait (only the next item's): {after:?}"
+    );
+    let held = total(&app, band, FIBRE);
+    let in_store = |app: &App| {
+        app.world
+            .resource::<core_sim::TileImprovementRegistry>()
+            .iter()
+            .map(|improvement| improvement.goods_materials.material_total(FIBRE).to_f32())
+            .sum::<f32>()
+    };
+    let store_before = in_store(&app);
+    for _ in 0..STORE_TURNS {
+        core_sim::logistics_pass::advance_logistics(&mut app.world);
+    }
+    assert!(
+        in_store(&app) <= store_before + f32::EPSILON,
+        "no return trip: the store holds {} after holding {store_before}",
+        in_store(&app)
+    );
+    assert!(total(&app, band, FIBRE) >= held - f32::EPSILON);
+}
+
+/// **AUTO OFF, NOTHING**: the same band with Auto off counts no need and fetches nothing.
+#[test]
+fn with_auto_off_nothing_is_counted_or_fetched() {
+    let (mut app, band) = rushford();
+    app.world.get_mut::<BandBench>(band).unwrap().auto = false;
+    assert!(core_sim::auto_craft::auto_wait_need(&app.world, band).is_empty());
+    open_store_with_fibre(&mut app, band);
+    core_sim::logistics_pass::advance_logistics(&mut app.world);
+    assert!(total(&app, band, FIBRE) < FIBRE_PER_HOES, "nothing fetched");
+}
+
+/// Workers the neighbour is split off with.
+const NEIGHBOUR_WORKERS: u32 = 2;
+
+/// [`rushford_holding`] short of the awl's fibre, and a neighbour band beside it holding
+/// `FIBRE_IN_STORE` fibre. Returns the app, the Auto band and the neighbour.
+fn rushford_with_a_neighbour() -> (App, Entity, Entity) {
+    let (mut app, band) = rushford_holding(FIBRE_ON_HAND);
+    let split = core_sim::split_band_from_parent(
+        &mut app.world,
+        band,
+        NEIGHBOUR_WORKERS,
+        &core_sim::SettleConfig {
+            min_founding_workers: 1,
+            parent_min_workers: 0,
+        },
+    )
+    .expect("the band can split");
+    let neighbour = app
+        .world
+        .query::<(Entity, &core_sim::BandId)>()
+        .iter(&app.world)
+        .find(|(_, id)| **id == split.band)
+        .map(|(entity, _)| entity)
+        .expect("the split's band");
+    app.world
+        .get_mut::<PopulationCohort>(neighbour)
+        .unwrap()
+        .stores
+        .clear_materials();
+    bank(&mut app, neighbour, FIBRE, FIBRE_IN_STORE, &FIBRE_AXES);
+    bank(&mut app, band, HIDE, PLENTY, &HIDE_AXES);
+    bank(&mut app, band, HIDE, PLENTY, &HIDE_AXES);
+    // The split halves the parent's fibre: put the band's own figure back exactly.
+    let held = total(&app, band, FIBRE);
+    bank(&mut app, band, FIBRE, FIBRE_ON_HAND - held, &FIBRE_AXES);
+    assert!(
+        total(&app, band, FIBRE) < FIBRE_PER_HOES,
+        "liveness: the band is short of fibre"
+    );
+    (app, band, neighbour)
+}
+
+/// **A CHIEF-LED BAND ASKS A NEIGHBOUR FOR THE SLIVER**: Auto waits for 0.0005 more fibre and only a
+/// chief-led neighbour holds spare, so the pass fetches it, the awl is queued, and the wait is no
+/// need once it stands (no double count), with nothing handed back over ten turns.
+#[test]
+fn a_chief_led_band_short_of_fibre_asks_the_neighbour_and_starts_the_awl() {
+    let (mut app, band, neighbour) = rushford_with_a_neighbour();
+    core_sim::give_band_leader(&mut app.world, band, Some("Orrin"), LeaderKind::Chief, 1);
+    core_sim::give_band_leader(
+        &mut app.world,
+        neighbour,
+        Some("Brisa"),
+        LeaderKind::Chief,
+        1,
+    );
+    assert!(
+        !auto_craft_fill(&mut app.world, band),
+        "liveness: Auto waits on the fibre"
+    );
+    let need = core_sim::auto_craft::auto_wait_need(&app.world, band);
+    assert_eq!(
+        need.get(FIBRE).copied(),
+        Some(FIBRE_PER_HOES),
+        "one item's fibre: {need:?}"
+    );
+    core_sim::logistics_pass::advance_logistics(&mut app.world);
+    assert!(
+        total(&app, band, FIBRE) >= FIBRE_PER_HOES,
+        "the neighbour's fibre arrived: {}",
+        total(&app, band, FIBRE)
+    );
+    let filled = auto_craft_fill(&mut app.world, band);
+    assert!(
+        filled,
+        "the awl is started: fibre {} hide {} need {:?} reason {:?} orders {:?}",
+        total(&app, band, FIBRE),
+        total(&app, band, HIDE),
+        core_sim::auto_craft::auto_wait_need(&app.world, band),
+        read_wait_frame(&mut app, band).reason,
+        bench(&app, band)
+            .orders
+            .iter()
+            .map(|o| o.recipe_id.clone())
+            .collect::<Vec<_>>()
+    );
+    let after = core_sim::auto_craft::auto_wait_need(&app.world, band);
+    assert!(
+        !after.contains_key(HIDE) && after.get(FIBRE) != Some(&FIBRE_PER_HOES),
+        "queued: its inputs are no longer a wait: {after:?}"
+    );
+    let neighbour_held = total(&app, neighbour, FIBRE);
+    let held = total(&app, band, FIBRE);
+    for _ in 0..STORE_TURNS {
+        core_sim::logistics_pass::advance_logistics(&mut app.world);
+    }
+    assert!(
+        total(&app, neighbour, FIBRE) <= neighbour_held + f32::EPSILON,
+        "no return trip"
+    );
+    assert!(total(&app, band, FIBRE) >= held - f32::EPSILON);
+}
+
+/// **A HUMAN PEOPLE'S LEADERLESS BAND ASKS NOBODY BY ITSELF, BUT SHOWS THE SHORTAGE AND `supply_fill`
+/// COVERS IT**: the pass moves nothing on its own, the row reads short with the item's inputs
+/// committed, and the player's fill brings the fibre.
+#[test]
+fn a_leaderless_band_short_of_fibre_shows_it_and_supply_fill_covers_it() {
+    let (mut app, band, neighbour) = rushford_with_a_neighbour();
+    core_sim::give_band_leader(
+        &mut app.world,
+        neighbour,
+        Some("Brisa"),
+        LeaderKind::Chief,
+        1,
+    );
+    assert!(
+        !auto_craft_fill(&mut app.world, band),
+        "liveness: Auto waits on the fibre"
+    );
+    for _ in 0..STORE_TURNS {
+        core_sim::logistics_pass::advance_logistics(&mut app.world);
+    }
+    assert!(
+        total(&app, band, FIBRE) < FIBRE_PER_HOES,
+        "a leaderless band of a human people asks nobody by itself: {}",
+        total(&app, band, FIBRE)
+    );
+    let row = core_sim::logistics_commands::world_band_goods(&app.world, band)
+        .remove(FIBRE)
+        .expect("the shortage shows as a row");
+    assert!(
+        row.inputs.committed >= FIBRE_PER_HOES,
+        "the item's inputs are committed: {}",
+        row.inputs.committed
+    );
+    assert!(row.short > 0, "short: {}", row.short);
+    let faction = app.world.get::<PopulationCohort>(band).unwrap().faction;
+    let id = *app.world.get::<core_sim::BandId>(band).unwrap();
+    let queued =
+        core_sim::logistics_commands::apply_supply_fill(&mut app.world, faction, id, Some(FIBRE))
+            .expect("the fill is accepted");
+    assert!(queued > 0, "liveness: a move was queued");
+    core_sim::logistics_pass::advance_logistics(&mut app.world);
+    assert!(
+        total(&app, band, FIBRE) >= FIBRE_PER_HOES,
+        "the fill covered it: {}",
+        total(&app, band, FIBRE)
+    );
+    assert!(auto_craft_fill(&mut app.world, band), "the awl is started");
+}
+
+/// Hundredths under the need that still count as enough: half a hundredth rounds the figure up.
+const ENOUGH_UNDER: [f32; 2] = [0.0005, 0.005];
+/// A hundredth and a bit under the need: the rounded figure is a whole hundredth short.
+const SHORT_UNDER: f32 = 0.006;
+
+/// **DO I HAVE ENOUGH IS JUDGED AT TWO DECIMALS** (a queued order): a band holding 0.0005 or 0.005
+/// under what one sled's fibre asks starts the item and its pile ends at zero, never below; one
+/// holding 0.006 under (0.994 of a unit short of whole) does not start, and does once it is topped up.
+#[test]
+fn a_queued_order_draws_at_two_decimals() {
+    for under in ENOUGH_UNDER {
+        let (mut app, band) = world(4);
+        bank(&mut app, band, HIDE, PLENTY, &HIDE_AXES);
+        bank(&mut app, band, FIBRE, FIBRE_PER_SLED - under, &FIBRE_AXES);
+        queue(&mut app, band, SLED, 1, SourcePriority::Normal);
+        staff(&mut app, band);
+        work_the_bench(&mut app);
+        let order = &bench(&app, band).orders[0];
+        assert!(
+            !order.items.is_empty() || order.made > 0,
+            "{under} under still makes the item"
+        );
+        let left = total(&app, band, FIBRE);
+        assert!(
+            (0.0..=f32::EPSILON).contains(&left),
+            "the pile ends at nothing, never below: {left}"
+        );
+    }
+    let (mut app, band) = world(4);
+    bank(&mut app, band, HIDE, PLENTY, &HIDE_AXES);
+    bank(
+        &mut app,
+        band,
+        FIBRE,
+        FIBRE_PER_SLED - SHORT_UNDER,
+        &FIBRE_AXES,
+    );
+    queue(&mut app, band, SLED, 1, SourcePriority::Normal);
+    staff(&mut app, band);
+    work_the_bench(&mut app);
+    let order = &bench(&app, band).orders[0];
+    assert!(
+        order.items.is_empty() && order.made == 0,
+        "{SHORT_UNDER} under is short: nothing starts"
+    );
+    bank(&mut app, band, FIBRE, SHORT_UNDER, &FIBRE_AXES);
+    staff(&mut app, band);
+    work_the_bench(&mut app);
+    let order = &bench(&app, band).orders[0];
+    assert!(
+        !order.items.is_empty() || order.made > 0,
+        "topped up, it is made"
+    );
+}
+
+/// **THE SAME FOR AUTO**: 0.0005 and 0.005 under starts the awl; 0.006 under waits, is fetched from
+/// an open store, and is then started.
+#[test]
+fn auto_starts_at_two_decimals_and_fetches_what_is_really_short() {
+    for under in ENOUGH_UNDER {
+        let (mut app, band) = rushford_holding(FIBRE_PER_HOES - under);
+        assert!(
+            auto_craft_fill(&mut app.world, band),
+            "Auto starts the awl from {under} less fibre than one needs"
+        );
+        staff(&mut app, band);
+        work_the_bench(&mut app);
+        let left = total(&app, band, FIBRE);
+        assert!(
+            (0.0..=f32::EPSILON).contains(&left) || left > 0.0,
+            "never below zero: {left}"
+        );
+    }
+    let (mut app, band) = rushford_holding(FIBRE_PER_HOES - SHORT_UNDER);
+    assert!(
+        !auto_craft_fill(&mut app.world, band),
+        "{SHORT_UNDER} under is short: Auto waits"
+    );
+    let need = core_sim::auto_craft::auto_wait_need(&app.world, band);
+    assert!(
+        need.contains_key(FIBRE),
+        "the wait names the fibre: {need:?}"
+    );
+    open_store_with_fibre(&mut app, band);
+    core_sim::logistics_pass::advance_logistics(&mut app.world);
+    assert!(
+        total(&app, band, FIBRE) >= FIBRE_PER_HOES,
+        "fetched: {}",
+        total(&app, band, FIBRE)
+    );
+    assert!(auto_craft_fill(&mut app.world, band), "then it is started");
+}

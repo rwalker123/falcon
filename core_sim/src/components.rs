@@ -1124,6 +1124,28 @@ impl LocalStore {
                 .all(|(material, _)| self.material_total(material) <= scalar_zero())
     }
 
+    /// **WEATHER `material` by `lost` units** (#1077): every batch loses its proportional share, at
+    /// its own reading (a reading is an average and does not move when a batch shrinks). Returns the
+    /// amount really removed, never more than the stock.
+    pub fn weather_material(&mut self, material: &str, lost: f32) -> f32 {
+        let total = self.material_total(material).to_f32();
+        if !lost.is_finite() || lost <= 0.0 || total <= 0.0 {
+            return 0.0;
+        }
+        let lost = lost.min(total);
+        let keep = 1.0 - lost / total;
+        if let Some(batches) = self.materials.get_mut(material) {
+            for batch in batches.values_mut() {
+                batch.amount = Scalar::from_f32(batch.amount.to_f32() * keep);
+            }
+            batches.retain(|_, batch| batch.amount > scalar_zero());
+            if batches.is_empty() {
+                self.materials.remove(material);
+            }
+        }
+        lost
+    }
+
     /// Every material the store holds, in id order.
     pub fn materials(
         &self,
@@ -1646,6 +1668,13 @@ pub enum TransferCause {
     /// **A delivery between two bands of one people in reach** (`logistics_pass`, #1075) — a queued
     /// move, a chief's filled ask or an answered one. The counterparty is named on both sides.
     Delivered,
+    /// **A long move putting real goods away in a store** (`goods_cache`, #1077) - gear and
+    /// materials leaving the band's own stock into a storehouse in reach of the tile it leaves.
+    /// Local, no counterparty. Food put away is the larder ledger's `foodIntoStore`, not a crossing.
+    IntoStore,
+    /// **The goods a store holds coming home** to the band that owns it, once it is back in reach.
+    /// Answers [`Self::IntoStore`]; local, no counterparty.
+    FromStore,
 }
 
 impl TransferCause {
@@ -1655,6 +1684,8 @@ impl TransferCause {
         match self {
             TransferCause::Pooled
             | TransferCause::Delivered
+            | TransferCause::IntoStore
+            | TransferCause::FromStore
             | TransferCause::DowryOut
             | TransferCause::DowryIn => TransferLink::Local,
             TransferCause::ShipmentOut
@@ -1686,6 +1717,8 @@ impl TransferCause {
             TransferCause::ExchangeIn => 10,
             TransferCause::Plunder => 11,
             TransferCause::Delivered => 12,
+            TransferCause::IntoStore => 13,
+            TransferCause::FromStore => 14,
         }
     }
 }
@@ -1744,6 +1777,9 @@ pub struct TransferCrossing {
     /// parties from one band landing in one turn are two ids and therefore two shipments. `None` for
     /// a crossing no party carried (a delivery, a dowry).
     pub party: Option<BandId>,
+    /// **The store's tile `(x, y)`** when the goods crossed to or from a fixed store
+    /// ([`TransferCause::IntoStore`] / [`TransferCause::FromStore`]), `None` otherwise.
+    pub store: Option<(u32, u32)>,
     /// A positive magnitude; [`Self::direction`] carries the sign.
     pub amount: f32,
 }
@@ -1766,6 +1802,7 @@ impl TransferCrossing {
             cause,
             counterparty: None,
             party: None,
+            store: None,
             amount,
         }
     }
@@ -1798,6 +1835,12 @@ impl TransferCrossing {
         self
     }
 
+    /// Name the store's tile the goods crossed to or from.
+    pub fn with_store(mut self, tile: bevy::prelude::UVec2) -> Self {
+        self.store = Some((tile.x, tile.y));
+        self
+    }
+
     /// **The merge key** — everything but the amount and the exact reading.
     fn same_row(&self, other: &Self) -> bool {
         self.commodity == other.commodity
@@ -1807,6 +1850,7 @@ impl TransferCrossing {
             && self.cause == other.cause
             && self.counterparty == other.counterparty
             && self.party == other.party
+            && self.store == other.store
     }
 
     /// Fold `other` (a crossing on the same row) into this one: the amounts add and each axis's
@@ -4807,8 +4851,10 @@ pub struct BatchGrade {
 /// starting_durability` of life, spent one unit at a time — crossing the durability retires a unit
 /// and starts the next, exactly as a fractional flow becomes an event on a whole-unit crossing.
 ///
-/// **Idle stock does not rot.** Nothing charges a batch that did not go out, and nothing decays one
-/// over turns, so stockpiling ahead of a hard season is a real strategy rather than a slow loss.
+/// **Idle stock wears only in the open** (#1077). Work charges a batch that went out; a unit nobody
+/// holds lies spare and weathers at `logistics_config.json` -> `weathering.gear_open_life_turns`
+/// ([`BandEquipment::weather_open`], `crate::weathering`), unless a storehouse's roof is over it - so
+/// a stockpile ahead of a hard season is a real strategy that wants a store.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EquipmentBatch {
     /// Whole units left in this batch, the one in hand included. A batch that reaches `0` is
@@ -5535,6 +5581,89 @@ impl BandEquipment {
         Some(ConsumedCondition { retired, tier })
     }
 
+    /// **WEATHER THE `open` UNITS OF `item` THE ISSUE ORDER LEAVES OVER** (#1077): gear lying spare
+    /// in the open wears out without being used, `durability / life` per unit per turn at the
+    /// durability of the tier really lying there. The ledger issues the most worn batch first
+    /// ([`Self::serving_index`]), so the units left over are the tail of that order - the least
+    /// worn batch is charged first. A batch that wears past its tier's durability retires a unit and
+    /// carries the remainder, the consumption step wear uses, and the retirement is remembered for the
+    /// readout. **Not the wear window**: weather is no work, so the wear rate a forecast reads and a
+    /// bench's cost never see it. Returns the units' worth of condition lost (whole units retired
+    /// and the fraction of the one in hand).
+    pub fn weather_open(
+        &mut self,
+        config: &crate::equipment_config::EquipmentConfig,
+        item: &str,
+        open: u32,
+        life: f32,
+    ) -> f32 {
+        let Some(def) = config.item(item) else {
+            return 0.0;
+        };
+        if open == 0 || !life.is_finite() || life <= 0.0 {
+            return 0.0;
+        }
+        let Some(batches) = self.batches.get_mut(item) else {
+            return 0.0;
+        };
+        let mut order: Vec<usize> = (0..batches.len())
+            .filter(|&index| {
+                batches[index].count > 0
+                    && batches[index].wear
+                        < def
+                            .tier_or_default(&batches[index].tier)
+                            .starting_durability
+            })
+            .collect();
+        // Issue order: the most worn first (ties to the earlier batch); the tail is spare.
+        order.sort_by(|&a, &b| {
+            batches[b]
+                .wear
+                .partial_cmp(&batches[a].wear)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let mut remaining = open;
+        let mut lost = 0.0_f32;
+        let mut retired: Vec<(String, u32)> = Vec::new();
+        for &index in order.iter().rev() {
+            if remaining == 0 {
+                break;
+            }
+            let batch = &mut batches[index];
+            let durability = def.tier_or_default(&batch.tier).starting_durability;
+            if durability <= 0.0 {
+                continue;
+            }
+            let units = remaining.min(batch.count);
+            remaining -= units;
+            let charged = units as f32 * durability / life;
+            lost += charged / durability;
+            batch.wear += charged;
+            let mut gone = 0u32;
+            while batch.count > 0 && batch.wear >= durability {
+                batch.count -= 1;
+                batch.wear -= durability;
+                gone += 1;
+            }
+            if gone > 0 {
+                retired.push((batch.tier.clone(), gone));
+            }
+        }
+        batches.retain(|batch| batch.count > 0);
+        if batches.is_empty() {
+            self.batches.remove(item);
+        }
+        for (tier, gone) in retired {
+            *self
+                .retired
+                .entry(item.to_string())
+                .or_default()
+                .entry(tier)
+                .or_default() += gone;
+        }
+        lost
+    }
+
     /// **THE KIT AS NEXT TURN OPENS**: a clone of the ledger charged each item the condition it lost per turn over the wear
     /// window ([`Self::wear_rate`]), through the ledger's own consumption step, so a shelf read off it holds the units the
     /// turn's wear leaves live. The real ledger is never touched.
@@ -5914,15 +6043,20 @@ pub enum ChiefOrderPurpose {
     Neighbour,
     /// Kit made up to the chief's goal for it, nobody lacking it yet.
     Spare,
+    /// **The weapons his militia draw** (#1077): one per militiaman no weapon arms. Opens at Low
+    /// like the stock-keeping orders and is made by spare hands only until the player raises it,
+    /// so it takes no hand from a Normal order and no worker from a rival's food.
+    Militia,
 }
 
 impl ChiefOrderPurpose {
-    /// The wire code of `BenchOrder.purpose`: `0` need (ordinary), `1` neighbour, `2` spare.
+    /// The wire code of `BenchOrder.purpose`: `0` need (ordinary), `1` neighbour, `2` spare, `3` militia.
     pub fn wire_code(self) -> u8 {
         match self {
             ChiefOrderPurpose::Need => 0,
             ChiefOrderPurpose::Neighbour => 1,
             ChiefOrderPurpose::Spare => 2,
+            ChiefOrderPurpose::Militia => 3,
         }
     }
 }
@@ -6013,11 +6147,11 @@ impl BenchOrder {
         }
     }
 
-    /// **WHETHER ONLY HANDS WITH NOTHING ELSE TO DO MAY WORK THIS ORDER**: a Neighbour or Spare order
+    /// **WHETHER ONLY HANDS WITH NOTHING ELSE TO DO MAY WORK THIS ORDER**: a Neighbour, Spare or Militia order
     /// still at the Low priority it opened at. Both staffings deal it after every other site, from
     /// the hands left over; the player raising it to Normal or High makes it an ordinary order.
     pub fn is_spare_hands_only(&self) -> bool {
-        self.purpose != ChiefOrderPurpose::Need && self.priority == SourcePriority::Low
+        !matches!(self.purpose, ChiefOrderPurpose::Need) && self.priority == SourcePriority::Low
     }
 
     /// **Items this order still owes** — `count − made`, never below zero.
@@ -7333,13 +7467,23 @@ pub struct LaborAllocation {
     /// `fauna::herd_build_verb` read the meters, so an entry on ground that has moved on is **dead
     /// rather than stalled**, and the declaration answers only for a meter at zero.
     ///
-    /// **Nothing enrols itself, and a rung that erodes back below its cost is not re-adopted.**
-    /// Repairing it is a fresh decision the player makes by declaring it again.
+    /// **A finished rung that slips below its top is repaired by the sim itself**
+    /// ([`LaborAllocation::repairs`]): the declaration is made for the band, marked, and dealt
+    /// only spare hands. A source that was never finished is not enrolled.
     ///
     /// **It is intent, not telemetry**, so it rides the manual `PartialEq` below beside the
     /// assignments and the fund mode, and it is `SimState` by the same route they are
     /// (`capture_sim_state` clones the whole component).
     pub builds: Vec<BuildDeclaration>,
+    /// **THE DECLARATIONS IN [`Self::builds`] THE SIM MADE ITSELF TO REPAIR A SLIPPED RUNG** - a
+    /// stored mark beside the declaration. A repair is a build like any other and is staffed like
+    /// one; the mark only says the sim declared it (`is_repair` on the wire). The player's order of
+    /// the same build removes the mark (`declare_build_replacing`), and stopping the build drops it
+    /// ([`Self::stop_build`]). Intent, saved, inside the allocation's equality.
+    pub repairs: Vec<BuildSource>,
+    /// **REPAIRS THE PLAYER STOPPED**, held until the rung is no longer slipped (back at its top,
+    /// or lost), so `unqueue` stays in force until the rung is finished again and slips again.
+    pub repairs_stopped: Vec<BuildSource>,
     /// **The band's militia**: how many of its workers answer the call when its camp is attacked
     /// or a war party is raised. A count, clamped to the working-age workers in camp at use; a
     /// new band opens at `battle.militia_opening_share` of its workers.
@@ -7448,6 +7592,8 @@ impl PartialEq for LaborAllocation {
             && self.handed_rows == other.handed_rows
             && self.upkeep_fund_mode == other.upkeep_fund_mode
             && self.builds == other.builds
+            && self.repairs == other.repairs
+            && self.repairs_stopped == other.repairs_stopped
             && self.militia == other.militia
     }
 }
@@ -9028,6 +9174,9 @@ impl LaborAllocation {
         if !self.holds_build_source(&source, &road_holding_unchanged) {
             return None;
         }
+        // An order of the build is the player's (or a leader's) decision: it is never a repair.
+        self.repairs.retain(|held| held != &source);
+        self.repairs_stopped.retain(|held| held != &source);
         match self.builds.iter_mut().find(|entry| entry.source == source) {
             Some(entry) => {
                 let displaced = entry.clone();
@@ -9049,6 +9198,36 @@ impl LaborAllocation {
         };
         self.builds.remove(idx);
         self.build_crews.retain(|(held, _)| held != source);
+        self.repairs.retain(|held| held != source);
+        true
+    }
+
+    /// **THE PLAYER STOPS A BUILD** (`unqueue`): [`Self::stop_build`], and a stopped repair stays
+    /// stopped until the rung is back at its top and slips again (`repairs_stopped`).
+    pub fn stop_build_by_order(&mut self, source: &BuildSource) -> bool {
+        let was_repair = self.is_repair(source);
+        let stopped = self.stop_build(source);
+        if stopped && was_repair {
+            self.repairs_stopped.push(source.clone());
+        }
+        stopped
+    }
+
+    /// Whether the declared build on `source` is a repair the sim made.
+    pub fn is_repair(&self, source: &BuildSource) -> bool {
+        self.repairs.iter().any(|held| held == source)
+    }
+
+    /// **DECLARE A REPAIR OF `source`** unless this band already declares a build there or the
+    /// player stopped the repair. Returns whether it was declared.
+    pub fn declare_repair(&mut self, source: BuildSource, job: BuildJob) -> bool {
+        if self.has_build(&source) || self.repairs_stopped.iter().any(|held| held == &source) {
+            return false;
+        }
+        if !self.declare_build(source.clone(), job) {
+            return false;
+        }
+        self.repairs.push(source);
         true
     }
 
@@ -9142,6 +9321,8 @@ impl LaborAllocation {
         let declared = &self.builds;
         self.build_crews
             .retain(|(source, _)| declared.iter().any(|entry| &entry.source == source));
+        self.repairs
+            .retain(|source| declared.iter().any(|entry| &entry.source == source));
         dropped
     }
 

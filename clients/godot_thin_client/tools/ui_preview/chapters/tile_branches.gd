@@ -70,11 +70,20 @@ func _catalog() -> Array:
 			"food_stores:unstored", 40.0, 0.0, "", 0.0),
 	]
 
+## The id made into a title, as the server does (`knowledge_title_from_id`): `food_stores:unstored` -> `Unstored`, `storage_pit` -> `Storage Pit`.
+## The rung's `label` is the config's own word (`No store`); a fixture that put the label in `display_name` too could not tell which one a
+## reader used.
+static func _title_of_key(key: String) -> String:
+	var words: PackedStringArray = []
+	for word in key.get_slice(":", 1).split("_", false):
+		words.append(word.substr(0, 1).to_upper() + word.substr(1))
+	return " ".join(words)
+
 func _rung(key: String, branch: String, order: int, display: String, fallback: String, verb: String,
 		unlock: String, requires: String, work: float, pile: float, pile_id: String,
 		min_belief: float) -> Dictionary:
 	return {
-		"rung_key": key, "branch": branch, "order": order, "display_name": display,
+		"rung_key": key, "branch": branch, "order": order, "display_name": _title_of_key(key),
 		"label": display, "label_fallback": fallback, "verb": verb, "source_kind": "tile",
 		"unlock_knowledge": unlock, "requires_rung": requires, "earns_knowledge": "",
 		"work_cost": work, "build_material_cost": pile, "build_material_id": pile_id,
@@ -208,6 +217,9 @@ func _collect_meta(root: Node, meta: String, out: Array[Control] = []) -> Array[
 ## The card row that states a branch, off the CATALOG exactly as the producer reads it (the dead's own
 ## `Sacred site` row for the belief site term, the branch's display name for the other).
 func _row_key(branch: String) -> String:
+	# A store of ours that stands is keyed by its own name (`Storage pit  14 / 400`), not by its branch's.
+	if branch == STORES_BRANCH and String(h._hud.tile_detail.text).contains("[color=#%s]%s[/color]" % [HudStyle.INK_DIM_HEX, PIT_NAME]):
+		return PIT_NAME
 	var ladder := HudTileVocab.tile_ladder(_catalog())
 	return HudTileVocab.readout_row_key(HudTileVocab.first_buildable(ladder, branch),
 		h._hud._topbar.ladder_branches())
@@ -236,32 +248,44 @@ func _door_count() -> int:
 func _sheet() -> Node:
 	return h._hud._drawercompose._compose_sheet
 
+func _sheet_text() -> String:
+	var parts: Array[String] = []
+	var stack: Array = [_sheet()]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is Label:
+			parts.append((node as Label).text)
+		elif node is Button:
+			parts.append((node as Button).text)
+		stack.append_array(node.get_children())
+	return " | ".join(parts)
+
 func _close_sheet() -> void:
 	h._hud._drawercompose.close_compose_sheet()
 
-## Open the crew sheet from the tile card's own button, set the stepper to `plus_presses` more than the
-## seeded crew and commit; returns the command line the real builder makes of the emitted payload.
-func _commit_crew(branch: String, plus_presses: int) -> String:
+## Open the build sheet from the tile card's own door and press its one button; returns the command lines the real builders make
+## of the emitted payloads, in the order they go out: the no-limit crew line, then the explicit first build.
+func _commit_build(branch: String) -> Array:
 	if not _is_door(branch):
-		return "<no crew door>"
+		return ["<no door>"]
 	var sent: Array = []
-	var sink := func(payload: Dictionary) -> void: sent.append(payload)
+	var sink := func(payload: Dictionary) -> void: sent.append(["assign", payload])
+	var build_sink := func(payload: Dictionary) -> void: sent.append(["build", payload])
 	h._hud.assign_labor_requested.connect(sink)
+	h._hud.improvement_requested.connect(build_sink)
 	_press_door(branch)
 	await h._settle()
-	for _i in range(plus_presses):
-		var row := Q.find_meta_node(_sheet(), HudTileVocab.CREW_ROW_META)
-		if row == null:
-			break
-		((row as Node).get_child((row as Node).get_child_count() - 1) as Button).pressed.emit()
-		await h._settle()
 	var commit := Q.find_meta_node(_sheet(), HudWidgets.COMPOSE_COMMIT_META) as Button
 	if commit != null:
 		commit.pressed.emit()
 	await h._settle()
 	h._hud.assign_labor_requested.disconnect(sink)
-	return String((MAIN_SCRIPT.format_assign_labor(sent[0]) as Dictionary).get("line", "")) \
-		if not sent.is_empty() else "<nothing emitted>"
+	h._hud.improvement_requested.disconnect(build_sink)
+	var lines: Array = []
+	for entry in sent:
+		lines.append(String((MAIN_SCRIPT.format_assign_labor(entry[1]) as Dictionary).get("line", "")) if entry[0] == "assign" \
+			else String((MAIN_SCRIPT.format_improvement(entry[1], h._hud.ladder_rungs()) as Dictionary).get("line", "")))
+	return lines
 
 ## Open the step card on one branch and press its first ORDERED rung; returns the `build` line, or the
 ## reason none was sent.
@@ -344,7 +368,7 @@ func run(harness) -> void:
 		_row_key(BELIEF_BRANCH) == DetailFormat.SACRED_GROUND_ROW and _is_door(BELIEF_BRANCH))
 	h._assert_hud("…the store row is keyed by the catalog's branch name and reads the standing rung",
 		_row_key(STORES_BRANCH) == "Food stores" and _is_door(STORES_BRANCH)
-			and String(h._hud.tile_detail.text).contains("No store"))
+			and String(h._hud.tile_detail.text).contains("No store") and not String(h._hud.tile_detail.text).contains("Unstored"))
 	h._assert_hud("…the retired foot buttons are gone from the scene",
 		not _foot_stack_exists())
 	_row_order_claims(_tile(BELIEF_PRESENT), true, "a sacred-ground door")
@@ -422,17 +446,19 @@ func run(harness) -> void:
 	h._assert_hud("the Sacred site door opens the crew sheet on its branch",
 		h._hud.is_compose_sheet_open() and h._hud._compose.kind() == ComposeState.KIND_TILE
 			and h._hud._compose.subject() == "%d,%d:%s" % [TILE_X, TILE_Y, BELIEF_BRANCH])
-	await h._save("tile_branches_crew_sheet")
+	await h._save("tile_branches_build_sheet")
+	h._assert_hud("the build sheet has no crew stepper and no `Assign crew`",
+		not _sheet_text().contains("Assign crew") and not _sheet_text().contains("Crew") and _sheet_text().to_lower().contains("monument"))
 	_close_sheet()
 	await h._settle()
-	var line := await _commit_crew(BELIEF_BRANCH, 1)
-	h._assert_hud("the monument crew sheet emits the exact crew line (%s)" % line,
-		line == "assign_labor %d %d tile %s %d %d %d" % [
-			HudConst.PLAYER_FACTION_ID, band_id, BELIEF_BRANCH, TILE_X, TILE_Y, 2])
-	var pit_line := await _commit_crew(STORES_BRANCH, 0)
-	h._assert_hud("the pit crew sheet emits the same grammar on its own branch (%s)" % pit_line,
-		pit_line == "assign_labor %d %d tile %s %d %d %d" % [
-			HudConst.PLAYER_FACTION_ID, band_id, STORES_BRANCH, TILE_X, TILE_Y, 1])
+	var lines := await _commit_build(BELIEF_BRANCH)
+	h._assert_hud("the monument sheet sends the no-limit crew line, then the explicit build (%s)" % str(lines),
+		lines == ["assign_labor %d %d tile %s %d %d 0" % [HudConst.PLAYER_FACTION_ID, band_id, BELIEF_BRANCH, TILE_X, TILE_Y],
+			"build raise %d %d %d" % [HudConst.PLAYER_FACTION_ID, TILE_X, TILE_Y]])
+	var pit_lines := await _commit_build(STORES_BRANCH)
+	h._assert_hud("the pit sheet sends the same two lines on its own branch (%s)" % str(pit_lines),
+		pit_lines == ["assign_labor %d %d tile %s %d %d 0" % [HudConst.PLAYER_FACTION_ID, band_id, STORES_BRANCH, TILE_X, TILE_Y],
+			"build dig %d %d %d" % [HudConst.PLAYER_FACTION_ID, TILE_X, TILE_Y]])
 
 	# ---- THE STEP CARD'S GATES (the producer, one claim per gate per branch) -----------------------
 	var learned := {RITUAL: 1.0, STORAGE: 1.0}
@@ -855,6 +881,7 @@ func _store_row(owned: bool, owner_id: int, in_reach: bool, spoiled: float) -> D
 	row["has_store_owner"] = owned
 	row["store_owner_band"] = owner_id
 	row["store_in_reach"] = in_reach
+	row["own_people"] = true
 	return row
 
 ## The Work tab's store line for one staged row (null where none is drawn).
@@ -956,20 +983,20 @@ func _store_reach_claims() -> void:
 	var held := [{"rung": "food_stores:storage_pit", "keeping": "dry", "shelf_life_turns": SHELF_LIFE_TURNS}]
 	var near := await _store_card_markup(band, _store_row(true, own_id, true, 0.0), held)
 	var near_hover := _reason_text(STORES_BRANCH)
-	h._assert_hud("tile card, in reach: `Storage pit · 14 / 400`, no WARN ink",
-		near.contains("%s · %s" % [PIT_NAME, CARD_LINE]) and _plain_value(near, PIT_NAME)
-			and not near.contains("⚠") and not near.contains("out of reach") and not near.contains("stored") and not _warn_value(near, PIT_NAME))
+	h._assert_hud("tile card, in reach: `Storage pit  14 / 400`, the store's name the key, no WARN ink",
+		near.contains(PIT_NAME) and _plain_value(near, CARD_LINE) and not near.contains("Food stores")
+			and not near.contains("⚠") and not near.contains("out of reach") and not near.contains("stored") and not _warn_value(near, CARD_LINE))
 	h._assert_hud("tile card, in reach: the row is still a door", _is_door(STORES_BRANCH))
 	await h._save("tile_store_in_reach")
 	var far := await _store_card_markup(band, _store_row(true, own_id, false, 0.0), held)
 	var far_hover := _reason_text(STORES_BRANCH)
 	h._assert_hud("tile card, out of reach: the pair plus ⚠, WARN ink, no words",
-		far.contains("%s · %s" % [PIT_NAME, CARD_LINE_WARN]) and _warn_value(far, PIT_NAME)
+		far.contains(PIT_NAME) and far.contains(CARD_LINE_WARN) and _warn_value(far, CARD_LINE)
 			and not far.contains("out of reach"))
 	await h._save("tile_store_out_of_reach")
 	var spoiled_card := await _store_card_markup(band, _store_row(true, own_id, true, SPOILED_THIS_TURN), held)
 	h._assert_hud("tile card, spoiling in reach: the pair plus ⚠, WARN ink, the spoiled line on the hover",
-		spoiled_card.contains("%s · %s" % [PIT_NAME, CARD_LINE_WARN]) and _warn_value(spoiled_card, PIT_NAME)
+		spoiled_card.contains(CARD_LINE_WARN) and _warn_value(spoiled_card, CARD_LINE)
 			and not spoiled_card.contains("spoiled") and _reason_text(STORES_BRANCH).contains(HudWorkVocab.STORE_SPOILED_HOVER_FORMAT % 3))
 	# -- the hover
 	var owner_line := HudWorkVocab.STORE_OWNER_HOVER_FORMAT % band_name
@@ -987,15 +1014,16 @@ func _store_reach_claims() -> void:
 		no_shelf.contains(CARD_LINE) and not no_shelf_hover.contains("Dry food keeps")
 			and no_shelf_hover.contains(owner_line))
 	# -- a store owned by a band that is not the player's, an unowned one, an unpublished one
-	var foreign := await _store_card_markup(band,
-		_store_row(true, own_id + OTHER_PEOPLES_BAND_ID_OFFSET, false, 0.0), held)
+	var foreign_row := _store_row(true, own_id + OTHER_PEOPLES_BAND_ID_OFFSET, false, 0.0)
+	foreign_row["own_people"] = false
+	var foreign := await _store_card_markup(band, foreign_row, held)
 	var foreign_hover := _reason_text(STORES_BRANCH)
 	h._assert_hud("tile card, store owned by a band that is not ours: the rung name only, nothing on the hover",
-		_plain_value(foreign, PIT_NAME) and not foreign.contains("stored") and not foreign.contains("out of reach")
+		_plain_value(foreign, PIT_NAME) and not foreign.contains(CARD_LINE) and not foreign.contains("stored") and not foreign.contains("out of reach")
 			and not foreign_hover.contains("Dug by"))
 	var orphan := await _store_card_markup(band, _store_row(false, 0, false, 0.0), held)
-	h._assert_hud("tile card, store with no owner: the rung name only",
-		_plain_value(orphan, PIT_NAME) and not orphan.contains("stored"))
+	h._assert_hud("tile card, store with no owner that holds food is still ours: `Storage pit  14 / 400`",
+		orphan.contains(PIT_NAME) and _plain_value(orphan, CARD_LINE) and not orphan.contains("stored"))
 	var unpublished := _improvement_row(STORES_BRANCH, "food_stores:storage_pit")
 	unpublished["has_store_owner"] = true
 	unpublished["store_owner_band"] = own_id

@@ -19,6 +19,8 @@ var _leader := false
 var _names: Dictionary = {}
 var _count_names: Dictionary = {}
 var _moved_text := ""
+## The row's right-hand cells (`HudStoresVocab.row_cells`): number + icon, with their hovers.
+var _cells: Array = []
 ## The tab's shared column widths (`measure`): `{name, have, moved, status}`.
 var _cols: Dictionary = {}
 var _icon: Texture2D = null
@@ -40,6 +42,7 @@ func setup(row: Dictionary, leader: bool, names: Dictionary, moved_text: String,
 	_names = names
 	_count_names = count_names
 	_moved_text = moved_text
+	_cells = HudStoresVocab.row_cells(row, moved_text, moved_tip, maker_name)
 	_cols = columns if not columns.is_empty() else measure([row], leader, names, {String(row.get("good", "")): moved_text})
 	_icon = ProductionWidgets.icon_for(String(row.get("good", "")))
 	_scale = HudStoresVocab.bar_scale(row, leader)
@@ -77,6 +80,10 @@ const COL_NAME := "name"
 const COL_HAVE := "have"
 const COL_MOVED := "moved"
 const COL_STATUS := "status"
+## The `+12 in stores nearby` beside the stock; `0` wide when no row of the tab has one.
+const COL_NEAR := "near"
+## The rain cloud of a good wearing out in the open, the first column after the figures; `0` wide when no row of the tab has one.
+const COL_WEARING := "wearing"
 
 ## `have / goal` (a leader band's rows, the goal following the handle while it is held) or `have / hands` (a chiefless band has no
 ## goals, so its kit rows keep the hands the kit must reach); `have` alone where the row states no second figure. `goal_units` is
@@ -94,11 +101,6 @@ static func figure_for(row: Dictionary, leader: bool, goal_units: float = -1.0) 
 func figure_text() -> String:
 	return figure_for(_row, _leader, _goal_units() if _held_value >= 0 else -1.0)
 
-## The words in the moved slot: a queued move outranks last turn's chip (`HudStoresVocab.queued_text`).
-static func moved_words(row: Dictionary, chip_text: String) -> String:
-	var queued := HudStoresVocab.queued_text(row)
-	return queued if queued != "" else chip_text
-
 ## **THE TAB'S COLUMNS, measured once over every drawn row** and handed to each, so figures, handles and status words line up and two
 ## bars compare: `{name, have, moved, status}` (all px). `name` is the widest title (held between the vocab's bounds); `have` the
 ## widest figure plus the trend arrow; `moved` the widest chip / queued word, `0` when no row shows one (its gap goes with it);
@@ -110,18 +112,21 @@ static func measure(rows: Array, leader: bool, names: Dictionary, chips: Diction
 	var have_w := 0.0
 	var moved_w := 0.0
 	var status_w := 0.0
+	var near_w := 0.0
+	var wearing_w := 0.0
 	for row_variant in rows:
 		var row: Dictionary = row_variant
 		var good := String(row.get("good", ""))
 		name_w = maxf(name_w, BandStoresView.title_width(HudStoresVocab.good_title(good, names)))
 		have_w = maxf(have_w, font.get_string_size(figure_for(row, leader), HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x)
-		var moved := moved_words(row, String(chips.get(good, "")))
-		if moved != "":
-			moved_w = maxf(moved_w, font.get_string_size(moved, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x)
-		status_w = maxf(status_w, font.get_string_size(HudStoresVocab.status_with_making(row), HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x)
+		var cells := HudStoresVocab.row_cells(row, String(chips.get(good, "")))
+		wearing_w = maxf(wearing_w, StoreCellIcons.cells_width(HudStoresVocab.cells_in(cells, HudStoresVocab.SLOT_WEARING), font, small))
+		near_w = maxf(near_w, StoreCellIcons.cells_width(HudStoresVocab.cells_in(cells, HudStoresVocab.SLOT_NEAR), font, small))
+		moved_w = maxf(moved_w, StoreCellIcons.cells_width(HudStoresVocab.cells_in(cells, HudStoresVocab.SLOT_MOVED), font, small))
+		status_w = maxf(status_w, StoreCellIcons.cells_width(HudStoresVocab.cells_in(cells, HudStoresVocab.SLOT_STATUS), font, small))
 	return {COL_NAME: clampf(name_w, HudStoresVocab.NAME_WIDTH_MIN, HudStoresVocab.NAME_WIDTH_MAX),
 		COL_HAVE: have_w + HudStoresVocab.TREND_GAP + HudStoresVocab.TREND_HALF_WIDTH * 2.0,
-		COL_MOVED: moved_w, COL_STATUS: status_w}
+		COL_WEARING: wearing_w, COL_NEAR: near_w, COL_MOVED: moved_w, COL_STATUS: status_w}
 
 ## Does the row's layout hold at its current width: the bar at or above its minimum, and the status column ending inside the row?
 func fits() -> bool:
@@ -135,20 +140,26 @@ func fits() -> bool:
 func _font() -> Font:
 	return get_theme_default_font()
 
-## Where each cell starts: `{bar_x, bar_w, have_x, moved_x, status_x}`. Every width but the bar's is the tab's shared column; the bar
+## Where each cell starts: `{bar_x, bar_w, have_x, wearing_x, near_x, moved_x, status_x}`. Every width but the bar's is the tab's shared column; the bar
 ## takes what the columns leave, between `BAR_MIN_WIDTH` and `BAR_WIDTH`, so every row of the tab has the same bar and nothing here
 ## reads the held handle, so the bar never moves under the pointer. `bar_w_wanted` is the unclamped room.
 func _geometry() -> Dictionary:
 	var gap := float(HudStoresVocab.ROW_CELL_GAP)
 	var moved_w := float(_cols[COL_MOVED])
 	var moved_block := moved_w + gap if moved_w > 0.0 else 0.0
+	var wearing_w := float(_cols.get(COL_WEARING, 0.0))
+	var wearing_block := wearing_w + gap if wearing_w > 0.0 else 0.0
+	var near_w := float(_cols.get(COL_NEAR, 0.0))
+	var near_block := near_w + gap if near_w > 0.0 else 0.0
 	var bar_x := float(HudStoresVocab.ROW_PADDING) + HudStoresVocab.ICON_SIZE + gap + float(_cols[COL_NAME]) + gap
-	var after_bar := gap + float(_cols[COL_HAVE]) + gap + moved_block + float(_cols[COL_STATUS]) + gap + HudStoresVocab.CHEVRON_WIDTH
+	var after_bar := gap + float(_cols[COL_HAVE]) + gap + wearing_block + near_block + moved_block + float(_cols[COL_STATUS]) + gap + HudStoresVocab.CHEVRON_WIDTH
 	var wanted := size.x - bar_x - after_bar
 	var bar_w := clampf(wanted, HudStoresVocab.BAR_MIN_WIDTH, HudStoresVocab.BAR_WIDTH)
 	var have_x := bar_x + bar_w + gap
-	var moved_x := have_x + float(_cols[COL_HAVE]) + gap
-	return {"bar_x": bar_x, "bar_w": bar_w, "bar_w_wanted": wanted, "have_x": have_x, "moved_x": moved_x,
+	var wearing_x := have_x + float(_cols[COL_HAVE]) + gap
+	var near_x := wearing_x + wearing_block
+	var moved_x := near_x + near_block
+	return {"bar_x": bar_x, "bar_w": bar_w, "bar_w_wanted": wanted, "have_x": have_x, "wearing_x": wearing_x, "near_x": near_x, "moved_x": moved_x,
 		"status_x": moved_x + moved_block}
 
 ## Where the words in the status slot start. At rest, the status column. While a handle is held and its `keep ...` words would run
@@ -205,12 +216,56 @@ func _over_hands_tick(pos: Vector2) -> bool:
 	var hands := float(_row.get("hands", 0.0))
 	return HudStoresVocab.is_kit(_row) and hands > 0.0 and _mark_hit_rect(hands, HudStoresVocab.HANDS_TICK_WIDTH).has_point(pos)
 
+## The cells with where each sits: `[{cell, rect}]` (the rect spans the row's height, so a hover lands anywhere on the pair). While a
+## handle is held the status slot is the `keep ...` words, which have no cells.
+func cell_rects() -> Array:
+	var g := _geometry()
+	var font := _font()
+	var small := HudStoresVocab.SMALL_FONT_SIZE
+	var out: Array = []
+	var starts := {HudStoresVocab.SLOT_WEARING: g["wearing_x"], HudStoresVocab.SLOT_NEAR: g["near_x"],
+		HudStoresVocab.SLOT_MOVED: g["moved_x"], HudStoresVocab.SLOT_STATUS: g["status_x"]}
+	for slot in starts:
+		if slot == HudStoresVocab.SLOT_STATUS and _held_value >= 0:
+			continue
+		var x := float(starts[slot])
+		for cell in HudStoresVocab.cells_in(_cells, slot):
+			var width := StoreCellIcons.cell_width(cell as Dictionary, font, small)
+			out.append({"cell": cell, "rect": Rect2(x, 0.0, width, size.y)})
+			x += width + HudStoresVocab.CELL_PAIR_GAP
+	return out
+
+## The row's cells as data (what is drawn).
+func cells() -> Array:
+	return _cells
+
+func _cell_at(pos: Vector2) -> Dictionary:
+	for entry in cell_rects():
+		if (entry["rect"] as Rect2).has_point(pos):
+			return entry["cell"]
+	return {}
+
+## Where the trend arrow is drawn (row-local), `Rect2()` when there is none.
+func trend_rect() -> Rect2:
+	if HudStoresVocab.trend(_row) == 0:
+		return Rect2()
+	var small := HudStoresVocab.SMALL_FONT_SIZE
+	var x := float(_geometry()["have_x"]) + _font().get_string_size(figure_text(), HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x + HudStoresVocab.TREND_GAP
+	return Rect2(x, 0.0, HudStoresVocab.TREND_HALF_WIDTH * 2.0, size.y)
+
 ## The hover, by position (the handle outranks the tick when both are under the pointer).
 func _get_tooltip(at_position: Vector2) -> String:
 	if _over_handle(at_position):
 		return HudStoresVocab.handle_tip(_row, _current_value(), _names, _count_names)
 	if _over_hands_tick(at_position):
 		return HudStoresVocab.hands_tip(_row, _names, _count_names)
+	var over := _cell_at(at_position)
+	if not over.is_empty():
+		return String(over["tip"])
+	if trend_rect().has_point(at_position):
+		return HudStoresVocab.trend_tip(_row)
+	if HudStoresVocab.has_open(_row) and _bar_rect().grow(HudStoresVocab.GOAL_HANDLE_OVERHANG).has_point(at_position):
+		return HudStoresVocab.split_tip(_row)
 	return tooltip_text
 
 ## A leader row's handle takes the horizontal-resize cursor; the rest of the row is a pointing hand where the row leads somewhere. `get_cursor_shape` is not
@@ -241,35 +296,21 @@ func _draw() -> void:
 	draw_string(font, Vector2(float(g["have_x"]), baseline), have_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small, HudStyle.INK_DIM)
 	_draw_trend(Vector2(float(g["have_x"]) + font.get_string_size(have_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x
 		+ HudStoresVocab.TREND_GAP, mid))
-	var status_x := float(g["status_x"])
-	var moved_x := float(g["moved_x"])
-	var moved_w := float(_cols[COL_MOVED])
-	var status_room := size.x - status_x - HudStoresVocab.CHEVRON_WIDTH - gap
-	var status_origin := status_origin_x()
-	# **A QUEUED MOVE OUTRANKS BOTH** last turn's `+1` chip and the making count for the moved slot (`moved_words`); the other two stay
-	# on the tooltip. The slot is the tab's one width, so it holds the widest of them on every row.
-	var queued := HudStoresVocab.queued_text(_row)
-	var moved_shown := not (held and status_origin < status_x)
-	if queued != "" and moved_shown:
-		draw_string(font, Vector2(moved_x, baseline), queued, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small,
-			HudStyle.HEALTHY if HudStoresVocab.coming_of(_row) > 0 and not HudStoresVocab.is_covered(_row) else HudStyle.INK_DIM)
-	elif queued == "" and _moved_text != "" and moved_shown:
-		draw_string(font, Vector2(moved_x, baseline), _moved_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small,
-			HudStyle.HEALTHY if _moved_text.begins_with("+") else HudStyle.INK_DIM)
-	var status := HudStoresVocab.keep_text(_row, _held_value, _names) if held else HudStoresVocab.status_text(_row)
-	if not held and HudStoresVocab.status_with_making(_row) != status:
-		# The joined `short 3 · 2 being made` / `short 2 · 2 ordered` where the status column holds it; else the bare status, with
-		# the making count in the moved slot when that is free and wide enough, else on the tooltip alone.
-		var joined := HudStoresVocab.status_with_making(_row)
-		if font.get_string_size(joined, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x <= status_room:
-			status = joined
-		elif HudStoresVocab.making_of(_row) > 0:
-			var making := HudStoresVocab.making_text(_row)
-			var making_w := font.get_string_size(making, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x
-			if queued == "" and _moved_text == "" and making_w <= moved_w:
-				draw_string(font, Vector2(moved_x, baseline), making, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small, HudStyle.INK_DIM)
-	var ink := HudStyle.SIGNAL if held else HudStoresVocab.status_color(_row)
-	draw_string(font, Vector2(status_origin, baseline), status, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small, ink)
+	if not held:
+		for entry in cell_rects():
+			var rect: Rect2 = entry["rect"]
+			StoreCellIcons.draw_cell(self, entry["cell"], rect.position.x, mid, font, small)
+	else:
+		# While a handle is held the status slot is the sentence being read: `keep 15 turns · 75 food`, in words.
+		var status_x := float(g["status_x"])
+		var status_origin := status_origin_x()
+		for entry in cell_rects():
+			if String((entry["cell"] as Dictionary)["slot"]) == HudStoresVocab.SLOT_MOVED and status_origin < status_x:
+				continue
+			var rect: Rect2 = entry["rect"]
+			StoreCellIcons.draw_cell(self, entry["cell"], rect.position.x, mid, font, small)
+		draw_string(font, Vector2(status_origin, baseline), HudStoresVocab.keep_text(_row, _held_value, _names),
+			HORIZONTAL_ALIGNMENT_LEFT, -1.0, small, HudStyle.SIGNAL)
 	if not held and _leads:
 		draw_string(font, Vector2(size.x - HudStoresVocab.CHEVRON_WIDTH, baseline), HudStoresVocab.CHEVRON,
 			HORIZONTAL_ALIGNMENT_LEFT, HudStoresVocab.CHEVRON_WIDTH, fs, HudStyle.INK_FAINT)
@@ -292,15 +333,16 @@ func _draw_trend(at: Vector2) -> void:
 	var trend := HudStoresVocab.trend(_row)
 	if trend == 0:
 		return
+	var ink := HudStoresVocab.trend_color(_row)
 	var half := HudStoresVocab.TREND_HALF_WIDTH
 	var tall := HudStoresVocab.TREND_HEIGHT * 0.5
 	var cx := at.x + half
 	if trend > 0:
 		draw_colored_polygon(PackedVector2Array([Vector2(cx - half, at.y + tall), Vector2(cx + half, at.y + tall),
-			Vector2(cx, at.y - tall)]), HudStyle.INK_DIM)
+			Vector2(cx, at.y - tall)]), ink)
 	else:
 		draw_colored_polygon(PackedVector2Array([Vector2(cx - half, at.y - tall), Vector2(cx + half, at.y - tall),
-			Vector2(cx, at.y + tall)]), HudStyle.INK_DIM)
+			Vector2(cx, at.y + tall)]), ink)
 
 func _draw_bar() -> void:
 	var rect := _bar_rect()
@@ -308,7 +350,14 @@ func _draw_bar() -> void:
 	var short := HudStoresVocab.is_short(_row)
 	var fill := HudStoresVocab.status_color(_row) if short else HudStyle.INK_FAINT
 	var stock_px := _px(float(_row.get("stock", 0.0)))
-	draw_rect(Rect2(rect.position, Vector2(stock_px, rect.size.y)), fill)
+	# A material or kit row with goods in the open draws two tones: the safe part, then the part wearing out.
+	var open_px := _px(HudStoresVocab.open_units(_row))
+	if open_px > 0.0:
+		# The safe part is the calm ink whatever the row's status, so the open part's muted amber is always a second tone.
+		fill = HudStyle.INK_DIM
+	draw_rect(Rect2(rect.position, Vector2(stock_px - open_px, rect.size.y)), fill)
+	if open_px > 0.0:
+		draw_rect(Rect2(rect.position + Vector2(stock_px - open_px, 0.0), Vector2(open_px, rect.size.y)), HudStoresVocab.open_tone())
 	var hands := float(_row.get("hands", 0.0))
 	if HudStoresVocab.is_kit(_row) and hands > 0.0:
 		var hx := rect.position.x + _px(hands)

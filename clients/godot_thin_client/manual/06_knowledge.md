@@ -31,10 +31,11 @@ Knowledge grows from the work that needs it. For example:
 |---|---|
 | Cultivation | Gathering from wild patches |
 | Penning | Keeping tamed herds |
+| Storage | Seeing food rot, and goods wear out in the open |
 | Granaries | Keeping a dug storage pit |
 | Writing | Moving goods through granaries and along routes |
 
-Herd lore, travois, drives, storage, ritual, messengers, woodcraft, quarrying and selective breeding are learned the same way. Crafts are learned by finishing things at the bench.
+Herd lore, travois, drives, ritual, messengers, woodcraft, quarrying and selective breeding are learned the same way. Crafts are learned by finishing things at the bench.
 
 ## Unit sizes: learned by fighting
 

@@ -11,7 +11,7 @@ extends RefCounted
 ## HUD which channel is active (`note_overlay_channel`) and it answers the HUD's request to close by
 ## clearing that channel — the same one path the picker, the menu's ✕ and the stage's Back all take live.
 
-const EXPECTED_CHECKPOINTS := 1190
+const EXPECTED_CHECKPOINTS := 1210
 
 ## The two stage widths the one-column claim is held to (`stage_fit.gd` draws both).
 const NARROW_STAGE_WIDTH := 568.0
@@ -125,6 +125,7 @@ func run(harness) -> void:
 	await _stock_tab_states()
 	await _order_detail_states()
 	await _group_indent_states()
+	await _bench_card_auto_states()
 	_leave_clean()
 
 func _on_close_requested() -> void:
@@ -5146,3 +5147,102 @@ func _group_indent_states() -> void:
 			lines == ["%s order 0 priority low place 0" % head_of_line])
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	_leave_clean()
+
+
+# ---- the benches list's Auto switch (#1222) --------------------------------------------------------------
+
+const AUTO_CARD_BANDS := 4
+const AUTO_CARD_ON_INDEX := 3      # the idle bench, so its card says why Auto made nothing
+const AUTO_CARD_REASON := "short of hide"
+const AUTO_CARD_FLIPPED_INDEX := 0
+
+## Each card of the whole-people list wears its band's Auto switch: a real press sends THAT band's `bench_auto` with the state
+## flipped and opens nothing; an idle bench with Auto on says why in place of "Idle".
+func _bench_card_auto_states() -> void:
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	var bands := _bands(AUTO_CARD_BANDS)
+	var on_bench: Dictionary = (bands[AUTO_CARD_ON_INDEX] as Dictionary)["bench"]
+	on_bench[HudCraftingVocab.BENCH_AUTO_KEY] = true
+	on_bench[HudCraftingVocab.BENCH_AUTO_WAIT_REASON_KEY] = AUTO_CARD_REASON
+	_feed(bands)
+	h._hud.production()._set_scope(ProductionScope.whole())
+	h._hud.production()._picked = ""
+	await h._settle()
+	var list := _controller().bench_list()
+	var switches: Array = []
+	for card in _cards_of(list):
+		switches.append(_by_meta_any(card, HudCraftingVocab.BENCH_AUTO_SWITCH_META))
+	h._assert_hud("a frame of four benches: every card wears an Auto switch", switches.size() == AUTO_CARD_BANDS \
+		and not switches.has(null))
+	var lit := switches.filter(func(sw: Control) -> bool: return bool(sw.get_meta(HudCraftingVocab.BENCH_AUTO_SWITCH_META)))
+	h._assert_hud("…and exactly one of them is on (%d)" % lit.size(), lit.size() == 1)
+	h._assert_hud("an idle bench with Auto on says why, in place of the bare Idle",
+		_find_text(list, HudCraftingVocab.AUTO_WAIT_FORMAT % AUTO_CARD_REASON))
+	h._assert_hud("…so the bare Idle is not on any card of this frame", not _find_text(list, HudProductionVocab.STATE_IDLE))
+	await h._save("production_bench_card_auto")
+	var opened: Array = []
+	var made: Array = []
+	var open_tap := func(entity: int) -> void: opened.append(entity)
+	var make_tap := func(entity: int) -> void: made.append(entity)
+	list.place_opened.connect(open_tap)
+	list.make_opened.connect(make_tap)
+	var flipped := _by_meta_any(_card_for(list, FIRST_ENTITY + AUTO_CARD_FLIPPED_INDEX), HudCraftingVocab.BENCH_AUTO_SWITCH_META)
+	var band_id := int((bands[AUTO_CARD_FLIPPED_INDEX] as Dictionary)["band_id"])
+	var faction := int((bands[AUTO_CARD_FLIPPED_INDEX] as Dictionary).get("faction", HudConst.PLAYER_FACTION_ID))
+	var lines := await _lines_from(flipped)
+	h._assert_hud("a real press on one card's switch sends that band's id and the flipped state (%s)" % [lines],
+		lines == ["bench_auto %d %d on" % [faction, band_id]])
+	var off_band := bands[AUTO_CARD_ON_INDEX] as Dictionary
+	var off_lines := await _lines_from(_by_meta_any(_card_for(list, FIRST_ENTITY + AUTO_CARD_ON_INDEX), HudCraftingVocab.BENCH_AUTO_SWITCH_META))
+	h._assert_hud("…and a switch that is on asks for off, for its own band (%s)" % [off_lines],
+		off_lines == ["bench_auto %d %d off" % [int(off_band.get("faction", HudConst.PLAYER_FACTION_ID)), int(off_band["band_id"])]])
+	h._assert_hud("…and nothing else on the card fires: no page opened, no Make (%s / %s)" % [opened, made],
+		opened.is_empty() and made.is_empty() and list.visible)
+	list.place_opened.disconnect(open_tap)
+	list.make_opened.disconnect(make_tap)
+	_assert_names_fully_drawn(list, bands, "wide")
+	# The narrowest the harness runs: the switch stays inside its card.
+	var original: Vector2i = h._canvas_size
+	h._canvas_size = Vector2i(1280, 720)
+	await h._settle()
+	var inside := true
+	for card in _cards_of(list):
+		var sw := _by_meta_any(card, HudCraftingVocab.BENCH_AUTO_SWITCH_META)
+		inside = inside and sw != null and (card as Control).get_global_rect().encloses(sw.get_global_rect())
+	h._assert_hud("at the narrowest width every switch is inside its card", inside)
+	_assert_names_fully_drawn(list, bands, "narrow")
+	await h._save("production_bench_card_auto_narrow")
+	h._canvas_size = original
+	await h._settle()
+
+func _card_for(list: Node, entity: int) -> Node:
+	for card in _cards_of(list):
+		if int(card.get_meta(HudProductionVocab.BENCH_CARD_META)) == entity:
+			return card
+	return list
+
+## **A NAME IS DRAWN AT THE WIDTH OF ITS TEXT** while there is room, and so is the Auto reason on an idle card. The old assertions asked a
+## label's TEXT (`_find_text`) and a switch's rect, neither of which a zero-width label fails; this asks the width it was DRAWN at.
+func _assert_names_fully_drawn(list: Node, bands: Array, tag: String) -> void:
+	var wanted: Array[String] = []
+	for band in bands:
+		wanted.append(TribeRoster.band_label(band as Dictionary))
+	wanted.append(HudCraftingVocab.AUTO_WAIT_FORMAT % AUTO_CARD_REASON)
+	for text in wanted:
+		var label := _label_with_text(list, text)
+		if label == null:
+			h._assert_hud("benches list (%s): `%s` is drawn at all" % [tag, text], false)
+			continue
+		var font := label.get_theme_font("font")
+		var full := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+		h._assert_hud("benches list (%s): `%s` is drawn as wide as its text (%.0f of %.0f px)" % [tag, text, label.size.x, full],
+			label.size.x + 1.0 >= full)
+
+func _label_with_text(node: Node, text: String) -> Label:
+	if node is Label and (node as Label).text == text and (node as Label).is_visible_in_tree():
+		return node as Label
+	for child in node.get_children():
+		var found := _label_with_text(child, text)
+		if found != null:
+			return found
+	return null

@@ -170,3 +170,17 @@ func order_for_source(band: Dictionary, source_kind: String, x: int, y: int, her
     if order.is_empty() or not HudOrdersVocab.is_chief_owned(order):
         return {}
     return {"kind": kind, "chief_owned": false, "order": order}
+
+## The hands the orders summary's hover names beside the orders and idle: the panel's own `Roles` and `Walking home` parts
+## (`working_breakdown`), `{word: count}`, so those hands are never called the player's.
+func named_hands(band: Dictionary) -> Dictionary:
+    var breakdown := _band_labor.working_breakdown(band)
+    var out := {}
+    for word in [HudWorkVocab.WORKING_PART_ROLES, HudWorkVocab.WORKING_PART_HOMEWARD]:
+        if int(breakdown.get(word, 0)) > 0:
+            out[word] = int(breakdown[word])
+    return out
+
+## The band's idle hands as the panel tells them (`HudBandLaborState.people_idle`).
+func idle_hands(band: Dictionary) -> int:
+    return _band_labor.people_idle(band)

@@ -784,6 +784,7 @@ fn create_herds<'a>(
                 nextGroundX: herd.next_ground_x,
                 nextGroundY: herd.next_ground_y,
                 predatorEaten: herd.predator_eaten,
+                isRepair: herd.is_repair,
             },
         );
         entries.push(entry);
@@ -979,6 +980,7 @@ fn create_forage_patches<'a>(
                 // **WHAT THE PATCH'S OWN CREW SPENT KEEPING IT** (`docs/plan_site_crews.md` §2.1).
                 upkeepHands: patch.upkeep_hands,
                 upkeepToolsShort: patch.upkeep_tools_short,
+                isRepair: patch.is_repair,
             },
         );
         entries.push(entry);
@@ -1485,6 +1487,7 @@ fn create_deposits<'a>(
                     // §2.5).
                     upkeepHands: deposit.upkeep_hands,
                     upkeepToolsShort: deposit.upkeep_tools_short,
+                    isRepair: deposit.is_repair,
                 },
             )
         })
@@ -1534,6 +1537,7 @@ fn decode_deposit(deposit: fb::DepositState<'_>) -> DepositState {
         offered_kit_ids: decode_strings(deposit.offeredKitIds()),
         upkeep_hands: deposit.upkeepHands(),
         upkeep_tools_short: deposit.upkeepToolsShort(),
+        is_repair: deposit.isRepair(),
     }
 }
 
@@ -1840,6 +1844,7 @@ fn decode_herd(herd: fb::HerdTelemetryState<'_>) -> HerdTelemetryState {
         next_ground_x: herd.nextGroundX(),
         next_ground_y: herd.nextGroundY(),
         predator_eaten: herd.predatorEaten(),
+        is_repair: herd.isRepair(),
     }
 }
 
@@ -1906,6 +1911,7 @@ fn decode_forage_patch(patch: fb::ForagePatchState<'_>) -> ForagePatchState {
         upkeep_material_supplied: decode_material_payoffs(patch.upkeepMaterialSupplied()),
         upkeep_hands: patch.upkeepHands(),
         upkeep_tools_short: patch.upkeepToolsShort(),
+        is_repair: patch.isRepair(),
     }
 }
 

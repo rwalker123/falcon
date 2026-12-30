@@ -61,6 +61,21 @@ fn load_on(mut app: App, text: &str) -> Result<(App, ScenarioApplied), Vec<Scena
     Ok((app, applied))
 }
 
+/// Load `text` on the SHIPPED equipment config (a spawn owns nothing; the outfitting window gives
+/// the gear), which is what a played game runs on. `build_test_app` installs the over-stocked
+/// fixture instead, so an economy assertion made on plain [`load`] says nothing about the game.
+fn load_shipped(text: &str) -> Result<(App, ScenarioApplied), Vec<ScenarioRefusal>> {
+    let context = build_test_app();
+    let plan = parse_scenario(text, &ScenarioContext::from_world(&context.world))?;
+    plan.with_config_layer(|| {
+        let mut app = build_test_app();
+        app.world
+            .insert_resource(core_sim::EquipmentConfigHandle::default());
+        build_scenario_world(&mut app, &plan).map(|applied| (app, applied))
+    })
+    .expect("the config layer")
+}
+
 fn band_of(app: &mut App, id: BandId) -> (PopulationCohort, UVec2) {
     let (cohort, tile) = app
         .world
@@ -2313,6 +2328,638 @@ fn a_herds_raid_target_sets_off_a_raider_for_a_band_in_the_file() {
     refused(herd("wolf", "worldgen", "home"), "only a placed herd");
 }
 
+// ---- the storehouses playtest (#1077) ----
+
+/// The checked-in storehouses playtest (`run_stack.sh --scenario core_sim/scenarios/storehouses_playtest.json`).
+const STOREHOUSES_PLAYTEST: &str = include_str!("../scenarios/storehouses_playtest.json");
+/// Turns the file is driven: the first fifteen, the span its note promises a working economy for.
+const STOREHOUSES_TURNS: u32 = 15;
+/// The turn a band's chief must have raised a storehouse proposal by.
+const PROPOSAL_BY_TURN: u32 = 3;
+/// The turn the left-behind stores must still hold their goods on.
+const LEFT_BEHIND_HELD_ON_TURN: u32 = 5;
+/// Turns until each left-behind store falls in, as published on turn 1 (grace plus the fall).
+const LEFT_PIT_FALLS_IN: i32 = 23;
+const LEFT_STOREHOUSE_FALLS_IN: i32 = 33;
+/// The tribe storehouse's tile, and its room in carry weight.
+const TRIBE_STORE_TILE: (u32, u32) = (13, 12);
+const STOREHOUSE_ROOM: f32 = 200.0;
+/// The left-behind storehouse and pit, and what the file leaves in them.
+const LEFT_STOREHOUSE_TILE: (u32, u32) = (11, 11);
+const LEFT_PIT_TILE: (u32, u32) = (12, 10);
+const LEFT_HIDE: f32 = 15.0;
+const LEFT_SPEARS: f32 = 8.0;
+const LEFT_DRY_FOOD: f32 = 200.0;
+/// The bands as the file names them.
+const STOREHOUSES_BANDS: [&str; 4] = ["home", "south", "east", "lone"];
+/// A band's meal tolerance: income may sit this far under need before the economy reads short.
+const NO_SHORTFALL: f32 = 0.0;
+/// The one turn the leaderless band's realized income dips under its need: its farm at (9, 11) is
+/// 3 tiles out, past `band_work_range` (2), so it posts a work party whose first pack lands on
+/// turn 3, and only the near farm pays on turn 1 (a 300-food larder carries it); the first frame
+/// is the one that must cover.
+const LONE_DIP_TURN: u32 = 1;
+
+fn published_frame(app: &mut App) -> sim_schema::WorldSnapshot {
+    core_sim::recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<core_sim::SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("the frame decodes")
+}
+
+fn band_row<'a>(
+    frame: &'a sim_schema::WorldSnapshot,
+    applied: &ScenarioApplied,
+    name: &str,
+) -> &'a sim_schema::PopulationCohortState {
+    let id = applied.bands[name].0;
+    frame
+        .populations
+        .iter()
+        .find(|row| row.band_id == id)
+        .expect("the band is published")
+}
+
+fn store_row(
+    frame: &sim_schema::WorldSnapshot,
+    at: (u32, u32),
+) -> &sim_schema::TileImprovementState {
+    frame
+        .tile_improvements
+        .iter()
+        .find(|row| {
+            (row.tile_x, row.tile_y) == at && (row.store_capacity > 0.0 || row.stores_goods)
+        })
+        .expect("the store's row is published")
+}
+
+fn good_in(row: &sim_schema::TileImprovementState, good: &str) -> f32 {
+    row.stored_goods
+        .iter()
+        .find(|held| held.good == good)
+        .map_or(0.0, |held| held.amount)
+}
+
+fn playtest_file() -> Value {
+    serde_json::from_str(STOREHOUSES_PLAYTEST).expect("the playtest file is JSON")
+}
+
+#[test]
+fn the_storehouses_playtest_opens_six_points_and_stays_a_working_economy() {
+    let (mut app, applied) =
+        load_shipped(STOREHOUSES_PLAYTEST).expect("the storehouses playtest loads");
+    let frame = published_frame(&mut app);
+
+    // Every band opens working: no idle hand, fed, every working row kitted.
+    for name in STOREHOUSES_BANDS {
+        let row = band_row(&frame, &applied, name);
+        assert_eq!(row.idle_workers, 0, "{name} opens with no idle hand");
+        assert!(
+            row.labor_assignments
+                .iter()
+                .all(|assignment| assignment.bare_staffed == 0),
+            "{name} opens with every working row kitted"
+        );
+        assert!(
+            row.kit_needs
+                .iter()
+                .flat_map(|kit| &kit.items)
+                .all(|item| item.short == 0),
+            "{name} opens short of no kit"
+        );
+        assert!(
+            row.food_income >= row.food_need,
+            "{name} opens fed: {} of {}",
+            row.food_income,
+            row.food_need
+        );
+    }
+
+    // 1. A tribe storehouse of the one tribe, kept, partly full.
+    let home = band_row(&frame, &applied, "home");
+    assert!(!home.leader_name.is_empty(), "the home band has its chief");
+    assert!(!home.tribe_name.is_empty(), "the home band is in the tribe");
+    let tribe_store = store_row(&frame, TRIBE_STORE_TILE);
+    assert!(
+        tribe_store.has_owner_tribe,
+        "the tribe storehouse is the tribe's"
+    );
+    assert!(!tribe_store.has_store_owner, "and no band's");
+    assert!(
+        tribe_store.stored_weight > 0.0 && tribe_store.stored_weight < STOREHOUSE_ROOM,
+        "partly full: {}",
+        tribe_store.stored_weight
+    );
+    let south = band_row(&frame, &applied, "south");
+    assert_eq!(
+        south.tribe_name, home.tribe_name,
+        "the south band is in the tribe"
+    );
+
+    // 4. Left behind: no keeper, open to home with goods in them.
+    let storehouse = store_row(&frame, LEFT_STOREHOUSE_TILE);
+    let pit = store_row(&frame, LEFT_PIT_TILE);
+    assert!(!storehouse.has_store_owner && !storehouse.has_owner_tribe);
+    assert!(!pit.has_store_owner && !pit.has_owner_tribe);
+    assert_eq!(good_in(storehouse, "hide"), LEFT_HIDE);
+    assert_eq!(good_in(storehouse, "spears"), LEFT_SPEARS);
+    assert_eq!(pit.stored_food, LEFT_DRY_FOOD);
+    for tile in [LEFT_STOREHOUSE_TILE, LEFT_PIT_TILE] {
+        assert!(
+            home.open_stores.iter().any(|open| (open.x, open.y) == tile),
+            "{tile:?} is open to the home band"
+        );
+    }
+
+    let lone = band_row(&frame, &applied, "lone");
+    assert!(lone.leader_name.is_empty() && lone.tribe_name.is_empty());
+
+    // Turns: the proposal by turn 3, the left-behind goods on turn 5, nobody hungry through 15.
+    let mut proposed_on = None;
+    for turn in 1..=STOREHOUSES_TURNS {
+        run_turn(&mut app);
+        let frame = published_frame(&mut app);
+        for name in STOREHOUSES_BANDS {
+            let row = band_row(&frame, &applied, name);
+            assert_eq!(
+                row.food_shortfall, NO_SHORTFALL,
+                "{name} goes hungry on turn {turn}"
+            );
+            assert!(
+                row.labor_assignments
+                    .iter()
+                    .all(|assignment| assignment.bare_staffed == 0),
+                "{name} has bare hands on turn {turn}: {:?}",
+                row.labor_assignments
+                    .iter()
+                    .filter(|assignment| assignment.bare_staffed > 0)
+                    .map(|assignment| (&assignment.kind, assignment.bare_staffed))
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(row.idle_workers, 0, "{name} has idle hands on turn {turn}");
+            if name != "lone" || turn != LONE_DIP_TURN {
+                assert!(
+                    row.food_income >= row.food_need,
+                    "{name} runs short on turn {turn}"
+                );
+            }
+        }
+        if turn == 1 {
+            // 5 and 6 (weathering has run once, so the figure is struck). East and the lone band both have goods a storehouse would save.
+            for name in ["east", "lone"] {
+                let row = band_row(&frame, &applied, name);
+                let saved = row
+                    .storage_saves
+                    .iter()
+                    .map(|save| save.goods_saved)
+                    .fold(0.0_f32, f32::max);
+                assert!(
+                    saved > NO_SHORTFALL,
+                    "{name} has goods a storehouse would save"
+                );
+            }
+        }
+        let east = band_row(&frame, &applied, "east");
+        // East is a tribe member: its own chief proposes no tile store, the tribe leader does.
+        assert!(
+            east.chief_proposals
+                .iter()
+                .all(|p| p.rung != "goods_stores:storehouse"),
+            "a tribe member's chief proposes no storehouse"
+        );
+        if proposed_on.is_none()
+            && east
+                .tribe_proposal
+                .key
+                .starts_with("storage:goods_stores:storehouse")
+        {
+            proposed_on = Some(turn);
+        }
+        if turn == 1 {
+            // An unkept store reads its grace plus its fall on the first turn, and counts down by one.
+            assert_eq!(
+                store_row(&frame, LEFT_PIT_TILE).turns_until_lost,
+                LEFT_PIT_FALLS_IN
+            );
+            assert_eq!(
+                store_row(&frame, LEFT_STOREHOUSE_TILE).turns_until_lost,
+                LEFT_STOREHOUSE_FALLS_IN
+            );
+        }
+        if turn == LEFT_BEHIND_HELD_ON_TURN {
+            assert!(good_in(store_row(&frame, LEFT_STOREHOUSE_TILE), "hide") > 0.0);
+            // The one thing there somebody was short of: Rushford's militia took the spears.
+            assert_eq!(
+                good_in(store_row(&frame, LEFT_STOREHOUSE_TILE), "spears"),
+                0.0
+            );
+            let home = band_row(&frame, &applied, "home");
+            assert!(
+                home.militia_short < home.militia as f32,
+                "the spears arm Rushford's militia: {} of {} short",
+                home.militia_short,
+                home.militia
+            );
+            assert!(store_row(&frame, LEFT_PIT_TILE).stored_food > 0.0);
+        }
+    }
+    let proposed_on = proposed_on.expect("the tribe leader proposes a storehouse");
+    assert!(proposed_on <= PROPOSAL_BY_TURN, "on turn {proposed_on}");
+}
+
+/// The tool a patch's keepers carry (tillage) and the item it is.
+const KEEPER_TOOL: &str = "hoes";
+
+/// **A band's keepers are part of what its work uses.** The work-kit plan priced the farmers'
+/// baskets and left the keepers' hoes out, and the settled tool lines only hold them once the turn
+/// has struck the keeping bills, so on a world's first pass the hoes read as spare: the tribe store
+/// took every one a chief's band owned and the keepers went to their patches bare. The plan's
+/// `hands` must already cover the units the turn then settles for the keepers.
+#[test]
+fn the_keepers_hoes_are_counted_before_the_first_turn_so_a_tribe_store_never_takes_them() {
+    let (mut app, applied) =
+        load_shipped(STOREHOUSES_PLAYTEST).expect("the storehouses playtest loads");
+    let chiefed = ["home", "south", "east"];
+    let opening = published_frame(&mut app);
+    let mut planned = Vec::new();
+    for name in chiefed {
+        let row = band_row(&opening, &applied, name);
+        let hands = row
+            .store_rows
+            .iter()
+            .find(|store| store.good == KEEPER_TOOL)
+            .map_or(0.0, |store| store.hands);
+        planned.push((name, hands));
+    }
+    run_turn(&mut app);
+    let after = published_frame(&mut app);
+    for (name, hands) in planned {
+        let row = band_row(&after, &applied, name);
+        let claimed = row
+            .kit_needs
+            .iter()
+            .flat_map(|kit| &kit.items)
+            .filter(|item| item.item_id == KEEPER_TOOL)
+            .map(|item| item.claimed)
+            .sum::<f32>();
+        let stock = row
+            .store_rows
+            .iter()
+            .find(|store| store.good == KEEPER_TOOL)
+            .map_or(0.0, |store| store.stock);
+        assert!(
+            hands >= claimed.ceil(),
+            "{name}: the opening plan counted {hands} {KEEPER_TOOL} for its work, but the turn's \
+             settled lines claimed {claimed} (stock left after turn 1: {stock})"
+        );
+        assert!(
+            stock >= claimed.ceil(),
+            "{name} kept {stock} {KEEPER_TOOL} after turn 1 against {claimed} claimed"
+        );
+        assert!(
+            row.labor_assignments
+                .iter()
+                .all(|assignment| assignment.bare_staffed == 0),
+            "{name} has bare hands after turn 1"
+        );
+    }
+}
+
+/// What a left-behind store's fetch asks for in the player's `supply_move ... store` verb, and the
+/// band that asks (Rushford has never held spears and holds no pit food of its own).
+const FETCH_SPEARS: u32 = 5;
+const FETCH_HIDE: u32 = 5;
+const FETCH_FOOD: u32 = 20;
+const GOODS_STORES_BRANCH: &str = "goods_stores";
+const FOOD_STORES_BRANCH: &str = "food_stores";
+const FETCH_SPEARS_GOOD: &str = "spears";
+const FETCH_HIDE_GOOD: &str = "hide";
+
+fn band_entity(app: &mut App, id: BandId) -> Entity {
+    app.world
+        .query::<(Entity, &BandId)>()
+        .iter(&app.world)
+        .find(|(_, band)| **band == id)
+        .map(|(entity, _)| entity)
+        .expect("the band exists")
+}
+
+fn crossed_from_store(app: &App, band: Entity, commodity: &str, at: (u32, u32)) -> f32 {
+    app.world
+        .get::<PopulationCohort>(band)
+        .expect("band")
+        .last_turn_transfer_crossings
+        .iter()
+        .filter(|c| {
+            c.cause == core_sim::TransferCause::FromStore
+                && c.direction == core_sim::TransferDirection::In
+                && c.commodity == commodity
+                && c.store == Some(at)
+        })
+        .map(|c| c.amount)
+        .sum()
+}
+
+/// **A PLAYER'S FETCH NEEDS NO ROW IN THE TAKER'S STORES**: `supply_move 0 store 11 11 goods_stores
+/// <Millstone> spears 5` for a band that has never held spears (Rushford is outfitted with five, so
+/// the spears go to Millstone) queues, shows as coming (the receiver gets a name-and-group row),
+/// arrives on the next turn at the stored tier and wear, and comes off the store. The hide of the
+/// same storehouse and the provisions of the pit at (12, 10) go to Rushford the same way.
+#[test]
+fn a_fetch_from_a_left_behind_store_reaches_a_band_that_has_no_row_for_the_good() {
+    let (mut app, applied) =
+        load_shipped(STOREHOUSES_PLAYTEST).expect("the storehouses playtest loads");
+    let rushford_id = applied.bands["home"];
+    let millstone_id = applied.bands["south"];
+    let rushford = band_entity(&mut app, rushford_id);
+    let millstone = band_entity(&mut app, millstone_id);
+    let storehouse = LEFT_STOREHOUSE_TILE;
+    let pit = LEFT_PIT_TILE;
+    let branch = |name: &str| core_sim::BranchId::new(name);
+    // No militia: one short of weapons takes the store's spears itself, and this reads the player's fetch.
+    for mut allocation in app
+        .world
+        .query::<&mut core_sim::LaborAllocation>()
+        .iter_mut(&mut app.world)
+    {
+        allocation.militia = 0;
+    }
+
+    let opening = published_frame(&mut app);
+    assert!(
+        band_row(&opening, &applied, "south")
+            .store_rows
+            .iter()
+            .all(|store| store.good != FETCH_SPEARS_GOOD),
+        "precondition: Millstone has no spears row"
+    );
+    assert!(
+        app.world
+            .get::<core_sim::BandEquipment>(millstone)
+            .expect("ledger")
+            .batches_of(FETCH_SPEARS_GOOD)
+            .is_empty(),
+        "precondition: Millstone has never held spears"
+    );
+    let stored: Vec<(u32, String, f32)> = app
+        .world
+        .resource::<core_sim::TileImprovementRegistry>()
+        .get(
+            UVec2::new(storehouse.0, storehouse.1),
+            branch(GOODS_STORES_BRANCH),
+        )
+        .expect("the storehouse")
+        .goods_items
+        .batches_of(FETCH_SPEARS_GOOD)
+        .iter()
+        .map(|batch| (batch.count, batch.tier.clone(), batch.wear))
+        .collect();
+    let hide_before = app
+        .world
+        .get::<PopulationCohort>(rushford)
+        .expect("band")
+        .stores
+        .material_total(FETCH_HIDE_GOOD)
+        .to_f32();
+
+    // (the taker, the store, the verb's good, how many)
+    let fetches = [
+        (
+            "south",
+            millstone_id,
+            storehouse,
+            GOODS_STORES_BRANCH,
+            FETCH_SPEARS_GOOD,
+            FETCH_SPEARS,
+        ),
+        (
+            "home",
+            rushford_id,
+            storehouse,
+            GOODS_STORES_BRANCH,
+            FETCH_HIDE_GOOD,
+            FETCH_HIDE,
+        ),
+        (
+            "home",
+            rushford_id,
+            pit,
+            FOOD_STORES_BRANCH,
+            "provisions",
+            FETCH_FOOD,
+        ),
+    ];
+    for (_, taker, at, branch_name, good, amount) in fetches {
+        let queued = core_sim::logistics_commands::apply_supply_move_from_store(
+            &mut app.world,
+            HOME,
+            taker,
+            (at.0, at.1, branch_name),
+            good,
+            amount,
+        )
+        .unwrap_or_else(|reason| panic!("{good} from {at:?} is refused: {reason}"));
+        assert_eq!(queued, amount, "{good} queues whole");
+    }
+    let queued_frame = published_frame(&mut app);
+    for (name, _, _, _, good, amount) in fetches {
+        let coming = band_row(&queued_frame, &applied, name)
+            .store_rows
+            .iter()
+            .find(|store| store.good == good)
+            .unwrap_or_else(|| panic!("{name} has a row for {good} while it is coming"))
+            .coming;
+        assert_eq!(coming, amount, "{good} shows as coming for {name}");
+    }
+
+    run_turn(&mut app);
+    let arrived: Vec<(u32, String, f32)> = app
+        .world
+        .get::<core_sim::BandEquipment>(millstone)
+        .expect("ledger")
+        .batches_of(FETCH_SPEARS_GOOD)
+        .iter()
+        .map(|batch| (batch.count, batch.tier.clone(), batch.wear))
+        .collect();
+    assert_eq!(
+        arrived.iter().map(|batch| batch.0).sum::<u32>(),
+        FETCH_SPEARS,
+        "the spears arrive whole: {arrived:?}"
+    );
+    let (_, stored_tier, stored_wear) = stored.first().expect("the storehouse held spears").clone();
+    assert!(
+        arrived
+            .iter()
+            .all(|(_, tier, wear)| *tier == stored_tier && *wear >= stored_wear),
+        "tier and wear kept: stored {stored:?}, arrived {arrived:?}"
+    );
+    let left: u32 = app
+        .world
+        .resource::<core_sim::TileImprovementRegistry>()
+        .get(
+            UVec2::new(storehouse.0, storehouse.1),
+            branch(GOODS_STORES_BRANCH),
+        )
+        .expect("the storehouse")
+        .goods_items
+        .count_of(FETCH_SPEARS_GOOD);
+    assert_eq!(
+        left,
+        stored.iter().map(|batch| batch.0).sum::<u32>() - FETCH_SPEARS,
+        "the spears came off the store"
+    );
+    assert_eq!(
+        crossed_from_store(&app, millstone, FETCH_SPEARS_GOOD, storehouse).round(),
+        FETCH_SPEARS as f32,
+        "the spears are booked from the storehouse"
+    );
+    assert_eq!(
+        crossed_from_store(&app, rushford, FETCH_HIDE_GOOD, storehouse).round(),
+        FETCH_HIDE as f32,
+        "the hide is booked from the storehouse"
+    );
+    let hide_after = app
+        .world
+        .get::<PopulationCohort>(rushford)
+        .expect("band")
+        .stores
+        .material_total(FETCH_HIDE_GOOD)
+        .to_f32();
+    assert!(
+        hide_after > hide_before,
+        "hide {hide_before} -> {hide_after}"
+    );
+    assert!(
+        crossed_from_store(&app, rushford, core_sim::FOOD, pit) >= FETCH_FOOD as f32,
+        "the provisions are booked from the pit"
+    );
+    let after = published_frame(&mut app);
+    for name in ["south", "home"] {
+        assert!(
+            band_row(&after, &applied, name)
+                .store_rows
+                .iter()
+                .all(|store| store.coming == 0),
+            "nothing is still coming for {name}"
+        );
+    }
+}
+
+/// The playtest file with the held rung at `at` mutated by `edit`.
+fn playtest_with_held(at: (u32, u32), edit: impl FnOnce(&mut Value)) -> String {
+    let mut file = playtest_file();
+    let rungs = file["factions"][0]["rungs"].as_array_mut().expect("rungs");
+    let held = rungs
+        .iter_mut()
+        .map(|entry| &mut entry["held"])
+        .find(|held| held["at"] == json!([at.0, at.1]))
+        .expect("a held rung there");
+    edit(held);
+    file.to_string()
+}
+
+fn refused_at(text: &str, path_end: &str, reason: &str) {
+    let refusals = pass_one(text).expect_err("a refusal");
+    assert!(
+        refusals
+            .iter()
+            .any(|r| r.path.ends_with(path_end) && r.reason.contains(reason)),
+        "{refusals:?}"
+    );
+}
+
+#[test]
+fn a_held_stores_contents_and_left_behind_land_as_written() {
+    let text = playtest_with_held(LEFT_PIT_TILE, |held| {
+        held["store"] = json!({ "left_behind": true, "food": { "class": "dry", "amount": 42.0 } });
+    });
+    let (mut app, _) = load(&text).expect("loads");
+    let frame = published_frame(&mut app);
+    let pit = store_row(&frame, LEFT_PIT_TILE);
+    assert_eq!(pit.stored_food, 42.0);
+    assert!(!pit.has_store_owner);
+    // Without `left_behind` the faction's nearest band keeps the store.
+    let text = playtest_with_held(LEFT_PIT_TILE, |held| {
+        held["store"] = json!({ "food": { "class": "dry", "amount": 42.0 } });
+    });
+    let (mut app, _) = load(&text).expect("loads");
+    let frame = published_frame(&mut app);
+    assert!(store_row(&frame, LEFT_PIT_TILE).has_store_owner);
+}
+
+#[test]
+fn a_held_store_key_is_refused_where_it_does_not_belong_or_does_not_fit() {
+    let a_farm = || {
+        let file = playtest_file();
+        file["factions"][0]["rungs"]
+            .as_array()
+            .expect("rungs")
+            .iter()
+            .map(|entry| &entry["held"])
+            .find(|held| held["rung"] == "plant:farm")
+            .map(|held| {
+                let at = &held["at"];
+                (
+                    at[0].as_u64().expect("x") as u32,
+                    at[1].as_u64().expect("y") as u32,
+                )
+            })
+            .expect("a farm")
+    };
+    let on_farm = playtest_with_held(a_farm(), |held| {
+        held["store"] = json!({ "left_behind": true })
+    });
+    refused_at(&on_farm, ".held.store", "tile store");
+
+    let food_in_goods = playtest_with_held(LEFT_STOREHOUSE_TILE, |held| {
+        held["store"] = json!({ "food": { "class": "dry", "amount": 5.0 } });
+    });
+    refused_at(&food_in_goods, ".store.food", "goods, not food");
+
+    let goods_in_food = playtest_with_held(LEFT_PIT_TILE, |held| {
+        held["store"] = json!({ "materials": { "hide": 3 } });
+    });
+    refused_at(&goods_in_food, ".store.materials", "food, not materials");
+    let items_in_food = playtest_with_held(LEFT_PIT_TILE, |held| {
+        held["store"] = json!({ "items": { "spears": 1 } });
+    });
+    refused_at(&items_in_food, ".store.items", "food, not items");
+
+    let unknown_class = playtest_with_held(LEFT_PIT_TILE, |held| {
+        held["store"] = json!({ "food": { "class": "moonbeam", "amount": 5.0 } });
+    });
+    refused_at(&unknown_class, ".store.food.class", "not a keeping class");
+
+    let over_food = playtest_with_held(LEFT_PIT_TILE, |held| {
+        held["store"] = json!({ "food": { "class": "dry", "amount": 1.0e6 } });
+    });
+    refused_at(
+        &over_food,
+        ".store.food.amount",
+        "more than the store holds",
+    );
+
+    let unknown_item = playtest_with_held(LEFT_STOREHOUSE_TILE, |held| {
+        held["store"] = json!({ "items": { "no_such_item": 1 } });
+    });
+    refused_at(&unknown_item, ".store.items.no_such_item", "");
+
+    let unknown_material = playtest_with_held(LEFT_STOREHOUSE_TILE, |held| {
+        held["store"] = json!({ "materials": { "no_such_material": 1 } });
+    });
+    refused_at(&unknown_material, ".store.materials.no_such_material", "");
+
+    let over_weight = playtest_with_held(LEFT_STOREHOUSE_TILE, |held| {
+        held["store"] = json!({ "items": { "spears": 100000 } });
+    });
+    refused_at(&over_weight, ".held.store", "more than the store holds");
+}
+
 /// The leaders playtest file, as JSON to be broken one key at a time. Its `config` (the city row) is
 /// emptied: the leader keys do not read it, and the plain `load` builds no config layer.
 fn leaders_file() -> Value {
@@ -2573,5 +3220,30 @@ fn a_leaders_stage_keys_need_a_leader_and_an_order() {
             pass_one(&file.to_string()).is_err(),
             "{key}: a whole number"
         );
+    }
+}
+
+/// The farm Foxhollow keeps three tiles out, past `band_work_range`, so its keeper walks out on the
+/// first turn and keeps nothing while walking.
+const FOXHOLLOW_FARM: UVec2 = UVec2::new(9, 11);
+/// Turns the seated farm is watched; the farm's own `grace_turns` is 1, so a counted opening
+/// shortfall slipped it on the second.
+const SEATED_FARM_TURNS: usize = 5;
+
+#[test]
+fn a_farm_a_scenario_seats_opens_kept_and_does_not_slip_while_its_keeper_walks_out() {
+    let (mut app, _applied) =
+        load_shipped(STOREHOUSES_PLAYTEST).expect("the storehouses playtest loads");
+    let held = |app: &App| {
+        app.world
+            .resource::<core_sim::ForageRegistry>()
+            .patch(FOXHOLLOW_FARM)
+            .expect("the farm is seated")
+            .is_field()
+    };
+    assert!(held(&app), "the farm opens finished");
+    for turn in 1..=SEATED_FARM_TURNS {
+        run_turn(&mut app);
+        assert!(held(&app), "the farm has slipped by turn {turn}");
     }
 }

@@ -157,6 +157,7 @@ func _build_panels() -> void:
 	_bench_list = ProductionBenchListView.new()
 	_bench_list.place_opened.connect(_on_place_opened)
 	_bench_list.make_opened.connect(_on_make_opened_from_card)
+	_bench_list.auto_requested.connect(_on_auto_from_card)
 	_bench_list.tribe_opened.connect(func(tribe_id: int) -> void: _set_scope(ProductionScope.of_tribe(tribe_id)))
 	holder.add_child(_bench_list)
 	_place_view = ProductionPlaceView.new()
@@ -437,6 +438,15 @@ func _on_auto(on: bool) -> void:
 	var payload := _addressed({"on": on})
 	if not payload.is_empty():
 		bench_auto_requested.emit(payload)
+
+## A list card's Auto switch: the same `bench_auto` as the band's page, addressed to that card's band.
+func _on_auto_from_card(entity: int, on: bool) -> void:
+	for band in _bands():
+		if int((band as Dictionary).get("entity", NO_ENTITY)) == entity:
+			var payload := _addressed({"on": on}, band)
+			if not payload.is_empty():
+				bench_auto_requested.emit(payload)
+			return
 
 func _on_auto_skip() -> void:
 	var payload := _addressed({})

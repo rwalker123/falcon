@@ -27,6 +27,10 @@ use core_sim::{
 };
 
 const TEST_BAND_BASE: u64 = 9_000;
+/// The share of a store's work standing when its build is dropped.
+const HALF_BUILT: f32 = 0.5;
+/// The hands a band keeps on its own store.
+const STORE_CREW: u32 = 1;
 const FIXTURE_TURN: u64 = 20;
 const PLACE: UVec2 = UVec2::new(10, 10);
 const EAST: UVec2 = UVec2::new(14, 10);
@@ -42,6 +46,7 @@ const ONE_PAIR_OF_HANDS: f32 = 2.0;
 const PLENTY_OF_HANDS: f32 = 30.0;
 const PIT: &str = "food_stores:storage_pit";
 const PIT_BRANCH: &str = "food_stores";
+const GRANARY: &str = "food_stores:granary";
 const GRADE: &str = "route:dirt_road";
 
 fn spawn_world() -> App {
@@ -220,7 +225,13 @@ fn own_a_pit(app: &mut App, tile: UVec2, n: u64) {
     let (base, width) = core_sim::tile_rung_span(PIT.parse().unwrap(), &ladder);
     app.world
         .resource_mut::<TileImprovementRegistry>()
-        .place_owned(tile, PIT_BRANCH.into(), FACTION, Some(id(n)), &ladder)
+        .place_owned(
+            tile,
+            PIT_BRANCH.into(),
+            FACTION,
+            Some(core_sim::tile_improvement::StoreOwner::Band(id(n))),
+            &ladder,
+        )
         .set_position(base + width, &ladder);
 }
 
@@ -245,10 +256,10 @@ fn a_monument_is_proposed_once_ritual_is_known_and_the_place_holds_belief_and_no
     let proposal = offer(&app, tribe).expect("liveness: the monument is on offer");
     assert_eq!(proposal.kind, "monument");
     assert_eq!(proposal.key, "monument@10,10");
-    assert_eq!(
-        proposal.text,
-        "Chief1 proposes: raise a monument at (10, 10)"
-    );
+    // The offer says what it is for, never who proposes it.
+    assert_eq!(proposal.text, "Raise it at (10, 10)?");
+    assert_eq!(proposal.title, "Monument");
+    assert_eq!(proposal.purpose, "For the whole tribe");
     assert_eq!(
         (proposal.tile_x, proposal.tile_y, proposal.for_band),
         (10, 10, 0)
@@ -271,6 +282,185 @@ fn nothing_is_proposed_while_the_levy_ceiling_is_none() {
     assert!(offer(&app, tribe).is_some(), "and it returns with the levy");
 }
 
+const STOREHOUSE: &str = "goods_stores:storehouse";
+const STOREHOUSE_BRANCH: &str = "goods_stores";
+/// Open-air stock and the share of it the weather took: goods lying out that a storehouse would save.
+const OPEN_STOCK: f32 = 100.0;
+const LOST_TO_WEATHER: f32 = 5.0;
+const WEARING_GOOD: &str = "wood";
+
+/// Band `n`'s spare wood lies in the open and wears.
+fn wear_in_the_open(app: &mut App, n: u64) {
+    app.world
+        .resource_mut::<core_sim::weathering::GoodsWeather>()
+        .lines
+        .entry(id(n))
+        .or_default()
+        .insert(
+            WEARING_GOOD.to_string(),
+            core_sim::weathering::WeatherLine {
+                sheltered: 0.0,
+                open: OPEN_STOCK,
+                lost: LOST_TO_WEATHER,
+            },
+        );
+}
+
+/// Only the storehouse can be offered: the pit lever is out of reach.
+fn pits_off(app: &mut App) {
+    let mut config = (*app.world.resource::<core_sim::LaborConfigHandle>().get()).clone();
+    config.band_orders.storage_build_min_saved = f32::MAX;
+    app.world.resource_mut::<core_sim::LaborConfigHandle>().0 = std::sync::Arc::new(config);
+}
+
+/// A finished store of `rung` on `tile`, the tribe's.
+fn tribe_store(app: &mut App, tile: UVec2, rung: &str, branch: &str, tribe: TribeId) {
+    let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+    let (base, width) = core_sim::tile_rung_span(rung.parse().unwrap(), &ladder);
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .place_owned(
+            tile,
+            branch.into(),
+            FACTION,
+            Some(core_sim::tile_improvement::StoreOwner::Tribe(tribe)),
+            &ladder,
+        )
+        .set_position(base + width, &ladder);
+}
+
+fn storehouse_key() -> String {
+    format!("storage:{STOREHOUSE}@10,10")
+}
+
+/// **THE TRIBE'S STOREHOUSE CANDIDATE**: offered for a member whose open goods wear and who has no goods
+/// store of its own or the tribe's in reach.
+#[test]
+fn a_storehouse_is_proposed_for_a_member_with_open_goods_and_no_goods_store() {
+    let (mut app, tribe, _, _) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    pits_off(&mut app);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_none(),
+        "nothing wears, nothing is offered"
+    );
+    wear_in_the_open(&mut app, 1);
+    refresh_tribe_proposals(&mut app.world);
+    let proposal = offer(&app, tribe).expect("liveness: band 1's goods wear");
+    assert_eq!(proposal.kind, "storage");
+    assert_eq!(proposal.key, storehouse_key());
+    assert_eq!(proposal.for_band, id(1).0);
+}
+
+/// **A FULL TRIBE STOREHOUSE DOES NOT STOP THE NEXT ONE**: the member's goods still lie in the open
+/// after all shelter (`wear_in_the_open` is the weather's own reading after it), so the tribe proposes
+/// another, on the nearest free hex where the camp's is taken; a tribe pit changes nothing; and none
+/// is proposed while one is being built or declared within the member's reach.
+#[test]
+fn a_full_tribe_storehouse_gets_a_second_on_another_hex_and_none_while_one_is_under_way() {
+    let (mut app, tribe, _, _) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    pits_off(&mut app);
+    wear_in_the_open(&mut app, 1);
+    tribe_store(&mut app, PLACE, PIT, PIT_BRANCH, tribe);
+    refresh_tribe_proposals(&mut app.world);
+    assert_eq!(
+        offer(&app, tribe).map(|o| o.key),
+        Some(storehouse_key()),
+        "a pit is no roof for goods"
+    );
+    tribe_store(&mut app, PLACE, STOREHOUSE, STOREHOUSE_BRANCH, tribe);
+    refresh_tribe_proposals(&mut app.world);
+    let second = offer(&app, tribe).expect("the first is full: a second is proposed");
+    assert_eq!(second.kind, "storage");
+    assert_ne!(
+        (second.tile_x, second.tile_y),
+        (PLACE.x, PLACE.y),
+        "the camp's hex holds a store already: another hex"
+    );
+    let steps = core_sim::grid_utils::hex_distance_wrapped(
+        PLACE,
+        UVec2::new(second.tile_x, second.tile_y),
+        app.world.resource::<core_sim::TileRegistry>().width,
+        false,
+    );
+    assert_eq!(steps, 1, "the nearest free hex");
+    approve_tribe_proposal(&mut app.world, FACTION, id(2), &second.key).expect("approved");
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_none(),
+        "one is declared within reach: no third: {:?}",
+        offer(&app, tribe)
+    );
+}
+
+/// **FOOD**: a tribe pit with room left in reach proposes nothing; a full one no longer blocks, and
+/// the tribe offers the granary on its own pit before a second pit.
+#[test]
+fn a_full_tribe_pit_no_longer_blocks_and_the_granary_comes_before_a_second_pit() {
+    let (mut app, tribe, one, two) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    make_it_rot(&mut app, two);
+    own_a_pit(&mut app, EAST, 2);
+    tribe_store(&mut app, PLACE, PIT, PIT_BRANCH, tribe);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_none(),
+        "a pit with room is a store in reach: {:?}",
+        offer(&app, tribe)
+    );
+    // Fill the pit to its capacity.
+    let capacity = {
+        let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+        let keeping = app
+            .world
+            .resource::<core_sim::DemographicsConfigHandle>()
+            .get();
+        keeping
+            .keeping
+            .store_spec(&ladder, PIT.parse().unwrap())
+            .expect("the pit is a store")
+            .capacity
+    };
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .get_mut(PLACE, PIT_BRANCH.into())
+        .unwrap()
+        .contents
+        .add_aged("dry", scalar_from_f32(capacity), 0);
+    refresh_tribe_proposals(&mut app.world);
+    let next = offer(&app, tribe).expect("a full pit no longer blocks a proposal");
+    assert_eq!(next.kind, "storage");
+    // The tribe proposes the raise of its own pit when the granary's lesson is known and it saves enough.
+    learn_for(&mut app, GRANARY);
+    refresh_tribe_proposals(&mut app.world);
+    let after = offer(&app, tribe).expect("a proposal stands");
+    assert_eq!(
+        after.key,
+        format!("storage:{GRANARY}@10,10"),
+        "the granary on the tribe's own pit, before a second pit"
+    );
+}
+
+/// **A TRIBE STOREHOUSE DOES NOT SUPPRESS THE PIT.**
+#[test]
+fn a_tribe_storehouse_does_not_suppress_the_pit() {
+    let (mut app, tribe, one, two) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    make_it_rot(&mut app, two);
+    own_a_pit(&mut app, EAST, 2);
+    tribe_store(&mut app, PLACE, STOREHOUSE, STOREHOUSE_BRANCH, tribe);
+    refresh_tribe_proposals(&mut app.world);
+    assert_eq!(
+        offer(&app, tribe).map(|o| o.key),
+        Some(format!("storage:{PIT}@10,10")),
+        "a storehouse holds goods, not food"
+    );
+}
+
 #[test]
 fn a_pit_is_proposed_for_the_rotting_band_without_one_and_the_carrier_is_that_band() {
     let (mut app, tribe, one, two) = tribe_of_two();
@@ -287,10 +477,9 @@ fn a_pit_is_proposed_for_the_rotting_band_without_one_and_the_carrier_is_that_ba
         id(1).0,
         "band 2 owns a pit and is not offered one"
     );
-    assert_eq!(
-        proposal.text,
-        "Chief1 proposes: dig a storage pit for Test1 at (10, 10)"
-    );
+    assert_eq!(proposal.text, "Dig it at (10, 10)?");
+    assert_eq!(proposal.title, "Storage pit");
+    assert_eq!(proposal.purpose, "For Test1's food");
     approve_tribe_proposal(&mut app.world, FACTION, id(2), &proposal.key).expect("approved");
     let tribe_row = registry(&app).get(tribe).unwrap();
     assert_eq!(
@@ -310,7 +499,11 @@ fn a_pit_is_proposed_for_the_rotting_band_without_one_and_the_carrier_is_that_ba
         .iter()
         .find(|improvement| improvement.tile == PLACE)
         .and_then(|improvement| improvement.owner);
-    assert_eq!(owner, Some(id(1)), "and owns it");
+    assert_eq!(
+        owner,
+        Some(core_sim::tile_improvement::StoreOwner::Tribe(tribe)),
+        "and the pit is the tribe's, from its first work"
+    );
     assert!(
         offer(&app, tribe).is_none_or(|next| next.key != proposal.key),
         "an approved proposal clears"
@@ -325,11 +518,12 @@ fn a_build_short_of_builders_holds_the_offer_back_and_a_stalled_one_does_not() {
     learn(&mut app, STORAGE_DISCOVERY_ID);
     make_it_rot(&mut app, one);
     refresh_tribe_proposals(&mut app.world);
-    let first = offer(&app, tribe).expect("liveness: the monument comes first");
-    assert_eq!(first.kind, "monument");
-    approve_tribe_proposal(&mut app.world, FACTION, id(1), &first.key).unwrap();
-    let next = offer(&app, tribe).expect("a gated build does not block the next proposal");
-    assert_eq!(next.kind, "storage");
+    let storage = offer(&app, tribe).expect("liveness: storage comes first");
+    assert_eq!(storage.kind, "storage");
+    approve_tribe_proposal(&mut app.world, FACTION, id(1), &storage.key).unwrap();
+    let next = offer(&app, tribe).expect("the monument is the next offer");
+    assert_eq!(next.kind, "monument");
+    approve_tribe_proposal(&mut app.world, FACTION, id(1), &next.key).unwrap();
 
     // A pit has no stone to wait on, so it can progress; one builder short of its cap holds the offer.
     let (mut app, tribe, one, _two) = tribe_of_two();
@@ -457,10 +651,9 @@ fn approving_a_road_adds_one_work_per_tile_still_below_grade() {
     let proposal = offer(&app, tribe).expect("liveness: a road is on offer");
     assert_eq!(proposal.kind, "road");
     assert_eq!(proposal.key, format!("road:{}-{}", id(1).0, id(2).0));
-    assert_eq!(
-        proposal.text,
-        "Chief1 proposes: build a road from Test1 to Test2"
-    );
+    assert_eq!(proposal.text, "Build it?");
+    assert_eq!(proposal.title, "Road");
+    assert_eq!(proposal.purpose, "From Test1 to Test2");
     approve_tribe_proposal(&mut app.world, FACTION, id(1), &proposal.key).expect("approved");
     assert_eq!(
         registry(&app).get(tribe).unwrap().works.len(),
@@ -528,5 +721,263 @@ fn the_frame_carries_the_offer_on_every_member_and_the_ids_parallel_the_names() 
             .tribeProposal()
             .is_none_or(|p| p.key().unwrap_or("").is_empty())),
         "a band in no tribe carries no offer"
+    );
+}
+
+#[test]
+fn storage_is_offered_before_the_monument_and_the_monument_when_storage_is_put_off() {
+    let (mut app, tribe, one, _two) = tribe_of_two();
+    ready_the_monument(&mut app);
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    refresh_tribe_proposals(&mut app.world);
+    let first = offer(&app, tribe).expect("liveness: both are possible");
+    assert_eq!(
+        first.kind, "storage",
+        "stock is lost every turn: storage first"
+    );
+    core_sim::tribe_proposals::defer_tribe_proposal(&mut app.world, FACTION, id(1), &first.key)
+        .unwrap();
+    let next = offer(&app, tribe).expect("the monument is offered while storage is put off");
+    assert_eq!(next.kind, "monument");
+}
+
+/// A tile `steps` hexes east of `PLACE` on the same row: where a tribe store stands at that reach.
+fn east_of_place(steps: u32) -> UVec2 {
+    UVec2::new(PLACE.x + steps, PLACE.y)
+}
+
+/// The reach a tribe's store serves a member at, in tiles: `reach_tiles_in_tribe`.
+fn tribe_store_reach(app: &App) -> u32 {
+    app.world
+        .resource::<core_sim::SupplyNetworkConfigHandle>()
+        .get()
+        .tribe_store_reach()
+}
+
+/// The shipped reach of a band's own store, in tiles: `reach_tiles`.
+fn band_store_reach(app: &App) -> u32 {
+    app.world
+        .resource::<core_sim::SupplyNetworkConfigHandle>()
+        .get()
+        .reach_tiles
+}
+
+/// Fill the tribe's pit on `tile` to its capacity.
+fn fill_pit(app: &mut App, tile: UVec2) {
+    fill_pit_leaving(app, tile, 0.0);
+}
+
+/// Fill the tribe's pit on `tile` until `room` of its capacity is left.
+fn fill_pit_leaving(app: &mut App, tile: UVec2, room: f32) {
+    let capacity = {
+        let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+        let keeping = app
+            .world
+            .resource::<core_sim::DemographicsConfigHandle>()
+            .get();
+        keeping
+            .keeping
+            .store_spec(&ladder, PIT.parse().unwrap())
+            .expect("the pit is a store")
+            .capacity
+    };
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .get_mut(tile, PIT_BRANCH.into())
+        .unwrap()
+        .contents
+        .add_aged("dry", scalar_from_f32(capacity - room), 0);
+}
+
+/// **A TRIBE'S STORE SERVES ITS MEMBERS AT THE TRIBE'S OWN REACH** (`reach_tiles_in_tribe`, 5 shipped,
+/// not `reach_tiles`, 3): a pit with room 5 tiles from a rotting member is a store in reach and the
+/// member is offered none; once the pit is full the offer comes; a pit 6 tiles out is out of reach, so
+/// the member is offered one and no other work is. A pit at 4 or 5 is past a band's own 3.
+#[test]
+fn a_tribe_pit_with_room_five_tiles_out_is_in_reach_and_six_is_not() {
+    let (mut app, tribe, one, two) = tribe_of_two();
+    let (tribe_reach, band_reach) = (tribe_store_reach(&app), band_store_reach(&app));
+    assert!(
+        tribe_reach > band_reach,
+        "liveness: the tribe's reach is the wider one ({tribe_reach} against {band_reach})"
+    );
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    make_it_rot(&mut app, two);
+    own_a_pit(&mut app, EAST, 2);
+    let near = east_of_place(tribe_reach);
+    tribe_store(&mut app, near, PIT, PIT_BRANCH, tribe);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_none(),
+        "a pit with room {tribe_reach} tiles out serves the member, past a band's own {band_reach}: {:?}",
+        offer(&app, tribe)
+    );
+    fill_pit(&mut app, near);
+    refresh_tribe_proposals(&mut app.world);
+    assert_eq!(
+        offer(&app, tribe).map(|o| o.for_band),
+        Some(id(1).0),
+        "the pit is full: the offer comes"
+    );
+
+    // One tile further, the pit is out of reach: the member is offered one at once.
+    let (mut app, tribe, one, two) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    make_it_rot(&mut app, two);
+    own_a_pit(&mut app, EAST, 2);
+    tribe_store(
+        &mut app,
+        east_of_place(tribe_reach + 1),
+        PIT,
+        PIT_BRANCH,
+        tribe,
+    );
+    refresh_tribe_proposals(&mut app.world);
+    let far =
+        offer(&app, tribe).expect("liveness: a pit one tile past the reach is no store in reach");
+    assert_eq!(far.kind, "storage");
+    assert_eq!(far.for_band, id(1).0);
+}
+
+/// **THE OFFER SAYS WHAT IT IS FOR**: the storehouse's title, purpose and ask, with no leader, elders or
+/// tribe named.
+#[test]
+fn a_storehouse_offer_reads_title_purpose_and_ask() {
+    let (mut app, tribe, _, _) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    pits_off(&mut app);
+    wear_in_the_open(&mut app, 1);
+    refresh_tribe_proposals(&mut app.world);
+    let proposal = offer(&app, tribe).expect("liveness: band 1's goods wear");
+    assert_eq!(proposal.title, "Storehouse");
+    assert_eq!(proposal.purpose, "For Test1's goods");
+    assert_eq!(proposal.text, "Build it at (10, 10)?");
+    for piece in [&proposal.title, &proposal.purpose, &proposal.text] {
+        assert!(
+            !piece.contains("Chief") && !piece.contains("propose") && !piece.contains("elders"),
+            "no one proposes: {piece}"
+        );
+    }
+}
+
+/// The sliver of a unit a store may have left and still be full: units go in whole.
+const SLIVER_OF_ROOM: f32 = 0.3;
+
+/// **A STORE WITH LESS THAN ONE UNIT OF ROOM IS FULL**: a tribe pit at 0.3 under its capacity takes no
+/// whole unit, so it does not hold the next offer back for ever; with a unit of room it still does.
+#[test]
+fn a_pit_with_a_sliver_of_room_is_full_and_the_next_offer_comes() {
+    let (mut app, tribe, one, two) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    make_it_rot(&mut app, two);
+    own_a_pit(&mut app, EAST, 2);
+    tribe_store(&mut app, PLACE, PIT, PIT_BRANCH, tribe);
+    fill_pit_leaving(&mut app, PLACE, core_sim::fixed_store::FOOD_UNIT_ROOM);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_none(),
+        "a whole unit of room is room: {:?}",
+        offer(&app, tribe)
+    );
+    fill_pit_leaving(&mut app, PLACE, 0.0);
+    // Fill to a sliver under capacity instead: rebuild with the sliver left.
+    let (mut app, tribe, one, two) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    make_it_rot(&mut app, two);
+    own_a_pit(&mut app, EAST, 2);
+    tribe_store(&mut app, PLACE, PIT, PIT_BRANCH, tribe);
+    fill_pit_leaving(&mut app, PLACE, SLIVER_OF_ROOM);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_some(),
+        "{SLIVER_OF_ROOM} of room takes no whole unit: the pit is full and the next is offered"
+    );
+}
+
+/// **A STOREHOUSE A MEMBER BAND IS ALREADY BUILDING IS NOT OFFERED AGAIN**: band 1 has its own
+/// storehouse in progress on its camp and its goods lie in the open, so the leader offers it none (approving
+/// would take the band's build); with the build dropped the offer returns.
+#[test]
+fn no_storehouse_is_offered_while_a_member_is_building_its_own() {
+    let (mut app, tribe, one, _) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    pits_off(&mut app);
+    wear_in_the_open(&mut app, 1);
+    let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+    let (base, width) = core_sim::tile_rung_span(STOREHOUSE.parse().unwrap(), &ladder);
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .place_owned(
+            PLACE,
+            STOREHOUSE_BRANCH.into(),
+            FACTION,
+            Some(core_sim::tile_improvement::StoreOwner::Band(id(1))),
+            &ladder,
+        )
+        .set_position(base + width * HALF_BUILT, &ladder);
+    let source = core_sim::BuildSource::Tile {
+        tile: PLACE,
+        branch: STOREHOUSE_BRANCH.into(),
+    };
+    let mut labor = app.world.get_mut::<LaborAllocation>(one).unwrap();
+    // A band builds only on a source it holds, so it has a row on its store.
+    labor.set_assignment(
+        core_sim::LaborTarget::Tile {
+            tile: PLACE,
+            branch: STOREHOUSE_BRANCH.into(),
+        },
+        STORE_CREW,
+        STORE_CREW,
+        None,
+    );
+    assert!(
+        labor.declare_build(
+            source.clone(),
+            core_sim::BuildJob::Climb(STOREHOUSE.parse().unwrap()),
+        ),
+        "the band holds the store, so its build stands"
+    );
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_none(),
+        "a member's own storehouse is under way: {:?}",
+        offer(&app, tribe)
+    );
+    // The build is dropped and the half-built record stays on the ground, owned by the band.
+    app.world
+        .get_mut::<LaborAllocation>(one)
+        .unwrap()
+        .stop_build(&source);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_some(),
+        "nobody is building it, so the offer returns"
+    );
+}
+
+/// **A TRIBE STORE THAT FULLY FELL IN IS NOT UNDER WAY**: its record stays, owned by the tribe and empty,
+/// and the leader offers the next store all the same.
+#[test]
+fn a_tribe_storehouse_that_fell_in_does_not_hide_the_next_offer() {
+    let (mut app, tribe, _, _) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    pits_off(&mut app);
+    wear_in_the_open(&mut app, 1);
+    tribe_store(&mut app, PLACE, STOREHOUSE, STOREHOUSE_BRANCH, tribe);
+    let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .get_mut(PLACE, STOREHOUSE_BRANCH.into())
+        .expect("placed above")
+        .set_position(0.0, &ladder);
+    refresh_tribe_proposals(&mut app.world);
+    assert_eq!(
+        offer(&app, tribe).map(|o| o.kind),
+        Some("storage".to_string())
     );
 }

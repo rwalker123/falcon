@@ -526,11 +526,11 @@ fn the_grace_still_resets_outright_while_the_pressure_only_decays() {
 }
 
 /// **⛔ KEEPING NEVER REPAIRS DAMAGE.** Animals that left are gone; only *work* — re-breeding, and on
-/// the build side re-taming and re-queueing — brings a herd back. Tending a herd restores its
+/// the build side re-taming — brings a herd back. Tending a herd restores its
 /// *condition*, never its losses.
 ///
 /// This guards a rule the acceleration work came close to breaking: it is the shipped rule on both
-/// webs (`a_rung_completes_erodes_and_is_repaired_only_by_re_queueing_it` is its plant twin), and a
+/// webs (`a_rung_completes_erodes_and_is_repaired_by_the_sim_with_no_order` is its plant twin), and a
 /// recovery meter that also handed animals back would quietly make neglect free.
 #[test]
 fn keeping_restores_condition_but_never_the_animals_that_left() {

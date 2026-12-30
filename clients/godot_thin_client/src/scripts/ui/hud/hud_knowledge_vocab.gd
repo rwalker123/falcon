@@ -445,7 +445,7 @@ const PRACTISE_NOTES := {
 	"herd_lore": "Walk with a migrating herd",
 	"travois": "Make long moves that leave goods behind",
 	"drives": "Make camp kills on a herd you follow",
-	"storage": "Keep food in store; rot teaches fastest",
+	"storage": "Keep food in store; rot and goods wearing out in the open teach fastest",
 	"ritual": "Meet bands you had no tie to, or live near your dead",
 	"messengers": "Keep in touch with far kin, and make trade trips",
 	"woodcraft": "Gather deadfall from woods",
@@ -487,7 +487,7 @@ const READY_HINTS := {
 	"worked_land": "Sow a field away from water.",
 	"herding": "Set Tame on a wild herd that can be kept.",
 	"penning": "Corral a tamed herd.",
-	"storage": "Build a drying rack at camp.",
+	"storage": "Build a drying rack, a storage pit or a storehouse.",
 	"granaries": "Raise a granary on a storage pit.",
 	"woodcraft": "Set Fell on a wood.",
 	"conservationism": "Coppice a rich wood.",
@@ -566,9 +566,13 @@ const KNOWLEDGE_WORKED_LAND := "worked_land"
 const KNOWLEDGE_GRANARIES := "granaries"
 const CAPABILITY_DRY_FIELDS := "dry_fields"
 const CAPABILITY_BOOKS_GRANARIES := "books_granaries"
+## Storage is used by a drying rack (the catalog's own count) AND by any store of ours standing: a pit, a granary, a storehouse, a tribe's too.
+const CAPABILITY_STORES := "stores_standing"
+const STORAGE_STORE_RUNGS := ["storage_pit", "granary", "storehouse"]
 const CAPABILITY_TESTS := {
 	KNOWLEDGE_WORKED_LAND: CAPABILITY_DRY_FIELDS,
 	KNOWLEDGE_GRANARIES: CAPABILITY_BOOKS_GRANARIES,
+	"storage": CAPABILITY_STORES,
 }
 ## The sedentarization row's key for the granary count.
 const BOOKS_GRANARIES_KEY := "books_granaries"
@@ -595,11 +599,13 @@ const IN_USE_NOUNS := {
 
 ## The verb chip for a knowledge whose unlock is not a ladder-catalog verb: the word the build or
 ## order UI uses. A catalog verb is read off the catalog instead (`KnowledgeRoster`), capitalized.
+## A list: one chip per thing the knowledge lets the people build. A knowledge listing several (`storage`) shows all of them and wins over
+## the catalog's first verb, which would name only one (`Rack`).
 const VERB_CHIPS := {
-	"storage": "Drying rack · Storage pit",
-	"granaries": "Store",
-	"ritual": "Raise a monument",
-	"worked_land": "Sow anywhere fertile",
+	"storage": ["Drying rack", "Storage pit", "Storehouse"],
+	"granaries": ["Store"],
+	"ritual": ["Raise a monument"],
+	"worked_land": ["Sow anywhere fertile"],
 }
 
 ## ⛔ **`UNLOCKLESS_TRACKS` IS RETIRED — *step or capability* FALLS OUT OF THE CONFIG NOW.** The roster's
@@ -728,6 +734,8 @@ const REQ_BAR_HEIGHT := 6.0
 const REQ_BAR_INDENT := 26
 const REQ_SEPARATION := 10
 const VERB_CHIP_PADDING_H := 10
+## The gap between the chips of a knowledge that lets the people build several things.
+const VERB_CHIP_SEPARATION := 6
 const VERB_CHIP_PADDING_V := 4
 const READING_HEAD_SEPARATION := 8
 const READING_TOKEN_GAP := 14

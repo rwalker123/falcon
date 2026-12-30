@@ -11,6 +11,7 @@
 | The Telling | Your people's own story, written on a hide, a cave wall or a scroll |
 | Fork | A question from the Telling: a choice about who your people are |
 | Kit | Tools a worker carries for a job; kits wear out |
+| Storehouse | A building that keeps materials and kit from wearing out |
 | Carry | How much a band can move: workers × carry per worker |
 | Idle | People with no work; the band's spare hands |
 | Harvest floor | How much of a herd or patch to leave standing |

@@ -92,10 +92,13 @@ const CHAPTERS := [
 	# `logistics_make_for` draws on the band panel `logistics` leaves up: nothing goes between them.
 	"res://tools/ui_preview/chapters/logistics.gd",
 	"res://tools/ui_preview/chapters/logistics_make_for.gd",
+	"res://tools/ui_preview/chapters/logistics_stores.gd",
+	"res://tools/ui_preview/chapters/logistics_fetch.gd",
 	"res://tools/ui_preview/chapters/warn_off.gd",
 	"res://tools/ui_preview/chapters/dealing_asks.gd",
 	"res://tools/ui_preview/chapters/send_modes.gd",
 	"res://tools/ui_preview/chapters/stage_fit.gd",
+	"res://tools/ui_preview/chapters/logistics_militia.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in

@@ -181,6 +181,12 @@ pub struct HexInput {
     pub beside: Vec<CampInput>,
     /// A granary is built here. It stays when the camp moves on.
     pub granary: bool,
+    /// A granary is going up here, on bare ground or over a finished pit. The pit it replaces is not drawn.
+    pub granary_going: bool,
+    /// A storage pit is dug here, or being dug.
+    pub pit: Option<Raised>,
+    /// A storehouse stands here, or is going up. It is its own branch, so it can share the hex with a pit or granary.
+    pub storehouse: Option<Raised>,
     pub sacred: Option<Sacred>,
     pub wonder: Option<Wonder>,
     /// By [`neighbour`]'s sides: known dry land, which a wonder's snow or flowers may spread onto.
@@ -284,6 +290,41 @@ pub struct HerdSpec {
     pub seed: u32,
 }
 
+/// How far a store has come: finished, or only its frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Raised {
+    Standing,
+    Going,
+}
+
+/// The stores the land can draw, by what the player calls them. The pit and the granary are rungs of one branch
+/// (food stores), the storehouse is the goods branch's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Store {
+    Pit,
+    Granary,
+    Storehouse,
+}
+
+impl Store {
+    /// The ladder branch the store is a rung of: half of the key its icon takes no slot under.
+    pub fn branch(self) -> &'static str {
+        match self {
+            Self::Pit | Self::Granary => "food_stores",
+            Self::Storehouse => "goods_stores",
+        }
+    }
+
+    /// The word the client calls it by in its keys.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Pit => "pit",
+            Self::Granary => "granary",
+            Self::Storehouse => "storehouse",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarkKind {
     Plants,
@@ -293,6 +334,8 @@ pub enum MarkKind {
     Herd(usize),
     Sacred(Sacred),
     Wonder(Wonder),
+    /// A store drawn on the hex, standing or going up.
+    Store(Store),
 }
 
 /// Where a name, or a warning, about one thing on the hex goes.
@@ -310,6 +353,9 @@ pub struct Scene {
     pub decals: Vec<Decal>,
     pub props: Vec<Prop>,
     pub actors: Vec<Actor>,
+    /// Which props and actors are the stone and wood deposits' own, by index into the two lists.
+    pub work_props: std::ops::Range<usize>,
+    pub work_actors: std::ops::Range<usize>,
     pub herds: Vec<HerdSpec>,
     pub marks: Vec<Mark>,
 }
@@ -592,29 +638,47 @@ const CAMP: &[Placed] = &[
     ("tent", 0.5, 0.34, 0.42),
     ("tent", -0.52, 0.38, 0.4),
 ];
+/// A village, a town and a city share one pattern: the big building at the back left, a small house at the front
+/// of either side, and the back right corner open, so the stone's outcrop and whoever digs it stand in plain sight.
+/// What a settlement grows into is the style and size of the buildings, not how many there are.
 const VILLAGE: &[Placed] = &[
-    ("longhouse", 0.18, -0.18, 0.8),
-    ("hut", -0.46, -0.12, 0.52),
-    ("hut", -0.52, 0.34, 0.5),
-    ("hut", 0.56, 0.3, 0.5),
+    ("longhouse", -0.14, -0.12, 0.7),
+    ("hut", -0.52, 0.32, 0.5),
+    ("hut", 0.52, 0.32, 0.5),
 ];
 const TOWN: &[Placed] = &[
-    ("townhouse", 0.02, -0.26, 0.62),
-    ("house", -0.46, -0.24, 0.5),
-    ("house", 0.5, -0.2, 0.5),
-    ("townhouse", -0.52, 0.24, 0.58),
-    ("house", 0.56, 0.28, 0.5),
-    ("house", -0.1, 0.5, 0.48),
+    ("townhouse", -0.16, -0.1, 0.7),
+    ("house", -0.52, 0.32, 0.5),
+    ("house", 0.52, 0.32, 0.5),
 ];
-/// What a city adds to a town.
-const CITY_MORE: &[Placed] = &[
-    ("townhouse", -0.24, -0.56, 0.5),
-    ("townhouse", 0.3, -0.6, 0.5),
-    ("house", 0.76, 0.02, 0.44),
-    ("house", -0.76, 0.0, 0.44),
+/// The hall is the biggest building on any camp: about a third larger than the townhouse looks.
+const CITY: &[Placed] = &[
+    ("cityhall", -0.05, -0.06, 0.9),
+    ("cityhouse", -0.54, 0.34, 0.55),
+    ("cityhouse2", 0.62, 0.34, 0.55),
 ];
-const TOWN_SMOKE: [(f32, f32, f32); 3] =
-    [(0.1, -0.84, 0.35), (-0.38, -0.68, 0.3), (-0.42, -0.3, 0.35)];
+/// The big building of each camp size, which a store never takes the place of.
+const LARGE: [&str; 3] = ["longhouse", "townhouse", "cityhall"];
+/// Where a building's smoke leaves it, read off its painting: how far right of its middle (a share of its painted
+/// width), how far up from its foot (a share of its painted height), and the size of the plume. The foot stands 0.95
+/// down the picture. A village has no fire pit and the longhouse's roof opening is its hearth; a city's houses have
+/// chimneys (the hall has none). The townhouse has a stone chimney near the right end of its ridge.
+const CHIMNEYS: [(&str, f32, f32, f32); 4] = [
+    ("longhouse", 0.21, 0.61, 0.72),
+    ("townhouse", 0.23, 0.9, 0.72),
+    ("cityhouse", -0.23, 0.885, 0.73),
+    ("cityhouse2", 0.2, 0.89, 0.73),
+];
+
+/// The smoke of a building drawn at `(x, y)` (its foot) and `size`, when it has a chimney: the plume is a share of the
+/// building's size, so a house among other camps smokes in proportion.
+fn chimney_smoke(b: &mut Builder, name: &str, x: f32, y: f32, size: f32) {
+    if let Some((_, across, up, plume)) = CHIMNEYS.iter().find(|c| c.0 == name) {
+        let still = b.atlas.still(name);
+        let (sx, sy) = (x + size * still.w * across, y - size * still.h * up);
+        b.act(Act::Smoke(size * plume), sx, sy, false);
+    }
+}
 
 /// Camps drawn on one hex. Each is a few of its houses round a fire, because the hex has room for one
 /// whole camp only.
@@ -630,9 +694,14 @@ const FEW_TENTS: &[Placed] = &[("tent", -0.2, -0.05, 0.44), ("tent", 0.21, -0.08
 const FEW_HUTS: &[Placed] = &[("hut", -0.18, -0.07, 0.48), ("tent", 0.22, -0.05, 0.38)];
 const FEW_LONGHOUSES: &[Placed] = &[("longhouse", 0.05, -0.12, 0.6), ("hut", -0.26, -0.02, 0.4)];
 const FEW_HOUSES: &[Placed] = &[
-    ("townhouse", 0.02, -0.14, 0.48),
+    ("townhouse", 0.02, -0.14, 0.495),
     ("house", -0.27, -0.03, 0.4),
     ("house", 0.29, -0.04, 0.4),
+];
+const FEW_CITY: &[Placed] = &[
+    ("cityhall", 0.02, -0.08, 0.6),
+    ("cityhouse", -0.3, -0.02, 0.36),
+    ("cityhouse2", 0.3, -0.03, 0.36),
 ];
 const RACK_AMONG_FEW: (f32, f32, f32) = (0.02, -0.17, 0.3);
 
@@ -649,11 +718,316 @@ pub fn camp_places(camps: usize) -> &'static [(f32, f32)] {
 /// only once built, so every spot is clear of the [`YARD`]: a store never makes way for animals.
 const RACK_AMONG_TENTS: (f32, f32, f32) = (0.02, -0.3, 0.38);
 const RACK_AMONG_HOUSES: (f32, f32, f32) = (-0.22, 0.12, 0.34);
-const GRANARY_BEHIND_TENTS: (f32, f32, f32) = (0.16, -0.46, 0.42);
-const GRANARY_IN_VILLAGE: (f32, f32, f32) = (-0.12, -0.4, 0.44);
-const GRANARY_IN_TOWN: (f32, f32, f32) = (0.24, 0.58, 0.36);
-const GRANARY_ALONE: (f32, f32, f32) = (-0.12, -0.4, 0.5);
-const GRANARY_AMONG_CAMPS: (f32, f32, f32) = (0.02, -0.34, 0.36);
+/// Where each store stands, and how big, as (x, y, size) with the foot at (x, y). A store with the hex to itself is
+/// its subject, so it stands near the middle and large; two stores share the middle side by side. Among buildings it
+/// is small and goes where no building, name or food dot covers more than a quarter of it (see the test). The pit is
+/// flat and the granary tall, so they do not share spots.
+type Spot = (f32, f32, f32);
+/// By [`Store`]: pit, granary, storehouse.
+type Spots = [Spot; 3];
+const ALONE: Spots = [(0.0, 0.34, 0.75), (0.0, 0.4, 0.85), (0.0, 0.38, 0.85)];
+const ALONE_IN_PAIR: Spots = [(-0.38, 0.32, 0.65), (-0.38, 0.36, 0.65), (0.38, 0.32, 0.65)];
+/// On a hex that something else works or keeps: behind the animals and the hunters, in the back of the hex.
+const ALONE_AMONG_WORK: Spots = [(-0.12, -0.4, 0.5), (-0.12, -0.4, 0.5), (0.34, -0.34, 0.5)];
+/// In front of a wandering band's tents: it has only two, so a store never takes a tent's place.
+const AMONG_NOMADS: Spots = [(-0.56, 0.4, 0.45), (-0.56, 0.4, 0.45), (0.56, 0.4, 0.45)];
+const AMONG_TENTS: Spots = [(-0.56, 0.36, 0.45), (-0.56, 0.04, 0.45), (0.56, 0.04, 0.45)];
+const AMONG_BIG_BUILDINGS: Spots = [
+    (-0.68, -0.12, 0.42),
+    (-0.68, -0.12, 0.42),
+    (0.64, -0.3, 0.42),
+];
+const AMONG_TWO_CAMPS: Spots = [(-0.56, 0.34, 0.4), (-0.56, 0.34, 0.4), (0.42, -0.22, 0.4)];
+const AMONG_THREE_CAMPS: Spots = [(-0.64, 0.48, 0.4), (-0.6, 0.52, 0.4), (0.64, 0.2, 0.4)];
+
+/// How near a store's foot a house's foot may stand before the house gives way to it.
+const STORE_TAKES_HOUSE: f32 = 0.28;
+
+/// Where each store on this hex stands.
+/// Spots chosen for this hex's stores, where the table's would stand behind a deposit's rock or trees.
+#[derive(Clone, Copy, Debug, Default)]
+struct Placement {
+    food: Option<Spot>,
+    storehouse: Option<Spot>,
+}
+
+fn spot_of(h: &HexInput, placed: &Placement, store: Store) -> Spot {
+    let chosen = match store {
+        Store::Storehouse => placed.storehouse,
+        Store::Pit | Store::Granary => placed.food,
+    };
+    chosen.unwrap_or_else(|| store_spot(h, store))
+}
+
+/// Where the band name pill and the food dot hang off a camp's token, in hex radii, at the zoom the pill first appears
+/// at a legible size. The pill is a fixed number of screen pixels, so a nearer zoom gives it less of the hex.
+const PILL_REF_RADIUS_PX: f32 = 40.0;
+const PILL_WIDTH_PX: f32 = 70.0;
+const PILL_HEIGHT_PX: f32 = 20.0;
+const PILL_GAP_PX: f32 = 3.0;
+const TOKEN_RADIUS: f32 = 0.34;
+const DOT_AT: (f32, f32, f32) = (0.3, -0.3, 0.1);
+/// The flame stands this tall and wide over the fire's foot, with a little ground of soot below it.
+const FIRE_HALF: f32 = 0.1;
+const FIRE_HEIGHT: f32 = 0.25;
+const FIRE_SOOT: f32 = 0.03;
+
+fn fire_at(x: f32, y: f32) -> Area {
+    (x - FIRE_HALF, y - FIRE_HEIGHT, x + FIRE_HALF, y + FIRE_SOOT)
+}
+
+fn dot_over(cx: f32, cy: f32) -> Area {
+    let (dx, dy, r) = DOT_AT;
+    (cx + dx - r, cy + dy - r, cx + dx + r, cy + dy + r)
+}
+
+fn pill_under(cx: f32, cy: f32) -> Area {
+    let top = cy + TOKEN_RADIUS + PILL_GAP_PX / PILL_REF_RADIUS_PX;
+    let half = PILL_WIDTH_PX / PILL_REF_RADIUS_PX / 2.0;
+    (
+        cx - half,
+        top,
+        cx + half,
+        top + PILL_HEIGHT_PX / PILL_REF_RADIUS_PX,
+    )
+}
+
+/// The small houses a store may take the place of. The big building of a camp ([`LARGE`]) never gives way.
+const HOUSES: [&str; 5] = ["tent", "hut", "house", "cityhouse", "cityhouse2"];
+
+/// Where a store may stand on a hex with a deposit, besides the table's spot: back left, back right,
+/// back middle, front left, front right, front middle, then the front edge and the two sides.
+/// The sizes tried, the largest first: a smaller store fits where a big one is covered.
+const WORK_STORE_SIZES: [f32; 3] = [0.5, 0.42, 0.34];
+const WORK_STORE_CANDIDATES: [(f32, f32); 11] = [
+    (-0.5, -0.35),
+    (0.5, -0.35),
+    (0.0, -0.45),
+    (-0.5, 0.4),
+    (0.5, 0.4),
+    (0.0, 0.5),
+    (-0.35, 0.76),
+    (0.35, 0.76),
+    (0.0, 0.86),
+    (-0.7, 0.25),
+    (0.7, 0.25),
+];
+/// How much of a store's picture a deposit may hide when the spot is chosen, a little under the quarter the test allows so the
+/// rock that moves with how much is left never tips it over.
+const WORK_STORE_HIDDEN_AT_MOST: f32 = 0.1;
+/// What hiding somebody at work costs a spot, in shares of a picture hidden: more than a whole one, so a spot that hides no one wins.
+const WORK_STORE_HIDING_COST: f32 = 10.0;
+/// Hands put on each deposit when the spot is chosen: the crew every working spot is drawn for.
+const WORK_STORE_CREW: u32 = 6;
+
+/// A deposit untouched, with this many hands on it.
+fn untouched<R: Copy>(d: &Deposit<R>, workers: u32) -> Deposit<R> {
+    Deposit {
+        workers,
+        stock: d.capacity,
+        ..*d
+    }
+}
+
+/// Where the stores stand on a hex with stone or wood drawn on it: the first spot where the deposit's rock, trees
+/// and logs (every one of them, as if fully worked and untouched, so the spot never moves with the crew or what is left) cover
+/// no more than a fifth of the picture and hide nobody working, else the one covered least.
+fn place_stores(h: &HexInput, atlas: &Atlas) -> Placement {
+    let wanted = food_store(h).is_some() || h.storehouse.is_some();
+    if !wanted || (h.stone.is_none() && h.wood.is_none()) {
+        return Placement::default();
+    }
+    // Once with nobody on it, which keeps every tree (a crew's ground is cleared of whatever hides them), and once with a full crew,
+    // for where the people stand.
+    let dry = |workers: u32| {
+        let h = HexInput {
+            stone: h.stone.as_ref().map(|d| untouched(d, workers)),
+            wood: h.wood.as_ref().map(|d| untouched(d, workers)),
+            granary: false,
+            granary_going: false,
+            pit: None,
+            storehouse: None,
+            ..h.clone()
+        };
+        compose_placed(&h, atlas, &Placement::default())
+    };
+    let (idle, crewed) = (dry(0), dry(WORK_STORE_CREW));
+    let houses = HOUSES.map(|n| atlas.still(n));
+    // What a deposit covers, what else is built there (a house gives way to a store that stands on it), and where the camps' names
+    // and food dots hang.
+    let mut deposit: Vec<Area> = Vec::new();
+    let mut built: Vec<(Area, Option<(f32, f32)>)> = Vec::new();
+    for scene in [&idle, &crewed] {
+        for (i, p) in scene.props.iter().enumerate() {
+            if scene.work_props.contains(&i) {
+                deposit.push(painted(p));
+            } else if p.fixed {
+                built.push((painted(p), houses.contains(&p.still).then_some((p.x, p.y))));
+            }
+        }
+    }
+    let mut marks: Vec<Area> = idle
+        .actors
+        .iter()
+        .filter(|a| matches!(a.act, Act::Fire))
+        .map(|a| fire_at(a.x, a.y))
+        .collect();
+    if h.camp.is_some() {
+        for (cx, cy) in camp_places(1 + h.beside.len()) {
+            marks.extend([pill_under(*cx, *cy), dot_over(*cx, *cy)]);
+        }
+    }
+    let people: Vec<(Actor, f32)> = crewed
+        .actors
+        .iter()
+        .filter_map(|a| Some((*a, a.act.needs_behind()?)))
+        .collect();
+    // The stores already stood, which later ones keep clear of.
+    let mut stood: Vec<Area> = Vec::new();
+    let mut stand = |still: &str, table: Spot| -> Spot {
+        let still = atlas.still(still);
+        let mut best: Option<(f32, Spot)> = None;
+        let candidates = std::iter::once(table).chain(WORK_STORE_SIZES.iter().flat_map(|size| {
+            WORK_STORE_CANDIDATES
+                .iter()
+                .map(move |(x, y)| (*x, *y, *size))
+        }));
+        for (x, y, size) in candidates {
+            let me = Prop {
+                still,
+                x,
+                y,
+                size,
+                squeeze: (1.0, 1.0),
+                flip: false,
+                sways: false,
+                shade: 1.0,
+                rank: Rank::Hero,
+                seed: 0.0,
+                lift: 0.0,
+                fixed: true,
+                lead: false,
+            };
+            let mut seen: Vec<Area> = deposit.clone();
+            seen.extend(&stood);
+            // Where a camp's table put the store, only a deposit moves it: the houses, names and dots are what the table was tuned to.
+            let table_spot = (x, y, size) == table;
+            if !table_spot || h.camp.is_none() {
+                seen.extend(built.iter().filter_map(|(area, house)| match house {
+                    Some((hx, hy)) if (hx - x).hypot(hy - y) < STORE_TAKES_HOUSE => None,
+                    _ => Some(*area),
+                }));
+            }
+            if !table_spot {
+                seen.extend(&marks);
+            }
+            let hidden = covered(painted(&me), &seen);
+            let in_the_way = people.iter().any(|(a, back)| hides(&me, (a.x, a.y), *back));
+            if hidden <= WORK_STORE_HIDDEN_AT_MOST && !in_the_way {
+                stood.push(painted(&me));
+                return (x, y, size);
+            }
+            let cost = hidden
+                + if in_the_way {
+                    WORK_STORE_HIDING_COST
+                } else {
+                    0.0
+                };
+            if best.is_none_or(|(c, _)| cost < c) {
+                best = Some((cost, (x, y, size)));
+            }
+        }
+        let (_, spot) = best.expect("there is always the table's spot");
+        let me = (
+            spot.0 - spot.2 * still.w / 2.0,
+            spot.1 - spot.2 * still.h,
+            spot.0 + spot.2 * still.w / 2.0,
+            spot.1,
+        );
+        stood.push(me);
+        spot
+    };
+    let mut out = Placement::default();
+    if let Some((still, kind)) = food_store(h) {
+        out.food = Some(stand(still, store_spot(h, kind)));
+    }
+    if let Some(raised) = h.storehouse {
+        let still = match raised {
+            Raised::Standing => "storehouse",
+            Raised::Going => "storehouse_frame",
+        };
+        out.storehouse = Some(stand(still, store_spot(h, Store::Storehouse)));
+    }
+    out
+}
+
+/// A box on the hex in hex radii: left, top, right, bottom (y grows towards the viewer).
+type Area = (f32, f32, f32, f32);
+
+/// The painted box of a prop: its width and height are shares of its size, and (x, y) is its foot.
+fn painted(p: &Prop) -> Area {
+    (
+        p.x - p.size * p.still.w / 2.0,
+        p.y - p.size * p.still.h,
+        p.x + p.size * p.still.w / 2.0,
+        p.y,
+    )
+}
+
+/// Samples along each side of a painted box when its covered share is measured.
+const COVER_SAMPLES: usize = 16;
+
+/// The share of a painted box that is covered by anything in `covers`, where covers overlapping each other count once.
+fn covered(me: Area, covers: &[Area]) -> f32 {
+    let mut under = 0;
+    for i in 0..COVER_SAMPLES {
+        for j in 0..COVER_SAMPLES {
+            let x = me.0 + (me.2 - me.0) * (i as f32 + 0.5) / COVER_SAMPLES as f32;
+            let y = me.1 + (me.3 - me.1) * (j as f32 + 0.5) / COVER_SAMPLES as f32;
+            if covers
+                .iter()
+                .any(|c| x >= c.0 && x <= c.2 && y >= c.1 && y <= c.3)
+            {
+                under += 1;
+            }
+        }
+    }
+    under as f32 / (COVER_SAMPLES * COVER_SAMPLES) as f32
+}
+
+fn store_plots(h: &HexInput, placed: &Placement) -> Vec<Spot> {
+    let mut out = Vec::new();
+    if let Some((_, kind)) = food_store(h) {
+        out.push(spot_of(h, placed, kind));
+    }
+    if h.storehouse.is_some() {
+        out.push(spot_of(h, placed, Store::Storehouse));
+    }
+    out
+}
+
+/// No camp, sacred place, wonder, pen, herd, plant or deposit shares the hex, so a store is what it shows.
+fn has_the_hex_to_itself(h: &HexInput) -> bool {
+    Company::of(h).alone() && h.wood.is_none() && h.stone.is_none()
+}
+
+fn store_spot(h: &HexInput, store: Store) -> Spot {
+    let table = match (h.camp, h.beside.len()) {
+        (None, _) if !has_the_hex_to_itself(h) => ALONE_AMONG_WORK,
+        (None, _) if h.storehouse.is_some() && food_store(h).is_some() => ALONE_IN_PAIR,
+        (None, _) => ALONE,
+        (Some(_), 1) => AMONG_TWO_CAMPS,
+        (Some(_), n) if n > 1 => AMONG_THREE_CAMPS,
+        (Some(CampSize::Nomadic), _) => AMONG_NOMADS,
+        (Some(CampSize::Camp), _) => AMONG_TENTS,
+        (Some(CampSize::Village | CampSize::Town | CampSize::City), _) => AMONG_BIG_BUILDINGS,
+    };
+    table[match store {
+        Store::Pit => 0,
+        Store::Granary => 1,
+        Store::Storehouse => 2,
+    }]
+}
 
 /// Where the sacred place stands and how big it is: in the middle of a camp (its name covers the front),
 /// out in front on worked land, and in the middle of a hex it has to itself.
@@ -722,6 +1096,10 @@ struct Builder<'a> {
     wonder: Option<(f32, f32, f32)>,
     /// Nothing else on the hex keeps it company, so it stands in the middle.
     wonder_alone: bool,
+    /// What may hide somebody at work: each camp building with its foot (it hides only whoever stands behind it),
+    /// the camps' names and food dots (no foot, they hide whoever is under them), and the people already placed.
+    /// Stores are not here, because the stores choose their places round the people.
+    cover: Vec<(Area, Option<f32>)>,
 }
 
 impl Builder<'_> {
@@ -777,11 +1155,13 @@ impl Builder<'_> {
     }
 
     fn work(&mut self, name: &str, x: f32, y: f32, flip: bool) {
+        let (x, y) = self.spot((x, y));
         let still = self.atlas.still(name);
         self.act(Act::Work(still), x, y, flip);
     }
 
     fn chop(&mut self, x: f32, y: f32, flip: bool) {
+        let (x, y) = self.spot((x, y));
         let strip = self.atlas.strip("chop");
         self.act(Act::Chop(strip), x, y, flip);
         let ahead = if flip { -0.065 } else { 0.065 };
@@ -789,10 +1169,63 @@ impl Builder<'_> {
     }
 
     fn dig(&mut self, x: f32, y: f32, flip: bool) {
+        let (x, y) = self.spot((x, y));
         let strip = self.atlas.strip("dig");
         self.act(Act::Dig(strip), x, y, flip);
         let ahead = if flip { -0.06 } else { 0.06 };
         self.prop("rubble", x + ahead, y + 0.03, 0.12);
+    }
+
+    /// The share of a person standing at `(x, y)` that something in front of them covers.
+    fn hidden_at(&self, (x, y): (f32, f32)) -> f32 {
+        let me = (x - PERSON_REACH, y - PERSON_HEIGHT, x + PERSON_REACH, y);
+        let in_front: Vec<Area> = self
+            .cover
+            .iter()
+            .filter(|(_, foot)| foot.is_none_or(|f| f > y))
+            .map(|(area, _)| *area)
+            .collect();
+        covered(me, &in_front)
+    }
+
+    /// Where somebody at work stands on a hex with a camp: the spot they would like if no building, name or food
+    /// dot hides more than [`WORKER_HIDDEN_AT_MOST`] of them, else the first of [`WORKER_SPOTS`] (on the side of the
+    /// hex they wanted) that does not, else whichever hides least. Whoever stands there then covers those placed
+    /// after. Without a camp nothing stands over anyone, and the spot is the one they wanted.
+    fn spot(&mut self, wanted: (f32, f32)) -> (f32, f32) {
+        if self.cover.is_empty() {
+            return wanted;
+        }
+        let side = if wanted.0 < 0.0 { -1.0 } else { 1.0 };
+        let spots: Vec<(f32, f32)> = std::iter::once(wanted)
+            .chain(WORKER_SPOTS.iter().map(|(x, y)| (x * side, *y)))
+            .filter(|(x, y)| {
+                (*x, *y) == wanted
+                    || (x.abs() <= ASIDE_EDGE
+                        && hex_distance(*x, *y) <= HEX_EDGE
+                        && !self.on_the_wonder(*x, *y))
+            })
+            .collect();
+        let mut best: Option<(f32, (f32, f32))> = None;
+        for at in spots {
+            let hidden = self.hidden_at(at);
+            if best.is_none_or(|(h, _)| hidden < h) {
+                best = Some((hidden, at));
+            }
+            if hidden <= WORKER_HIDDEN_AT_MOST {
+                best = Some((hidden, at));
+                break;
+            }
+        }
+        let (_, at) = best.unwrap_or((0.0, wanted));
+        let me = (
+            at.0 - PERSON_REACH,
+            at.1 - PERSON_HEIGHT,
+            at.0 + PERSON_REACH,
+            at.1,
+        );
+        self.cover.push((me, Some(at.1)));
+        at
     }
 
     /// Name what this section drew. A mark takes its icon off the map, so something must be left to see
@@ -836,6 +1269,14 @@ impl Builder<'_> {
     }
 
     /// Trodden earth: people wear the ground, and this says "worked" when nobody is drawn.
+    /// Worn ground that draws its turn from a stream of its own, so laying it (a crew is on the ground) never shifts what a section
+    /// draws after it: a deposit looks the same, trees and all, whoever works it.
+    fn worn_apart(&mut self, x: f32, y: f32, size: f32, alpha: f32) {
+        let kept = std::mem::replace(&mut self.rng, Rng::new(self.seed ^ name_seed("worn")));
+        self.worn(x, y, size, alpha);
+        self.rng = kept;
+    }
+
     fn worn(&mut self, x: f32, y: f32, size: f32, alpha: f32) {
         let spin = self.rng.index(SIDES) as f32 * TURN_THIRD;
         self.decal("yard", x, y, size, alpha).spin = spin;
@@ -885,6 +1326,10 @@ impl Company {
 }
 
 pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
+    compose_placed(h, atlas, &place_stores(h, atlas))
+}
+
+fn compose_placed(h: &HexInput, atlas: &Atlas, placed: &Placement) -> Scene {
     let seed = hex_seed(h.col, h.row);
     let mut b = Builder {
         atlas,
@@ -894,6 +1339,7 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
         begun: 0,
         wonder: None,
         wonder_alone: false,
+        cover: Vec::new(),
     };
     let with = Company::of(h);
     let spin = three_coloring(h.col, h.row) as f32 * TURN_THIRD;
@@ -915,11 +1361,12 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
         if with.camps {
             shared_camps(&mut b, size, h);
         } else {
-            camp(&mut b, size, animals_here(h));
+            camp(&mut b, size, animals_here(h), &store_plots(h, placed));
         }
         kept_clear.push((0.0, 0.0, 0.72));
     }
-    stores(&mut b, h, &mut kept_clear);
+    stores(&mut b, h, placed, &mut kept_clear);
+    let (props_from, actors_from) = (b.out.props.len(), b.out.actors.len());
     if let Some(d) = &h.stone {
         b.section("stone");
         stone(&mut b, d, &with, &mut kept_clear);
@@ -928,6 +1375,8 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
         b.section("wood");
         wood(&mut b, d, h.cold, &with, &mut kept_clear);
     }
+    b.out.work_props = props_from..b.out.props.len();
+    b.out.work_actors = actors_from..b.out.actors.len();
     if let Some(kind) = h.sacred {
         b.section("sacred");
         sacred(&mut b, kind, &with, &mut kept_clear);
@@ -950,6 +1399,23 @@ const HUNTERS: [(&str, f32, f32); 2] = [("stalk", 0.68, 0.28), ("throw", 0.56, -
 
 /// Half the width a person takes up, tools and shifting about included.
 const PERSON_REACH: f32 = 0.15;
+/// How tall a person stands, in hex radii.
+const PERSON_HEIGHT: f32 = 0.35;
+/// How much of someone at work a building, name or food dot may hide where they are placed: well under the
+/// quarter the test allows, so a little shifting never tips it.
+const WORKER_HIDDEN_AT_MOST: f32 = 0.1;
+/// Where somebody at work may stand when the spot they would like is hidden, on the right of the hex (the wood's
+/// side mirrors them): between the buildings at the back, down the right side, then the middle lane.
+const WORKER_SPOTS: [(f32, f32); 8] = [
+    (0.52, -0.24),
+    (0.58, -0.04),
+    (0.56, 0.14),
+    (0.3, 0.02),
+    (0.0, 0.02),
+    (0.0, -0.1),
+    (0.6, 0.36),
+    (0.3, 0.3),
+];
 /// What comes no higher than this on someone is at their feet, not over them.
 const KNEE: f32 = 0.1;
 /// Anything whose foot is this close behind a hunter is a backdrop they get lost against. Everyone else
@@ -1077,16 +1543,16 @@ fn animals_here(h: &HexInput) -> usize {
     (own + grazing as usize).min(MOST_HERDS)
 }
 
-fn camp(b: &mut Builder, size: CampSize, animals: usize) {
+fn camp(b: &mut Builder, size: CampSize, animals: usize, plots: &[Spot]) {
     b.decal("yard", 0.0, 0.02, 1.08, 1.0);
-    let (houses, more): (&[Placed], &[Placed]) = match size {
-        CampSize::Nomadic => (NOMADS, &[]),
-        CampSize::Camp => (CAMP, &[]),
-        CampSize::Village => (VILLAGE, &[]),
-        CampSize::Town => (TOWN, &[]),
-        CampSize::City => (TOWN, CITY_MORE),
+    let houses: &[Placed] = match size {
+        CampSize::Nomadic => NOMADS,
+        CampSize::Camp => CAMP,
+        CampSize::Village => VILLAGE,
+        CampSize::Town => TOWN,
+        CampSize::City => CITY,
     };
-    for (i, (name, x, y, z)) in houses.iter().chain(more).enumerate() {
+    for (i, (name, x, y, z)) in houses.iter().enumerate() {
         let in_the_yard = |spot: &(f32, f32)| (x - spot.0).hypot(y - spot.1) < YARD_REACH;
         if YARD[..animals].iter().any(in_the_yard) {
             continue;
@@ -1094,17 +1560,34 @@ fn camp(b: &mut Builder, size: CampSize, animals: usize) {
         if b.on_the_wonder(*x, *y) {
             continue;
         }
+        let still = b.atlas.still(name);
+        b.cover.push((
+            (
+                x - z * still.w / 2.0,
+                y - z * still.h,
+                x + z * still.w / 2.0,
+                *y,
+            ),
+            Some(*y),
+        ));
+        // A store takes the place of the house it stands on.
+        if !LARGE.contains(name)
+            && plots
+                .iter()
+                .any(|(px, py, _)| (x - px).hypot(y - py) < STORE_TAKES_HOUSE)
+        {
+            continue;
+        }
         let p = b.built(name, *x, *y, *z);
         p.flip = *name == "tent" && *x < 0.0;
         if i == 0 {
             p.rank = Rank::Hero;
         }
+        chimney_smoke(b, name, *x, *y, *z);
     }
-    if size >= CampSize::Town {
-        for (x, y, z) in TOWN_SMOKE {
-            b.act(Act::Smoke(z), x, y, false);
-        }
-    } else {
+    b.cover
+        .extend([pill_under(0.0, 0.0), dot_over(0.0, 0.0)].map(|area| (area, None)));
+    if size <= CampSize::Camp {
         b.act(Act::Fire, -0.02, 0.32, false);
     }
 }
@@ -1124,7 +1607,8 @@ fn shared_camps(b: &mut Builder, front: CampSize, h: &HexInput) {
             CampSize::Nomadic => FEW_TENTS,
             CampSize::Camp => FEW_HUTS,
             CampSize::Village => FEW_LONGHOUSES,
-            CampSize::Town | CampSize::City => FEW_HOUSES,
+            CampSize::Town => FEW_HOUSES,
+            CampSize::City => FEW_CITY,
         };
         for (i, (name, x, y, z)) in houses.iter().enumerate() {
             let y = b.before_the_wonder(cx + x, cy + y);
@@ -1133,17 +1617,20 @@ fn shared_camps(b: &mut Builder, front: CampSize, h: &HexInput) {
             if i == 0 {
                 p.rank = Rank::Hero;
             }
+            chimney_smoke(b, name, cx + x, y, *z);
         }
         if camp.rack {
             let (x, y, z) = RACK_AMONG_FEW;
             let y = b.before_the_wonder(cx + x, cy + y);
             b.built("rack", cx + x, y, z);
         }
-        b.act(Act::Fire, *cx, *cy, false);
+        if camp.size <= CampSize::Camp {
+            b.act(Act::Fire, *cx, *cy, false);
+        }
     }
 }
 
-fn stores(b: &mut Builder, h: &HexInput, clear: &mut Vec<(f32, f32, f32)>) {
+fn stores(b: &mut Builder, h: &HexInput, placed: &Placement, clear: &mut Vec<(f32, f32, f32)>) {
     let shared = !h.beside.is_empty();
     if let (true, Some(size), false) = (h.rack, h.camp, shared) {
         b.section("rack");
@@ -1153,22 +1640,63 @@ fn stores(b: &mut Builder, h: &HexInput, clear: &mut Vec<(f32, f32, f32)>) {
         };
         b.built("rack", x, b.before_the_wonder(x, y), z);
     }
-    if h.granary {
+    if let Some((still, kind)) = food_store(h) {
         b.section("granary");
-        let (x, y, z) = match h.camp {
-            None => GRANARY_ALONE,
-            Some(_) if shared => GRANARY_AMONG_CAMPS,
-            Some(CampSize::Nomadic | CampSize::Camp) => GRANARY_BEHIND_TENTS,
-            Some(CampSize::Village) => GRANARY_IN_VILLAGE,
-            Some(CampSize::Town | CampSize::City) => GRANARY_IN_TOWN,
+        let going = !h.granary && (h.granary_going || h.pit == Some(Raised::Going));
+        raise(b, h, placed, kind, still, going, clear);
+    }
+    if let Some(raised) = h.storehouse {
+        b.section("storehouse");
+        let (still, going) = match raised {
+            Raised::Standing => ("storehouse", false),
+            Raised::Going => ("storehouse_frame", true),
         };
-        let y = b.before_the_wonder(x, y);
-        let p = b.built("granary", x, y, z);
-        if h.camp.is_none() {
-            p.rank = Rank::Hero;
-            b.worn(x, y, z * 1.6, 0.8);
+        raise(b, h, placed, Store::Storehouse, still, going, clear);
+    }
+}
+
+/// How much bare ground lies under a store going up, as shares of its size and of full strength: a frame is pale
+/// against grass without it.
+const FRAME_GROUND: (f32, f32) = (2.2, 1.0);
+
+/// Stands one store on its spot. Alone, it is the hex's subject and keeps the hex's lead rank; one going up lies on
+/// worn ground so its frame reads against the grass.
+fn raise(
+    b: &mut Builder,
+    h: &HexInput,
+    placed: &Placement,
+    kind: Store,
+    still: &str,
+    going: bool,
+    clear: &mut Vec<(f32, f32, f32)>,
+) {
+    let (x, y, z) = spot_of(h, placed, kind);
+    let y = b.before_the_wonder(x, y);
+    if going {
+        b.worn(x, y, z * FRAME_GROUND.0, FRAME_GROUND.1);
+    } else if h.camp.is_none() {
+        b.worn(x, y, z * 1.6, 0.8);
+    }
+    let p = b.built(still, x, y, z);
+    if h.camp.is_none() {
+        p.rank = Rank::Hero;
+    }
+    clear.push((x, y, z * 0.7));
+    b.mark(MarkKind::Store(kind), x, y, false);
+}
+
+/// What the food-store branch shows on this hex: its picture, and what it is called. A granary going up over a finished pit shows
+/// its frame alone, never both.
+fn food_store(h: &HexInput) -> Option<(&'static str, Store)> {
+    if h.granary {
+        Some(("granary", Store::Granary))
+    } else if h.granary_going {
+        Some(("granary_frame", Store::Granary))
+    } else {
+        match h.pit? {
+            Raised::Standing => Some(("storage_pit", Store::Pit)),
+            Raised::Going => Some(("pit_dug", Store::Pit)),
         }
-        clear.push((x, y, z * 0.7));
     }
 }
 
@@ -1486,7 +2014,7 @@ fn wild_wood(
     let deep = d.capacity >= FOREST;
     let (x0, y0) = (-0.44 + b.rng.jitter(0.12), -0.32 + b.rng.jitter(0.1));
     if d.workers > 0 {
-        b.worn(x0, y0 + 0.2, 0.8, 0.9);
+        b.worn_apart(x0, y0 + 0.2, 0.8, 0.9);
     }
     // One share of the trees comes down for each share of the wood taken.
     let stand = |b: &mut Builder, x: f32, y: f32, gone: bool, size: f32| {
@@ -1626,7 +2154,8 @@ fn herds(b: &mut Builder, h: &HexInput, with: &Company, clear: &mut Vec<(f32, f3
             b.worn(cx + side * 0.6, cy + 0.2, 0.55, 0.9);
             for (name, dx, dy) in HUNTERS.into_iter().take(crew(herd.workers)) {
                 let still = b.atlas.still(name);
-                b.act(Act::Hunt(still), cx + side * dx, cy + dy, side > 0.0);
+                let (x, y) = b.spot((cx + side * dx, cy + dy));
+                b.act(Act::Hunt(still), x, y, side > 0.0);
             }
         }
         if herd.keep != Keep::Wild && herd.workers > 0 {
@@ -2182,9 +2711,8 @@ mod tests {
                         ..hex()
                     };
                     let s = compose(&h, &atlas);
-                    let fires = s.actors.iter().filter(|a| matches!(a.act, Act::Fire));
-                    let at: Vec<_> = fires.map(|a| (a.x, a.y)).collect();
-                    assert_eq!(at, camp_places(1 + others));
+                    // Each camp stands round the place its name is hung from, fire or no fire.
+                    let at = camp_places(1 + others);
                     let rack = atlas.still("rack");
                     assert_eq!(s.props.iter().filter(|p| p.still == rack).count(), others);
                     for (x, y) in at {
@@ -2235,6 +2763,799 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Every context the stores can stand in: no camp, each camp size, and two or three bands sharing the hex.
+    fn store_contexts() -> Vec<HexInput> {
+        let sizes = [
+            CampSize::Nomadic,
+            CampSize::Camp,
+            CampSize::Village,
+            CampSize::Town,
+            CampSize::City,
+        ];
+        let mut out = vec![hex()];
+        for size in sizes {
+            out.push(HexInput {
+                camp: Some(size),
+                rack: true,
+                ..hex()
+            });
+            for others in 1..MOST_CAMPS {
+                out.push(HexInput {
+                    camp: Some(size),
+                    rack: true,
+                    beside: vec![CampInput { size, rack: true }; others],
+                    ..hex()
+                });
+            }
+        }
+        out
+    }
+
+    fn stand(a: &Prop, b: &Prop) -> bool {
+        let reach = STORE_CLEAR * (a.size + b.size);
+        (a.x - b.x).abs() < reach && (a.y - b.y).abs() < reach
+    }
+
+    /// How close two buildings may stand, in hex radii per unit of their sizes added: nearer than this they run together.
+    const STORE_CLEAR: f32 = 0.2;
+
+    const STORE_STILLS: [&str; 6] = [
+        "storage_pit",
+        "pit_dug",
+        "granary",
+        "granary_frame",
+        "storehouse",
+        "storehouse_frame",
+    ];
+
+    /// What may cover a store on this hex: every building and sacred place, the camps' names and food dots, and the fires.
+    fn covers_of(h: &HexInput, atlas: &Atlas) -> Vec<Area> {
+        let bare = HexInput {
+            herds: Vec::new(),
+            plants: None,
+            wood: None,
+            stone: None,
+            ..h.clone()
+        };
+        let s = compose(&bare, atlas);
+        let stores = STORE_STILLS.map(|n| atlas.still(n));
+        let mut out: Vec<Area> = s
+            .props
+            .iter()
+            .filter(|p| p.fixed && !stores.contains(&p.still))
+            .map(painted)
+            .collect();
+        for a in s.actors.iter().filter(|a| matches!(a.act, Act::Fire)) {
+            out.push((
+                a.x - FIRE_HALF,
+                a.y - FIRE_HEIGHT,
+                a.x + FIRE_HALF,
+                a.y + FIRE_SOOT,
+            ));
+        }
+        if let Some(size) = h.camp {
+            let _ = size;
+            let places = camp_places(1 + h.beside.len());
+            for (cx, cy) in places {
+                let (dx, dy, r) = DOT_AT;
+                out.push((cx + dx - r, cy + dy - r, cx + dx + r, cy + dy + r));
+                out.push(pill_under(*cx, *cy));
+            }
+        }
+        out
+    }
+
+    /// The most of a store's picture that a building, name or food dot hides in any hex of its kind.
+    const STORE_HIDDEN_AT_MOST: f32 = 0.25;
+
+    /// Every deposit a hex can hold: each wood and stone rung at every tier of what is there, with and without hands, fresh and
+    /// worked down, alone or both on one hex.
+    fn deposit_hexes(camp: Option<CampSize>) -> Vec<HexInput> {
+        let capacities = [95.0, 300.0, 600.0, 1300.0, 2100.0];
+        let mut out = Vec::new();
+        for seed in 0..DEPOSIT_SEEDS {
+            for wood in [
+                None,
+                Some(WoodRung::Deadfall),
+                Some(WoodRung::Felling),
+                Some(WoodRung::Coppice),
+            ] {
+                for stone in [None, Some(StoneRung::Gathering), Some(StoneRung::Quarry)] {
+                    if wood.is_none() && stone.is_none() {
+                        continue;
+                    }
+                    for capacity in capacities {
+                        for (workers, left) in [
+                            (0, 1.0),
+                            (WORK_STORE_CREW, 1.0),
+                            (0, 0.2),
+                            (WORK_STORE_CREW, 0.2),
+                        ] {
+                            out.push(HexInput {
+                                col: seed * 3,
+                                row: seed,
+                                camp,
+                                wood: wood.map(|rung| Deposit {
+                                    capacity,
+                                    stock: capacity * left,
+                                    rung,
+                                    workers,
+                                }),
+                                stone: stone.map(|rung| Deposit {
+                                    capacity,
+                                    stock: capacity * left,
+                                    rung,
+                                    workers,
+                                }),
+                                ..hex()
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    const DEPOSIT_SEEDS: i32 = 8;
+
+    /// The deposits' hexes with no camp, and with each size of camp.
+    fn every_camp_with_deposits() -> Vec<HexInput> {
+        let mut out = deposit_hexes(None);
+        for size in [
+            CampSize::Nomadic,
+            CampSize::Camp,
+            CampSize::Village,
+            CampSize::Town,
+            CampSize::City,
+        ] {
+            out.extend(deposit_hexes(Some(size)));
+        }
+        out
+    }
+
+    fn every_store_state(h: &HexInput) -> Vec<HexInput> {
+        let mut out = Vec::new();
+        for (granary, going, pit) in [
+            (false, false, None),
+            (true, false, None),
+            (false, true, None),
+            (false, false, Some(Raised::Standing)),
+            (false, false, Some(Raised::Going)),
+        ] {
+            for storehouse in [None, Some(Raised::Standing), Some(Raised::Going)] {
+                if (granary || going || pit.is_some() || storehouse.is_some()) || false {
+                    out.push(HexInput {
+                        granary,
+                        granary_going: going,
+                        pit,
+                        storehouse,
+                        ..h.clone()
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// What a deposit puts in a store's way on this scene: its own rock and trees, every building, and the people at work.
+    fn store_misses(h: &HexInput, atlas: &Atlas) -> Vec<String> {
+        let s = compose(h, atlas);
+        let stores = STORE_STILLS.map(|n| atlas.still(n));
+        let mine: Vec<&Prop> = s
+            .props
+            .iter()
+            .filter(|p| stores.contains(&p.still))
+            .collect();
+        let mut failures = Vec::new();
+        for (i, p) in s.props.iter().enumerate() {
+            if !stores.contains(&p.still) {
+                continue;
+            }
+            let hiding: Vec<Area> = s
+                .props
+                .iter()
+                .enumerate()
+                .filter(|(j, q)| *j != i && (q.fixed || s.work_props.contains(j)))
+                .map(|(_, q)| painted(q))
+                .collect();
+            let seen = covered(painted(p), &hiding);
+            if seen > STORE_HIDDEN_AT_MOST {
+                failures.push(format!(
+                    "{seen:.2} of a store at ({:.2},{:.2}) hidden: {:?} {:?}",
+                    p.x, p.y, h.wood, h.stone
+                ));
+            }
+            for a in &s.actors {
+                if let Some(back) = a.act.needs_behind() {
+                    if hides(p, (a.x, a.y), back) {
+                        failures.push(format!(
+                            "a store at ({:.2},{:.2}) hides {:?} at ({:.2},{:.2}): {:?} {:?}",
+                            p.x, p.y, a.act, a.x, a.y, h.wood, h.stone
+                        ));
+                    }
+                }
+            }
+        }
+        let _ = mine;
+        failures
+    }
+
+    #[test]
+    fn no_store_stands_behind_a_deposit() {
+        let atlas = Atlas::bundled();
+        let mut failures = Vec::new();
+        for base in every_camp_with_deposits() {
+            for h in every_store_state(&base) {
+                failures.extend(store_misses(&h, &atlas));
+            }
+        }
+        failures.sort();
+        failures.dedup();
+        assert!(
+            failures.is_empty(),
+            "{} misses\n{}",
+            failures.len(),
+            failures
+                .iter()
+                .take(30)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+    }
+
+    #[test]
+    fn a_store_stays_where_it_is_whatever_the_crew_and_what_is_left() {
+        let atlas = Atlas::bundled();
+        let foot = |h: &HexInput| {
+            let s = compose(h, &atlas);
+            let stores = STORE_STILLS.map(|n| atlas.still(n));
+            s.props
+                .iter()
+                .filter(|p| stores.contains(&p.still))
+                .map(|p| (p.x, p.y))
+                .collect::<Vec<_>>()
+        };
+        for base in every_camp_with_deposits() {
+            for h in every_store_state(&base) {
+                // The same hex worked by nobody and by a full crew, fresh and worked down.
+                let at = |workers: u32, stock: f32| {
+                    let mut v = h.clone();
+                    if let Some(d) = &mut v.wood {
+                        (d.workers, d.stock) = (workers, d.capacity * stock);
+                    }
+                    if let Some(d) = &mut v.stone {
+                        (d.workers, d.stock) = (workers, d.capacity * stock);
+                    }
+                    foot(&v)
+                };
+                let first = at(0, 1.0);
+                for (workers, stock) in [(WORK_STORE_CREW, 1.0), (0, 0.2), (WORK_STORE_CREW, 0.2)] {
+                    assert_eq!(first, at(workers, stock), "{h:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_store_is_hidden_by_a_building_a_name_or_a_food_dot() {
+        let atlas = Atlas::bundled();
+        let food = [
+            (false, false, Some(Raised::Standing)),
+            (false, false, Some(Raised::Going)),
+            (true, false, None),
+            (false, true, None),
+        ];
+        let mut failures: Vec<String> = Vec::new();
+        for context in store_contexts() {
+            for sacred in [None, Some(Sacred::Offerings), Some(Sacred::Monument)] {
+                let base = HexInput {
+                    sacred,
+                    ..context.clone()
+                };
+                for (granary, going, pit) in food {
+                    for storehouse in [None, Some(Raised::Standing), Some(Raised::Going)] {
+                        let h = HexInput {
+                            granary,
+                            granary_going: going,
+                            pit,
+                            storehouse,
+                            ..base.clone()
+                        };
+                        let s = compose(&h, &atlas);
+                        let covers = covers_of(&h, &atlas);
+                        let stores = STORE_STILLS.map(|n| atlas.still(n));
+                        let mine: Vec<&Prop> = s
+                            .props
+                            .iter()
+                            .filter(|p| stores.contains(&p.still))
+                            .collect();
+                        // A store hides another one's picture too, so each is measured against the rest as well.
+                        for (i, p) in mine.iter().enumerate() {
+                            let mut hiding = covers.clone();
+                            hiding.extend(
+                                mine.iter()
+                                    .enumerate()
+                                    .filter(|(j, _)| *j != i)
+                                    .map(|(_, q)| painted(q)),
+                            );
+                            let seen = covered(painted(p), &hiding);
+                            if seen > STORE_HIDDEN_AT_MOST {
+                                failures.push(format!(
+                                    "{:.2} hidden at ({:.2},{:.2}) camp {:?} beside {} sacred {:?} granary {granary}/{going} pit {pit:?} storehouse {storehouse:?}",
+                                    seen, p.x, p.y, h.camp, h.beside.len(), sacred
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        failures.sort();
+        failures.dedup();
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// The most of anyone at work that a building, name or food dot may hide.
+    const WORKER_HIDDEN_AT_MOST_SEEN: f32 = 0.25;
+
+    /// Who is hidden, and by how much, on a hex: the people at work against every building in front of them, the camp's
+    /// name (judged at a 40 px hex) and its food dot.
+    fn workers_hidden(h: &HexInput, atlas: &Atlas) -> Vec<String> {
+        let s = compose(h, atlas);
+        let mut buildings: Vec<&str> = HOUSES.to_vec();
+        buildings.extend(LARGE);
+        buildings.extend(["rack", "granary", "storehouse"]);
+        let mut stills: Vec<Still> = buildings.iter().map(|n| atlas.still(n)).collect();
+        stills.extend(STORE_STILLS.map(|n| atlas.still(n)));
+        let mut out = Vec::new();
+        for a in &s.actors {
+            if a.act.needs_behind().is_none() {
+                continue;
+            }
+            let me = (
+                a.x - PERSON_REACH,
+                a.y - PERSON_HEIGHT,
+                a.x + PERSON_REACH,
+                a.y,
+            );
+            let mut hiding: Vec<Area> = s
+                .props
+                .iter()
+                .filter(|p| p.fixed && stills.contains(&p.still) && p.y > a.y)
+                .map(painted)
+                .collect();
+            if h.camp.is_some() {
+                hiding.extend([pill_under(0.0, 0.0), dot_over(0.0, 0.0)]);
+            }
+            let seen = covered(me, &hiding);
+            if seen > WORKER_HIDDEN_AT_MOST_SEEN {
+                out.push(format!(
+                    "{seen:.2} of {:?} at ({:.2},{:.2}) hidden: camp {:?} wood {:?} stone {:?} store {:?}/{:?}/{:?}/{:?}",
+                    a.act, a.x, a.y, h.camp, h.wood.map(|d| (d.rung, d.capacity)),
+                    h.stone.map(|d| (d.rung, d.capacity)), h.granary, h.pit, h.storehouse, h.col
+                ));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn nobody_at_work_is_hidden_by_a_building_a_name_or_a_food_dot() {
+        let atlas = Atlas::bundled();
+        let mut failures: Vec<String> = Vec::new();
+        for size in [
+            CampSize::Nomadic,
+            CampSize::Camp,
+            CampSize::Village,
+            CampSize::Town,
+            CampSize::City,
+        ] {
+            for base in deposit_hexes(Some(size)) {
+                let worked = base.wood.is_some_and(|d| d.workers > 0)
+                    || base.stone.is_some_and(|d| d.workers > 0);
+                if !worked {
+                    continue;
+                }
+                failures.extend(workers_hidden(&base, &atlas));
+                for h in every_store_state(&base) {
+                    failures.extend(workers_hidden(&h, &atlas));
+                }
+            }
+        }
+        failures.sort();
+        failures.dedup();
+        assert!(
+            failures.is_empty(),
+            "{} hidden\n{}",
+            failures.len(),
+            failures
+                .iter()
+                .take(30)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+    }
+
+    #[test]
+    fn nobody_gathering_or_hunting_in_a_camp_is_hidden_either() {
+        let atlas = Atlas::bundled();
+        let mut f: Vec<String> = Vec::new();
+        for size in [
+            CampSize::Nomadic,
+            CampSize::Camp,
+            CampSize::Village,
+            CampSize::Town,
+            CampSize::City,
+        ] {
+            for rung in [
+                None,
+                Some(PlantRung::Wild),
+                Some(PlantRung::Tended),
+                Some(PlantRung::Farm),
+            ] {
+                for hunters in [0, 5] {
+                    for col in 0..8 {
+                        let mut h = HexInput {
+                            col: col * 3,
+                            row: col,
+                            camp: Some(size),
+                            plants: rung.and_then(|r| plants(r, 0.9)),
+                            ..hex()
+                        };
+                        if let Some(p) = &mut h.plants {
+                            p.workers = 6;
+                        }
+                        if hunters > 0 {
+                            h.herds = vec![HerdInput {
+                                id: "boar".into(),
+                                species: "boar".into(),
+                                head: 100.0,
+                                keep: Keep::Wild,
+                                workers: hunters,
+                            }];
+                        }
+                        f.extend(
+                            workers_hidden(&h, &atlas)
+                                .into_iter()
+                                .map(|m| format!("{size:?} {rung:?} h{hunters}: {}", &m[..40])),
+                        );
+                    }
+                }
+            }
+        }
+        f.sort();
+        f.dedup();
+        assert!(f.is_empty(), "{}\n{}", f.len(), f.join("\n"));
+    }
+
+    #[test]
+    fn only_a_nomadic_band_or_a_camp_has_a_fire_and_smoke_leaves_a_chimney_or_the_roof_opening() {
+        let atlas = Atlas::bundled();
+        for size in [
+            CampSize::Nomadic,
+            CampSize::Camp,
+            CampSize::Village,
+            CampSize::Town,
+            CampSize::City,
+        ] {
+            // Alone, and sharing the hex with up to two others of every size.
+            for (other, beside) in std::iter::once((size, 0)).chain(
+                [
+                    CampSize::Nomadic,
+                    CampSize::Camp,
+                    CampSize::Village,
+                    CampSize::Town,
+                    CampSize::City,
+                ]
+                .into_iter()
+                .flat_map(|o| (1..MOST_CAMPS).map(move |n| (o, n))),
+            ) {
+                let s = compose(
+                    &HexInput {
+                        camp: Some(size),
+                        beside: vec![
+                            CampInput {
+                                size: other,
+                                rack: false
+                            };
+                            beside
+                        ],
+                        ..hex()
+                    },
+                    &atlas,
+                );
+                let fires = s
+                    .actors
+                    .iter()
+                    .filter(|a| matches!(a.act, Act::Fire))
+                    .count();
+                let burning = usize::from(size <= CampSize::Camp)
+                    + if beside > 0 {
+                        beside * usize::from(other <= CampSize::Camp)
+                    } else {
+                        0
+                    };
+                assert_eq!(fires, burning, "{size:?} beside {beside} {other:?}");
+                // Every plume stands at the chimney of a building drawn, above its foot and inside its width.
+                let plumes: Vec<&Actor> = s
+                    .actors
+                    .iter()
+                    .filter(|a| matches!(a.act, Act::Smoke(_)))
+                    .collect();
+                let chimneys = s
+                    .props
+                    .iter()
+                    .filter(|p| CHIMNEYS.iter().any(|c| atlas.still(c.0) == p.still))
+                    .count();
+                assert_eq!(plumes.len(), chimneys, "{size:?} beside {beside} {other:?}");
+                for p in s.props.iter().filter(|p| p.fixed) {
+                    let Some((_, across, up, _)) =
+                        CHIMNEYS.iter().find(|c| atlas.still(c.0) == p.still)
+                    else {
+                        continue;
+                    };
+                    let at = (
+                        p.x + p.size * p.still.w * across,
+                        p.y - p.size * p.still.h * up,
+                    );
+                    assert!(plumes.iter().any(|a| (a.x, a.y) == at), "{size:?}");
+                }
+            }
+        }
+        let village = compose(
+            &HexInput {
+                camp: Some(CampSize::Village),
+                ..hex()
+            },
+            &atlas,
+        );
+        assert_eq!(
+            village
+                .actors
+                .iter()
+                .filter(|a| matches!(a.act, Act::Smoke(_)))
+                .count(),
+            1
+        );
+    }
+
+    /// The big building of each camp size is the first thing drawn and is never taken by a store, a herd's yard or a wonder
+    /// off to the side, whatever else is on the hex.
+    #[test]
+    fn the_big_building_never_gives_way_to_a_store() {
+        let atlas = Atlas::bundled();
+        for (size, big) in [
+            (CampSize::Village, "longhouse"),
+            (CampSize::Town, "townhouse"),
+            (CampSize::City, "cityhall"),
+        ] {
+            for base in every_camp_with_deposits()
+                .into_iter()
+                .filter(|h| h.camp == Some(size))
+                .chain(std::iter::once(HexInput {
+                    camp: Some(size),
+                    ..hex()
+                }))
+            {
+                for h in every_store_state(&base)
+                    .into_iter()
+                    .chain(std::iter::once(base.clone()))
+                {
+                    for herds in 0..=MOST_HERDS {
+                        let with = HexInput {
+                            herds: (0..herds)
+                                .map(|i| herd(&format!("h{i}"), "goat", Keep::Penned))
+                                .collect(),
+                            ..h.clone()
+                        };
+                        let s = compose(&with, &atlas);
+                        let drawn = s
+                            .props
+                            .iter()
+                            .filter(|p| p.still == atlas.still(big))
+                            .count();
+                        assert_eq!(drawn, 1, "{size:?} {herds} herds {with:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// A wandering band has only two tents, and both stores together must leave them standing.
+    #[test]
+    fn a_wandering_band_keeps_its_tents_beside_its_stores() {
+        let atlas = Atlas::bundled();
+        let tents = |h: &HexInput| {
+            compose(h, &atlas)
+                .props
+                .iter()
+                .filter(|p| p.still == atlas.still("tent"))
+                .count()
+        };
+        let bare = HexInput {
+            camp: Some(CampSize::Nomadic),
+            ..HexInput::default()
+        };
+        let stocked = HexInput {
+            granary: true,
+            storehouse: Some(Raised::Standing),
+            ..bare.clone()
+        };
+        assert_eq!(tents(&bare), NOMADS.len());
+        assert_eq!(tents(&stocked), NOMADS.len());
+    }
+
+    #[test]
+    fn a_storehouse_stands_clear_of_everything_and_of_the_other_store_branch() {
+        let atlas = Atlas::bundled();
+        let storehouse = atlas.still("storehouse");
+        let food_stores = [
+            (false, false, None),
+            (true, false, None),
+            (false, true, None),
+            (false, false, Some(Raised::Standing)),
+            (false, false, Some(Raised::Going)),
+        ];
+        for context in store_contexts() {
+            for sacred in [None, Some(Sacred::Offerings), Some(Sacred::Monument)] {
+                for herds in [0, MOST_HERDS] {
+                    for (granary, going, pit) in food_stores {
+                        let h = HexInput {
+                            granary,
+                            granary_going: going,
+                            pit,
+                            storehouse: Some(Raised::Standing),
+                            sacred,
+                            herds: (0..herds)
+                                .map(|i| herd(&format!("h{i}"), "goat", Keep::Tamed))
+                                .collect(),
+                            ..context.clone()
+                        };
+                        let s = compose(&h, &atlas);
+                        let mine: Vec<_> =
+                            s.props.iter().filter(|p| p.still == storehouse).collect();
+                        assert_eq!(mine.len(), 1, "{h:?}");
+                        let me = mine[0];
+                        for p in s.props.iter().filter(|p| p.fixed && p.still != storehouse) {
+                            assert!(!stand(me, p), "storehouse on a building: {h:?} {p:?}");
+                        }
+                        for a in s.actors.iter().filter(|a| matches!(a.act, Act::Fire)) {
+                            let fire = Prop {
+                                x: a.x,
+                                y: a.y,
+                                size: 0.3,
+                                ..*me
+                            };
+                            assert!(!stand(me, &fire), "storehouse on a fire: {h:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn each_store_is_drawn_once_in_the_picture_of_its_rung() {
+        let atlas = Atlas::bundled();
+        let cases = [
+            (
+                HexInput {
+                    pit: Some(Raised::Standing),
+                    ..hex()
+                },
+                "storage_pit",
+            ),
+            (
+                HexInput {
+                    pit: Some(Raised::Going),
+                    ..hex()
+                },
+                "pit_dug",
+            ),
+            (
+                HexInput {
+                    granary: true,
+                    ..hex()
+                },
+                "granary",
+            ),
+            (
+                HexInput {
+                    granary_going: true,
+                    ..hex()
+                },
+                "granary_frame",
+            ),
+            (
+                HexInput {
+                    storehouse: Some(Raised::Standing),
+                    ..hex()
+                },
+                "storehouse",
+            ),
+            (
+                HexInput {
+                    storehouse: Some(Raised::Going),
+                    ..hex()
+                },
+                "storehouse_frame",
+            ),
+        ];
+        let names = [
+            "storage_pit",
+            "pit_dug",
+            "granary",
+            "granary_frame",
+            "storehouse",
+            "storehouse_frame",
+        ];
+        for context in store_contexts() {
+            for (stores, shows) in &cases {
+                let h = HexInput {
+                    pit: stores.pit,
+                    granary: stores.granary,
+                    granary_going: stores.granary_going,
+                    storehouse: stores.storehouse,
+                    ..context.clone()
+                };
+                let s = compose(&h, &atlas);
+                for name in names {
+                    let drawn = s
+                        .props
+                        .iter()
+                        .filter(|p| p.still == atlas.still(name))
+                        .count();
+                    assert_eq!(drawn, usize::from(name == *shows), "{name} in {h:?}");
+                }
+                let named = s
+                    .marks
+                    .iter()
+                    .filter(|m| matches!(m.kind, MarkKind::Store(_)));
+                assert_eq!(named.count(), 1, "one name for the one store in {h:?}");
+            }
+        }
+    }
+
+    /// A granary going up over a finished pit shows its frame alone, and a pit with a storehouse beside it draws both.
+    #[test]
+    fn a_granary_going_up_replaces_the_pit_and_a_storehouse_shares_the_hex() {
+        let atlas = Atlas::bundled();
+        let h = HexInput {
+            granary_going: true,
+            pit: Some(Raised::Standing),
+            storehouse: Some(Raised::Going),
+            ..hex()
+        };
+        let s = compose(&h, &atlas);
+        let drawn = |name| {
+            s.props
+                .iter()
+                .filter(|p| p.still == atlas.still(name))
+                .count()
+        };
+        assert_eq!(drawn("granary_frame"), 1);
+        assert_eq!(drawn("storage_pit"), 0);
+        assert_eq!(drawn("storehouse_frame"), 1);
+        let kinds: Vec<_> = s.marks.iter().map(|m| m.kind).collect();
+        assert_eq!(
+            kinds
+                .iter()
+                .filter(|k| matches!(k, MarkKind::Store(Store::Granary)))
+                .count(),
+            1
+        );
+        assert_eq!(
+            kinds
+                .iter()
+                .filter(|k| matches!(k, MarkKind::Store(Store::Storehouse)))
+                .count(),
+            1
+        );
     }
 
     /// Whatever else is on the hex, and nothing stands on it.

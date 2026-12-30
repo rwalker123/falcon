@@ -2086,6 +2086,10 @@ static func rung_row_value(src: Dictionary, prefix: String, improvement: String,
             return HudSelectionVocab.RUNG_REVERTING_FORMAT % [
                 HudSelectionVocab.RUNG_HAZARD_GLYPH, percent]
         return HudSelectionVocab.RUNG_HELD_FORMAT % percent
+    # A rung that slipped says so, and is told apart from a first build by its words.
+    if SourceForecast.build_is_repair(src, prefix) and SourceForecast.build_is_declared(src, prefix):
+        return (HudSelectionVocab.RUNG_BEING_REPAIRED_FORMAT if SourceForecast.build_crew_staffed(src, prefix) > 0
+            else HudSelectionVocab.RUNG_NEEDS_REPAIR_FORMAT) % percent
     return unqueued_rung_value(src, prefix, kind, improvement, percent,
         build_countdown_value(SourceForecast.build_turns_remaining(src, prefix),
             build_crew, percent, SourceForecast.build_is_declared(src, prefix)))
@@ -2619,7 +2623,7 @@ static func rung_value_hex(value: String, built_needle: String) -> String:
         return HudStyle.DANGER_HEX
     if value.contains(HudSelectionVocab.RUNG_FOREIGN_MARK):
         return HudStyle.WARN_HEX
-    if value.contains(HudSelectionVocab.RUNG_HAZARD_GLYPH):
+    if value.contains(HudSelectionVocab.RUNG_HAZARD_GLYPH) or value.contains(HudSelectionVocab.RUNG_REPAIR_PHRASE):
         return HudStyle.WARN_HEX
     if built_needle != "" and value.to_lower().contains(built_needle):
         return HudStyle.SIGNAL_HEX

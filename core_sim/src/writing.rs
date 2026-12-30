@@ -14,7 +14,7 @@
 //! `miscount_share x (kept - room) / kept` of the FOOD moving through the books goes missing.
 //!
 //! The reading is **recomputed every turn** by the supply pass and held in [`FactionBooks`]; it is
-//! carried in `SimState` because the snapshot publishes it. `writing` itself is learned through [`LadderKnowledge::ledger_credit`], the seam
+//! carried in `SimState` because the snapshot publishes it. `writing` itself is learned through [`crate::intensification::LadderKnowledge::ledger_credit`], the seam
 //! `ritual` and `messengers` use, once per people per turn ([`credit_writing_practice`]).
 
 use std::collections::{BTreeMap, BTreeSet};

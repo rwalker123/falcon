@@ -145,6 +145,12 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   its cards set in by `TRIBE_MEMBER_INDENT`, then the bands in no tribe. A tribe scope is one flat list. A card lists
   up to `CARD_MAX_ORDERS` orders with the place view's progress bar (`ProductionBenchRows.progress_fraction`), then
   "+N more"; an idle band's card says Idle and its "Make something" button opens that band's What to make page.
+  **Each card's name line ends in the band's Auto switch**, the place view's own builder (`ProductionWidgets.auto_switch`),
+  aligned down the list; the name clips first at a narrow width. A press sends that band's `bench_auto` through
+  `ProductionBenchListView.auto_requested(entity, on)` -> `ProductionController._on_auto_from_card` and does not open
+  the page. An idle bench with Auto on says why in place of "Idle" (`ProductionBenchRows.idle_auto_sub`, the place view's
+  words). The place view never hides, locks or relabels the switch, so neither does the list. There is no tribe-wide
+  or people-wide switch.
   The **What to make** page.
 - **Rows are tight**: fixed-width name/words columns, with only text-bearing header lines and idle words expanding
   (a label with no width wraps a character per line); the harness bounds the largest horizontal void in any bench

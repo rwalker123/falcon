@@ -51,7 +51,9 @@ use crate::components::{
     DEFAULT_ESCAPEMENT_FLOOR,
 };
 use crate::fauna::Herd;
-use crate::keep_on_hand::{is_row_kind, source_key, DigSiteInputs, FODDER_KIND, FOOD_KIND};
+use crate::keep_on_hand::{
+    is_row_kind, site_held, source_key, DigSiteInputs, FODDER_KIND, FOOD_KIND,
+};
 use crate::staffing::{deal_budget, price_food_row, probe_source};
 
 /// What the food and fodder orders read of the band beyond its allocation.
@@ -1066,7 +1068,8 @@ pub fn manage_food_orders(
             .collect();
         // **Closest to camp first** (wrap-aware hex distance): the chief lists the sources nearest the camp
         // until the want is covered or the hands run out, so a near site never loses to a far one. Net food per
-        // hand only breaks a tie at equal distance, then the most the source gives a turn, then the key.
+        // hand only breaks a tie at equal distance, then the patch he already works, then the most the source gives
+        // a turn, then the key.
         ranked.sort_by(|a, b| {
             a.distance
                 .cmp(&b.distance)
@@ -1075,6 +1078,11 @@ pub fn manage_food_orders(
                         .partial_cmp(&a.net_units_per_hand)
                         .unwrap_or(std::cmp::Ordering::Equal),
                 )
+                .then_with(|| {
+                    // The patch the chief already works comes first among equals ([`site_held`], shared
+                    // with the wood and stone sites): a patch's cap falls as a turn's take draws it down.
+                    site_held(allocation, &b.key, kind).cmp(&site_held(allocation, &a.key, kind))
+                })
                 .then(
                     b.cap_units
                         .partial_cmp(&a.cap_units)

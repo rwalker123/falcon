@@ -199,6 +199,15 @@ func strip() -> Control:
 
 # ---- showing -------------------------------------------------------------------------------------------------------------
 
+## The held surface `id` is called `title` from now on (the store page shown for another store): the strip's tab follows at once,
+## whether the surface is in front or behind. Nothing is brought forward.
+func set_title(id: String, title: String) -> void:
+	var at := _index_of(id)
+	if at < 0 or String(_history[at]["title"]) == title:
+		return
+	_history[at]["title"] = title
+	_notify()
+
 ## A work screen the player opened. Appended and shown; one already held is brought forward.
 func show_work(id: String, node: Control, title: String, closer: Callable) -> void:
 	_adopt_entry(id, node, HudStageVocab.KIND_WORK, title, closer, Callable())
@@ -353,6 +362,7 @@ func _adopt_entry(id: String, node: Control, kind: String, title: String, closer
 	if at >= 0:
 		_history[at]["node"] = node
 		_history[at]["closer"] = closer
+		_history[at]["title"] = title
 		_show_index(at)
 		return
 	_enter(_make_entry(id, node, kind, title, closer, present))

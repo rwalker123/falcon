@@ -43,10 +43,10 @@ land does not draw.
 - **A pen** is one meadow with one fence round its whole footprint, across the map's seam too.
 - **A camp** is drawn for every band in sight. Below `BAND_NAME_PILL_MIN_RADIUS` the bands on a hex keep
   their token, because a few huts cannot be found at that size.
-- **Bands that share a hex** have a small camp each: a few houses round a fire, up to `MOST_CAMPS`, and a
+- **Bands that share a hex** have a small camp each: a few houses round a place, up to `MOST_CAMPS`, with a fire there only for a Nomadic band or a Camp, and a
   `+N` on the front name for the rest. The selected band's camp stands in front (else the first in the
   snapshot), so a band past the cap is drawn once it is selected. `camp_places` in `compose.rs` is the one
-  list of where the fires stand, and `LivingLandLayer.shared_camps` hands it to `BandMarkerRenderer`, which
+  list of those places (where a fire stands), and `LivingLandLayer.shared_camps` hands it to `BandMarkerRenderer`, which
   hangs each band's own name and marks there. The front name is at its camp's foot and the others are over
   their roofs, so no name covers the camp in front. No camp makes way for animals: they take
   `YARD_AMONG_CAMPS`. Changing which camp is in front does not bring its houses up again (`Placed::born`).
@@ -54,7 +54,48 @@ land does not draw.
   the band's `band_improvements` (`camp_stores:drying_rack`) and moves with its camp. The granary comes from
   `tile_improvements` (`food_stores:granary`), so it stands on its hex with or without a camp, and stays in
   the mist. Another people's band publishes no improvements, so their camp never shows a rack. Neither makes
-  way for animals, so their spots in `compose.rs` keep clear of `YARD`. A storage pit has no picture.
+  way for animals, so their spots in `compose.rs` keep clear of `YARD`.
+- **A storage pit and a storehouse** are drawn the same way, from `tile_improvements`: standing, they are
+  `storage_pit` and `storehouse`; going up, `pit_dug`, `storehouse_frame` and (a granary rising on a
+  finished pit) `granary_frame`. `StoreKind::of_row` (`facts.rs`) reads one row: while a build is on, the
+  rung it names (or, when a tribe's levy raises it and the destination is not named yet, the branch's
+  first rung); otherwise the rung held. A build counts as on when the row is `is_queued` or its
+  `build_fraction` is above 0. The destination is the viewer's own (it is fogged for another people), so
+  only your own going-up stores show a frame. A granary going up replaces the pit it stands on: the hex
+  draws the frame alone. The food branch has one rung
+  on a hex at a time, and the pit (flat) and the granary (tall) each have spots of their own;
+  the storehouse is the goods branch, so it can share the hex. Spots are `store_spot` (`compose.rs`, the
+  `Spots` tables): **a store with the hex to itself is its subject** (near the middle, 0.75 to 0.85 of
+  a hex; two share the middle at 0.65 each), and **among buildings it is 0.45 (tents), 0.42
+  (village, town and city, which share one set of spots: the pit and granary back left, the storehouse back
+  right) or 0.4 (shared camps), and stands where
+  no building, camp name or food dot covers more than a quarter of its picture**. A store takes the place of any small house
+  within `STORE_TAKES_HOUSE` of it (a nomadic camp's stores stand in front, so it keeps both tents). A store going up lies on worn ground
+  (`FRAME_GROUND`) at the same size as the finished one. The test
+  `no_store_is_hidden_by_a_building_a_name_or_a_food_dot` holds the quarter for every camp size, shared
+  camps, sacred places and every food store (the name is judged at a 40 px hex, the pill being a fixed
+  pixel size), and `a_storehouse_stands_clear_of_everything_and_of_the_other_store_branch` holds the
+  spacing. A store going up shows its meter: `stores()` rows carry `progress` (the row's `build_fraction`) and
+  `stalled`, drawn as a `NN%` plate at its mark (the store's foot, so the plate hangs under the building,
+  clear of the camp's name and the band's food dot) with the build edge
+  (`SecondaryMarkerRenderer._draw_store_plate`); main's source badge does not hang on a store, which is a tile
+  improvement and not a worked source. A store falling in keeps its finished picture: a row with `slipped` (`TileImprovementState.slipped`, the one `repair::is_slipped` test) and no queue is never a going-up store (its meter reads above 0 and its held rung may already read the root), `StoreKind::of_falling` draws the pit or storehouse, and the hover card and Work row say `Falls in, N turns left` when `turns_until_lost >= 0`, not `built`. An EMPTY falling store has `turns_until_lost` -1 but `slipped` true: it is told from one going up, reads its normal `0 / N stored` line in WARN and never `% built` (`HudWorkVocab.is_falling`).
+- **A store never stands behind a deposit.** On a hex with stone or wood drawn on it, `place_stores`
+  (`compose.rs`) chooses each store's spot instead of fixing it: the table's spot first, then a short list
+  of candidates (back, front, edge, sides) at 0.5, 0.42 and 0.34. It takes the first where the deposit's
+  rock, trees and logs cover no more than a tenth of the picture and the store hides nobody at work, else
+  the one covered least. A camp's houses, name, food dot and fire (a village has none) count for the candidates and not for the
+  table's spot, so a camp's store stays where it was tuned unless a deposit is in its way. The choice is made
+  on the hex composed twice, with nobody on the deposit and untouched (every tree stands) and with a full
+  crew (where the people stand), so a store never moves with the crew or with what is left; laying a crew's
+  worn ground draws from a stream of its own (`worn_apart`) for the same reason. Tests:
+  `no_store_stands_behind_a_deposit` (every wood and stone rung and tier, with and without hands, fresh and
+  worked down, in every camp size, against every store state, over eight hexes' jitter) and
+  `a_store_stays_where_it_is_whatever_the_crew_and_what_is_left`. Herds are left out of both.
+- **Every store has a mark** (`MarkKind::Store`, key `store:<x>,<y>:<branch>` from
+  `SecondaryMarkerRenderer.store_key`), named `Storage pit`, `Granary` or `Storehouse`, so where the land
+  draws it the icon takes no slot. `LivingLandEngine.stores()` lists them from the same facts for the
+  icons.
 - **Water** takes no ground patch.
 - **A sacred place** of the player's is a cairn with offerings, and **a raised monument** (anyone's, from
   `tile_improvements` at rung `belief:monument`) is the carved standing stone. A monument stands for the
@@ -81,6 +122,35 @@ Everyone at work stands in the open. `open_ground` runs last in `compose`: what 
 away, and the one plant that stands for the rest moves to the nearest clear spot. Rock and buildings stay, so
 hunters come at the herd from the side without rock.
 
+On a hex with a camp, **nobody at work is hidden by a building, the camp's name or its food dot**. Every person
+(`Builder::work`, `dig`, `chop`, and a hunter's `Act::Hunt`) goes through `Builder::spot`: the spot the job
+wants if no more than `WORKER_HIDDEN_AT_MOST` of them is covered, else the first of `WORKER_SPOTS` (on the
+side of the hex they wanted) that is clear, else the least covered. `Builder.cover` holds what can cover:
+the camp's houses with their feet (a house hides only whoever stands behind it), the name and the dot (the
+name judged at a 40 px hex), and the people already placed. Stores are left out, because `place_stores`
+chooses round the people. Shared camps keep no cover, so their people stand where the job puts them.
+`nobody_at_work_is_hidden_by_a_building_a_name_or_a_food_dot` holds the quarter for every camp size, every
+wood and stone rung with hands, stores or none, over eight hexes' jitter, and
+`nobody_gathering_or_hunting_in_a_camp_is_hidden_either` does the same for plants and hunters.
+
+**A village, a town and a city** share one pattern (`VILLAGE`, `TOWN`, `CITY`): the big building at the back
+left, a small house at the front of either side, each on a `YARD` spot (a herd takes the house it stands on),
+and the back right corner open for the stone's outcrop and its digger. A bigger settlement is bigger in the
+size and style of its buildings, not in their number: longhouse and huts, townhouse and houses, `cityhall`
+(the biggest building on any camp, about a third larger than the townhouse looks; its tower may reach past the
+hex's top edge no further than the old city's back row did) with `cityhouse` and `cityhouse2`. The big
+building (`LARGE`) never gives way to a store, a yard or the people's spots; only a small house (`HOUSES`) does.
+Only Nomadic and Camp keep the open fire, alone or among others. A shared village, town or city has no fire and
+smokes from `CHIMNEYS` at its own scale (the plume is a share of the building's size); its place is still where
+its name and marks hang. A shared city is `FEW_CITY` (hall and two houses at that scale).
+
+**Smoke** leaves a building where it is painted to: `CHIMNEYS` holds, per building, how far right of its middle
+and how far up from its foot (shares of its painted size; the foot is 0.95 down the picture) and the plume's
+size. The longhouse has a roof opening (a village has no fire pit), the townhouse and the two city houses have
+chimneys, the hall has none, so a town smokes too. `smoke()` in `world.rs` is a
+grey that darkens at its foot and pales as it rises, so it reads on grass and thatch. The right-hand city
+house stands at x 0.62 so its plume drifts past the stone worker and not over them.
+
 A crew is drawn as a strength (light, steady, full), never as a head count. The number is a label.
 
 ## A wonder is larger than its hex
@@ -95,6 +165,12 @@ A crew is drawn as a strength (light, steady, full), never as a head count. The 
 - **When company comes or goes** it glides to its other place over `GLIDE` seconds and stays the same prop.
   The painting and its movement read one position, `wonder_stands`.
 - **A pen's back fence** passes behind it.
+- **Birds** circle the basin's tree. A bird on the back half of its circle passes behind the tree while it
+  overlaps the crown (`CROWN_HALF` plus half a wingspan, read off the painting) and sorts just behind the
+  wonder; everywhere else, the front half and the back half's ends beside the crown, it sorts at
+  `BIRDS_ORDER`, past every row of the map, so it is drawn over the people, houses, herds and trees of the
+  hexes about it. The change falls where the bird does not touch the tree, so none pops. Names, pills and
+  dots are other nodes above all of it.
 - **Ground.** Snow or flowers cover its hex and reach out over each neighbour in `HexInput.dry_sides`, never
   onto water or land the player has not seen. They lie under every other patch (`Decal.under`), so a
   neighbour's field stays whole, and `covered` marks those neighbours so roads are drawn again on top.

@@ -354,6 +354,27 @@ const ATTENTION_UNDER_KEPT_MAX_ROWS := ATTENTION_AWAITING_MAX_ROWS
 
 const ATTENTION_UNDER_KEPT_OVERFLOW_LABEL_FORMAT := "+%d more under-kept"
 
+## **A STORE FALLING IN** with something of its own inside, which one of our bands in reach can still save. One row per store, soonest
+## lost first, capped like the under-kept rows (the same off-screen-popover reason).
+const ATTENTION_KIND_STORE_FALLING := "store_falling"
+## A store whose `store_life_left` (0..1 of its whole life, across every rung it falls through; -1 when not falling, empty or foreign) is at
+## or under this is raised on the orb.
+const STORE_FALLING_MAX_LIFE_LEFT := 0.5
+const STORE_LIFE_LEFT_KEY := "store_life_left"
+const STORE_FALLING_MAX_ROWS := ATTENTION_AWAITING_MAX_ROWS
+## `Storage pit falling in`.
+const STORE_FALLING_LABEL_FORMAT := "%s falling in"
+## `200 food inside · lost in 11 turns`. The countdown's lowest value is 1: the store is lost when the coming turn resolves.
+const STORE_FALLING_DETAIL_FORMAT := "%s · %s"
+const STORE_FALLING_INSIDE_FORMAT := "%s inside"
+const STORE_FALLING_LOST_NEXT := "lost next turn"
+const STORE_FALLING_LOST_FORMAT := "lost in %d turns"
+const STORE_FALLING_MANY_FORMAT := "%d goods inside"
+const STORE_FALLING_GOOD_FORMAT := "%d %s"
+const STORE_FALLING_GOODS_SEPARATOR := ", "
+const STORE_FALLING_OVERFLOW_LABEL_FORMAT := "+%d more falling in"
+const STORE_FALLING_OVERFLOW_DETAIL := "Jump to the next one"
+
 const ATTENTION_UNDER_KEPT_OVERFLOW_DETAIL := "Jump to the next one going feral"
 
 const ATTENTION_AWAITING_OVERFLOW_LABEL_FORMAT := "+%d more awaiting orders"
@@ -381,7 +402,13 @@ const DECLINE_REASON_STARVING := "starving"
 ## Kept to the orb row's detail width (it clips with an ellipsis past ~40 characters at 1500px).
 const STARVING_SHORTFALL_DETAIL_FORMAT := "short %s food — more hands on food"
 
-const DECLINE_REASON_LOW_MORALE := "low morale"
+## The `cause=` words of a `died` event. Old age is never why a band is "losing population".
+const DEATH_CAUSE_AGE := "age"
+const DEATH_CAUSE_HUNGER := "hunger"
+const DEATH_CAUSE_COLD := "cold"
+const DEATH_CAUSE_HEAT := "heat"
+const DECLINE_REASON_HUNGER := "died of hunger"
+const DECLINE_REASON_KILLED_HUNTING_FORMAT := "killed hunting %s"
 
 # Morale-driven loss is now emigration/relocation (people don't die of low morale —
 # see docs/plan_civ_wellbeing.md), so a shrink with emigrants last turn reads this.
@@ -428,6 +455,18 @@ const ATTENTION_LOW_YIELD_DETAIL := "Chief proposes new ground"
 const ATTENTION_KIND_SPOILING := "spoiling"
 const ATTENTION_SPOILING_LABEL_FORMAT := "%s food spoiling"
 const ATTENTION_SPOILING_DETAIL := "Chief proposes storage"
+## **A STOREHOUSE OFFER** (#1077): a proposal whose build is the storehouse rung, raised by the chief when spare goods wear out in the open
+## (the `spoiling` trigger's goods half, its sentence led `Goods wearing out`) or by a tribe leader. It wears the storehouse mark and
+## names the build and the goods, never food: the sim's sentence rides beneath it as sent.
+const ATTENTION_KIND_STOREHOUSE := "storehouse_offer"
+const STOREHOUSE_RUNG_KEY := "goods_stores:storehouse"
+const ATTENTION_STOREHOUSE_LABEL_FORMAT := "%s goods wearing out"
+const ATTENTION_STOREHOUSE_DETAIL := "Chief proposes a storehouse"
+## Does this proposal's build key name the storehouse rung? A band's key is `goods_stores:storehouse@3,4`, a tribe's
+## `storage:goods_stores:storehouse@3,4`.
+static func is_storehouse_key(build_key: String) -> bool:
+    return build_key.contains(STOREHOUSE_RUNG_KEY)
+
 ## **THE CHIEF'S LAND WARNING** (`trigger == "land_shortfall"`): ADVICE, never a build offer. The sim publishes
 ## it as a second `chief_proposals` row beside any build offer, so it rides an entry of its own and the build
 ## offer's row is never displaced by it. It has no Approve - only "Not now", which sends the same

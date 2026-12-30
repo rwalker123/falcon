@@ -8,7 +8,7 @@ extends RefCounted
 ## the game draws. Whether `MapView` BUILDS those rows from a live band is `map_preview`'s question
 ## (`map_work_trails_busy`); this chapter is what the card SAYS and how it looks.
 
-const EXPECTED_CHECKPOINTS := 36
+const EXPECTED_CHECKPOINTS := 71
 
 const V := preload("res://src/scripts/ui/hud/hud_hex_card_vocab.gd")
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
@@ -37,6 +37,7 @@ func run(harness) -> void:
 	await _discovered()
 	await _no_forage()
 	await _one_row_per_source()
+	await _places()
 	h._hud.show_tooltip({})
 
 func _hex_rect() -> Rect2:
@@ -345,3 +346,145 @@ func _rows_of(model: Dictionary, kind: String) -> Array:
 		if String(row[V.ROW_KIND]) == kind:
 			out.append(row)
 	return out
+
+
+# ---- what the map draws on the hex that is no band, herd or source (stores, a sacred site, a wonder) --------
+
+const PIT_BRANCH := "food_stores"
+const PIT_CAPACITY := 400.0
+const PIT_STORED := 3.0
+const GOING_PROGRESS := 0.3
+const MONUMENT_RUNG := "belief:monument"
+const WONDER_NAME := "Great Peak"
+const WONDER_SITE_ID := "great_peak"
+const WONDER_GLYPH := "⛰"
+const PLACES_TILE := Vector2i(41, 17)
+
+func _store_place(store: String, branch: String, going: bool, progress: float = 0.0) -> Dictionary:
+	return {"tile": PLACES_TILE, "store": store, "branch": branch, "going": going, "progress": progress, "stalled": false}
+
+func _improvement(branch: String, rung: String, extra: Dictionary = {}) -> Dictionary:
+	var row := {"tile_x": PLACES_TILE.x, "tile_y": PLACES_TILE.y, "branch": branch, "current_rung": rung, "own_people": true}
+	row.merge(extra, true)
+	return row
+
+func _places() -> void:
+	# A hex with a storage pit, a sacred site and a band.
+	h._hud.update_tile_improvements([_improvement(PIT_BRANCH, "food_stores:storage_pit",
+		{"store_capacity": PIT_CAPACITY, "stored_food": PIT_STORED})])
+	var band := {"name": BAND_NAME, "size": 40, "settlement_stage_id": "camp"}
+	var info := _base("Grassland", {"visibility_state": "active", "units": [band],
+		V.INFO_STORES: [_store_place("pit", PIT_BRANCH, false)], V.INFO_SACRED: true})
+	await _show(info, "hex_card_pit_sacred_band")
+	var model: Dictionary = h._hud.hex_card.model()
+	var stores := _rows_of(model, V.ROW_KIND_STORE)
+	h._assert_hud("hex card places: the pit is a row named for the thing, with what it holds as the figure (%s)" % [stores],
+		stores.size() == 1 and stores[0][V.ROW_NAME] == HudStorageVocab.KIND_PIT
+		and String(stores[0][V.ROW_FIGURE]).contains("3") and String(stores[0][V.ROW_FIGURE]).contains("400")
+		and String(stores[0][V.ROW_FIGURE]).ends_with("stored"))
+	h._assert_hud("hex card places: …its bar is how full it is and its icon is the store's own mark",
+		is_equal_approx(float(stores[0][V.ROW_BAR]), PIT_STORED / PIT_CAPACITY) and stores[0][V.ROW_ICON] is Texture2D)
+	var sacred := _rows_of(model, V.ROW_KIND_SACRED)
+	h._assert_hud("hex card places: a sacred site is a row of its own", sacred.size() == 1 and sacred[0][V.ROW_NAME] == V.SACRED_NAME)
+	var kinds: Array = model[V.MODEL_ROWS].map(func(row: Dictionary) -> String: return String(row[V.ROW_KIND]))
+	h._assert_hud("hex card places: the store and the site follow the band rows (%s)" % [kinds],
+		kinds.find(V.ROW_KIND_BAND) < kinds.find(V.ROW_KIND_STORE))
+	# A Monument stands on the site.
+	h._hud.update_tile_improvements([_improvement(PIT_BRANCH, "food_stores:storage_pit",
+		{"store_capacity": PIT_CAPACITY, "stored_food": PIT_STORED}), _improvement("belief", MONUMENT_RUNG)])
+	await _show(info, "hex_card_monument")
+	h._assert_hud("hex card places: where a monument stands the site reads Monument",
+		_rows_of(h._hud.hex_card.model(), V.ROW_KIND_SACRED)[0][V.ROW_NAME] == V.MONUMENT_NAME)
+	# A store going up shows how far, as the figure and the bar, with nobody working it.
+	h._hud.update_tile_improvements([_improvement("goods_stores", "goods_stores:unhoused", {"is_queued": true})])
+	var going := _base("Grassland", {"visibility_state": "active",
+		V.INFO_STORES: [_store_place("storehouse", "goods_stores", true, GOING_PROGRESS)]})
+	await _show(going, "hex_card_store_going_up")
+	var building := _rows_of(h._hud.hex_card.model(), V.ROW_KIND_STORE)
+	h._assert_hud("hex card places: a store going up reads its percent built, the bar its progress (%s)" % [building],
+		building.size() == 1 and building[0][V.ROW_NAME] == HudStorageVocab.KIND_STOREHOUSE
+		and building[0][V.ROW_FIGURE] == V.BUILT_FORMAT % 30 and is_equal_approx(float(building[0][V.ROW_BAR]), GOING_PROGRESS))
+	# …and a crew building it is the same row, not a second one.
+	var crewed := going.duplicate()
+	crewed[V.INFO_WORK_ROWS] = [{WorkOverlayModel.ROW_JOB: "tile", WorkOverlayModel.ROW_BUILDING: true,
+		WorkOverlayModel.ROW_BUILD_NAME: HudStorageVocab.KIND_STOREHOUSE, WorkOverlayModel.ROW_BUILD_PROGRESS: GOING_PROGRESS,
+		WorkOverlayModel.ROW_WORKERS: 3, WorkOverlayModel.ROW_WANTED: 4, WorkOverlayModel.ROW_BAND_NAME: BAND_NAME}]
+	await _show(crewed, "hex_card_store_going_up_crew")
+	var crewed_model: Dictionary = h._hud.hex_card.model()
+	h._assert_hud("hex card places: the build's work row is taken into the store's row, crew included (%s)" % [crewed_model[V.MODEL_ROWS].size()],
+		_rows_of(crewed_model, V.ROW_KIND_STORE).size() == 1 and _rows_of(crewed_model, V.ROW_KIND_WORK).is_empty()
+		and String(_rows_of(crewed_model, V.ROW_KIND_STORE)[0][V.ROW_FIGURE]).begins_with("3 of 4"))
+	# A store that slipped and is being put right: the same words as the tile card. The sim's own row says `is_repair` and its
+	# `builders_staffed`; nobody on it reads `needs repair`, a crew reads `being repaired`.
+	h._hud.update_tile_improvements([_improvement("goods_stores", "goods_stores:unhoused", {"is_queued": true, "is_repair": true, "builders_staffed": 0})])
+	await _show(going, "hex_card_store_needs_repair")
+	var needs := _rows_of(h._hud.hex_card.model(), V.ROW_KIND_STORE)
+	h._assert_hud("hex card places: a repair nobody is on reads `needs repair` (%s)" % [needs],
+		needs.size() == 1 and needs[0][V.ROW_FIGURE] == V.NEEDS_REPAIR_FORMAT % 30)
+	h._hud.update_tile_improvements([_improvement("goods_stores", "goods_stores:unhoused", {"is_queued": true, "is_repair": true, "builders_staffed": 2})])
+	await _show(going, "hex_card_store_being_repaired")
+	var repairing := _rows_of(h._hud.hex_card.model(), V.ROW_KIND_STORE)
+	h._assert_hud("hex card places: …and with builders on it, `being repaired` (%s)" % [repairing],
+		repairing.size() == 1 and repairing[0][V.ROW_FIGURE] == V.BEING_REPAIRED_FORMAT % 30)
+	# The work rows say the same, off the real row's `ROW_BUILD_CREW` (the source's `builders_staffed`).
+	for crew in [0, 2]:
+		var repair_work := going.duplicate()
+		repair_work[V.INFO_WORK_ROWS] = [{WorkOverlayModel.ROW_JOB: "tile", WorkOverlayModel.ROW_BUILDING: true, WorkOverlayModel.ROW_REPAIR: true,
+			WorkOverlayModel.ROW_BUILD_NAME: HudStorageVocab.KIND_STOREHOUSE, WorkOverlayModel.ROW_BUILD_PROGRESS: GOING_PROGRESS,
+			WorkOverlayModel.ROW_BUILD_CREW: crew, WorkOverlayModel.ROW_WORKERS: crew, WorkOverlayModel.ROW_WANTED: 2, WorkOverlayModel.ROW_BAND_NAME: BAND_NAME}]
+		var model_of_work: Dictionary = HexCardRows.build(repair_work, h._hud._band_labor)
+		var want := (V.BEING_REPAIRED_FORMAT if crew > 0 else V.NEEDS_REPAIR_FORMAT) % 30
+		var said := str(model_of_work[V.MODEL_ROWS]).contains(want)
+		h._assert_hud("hex card places: a repair's work row with %d builders reads `%s`" % [crew, want], said)
+	# A store nobody keeps and nobody repairs: it is drawn finished (the map's `going` is false), and the card says what it holds and
+	# that it falls in, never `built`. Its rung may already read the root while its meter climbs back.
+	h._hud.update_tile_improvements([_improvement("goods_stores", "goods_stores:unhoused",
+		{"build_fraction": GOING_PROGRESS, "is_queued": false, "turns_until_lost": 7, "store_life_left": 0.9, "store_capacity": 200.0, "stores_goods": true,
+		"stored_weight": 56.0})])
+	var falling_info := _base("Grassland", {"visibility_state": "active",
+		V.INFO_STORES: [_store_place("storehouse", "goods_stores", false)]})
+	await _show(falling_info, "hex_card_store_falling_in")
+	var falling := _rows_of(h._hud.hex_card.model(), V.ROW_KIND_STORE)
+	h._assert_hud("hex card places: a store falling in reads what it holds and `Falls in, 7 turns left`, never `built` (%s)" % [falling],
+		falling.size() == 1 and String(falling[0][V.ROW_FIGURE]).contains("56") and not String(falling[0][V.ROW_FIGURE]).contains("built")
+		and falling[0][V.ROW_SUB] == "Falls in, 7 turns left" and falling[0][V.ROW_BAR_COLOR] != HudStyle.HEALTHY)
+	h._assert_hud("…and the store state is built, not building: no work row would read it as going up",
+		HudStorageVocab.tile_store_row(h._hud._band_labor.tile_improvement_at(PLACES_TILE.x, PLACES_TILE.y, "goods_stores"),
+			"storehouse", "goods_stores:unhoused")["state"] == HudStorageVocab.StoreState.BUILT)
+	# An EMPTY store that slipped publishes no turns (`turns_until_lost` -1) but `slipped`: it is drawn finished, reads its normal
+	# stored line in the warning colour, and never `% built`.
+	h._hud.update_tile_improvements([_improvement("goods_stores", "goods_stores:unhoused",
+		{"build_fraction": GOING_PROGRESS, "is_queued": false, "slipped": true, "turns_until_lost": -1, "store_capacity": 200.0,
+		"stores_goods": true, "stored_weight": 0.0})])
+	var empty_info := _base("Grassland", {"visibility_state": "active",
+		V.INFO_STORES: [_store_place("storehouse", "goods_stores", false)]})
+	await _show(empty_info, "hex_card_store_empty_slipped")
+	var empty_row := _rows_of(h._hud.hex_card.model(), V.ROW_KIND_STORE)
+	h._assert_hud("hex card places: an empty store that slipped reads `0 / 200 stored` in the warning colour, never a built percentage (%s)" % [empty_row],
+		empty_row.size() == 1 and String(empty_row[0][V.ROW_FIGURE]) == HudWorkVocab.WORK_ROW_STORED_FORMAT % [0, 200]
+		and empty_row[0][V.ROW_BAR_COLOR] == HudStyle.WARN)
+	# Remembered ground: the pit, the site and the wonder the map still draws, with no figure that could not be known.
+	h._hud.update_tile_improvements([_improvement(PIT_BRANCH, "food_stores:storage_pit",
+		{"store_capacity": PIT_CAPACITY, "stored_food": PIT_STORED})])
+	var remembered := _base("Grassland", {"visibility_state": "discovered", V.INFO_SACRED: true,
+		V.INFO_STORES: [_store_place("pit", PIT_BRANCH, false)], "site_name": WONDER_NAME,
+		V.INFO_WONDER_ID: WONDER_SITE_ID, V.INFO_WONDER_GLYPH: WONDER_GLYPH})
+	await _show(remembered, "hex_card_places_remembered")
+	var memory: Dictionary = h._hud.hex_card.model()
+	var remembered_store := _rows_of(memory, V.ROW_KIND_STORE)
+	h._assert_hud("hex card places: remembered ground still names the pit, with no figure and no bar",
+		remembered_store.size() == 1 and remembered_store[0][V.ROW_FIGURE] == "" and float(remembered_store[0][V.ROW_BAR]) == V.NO_BAR)
+	h._assert_hud("hex card places: …the sacred site and the wonder by name",
+		_rows_of(memory, V.ROW_KIND_SACRED).size() == 1 and _rows_of(memory, V.ROW_KIND_WONDER).size() == 1
+		and _rows_of(memory, V.ROW_KIND_WONDER)[0][V.ROW_NAME] == WONDER_NAME)
+	# A store of another people's, whose contents the sim does not publish: the row without a figure or bar.
+	h._hud.update_tile_improvements([])
+	await _show(_base("Grassland", {"visibility_state": "active", V.INFO_STORES: [_store_place("pit", PIT_BRANCH, false)]}),
+		"hex_card_store_no_figure")
+	var unknown := _rows_of(h._hud.hex_card.model(), V.ROW_KIND_STORE)
+	h._assert_hud("hex card places: a store with no published contents has no figure and no bar",
+		unknown.size() == 1 and unknown[0][V.ROW_FIGURE] == "" and float(unknown[0][V.ROW_BAR]) == V.NO_BAR)
+	# Never-seen ground shows nothing of it.
+	var unexplored := HexCardRows.build({"x": 41, "y": 17, "visibility_state": HudConst.VISIBILITY_UNEXPLORED}, null)
+	h._assert_hud("hex card places: an unexplored hex lists none of it", unexplored[V.MODEL_ROWS].is_empty())
+	h._hud.update_tile_improvements([])

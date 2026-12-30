@@ -4,7 +4,7 @@ use crate::codec::subsistence::{
     create_build_toe, create_upkeep_toe, decode_build_toe, decode_upkeep_toe,
 };
 use crate::codec::{map_rows, map_rows_if_present, text, FbBuilder};
-use crate::state::routes::{RouteState, TileImprovementState};
+use crate::state::routes::{RouteState, StoreGoalState, StoredGoodState, TileImprovementState};
 use crate::state::subsistence::BuildLegState;
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -50,6 +50,7 @@ fn create_routes<'a>(
                     buildTurnsRemaining: route.build_turns_remaining,
                     upkeepMaterialDemand: route.upkeep_material_demand,
                     upkeepMaterialSupplied: route.upkeep_material_supplied,
+                    isRepair: route.is_repair,
                 },
             )
         })
@@ -87,6 +88,39 @@ fn create_tile_improvements<'a>(
             let build_blocked_reason = builder.shared_string(&improvement.build_blocked_reason);
             let upkeep_toe = create_upkeep_toe(builder, &improvement.upkeep_toe);
             let build_toe = create_build_toe(builder, &improvement.build_toe);
+            let good_offsets: Vec<_> = improvement
+                .stored_goods
+                .iter()
+                .map(|good| {
+                    let id = builder.shared_string(&good.good);
+                    let group = builder.shared_string(&good.group);
+                    fb::StoredGoodState::create(
+                        builder,
+                        &fb::StoredGoodStateArgs {
+                            good: Some(id),
+                            group: Some(group),
+                            amount: good.amount,
+                            sheltered: good.sheltered,
+                        },
+                    )
+                })
+                .collect();
+            let stored_goods = builder.create_vector(&good_offsets);
+            let goal_offsets: Vec<_> = improvement
+                .store_goals
+                .iter()
+                .map(|goal| {
+                    let id = builder.shared_string(&goal.good);
+                    fb::StoreGoalState::create(
+                        builder,
+                        &fb::StoreGoalStateArgs {
+                            good: Some(id),
+                            value: goal.value,
+                        },
+                    )
+                })
+                .collect();
+            let store_goals = builder.create_vector(&goal_offsets);
             fb::TileImprovementState::create(
                 builder,
                 &fb::TileImprovementStateArgs {
@@ -120,6 +154,20 @@ fn create_tile_improvements<'a>(
                     storeSpoiled: improvement.store_spoiled,
                     buildFraction: improvement.build_fraction,
                     storeInReach: improvement.store_in_reach,
+                    storesGoods: improvement.stores_goods,
+                    storedGoods: Some(stored_goods),
+                    storedWeight: improvement.stored_weight,
+                    turnsUntilLost: improvement.turns_until_lost,
+                    hasOwnerTribe: improvement.has_owner_tribe,
+                    ownerTribe: improvement.owner_tribe,
+                    openToPeople: improvement.open_to_people,
+                    storeGoals: Some(store_goals),
+                    isRepair: improvement.is_repair,
+                    slipped: improvement.slipped,
+                    shelteredWeight: improvement.sheltered_weight,
+                    turnsIfUnkept: improvement.turns_if_unkept,
+                    ownPeople: improvement.own_people,
+                    storeLifeLeft: improvement.store_life_left,
                 },
             )
         })
@@ -224,6 +272,42 @@ fn decode_tile_improvement(improvement: fb::TileImprovementState<'_>) -> TileImp
         store_spoiled: improvement.storeSpoiled(),
         build_fraction: improvement.buildFraction(),
         store_in_reach: improvement.storeInReach(),
+        stores_goods: improvement.storesGoods(),
+        stored_goods: improvement
+            .storedGoods()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| StoredGoodState {
+                        good: text(row.good()),
+                        group: text(row.group()),
+                        amount: row.amount(),
+                        sheltered: row.sheltered(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        stored_weight: improvement.storedWeight(),
+        turns_until_lost: improvement.turnsUntilLost(),
+        has_owner_tribe: improvement.hasOwnerTribe(),
+        owner_tribe: improvement.ownerTribe(),
+        open_to_people: improvement.openToPeople(),
+        store_goals: improvement
+            .storeGoals()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| StoreGoalState {
+                        good: text(row.good()),
+                        value: row.value(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        is_repair: improvement.isRepair(),
+        slipped: improvement.slipped(),
+        sheltered_weight: improvement.shelteredWeight(),
+        turns_if_unkept: improvement.turnsIfUnkept(),
+        own_people: improvement.ownPeople(),
+        store_life_left: improvement.storeLifeLeft(),
     }
 }
 
@@ -255,5 +339,6 @@ fn decode_route(route: fb::RouteState<'_>) -> RouteState {
         build_turns_remaining: route.buildTurnsRemaining(),
         upkeep_material_demand: route.upkeepMaterialDemand(),
         upkeep_material_supplied: route.upkeepMaterialSupplied(),
+        is_repair: route.isRepair(),
     }
 }

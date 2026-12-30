@@ -92,6 +92,9 @@ pub enum SupplySource {
     /// **A neighbour chief's request** that this band's bench make `item` for him (#1079, part F): the asking band's
     /// durable id, and the purpose the request ranks at.
     Asked { band: BandId, purpose: Purpose },
+    /// **The band's militia** (#1077): one weapon per militiaman. Not a labor row, so it has no take
+    /// row of its own; its line is struck from [`crate::battle::MilitiaNeed`].
+    Militia,
 }
 
 impl SupplySource {
@@ -117,6 +120,7 @@ impl SupplySource {
             SupplySource::Build { .. } => Purpose::Build,
             SupplySource::Take { job, .. } if *job == WARRIOR_JOB => Purpose::ArmyGear,
             SupplySource::Asked { purpose, .. } => *purpose,
+            SupplySource::Militia => Purpose::MilitiaGear,
             _ => Purpose::WorkGear,
         }
     }
@@ -126,15 +130,21 @@ impl SupplySource {
     fn adds_work(&self) -> bool {
         match self {
             SupplySource::Pool(_) | SupplySource::Site(_) | SupplySource::Build { .. } => true,
-            SupplySource::Take { .. } | SupplySource::Bench { .. } | SupplySource::Asked { .. } => {
-                false
-            }
+            SupplySource::Take { .. }
+            | SupplySource::Bench { .. }
+            | SupplySource::Asked { .. }
+            | SupplySource::Militia => false,
         }
     }
 
     /// **Whether this line is a neighbour's request** rather than this band's own going without.
     pub fn is_asked(&self) -> bool {
         matches!(self, SupplySource::Asked { .. })
+    }
+
+    /// **Whether this line is the band's militia's** (#1077): the weapons they draw.
+    pub fn is_militia(&self) -> bool {
+        matches!(self, SupplySource::Militia)
     }
 }
 
@@ -227,11 +237,6 @@ pub const NO_WORK_RECOVERED: f32 = 0.0;
 /// default (one person holds one unit), for a line naming an id a config edit has since dropped.
 const ONE_WORKER_PER_UNIT: u32 = 1;
 
-/// **HOW FAR ABOVE A WHOLE NUMBER A SUMMED SHORTFALL MAY SIT AND STILL BE THAT NUMBER** — the summed
-/// `f32` lines carry rounding, and `ceil(1.000001)` would ask for a second tool nobody is short of.
-/// A thousandth of a unit is far below any requirement a hand can generate.
-const WHOLE_UNIT_TOLERANCE: f32 = 1e-3;
-
 /// **THE BENCH-TURN FIELDS OF A SUGGESTION THAT IS NOT A BENCH TOOL.**
 const NO_BENCH_TURNS: f32 = 0.0;
 
@@ -253,6 +258,7 @@ pub fn band_tool_shortfall_lines<'a>(
     levied: &crate::tribe_levy::LeviedBuilds,
     take_rows: impl IntoIterator<Item = (usize, &'a str, f32, f32)>,
     equipment: &EquipmentConfig,
+    militia: &crate::battle::MilitiaNeed,
 ) -> Vec<ToolShortfallLine> {
     let pools = allocation
         .last_pool_toe
@@ -291,7 +297,30 @@ pub fn band_tool_shortfall_lines<'a>(
         });
     let mut lines: Vec<ToolShortfallLine> = pools.chain(sites).chain(takes).collect();
     lines.extend(build_lines(allocation, levied));
+    lines.extend(militia_line(equipment, militia));
     lines
+}
+
+/// **THE MILITIA'S LINE** (#1077): `army_weapon`, `required` the militiamen no weapon arms plus the
+/// clubs the militia already draw, `filled` those clubs. `None` where nothing is short, and where no
+/// army weapon is named. What the militia draw of any other item is a unit the muster holds from the
+/// shelf, kept by [`crate::battle::MilitiaNeed::floor`] rather than asked for.
+fn militia_line(
+    equipment: &EquipmentConfig,
+    militia: &crate::battle::MilitiaNeed,
+) -> Option<ToolShortfallLine> {
+    let item = equipment.army_weapon.as_deref()?;
+    if militia.short == 0 {
+        return None;
+    }
+    let drawn = militia.draw.get(item).copied().unwrap_or(0) as f32;
+    Some(ToolShortfallLine {
+        source: SupplySource::Militia,
+        item: item.to_string(),
+        required: militia.short as f32 + drawn,
+        filled: drawn,
+        for_tribe: false,
+    })
 }
 
 /// **THE KEEPING JOBS A SITE CREW KEEPS ITS SOURCE UNDER** — a site's tools are the keeping kits'
@@ -322,7 +351,8 @@ impl SupplySource {
                 .any(|job| jobs.contains(job)),
             SupplySource::Build { .. }
             | SupplySource::Bench { .. }
-            | SupplySource::Asked { .. } => false,
+            | SupplySource::Asked { .. }
+            | SupplySource::Militia => false,
         }
     }
 }
@@ -379,16 +409,17 @@ pub struct KitNeed {
 }
 
 /// **A SUMMED `f32` LINE READ AS WHOLE UNITS** — the settlement issues whole units, so a sum is a
-/// whole number up to rounding; [`WHOLE_UNIT_TOLERANCE`] keeps `1.9999` from reading as one.
-fn whole_units(units: f32) -> u32 {
-    (units.max(NOTHING_MISSING) + WHOLE_UNIT_TOLERANCE).floor() as u32
+/// whole number up to rounding; read at two decimals ([`crate::logistics::spare_units`]), so `1.9999`
+/// reads as 2.
+pub fn whole_units(units: f32) -> u32 {
+    crate::logistics::spare_units(units, NOTHING_MISSING)
 }
 
-/// **A SUMMED MISSING-UNIT FIGURE AS THE WHOLE UNITS TO MAKE** - `ceil(missing - tolerance)`, floored
-/// at zero. The ONE formula under both Make Next's count (before the queue nets it) and the kit
+/// **A SUMMED MISSING-UNIT FIGURE AS THE WHOLE UNITS TO MAKE** - the lack rounded up at two decimals
+/// ([`crate::logistics::lack_units`]), floored at zero. The ONE formula under both Make Next's count (before the queue nets it) and the kit
 /// ledger's `short`.
 fn whole_shortfall(missing: f32) -> f32 {
-    (missing - WHOLE_UNIT_TOLERANCE).ceil().max(NOTHING_TO_MAKE)
+    crate::logistics::lack_units(missing, NOTHING_TO_MAKE) as f32
 }
 
 /// **EVERY ORDERABLE KIT'S STANDING, from the lines the turn settled** — one [`KitNeed`] per roster
@@ -656,8 +687,9 @@ pub fn band_suggestions<'a>(
         tiers,
         spares,
         asked,
+        militia,
     } = configs;
-    let lines = band_tool_shortfall_lines(allocation, levied, take_rows, equipment);
+    let lines = band_tool_shortfall_lines(allocation, levied, take_rows, equipment, militia);
     let passes: Vec<&[ToolShortfallLine]> =
         std::iter::once(lines.as_slice()).chain(hunt_turn).collect();
     let upcoming = forecast.map_or_else(BTreeMap::new, |inputs| {
@@ -1226,9 +1258,7 @@ pub fn build_material_suggestions(
                     (amount > NOTHING_TO_MAKE).then_some(amount)
                 })?;
             let missing: f32 = sources.iter().map(|line| line.missing_units).sum();
-            let passes = ((missing - WHOLE_UNIT_TOLERANCE) / per_pass)
-                .ceil()
-                .max(NOTHING_TO_MAKE);
+            let passes = crate::logistics::passes_for(missing, per_pass);
             let count = (passes * per_pass - queued_material_units(bench, recipes, &material))
                 .ceil()
                 .max(NOTHING_TO_MAKE);
@@ -1455,9 +1485,7 @@ pub fn bench_tool_suggestions(
             if per_pass <= NOTHING_TO_MAKE {
                 return None;
             }
-            let passes = ((suggestion.count as f32 - WHOLE_UNIT_TOLERANCE) / per_pass)
-                .ceil()
-                .max(NOTHING_TO_MAKE);
+            let passes = crate::logistics::passes_for(suggestion.count as f32, per_pass);
             Some((material.to_string(), recipe.work * passes))
         })
         .collect();
@@ -1584,6 +1612,8 @@ pub struct SuggestionConfigs<'a> {
     /// **Neighbours' requests this band's bench make kit for them** (`BenchBrief::make_for`), as [`asked_lines`] reads
     /// them: one [`SupplySource::Asked`] line each. Empty for a band nobody asked.
     pub asked: &'a [AskedLine],
+    /// **The band's militia's weapon need** (#1077): the [`SupplySource::Militia`] line.
+    pub militia: &'a crate::battle::MilitiaNeed,
 }
 
 /// **ONE NEIGHBOUR'S REQUEST, AS A SOURCE LINE** (see [`SupplySource::Asked`]).
@@ -1786,12 +1816,8 @@ fn wear_forecast(
             continue;
         }
         let lead = queued_lead + recipe.work / per_pass / crafting_rate;
-        let lead_turns = (lead - WHOLE_UNIT_TOLERANCE).ceil().max(MIN_LEAD_TURNS);
-        let short = |live: u32| {
-            (need - live as f32 - WHOLE_UNIT_TOLERANCE)
-                .ceil()
-                .max(NOTHING_MISSING)
-        };
+        let lead_turns = (lead - BENCH_TURNS_TOLERANCE).ceil().max(MIN_LEAD_TURNS);
+        let short = |live: u32| crate::logistics::lack_units(need, live as f32) as f32;
         let short_now = short(wear.live_units(item, equipment));
         let mut after = wear.clone();
         // **The turn the shortage really starts**, as a fractional turn: the first turn of the
@@ -2157,6 +2183,7 @@ mod tests {
             &crate::tribe_levy::LeviedBuilds::default(),
             take_rows,
             &equipment,
+            &Default::default(),
         );
         craft_suggestions(&lines, None, &recipes, &equipment, &PurposeTiers::default())
     }

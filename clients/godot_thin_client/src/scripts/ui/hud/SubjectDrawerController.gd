@@ -918,11 +918,10 @@ func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
         var branch_start := lines.size()
         var base_line := "%s: %s" % [row_key, String(model["rung_name"])]
         var store := _own_store_at(tile_info, String(model["branch"]))
-        if not store.is_empty():
-            # #711: the pit's contents and reach come from the ONE composer the Work tab line reads.
-            base_line += HudWorkVocab.STORE_ROW_VALUE_JOINER + HudWorkVocab.stored_line(store["improvement"], true)
-            if ctx != null and HudWorkVocab.stored_line_is_warn(store["improvement"]):
-                ctx.warn_rows[row_key] = true
+        if not store.is_empty() and ctx != null and HudWorkVocab.stored_line_is_warn(store["improvement"]):
+            ctx.warn_rows[row_key] = true
+        # **ONE LINE PER STORE**: `Storehouse: 50 / 200 ›` (the store's own name is the key, the door's own arrow ends it); `40%` while
+        # it is built. The owner, what it holds, who may use it, Fetch and Goals are on the store's page, which this line opens.
         _append_tile_row(lines, ctx, base_line, model)
         if not store.is_empty():
             _add_row_hover(ctx, row_key, HudWorkVocab.store_card_hover(store["improvement"],
@@ -930,28 +929,53 @@ func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
         if bool(model["door"]):
             segs.append([branch_start, lines.size(), LAND_GROUP_BRANCH])
 
-## The branch's published fixed store on this tile when it is one of the PLAYER's bands' (`{}` otherwise):
-## `{improvement, owner_name, shelf_life}`; `shelf_life` is `STORE_NO_SHELF_LIFE` unless the owner's
-## `held_stores` row for the branch carries it.
+## The roster's item names, for the card's goods.
+var _item_names: Dictionary = {}
+func set_item_display_names(names: Dictionary) -> void:
+    _item_names = names
+
+## The branch's published store on this tile when its contents are published to this player (`{}` otherwise):
+## `{improvement, owner_name, keeper_name, shelf_life}`. `owner_name` is the owner BAND's roster name (`""` for a tribe's or nobody's
+## store); `keeper_name` is the card's `Owner` value: the band, else the tribe, else `Nobody's`. `shelf_life` is
+## `STORE_NO_SHELF_LIFE` unless the owner's `held_stores` row for the branch carries it.
 func _own_store_at(tile_info: Dictionary, branch: String) -> Dictionary:
     if _band_labor == null:
         return {}
     var improvement := _band_labor.tile_improvement_at(
         int(tile_info.get("x", -1)), int(tile_info.get("y", -1)), branch)
-    if improvement.is_empty() or HudWorkVocab.stored_line(improvement) == "" \
-            or not bool(improvement.get("has_store_owner", false)):
+    if improvement.is_empty() or HudWorkVocab.stored_line(improvement) == "":
         return {}
-    var owner_id := int(improvement.get("store_owner_band", HudConst.NO_BAND_ID))
-    var owner := _band_labor.player_band_by_band_id(owner_id)
-    if owner.is_empty():
+    if not _drawercompose.store_is_ours(improvement):
         return {}
-    var held := HudStorageVocab.held_of(owner, branch)
+    var owner_name := ""
+    var shelf_life := HudWorkVocab.STORE_NO_SHELF_LIFE
+    var keeper := HudWorkVocab.STORE_OWNER_NOBODY
+    if bool(improvement.get("has_store_owner", false)):
+        var owner_id := int(improvement.get("store_owner_band", HudConst.NO_BAND_ID))
+        owner_name = _band_labor.band_label_for_id(owner_id)
+        keeper = owner_name
+        var owner := _band_labor.player_band_by_band_id(owner_id)
+        if not owner.is_empty():
+            var held := HudStorageVocab.held_of(owner, branch)
+            if held.has(HudStorageVocab.SHELF_LIFE_KEY):
+                shelf_life = float(held[HudStorageVocab.SHELF_LIFE_KEY])
+    elif bool(improvement.get("has_owner_tribe", false)):
+        keeper = _tribe_name_of(int(improvement.get("owner_tribe", -1)), keeper)
     return {
         "improvement": improvement,
-        "owner_name": _band_labor.band_label_for_id(owner_id),
-        "shelf_life": float(held[HudStorageVocab.SHELF_LIFE_KEY]) \
-            if held.has(HudStorageVocab.SHELF_LIFE_KEY) else HudWorkVocab.STORE_NO_SHELF_LIFE,
+        "owner_name": owner_name,
+        "keeper_name": keeper,
+        "shelf_life": shelf_life,
     }
+
+## A tribe's name, read off a member band of ours (`tribe_name`); `fallback` when none of ours carries it.
+func _tribe_name_of(tribe_id: int, fallback: String) -> String:
+    for band_variant in _band_labor.current_player_bands():
+        var band: Dictionary = band_variant
+        if int(band.get(HudTribeVocab.KEY_TRIBE_ID, HudTribeVocab.NO_TRIBE)) == tribe_id \
+                and String(band.get(HudTribeVocab.KEY_TRIBE_NAME, "")) != "":
+            return String(band.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
+    return fallback
 
 func _tile_model_for_row(models: Array[Dictionary], row_key: String) -> Dictionary:
     for model in models:

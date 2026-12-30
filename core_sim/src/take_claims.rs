@@ -351,7 +351,49 @@ pub fn declared_on(allocation: &LaborAllocation, target: &LaborTarget) -> Option
     allocation.build_declaration(&source)?.declared.climb()
 }
 
-/// **THE HANDS A CREW OF `crew` ON `target` WOULD SPEND KEEPING IT** — each web's prospective
+/// **WHAT KEEPING `target` OWES** - the rung it is kept at and the live bill, each web's own reading
+/// (`docs/plan_site_crews.md` §2.1). None for a role or a source that keeps nothing. The one place
+/// the keeping of a take source is read: the hands ([`planned_keep_hands`]) and the tools those
+/// hands carry ([`crate::staffing::keeping_tool_units`]) both start from it.
+pub fn planned_keeping(
+    sources: &ClaimSources<'_>,
+    declared: Option<RungId>,
+    target: &LaborTarget,
+) -> Option<crate::fauna::CrewKeeping> {
+    match target {
+        LaborTarget::Forage { tile, .. } => sources.patch(*tile).and_then(|patch| {
+            crate::forage::patch_crew_keeping(
+                &patch,
+                sources.ladder,
+                &sources.labor.forage,
+                (sources.ground_of)(*tile).map(|ground| {
+                    crate::forage::tile_forage_capacity(&sources.labor.forage, &ground)
+                }),
+                declared,
+            )
+        }),
+        LaborTarget::Hunt { fauna_id, .. } => sources.herd(fauna_id).and_then(|herd| {
+            crate::fauna::herd_crew_keeping(&herd, sources.fauna, sources.ladder, declared)
+        }),
+        LaborTarget::Extract { tile, material, .. } => {
+            match (
+                sources.deposits.source(*tile, material),
+                (sources.ground_of)(*tile),
+            ) {
+                (Some(working), Some(ground)) => crate::extraction::crew_keeping(
+                    working,
+                    &ground,
+                    sources.extraction,
+                    sources.ladder,
+                ),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// **THE HANDS A CREW OF `crew` ON `target` WOULD SPEND KEEPING IT** - each web's prospective
 /// keeping split (`docs/plan_site_crews.md` §2.1), the reading every quote strikes its take hands
 /// on. None for a role or a source that keeps nothing.
 pub fn planned_keep_hands(
@@ -361,63 +403,12 @@ pub fn planned_keep_hands(
     target: &LaborTarget,
     crew: u32,
 ) -> f32 {
-    match target {
-        LaborTarget::Forage { tile, .. } => {
-            sources
-                .patch(*tile)
-                .map_or(crate::fauna::NO_HANDS, |patch| {
-                    crate::fauna::crew_keep_hands(
-                        crate::forage::patch_crew_keeping(
-                            &patch,
-                            sources.ladder,
-                            &sources.labor.forage,
-                            (sources.ground_of)(*tile).map(|ground| {
-                                crate::forage::tile_forage_capacity(&sources.labor.forage, &ground)
-                            }),
-                            declared,
-                        ),
-                        sources.equipment,
-                        band_kit,
-                        crew,
-                    )
-                })
-        }
-        LaborTarget::Hunt { fauna_id, .. } => {
-            sources
-                .herd(fauna_id)
-                .map_or(crate::fauna::NO_HANDS, |herd| {
-                    crate::fauna::crew_keep_hands(
-                        crate::fauna::herd_crew_keeping(
-                            &herd,
-                            sources.fauna,
-                            sources.ladder,
-                            declared,
-                        ),
-                        sources.equipment,
-                        band_kit,
-                        crew,
-                    )
-                })
-        }
-        LaborTarget::Extract { tile, material, .. } => {
-            match (
-                sources.deposits.source(*tile, material),
-                (sources.ground_of)(*tile),
-            ) {
-                (Some(working), Some(ground)) => crate::extraction::crew_keep_hands(
-                    sources.equipment,
-                    band_kit,
-                    working,
-                    &ground,
-                    sources.extraction,
-                    sources.ladder,
-                    crew,
-                ),
-                _ => crate::fauna::NO_HANDS,
-            }
-        }
-        _ => crate::fauna::NO_HANDS,
-    }
+    crate::fauna::crew_keep_hands(
+        planned_keeping(sources, declared, target),
+        sources.equipment,
+        band_kit,
+        crew,
+    )
 }
 
 /// **THE TAKE HANDS OF A CREW OF `crew`** — the crew less its keeping, never below none.

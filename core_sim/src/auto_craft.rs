@@ -281,6 +281,23 @@ fn fill_idle_bench(
                     );
                 }
             }
+            // **A line only the militia's opens at Low too, by spare hands only** (#1077): the weapons
+            // their draw leaves short wait behind every Normal order, and a raised priority crews it.
+            let only_militia = suggestions.iter().any(|suggestion| {
+                suggestion.item == item
+                    && suggestion
+                        .sources
+                        .iter()
+                        .all(|line| line.source.is_militia())
+            });
+            if only_militia {
+                if let Some(order) = bench.orders.last_mut() {
+                    order.purpose = crate::components::ChiefOrderPurpose::Militia;
+                    order.priority = crate::staffing::opening_priority(
+                        crate::components::ChiefOrderPurpose::Militia,
+                    );
+                }
+            }
             true
         }
         AutoPick::TopUp { order, count } => {
@@ -446,8 +463,32 @@ pub struct AutoWaitInputs<'a> {
 /// - `""` otherwise: auto off, a workable order below its crew cap (no room; the order rows say why),
 ///   a usable pick (the next fill queues it) and nothing to make.
 pub fn auto_wait_reason(inputs: &AutoWaitInputs) -> String {
+    match auto_waiting_on(inputs) {
+        Some((item, reason)) => format!("{item}{BLOCKED_REASON_SEPARATOR}{reason}"),
+        None => String::new(),
+    }
+}
+
+/// **THE ONE ITEM AUTO IS WAITING FOR**, `(display name, the offer's reason)`: the decision
+/// [`auto_wait_reason`] words and [`auto_wait_need`] reads, so the two cannot disagree. `None` when
+/// Auto is off, a workable order is below its crew cap, or a pick is usable or nothing is wanted.
+fn auto_waiting_on(inputs: &AutoWaitInputs) -> Option<(String, String)> {
+    auto_blocked_on(inputs).map(|(item, reason)| {
+        let name = inputs
+            .suggestions
+            .iter()
+            .find(|suggestion| suggestion.item == item)
+            .map(|suggestion| suggestion.display_name.clone())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| crate::crafting::title_from_id(&item));
+        (name, reason)
+    })
+}
+
+/// [`auto_waiting_on`] with the item's id.
+fn auto_blocked_on(inputs: &AutoWaitInputs) -> Option<(String, String)> {
     if !inputs.bench.auto || !bench_is_at_cap(inputs.bench, inputs.plan) {
-        return String::new();
+        return None;
     }
     let mut bench = inputs.bench.clone();
     let drawable = |item: &str| {
@@ -462,15 +503,6 @@ pub fn auto_wait_reason(inputs: &AutoWaitInputs) -> String {
         )
     };
     unskip(&mut bench, inputs.suggestions, drawable);
-    let name_of = |item: &str| {
-        inputs
-            .suggestions
-            .iter()
-            .find(|suggestion| suggestion.item == item)
-            .map(|suggestion| suggestion.display_name.clone())
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| crate::crafting::title_from_id(item))
-    };
     match auto_pick(
         &bench,
         inputs.suggestions,
@@ -478,11 +510,86 @@ pub fn auto_wait_reason(inputs: &AutoWaitInputs) -> String {
         inputs.recipes,
         drawable,
     ) {
-        AutoPick::Blocked { item, reason } => {
-            format!("{}{BLOCKED_REASON_SEPARATOR}{reason}", name_of(&item))
-        }
-        AutoPick::Queue { .. } | AutoPick::TopUp { .. } | AutoPick::Nothing => String::new(),
+        AutoPick::Blocked { item, reason } => Some((item, reason)),
+        AutoPick::Queue { .. } | AutoPick::TopUp { .. } | AutoPick::Nothing => None,
     }
+}
+
+/// **THE MATERIALS ONE ITEM OF WHAT AUTO WAITS FOR WOULD DRAW** (#1077), per material: while the band's
+/// Auto is on and it is waiting on materials - the item [`auto_wait_reason`] names, whose craft the
+/// band knows and whose inputs for one item the stock cannot pay - one item's inputs. They read as a
+/// need (`GoodInputs::committed`), so the band's shortage, its neighbours' `giveable`, the fetch from
+/// open stores and a chief's ask all see them. Only that one item, once; nothing when Auto is off, a
+/// workable order is below its cap, the craft is not known, or something is already queued for the item
+/// (the pick is then no wait). Empty for a band the snapshot publishes no bench for.
+pub fn auto_wait_need(world: &World, band: Entity) -> BTreeMap<String, f32> {
+    let none = BTreeMap::new();
+    let (Some(bench), Some(configs)) = (world.get::<BandBench>(band), FillConfigs::resolve(world))
+    else {
+        return none;
+    };
+    if !bench.auto {
+        return none;
+    }
+    let Some(cohort) = world.get::<PopulationCohort>(band) else {
+        return none;
+    };
+    let Some((suggestions, offers)) = band_suggestions_and_offers(world, band, bench, &configs)
+    else {
+        return none;
+    };
+    let wear = band_wear(world, band, &configs.equipment);
+    let plan = bench_plan(
+        bench,
+        &cohort.stores,
+        &configs.recipes,
+        &configs.materials,
+        &configs.equipment,
+        &wear,
+    );
+    auto_wait_materials(&AutoWaitInputs {
+        bench,
+        plan: &plan,
+        suggestions: &suggestions,
+        offers: &offers,
+        store: &cohort.stores,
+        wear: &wear,
+        recipes: &configs.recipes,
+        materials: &configs.materials,
+        equipment: &configs.equipment,
+    })
+}
+
+/// [`auto_wait_need`] off the inputs the capture already holds (the snapshot reads it the same way).
+pub fn auto_wait_materials(inputs: &AutoWaitInputs) -> BTreeMap<String, f32> {
+    let none = BTreeMap::new();
+    let Some((item, _)) = auto_blocked_on(inputs) else {
+        return none;
+    };
+    // Only a wait for MATERIALS: the craft is known (the offer is queueable) and one item is not payable.
+    let Some(offer) = suggested_offer(inputs.offers, &item).filter(|offer| offer.queueable) else {
+        return none;
+    };
+    if recipe_is_drawable(
+        &offer.recipe_id,
+        inputs.store,
+        inputs.recipes,
+        inputs.materials,
+        inputs.equipment,
+        inputs.wear,
+    ) {
+        return none;
+    }
+    let mut one = BandBench::default();
+    one.enqueue_auto(&offer.recipe_id, 1);
+    crate::systems::queue_material_needs(
+        Some(&one),
+        inputs.recipes,
+        inputs.materials,
+        inputs.equipment,
+        inputs.wear,
+        |_| false,
+    )
 }
 
 /// **A BAND'S TAKE ROWS' GEAR, SETTLED**, with the builds its tribe levies it for and the hunt-turn
@@ -560,8 +667,8 @@ pub fn band_gear_lacks(world: &World, band: Entity) -> BTreeMap<String, u32> {
         .filter_map(|(item, lack)| {
             let in_flight =
                 crate::craft_suggestions::units_in_flight(Some(bench), &configs.recipes, &item);
-            let left = (lack - in_flight).ceil();
-            (left > 0.0).then_some((item, left as u32))
+            let left = crate::logistics::lack_units(lack, in_flight);
+            (left > 0).then_some((item, left))
         })
         .collect()
 }
@@ -579,11 +686,13 @@ pub fn band_tribe_demands(
     let bench = world.get::<BandBench>(band)?;
     let wear = band_wear(world, band, &configs.equipment);
     let reading = band_take_gear(world, band, cohort, allocation, bench, &wear, &configs);
+    let militia = crate::logistics_pass::world_militia_need(world, band, &configs.equipment, &wear);
     let lines = band_tool_shortfall_lines(
         allocation,
         &reading.levied,
         reading.take_rows(),
         &configs.equipment,
+        &militia,
     );
     let passes: Vec<&[crate::craft_suggestions::ToolShortfallLine]> =
         std::iter::once(lines.as_slice())
@@ -664,6 +773,7 @@ fn band_suggestions_and_offers(
     } else {
         Vec::new()
     };
+    let militia = crate::logistics_pass::world_militia_need(world, band, &configs.equipment, &wear);
     let mut suggestions = band_suggestions(
         allocation,
         &reading.levied,
@@ -676,6 +786,7 @@ fn band_suggestions_and_offers(
             tiers: &tiers,
             spares: &spares,
             asked: &asked,
+            militia: &militia,
         },
         &wear,
         Some(ForecastInputs {
@@ -835,7 +946,7 @@ fn sync_neighbour_orders(world: &mut World, band: Entity) -> bool {
                             .filter(|line| !line.source.is_asked())
                             .map(|line| line.missing_units)
                             .sum();
-                        (suggestion.item, missing.ceil() as u32)
+                        (suggestion.item, crate::logistics::lack_units(missing, 0.0))
                     })
                     .collect()
             })

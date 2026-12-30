@@ -1556,7 +1556,16 @@ func _assert_both_keys(kind: String, formatted: Dictionary) -> void:
 ## the Rust half compares against `expected_to_band`.
 func _drive_supply_verbs() -> void:
 	_hud.supply_command_requested.connect(func(p: Dictionary) -> void:
-		var extra := {"expected_to_band": SUPPLY_OTHER_BAND_ID} if String(p.get("verb", "")) == "supply_move" else {}
+		var extra := {}
+		if String(p.get("verb", "")) == "supply_move":
+			extra = {"expected_to_band": SUPPLY_OTHER_BAND_ID}
+			# A fetch's receiver is the band that carries it; the store it names is stated for the parser to confirm.
+			if p.has(HudStoresVocab.KEY_STORE):
+				var store: Dictionary = p[HudStoresVocab.KEY_STORE]
+				extra = {"expected_to_band": BAND_ID, "expected_store": "%d,%d,%s" % [int(store["x"]), int(store["y"]), String(store["branch"])]}
+		elif String(p.get("verb", "")) == "store_goal":
+			extra = {"expected_goal": "%d,%d,%s,%s,%s" % [int(p["x"]), int(p["y"]), String(p["branch"]), String(p["good"]),
+				"clear" if bool(p.get("clear", false)) else str(int(p["value"]))]}
 		_record(String(p.get("verb", "")), p, MAIN_SCRIPT.format_supply_command(p), {}, extra))
 	var supply: SupplyController = _hud._supply
 	supply.send_move(BAND_ID, SUPPLY_OTHER_BAND_ID, "bone", 1)
@@ -1564,9 +1573,16 @@ func _drive_supply_verbs() -> void:
 	supply.send_fill(BAND_ID)
 	supply.send_not_now(BAND_ID, "spear")
 	supply.send_goal({"band_id": BAND_ID, "faction": HudConst.PLAYER_FACTION_ID}, "spear", 12)
+	# THE STORE VERBS (#1077): a fetch from a storehouse (the receiver is the band that carries it) and a tribe store's goal, set and cleared.
+	supply.send_fetch({"x": SUPPLY_STORE_X, "y": SUPPLY_STORE_Y, "branch": "goods_stores"}, BAND_ID, "hide", 4, "Storehouse")
+	supply.send_store_goal(SUPPLY_STORE_X, SUPPLY_STORE_Y, "goods_stores", "hide", 20, false, "Storehouse")
+	supply.send_store_goal(SUPPLY_STORE_X, SUPPLY_STORE_Y, "goods_stores", "hide", 0, true, "Storehouse")
 
 ## The receiver of the drive's `supply_move`: a durable band id that is not the fixture's own.
 const SUPPLY_OTHER_BAND_ID := 71230
+## The store the drive's fetch and goal name.
+const SUPPLY_STORE_X := 35
+const SUPPLY_STORE_Y := 9
 
 ## The commands this guard must see. Missing one is a failure: a driver that quietly stopped
 ## reaching its emit site would otherwise turn this guard green by producing nothing to check.
@@ -1784,7 +1800,8 @@ const EXPECTED_KINDS := {
 	# The order of battle's Station…: band 0, then another band.
 	"unit_station": 2,
 	# The four logistics verbs (#1075), each through the controller's own `send_*`: a fill with and without a good.
-	"supply_move": 1,
+	"supply_move": 2,
+	"store_goal": 2,
 	"supply_fill": 2,
 	"supply_not_now": 1,
 	"band_goal": 1,

@@ -2,14 +2,17 @@
 //! work himself: [`refresh_tribe_proposals`] offers **one** candidate per tribe and the player answers
 //! `tribe_proposal <f> <b> approve <key>` or `defer <key>` ("Not now").
 //!
-//! The candidates are ranked monument, then storage pits, then roads:
+//! The candidates are ranked storage, then monument, then roads (stock is lost every turn a store is
+//! missing, and a member offers no store itself, so a monument left unanswered must never hide it):
 //!
 //! * a **monument** at the members' shared gathering place (the leader band's `belief_anchor`), on the
 //!   rungs `belief_config.json -> improvement_belief` lists, through the gate `tribe_work` itself runs
 //!   (`build_gates::validate_tile_verb`);
-//! * a **storage pit** for each member that owns no store and whose food rots at least
-//!   `labor.band_orders.storage_build_min_saved` a turn (the chief's own `storageSaves` reading,
-//!   [`crate::chief_proposals::band_spoilage_for`]), on that band's camp;
+//! * a **storage pit** for each member with no food store of its own or its tribe's in reach and whose
+//!   food rots at least `labor.band_orders.storage_build_min_saved` a turn (the chief's own
+//!   `storageSaves` reading, [`crate::chief_proposals::band_spoilage_for`]), on that band's camp, then a
+//!   **storehouse** for each member with no goods store of either kind in reach whose spare goods wear
+//!   out at least `storehouse_build_min_saved` a turn;
 //! * **roads** between member camps: a minimum spanning tree over wrap-aware hex distance, each edge
 //!   without a standing link proposed as one road (one `route` work per tile still below grade), only
 //!   when `tribe_levy`'s road gate accepts every tile.
@@ -29,6 +32,7 @@ use sim_schema::TribeProposalState;
 use crate::{
     chief_proposals::{band_spoilage_for, proposal_phrase, BandView},
     components::{BandId, BandName, BuildSource, LaborAllocation, PopulationCohort},
+    demographics_config::StoreHolds,
     grid_utils::hex_distance_wrapped,
     intensification::{RungId, SourceKind},
     labor_config::LaborConfigHandle,
@@ -50,6 +54,16 @@ pub const KIND_STORAGE: &str = "storage";
 pub const KIND_ROAD: &str = "road";
 /// What a road proposal says the tribe does (the rung's own phrase belongs to a band's one tile).
 const ROAD_PHRASE: &str = "build a road";
+/// The title and the ask of a road offer (it has no rung of its own: a road is many tiles).
+const ROAD_TITLE: &str = "Road";
+const ROAD_ASK: &str = "Build it?";
+/// What a monument is for: no band's, the tribe's.
+const PURPOSE_WHOLE_TRIBE: &str = "For the whole tribe";
+/// What a food store and a goods store hold, in the words of "For Millstone's food".
+const FOOD_WORD: &str = "food";
+const GOODS_WORD: &str = "goods";
+/// The verb of a rung with no `proposal_phrase` and no `verb`.
+const DEFAULT_ASK_VERB: &str = "build";
 /// The refusal token for a key that is no longer the tribe's proposal.
 pub const NO_SUCH_PROPOSAL: &str = "no_such_proposal";
 
@@ -88,8 +102,15 @@ struct WorkSpec {
 struct Candidate {
     key: String,
     kind: &'static str,
-    /// The sentence after "<leader> proposes: ".
+    /// What the tribe agrees to, for the feed line on approval ("build a storehouse for Duskmere at
+    /// (17, 11)"): no leader, no tribe name.
     action: String,
+    /// What is offered: the rung's own name, or "Road".
+    title: String,
+    /// What it is for ("For Duskmere's goods", "For the whole tribe", "From A to B").
+    purpose: String,
+    /// The short ask the offer reads as ("Build it at (17, 11)?").
+    text: String,
     tile: UVec2,
     for_band: u64,
     works: Vec<WorkSpec>,
@@ -148,6 +169,9 @@ fn monument_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<
             key: format!("{KIND_MONUMENT}@{},{}", anchor.x, anchor.y),
             kind: KIND_MONUMENT,
             action: format!("{} at ({}, {})", proposal_phrase(def), anchor.x, anchor.y),
+            title: def.label.clone(),
+            purpose: PURPOSE_WHOLE_TRIBE.to_string(),
+            text: ask_at(def, anchor),
             tile: anchor,
             for_band: 0,
             works: vec![WorkSpec {
@@ -160,8 +184,9 @@ fn monument_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<
     found
 }
 
-/// Whether `band` owns any food store (an improvement holding a fixed-store rung).
-fn owns_a_store(world: &World, band: BandId, faction: FactionId) -> bool {
+/// Whether `band` owns a store that holds `holds` (an improvement holding a fixed-store rung of that
+/// kind).
+fn owns_a_store(world: &World, band: BandId, faction: FactionId, holds: StoreHolds) -> bool {
     let ladder = world.resource::<crate::LadderConfigHandle>().get();
     let keeping = world
         .resource::<crate::demographics_config::DemographicsConfigHandle>()
@@ -170,28 +195,226 @@ fn owns_a_store(world: &World, band: BandId, faction: FactionId) -> bool {
         .resource::<crate::tile_improvement::TileImprovementRegistry>()
         .iter()
         .any(|improvement| {
-            improvement.owner == Some(band)
+            improvement.owner_band() == Some(band)
                 && improvement.faction == faction
                 && keeping
                     .keeping
                     .store_spec(&ladder, improvement.held_rung())
-                    .is_some()
+                    .is_some_and(|spec| spec.holds == holds)
         })
 }
 
-/// The storage-pit candidates, one per member that owns no store and loses enough food to rot.
+/// The supply reach and the map's shape, read once: what every "within reach of the camp" test needs.
+struct Reach {
+    /// A band's own reach (`reach_tiles`): where a new store may be sited for a member.
+    reach: u32,
+    /// A tribe's store's reach for a member (`fixed_store::StoreReach`).
+    tribe_reach: u32,
+    width: u32,
+    height: u32,
+    wrap: bool,
+}
+
+fn reach_of(world: &World) -> Option<Reach> {
+    let supply = world
+        .get_resource::<crate::SupplyNetworkConfigHandle>()?
+        .get();
+    let store_reach = crate::fixed_store::StoreReach::of(&supply);
+    let registry = world.resource::<crate::TileRegistry>();
+    Some(Reach {
+        reach: store_reach.serving(false),
+        tribe_reach: store_reach.serving(true),
+        width: registry.width,
+        height: registry.height,
+        wrap: world
+            .resource::<crate::SimulationConfig>()
+            .map_topology
+            .wrap_horizontal,
+    })
+}
+
+/// Whether the tribe owns a **standing store with room left** that holds `holds` within the supply
+/// reach of `camp`: a member there has a store of its tribe's to put into, so it is offered none. A
+/// full one does not count - the member's goods still lie in the open (goods) or its food still
+/// rots (food), and the tribe proposes the next store.
+fn tribe_store_with_room_in_reach(
+    world: &World,
+    tribe: &Tribe,
+    camp: UVec2,
+    holds: StoreHolds,
+) -> bool {
+    let Some(reach) = reach_of(world) else {
+        return false;
+    };
+    let one_unit = crate::fixed_store::room_for_one_unit(world, tribe.faction, holds);
+    crate::fixed_store::tribe_store_sites_in_world(world)
+        .iter()
+        .any(|site| {
+            site.tribe == tribe.id
+                && site.spec.holds == holds
+                && site.room >= one_unit
+                && hex_distance_wrapped(camp, site.tile, reach.width, reach.wrap)
+                    <= reach.tribe_reach
+        })
+}
+
+/// **WHETHER A TRIBE STORE THAT HOLDS `holds` IS ALREADY UNDER WAY within reach of `camp`**: a tribe
+/// work toward a store rung of that kind the tile has not reached yet. A tribe-owned record with no work
+/// on it (stopped before it stood, or fully fallen in) is not under way: records are never removed, so
+/// it would hide the offer for ever. The leader proposes no second one meanwhile.
+fn tribe_store_under_way(world: &World, tribe: &Tribe, camp: UVec2, holds: StoreHolds) -> bool {
+    let Some(reach) = reach_of(world) else {
+        return false;
+    };
+    let ladder = world.resource::<crate::LadderConfigHandle>().get();
+    let keeping = world
+        .resource::<crate::demographics_config::DemographicsConfigHandle>()
+        .get();
+    let improvements = world.resource::<crate::tile_improvement::TileImprovementRegistry>();
+    let near = |tile: UVec2| {
+        hex_distance_wrapped(camp, tile, reach.width, reach.wrap) <= reach.tribe_reach
+    };
+    let is_store_branch = |branch: BranchId| {
+        keeping
+            .keeping
+            .fixed_stores
+            .iter()
+            .any(|store| store.holds == holds && store.rung.branch == branch)
+    };
+    tribe.works.iter().any(|work| {
+        if !is_store_branch(work.branch) || !near(work.tile) {
+            return false;
+        }
+        let held = improvements.get(work.tile, work.branch);
+        match work.target_rung {
+            Some(target) => !held.is_some_and(|held| ladder.at_or_above(held.held_rung(), target)),
+            None => held.is_some_and(|held| {
+                crate::fixed_store::store_view(&keeping.keeping, &ladder, held).is_none()
+            }),
+        }
+    })
+}
+
+/// **WHETHER A MEMBER BAND OF THE TRIBE IS ALREADY BUILDING A STORE THAT HOLDS `holds`** within reach
+/// of `member`'s camp: a build declared on a store branch of that kind by any member, so approving the
+/// tribe's offer would take that band's build. The leader offers `member` no store of that kind
+/// meanwhile. **Read off the orders, never off the improvement on the ground**: a record stays when its
+/// build is dropped or the store has fully fallen in, and would hide the offer for ever.
+fn member_store_build_under_way(
+    world: &World,
+    members: &[Member],
+    member: &Member,
+    holds: StoreHolds,
+) -> bool {
+    let Some(reach) = reach_of(world) else {
+        return false;
+    };
+    let keeping = world
+        .resource::<crate::demographics_config::DemographicsConfigHandle>()
+        .get();
+    let near = |tile: UVec2| {
+        hex_distance_wrapped(member.camp, tile, reach.width, reach.wrap) <= reach.tribe_reach
+    };
+    let is_store_branch = |branch: BranchId| {
+        keeping
+            .keeping
+            .fixed_stores
+            .iter()
+            .any(|store| store.holds == holds && store.rung.branch == branch)
+    };
+    members.iter().any(|other| {
+        world
+            .get::<crate::components::LaborAllocation>(other.entity)
+            .is_some_and(|allocation| {
+                allocation.builds.iter().any(|entry| {
+                    matches!(
+                        &entry.source,
+                        crate::components::BuildSource::Tile { tile, branch }
+                            if is_store_branch(*branch) && near(*tile)
+                    )
+                })
+            })
+    })
+}
+
+/// **WHERE THE TRIBE WOULD RAISE `rung` FOR `member`**: its camp hex, else the nearest hex within the
+/// supply reach of the camp that the verb's gate allows and nothing blocks (ties by row, then column).
+/// A hex is free when the tribe has no work on it and its branch holds nothing there - or holds the
+/// tribe's own store that `rung` raises (a granary on the tribe's pit). The `bool` is `true` for
+/// that upgrade of a standing tribe store.
+fn store_site(
+    world: &World,
+    tribe: &Tribe,
+    member: &Member,
+    ladder: &crate::intensification::LadderConfig,
+    rung: RungId,
+) -> Option<(UVec2, bool)> {
+    let reach = reach_of(world)?;
+    let improvements = world.resource::<crate::tile_improvement::TileImprovementRegistry>();
+    let mut tiles = crate::grid_utils::hex_range_tiles(
+        member.camp,
+        reach.reach,
+        reach.width,
+        reach.height,
+        reach.wrap,
+    );
+    tiles.sort_by_key(|tile| {
+        (
+            hex_distance_wrapped(member.camp, *tile, reach.width, reach.wrap),
+            tile.y,
+            tile.x,
+        )
+    });
+    tiles.into_iter().find_map(|tile| {
+        let held = improvements.get(tile, rung.branch);
+        let upgrade = held
+            .is_some_and(|held| held.owner_tribe() == Some(tribe.id) && held.held_rung() != rung);
+        let free = held.is_none_or(|held| {
+            held.owner_tribe() == Some(tribe.id)
+                || ladder
+                    .root_of(rung.branch)
+                    .is_some_and(|root| held.held_rung() == root.rung_id())
+        });
+        (free
+            && !tribe
+                .works
+                .iter()
+                .any(|work| work.same_site(tile, rung.branch))
+            && !crate::warn_off::promised_or_held(
+                world,
+                tribe.faction,
+                &crate::warn_off::SourceRef::tile(tile),
+            )
+            && crate::build_gates::with_scene(world, |scene| {
+                crate::build_gates::validate_tile_verb(
+                    scene,
+                    tribe.faction,
+                    tile,
+                    rung.branch,
+                    ladder.rung(rung),
+                )
+            })
+            .is_ok())
+        .then_some((tile, upgrade))
+    })
+}
+
+/// The storage candidates, member by member: a food store (a pit, or a granary on the tribe's own
+/// full pit) for each member whose food rots at least `storage_build_min_saved` a turn and that has
+/// no food store of its own or a tribe's with room left in reach; then a storehouse for each member
+/// whose goods still lie in the open after all shelter and lose at least `storehouse_build_min_saved`
+/// a turn (the chief's own `storageSaves` reading for both). None for a kind while one is under way
+/// within the member's reach. The site is the member's camp, else the nearest free hex in reach.
 fn storage_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<Candidate> {
     let ladder = world.resource::<crate::LadderConfigHandle>().get();
-    let threshold = world
+    let orders = world
         .resource::<LaborConfigHandle>()
         .get()
         .band_orders
-        .storage_build_min_saved;
-    let mut found = Vec::new();
+        .clone();
+    let mut pits = Vec::new();
+    let mut houses = Vec::new();
     for member in members {
-        if owns_a_store(world, member.band, tribe.faction) {
-            continue;
-        }
         let view = BandView {
             entity: member.entity,
             id: member.band,
@@ -201,60 +424,94 @@ fn storage_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<C
         let Some(spoilage) = band_spoilage_for(world, &view) else {
             continue;
         };
-        // The pit is the tile-kind store rung the band's own `storageSaves` quotes the most for.
-        let mut best: Option<(f32, RungId)> = None;
-        for row in spoilage.actionable(threshold).filter(|row| row.tile_kept) {
-            let Ok(rung) = row.rung.parse::<RungId>() else {
-                continue;
-            };
-            let allowed = crate::build_gates::with_scene(world, |scene| {
-                crate::build_gates::validate_tile_verb(
-                    scene,
-                    tribe.faction,
-                    member.camp,
-                    rung.branch,
-                    ladder.rung(rung),
-                )
-            });
-            if allowed.is_ok() && best.is_none_or(|(saved, _)| row.food_saved > saved) {
-                best = Some((row.food_saved, rung));
+        let has_food_store = owns_a_store(world, member.band, tribe.faction, StoreHolds::Food)
+            || tribe_store_with_room_in_reach(world, tribe, member.camp, StoreHolds::Food)
+            || tribe_store_under_way(world, tribe, member.camp, StoreHolds::Food)
+            || member_store_build_under_way(world, members, member, StoreHolds::Food);
+        // The food store is the tile-kind store rung the band's own `storageSaves` quotes the most for;
+        // a raise of the tribe's own store comes before a second one.
+        let mut best: Option<(bool, f32, RungId, UVec2)> = None;
+        if !has_food_store {
+            for row in spoilage
+                .actionable(orders.storage_build_min_saved)
+                .filter(|row| row.tile_kept)
+            {
+                let Ok(rung) = row.rung.parse::<RungId>() else {
+                    continue;
+                };
+                let Some((site, upgrade)) = store_site(world, tribe, member, &ladder, rung) else {
+                    continue;
+                };
+                if best.is_none_or(|(was_upgrade, saved, ..)| {
+                    (upgrade, row.food_saved) > (was_upgrade, saved)
+                }) {
+                    best = Some((upgrade, row.food_saved, rung, site));
+                }
             }
         }
-        let Some((_, rung)) = best else {
-            continue;
-        };
-        if tribe
-            .works
-            .iter()
-            .any(|work| work.same_site(member.camp, rung.branch))
-        {
-            continue;
+        if let Some((_, _, rung, site)) = best {
+            pits.extend(storage_candidate(world, tribe, member, &ladder, rung, site));
         }
-        let name = band_name(world, member.entity, member.band);
-        found.push(Candidate {
-            key: format!(
-                "{KIND_STORAGE}:{}@{},{}",
-                rung.wire_key(),
-                member.camp.x,
-                member.camp.y
-            ),
-            kind: KIND_STORAGE,
-            action: format!(
-                "{} for {name} at ({}, {})",
-                proposal_phrase(ladder.rung(rung)),
-                member.camp.x,
-                member.camp.y
-            ),
-            tile: member.camp,
-            for_band: member.band.0,
-            works: vec![WorkSpec {
-                tile: member.camp,
-                branch: rung.branch,
-                rung,
-            }],
-        });
+        // The storehouse: the goods still lying in the open after every shelter, own and tribe's.
+        let wears = spoilage
+            .storehouse_anywhere
+            .as_ref()
+            .filter(|row| row.lesson_known && row.goods_saved >= orders.storehouse_build_min_saved);
+        if let Some(row) = wears {
+            if !tribe_store_under_way(world, tribe, member.camp, StoreHolds::Goods)
+                && !member_store_build_under_way(world, members, member, StoreHolds::Goods)
+            {
+                if let Ok(rung) = row.rung.parse::<RungId>() {
+                    if let Some((site, _)) = store_site(world, tribe, member, &ladder, rung) {
+                        houses.extend(storage_candidate(world, tribe, member, &ladder, rung, site));
+                    }
+                }
+            }
+        }
     }
-    found
+    let mut seen = std::collections::BTreeSet::new();
+    pits.extend(houses);
+    pits.retain(|candidate| seen.insert(candidate.key.clone()));
+    pits
+}
+
+/// The candidate for `rung` on `site` for `member`.
+fn storage_candidate(
+    world: &World,
+    tribe: &Tribe,
+    member: &Member,
+    ladder: &crate::intensification::LadderConfig,
+    rung: RungId,
+    site: UVec2,
+) -> Option<Candidate> {
+    if tribe
+        .works
+        .iter()
+        .any(|work| work.same_site(site, rung.branch))
+    {
+        return None;
+    }
+    let name = band_name(world, member.entity, member.band);
+    Some(Candidate {
+        key: format!("{KIND_STORAGE}:{}@{},{}", rung.wire_key(), site.x, site.y),
+        kind: KIND_STORAGE,
+        action: format!(
+            "{} for {name} at ({}, {})",
+            proposal_phrase(ladder.rung(rung)),
+            site.x,
+            site.y
+        ),
+        title: ladder.rung(rung).label.clone(),
+        purpose: format!("For {name}'s {}", store_kind_word(world, rung)),
+        text: ask_at(ladder.rung(rung), site),
+        tile: site,
+        for_band: member.band.0,
+        works: vec![WorkSpec {
+            tile: site,
+            branch: rung.branch,
+            rung,
+        }],
+    })
 }
 
 /// The member pairs of a minimum spanning tree over wrap-aware hex distance between camps (Kruskal;
@@ -364,6 +621,9 @@ fn road_candidates(
             key: format!("{KIND_ROAD}:{}-{}", from.band.0, to.band.0),
             kind: KIND_ROAD,
             action: format!("{ROAD_PHRASE} from {from_name} to {to_name}"),
+            title: ROAD_TITLE.to_string(),
+            purpose: format!("From {from_name} to {to_name}"),
+            text: ROAD_ASK.to_string(),
             tile: tiles[0],
             for_band: 0,
             works: tiles
@@ -379,14 +639,14 @@ fn road_candidates(
     found
 }
 
-/// Every proposal the leader could make now, ranked: monument, storage pits, roads.
+/// Every proposal the leader could make now, ranked: storage, monument, roads.
 fn candidates(world: &mut World, id: TribeId) -> Vec<Candidate> {
     let Some(tribe) = world.resource::<TribeRegistry>().get(id).cloned() else {
         return Vec::new();
     };
     let members = resident_members(world, &tribe.members);
-    let mut found = monument_candidates(world, &tribe, &members);
-    found.extend(storage_candidates(world, &tribe, &members));
+    let mut found = storage_candidates(world, &tribe, &members);
+    found.extend(monument_candidates(world, &tribe, &members));
     // The monument and the pits are works on a tile; a tile the tribe's people promised to leave is
     // no ground to propose on (`docs/plan_warn_off.md` §2). A road is no source and stays.
     found.retain(|candidate| {
@@ -449,19 +709,35 @@ fn builds_are_full(world: &World, tribe: &Tribe, members: &[Member]) -> bool {
     true
 }
 
-/// The sentence a proposal reads as: "<leader> proposes: <action>" (a council: "<Band>'s elders propose").
-fn proposal_text(world: &World, tribe: &Tribe, members: &[Member], action: &str) -> String {
-    // A chiefed tribe is named by its leader; a council by the seat band's elders.
-    let seat = members.iter().find(|m| m.band == tribe.seat);
-    let (subject, plural) = match seat {
-        Some(member) if tribe.leader.kind.is_council() => {
-            let name = band_name(world, member.entity, member.band);
-            (format!("{name}'s elders"), true)
-        }
-        _ => (tribe.leader.name.clone(), false),
-    };
-    let verb = if plural { "propose" } else { "proposes" };
-    format!("{subject} {verb}: {action}")
+/// **The short ask of a tile offer**: "Dig it at (x, y)?", with the rung's own verb - the first word of its
+/// proposal phrase ("dig a storage pit", "build a granary", "raise a monument"), else its verb. The leader,
+/// the elders and the tribe are never named: the title and the purpose say what the offer is.
+fn ask_at(rung: &crate::intensification::RungDef, at: UVec2) -> String {
+    let phrase = proposal_phrase(rung);
+    let verb = phrase.split_whitespace().next().unwrap_or(DEFAULT_ASK_VERB);
+    let mut letters = verb.chars();
+    let verb: String = letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default();
+    format!("{verb} it at ({}, {})?", at.x, at.y)
+}
+
+/// "food" for a rung that is a food store, "goods" for a goods store.
+fn store_kind_word(world: &World, rung: RungId) -> &'static str {
+    let keeping = world
+        .resource::<crate::demographics_config::DemographicsConfigHandle>()
+        .get();
+    let holds = keeping
+        .keeping
+        .fixed_stores
+        .iter()
+        .find(|store| store.rung == rung)
+        .map(|store| store.holds);
+    match holds {
+        Some(StoreHolds::Goods) => GOODS_WORD,
+        _ => FOOD_WORD,
+    }
 }
 
 /// The proposal one tribe makes now: the first ranked candidate whose key is not deferred.
@@ -482,7 +758,9 @@ fn proposal_for(
         .into_iter()
         .find(|candidate| !deferred.contains_key(&candidate.key))?;
     Some(TribeProposalState {
-        text: proposal_text(world, &tribe, &members, &candidate.action),
+        text: candidate.text,
+        title: candidate.title,
+        purpose: candidate.purpose,
         key: candidate.key,
         kind: candidate.kind.to_string(),
         tile_x: candidate.tile.x,
@@ -495,16 +773,29 @@ fn proposal_for(
 /// tribes that no longer exist. Run after `advance_tribe_levy` (it reads the fresh levy) and after every
 /// command that changes the works or the ceiling.
 pub fn refresh_tribe_proposals(world: &mut World) {
+    refresh_tribe_proposals_for(world, None);
+}
+
+/// [`refresh_tribe_proposals`] for the tribes of the named peoples alone (`None` is every people);
+/// the turn's own pass runs for all.
+pub fn refresh_tribe_proposals_for(
+    world: &mut World,
+    only: Option<&std::collections::BTreeSet<FactionId>>,
+) {
     let tick = world.resource::<SimulationTick>().0;
-    let ids: Vec<TribeId> = world
+    let all: Vec<(TribeId, FactionId)> = world
         .resource::<TribeRegistry>()
         .iter()
-        .map(|tribe| tribe.id)
+        .map(|tribe| (tribe.id, tribe.faction))
         .collect();
     world
         .resource_mut::<TribeProposalBook>()
         .tribes
-        .retain(|id, _| ids.contains(id));
+        .retain(|id, _| all.iter().any(|(tribe, _)| tribe == id));
+    let ids = all
+        .into_iter()
+        .filter(|(_, faction)| only.is_none_or(|peoples| peoples.contains(faction)))
+        .map(|(id, _)| id);
     for id in ids {
         let mut deferred = world
             .resource::<TribeProposalBook>()

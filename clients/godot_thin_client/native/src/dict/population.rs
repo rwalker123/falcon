@@ -430,6 +430,9 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             let _ = row.insert("material_needed", f64::from(save.materialNeeded()));
             let _ = row.insert("material_on_hand", f64::from(save.materialOnHand()));
             let _ = row.insert("tile_kept", save.tileKept());
+            let _ = row.insert("goods_saved", f64::from(save.goodsSaved()));
+            let _ = row.insert("build_work", f64::from(save.buildWork()));
+            let _ = row.insert("upkeep_work", f64::from(save.upkeepWork()));
             storage_saves.push(&row.to_variant());
         }
     }
@@ -492,6 +495,22 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "storage_build_min_saved",
         f64::from(cohort.storageBuildMinSaved()),
     );
+    let _ = dict.insert(
+        "storehouse_build_min_saved",
+        f64::from(cohort.storehouseBuildMinSaved()),
+    );
+    let mut open_stores = VarArray::new();
+    if let Some(rows) = cohort.openStores() {
+        for store in rows.iter() {
+            let mut row = VarDictionary::new();
+            let _ = row.insert("x", store.x() as i64);
+            let _ = row.insert("y", store.y() as i64);
+            let _ = row.insert("branch", store.branch().unwrap_or_default());
+            open_stores.push(&row.to_variant());
+        }
+    }
+    let _ = dict.insert("open_stores", &open_stores);
+    let _ = dict.insert("fetch_room", f64::from(cohort.fetchRoom()));
     let _ = dict.insert("generation", cohort.generation() as i64);
     let _ = dict.insert("faction", cohort.faction() as i64);
     let _ = dict.insert("turns_of_food", cohort.turnsOfFood() as f64);
@@ -675,6 +694,11 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // What makes and what uses the good each turn, by source (`[{source, amount}]`).
             let _ = entry.insert("made", &good_flows_to_array(row.made()));
             let _ = entry.insert("used", &good_flows_to_array(row.used()));
+            // Spare goods under a goods store's roof / lying in the open (#1077).
+            let _ = entry.insert("sheltered", f64::from(row.sheltered()));
+            let _ = entry.insert("open", f64::from(row.open()));
+            // What the open stores this band may fetch from hold of the good (#1077).
+            let _ = entry.insert("in_stores", f64::from(row.inStores()));
             store_rows.push(&entry.to_variant());
         }
     }
@@ -2226,6 +2250,10 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
                 crossing.counterpartyFaction() as i64,
             );
             let _ = row.insert("party_id", crossing.partyId() as i64);
+            // The store tile the goods crossed through (#1077); read `has_store` first.
+            let _ = row.insert("has_store", crossing.hasStore());
+            let _ = row.insert("store_x", i64::from(crossing.storeX()));
+            let _ = row.insert("store_y", i64::from(crossing.storeY()));
             let _ = row.insert("amount", crossing.amount() as f64);
             transfer_crossings.push(&row.to_variant());
         }
@@ -2414,7 +2442,7 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     // `tribe_levy_ceiling` 0 not in a tribe, 1 none, 2 low, 3 normal, 4 high; `tribe_works` one dict
     // `{ x, y, branch, target_rung, priority, bands, workers }` per work in the order added (`priority`
     // the lowercase word, `bands` the carrying `BandId`s nearest first, `workers` the heads on them);
-    // `tribe_proposal` the leader's offer `{ key, kind, text, tile_x, tile_y, for_band }` (an empty `key`
+    // `tribe_proposal` the leader's offer `{ key, kind, text, tile_x, tile_y, for_band, title, purpose }` (an empty `key`
     // is no proposal; the same dict on every member).
     let _ = dict.insert("tribe_id", cohort.tribeId() as i64);
     let mut tribe_member_bands = VarArray::new();
@@ -2461,6 +2489,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         let _ = tribe_proposal.insert("tile_x", i64::from(proposal.tileX()));
         let _ = tribe_proposal.insert("tile_y", i64::from(proposal.tileY()));
         let _ = tribe_proposal.insert("for_band", proposal.forBand() as i64);
+        let _ = tribe_proposal.insert("title", proposal.title().unwrap_or_default());
+        let _ = tribe_proposal.insert("purpose", proposal.purpose().unwrap_or_default());
     }
     let _ = dict.insert("tribe_proposal", &tribe_proposal);
     // A CITY GROWS OUT OF A TRIBE (#865), every own ward band: `city_id` (0 = not a ward), `city_name`,
@@ -2638,6 +2668,20 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "long_move_leaves_materials",
         f64::from(cohort.longMoveLeavesMaterials()),
     );
+    // What the stores in reach would take of that shed instead of losing it (#1077).
+    let _ = dict.insert(
+        "long_move_stores_food",
+        f64::from(cohort.longMoveStoresFood()),
+    );
+    let _ = dict.insert(
+        "long_move_stores_items",
+        i64::from(cohort.longMoveStoresItems()),
+    );
+    let _ = dict.insert(
+        "long_move_stores_materials",
+        f64::from(cohort.longMoveStoresMaterials()),
+    );
+    let _ = dict.insert("goods_weathering", f64::from(cohort.goodsWeathering()));
     let _ = dict.insert("food_left_behind", f64::from(cohort.foodLeftBehind()));
     // THIS BAND'S STANDING TOWARD ITS PEOPLE'S HEART (#284, `systems::independence`):
     //   cut_off                — no live tie to any band of the heart.

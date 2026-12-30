@@ -275,6 +275,8 @@ func set_campaign_loadout(state: Variant) -> void:
 	_pickable = campaign.get(HudLoadoutVocab.PICKABLE_MATERIALS_KEY, [])
 	_craftable_recipe_ids = campaign.get(HudLoadoutVocab.CRAFTABLE_RECIPE_IDS_KEY, [])
 	_item_carry_weight = float(campaign.get(HudLoadoutVocab.ITEM_CARRY_WEIGHT_KEY, 0.0))
+	# The Supply sheet's fetch arithmetic weighs a kit item by the same lever.
+	MaterialCarry.set_item_weight(_item_carry_weight)
 	if is_expanded():
 		render()
 

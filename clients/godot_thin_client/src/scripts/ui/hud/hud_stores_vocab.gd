@@ -151,6 +151,8 @@ const TIP_ORDERED_WAIT_FORMAT := " · waiting: %s"
 const KEY_ORDERED := "ordered"
 const KEY_ORDERED_WAIT := "ordered_wait"
 const KEY_ORDER_BLOCKED := "order_blocked"
+## Stamped by `with_orders` on a good whose every craft-suggestion source is the militia's (#1077).
+const KEY_MILITIA_ONLY := "militia_only"
 const KEEP_TURNS_FORMAT := "keep %d turns · %d %s"
 const KEEP_UNITS_FORMAT := "keep %d %s"
 const KEEP_KIT_FORMAT := "keep %d · %d carried"
@@ -188,6 +190,9 @@ static func supply_message(payload: Dictionary) -> String:
     var band_name := String(payload.get(KEY_BAND_NAME, BAND_NAME_FALLBACK))
     match String(payload.get("verb", "")):
         "supply_move":
+            if payload.has(KEY_STORE):
+                return FETCH_MESSAGE_FORMAT % [good_name, String(payload.get(KEY_FROM_NAME, STORE_KIND_FALLBACK)),
+                    String(payload.get(KEY_TO_NAME, BAND_NAME_FALLBACK))]
             return MOVE_MESSAGE_FORMAT % [good_name, String(payload.get(KEY_FROM_NAME, BAND_NAME_FALLBACK)),
                 String(payload.get(KEY_TO_NAME, BAND_NAME_FALLBACK))]
         "supply_fill":
@@ -197,6 +202,11 @@ static func supply_message(payload: Dictionary) -> String:
             return FILL_GOOD_MESSAGE_FORMAT % [to_name, good_name]
         "supply_not_now":
             return NOT_NOW_MESSAGE_FORMAT % [String(payload.get(KEY_TO_NAME, BAND_NAME_FALLBACK)), good_name]
+        STORE_GOAL_VERB:
+            var store_name := String(payload.get(KEY_BAND_NAME, STORE_GOAL_FALLBACK_NAME))
+            if bool(payload.get(KEY_GOAL_CLEAR, false)):
+                return GOAL_CLEAR_MESSAGE_FORMAT % [store_name, good_name]
+            return GOAL_MESSAGE_FORMAT % [store_name, good_name, goal_words(int(payload.get(KEY_GOAL_VALUE, GOAL_UNSET)))]
         "band_goal":
             var good := String(payload.get("good", "")).strip_edges()
             var value := maxi(int(payload.get("value", 0)), 0)
@@ -218,6 +228,8 @@ const TIP_OUT_TEXT := " · none left"
 const TIP_HELPS_GROWTH_FORMAT := "Your tamed herds won't starve without it. %d a turn would let them grow bigger."
 const TIP_SPARE_FORMAT := " · %d to spare"
 const TIP_PEOPLE_FORMAT := " · %d people go without"
+## The same line where the shortage is the militia's alone (a weapon each): no work goes without a tool.
+const TIP_MILITIA_FORMAT := " · %d of the militia go without"
 ## Each sentence below opens its own tooltip line, after the figures above.
 const TIP_LINE_JOIN := "\n"
 ## A neighbour's bench is making `making` units for this band (`StoreRowState.making`, `maker_band`).
@@ -302,8 +314,10 @@ const ORB_CRAFT_BUTTON := "Craft ›"
 const ORB_CRAFT_NAMED_FORMAT := "Craft %s ›"
 const ORB_SUPPLY_NAMED_FORMAT := "Supply %s ›"
 const ORB_SUB_MORE_FORMAT := " · +%d more"
-const ORB_ASK_ONE_FORMAT := "%s asks for %d %s"
-const ORB_ASK_MANY_FORMAT := "%s asks for %d goods"
+## The subject and verb (`Mara asks`, `The elders ask`: `HudOrdersVocab.who_verb`), then what is asked.
+const ORB_ASK_VERB := "asks"
+const ORB_ASK_ONE_FORMAT := "%s for %d %s"
+const ORB_ASK_MANY_FORMAT := "%s for %d goods"
 const ORB_ASK_SUB_HUNGRY_FORMAT := "%s · %s goes hungry next turn"
 const ORB_ASK_SUB_RUNOUT_FORMAT := "%s · %s runs out in %s"
 const ORB_ASK_SUB_OUT_FORMAT := "%s · out of %s"
@@ -662,10 +676,20 @@ static func with_orders(band: Dictionary) -> Dictionary:
                 row[KEY_ORDERED_WAIT] = String(owed["wait"])
             if int(owed["blocked_units"]) > 0:
                 row[KEY_ORDER_BLOCKED] = String(owed["blocked_reason"])
+            if militia_only_good(band, String(row.get("good", ""))):
+                row[KEY_MILITIA_ONLY] = true
         rows.append(row)
     var out := band.duplicate()
     out[KEY_ROWS] = rows
     return out
+
+## Is the band's whole shortage of `good` the militia's (#1077)? True when its craft suggestion for the good has sources
+## and every one is the militia's: the people going without are then the militia, not workers short of a tool.
+static func militia_only_good(band: Dictionary, good: String) -> bool:
+    for suggestion in band.get(HudCraftingVocab.BAND_CRAFT_SUGGESTIONS_KEY, []):
+        if String((suggestion as Dictionary).get(HudCraftingVocab.SUGGESTION_ITEM_ID_KEY, "")) == good:
+            return ProductionSuggestionText.only_militia(suggestion)
+    return false
 
 ## What is STILL short once the queued moves, the bench's orders and a neighbour's bench are counted: `0` = covered by an order.
 ## Starts from the shortage BEFORE the bench (the wire's `short` already nets what the bench finishes, so taking the order off
@@ -706,13 +730,17 @@ static func tip_text(row: Dictionary, names: Dictionary = {}, maker_name: String
     if is_helps_growth(row):
         tip += TIP_LINE_JOIN + TIP_HELPS_GROWTH_FORMAT % int(ceilf(float(row.get("use", 0.0))))
     if float(row.get("people_without", 0.0)) >= 1.0:
-        tip += TIP_PEOPLE_FORMAT % int(roundf(float(row.get("people_without", 0.0))))
+        tip += (TIP_MILITIA_FORMAT if bool(row.get(KEY_MILITIA_ONLY, false)) else TIP_PEOPLE_FORMAT) \
+            % int(roundf(float(row.get("people_without", 0.0))))
     if making_of(row) > 0:
         tip += TIP_LINE_JOIN + TIP_MAKING_FORMAT % [maker_name, making_of(row)]
     if ordered_of(row) > 0:
         tip += TIP_LINE_JOIN + TIP_ORDERED_FORMAT % ordered_of(row)
         if String(row.get(KEY_ORDERED_WAIT, "")) != "":
             tip += TIP_ORDERED_WAIT_FORMAT % String(row[KEY_ORDERED_WAIT])
+    var open_split := split_tip(row)
+    if open_split != "":
+        tip += TIP_LINE_JOIN + open_split
     var committed := int(ceilf(float(row.get("committed", 0.0))))
     if committed > 0:
         tip += TIP_LINE_JOIN + TIP_COMMITTED_FORMAT % committed
@@ -739,6 +767,43 @@ static func trend(row: Dictionary) -> int:
     if -change >= TREND_MIN_UNITS:
         return -1
     return 0
+
+## The mark the row's bar carries, in the units the row prints: its goal, or for a kit with no goal the hands its workers need;
+## `-1.0` when the row has neither.
+static func trend_mark(row: Dictionary) -> float:
+    if float(row.get("goal", 0.0)) > 0.0:
+        return roundf(float(row.get("goal", 0.0)))
+    if is_kit(row) and float(row.get("hands", 0.0)) > 0.0:
+        return roundf(float(row.get("hands", 0.0)))
+    return -1.0
+
+## **THE TREND ARROW'S COLOUR.** Up is `HEALTHY`. Down is `DANGER` when the band holds no more than the row's mark (have, as printed, at or
+## below it), and the calm grey while it is still above it. A row with no mark at all is `DANGER` only when it is short, hungry or
+## running out (`lasts N turns`), else grey.
+static func trend_color(row: Dictionary) -> Color:
+    var direction := trend(row)
+    if direction > 0:
+        return HudStyle.HEALTHY
+    if direction == 0:
+        return HudStyle.INK_DIM
+    var mark := trend_mark(row)
+    if mark >= 0.0:
+        return HudStyle.DANGER if floorf(float(row.get("stock", 0.0))) <= mark else HudStyle.INK_DIM
+    var status := int(row.get("status", STATUS_KEPT_UP))
+    return HudStyle.DANGER if status == STATUS_SHORT or status == STATUS_HUNGRY or status == STATUS_FALLING else HudStyle.INK_DIM
+
+const TREND_TIP_RISING := "Rising"
+const TREND_TIP_FALLING := "Falling"
+const TREND_TIP_FALLING_ABOVE_GOAL := "Falling, but still above its goal"
+
+## The arrow's hover, `""` when the row has no arrow.
+static func trend_tip(row: Dictionary) -> String:
+    var direction := trend(row)
+    if direction > 0:
+        return TREND_TIP_RISING
+    if direction < 0:
+        return TREND_TIP_FALLING if trend_color(row) == HudStyle.DANGER or trend_mark(row) < 0.0 else TREND_TIP_FALLING_ABOVE_GOAL
+    return ""
 
 ## The hover over a leader row's goal handle.
 static func handle_tip(row: Dictionary, value: int, names: Dictionary = {}, count_names: Dictionary = {}) -> String:
@@ -821,3 +886,381 @@ static func distance_to(band: Dictionary, other_band_id: int) -> int:
         if int((link as Dictionary).get("band_id", -1)) == other_band_id:
             return int((link as Dictionary).get("distance_tiles", 0))
     return -1
+
+# ---- Goods left in the open (#1077) ------------------------------------------------------------------------
+
+## A material or kit row's spare units split in two: `sheltered` lies under a storehouse's roof and `open` lies in the
+## open, where it wears out. Both are 0 for food, fodder and a good with none spare.
+const KEY_OPEN := "open"
+const KEY_SHELTERED := "sheltered"
+const KEY_IN_STORES := "in_stores"
+## The `used` source word for what the weather took (`HudProductionVocab.FLOW_SOURCE_NAMES`).
+const WEATHER_SOURCE := "weather"
+const KEY_USED := "used"
+const KEY_FLOW_SOURCE := "source"
+const KEY_FLOW_AMOUNT := "amount"
+## `4 in the storehouse · 6 in the open, wearing out`: the row's hover, each half dropped when it is nothing.
+const TIP_SAFE_FORMAT := "%d in the storehouse"
+const TIP_OPEN_FORMAT := "%d in the open, wearing out"
+const TIP_SPLIT_JOIN := " · "
+## `+12 in stores nearby`: what open stores in reach hold of the good, beside the stock, never in it.
+const IN_STORES_FORMAT := "+%d in stores nearby"
+const IN_STORES_TIP := "Stores in reach that nobody else is using."
+## The bar's second tone, the part of the stock lying in the open, is `HudStyle.WARN`.
+
+## How much of the warning amber the open part of a bar carries over the bar's own ground: a second tone against the
+## calm safe part that does not make every material row bright amber before a people has learned Storage.
+const OPEN_TONE_STRENGTH := 0.55
+const WEARING_BUILD_TIP := "Spare goods under a storehouse's roof do not wear out."
+const WEARING_BUILD_META := &"stores_build_storehouse"
+## The storage branch a storehouse stands on, and the pick's mission and banner word.
+const STOREHOUSE_BRANCH := HudStorageVocab.GOODS_BRANCH
+const STOREHOUSE_PICK_MISSION := "storehouse"
+const STOREHOUSE_PICK_COMMAND := "storehouse"
+const STOREHOUSE_PICK_INSTRUCTION := "click a tile for the storehouse"
+
+## A transfer crossing through a store (`TransferCause::IntoStore` / `FromStore`), and the words of its line.
+const CAUSE_INTO_STORE := 13
+const CAUSE_FROM_STORE := 14
+const MOVED_INTO_STORE_FORMAT := "−%d · Put in a %s"
+const MOVED_FROM_STORE_FORMAT := "+%d · From a %s"
+## What a crossing's store is called when the client cannot look the tile up.
+const STORE_KIND_FALLBACK := "store"
+
+static func open_of(row: Dictionary) -> float:
+    return maxf(float(row.get(KEY_OPEN, 0.0)), 0.0)
+
+static func sheltered_of(row: Dictionary) -> float:
+    return maxf(float(row.get(KEY_SHELTERED, 0.0)), 0.0)
+
+static func in_stores_of(row: Dictionary) -> float:
+    return maxf(float(row.get(KEY_IN_STORES, 0.0)), 0.0)
+
+## Does part of the row's stock lie in the open? Only a material or kit row says so.
+static func has_open(row: Dictionary) -> bool:
+    return open_of(row) > 0.0 and String(row.get("group", "")) != GROUP_FOOD
+
+## Whole units for a figure that is above nothing: never `0` for a part that exists.
+static func whole_units(value: float) -> int:
+    return maxi(roundi(value), 1) if value > 0.0 else 0
+
+## The row's `4 in the storehouse · 6 in the open, wearing out`, `""` when nothing lies in the open.
+static func split_tip(row: Dictionary) -> String:
+    if not has_open(row):
+        return ""
+    var parts: Array[String] = []
+    if sheltered_of(row) > 0.0:
+        parts.append(TIP_SAFE_FORMAT % whole_units(sheltered_of(row)))
+    parts.append(TIP_OPEN_FORMAT % whole_units(open_of(row)))
+    return TIP_SPLIT_JOIN.join(parts)
+
+## The part of the stock the bar draws in the open's tone, in units (never more than the stock).
+static func open_units(row: Dictionary) -> float:
+    if not has_open(row):
+        return 0.0
+    return minf(open_of(row), maxf(float(row.get("stock", 0.0)), 0.0))
+
+## `+12 in stores nearby`, `""` when no open store in reach holds any of the good.
+static func in_stores_text(row: Dictionary) -> String:
+    var held := in_stores_of(row)
+    return IN_STORES_FORMAT % whole_units(held) if held > 0.0 else ""
+
+## What the weather took of the row's good this turn (its `used` entry of source `weather`).
+static func weather_loss(row: Dictionary) -> float:
+    var total := 0.0
+    for entry in row.get(KEY_USED, []):
+        if entry is Dictionary and String((entry as Dictionary).get(KEY_FLOW_SOURCE, "")) == WEATHER_SOURCE:
+            total += float((entry as Dictionary).get(KEY_FLOW_AMOUNT, 0.0))
+    return total
+
+## **THE ONE PREDICATE for "this good is wearing out in the open"**: the weather took some of it this turn AND some of the stock lies
+## in the open (food never does). The cloud on a row, the whole-unit number it shows and the band's offer of a storehouse all read it,
+## so a Build button never stands with no cloud on any row and a cloud never reads 0.
+static func is_wearing(row: Dictionary) -> bool:
+    return has_open(row) and weather_loss(row) > 0.0
+
+## The rows wearing out in the open, most lost first (ties by good id): `[{good, lost}]`. Empty when the band loses nothing.
+static func wearing_goods(band: Dictionary) -> Array:
+    var out: Array = []
+    for row_variant in rows_of(band):
+        var row: Dictionary = row_variant
+        if is_wearing(row):
+            out.append({"good": String(row.get("good", "")), "lost": weather_loss(row)})
+    out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        if not is_equal_approx(float(a["lost"]), float(b["lost"])):
+            return float(a["lost"]) > float(b["lost"])
+        return String(a["good"]) < String(b["good"]))
+    return out
+
+## The colour of the part of a bar wearing out in the open.
+static func open_tone() -> Color:
+    return HudStyle.LINE_SOFT.lerp(HudStyle.WARN, OPEN_TONE_STRENGTH)
+
+## Does the STORES head offer a storehouse build? Something must be wearing out (`wearing_goods`), and the band's published `storage_saves` row for the storehouse is sent
+## only while this band has no storehouse of its own on its tile, so its presence with the lesson known and no build
+## declared is the offer. `tile_kept` is NOT a "one stands here" flag: it says the rung is a tile improvement and
+## the sim sends it `true` on every storehouse row.
+static func offers_storehouse(band: Dictionary) -> bool:
+    if wearing_goods(band).is_empty():
+        return false
+    var save := HudStorageVocab.save_of(band, STOREHOUSE_BRANCH)
+    return not save.is_empty() and bool(save.get(HudStorageVocab.LESSON_KNOWN_KEY, false)) \
+        and not bool(save.get(HudStorageVocab.DECLARED_KEY, false))
+
+# ---- Stores as givers, and a tribe store's goals (#1077, piece 2) ------------------------------------------------
+
+## The cohort's published fetch reach: `open_stores` is `[{x, y, branch}]`, nearest first, exactly the stores the sim's
+## `supply_move ... store` accepts for that band; `fetch_room` is the carry weight the band can still take this turn.
+const KEY_OPEN_STORES := "open_stores"
+const KEY_FETCH_ROOM := "fetch_room"
+## A `supply_move` payload names a store by this key: `{x, y, branch}`; the sender is the store, the receiver `to`.
+const KEY_STORE := "store"
+const KEY_STORE_X := "x"
+const KEY_STORE_Y := "y"
+const KEY_STORE_BRANCH := "branch"
+## A store giver's key in the sheet's amounts, beside the integer band ids: `store:33,9:goods_stores`.
+const STORE_KEY_FORMAT := "store:%d,%d:%s"
+const STORE_KEY_PREFIX := "store:"
+## `Storage pit · 3 hexes`, `Storehouse · here`, `Granary · 1 hex`.
+const STORE_GIVER_NAME_FORMAT := "%s · %s"
+const DISTANCE_HERE := "here"
+const DISTANCE_ONE := "1 hex"
+const DISTANCE_MANY_FORMAT := "%d hexes"
+## The line under a store giver: what it holds of the good, and the receiving band's own limit once that binds.
+const STORE_HOLDS_FORMAT := "Holds %d %s"
+const STORE_CARRY_LIMIT_FORMAT := "Your band can carry %d more this turn"
+## What the same row says once the pack has nothing left to give.
+const STORE_CARRY_FULL := "Your band is carrying all it can this turn"
+## The dock echo of a fetch: `Fetching 12 hides from a storehouse to Ashfell`.
+const FETCH_MESSAGE_FORMAT := "Fetching %s from a %s to %s"
+## What a store reads as when the frame carries no row for its tile.
+const STORE_GIVER_FALLBACK := "Store"
+## The head of a sheet opened on a store when the picked good is not wanted: what the store holds, never a shortage.
+const STORE_HEAD_FORMAT := "The %s holds %d %s"
+const STORE_HEAD_FALLBACK := "store"
+## The left column's head on a store focus with nothing short.
+const LEFT_STORE_HEAD := "THE STORE HOLDS"
+## Takes all that fits of the picked good, on a store focus where it is not short.
+const TAKE_ALL := "Take all"
+const TAKE_ALL_FULL_TIP := "Your band is carrying all it can this turn."
+
+## A band's reading of a good it has no row for: none held, nothing wanted, no goal. `group` is the good's own.
+static func empty_row(good: String, group: String) -> Dictionary:
+    return {"good": good, "group": group, "stock": 0.0, "goal": 0.0, "short": 0, "status": STATUS_KEPT_UP, "coming": 0, "leaving": 0}
+const STORE_GOAL_VERB := "store_goal"
+## The `store_goal` payload: `value` is the goal in units; `clear` is true for the way back to Any.
+const KEY_GOAL_VALUE := "value"
+const KEY_GOAL_CLEAR := "clear"
+const GOAL_MESSAGE_FORMAT := "%s's goal for %s is now %s"
+const GOAL_CLEAR_MESSAGE_FORMAT := "%s takes any %s again"
+const STORE_GOAL_FALLBACK_NAME := "The store"
+
+## `3 hexes` / `1 hex` / `here`.
+static func distance_words(hexes: int) -> String:
+    if hexes <= 0:
+        return DISTANCE_HERE
+    return DISTANCE_ONE if hexes == 1 else DISTANCE_MANY_FORMAT % hexes
+
+## The goal's face on the store sheet: unset reads `Any`, 0 reads `None`, else the number.
+const GOAL_ANY := "Any"
+const GOAL_NONE := "None"
+static func goal_words(goal: int) -> String:
+    if goal < 0:
+        return GOAL_ANY
+    return GOAL_NONE if goal == 0 else str(goal)
+
+## The goal value for "no goal" in the sheet's own reading.
+const GOAL_UNSET := -1
+
+# ---- The tribe store sheet (#1077, piece 2) -----------------------------------------------------------------------
+
+const STORE_SHEET_WIDTH := 560.0
+const STORE_SHEET_ROW_HEIGHT := 34.0
+const STORE_SHEET_VALUE_WIDTH := 56.0
+const STORE_SHEET_STOCK_WIDTH := 84.0
+const STORE_SHEET_ANY_WIDTH := 52.0
+const STORE_SHEET_TITLE_FORMAT := "%s · %s"
+const STORE_SHEET_HINT := "The most of each good it takes from your bands. Any takes what they can spare."
+const STORE_SHEET_NO_LEADER := "Goals need a leader, and the tribe has none yet."
+const STORE_SHEET_STOCK_FORMAT := "%d held"
+const STORE_SHEET_ANY_TIP := "Back to Any: take whatever the bands can spare."
+## A row for a good the store takes by default and holds none of, with no limit set: its mark, name and count are dimmed to this alpha.
+const STORE_SHEET_DIM_ALPHA := 0.45
+const STORE_SHEET_DIM_META := &"store_goal_dim"
+## The Fetch button in the store page's footer.
+const FETCH_BUTTON := "Fetch"
+const FETCH_TIP := "Take goods from this store with the band you have open."
+
+# ---- The store page (one page for a tile store or monument of ours) -----------------------------------------------------
+## The page grows with its content up to the stage region's height less this margin top and bottom, then ONLY the goods list scrolls.
+const STORE_PAGE_REGION_MARGIN := 12.0
+## The page's id on the nodes a harness finds it by.
+const STORE_PAGE_NAME := "StorePage"
+const STORE_PAGE_TITLE_FORMAT := "%s · %d / %d"
+const STORE_PAGE_OWNER_FORMAT := "%s · %s"
+const STORE_PAGE_REACH_TRIBE := "Open to the tribe's bands in reach"
+const STORE_PAGE_REACH_ALL := "Open to any band in reach"
+const STORE_PAGE_STOP := "Stop"
+## Stop's hover: `turns_if_unkept` is the turns a kept store lasts once nobody works it (`-1` = the sim states none).
+const STORE_PAGE_STOP_TIP_GOODS_TURNS := "Nobody will work here. It falls in after about %d turns, and what's inside is lost."
+const STORE_PAGE_STOP_TIP_GOODS := "Nobody will work here. It falls in, and what's inside is lost."
+const STORE_PAGE_STOP_TIP_BARE_TURNS := "Nobody will work here. It falls in after about %d turns."
+const STORE_PAGE_STOP_TIP_BARE := "Nobody will work here. It falls in."
+## The one line above the list when the store also keeps the bands' own goods (the weight, in the title's unit).
+const STORE_PAGE_SHELTERED_FORMAT := "Also keeping your bands' own goods: %d"
+const STORE_PAGE_SHELTERED_SEPARATOR := ", "
+const STORE_PAGE_SHELTERED_META := &"store_page_sheltered_line"
+## The button where nobody works the store: `Take over` where it has no owner (the pick beside it becomes its owner), `Send workers`
+## where one of ours owns it (the workers go to the owner).
+const STORE_PAGE_TAKE_OVER := "Take over"
+const STORE_PAGE_TAKE_OVER_TIP := "It becomes theirs, along with everything inside."
+const STORE_PAGE_SEND_WORKERS := "Send workers"
+const STORE_PAGE_SEND_WORKERS_TIP := "Workers go to keep it standing."
+const STORE_PAGE_TAKE_OVER_META := &"store_page_take_over"
+const STORE_PAGE_SEND_WORKERS_META := &"store_page_send_workers"
+const STORE_PAGE_OPEN := "Open"
+const STORE_PAGE_OPEN_TIP := "Open this store's page."
+const STORE_PAGE_LIST_SCROLL_META := &"store_goal_scroll"
+const STORE_PAGE_FOOTER_META := &"store_page_footer"
+const STORE_PAGE_CHIP_META := &"store_page_chip"
+const STORE_SHEET_CLOSE_META := &"store_goal_close"
+
+# ---- The row's right-hand cells as number + icon (#1077, Ray's playtest) ----------------------------------------------
+#
+# Every word in a row's right-hand cells is a NUMBER then an ICON, with the meaning on the cell's hover. `row_cells` is the one
+# reading of it: measure, draw, hover and the harness's assertions all read it. `status_text` and friends stay as the WORDS for
+# hovers and the Supply sheet.
+
+## A cell's icon is one of `hud:<mark>` (a coloured `HudSprites` mark, drawn untinted), `symbol:<key>` (white `SymbolSprites` art,
+## tinted with the cell's ink) or `glyph:<char>` (a bundled-font glyph, drawn in the cell's ink).
+const ICON_HUD_PREFIX := "hud:"
+const ICON_SYMBOL_PREFIX := "symbol:"
+const ICON_GLYPH_PREFIX := "glyph:"
+const ICON_STORE := "hud:storehouse"
+const ICON_GIVE := "symbol:give"
+const ICON_FLAG := "symbol:flag"
+const ICON_WARN := "symbol:warn"
+const ICON_STARVING := "hud:starving"
+const ICON_FOLLOW := "hud:follow"
+const ICON_MARCH := "hud:march"
+const ICON_CRAFT := "symbol:craft"
+const ICON_RAIN := "symbol:rain"
+const ICON_CHECK := "glyph:✓"
+const ICON_HOURGLASS := "glyph:⧗"
+const ICON_FOOD_GROUP := "hud:food"
+const ICON_MATERIAL_GROUP := "hud:timber"
+const ICON_KIT_GROUP := "hud:equipment"
+## Which of the row's three columns a cell sits in.
+const SLOT_WEARING := "wearing"
+const SLOT_NEAR := "near"
+const SLOT_MOVED := "moved"
+const SLOT_STATUS := "status"
+## The icon's side in a row, and the gaps: number to icon, and one pair to the next.
+const CELL_ICON_SIZE := 16.0
+const CELL_TEXT_GAP := 3.0
+const CELL_PAIR_GAP := 8.0
+## A head's icon, a touch under the row's.
+const HEAD_ICON_SIZE := 14.0
+## The hover of each cell: one short sentence with the number in it.
+const CELL_TIP_NEAR := "%d in stores nearby that nobody else is using"
+const CELL_TIP_SPARE := "%d to spare"
+const CELL_TIP_UNUSED := "Nobody uses it: all %d can go"
+const CELL_TIP_BELOW := "Below its goal"
+const CELL_TIP_FILLING := "Filling up toward its goal"
+const CELL_TIP_KEPT := "Kept up"
+const CELL_TIP_SHORT := "Short %d"
+const CELL_TIP_HUNGRY := "Hungry: short %d"
+const CELL_TIP_LASTS := "Lasts %s"
+const CELL_TIP_HELPS := "Helps growth"
+const CELL_TIP_MAKING := "%s is making %d for this band"
+const CELL_TIP_ORDERED := "%d ordered at the bench"
+const CELL_TIP_SUMMARY_SHORT := "%d short"
+const CELL_TIP_SUMMARY_BELOW := "%d below goal"
+const CELL_TIP_SUMMARY_FILLING := "%d filling"
+const CELL_TIP_SUMMARY_KEPT := "%d kept up"
+## The rain cloud on a row wearing out in the open, and the head's Build button.
+const CELL_TIP_WEARING := "%d in the open, wearing out"
+const WEARING_BUILD_FACE := "Build"
+const WEARING_BUILD_TIP_HEAD := "Build a storehouse"
+
+static func cell(slot: String, text: String, icon: String, ink: Color, tip: String) -> Dictionary:
+    return {"slot": slot, "text": text, "icon": icon, "ink": ink, "tip": tip}
+
+## **A ROW'S RIGHT-HAND CELLS**, left to right: `[{slot, text, icon, ink, tip}]`. `chip_text` / `chip_tip` are last turn's moved
+## chip (`+12` and the band's name); `maker_name` names a neighbour's bench for the making cell's hover. An icon-alone cell has
+## `text == ""`.
+static func row_cells(row: Dictionary, chip_text: String = "", chip_tip: String = "", maker_name: String = HudFormat.ANOTHER_BAND_NAME) -> Array:
+    var cells: Array = []
+    if is_wearing(row):
+        cells.append(cell(SLOT_WEARING, str(whole_units(open_of(row))), ICON_RAIN, open_tone(), CELL_TIP_WEARING % whole_units(open_of(row))))
+    var near := in_stores_of(row)
+    if near > 0.0:
+        cells.append(cell(SLOT_NEAR, "+%d" % whole_units(near), ICON_STORE, HudStyle.INK_DIM, CELL_TIP_NEAR % whole_units(near)))
+    var queued := queued_text(row)
+    if queued != "":
+        var arriving := coming_of(row) > 0 and not is_covered(row)
+        cells.append(cell(SLOT_MOVED, ("+%d" % coming_of(row)) if arriving else "−%d" % leaving_of(row), ICON_MARCH,
+            HudStyle.HEALTHY if arriving else HudStyle.INK_DIM, TIP_COMING_FORMAT % coming_of(row) if arriving else TIP_LEAVING_FORMAT % leaving_of(row)))
+    elif chip_text != "":
+        cells.append(cell(SLOT_MOVED, chip_text, ICON_MARCH, HudStyle.INK_DIM,
+            chip_tip if chip_tip != "" else chip_text))
+    cells.append_array(_status_cells(row))
+    var making := making_of(row)
+    if making > 0:
+        cells.append(cell(SLOT_STATUS, "+%d" % making, ICON_CRAFT, HudStyle.INK_DIM, CELL_TIP_MAKING % [maker_name, making]))
+    elif ordered_of(row) > 0 and (is_short(row) or is_below_goal(row)):
+        cells.append(cell(SLOT_STATUS, "+%d" % ordered_of(row), ICON_CRAFT, HudStyle.INK_DIM, CELL_TIP_ORDERED % ordered_of(row)))
+    return cells
+
+## The status as cells: the same cases as `status_text`, drawn as number + icon.
+static func _status_cells(row: Dictionary) -> Array:
+    var ink := status_color(row)
+    if is_covered(row):
+        return [cell(SLOT_STATUS, "+%d" % coming_of(row), ICON_MARCH, ink, TIP_COMING_FORMAT % coming_of(row))]
+    if is_filling(row):
+        return [cell(SLOT_STATUS, "", ICON_FLAG, HudStyle.INK_DIM, CELL_TIP_FILLING)]
+    var short := shown_short(row)
+    match int(row.get("status", STATUS_KEPT_UP)):
+        STATUS_HUNGRY:
+            return [cell(SLOT_STATUS, str(short), ICON_STARVING, ink, CELL_TIP_HUNGRY % short)]
+        STATUS_SHORT:
+            return [cell(SLOT_STATUS, str(short), ICON_WARN, ink, CELL_TIP_SHORT % short)]
+        STATUS_BELOW_GOAL:
+            return [cell(SLOT_STATUS, "", ICON_FLAG, ink, CELL_TIP_BELOW)]
+        STATUS_SPARE:
+            var spare := int(row.get("give_routine", 0))
+            return [cell(SLOT_STATUS, str(spare), ICON_GIVE, HudStyle.INK_DIM, CELL_TIP_SPARE % spare)]
+        STATUS_UNUSED:
+            var unused := int(floorf(float(row.get("stock", 0.0))))
+            return [cell(SLOT_STATUS, str(unused), ICON_GIVE, HudStyle.INK_DIM, CELL_TIP_UNUSED % unused)]
+        STATUS_FALLING:
+            var turns := int(floorf(float(row.get("runout", 0.0))))
+            return [cell(SLOT_STATUS, str(turns), ICON_HOURGLASS, ink, CELL_TIP_LASTS % turns_phrase(turns))]
+        STATUS_HELPS_GROWTH:
+            return [cell(SLOT_STATUS, "", ICON_FOLLOW, ink, CELL_TIP_HELPS)]
+    return [cell(SLOT_STATUS, "", ICON_CHECK, HudStyle.INK_DIM, CELL_TIP_KEPT)]
+
+## The cells of one slot, in order.
+static func cells_in(cells: Array, slot: String) -> Array:
+    return cells.filter(func(c: Dictionary) -> bool: return String(c["slot"]) == slot)
+
+## The STORES head's summary as cells: `2` short (its worst ink), `6` below goal (amber), `8` kept up (dim); a `3` filling flag when
+## nothing else is left to say. All kept up reads the one check.
+static func summary_cells(drawn: int, short: int, below: int, filling: int, short_ink: Color) -> Array:
+    var cells: Array = []
+    if short > 0:
+        cells.append(cell(SLOT_STATUS, str(short), ICON_WARN, short_ink, CELL_TIP_SUMMARY_SHORT % short))
+    if below > 0:
+        cells.append(cell(SLOT_STATUS, str(below), ICON_FLAG, HudStyle.WARN, CELL_TIP_SUMMARY_BELOW % below))
+    var kept := drawn - short - below - filling
+    if kept > 0:
+        cells.append(cell(SLOT_STATUS, str(kept), ICON_CHECK, HudStyle.INK_DIM, CELL_TIP_SUMMARY_KEPT % kept))
+    if cells.is_empty() and filling > 0:
+        cells.append(cell(SLOT_STATUS, str(filling), ICON_FLAG, HudStyle.INK_DIM, CELL_TIP_SUMMARY_FILLING % filling))
+    return cells
+
+## Stop's hover: the turns a kept store lasts once nobody works it, or the sentence without a number.
+static func stop_tip(has_contents: bool, turns_if_unkept: int) -> String:
+    if turns_if_unkept >= 0:
+        return (STORE_PAGE_STOP_TIP_GOODS_TURNS if has_contents else STORE_PAGE_STOP_TIP_BARE_TURNS) % turns_if_unkept
+    return STORE_PAGE_STOP_TIP_GOODS if has_contents else STORE_PAGE_STOP_TIP_BARE

@@ -170,6 +170,14 @@ impl SupplyNetworkConfig {
         free_reach.max(self.reach_tiles_in_tribe)
     }
 
+    /// **HOW FAR A TRIBE'S OWN STORE SERVES A MEMBER OF THAT TRIBE**: the same widening two bands of
+    /// one tribe link at ([`Self::tribe_pooling_reach`] over the free reach). The one figure
+    /// [`crate::fixed_store::StoreReach`] hands every reader of a tribe store's reach; a band's own
+    /// store, a city's wards and a store used by a non-member stay at `reach_tiles`.
+    pub fn tribe_store_reach(&self) -> u32 {
+        self.tribe_pooling_reach(self.reach_tiles)
+    }
+
     /// **THE BAND'S LOCAL RANGE - the fence on the sites its chief picks** (`work-party.md`, "Closest
     /// site first"): the free link reach of the band's people ([`Self::pooling_reach`]), widened to
     /// the tribe's where the band is in one ([`Self::tribe_pooling_reach`]). No lever of its own.

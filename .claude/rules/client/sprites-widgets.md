@@ -377,6 +377,9 @@ re-imported, and the harness passes clean against the old art either way** — `
 
 ## The symbols family — one white tone, tinted in code, the glyph kept as a needle
 
+`rain` (goods wearing out in the open) and `give` (what a band can spare) are symbols with no text glyph, like `info`; the Stores
+tab's cells draw them tinted (`StoreCellIcons`, `band-city-panel.md`).
+
 `SymbolSprites` is the opposite of the marker rule that art is drawn untinted: each file is a single flat
 white shape and the HOST supplies the colour the glyph it replaces wore (`HudStyle.WARN`, `DANGER`, a row's
 ink). **The host widget picks the mechanism**: a `RichTextLabel` takes `[img color=]` through

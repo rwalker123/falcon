@@ -52,6 +52,15 @@ fn a_town_trimmed_except(except: Option<usize>) -> App {
     app.world.insert_resource(EquipmentConfigHandle::default());
     let plan = parse_scenario(TOWN, &ScenarioContext::from_world(&app.world)).expect("parses");
     build_scenario_world(&mut app, &plan).expect("loads");
+    // **These claims are about the spears.** A band's militia wants a weapon each (#1077), which
+    // would add clubs requests and orders beside them, and hold spears back from the requests; no
+    // militia keeps the town to the work's spears.
+    for (_, entity) in bands(&mut app) {
+        app.world
+            .get_mut::<core_sim::LaborAllocation>(entity)
+            .expect("an allocation")
+            .militia = 0;
+    }
     run_turn(&mut app);
     let checkpoint = capture_sim_state(&app.world);
     run_turn(&mut app);

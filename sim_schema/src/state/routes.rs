@@ -161,6 +161,8 @@ pub struct RouteState {
     /// See [`Self::upkeep_material_demand`].
     #[serde(default)]
     pub upkeep_material_supplied: f32,
+    /// Whether the declared build here is a repair the sim declared again for a slipped rung (appended last).
+    pub is_repair: bool,
 }
 
 /// The serde default of [`RouteState::build_turns_remaining`] — the *no estimate* sentinel, so a
@@ -226,6 +228,55 @@ pub struct TileImprovementState {
     /// The owner band stands within reach of this store this turn (#711); `false` when unowned,
     /// out of reach, not a store, or for any viewer but the improvement's own people.
     pub store_in_reach: bool,
+    /// The held rung is a goods store (a storehouse): `store_capacity` is then a carry weight (#1077).
+    pub stores_goods: bool,
+    /// What a goods store holds, by good; empty to every viewer but the improvement's people.
+    pub stored_goods: Vec<StoredGoodState>,
+    /// The carry weight `stored_goods` comes to.
+    pub stored_weight: f32,
+    /// Turns until a falling-in store loses everything it holds; `-1` while it stands or is empty.
+    pub turns_until_lost: i32,
+    /// The store is owned by a tribe (#1077); `owner_tribe` is then meaningful (`0` is a real id).
+    pub has_owner_tribe: bool,
+    /// The owning tribe's id; read `has_owner_tribe` first.
+    pub owner_tribe: u64,
+    /// The store is open to people (#1077): nobody with a claim to it is near, or it is a tribe's. To own people only.
+    pub open_to_people: bool,
+    /// A tribe store's goals, one row per good set (#1077); own people only.
+    pub store_goals: Vec<StoreGoalState>,
+    /// Whether the declared build here is a repair the sim declared again for a slipped rung (appended last).
+    pub is_repair: bool,
+    /// Finished at a rung once and holds a rung beneath it now (appended last); an empty falling-in store reads `true`.
+    pub slipped: bool,
+    /// The weight of goods sheltered under this store's roof this turn, counted in `stored_weight` (appended last).
+    pub sheltered_weight: f32,
+    /// Turns a kept improvement would last from now if nobody kept it; `-1` when it owes no keeping or is not the viewer's (appended last).
+    pub turns_if_unkept: i32,
+    /// The improvement is the viewer's own people's (appended last).
+    pub own_people: bool,
+    /// How much of its life a falling-in store has left, `0..=1`; `-1` wherever `turns_until_lost` is `-1` (appended last).
+    pub store_life_left: f32,
+}
+
+/// **ONE GOAL OF A TRIBE'S STORE** (`snapshot.fbs` `StoreGoalState`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct StoreGoalState {
+    pub good: String,
+    /// The most units the store takes of the good.
+    pub value: u32,
+}
+
+/// **ONE GOOD HELD IN A GOODS STORE** (`snapshot.fbs` `StoredGoodState`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct StoredGoodState {
+    pub good: String,
+    /// `"kit"` or `"material"`, the stores row's group words.
+    pub group: String,
+    /// Units (an item) or amount (a material).
+    pub amount: f32,
+    /// The part of `amount` only roofed here (sheltered goods of the owner's bands), same unit; `amount -
+    /// sheltered` is the store's real contents.
+    pub sheltered: f32,
 }
 
 impl Default for TileImprovementState {
@@ -261,6 +312,20 @@ impl Default for TileImprovementState {
             store_spoiled: 0.0,
             build_fraction: 0.0,
             store_in_reach: false,
+            stores_goods: false,
+            stored_goods: Vec::new(),
+            stored_weight: 0.0,
+            turns_until_lost: -1,
+            has_owner_tribe: false,
+            owner_tribe: 0,
+            open_to_people: false,
+            store_goals: Vec::new(),
+            is_repair: false,
+            slipped: false,
+            sheltered_weight: 0.0,
+            turns_if_unkept: -1,
+            own_people: false,
+            store_life_left: -1.0,
         }
     }
 }

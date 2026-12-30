@@ -446,7 +446,6 @@ static func build_order_sheet(target: VBoxContainer, ctx: Dictionary, order: Dic
     var orders: BandOrdersController = ctx["orders"]
     var kind := String(order.get("kind", ""))
     var is_food := kind == HudOrdersVocab.KIND_FOOD
-    var who := HudOrdersVocab.who(band)
     target.add_child(chief_box(band, (HudOrdersVocab.CHIEF_KEEPS_FOOD_FORMAT if is_food \
         else HudOrdersVocab.CHIEF_KEEPS_FODDER_FORMAT) % HudOrdersVocab.who_verb(band, "keeps")))
     add_state_line(target, ctx, order)
@@ -517,12 +516,14 @@ static func build_order_sheet(target: VBoxContainer, ctx: Dictionary, order: Dic
             HudOrdersVocab.LINE_FONT_SIZE, HudStyle.INK_DIM))
         box.add_child(line)
     if kind == HudOrdersVocab.KIND_FODDER:
-        box.add_child(BandOrdersView.text(HudOrdersVocab.CUT_BEST_FORMAT % who, HudOrdersVocab.LINE_FONT_SIZE,
+        box.add_child(BandOrdersView.text(HudOrdersVocab.CUT_BEST_FORMAT % HudOrdersVocab.who_verb(band, "cuts"), HudOrdersVocab.LINE_FONT_SIZE,
             HudStyle.INK_DIM, true))
     else:
-        var ease := (HudOrdersVocab.EASE_LEARNING_FORMAT % [current_target, who]) if above \
-            else HudOrdersVocab.EASE_BEST_FORMAT % who
-        box.add_child(BandOrdersView.text(ease, HudOrdersVocab.LINE_FONT_SIZE, HudStyle.INK_DIM, true))
+        # The line states what the chief (or the elders) does, so it is shown only while the chief owns the order.
+        if HudOrdersVocab.is_chief_owned(order):
+            var ease := (HudOrdersVocab.EASE_LEARNING_FORMAT % current_target) if above \
+                else HudOrdersVocab.EASE_BEST_FORMAT
+            box.add_child(BandOrdersView.text(ease, HudOrdersVocab.LINE_FONT_SIZE, HudStyle.INK_DIM, true))
     # Next turn.
     var take := float(order.get("take", 0.0))
     var net := take - draw

@@ -421,8 +421,11 @@ until something is selected, then reads, top to bottom:
 
 - **Header** — a large token, the name, `Area · Branch` and a state line (`Learned this turn` / `Known` /
   `Learning · 40%` / `Not begun`).
-- **LETS YOUR PEOPLE** — a verb chip (`NODE_VERB`: the catalog verb, `Make at the bench` for a craft, `Store` for
-  granaries) and the unlock note. `FactionReadouts.KNOWLEDGE_UNLOCK_NOTES` is READ, not re-authored, so no two
+- **LETS YOUR PEOPLE** — verb chips (`NODE_VERB`, an ARRAY, one chip each: the catalog verb, `Make at the bench` for a craft,
+  `Store` for granaries) and the unlock note. A knowledge that lets the people build several things lists them in
+  `HudKnowledgeVocab.VERB_CHIPS` and that list wins over the catalog's first verb (`KnowledgeRoster.verb_chips`): Storage shows
+  `Drying rack`, `Storage pit`, `Storehouse`; it is the only one with several. Storage's in-use count is the catalog's rack count plus every
+  own store standing (`CAPABILITY_STORES`: a pit, granary or storehouse, a tribe's too), so a faction with only a storehouse is using it. `FactionReadouts.KNOWLEDGE_UNLOCK_NOTES` is READ, not re-authored, so no two
   surfaces describe a discovery differently.
 - **LEARNED BY** — a CHECKLIST: `NODE_REQS`, an array of `{label, done, figure, fraction}` lines, each with a mark
   (amber `✓` / an empty ring), its own figure and a bar while partly done. Today the array has one line (the practise

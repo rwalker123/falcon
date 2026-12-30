@@ -72,7 +72,7 @@ When a tribe forms, its leader's post is empty. The Tribe tab shows **No tribe l
 
 ## Tribes and cities
 
-- **Tribe**: bands that are in touch and share a gathering place form a tribe when one of them has a chief. A tribe speaks for your people: only a people with a tribe or city can tell others to leave a place, offer to pay to stay, or make treaties. It can also call on its bands, and its leader proposes shared works, which you **Approve** or decline with **Not now**.
+- **Tribe**: bands that are in touch and share a gathering place form a tribe when one of them has a chief. A tribe speaks for your people: only a people with a tribe or city can tell others to leave a place, offer to pay to stay, or make treaties. It can also call on its bands, and its leader proposes shared works, which you **Approve** or decline with **Not now**. A tribe's store serves its bands up to 5 tiles away.
 - **City**: a tribe grows into a city. Its bands become **wards** under a **mayor**, and you set each ward's **Focus** to **Food**, **Crafts**, **Learning** or **Belief**. Only idle workers teach or hold rites, so a ward on Learning or Belief with none shows a warning mark.
 
 ## Names

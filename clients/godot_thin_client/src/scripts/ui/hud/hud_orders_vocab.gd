@@ -153,18 +153,32 @@ const CREW_BAR_WIDTH := 54.0
 ## working crew.
 const CREW_SHORT_ALPHA := 0.45
 
-const SUMMARY_FORMAT := "%s orders take %d of %d workers."
-const SUMMARY_REFILL_SHORT_FORMAT := "Not enough hands for every order — %s %s."
-const SUMMARY_HOLD_SHORT_FORMAT := "Not enough hands to keep up — %s %s running down."
-## `Food is running down — short 7 baskets.` / `Food and Stone are running down.` / `Food waits — ...`
-const SUMMARY_DOWN_REASON_FORMAT := "%s %s running down — %s."
-const SUMMARY_DOWN_FORMAT := "%s %s running down."
-const SUMMARY_WAIT_REASON_FORMAT := "%s %s — %s."
-const SUMMARY_WAIT_FORMAT := "%s %s."
+## The summary is `56 / 80` and the workers' mark, then an alert mark only while an order waits or falls (#1077). The number's hover
+## names where the working-age hands are; the alert's hover says which orders and why.
+const SUMMARY_NUMBER_FORMAT := "%d / %d"
+const SUMMARY_ICON_PEOPLE := "hud:workers"
+const SUMMARY_ICON_ALERT := "symbol:warn"
+const SUMMARY_ICON_SIDE := 14.0
+const SUMMARY_TIP_ORDERS_FORMAT := "%d on %s orders"
+const SUMMARY_TIP_YOURS_FORMAT := "%d on yours"
+const SUMMARY_TIP_IDLE_FORMAT := "%d idle"
+const SUMMARY_TIP_PART_FORMAT := "%d %s"
+## A part named by a standing job reads `3 in roles`; one named by what the hands are doing reads `2 walking home`.
+const SUMMARY_TIP_JOB_PART_FORMAT := "%d in %s"
+const SUMMARY_TIP_JOB_PARTS: PackedStringArray = ["roles"]
+const SUMMARY_TIP_JOIN := ", "
+## `Stone and Wood wait for free hands` / `Stone waits for free hands`; `Food is running down: not enough hands`.
+const SUMMARY_WAIT_HANDS_FORMAT := "%s %s for free hands"
+const SUMMARY_DOWN_HANDS_FORMAT := "%s %s running down: not enough hands"
+const SUMMARY_DOWN_REASON_FORMAT := "%s %s running down — %s"
+const SUMMARY_DOWN_FORMAT := "%s %s running down"
+const SUMMARY_WAIT_REASON_FORMAT := "%s %s — %s"
+const SUMMARY_WAIT_FORMAT := "%s %s"
 const SUMMARY_WAIT_ONE := "waits"
 const SUMMARY_WAIT_MANY := "wait"
 const SUMMARY_ARE_ONE := "is"
 const SUMMARY_ARE_MANY := "are"
+const ORDER_SUMMARY_ALERT_META := &"band_order_alert"
 const NAMES_AND := " and "
 const NAMES_SEPARATOR := ", "
 
@@ -255,7 +269,7 @@ const CREW_ALL_FORMAT := "Crew all %s yourself"
 const CREW_ALL_TIP_FORMAT := "Takes %s %d %s %s back to you"
 const STAND_SINGULAR := "stand"
 const STAND_PLURAL := "stands"
-const CHIEF_STAND_DISABLED_TIP_FORMAT := "%s sets this while the order runs it. Press Crew this stand yourself to take it back."
+const CHIEF_STAND_DISABLED_TIP_FORMAT := "%s this while the order runs it. Press Crew this stand yourself to take it back."
 ## What the player does on a stand of each material, in the infinitive ("what you cut here").
 const PLAYER_VERBS := {"wood": "cut", "stone": "dig"}
 ## The header portrait's tooltip: `Dara, chief of Moonhollow` / `The elders of Moonhollow`.
@@ -299,15 +313,15 @@ const SRC_LEARNING := "Learning"
 const SRC_FLOOR_YOURS_FORMAT := "%d%% left · yours"
 const ROW_HARVEST_FORMAT := "Harvest (%d, %d)"
 const SRC_TAKE_FORMAT := "+%.2f"
-const EASE_BEST_FORMAT := "%s works every row at Best and never overdraws."
-const EASE_LEARNING_FORMAT := "Above %d turns — %s eases every row to Learning."
-const CUT_BEST_FORMAT := "%s cuts every meadow at Best and never overdraws."
+const EASE_BEST_FORMAT := "Every row works at Best and never overdraws."
+const EASE_LEARNING_FORMAT := "Above %d turns, every row eases to Learning."
+const CUT_BEST_FORMAT := "%s every meadow at Best and never overdraws."
 const NO_ROWS := "Nobody is sent while the order is met."
 const BYPRODUCT_FORMAT := "Also brings in hide +%.1f and bone +%.1f a turn."
 ## The Next turn total's split: the chief's possessive, his crews' figure, the player's.
 const TAKE_SPLIT_TOOLTIP_FORMAT := "%s crews: +%.2f\nYour crews: +%.2f"
 
-const CHIEF_ROW_DISABLED_TIP_FORMAT := "%s sets this while the order runs it. Press Crew it yourself to take it back."
+const CHIEF_ROW_DISABLED_TIP_FORMAT := "%s this while the order runs it. Press Crew it yourself to take it back."
 
 ## The widths/heights a sheet section is drawn at.
 const PORTRAIT_SMALL := 32.0
@@ -698,9 +712,12 @@ static func join_names(names: Array) -> String:
     var head := NAMES_SEPARATOR.join(names.slice(0, names.size() - 1))
     return head + NAMES_AND + String(names[names.size() - 1])
 
-## The summary's `{line, warning, tone}` over the shown orders. "hands" appears only where a held-up
-## order's limit is hands (or none): a kit/land limit is worded as its line words it.
-static func summary_of(band: Dictionary, orders: Array, item_names: Dictionary = {}) -> Dictionary:
+## The summary as data: `{cells, tip, alert, alert_tone, takes, total}`. `cells` is the `56 / 80` pair (`StoreCellIcons` cell shape);
+## `tip` splits the working-age hands (`56 on the elders' orders, 24 on yours, 3 idle`, a part of 0 dropped); `alert` is the hover of
+## the warning mark, `""` while no order waits or falls (`alert_tone` is its colour's tone). **`yours`** is the working-age hands on
+## neither the orders nor idle nor a part the panel names itself (`roles`, `homeward`: its own `Roles` and `Walking home`), so the
+## parts always sum to the working-age count and nothing but the player's own work is called theirs.
+static func summary_of(band: Dictionary, orders: Array, item_names: Dictionary = {}, idle: int = 0, named: Dictionary = {}) -> Dictionary:
     var takes := 0
     var falling: Array = []
     var waiting: Array = []
@@ -716,22 +733,58 @@ static func summary_of(band: Dictionary, orders: Array, item_names: Dictionary =
         if hold_short(order) > 0 or refill_short(order) > 0 or is_limit_held(order):
             waiting.append(order_label)
             waiting_reasons.append(phrase)
-    var line := SUMMARY_FORMAT % [possessive(band), takes, int(band.get("working_age", 0))]
-    var warning := ""
+    var total := int(band.get("working_age", 0))
+    # THE PARTS PARTITION `working_age`. The orders' crews are the server's declared heads and the idle / named counts are the panel's
+    # own tally of the roster, so over-allocated data would sum past the band: the trusted tallies (idle, then the named parts) keep
+    # their hands and the orders' declared crew gives way, so the hover never adds up to more people than the band has.
+    var left := total
+    var idle_part := mini(idle, left)
+    left -= idle_part
+    var named_parts: Dictionary = {}
+    for word in named:
+        var named_part := mini(int(named[word]), left)
+        named_parts[word] = named_part
+        left -= named_part
+    takes = mini(takes, left)
+    left -= takes
+    var yours := left
+    var parts: Array[String] = []
+    if takes > 0:
+        parts.append(SUMMARY_TIP_ORDERS_FORMAT % [takes, possessive_lower(band)])
+    if yours > 0:
+        parts.append(SUMMARY_TIP_YOURS_FORMAT % yours)
+    for word in named_parts:
+        if int(named_parts[word]) > 0:
+            var part_word := String(word).to_lower()
+            parts.append((SUMMARY_TIP_JOB_PART_FORMAT if part_word in SUMMARY_TIP_JOB_PARTS \
+                else SUMMARY_TIP_PART_FORMAT) % [int(named_parts[word]), part_word])
+    if idle_part > 0:
+        parts.append(SUMMARY_TIP_IDLE_FORMAT % idle_part)
+    var alert := ""
     var tone := TONE_PLAIN
     if not falling.is_empty():
-        warning = _summary_warning(falling, falling_reasons, SUMMARY_HOLD_SHORT_FORMAT,
+        alert = _summary_warning(falling, falling_reasons, SUMMARY_DOWN_HANDS_FORMAT,
             SUMMARY_DOWN_REASON_FORMAT, SUMMARY_DOWN_FORMAT, SUMMARY_ARE_ONE, SUMMARY_ARE_MANY)
         tone = TONE_BAD
     elif not waiting.is_empty():
-        warning = _summary_warning(waiting, waiting_reasons, SUMMARY_REFILL_SHORT_FORMAT,
+        alert = _summary_warning(waiting, waiting_reasons, SUMMARY_WAIT_HANDS_FORMAT,
             SUMMARY_WAIT_REASON_FORMAT, SUMMARY_WAIT_FORMAT, SUMMARY_WAIT_ONE, SUMMARY_WAIT_MANY)
         tone = TONE_WARN
-    return {"line": line, "warning": warning, "tone": tone}
+    var cells := [{"slot": "orders", "text": SUMMARY_NUMBER_FORMAT % [takes, total], "icon": SUMMARY_ICON_PEOPLE,
+        "ink": HudStyle.INK_DIM, "tip": SUMMARY_TIP_JOIN.join(parts)}]
+    return {"cells": cells, "tip": SUMMARY_TIP_JOIN.join(parts), "alert": alert, "alert_tone": tone, "takes": takes, "total": total,
+        "parts": takes + yours + idle_part + _sum_of(named_parts)}
+
+## The sum of a `{word: count}` dictionary's counts.
+static func _sum_of(counts: Dictionary) -> int:
+    var sum := 0
+    for word in counts:
+        sum += int(counts[word])
+    return sum
 
 ## One summary warning. Every order's reason empty -> the hands wording (`hands_format`). Every reason
-## present and one order -> `Food is running down — short 7 baskets.`. Several orders, or a mix of hands
-## and limit orders -> the bare `Food and Stone are running down.`, which names no cause at all.
+## present and one order -> `Food is running down — short 7 baskets`. Several orders, or a mix of hands
+## and limit orders -> the bare `Food and Stone are running down`, which names no cause at all.
 static func _summary_warning(names: Array, reasons: Array, hands_format: String, reason_format: String,
         bare_format: String, one_verb: String, many_verb: String) -> String:
     var verb := one_verb if names.size() == 1 else many_verb

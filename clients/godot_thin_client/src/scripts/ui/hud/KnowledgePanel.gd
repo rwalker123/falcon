@@ -788,9 +788,14 @@ func _build_reading(node: Dictionary, list_name: String) -> void:
 
 	# LETS YOUR PEOPLE
 	var lets := _reading_block(HudKnowledgeVocab.READING_HEAD_LETS)
-	var verb := String(node[HudKnowledgeVocab.NODE_VERB])
-	if verb != "":
-		lets.add_child(_verb_chip(verb))
+	var verbs: Array = node[HudKnowledgeVocab.NODE_VERB]
+	if not verbs.is_empty():
+		# One chip each, side by side.
+		var chips := HBoxContainer.new()
+		chips.add_theme_constant_override("separation", HudKnowledgeVocab.VERB_CHIP_SEPARATION)
+		for verb in verbs:
+			chips.add_child(_verb_chip(String(verb)))
+		lets.add_child(chips)
 	var note := String(node[HudKnowledgeVocab.NODE_NOTE])
 	if note != "":
 		lets.add_child(_body(note, HudStyle.INK, HudKnowledgeVocab.READING_BODY_FONT_SIZE))

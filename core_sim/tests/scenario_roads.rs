@@ -157,6 +157,30 @@ fn the_checked_in_fixture_keeps_its_roads() {
     }
 }
 
+/// **A SEATED KEPT ROAD OPENS KEPT**, the farm's rule applied to a road: the loader stamps the keeping
+/// its keeper would have paid, so the first decay pass sees a met bill and nothing slips before the
+/// keeper's row is staffed. Without the stamp a road opened one bill short.
+#[test]
+fn a_seated_kept_road_opens_with_its_keeping_supplied() {
+    let (app, _) = load(&fixture()).expect("kept_roads.json builds");
+    let file = fixture();
+    let kept = file["factions"][0]["roads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry.get("keeper").is_some());
+    for entry in kept {
+        let tile = UVec2::new(
+            entry["at"][0].as_u64().unwrap() as u32,
+            entry["at"][1].as_u64().unwrap() as u32,
+        );
+        assert!(
+            held(&app, tile).upkeep_supplied > 0.0,
+            "the kept road at {tile:?} opens with its keeping supplied"
+        );
+    }
+}
+
 #[test]
 fn a_trail_is_held_with_no_keeper() {
     let (file, tile) = one_road("trail", None, &[]);

@@ -9,7 +9,7 @@ extends RefCounted
 ## on its own -- that the rung card is a window drawn ABOVE the sheet that opened it.
 
 ## The checkpoints this chapter owes the walk -- assertions made plus frames saved, as a FLOOR.
-const EXPECTED_CHECKPOINTS := 19
+const EXPECTED_CHECKPOINTS := 284
 
 ## ONE CREW FIGURE FOR A SITE: one harvester on a patch whose sow has four builders on it reads 5 on the
 ## sheet, the tile card's land row and the Work row, split `1 harvesting · 4 building`.
@@ -24,6 +24,8 @@ const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
 const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
+const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
+const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
 const DoorQ := preload("res://tools/ui_preview/door_query.gd")
 
 ## The builders the sim staffed on the worked patch's build, and the most that build could take.
@@ -57,6 +59,8 @@ func run(harness) -> void:
 	await _door_chip_widths()
 	await _user_card_columns()
 	await _user_card_columns(true)
+	await _repair_chip()
+	await _part_built_press_path()
 	h._hud._rungcard.dismiss()
 	h._hud._drawercompose.close_compose_sheet()
 	h._hud._compose.reset_forage_source()
@@ -894,3 +898,164 @@ func _font_atlas_claims(tag: String) -> void:
 	h._assert_hud("%s: a glyph rendered after the mark still has coverage" % tag, lit)
 
 const FONT_ATLAS_PROBE_COUNT := 7
+
+const REPAIR_CHIP_FRAME_ORIGIN := Vector2(620.0, 360.0)
+const REPAIR_FILLS: Array[float] = [0.05, 0.5, 0.95]
+const FIRST_BUILD_PROGRESS := 0.4
+
+## A finished rung that slipped wears the mallet and the WARN fill, a first build keeps its rung's mark and the signal fill; the
+## stalled repair's hover says why. The two chips are stacked in one frame.
+func _repair_chip() -> void:
+	var box := VBoxContainer.new()
+	box.position = REPAIR_CHIP_FRAME_ORIGIN
+	var kinds := {}
+	# A first build, then a repair at three fill levels: the figure must read on every one of them.
+	var cases: Array = [[false, FIRST_BUILD_PROGRESS]]
+	for fill in REPAIR_FILLS:
+		cases.append([true, fill])
+	for entry in cases:
+		var repair: bool = entry[0]
+		var marks := HBoxContainer.new()
+		var model := {WorkStrip.M_LADDER_KIND: WorkStrip.LADDER_STALLED, WorkStrip.M_LADDER_GLYPH: "F",
+			WorkStrip.M_LADDER_MARK: "cultivate", WorkStrip.M_LADDER_NAME: "",
+			WorkStrip.M_LADDER_PROGRESS: float(entry[1]),
+			WorkStrip.M_LADDER_TIP: "4 building", WorkStrip.M_LADDER_REPAIR: repair, WorkStrip.M_ROW: {}}
+		WorkStrip._add_ladder(marks, model, {})
+		box.add_child(marks)
+		if not kinds.has(repair):
+			kinds[repair] = marks.get_child(0)
+	h._hud.add_child(box)
+	await h._settle()
+	var repaired: Control = kinds[true]
+	var first: Control = kinds[false]
+	h._assert_hud("repair chip: marked as a repair, a first build is not",
+		bool(repaired.get_meta(HudWorkVocab.WORK_STRIP_REPAIR_META)) and not bool(first.get_meta(HudWorkVocab.WORK_STRIP_REPAIR_META)))
+	h._assert_hud("repair chip: hover says it fell out of repair, then what a regular build with that crew says",
+		repaired.tooltip_text.contains(HudWorkVocab.WORK_ROW_REPAIR_TIP) and repaired.tooltip_text.ends_with(first.tooltip_text))
+	h._assert_hud("repair chip: a first build's hover is its own", not first.tooltip_text.contains(HudWorkVocab.WORK_ROW_REPAIR_TIP))
+	for marks in box.get_children():
+		var chip := marks.get_child(0)
+		var face := _find_label(chip)
+		if face != null and bool(chip.get_meta(HudWorkVocab.WORK_STRIP_REPAIR_META, false)):
+			h._assert_hud("repair chip: the figure is not WARN on WARN (%s)" % face.text,
+				not face.get_theme_color("font_color").is_equal_approx(HudStyle.WARN))
+	# The tile crew sheet's NAMED chip carries the same hover under its name.
+	var named_marks := HBoxContainer.new()
+	WorkStrip._add_ladder(named_marks, {WorkStrip.M_LADDER_KIND: WorkStrip.LADDER_STALLED, WorkStrip.M_LADDER_GLYPH: "F",
+		WorkStrip.M_LADDER_MARK: "cultivate", WorkStrip.M_LADDER_NAME: "Storehouse", WorkStrip.M_LADDER_PROGRESS: 0.95,
+		WorkStrip.M_LADDER_TIP: "4 building", WorkStrip.M_LADDER_REPAIR: true, WorkStrip.M_ROW: {}}, {})
+	h._assert_hud("repair chip: the tile crew sheet's named chip says `Fell out of repair` too",
+		named_marks.get_child(0).tooltip_text.contains(HudWorkVocab.WORK_ROW_REPAIR_TIP))
+	await h._save("work_strip_repair_chip")
+	box.queue_free()
+	await h._settle()
+
+func _find_label(root: Node) -> Label:
+	if root is Label and (root as Label).text.contains("%"):
+		return root as Label
+	for child in root.get_children():
+		var found := _find_label(child)
+		if found != null:
+			return found
+	return null
+
+const FARM_FILL := 0.95
+const FARM_BUILDERS_CAP := 2
+const FARM_FRAME_NAME := "work_strip_undeclared_farm_card_open"
+
+## **RAY'S CASE, END TO END, BY REAL PRESSES.** A farm at 95%: the chip on the sheet's strip is pressed, the card it opens is read, and a
+## row on it is pressed. Undeclared, the card offers the pick and the pick sends ONE build order and no `unqueue`; declared, the same
+## rung is the stop and sends one `unqueue` and no build; a repair is declared, so the card offers the stop AND the other rungs.
+func _part_built_press_path() -> void:
+	h._hud._band_labor._player_band = BandFx.band_fixture()
+	h._hud._band_labor._player_bands = [h._hud._band_labor.player_band()]
+	for case in ["undeclared", "declared", "repair"]:
+		var tile := BaseFx.food_tile_fixture()
+		tile["patch_cultivation_progress"] = FARM_FILL
+		tile["patch_is_queued"] = case != "undeclared"
+		tile["patch_builders_cap"] = FARM_BUILDERS_CAP if case != "undeclared" else 0
+		tile["patch_is_repair"] = case == "repair"
+		RungFx.stamp_patch(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
+		h._hud._compose.reset_forage_source()
+		h._show_tile(tile)
+		h._compose_forage(tile)
+		await h._settle()
+		var sheet = h._hud._drawercompose._compose_sheet
+		var chip := _ladder_button(sheet)
+		h._assert_hud("press path (%s): the sheet's strip shows the farm's chip" % case, chip != null)
+		if chip == null:
+			continue
+		var improvements: Array = []
+		var unqueues: Array = []
+		var on_build := func(p: Dictionary) -> void: improvements.append(p)
+		var on_stop := func(p: Dictionary) -> void: unqueues.append(p)
+		h._hud.improvement_requested.connect(on_build)
+		h._hud.unqueue_requested.connect(on_stop)
+		_press_in(h.get_viewport(), h.get_window(), chip, true)
+		await h._settle()
+		h._assert_hud("press path (%s): pressing the chip opens the rung card" % case, h._hud._rungcard.is_open())
+		var card: Window = h._hud._rungcard.card()
+		var picks: Array = []
+		_collect_picks(card, picks)
+		var stops := picks.filter(func(b: Button) -> bool: return b.get_parent().has_meta(HudWorkVocab.WORK_STRIP_STOP_META))
+		var offers := picks.filter(func(b: Button) -> bool: return not b.get_parent().has_meta(HudWorkVocab.WORK_STRIP_STOP_META))
+		match case:
+			"undeclared":
+				await h._save(FARM_FRAME_NAME)
+				h._assert_hud("press path (undeclared): the card offers the farm as a pick and no stop (%d stops, %d picks)" % [stops.size(), offers.size()],
+					stops.is_empty() and not offers.is_empty())
+				var farm := offers.filter(func(b: Button) -> bool: return String(b.get_meta(HudWorkVocab.RUNG_TRACK_BUTTON_META)) == SourceForecast.IMPROVEMENT_CULTIVATE)
+				if not farm.is_empty():
+					_press_in(card, null, farm[0], false)
+					await h._settle()
+					if h._hud._rungcard.is_open():
+						# A plant rung asks for its crop next; `Sim picks` is the one press that declares without choosing.
+						for button in _buttons_named(card, HudWorkVocab.RUNG_CROP_SIM_PICKS_LABEL):
+							_press_in(card, null, button, false)
+							break
+						await h._settle()
+				h._assert_hud("press path (undeclared): ONE build order for the farm and no unqueue (%s / %s)" % [improvements.size(), unqueues.size()],
+					improvements.size() == 1 and unqueues.is_empty()
+					and String(improvements[0].get("improvement", "")) == SourceForecast.IMPROVEMENT_CULTIVATE)
+			"declared":
+				h._assert_hud("press path (declared): the card offers the stop (%d)" % stops.size(), stops.size() == 1)
+				if stops.size() == 1:
+					_press_in(card, null, stops[0], false)
+					await h._settle()
+				h._assert_hud("press path (declared): the stop sends ONE unqueue and no build (%d / %d)" % [unqueues.size(), improvements.size()],
+					unqueues.size() == 1 and improvements.is_empty())
+			"repair":
+				h._assert_hud("press path (repair): the card offers the stop AND other rungs to pick (%d / %d)" % [stops.size(), offers.size()],
+					stops.size() == 1 and not offers.is_empty())
+		h._hud._rungcard.dismiss()
+		h._hud.improvement_requested.disconnect(on_build)
+		h._hud.unqueue_requested.disconnect(on_stop)
+		# The presses wrote their optimistic records on this tile; the chapters after this one start without them.
+		h._hud._band_labor._pending_labor.clear()
+		await h._settle()
+
+## A real press and release on `control`, through `viewport` (a Window is a Viewport): `window` maps canvas to window pixels for the
+## main viewport, `null` for a popup, whose own coordinates are its pixels.
+func _press_in(viewport: Viewport, window: Window, control: Control, main: bool) -> void:
+	var at: Vector2 = control.get_global_rect().get_center()
+	if not main:
+		# The card is a popup embedded in the main viewport, so a player's press reaches it by its place on the canvas.
+		at += Vector2((viewport as Window).position)
+	at = InputProbe.canvas_to_window(h.get_viewport(), h.get_window(), at)
+	InputProbe.hover(h.get_viewport(), at)
+	InputProbe.press_left(h.get_viewport(), at)
+	InputProbe.release_left(h.get_viewport(), at)
+
+func _collect_picks(node: Node, out: Array) -> void:
+	if node is Button and (node as Button).has_meta(HudWorkVocab.RUNG_TRACK_BUTTON_META):
+		out.append(node)
+	for child in node.get_children():
+		_collect_picks(child, out)
+
+func _buttons_named(node: Node, word: String) -> Array:
+	var found: Array = []
+	if node is Button and (node as Button).text.contains(word):
+		found.append(node)
+	for child in node.get_children():
+		found.append_array(_buttons_named(child, word))
+	return found

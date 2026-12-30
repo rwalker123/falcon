@@ -61,6 +61,7 @@ fn a_world_with_logistics_set() -> App {
             to: BandId(2),
             good: "provisions".to_string(),
             amount: QUEUED_AMOUNT,
+            store: None,
         });
     }
     let mut query = app.world.query::<&mut LaborAllocation>();

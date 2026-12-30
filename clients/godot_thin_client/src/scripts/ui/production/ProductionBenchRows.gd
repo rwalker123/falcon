@@ -139,3 +139,10 @@ static func progress_tooltip(order: Dictionary, book: ProductionBook) -> String:
 	if teaches != "":
 		parts.append(HudCraftingVocab.BENCH_TEACH_FORMAT % book.craft_name(teaches))
 	return HudCraftingVocab.BENCH_SUB_SEPARATOR.join(parts)
+
+## What an idle bench says under its title, or in place of "Idle" on a list card: with Auto on, why Auto queued nothing.
+static func idle_auto_sub(bench: Dictionary) -> String:
+	if not bool(bench.get(HudCraftingVocab.BENCH_AUTO_KEY, false)):
+		return ""
+	var wait_reason := String(bench.get(HudCraftingVocab.BENCH_AUTO_WAIT_REASON_KEY, ""))
+	return HudCraftingVocab.AUTO_WAIT_FORMAT % wait_reason if wait_reason != "" else HudCraftingVocab.AUTO_IDLE_SUB

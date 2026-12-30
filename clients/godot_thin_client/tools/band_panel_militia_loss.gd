@@ -262,8 +262,7 @@ func run(harness) -> void:
 	h._assert_band_panel("next turn: the info tooltip adds 'Last fight (T2): 6 dead, 1 wounded.' (got %s)" % _info_tip(),
 		_info_tip() == HudBattleVocab.MILITIA_CARD_HINT + " Last fight (T2): 6 dead, 1 wounded.")
 	var later := _orb_detail(orb_band)
-	h._assert_band_panel("next turn: the orb falls back to the band's low morale (got %s)" % later,
-		later == HudAttentionVocab.DECLINE_REASON_LOW_MORALE or later == "")
+	h._assert_band_panel("next turn: the orb no longer names the fight (got %s)" % later, not later.contains("fight"))
 	await h._save("band_panel_militia_loss_folded")
 
 	# ---- the world as the next state expects it ----------------------------------------------------------------

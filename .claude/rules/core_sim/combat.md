@@ -355,7 +355,7 @@ ferocity alone — frail, still costs you people"*. `fauna::hunt_injuries` adds 
   - `killed` comes out of the cohort's **working-age** bracket via
     `PopulationCohort::apply_combat_casualties`; `wounded` is computed and surfaced but mechanically
     inert (recovery is a later slice). The `CommandEventKind::HuntDanger` feed line is unchanged —
-    label names the **species**, detail carries the fractional `killed=<k> wounded=<w> species=<s>`.
+    label names the **species**, detail carries the fractional `killed=<k> wounded=<w> band=<id> species=<s>` (`band=` is the durable `BandId`, as on a `died` row, and stays ahead of `species=`, the trailing multi-word remainder; a hunt with no durable id omits it).
   - **Any animal with an attack can cost a band lives now.** There is no gate: a boar (`1.5 × 0.6 = 0.9`)
     lands on a person with chance `0.9 / (0.9 + person.defense)` and its damage is its `attack × ferocity`
     against the person's `durability`, so a weak animal kills rarely and a mammoth (`8 × 0.9 = 7.2`),

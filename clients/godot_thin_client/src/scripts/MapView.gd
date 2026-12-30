@@ -2328,6 +2328,8 @@ func _draw() -> void:
 	# across, never held, so neither renderer depends on the other.
 	_secondary_markers.set_worked_workings(_band_overlays.compute_worked_workings())
 	_secondary_markers.set_belief_places(_band_overlays.compute_belief_places())
+	# The stores on the ground ride the LAST category, from the facts the living land draws them from.
+	_secondary_markers.set_store_places(_living_land.store_places())
 	# A worked patch off a gathering site wears the food marker (issue #979) — threaded, never held.
 	_secondary_markers.set_worked_offsite_patches(_band_overlays.compute_worked_offsite_patches())
 	# The unit symbols' specs are built here and drawn below; they stand at the hex centre and claim no slot.
@@ -2390,6 +2392,7 @@ func _draw() -> void:
 		_secondary_markers.draw_discovered_site(wsite, radius, origin)
 	# The WORKINGS being cut — the fourth secondary family, drawn from the set threaded in above.
 	_secondary_markers.draw_workings(radius, origin)
+	_secondary_markers.draw_stores(radius, origin)
 	# The chip reports what the cap hid, so it needs the mark pass's roll-up (threaded across here so
 	# neither renderer holds the other).
 	_secondary_markers.set_hidden_source_state(_band_overlays.hidden_source_state())
@@ -6199,6 +6202,9 @@ func secondary_slot_center(tile_center: Vector2, slot: int, radius: float) -> Ve
 func secondary_belief_key(x: int, y: int) -> String:
 	return _secondary_markers.belief_key(x, y)
 
+func secondary_store_key(x: int, y: int, branch: String) -> String:
+	return _secondary_markers.store_key(x, y, branch)
+
 func secondary_wonder_key(x: int, y: int, site_id: String) -> String:
 	return _secondary_markers.wonder_key(x, y, site_id)
 
@@ -6595,6 +6601,16 @@ func work_highlight_kind() -> String:
 ## coordinates for placement, and the work bar's rect so the card clears it.
 func _add_hex_card_payload(info: Dictionary, tile: Vector2i) -> void:
 	info[HudHexCardVocab.INFO_GROUND_HERDS] = _secondary_markers.herds_bound_for(tile)
+	# What the map draws here that is no band, herd or source: the same lists the map reads, so the card names nothing it does not show.
+	# Never-seen ground draws none of it (`HexCardRows` is only asked about explored hexes).
+	var stores: Array = _living_land.store_places().filter(func(place: Dictionary) -> bool: return place["tile"] == tile)
+	stores.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["branch"]) < String(b["branch"]))
+	info[HudHexCardVocab.INFO_STORES] = stores
+	info[HudHexCardVocab.INFO_SACRED] = sacred_places().has(tile)
+	if discovered_site_lookup.has(tile):
+		var wonder: Dictionary = discovered_site_lookup[tile]
+		info[HudHexCardVocab.INFO_WONDER_ID] = String(wonder.get("site_id", ""))
+		info[HudHexCardVocab.INFO_WONDER_GLYPH] = String(wonder.get("glyph", ""))
 	if String(info.get("visibility_state", "")) not in [HudConst.VISIBILITY_DISCOVERED, HudConst.VISIBILITY_UNEXPLORED]:
 		info[HudHexCardVocab.INFO_WORK_ROWS] = _band_overlays.work_rows_on_tile(tile, last_hex_radius, last_origin)
 		info[HudHexCardVocab.INFO_TRADE_ROWS] = _band_overlays.trade_rows_on_tile(tile)

@@ -518,14 +518,17 @@ place in any of those.)*
 **A store belongs to whoever built it.** At this step that is a band; a tribe's granary (a shared
 work) will be the tribe's, a city's the city's. Sharing between bands goes through what already
 exists — automatic pooling today, the paramount chief's order once there is a tribe — and never
-through the store itself. The pit is not a supply-network node.
+through the store itself while its owner stands in reach of it. **A store whose owner has walked out
+of reach, and a tribe's store, are holders on the network** (`docs/plan_logistics.md` §5.2): neither
+has the fault above, because no chief counts the first as his own and the second has an owner.
 
 - **The owner is the band whose crew dug it.** It is set when the first crew places the pit. A split
   leaves it with the parent band, as it leaves the rack. Bands do not merge.
 - **An owner that is gone hands the pit to the next crew.** When the owner no longer exists or is no
   longer of the pit's people (it broke away), the pit has no owner until a band of the pit's people
   crews it, and that band becomes the owner — the way a road with no keeper is adopted by re-issuing
-  its build. While it has no owner nothing goes in or comes out, and its contents keep rotting.
+  its build. While it has no owner nothing goes in, its contents keep rotting, and any band of the
+  people in reach may draw on it (`docs/plan_logistics.md` §5.2).
 - **Food goes in as it is gathered.** The dry food that came into the owner's larder this turn — its
   takes, the packs that landed — goes into its pits within `reach_tiles`, up to each pit's capacity;
   what does not fit stays in the larder. Only the classes the pit preserves go in (dry). The opening
@@ -549,8 +552,9 @@ through the store itself. The pit is not a supply-network node.
   turns at the shipped eating rate; a 30-person band eats about 4 a turn, so one full pit feeds it for
   about 100 turns. The cap bounds what one pit holds; what bounds a people's storage is the work to
   dig and keep more pits. Later rungs (granary, silo) are larger capacities on the same rule.
-- **A pit that fills in loses its contents.** An unkept pit that falls back to the branch root holds
-  nothing; what was in it is lost.
+- **A pit that has fully filled in loses its contents.** An unkept pit takes nothing new from the turn
+  its meter drops below full, keeps what it holds while any of it still stands, and loses the lot
+  when its meter reaches the branch root (`docs/plan_logistics.md` §5.2).
 - **The food a band can reach counts as its food.** Its runway (`turnsOfFood`) and its fertility
   reserve count the larder plus its pits within reach, so a band with an empty larder and a full pit
   does not read as starving.

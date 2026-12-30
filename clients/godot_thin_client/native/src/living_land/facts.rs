@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::compose::{
     fence_sides, is_tree, CampInput, CampSize, Deposit, HerdInput, HexInput, Keep, PenTile,
-    PlantRung, Plants, Sacred, StoneRung, Wonder, WoodRung, MOST_CAMPS,
+    PlantRung, Plants, Raised, Sacred, StoneRung, Store, Wonder, WoodRung, MOST_CAMPS,
 };
 use super::traffic::Hex;
 use super::world::Supply;
@@ -76,6 +76,82 @@ pub struct CampFact {
     pub rack: bool,
 }
 
+/// One store on a hex, as the tile's improvement row names it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StoreFact {
+    pub at: Hex,
+    pub kind: StoreKind,
+    /// How far a store going up has come, from 0 to 1 (the row's own meter); a finished store holds none.
+    pub progress: f32,
+    /// A band queued it and has no hands on it, or what it waits on has run out. A build the tribe's levy raises is nobody's queue
+    /// to stall, so it reads as moving.
+    pub stalled: bool,
+}
+
+/// A store on the ground and what is known of it: where, which, and how far along while it goes up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Standing {
+    pub at: Hex,
+    pub store: Store,
+    pub going: bool,
+    pub progress: f32,
+    pub stalled: bool,
+}
+
+/// What is on the ground: a finished pit or storehouse, or the first work of a pit, a granary or a storehouse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoreKind {
+    Pit,
+    PitDug,
+    GranaryFrame,
+    Storehouse,
+    StorehouseFrame,
+}
+
+/// The wire's rung ids of the stores (`tile_improvements[].current_rung`), and the two branches' root rungs.
+pub const PIT_RUNG: &str = "food_stores:storage_pit";
+pub const GRANARY_RUNG: &str = "food_stores:granary";
+pub const STOREHOUSE_RUNG: &str = "goods_stores:storehouse";
+const FOOD_BRANCH: &str = "food_stores";
+const GOODS_BRANCH: &str = "goods_stores";
+
+impl StoreKind {
+    /// The finished store a row that is falling in still shows: its meter climbs back as the keeping slips, and the held rung may already
+    /// read the root, but nothing is being raised. The pit on the food branch, the storehouse on the goods branch.
+    pub fn of_falling(branch: &str) -> Option<Self> {
+        match branch {
+            FOOD_BRANCH => Some(Self::Pit),
+            GOODS_BRANCH => Some(Self::Storehouse),
+            _ => None,
+        }
+    }
+
+    /// What one tile row puts on the ground: the rung it is building towards while a build is on, else the rung it holds. A build
+    /// whose destination is not named yet (a tribe's levy raising it) is the branch's first rung, because the root holds nothing.
+    /// A finished granary is [`Facts::granaries`]'s, so it is `None` here.
+    pub fn of_row(branch: &str, held: &str, destination: &str, building: bool) -> Option<Self> {
+        if building {
+            match (destination, branch) {
+                (PIT_RUNG, _) => return Some(Self::PitDug),
+                (GRANARY_RUNG, _) => return Some(Self::GranaryFrame),
+                (STOREHOUSE_RUNG, _) => return Some(Self::StorehouseFrame),
+                ("", FOOD_BRANCH) if held != PIT_RUNG && held != GRANARY_RUNG => {
+                    return Some(Self::PitDug)
+                }
+                ("", GOODS_BRANCH) if held != STOREHOUSE_RUNG => {
+                    return Some(Self::StorehouseFrame)
+                }
+                _ => {}
+            }
+        }
+        match held {
+            PIT_RUNG => Some(Self::Pit),
+            STOREHOUSE_RUNG => Some(Self::Storehouse),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Job {
     /// Species id asked for, or empty.
@@ -114,6 +190,8 @@ pub struct Facts {
     pub monuments: Vec<Hex>,
     /// Hexes with a finished granary on them, anyone's.
     pub granaries: Vec<Hex>,
+    /// The other stores on the ground, anyone's: a storage pit, a storehouse, and any store still going up.
+    pub stores: Vec<StoreFact>,
     /// The natural wonders the player's people have found.
     pub wonders: Vec<(Hex, Wonder)>,
 }
@@ -128,6 +206,34 @@ pub struct Picture {
 }
 
 impl Facts {
+    /// Every store the facts name, as `(hex, which, going up)`: the finished granaries, then the rest, in the order they came.
+    pub fn standing_stores(&self) -> Vec<Standing> {
+        let granaries = self.granaries.iter().map(|at| Standing {
+            at: *at,
+            store: Store::Granary,
+            going: false,
+            progress: 0.0,
+            stalled: false,
+        });
+        let rest = self.stores.iter().map(|s| {
+            let (store, going) = match s.kind {
+                StoreKind::Pit => (Store::Pit, false),
+                StoreKind::PitDug => (Store::Pit, true),
+                StoreKind::GranaryFrame => (Store::Granary, true),
+                StoreKind::Storehouse => (Store::Storehouse, false),
+                StoreKind::StorehouseFrame => (Store::Storehouse, true),
+            };
+            Standing {
+                at: s.at,
+                store,
+                going,
+                progress: if going { s.progress } else { 0.0 },
+                stalled: going && s.stalled,
+            }
+        });
+        granaries.chain(rest).collect()
+    }
+
     fn index(&self, (col, row): Hex) -> Option<usize> {
         let inside = (0..self.size.0).contains(&col) && (0..self.size.1).contains(&row);
         inside.then(|| (row * self.size.0 + col) as usize)
@@ -302,6 +408,20 @@ impl Facts {
         for at in &self.granaries {
             if self.sight_at(*at) != Sight::Unknown {
                 board.at(*at).granary = true;
+            }
+        }
+
+        // The other stores are in the ground too, so they stay, and stay in the mist.
+        for store in &self.stores {
+            if self.sight_at(store.at) != Sight::Unknown {
+                let hex = board.at(store.at);
+                match store.kind {
+                    StoreKind::Pit => hex.pit = Some(Raised::Standing),
+                    StoreKind::PitDug => hex.pit = Some(Raised::Going),
+                    StoreKind::GranaryFrame => hex.granary_going = true,
+                    StoreKind::Storehouse => hex.storehouse = Some(Raised::Standing),
+                    StoreKind::StorehouseFrame => hex.storehouse = Some(Raised::Going),
+                }
             }
         }
 
@@ -561,6 +681,98 @@ mod tests {
     }
 
     #[test]
+    fn a_tile_row_names_the_store_it_holds_or_is_raising() {
+        use StoreKind::*;
+        let of = StoreKind::of_row;
+        // Held and not being built on: the finished store, the granary being main's `granaries`.
+        assert_eq!(of("food_stores", PIT_RUNG, "", false), Some(Pit));
+        assert_eq!(
+            of("goods_stores", STOREHOUSE_RUNG, "", false),
+            Some(Storehouse)
+        );
+        assert_eq!(of("food_stores", GRANARY_RUNG, "", false), None);
+        assert_eq!(of("food_stores", "food_stores:unstored", "", false), None);
+        // A build names its destination, over the rung held: a granary on a finished pit is the frame alone.
+        assert_eq!(
+            of("food_stores", "food_stores:unstored", PIT_RUNG, true),
+            Some(PitDug)
+        );
+        assert_eq!(
+            of("food_stores", PIT_RUNG, GRANARY_RUNG, true),
+            Some(GranaryFrame)
+        );
+        assert_eq!(
+            of(
+                "goods_stores",
+                "goods_stores:unhoused",
+                STOREHOUSE_RUNG,
+                true
+            ),
+            Some(StorehouseFrame)
+        );
+        // A tribe's levy raising it names no destination yet: the branch's first rung.
+        assert_eq!(
+            of("goods_stores", "goods_stores:unhoused", "", true),
+            Some(StorehouseFrame)
+        );
+        assert_eq!(
+            of("food_stores", "food_stores:unstored", "", true),
+            Some(PitDug)
+        );
+        // Upkeep on a finished store is not a raising.
+        assert_eq!(
+            of("goods_stores", STOREHOUSE_RUNG, "", true),
+            Some(Storehouse)
+        );
+        assert_eq!(of("belief", "belief:monument", "", true), None);
+        // A store falling in keeps its finished picture, whatever rung is held.
+        assert_eq!(StoreKind::of_falling("food_stores"), Some(Pit));
+        assert_eq!(StoreKind::of_falling("goods_stores"), Some(Storehouse));
+        assert_eq!(StoreKind::of_falling("belief"), None);
+    }
+
+    #[test]
+    fn a_store_stays_where_it_stands_and_in_the_mist() {
+        let mut f = facts(Sight::Seen);
+        f.stores = vec![
+            StoreFact {
+                at: (1, 0),
+                kind: StoreKind::Pit,
+                progress: 0.0,
+                stalled: false,
+            },
+            StoreFact {
+                at: (1, 0),
+                kind: StoreKind::StorehouseFrame,
+                progress: 0.4,
+                stalled: false,
+            },
+            StoreFact {
+                at: (2, 0),
+                kind: StoreKind::GranaryFrame,
+                progress: 0.0,
+                stalled: true,
+            },
+        ];
+        let seen = |f: &Facts| {
+            f.picture()
+                .hexes
+                .iter()
+                .map(|h| (h.col, h.pit, h.storehouse, h.granary_going))
+                .collect::<Vec<_>>()
+        };
+        let expected = [
+            (1, Some(Raised::Standing), Some(Raised::Going), false),
+            (2, None, None, true),
+        ];
+        assert_eq!(seen(&f), expected);
+        f.sight.fill(Sight::Remembered);
+        assert_eq!(seen(&f), expected);
+        f.sight.fill(Sight::Unknown);
+        assert!(f.picture().hexes.is_empty());
+    }
+
+    #[test]
     fn bands_on_one_hex_keep_the_order_they_are_given_in() {
         let mut f = facts(Sight::Seen);
         let sizes = [
@@ -646,5 +858,33 @@ mod tests {
         let p = f.picture();
         assert_eq!(p.hexes[0].stone.unwrap().workers, 7);
         assert_eq!(p.supplies.len(), 1);
+    }
+
+    #[test]
+    fn a_store_going_up_carries_its_meter_and_a_finished_one_none() {
+        let mut f = facts(Sight::Seen);
+        f.stores = vec![
+            StoreFact {
+                at: (1, 0),
+                kind: StoreKind::Pit,
+                progress: 0.7,
+                stalled: true,
+            },
+            StoreFact {
+                at: (2, 0),
+                kind: StoreKind::StorehouseFrame,
+                progress: 0.4,
+                stalled: true,
+            },
+        ];
+        let standing = f.standing_stores();
+        assert_eq!(
+            (standing[0].going, standing[0].progress, standing[0].stalled),
+            (false, 0.0, false)
+        );
+        assert_eq!(
+            (standing[1].going, standing[1].progress, standing[1].stalled),
+            (true, 0.4, true)
+        );
     }
 }

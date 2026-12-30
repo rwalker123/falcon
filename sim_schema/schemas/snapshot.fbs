@@ -1830,6 +1830,31 @@ table PopulationCohortState {
   // Of the packs `packsInSight` counts, the nearest that has set off for ANOTHER camp of this band's people:
   // that camp's `bandId`, 0 = none. Own resident bands only. Appended last.
   packHeadingForBand:ulong;
+  // --- A LONG MOVE STORES WHAT IT CAN (appended last, #1077) ---
+  // Of the shed a long move would make, what the stores in reach of the band's tile would take instead
+  // of losing it: food units, whole item units, material units. `longMoveLeaves*` above now mean only
+  // what is LOST. All 0 when the band fits its carry, owns no store in reach, and for a detached party.
+  longMoveStoresFood:float = 0;
+  longMoveStoresItems:uint = 0;
+  longMoveStoresMaterials:float = 0;
+  // The carry weight of goods the weather wore out of this band's spare gear and materials this turn
+  // (own bands only; 0 for any other and for a band that lost none) - what teaches `storage`.
+  goodsWeathering:float = 0;
+  // --- WHO BUILDS A STOREHOUSE, AND WHERE A BAND CAN FETCH FROM (appended last, #1077) ---
+  // `labor_config.band_orders.storehouse_build_min_saved`, echoed (carry weight a turn).
+  storehouseBuildMinSaved:float = 0;
+  // The open stores this band may fetch from, in the order the pass draws on them (nearest first); own
+  // bands only. The same set `supply_move_from_store` accepts.
+  openStores:[OpenStoreRef];
+  // The load the band can still bring home this turn after its queued moves, in carry weight.
+  fetchRoom:float = 0;
+}
+
+// One open store a band may fetch from (a row of `PopulationCohortState.openStores`).
+table OpenStoreRef {
+  x:uint = 0;
+  y:uint = 0;
+  branch:string;
 }
 
 // ONE KIND'S LEADER BANK at a band or a tribe: the points banked toward the next leader of the kind
@@ -1919,6 +1944,15 @@ table StoreRowState {
   // "upkeep", "roads", "builds" (material), "work", "fighting" (kit).
   made:[GoodFlowState];
   used:[GoodFlowState];
+  // GOODS LEFT IN THE OPEN (#1077): of the good's units the band's work does not hold, how many sit
+  // under a goods store's roof (`sheltered`, nothing wears there) and how many lie in the open (`open`,
+  // weathering at the logistics config's open life). 0 / 0 for food, fodder and any good with none
+  // spare. The weather's own loss rides `used` as source "weather".
+  sheltered:float = 0;
+  open:float = 0;
+  // OPEN STORES IN REACH (#1077 stage 2): units of the good the open stores this band may fetch from
+  // hold now. Shown beside `stock`, never in it. 0 when none.
+  inStores:float = 0;
 }
 
 // ONE SOURCE'S PART of a good's per-turn made or used figure (`StoreRowState.made` / `used`).
@@ -2050,6 +2084,10 @@ table BandImprovementState {
   buildToe:[PoolToeLine];
   // The meter on the rung being raised, 0..1 (`TileImprovementState.buildFraction`'s twin, appended last).
   buildFraction:float = 0;
+  // WHETHER THE DECLARED BUILD ON THIS SOURCE IS A REPAIR (appended last): the sim declared it again because a
+  // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
+  // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
+  isRepair:bool = false;
 }
 
 // An amount of one material: a recipe input per PASS (the bench's material efficiency already
@@ -2179,6 +2217,13 @@ table StorageSave {
   // True when the rung is a tile improvement built on the band's own tile (a store); false for a band
   // improvement held at the camp (the rack).
   tileKept:bool = false;
+  // (#1077) For a goods store (a storehouse): the carry weight a turn the weather is wearing out of this
+  // band's spare goods that one storehouse of its own on its tile would stop. 0 on a food row.
+  goodsSaved:float = 0;
+  // (#1077) The work (in worker-turns) the rung's build costs, and the work a turn that holding it
+  // owes (its keeping). 0 when the rung declares neither.
+  buildWork:float = 0;
+  upkeepWork:float = 0;
 }
 
 // One keeping class's hunting meal - a row of `PopulationCohortState.huntMeals`.
@@ -2474,13 +2519,19 @@ table TribeProposalState {
   key:string;
   // `monument`, `storage` or `road`.
   kind:string;
-  // The whole line, e.g. "Zeke proposes: raise a monument at (44, 28)".
+  // The short ask, e.g. "Raise it at (44, 28)?" - the leader and the tribe are never named; `title` and
+  // `purpose` carry what it is and what it is for.
   text:string;
   // The monument or pit tile, or the first road tile.
   tileX:uint = 0;
   tileY:uint = 0;
   // The pit's band id; 0 otherwise.
   forBand:ulong = 0;
+  // What is offered: the rung's own name ("Storehouse", "Storage pit", "Monument") or "Road". Appended last.
+  title:string;
+  // What it is for: "For Duskmere's goods", "For Millstone's food", "For the whole tribe",
+  // "From Pinewold to Greyfen". Appended last.
+  purpose:string;
 }
 
 // ONE WORK THE TRIBE OWNS - a row of `PopulationCohortState.tribeWorks`. Appended last.
@@ -4179,6 +4230,10 @@ table ForagePatchState {
   // resets (a herd's shortfall below one whole animal is not neglect). Gate an "under-kept" alert on THIS,
   // never on `upkeepShortfall` and a threshold of the client's own. Read `hasNeglectGrace` first.
   upkeepNeglected:bool = false;
+  // WHETHER THE DECLARED BUILD ON THIS SOURCE IS A REPAIR (appended last): the sim declared it again because a
+  // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
+  // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
+  isRepair:bool = false;
 }
 
 // ONE LEG OF A DECLARED BUILD'S CLIMB (appended) - a rung the entry has still to raise, and what it
@@ -5175,6 +5230,10 @@ table HerdTelemetryState {
   // The camp of the VIEWER'S OWN this wild pack has set off for (`bandId`), 0 = none. Read off the viewer's
   // `SightedPacks`; a pack set off for another people's camp says nothing here. Appended last.
   headingForBand:ulong;
+  // WHETHER THE DECLARED BUILD ON THIS SOURCE IS A REPAIR (appended last): the sim declared it again because a
+  // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
+  // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
+  isRepair:bool = false;
 }
 
 table CommandEventState {
@@ -5746,8 +5805,9 @@ table BenchOrder {
   // chief), `byChief` says which. Appended last.
   byChief:bool = false;
   // WHY THE CHIEF QUEUED IT: 0 ordinary (the band's own need), 1 neighbour (made for another band's
-  // request), 2 spare (made up to a goal). A neighbour or spare order still at Low is worked by spare
-  // hands only. Appended after byChief.
+  // request), 2 spare (made up to a goal), 3 militia (the weapons the band's militia draw). A neighbour
+  // or spare order still at Low is worked by spare hands only; a militia one is crewed as any Low order.
+  // Appended after byChief.
   purpose:ubyte = 0;
   // THE ASKING BANDS this order's units still owed are made for: own demand first, then the tribe's,
   // then askers in request order. Empty for an order nobody asked for.
@@ -6971,6 +7031,10 @@ table DepositState {
   buildersKitted:uint = 0;
   buildersCap:uint = 0;
   buildToe:[PoolToeLine];
+  // WHETHER THE DECLARED BUILD ON THIS SOURCE IS A REPAIR (appended last): the sim declared it again because a
+  // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
+  // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
+  isRepair:bool = false;
 }
 
 // --- Roads: the roads in the ground (arc #532, docs/plan_standing_upkeep.md 4.13b) --------------
@@ -7183,6 +7247,10 @@ table RouteState {
   buildersKitted:uint = 0;
   buildersCap:uint = 0;
   buildToe:[PoolToeLine];
+  // WHETHER THE DECLARED BUILD ON THIS SOURCE IS A REPAIR (appended last): the sim declared it again because a
+  // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
+  // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
+  isRepair:bool = false;
 }
 
 // ONE IMPROVEMENT ON ONE TILE OF A TILE-KIND BRANCH - a row of `RouteSection.tileImprovements`. The
@@ -7286,6 +7354,78 @@ table TileImprovementState {
   //                     out of reach, for every viewer who is not the owner's faction, and for an
   //                     improvement that is not a store.
   storeInReach:bool = false;
+  // --- THE GOODS STORE (appended last, #1077) ----------------------------------------------------
+  //   storesGoods     - the held rung is a GOODS store (a storehouse): its `storeCapacity` is a carry
+  //                     WEIGHT, not food units. false for a food store and for a non-store.
+  //   storedGoods     - what is in it, by good: the goods a long move left (their real contents) and
+  //                     the spare goods its owner shelters under it (each good once, summed). Same
+  //                     own-people gate as `storedFood`: empty to every other viewer.
+  //   storedWeight    - the carry weight those lines come to, read against `storeCapacity`.
+  //   turnsUntilLost  - turns until a store that is falling in (slipped below its lowest store rung,
+  //                     unkept) has fully fallen and loses everything it holds; -1 while it stands, is
+  //                     empty, or for any viewer who is not its people.
+  storesGoods:bool = false;
+  storedGoods:[StoredGoodState];
+  storedWeight:float = 0;
+  turnsUntilLost:int = -1;
+  // --- WHO MAY FETCH FROM IT (appended last, #1077 stage 2) --------------------------------------
+  //   hasOwnerTribe / ownerTribe - a tribe owns it (read the bool first: 0 is a real TribeId); a
+  //                     tribe's store serves that tribe's members alone. Own-people gate as `storedFood`.
+  //   openToPeople    - the store holds something and no one with a claim to it is near (or a tribe owns
+  //                     it): a short band of its people within reach fetches from it before any
+  //                     neighbour is asked. Own-people gate; false to every other viewer.
+  hasOwnerTribe:bool = false;
+  ownerTribe:ulong = 0;
+  openToPeople:bool = false;
+  // --- A TRIBE STORE'S GOALS (appended last, #1077 stage 2) ---------------------------------------
+  //   storeGoals      - the most of each good a tribe's store takes from its members (`store_goal`);
+  //                     a good with no row takes as much as members can spare. Own-people gate.
+  storeGoals:[StoreGoalState];
+  // WHETHER THE DECLARED BUILD ON THIS SOURCE IS A REPAIR (appended last): the sim declared it again because a
+  // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
+  // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
+  isRepair:bool = false;
+  // THE IMPROVEMENT SLIPPED (appended last): it was finished at a rung once (`peak_rung`) and holds a rung beneath it now
+  // (`repair::is_slipped`). A store that is falling in is slipped even when it is empty and `turnsUntilLost` reads -1, so a
+  // client tells it from one being built. Published to every viewer who sees the row, like `buildFraction`.
+  slipped:bool = false;
+  // THE WEIGHT OF GOODS SHELTERED UNDER THIS STORE'S ROOF THIS TURN (appended last, #1077 stage 2): the spare goods its
+  // owner (a band) or its tribe's members (a tribe store) keep under it. They stay the bands' own stock, and
+  // `storedWeight` already counts them with the real contents, so what was put into the store is `storedWeight -
+  // shelteredWeight`. 0 for a store that shelters nothing, and to every viewer who is not its people.
+  shelteredWeight:float = 0;
+  // HOW LONG IT WOULD LAST UNKEPT (appended last, #1077): the turns a kept improvement of the viewer's people would last
+  // from now if nobody looked after it - the neglect grace still to run, then the decay to fully fallen in (the walk
+  // `turnsUntilLost` counts down, at the whole bill unpaid). -1 for one that owes no keeping, and to every other viewer.
+  // `turnsUntilLost` keeps its meaning: -1 while kept.
+  turnsIfUnkept:int = -1;
+  // WHETHER THE IMPROVEMENT IS THE VIEWER'S OWN PEOPLE'S (appended last, #1077): a foreign monument or store reads false.
+  ownPeople:bool = false;
+  // HOW MUCH OF ITS LIFE A FALLING-IN STORE HAS LEFT (appended last, #1077): measured by position: the turns the store would
+  // last from where it stands, wholly unkept and past its neglect grace, over the same walk from whole at the rung its fall
+  // began from (`TileImprovement.fell_from`), clamped 0..1. Both walks use the same bill, so the shortfall cancels out and a
+  // store kept for a turn and abandoned again reads where it stood. One measure where `buildFraction` runs down twice (a granary falls through its own rung, then the pit's).
+  // -1 wherever `turnsUntilLost` is -1 (kept, empty, foreign).
+  storeLifeLeft:float = -1;
+}
+
+// ONE GOAL OF A TRIBE'S STORE (`TileImprovementState.storeGoals`): the good (`provisions` for food,
+// else a material or equipment id) and the most units the store takes of it.
+table StoreGoalState {
+  good:string;
+  value:uint = 0;
+}
+
+// ONE GOOD HELD IN A GOODS STORE (`TileImprovementState.storedGoods`): an equipment item or a material,
+// with the group word a store row uses ("kit" / "material"), and the units or amount held.
+table StoredGoodState {
+  good:string;
+  group:string;
+  amount:float = 0;
+  // The part of `amount` that is only roofed here (a band's own goods, or a tribe's members' goods
+  // sheltered under the store), same unit as `amount`. `amount - sheltered` is what the store really holds:
+  // the part a fetch or a goal can use.
+  sheltered:float = 0;
 }
 
 table RouteSection {
@@ -8073,6 +8213,10 @@ table TransferCrossingState {
   //                         fold-back - answers exchange_out: same partyId
   //  11 = plunder           a winning unit's raid taking       route  out     the band that raided
   //                         goods out of the camp it won                     it (a unit has no band row)
+  //  13 = into_store        a long move putting gear / materials  local  out   none
+  //                         into a storehouse in reach (#1077)
+  //  14 = from_store        those goods coming home to the        local  in    none
+  //                         band that owns the store
   // 1, 2, 5 and 6 are not trade: the band's own split and the band's own people. 5 is the party's
   // own PACK only; a trade party's cargo coming home is 7, never 5.
   // *** A POOLED ROW NEVER NAMES A COUNTERPARTY *** - an invariant, not an omission: pooling pays a
@@ -8091,6 +8235,11 @@ table TransferCrossingState {
   partyId:ulong = 0;
   // A positive magnitude; `direction` carries the sign.
   amount:float;
+  // The fixed store's tile when the goods crossed to or from one (cause into_store / from_store,
+  // #1077 stage 2); `hasStore` is false for every other crossing.
+  hasStore:bool = false;
+  storeX:uint = 0;
+  storeY:uint = 0;
 }
 
 // ONE SUPPLY-NETWORK LINK OF ONE BAND - a row of `PopulationCohortState.poolingLinks`. Appended last.

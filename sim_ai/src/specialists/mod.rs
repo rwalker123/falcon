@@ -110,6 +110,14 @@ pub struct Cost {
     /// source another holds, so two proposals naming one source for DIFFERENT bands in one turn
     /// cannot both stand: the first takes it.
     pub sources: Vec<String>,
+    /// **The bands whose chief's standing offer this proposal answers** (`approve_proposal`,
+    /// `defer_proposal`). The sim re-derives every offer after each labor command, so an answer
+    /// sent after an `assign_labor` / `stop_labor` on its band finds the offer gone ("Nobody is
+    /// proposing a build for that band", bench seed 18, t52): the two collide.
+    pub answers: Vec<u64>,
+    /// The bands this proposal sends an `assign_labor` / `stop_labor` for - the commands that
+    /// re-derive their band's offer.
+    pub labors: Vec<u64>,
 }
 
 impl Cost {
@@ -123,8 +131,12 @@ impl Cost {
         let mut splits = Vec::new();
         let mut rows = Vec::new();
         let mut sources = Vec::new();
+        let mut answers = Vec::new();
+        let mut labors = Vec::new();
         for command in commands {
             match command {
+                CommandPayload::ApproveProposal { band_id: on, .. }
+                | CommandPayload::DeferProposal { band_id: on, .. } => answers.push(*on),
                 CommandPayload::MoveBand { band_id: moved, .. } => {
                     moves.push(moved.unwrap_or(band_id));
                 }
@@ -139,6 +151,7 @@ impl Cost {
                     fauna_id,
                     ..
                 } => {
+                    labors.push(on.unwrap_or(band_id));
                     rows.push(row_key(
                         on.unwrap_or(band_id),
                         role,
@@ -195,6 +208,7 @@ impl Cost {
                             "",
                         )
                     };
+                    labors.push(*on);
                     rows.push(row_key(*on, kind, x, y, fauna));
                 }
                 // **A one-row `band_order` release / claim moves the row it names**, so it claims
@@ -242,12 +256,18 @@ impl Cost {
         rows.dedup();
         sources.sort_unstable();
         sources.dedup();
+        answers.sort_unstable();
+        answers.dedup();
+        labors.sort_unstable();
+        labors.dedup();
         Self {
             workers,
             moves,
             splits,
             rows,
             sources,
+            answers,
+            labors,
         }
     }
 }

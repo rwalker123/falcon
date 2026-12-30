@@ -268,6 +268,10 @@ static func track(kind: String, source: Dictionary, prefix: String, improvement:
 ## standing or refused row is never marked.
 static func _mark_building_row(rows: Array[Dictionary], kind: String, source: Dictionary,
         prefix: String, improvement: String) -> void:
+    # **A STOP IS OFFERED ONLY ON A DECLARED BUILD.** A part-built rung nobody ordered (a farm that slipped to 95%) is still a
+    # rung to pick: the row sends the build order, and a stop there would withdraw nothing.
+    if not SourceForecast.build_is_declared(source, prefix):
+        return
     var leg := RungGates.leg_in_progress(source, RungGates.rung_in_progress(kind, source, improvement))
     if leg.is_empty():
         return

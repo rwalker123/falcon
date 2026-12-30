@@ -497,12 +497,10 @@ the exact twin, one `ladder_position` beside a stamped `standing`; the checkpoin
   meter at its cost is maintaining; **only a meter at zero needs the player to say which rung this
   ground climbs**, which is what the four verb commands are for. So a tended patch that has slipped
   below its cost **names its own rung** without the player working out which job a repair is.
-  - **⛔ BUT NOTHING RE-ADOPTS IT** (`docs/plan_standing_upkeep.md` §2.4). Deriving the verb says
-    *what* a repair would be; it does not declare the build. Repairing an eroded rung is a **fresh
-    decision**, made by declaring it again — which is what keeps a one-percent-eroded Field from
-    drawing builders away from the build the player actually ordered, being topped up, slipping
-    again, and oscillating there while the real build stands still. Pinned by
-    `forage_cultivation::a_rung_completes_erodes_and_is_repaired_only_by_re_queueing_it`.
+  - **A SLIPPED RUNG IS DECLARED AGAIN BY THE SIM, and it is a build like any other**
+    (`docs/plan_standing_upkeep.md` §2.4; the rule and its edge cases are in `intensification.md`
+    → "THE BUILD VERB IS DERIVED FROM THE METER"). Pinned by
+    `forage_cultivation::a_rung_completes_erodes_and_is_repaired_by_the_sim_with_no_order`.
   - **There is no `abandon_improvement`** (proto field 46 reserved, never reused): a command that
     cleared a *derived* value would either do nothing or fight the derivation. **Disposal is the
     undo** (§2.5): `unqueue <faction> <x> <y>` stops the build — it drops the declaration and

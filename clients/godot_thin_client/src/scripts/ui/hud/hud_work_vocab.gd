@@ -645,28 +645,44 @@ const REJOINING_FOOD_KEY := "rejoining_food"
 const ROW_REJOINING_LINE_FORMAT := "%d walking back%s — here %s"
 const ROW_REJOINING_HERE_NEXT_TURN := "in 1 turn"
 const ROW_REJOINING_HERE_IN_FORMAT := "in %d turns"
-## `3 walking home with 2.40 food — free next turn`; the food clause only when they carry any. It says
-## *free* where the band's line says *all home*, because the row's question is when these hands can be
-## put back to work. Args: `[workers, (food clause), free phrase]`.
-const ROW_HOMEWARD_LINE_FORMAT := "%d walking home%s — free %s"
-const ROW_HOMEWARD_FREE_NEXT_TURN := "next turn"
-const ROW_HOMEWARD_FREE_IN_FORMAT := "in %d turns"
+## **ONE LOAD LINE PER ROW**, `Load in 1 turn · 1 free next turn`: when the soonest pack lands home and when the walkers
+## are free to be posted again. Only the half that applies is shown. Where the times differ it reads
+## `Load in 3 turns · 2 free in 2 turns`. What the walkers carry rides the hover (`row_homeward_tip`).
+const ROW_LOAD_JOIN := " · "
+const ROW_LOAD_FORMAT := "Load in %s"
+const ROW_LOAD_NEXT_TURN := "1 turn"
+const ROW_LOAD_IN_FORMAT := "%d turns"
+const ROW_FREE_FORMAT := "%d free %s"
+const ROW_FREE_NEXT_TURN := "next turn"
+const ROW_FREE_IN_FORMAT := "in %d turns"
+const ROW_HOMEWARD_TIP_FORMAT := "%d walking home%s"
 
 ## Does this row (a wire `labor_assignments` entry or a work-board model) have hands walking home?
 static func row_homeward_workers(row: Dictionary) -> int:
     return int(row.get(HOMEWARD_WORKERS_KEY, 0))
 
-## The row's one walker line, or `""` while nobody is walking home from its source. An
+## The row's one load line, or `""` where no pack is on the road and nobody is walking home. A
 ## `homeward_all_home_in` of 0 or 1 both read *next turn* — the sim's 0 means *no walk*, which the
-## worker gate above has already ruled out, so a 0 beside walkers is the soonest answer there is.
+## worker gate has already ruled out, so a 0 beside walkers is the soonest answer there is.
 static func row_homeward_line(row: Dictionary) -> String:
+    var parts: Array[String] = []
+    var next_load := int(row.get(SourceForecast.ASSIGNMENT_NEXT_LOAD_HOME_IN_KEY, 0))
+    if next_load > 0:
+        parts.append(ROW_LOAD_FORMAT % (ROW_LOAD_IN_FORMAT % next_load \
+            if next_load > WORK_ROW_PARTY_TURNS_SINGULAR else ROW_LOAD_NEXT_TURN))
+    var workers := row_homeward_workers(row)
+    if workers > 0:
+        var all_home := int(row.get(HOMEWARD_ALL_HOME_IN_KEY, 0))
+        parts.append(ROW_FREE_FORMAT % [workers, ROW_FREE_IN_FORMAT % all_home \
+            if all_home > WORK_ROW_PARTY_TURNS_SINGULAR else ROW_FREE_NEXT_TURN])
+    return ROW_LOAD_JOIN.join(PackedStringArray(parts))
+
+## What the walkers carry, for the line's hover; `""` while nobody is walking home.
+static func row_homeward_tip(row: Dictionary) -> String:
     var workers := row_homeward_workers(row)
     if workers <= 0:
         return ""
-    var all_home := int(row.get(HOMEWARD_ALL_HOME_IN_KEY, 0))
-    var free := ROW_HOMEWARD_FREE_IN_FORMAT % all_home \
-        if all_home > WORK_ROW_PARTY_TURNS_SINGULAR else ROW_HOMEWARD_FREE_NEXT_TURN
-    return ROW_HOMEWARD_LINE_FORMAT % [workers, _homeward_food_clause(row), free]
+    return ROW_HOMEWARD_TIP_FORMAT % [workers, _homeward_food_clause(row)]
 
 ## Hands of this row walking back to it, `0` while none are.
 static func row_rejoining_workers(row: Dictionary) -> int:
@@ -1187,14 +1203,6 @@ const TILE_CREW_NOUN := "workers"
 ## Args: `[signed rate, material]`.
 const WORK_ROW_PARTY_RATE_HOME_FORMAT := "Arriving home: %s %s a turn"
 
-## **WHEN THE SOONEST PACK ON THE ROAD LANDS HOME** (`nextLoadHomeIn`). ⛔ **`0` IS "NOBODY IS
-## CARRYING A LOAD HOME"**, never "lands this turn", so it drops the line exactly as the walk-out's
-## zero does. It moves as packs fill and land, which is the caravan working, not the row flickering.
-const WORK_ROW_PARTY_NEXT_LOAD_FORMAT := "Next load home in %d turns"
-
-## …and its singular, for the walk-out line's reason.
-const WORK_ROW_PARTY_NEXT_LOAD_ONE_FORMAT := "Next load home in 1 turn"
-
 ## **THE LOAD WAITING AT A DIG SITE** - a slow dig fills a whole pack before its first stone lands home,
 ## so the stone sits at the site and looked lost. `8 of 13 stone in the load`, then ` · home in 6 turns`
 ## where the sim names a landing (`load_home_in`; `0` = none within its forecast horizon, which drops the
@@ -1487,11 +1495,7 @@ static func party_block_lines(party: Dictionary, crew_noun: String,
         lines.append(WORK_ROW_PARTY_WALKING_OUT_ONE_FORMAT % walk_target)
     elif walking > 0:
         lines.append(WORK_ROW_PARTY_WALKING_OUT_FORMAT % [walk_target, walking])
-    var next_load := int(party[SourceForecast.ASSIGNMENT_NEXT_LOAD_HOME_IN_KEY])
-    if next_load == WORK_ROW_PARTY_TURNS_SINGULAR:
-        lines.append(WORK_ROW_PARTY_NEXT_LOAD_ONE_FORMAT)
-    elif next_load > 0:
-        lines.append(WORK_ROW_PARTY_NEXT_LOAD_FORMAT % next_load)
+    # The soonest load home is the row's one load line (`row_homeward_line`), not a line of the party block.
     return lines
 
 ## ⛔ **THE ROW'S GEAR MARK — A MARK OF ITS OWN, NOT A SECOND ⚠.** A row short of GEAR and a row
@@ -3316,29 +3320,78 @@ const WORK_ROW_STORED_OUT_OF_REACH := " · out of reach"
 ## The hover sentences, each its own line (panel-copy rule). `%s` is the owner band's roster name.
 const STORE_OWNER_HOVER_FORMAT := "Dug by %s."
 const STORE_IN_REACH_HOVER_FORMAT := "%s is close enough to use it: it stores its dry harvest here and eats from it."
-const STORE_OUT_OF_REACH_HOVER_FORMAT := "⚠ %s is too far away to use it. Nothing goes in or out until the band is back near it."
+const STORE_OUT_OF_REACH_HOVER_FORMAT := "⚠ %s is too far away to keep it. Other bands in reach may use it, and it falls in if nobody keeps it."
 const STORE_SHELF_LIFE_HOVER_FORMAT := "Dry food keeps %d turns here."
+## A GOODS store (a storehouse, #1077): its line counts carry weight, and its hover lists the goods most first.
+const WORK_ROW_STORED_GOODS_TOOLTIP := "Spare gear and materials kept under this roof.\nNothing wears out here."
+const STORE_IN_REACH_GOODS_HOVER_FORMAT := "%s is close enough to use it: its spare goods are kept here."
+const STORE_GOODS_LINE_FORMAT := "%s %d"
+## A store nobody keeps (`turns_until_lost` >= 0) reads this instead of the kept line, in the warning colour.
+const WORK_ROW_FALLS_IN_FORMAT := "Falls in, %d turns left"
+const WORK_ROW_FALLS_IN_ONE := "Falls in, 1 turn left"
+const STORE_FALLS_IN_HOVER := "Nobody keeps it. It keeps what it holds until it has fallen in, then all of it is lost."
+const STORE_FALLS_IN_META := &"work_row_falls_in_line"
+## The tile card's lines for a store of our own people (#1077).
+const STORE_OWNER_ROW := "Owner"
+const STORE_OWNER_NOBODY := "Nobody's"
+const STORE_HOLDS_ROW := "Holds"
+const STORE_HOLDS_MORE_FORMAT := "%s +%d more"
+const STORE_HOLDS_JOIN := ", "
+## The most goods the card's `Holds` line names; the hover lists them all.
+const STORE_HOLDS_SHOWN := 3
+const STORE_OPEN_LINE := "Open to any of your bands in reach"
+## A tribe's store serves that tribe's bands only.
+const STORE_OPEN_TRIBE_LINE := "Open to the tribe's bands in reach"
+const STORE_OPEN_ROW := "Open to"
 const STORE_HOVER_SEPARATOR := "\n"
-## The tile card row's value is `<rung name> · <stored line>`.
-const STORE_ROW_VALUE_JOINER := " · "
 ## `shelf_life` sentinel: the owner's `held_stores` row carries no figure, so the hover omits the sentence.
 const STORE_NO_SHELF_LIFE := -1.0
 ## The card's hazard mark, after the pair: a loss this turn or an owner out of reach.
 const STORE_CARD_HAZARD_SUFFIX := " " + HudSelectionVocab.RUNG_HAZARD_GLYPH
 const STORE_SPOILED_HOVER_FORMAT := "%d food spoiled here this turn."
 
+## Is the improvement a goods store (a storehouse)? Its `store_capacity` is a carry weight and its contents are `stored_goods`.
+static func is_goods_store(improvement: Dictionary) -> bool:
+    return bool(improvement.get("stores_goods", false))
+
+## What a store holds, in the unit its capacity counts: carry weight for a goods store, food otherwise.
+static func stored_amount(improvement: Dictionary) -> int:
+    return int(float(improvement.get("stored_weight" if is_goods_store(improvement) else "stored_food", 0.0)))
+
+## Turns before a store nobody keeps has fallen in (`turns_until_lost`); `-1` = kept, empty or not ours.
+static func turns_until_lost(improvement: Dictionary) -> int:
+    return int(improvement.get("turns_until_lost", -1))
+
+static func falls_in(improvement: Dictionary) -> bool:
+    return turns_until_lost(improvement) >= 0
+
+## A store that was finished once and holds less now, with nothing queued to raise it back: falling in even when it is
+## empty and `turns_until_lost` reads `-1`. Never a build, so no `% built` line.
+static func is_falling(improvement: Dictionary) -> bool:
+    return bool(improvement.get("slipped", false)) and not bool(improvement.get("is_queued", false))
+
+## `Falls in, 14 turns left`, `""` for a store that is kept.
+static func falls_in_text(improvement: Dictionary) -> String:
+    var turns := turns_until_lost(improvement)
+    if turns < 0:
+        return ""
+    return WORK_ROW_FALLS_IN_ONE if turns == 1 else WORK_ROW_FALLS_IN_FORMAT % turns
+
 ## The stored line's text, `""` where the row is not a store whose contents are published. THE ONE
 ## PRODUCER: the Work tab's third line and the tile card's store row both read it.
 ## `for_card` is the tile card's form: the pair alone, plus ` ⚠` where `stored_line_is_warn`.
+## A store nobody keeps says `Falls in, N turns left` on the Work tab, in place of the kept line.
 static func stored_line(improvement: Dictionary, for_card: bool = false) -> String:
     var capacity := int(roundf(float(improvement.get("store_capacity", 0.0))))
     if capacity <= 0:
         return ""
     if for_card:
         # The card's own hazard idiom (`Tended 92% ⚠`): the pair, then the mark; the words ride the hover.
-        var pair := STORED_PAIR_FORMAT % [int(float(improvement.get("stored_food", 0.0))), capacity]
+        var pair := STORED_PAIR_FORMAT % [stored_amount(improvement), capacity]
         return pair + STORE_CARD_HAZARD_SUFFIX if stored_line_is_warn(improvement) else pair
-    var text := WORK_ROW_STORED_FORMAT % [int(float(improvement.get("stored_food", 0.0))), capacity]
+    if falls_in(improvement):
+        return falls_in_text(improvement)
+    var text := WORK_ROW_STORED_FORMAT % [stored_amount(improvement), capacity]
     var spoiled := int(roundf(float(improvement.get("store_spoiled", 0.0))))
     if spoiled > 0:
         text += WORK_ROW_STORED_SPOILED_FORMAT % spoiled
@@ -3356,30 +3409,72 @@ static func store_out_of_reach(improvement: Dictionary) -> bool:
 ## no surface guesses from the text.
 static func stored_line_is_warn(improvement: Dictionary) -> bool:
     return int(roundf(float(improvement.get("store_spoiled", 0.0)))) > 0 \
-        or store_out_of_reach(improvement)
+        or store_out_of_reach(improvement) or falls_in(improvement)
 
 ## The reach sentence alone (`""` for an unowned or unpublished store). `owner_name` is the roster name.
 static func store_reach_sentence(improvement: Dictionary, owner_name: String) -> String:
     if int(roundf(float(improvement.get("store_capacity", 0.0)))) <= 0 \
             or not bool(improvement.get("has_store_owner", false)) or owner_name == "":
         return ""
-    return (STORE_OUT_OF_REACH_HOVER_FORMAT if store_out_of_reach(improvement) \
-        else STORE_IN_REACH_HOVER_FORMAT) % owner_name
+    if store_out_of_reach(improvement):
+        return STORE_OUT_OF_REACH_HOVER_FORMAT % owner_name
+    return (STORE_IN_REACH_GOODS_HOVER_FORMAT if is_goods_store(improvement) else STORE_IN_REACH_HOVER_FORMAT) % owner_name
 
-## The Work tab line's hover: the reach sentence (out of reach only) leads the standing tooltip.
-static func stored_line_tooltip(improvement: Dictionary, owner_name: String) -> String:
+## What the STORE itself holds of one `stored_goods` entry: its amount less the part that is the bands' own goods sheltered under the
+## roof (`sheltered`, absent reads 0). Those cannot be fetched and carry no goal, so every reader of the entries counts only this.
+static func held_part(entry: Dictionary) -> float:
+    return maxf(float(entry.get("amount", 0.0)) - float(entry.get("sheltered", 0.0)), 0.0)
+
+## What a goods store holds, most first, one `Hides 12` per good (`names` is the roster's item names).
+static func stored_goods_lines(improvement: Dictionary, names: Dictionary = {}) -> Array[String]:
+    var goods: Array = []
+    for entry in improvement.get("stored_goods", []):
+        if entry is Dictionary and held_part(entry) > 0.0:
+            goods.append(entry)
+    goods.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        if not is_equal_approx(held_part(a), held_part(b)):
+            return held_part(a) > held_part(b)
+        return String(a.get("good", "")) < String(b.get("good", "")))
+    var lines: Array[String] = []
+    for entry in goods:
+        lines.append(STORE_GOODS_LINE_FORMAT % [HudStoresVocab.good_title(String((entry as Dictionary).get("good", "")), names),
+            maxi(roundi(held_part(entry as Dictionary)), 1)])
+    return lines
+
+## The tile card's `Holds` value: the three most-held goods, then `+N more`; `""` for a store holding no goods.
+static func holds_text(improvement: Dictionary, names: Dictionary = {}) -> String:
+    var lines := stored_goods_lines(improvement, names)
+    if lines.is_empty():
+        return ""
+    var shown := lines.slice(0, STORE_HOLDS_SHOWN)
+    var text := STORE_HOLDS_JOIN.join(PackedStringArray(shown))
+    return STORE_HOLDS_MORE_FORMAT % [text, lines.size() - STORE_HOLDS_SHOWN] if lines.size() > STORE_HOLDS_SHOWN else text
+
+## The Work tab line's hover: the falls-in sentence and the reach sentence (out of reach only) lead the standing
+## tooltip; a goods store's tooltip lists its goods, most first.
+static func stored_line_tooltip(improvement: Dictionary, owner_name: String, names: Dictionary = {}) -> String:
+    var lines: Array[String] = []
+    if falls_in(improvement):
+        lines.append(STORE_FALLS_IN_HOVER)
     if store_out_of_reach(improvement):
         var sentence := store_reach_sentence(improvement, owner_name)
         if sentence != "":
-            return sentence + STORE_HOVER_SEPARATOR + WORK_ROW_STORED_TOOLTIP
-    return WORK_ROW_STORED_TOOLTIP
+            lines.append(sentence)
+    if is_goods_store(improvement):
+        lines.append(WORK_ROW_STORED_GOODS_TOOLTIP)
+        lines.append_array(stored_goods_lines(improvement, names))
+    else:
+        lines.append(WORK_ROW_STORED_TOOLTIP)
+    return STORE_HOVER_SEPARATOR.join(lines)
 
 ## The tile card store row's hover lines, in order: owner, reach, shelf life (only a published figure).
 ## `shelf_life_turns` < 0 means none published.
 static func store_card_hover(improvement: Dictionary, owner_name: String, shelf_life_turns: float) -> String:
-    if owner_name == "":
-        return ""
-    var lines: Array[String] = [STORE_OWNER_HOVER_FORMAT % owner_name]
+    var lines: Array[String] = []
+    if owner_name != "":
+        lines.append(STORE_OWNER_HOVER_FORMAT % owner_name)
+    if falls_in(improvement):
+        lines.append(STORE_FALLS_IN_HOVER)
     var spoiled := int(roundf(float(improvement.get("store_spoiled", 0.0))))
     if spoiled > 0:
         lines.append(STORE_SPOILED_HOVER_FORMAT % spoiled)
@@ -3577,3 +3672,13 @@ const WORK_STRIP_STOP_SUFFIX := " — click to stop"
 const WORK_STRIP_STOP_META := &"work_strip_stop"
 ## The hover lines of the one `⚠` are joined one per line.
 const WORK_STRIP_WARN_SEPARATOR := "\n"
+
+# ---- A BUILD THAT IS A REPAIR (a finished rung that slipped) ------------------------------------------------
+## The chip wears the mallet mark (`stone_dressing`: a mallet beside a dressed stone, the nearest the icon set has) and the WARN fill,
+## with the percent, where a first build wears its rung's mark and the signal fill.
+const WORK_ROW_REPAIR_MARK := "stone_dressing"
+const WORK_ROW_REPAIR_TIP := "Fell out of repair"
+## A chip on a part-built rung nobody ordered: what its press does.
+const WORK_ROW_UNORDERED_TIP := "Not being built · press to choose how"
+## Set on a ladder chip whose build is a repair (`true`) or a first build (`false`).
+const WORK_STRIP_REPAIR_META := "work_strip_repair"
