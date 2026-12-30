@@ -162,6 +162,53 @@ pub fn turns_until_lost(
     }
     let fraction =
         crate::intensification::keeping_shortfall_fraction(basis, supplied, &none, &none);
+    turns_to_fall(ladder, improvement, fraction, |walked| {
+        store_view(keeping, ladder, walked).is_none()
+    })
+}
+
+/// **THE TURNS A KEPT IMPROVEMENT WOULD LAST IF NOBODY LOOKED AFTER IT FROM NOW** (#1077): the same
+/// walk [`turns_until_lost`] makes - the neglect grace still to run, then the decay through each rung's
+/// own span - at the whole bill unpaid, until the improvement has fully fallen in (a store: no longer
+/// a store; any other: back to the branch's root rung). `None` for one that owes no keeping, or that
+/// never falls (no rung on the way declares a decay).
+pub fn turns_if_unkept(
+    keeping: &KeepingConfig,
+    ladder: &LadderConfig,
+    improvement: &crate::tile_improvement::TileImprovement,
+) -> Option<u32> {
+    let basis = improvement.keeping_basis(ladder);
+    if basis <= crate::intensification::NO_UPKEEP_DEMAND {
+        return None;
+    }
+    let none = std::collections::BTreeMap::new();
+    let fraction = crate::intensification::keeping_shortfall_fraction(
+        basis,
+        crate::intensification::NO_UPKEEP_DEMAND,
+        &none,
+        &none,
+    );
+    let root = ladder
+        .root_of(improvement.branch)
+        .map(|root| root.rung_id());
+    turns_to_fall(ladder, improvement, fraction, |walked| {
+        if store_view(keeping, ladder, walked).is_some() {
+            return false;
+        }
+        // A store that has fully fallen in is lost; anything else is lost at the root rung.
+        lowest_store_rung(keeping, ladder, walked.branch).is_some()
+            || Some(walked.held_rung()) == root
+    })
+}
+
+/// Walk `improvement` forward one turn at a time through the decay step the real one takes, at the
+/// bill's unpaid `fraction`, and return the turn `fallen` first holds.
+fn turns_to_fall(
+    ladder: &LadderConfig,
+    improvement: &crate::tile_improvement::TileImprovement,
+    fraction: f32,
+    fallen: impl Fn(&crate::tile_improvement::TileImprovement) -> bool,
+) -> Option<u32> {
     let mut walked = improvement.clone();
     for turn in 1..=MAX_COUNTDOWN_TURNS {
         walked.neglect_turns = walked.neglect_turns.saturating_add(1);
@@ -184,7 +231,7 @@ pub fn turns_until_lost(
                 &mut walked.peak_rung,
             );
         }
-        if store_view(keeping, ladder, &walked).is_none() {
+        if fallen(&walked) {
             return Some(turn);
         }
     }

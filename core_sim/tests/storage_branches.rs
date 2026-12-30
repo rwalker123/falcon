@@ -1414,6 +1414,59 @@ fn a_chief_with_idle_hands_proposes_storage_and_declares_nothing() {
     );
 }
 
+/// **A MEMBER OF A TRIBE LEAVES ITS TILE STORES TO THE TRIBE** (#1077): with the rack already held, the
+/// same chief with the same rotting meat proposes the tile store (a pit) when his band stands alone, and
+/// none once the band is in a tribe; his drying rack stays his own proposal.
+#[test]
+fn a_tribe_members_chief_proposes_no_tile_store_and_a_lone_chief_does() {
+    let keys = |app: &mut App| -> Vec<String> {
+        published_offer(app)
+            .0
+            .iter()
+            .map(|offer| offer.build_key.clone())
+            .collect()
+    };
+    let in_a_tribe = |app: &mut App| {
+        let members: std::collections::BTreeSet<BandId> = [BandId(BAND)].into();
+        core_sim::found_scenario_tribe(&mut app.world, FACTION, &members, camp(), None)
+            .expect("a tribe of the one band");
+    };
+    let propose = |app: &mut App| {
+        app.world
+            .run_system_once(core_sim::chief_proposals::advance_chief_proposals);
+    };
+    // The rack held: only a tile store is left to propose.
+    let (mut lone, _) = chief_world(true, true, SPARE_HANDS, 0);
+    hold_the_rack(&mut lone, BandId(BAND));
+    propose(&mut lone);
+    let lone_keys = keys(&mut lone);
+    assert!(
+        lone_keys
+            .iter()
+            .any(|key| key.starts_with("food_stores:") || key.starts_with("goods_stores:")),
+        "liveness: a lone chief proposes a tile store: {lone_keys:?}"
+    );
+    let (mut member, _) = chief_world(true, true, SPARE_HANDS, 0);
+    hold_the_rack(&mut member, BandId(BAND));
+    in_a_tribe(&mut member);
+    propose(&mut member);
+    let member_keys = keys(&mut member);
+    assert!(
+        member_keys.is_empty(),
+        "a tribe member's chief proposes no tile store: {member_keys:?}"
+    );
+    // The rack is no tile store: a member's chief still proposes it.
+    let (mut racked, _) = chief_world(true, true, SPARE_HANDS, 0);
+    in_a_tribe(&mut racked);
+    propose(&mut racked);
+    assert!(
+        keys(&mut racked)
+            .iter()
+            .any(|key| key.starts_with("camp_stores:")),
+        "the drying rack stays the band's own proposal"
+    );
+}
+
 /// **Crafters making only spares are free for a build**: with every spare hand on a Spare order the
 /// chief still offers one, worded as spare hands rather than idle or wasted ones; the same crew on an order
 /// somebody needs is busy, and the idle offer is gone.

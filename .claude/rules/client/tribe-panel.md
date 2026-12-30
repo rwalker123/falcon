@@ -92,7 +92,11 @@ The Work zone: a Bands section, then Shared works.
   builders, so a row cannot differ from the band's own page. Rows open the source's sheet as they do there; the work
   inspector is not mounted on the tribe page.
 - Shared works: one row per `tribe_works` entry: branch label and `(x, y)`; the target rung (or the standing one when
-  `target_rung` is empty); `handed to Greyfen` / `handed to Greyfen, then Pinewold` with the worker count; a `✕ Stop`.
+  `target_rung` is empty); the workers on it, `N of M workers` where `M` is what the work wants now (`TribePage.work_wants`: the build's
+  `builders_cap` while it builds, else `upkeep_workers_needed`, as the tile card reads them) and a bare `N workers` where
+  the wire has no such figure. The work is the tribe's, so the row never says whom it is handed to; its hover lists each
+  band that sends workers, `Greyfen 3` per line (`TribePage.senders_of`, read off each member's own `for_tribe` labor
+  row on the work's tile - a `roadwork` row for a `route` work, a `tile` row on the branch otherwise); a `✕ Stop`.
 - The Guard box (#983) says where the guard STANDS and never lists units: `<N> soldiers[ in <k> units]` with `at <band>` /
   `at <n> bands` (wards for a city) from `ArmyStation.where_of`, a unit away reading its status line in amber as before,
   and an amber `GuardWalking` line (`<k> unit(s) walking to a new garrison`). Each Defence box counts the soldiers STANDING
@@ -124,9 +128,12 @@ where: `warn-off.md` -> "Who may warn off, and where".
 ## The `Band:` picker (tile card)
 
 `DrawerComposeController._build_band_picker(…, tribe)` takes a tribe context only from the two cards that start a shared
-work: the road ladder card and the tile crew sheet. The hunt, forage and deposit sheets pass none and stay a flat list of
-bands. With a tribe present `TribePicker.build_row` lists the tribe in place of its members with a fold beside it;
-opening the fold lists the members indented beneath. The fold (`_tribe_picker_open`) starts closed each time a card opens.
+work: the road ladder card and the tile build sheet. The hunt, forage and deposit sheets pass none and stay a flat list of
+bands. With a tribe present `TribePicker.build_row` lists the tribe in place of its members; the fold is the
+pulldown's LAST ENTRY (`HudTribeVocab.PICKER_FOLD_SHOW_ENTRY` / `_HIDE_ENTRY`, the same words the Production strip's
+pulldown reads), not a triangle beside it. Picking it flips the fold and re-renders the card without reopening the list (as Production does);
+the closed face keeps naming the current pick. Opened, the fold lists the members indented beneath. The fold
+(`_tribe_picker_open`) starts closed each time a card opens.
 
 - **Default:** the tribe, unless the Band panel is drilled into a member of it. Tile sheet: that member becomes the
   default band; a band that already crews the tile branch also keeps its own row. Road card: the nearest band's tribe,
@@ -135,11 +142,10 @@ opening the fold lists the members indented beneath. The fold (`_tribe_picker_op
 - **Commands, tribe picked:** a road grade or pave sends `tribe_work <f> <b> route <x> <y> <rung>` with the catalog's
   rung id (`route:dirt_road` / `route:paved_road`, off `route_rungs()` by verb, `HudTribeVocab.ROAD_VERB_RUNGS` as the
   fallback); a tile rung sends `tribe_work <f> <b> <branch> <x> <y> <rung_key>` (`RungCardController.open_tile_track`'s
-  `tribe` argument, `rung_key_of_verb`); the sheet's commit with no rung sends `tribe_work <f> <b> <branch> <x> <y>`, or
+  `tribe` argument, `rung_key_of_verb`); the build sheet's button sends `tribe_work <f> <b> <branch> <x> <y> <first rung>` (the rung named, since a work with no rung only places the branch's root), or
   `tribe_work <f> <b> stop <branch> <x> <y>` while the tribe holds that work. The rung card's stop-building link, opened
   for a tribe, sends that same stop (`COMMAND_STOP`): a `tribe_work` line with no rung reads to the sim as "keep the
-  target", so a rung-less line would leave the build running. The crew stepper is not drawn for a tribe;
-  the sheet says `Joins the tribe's shared works.`
+  target", so a rung-less line would leave the build running. No crew stepper is drawn on the sheet, for a tribe or a band.
 - A member picked: the old commands (`build …`, `assign_labor`).
 - Every tribe command leaves through `tribe_command_requested` (`{action, faction, band_id, …}`), relayed by `Hud` and
   spelled by `Main.format_tribe_command`; `tribe_levy <f> <b> none|low|normal|high` and the tribe page's Stop share it.
@@ -235,26 +241,27 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 | `ui/hud/hud_tribe_vocab.gd` | `HudTribeVocab` — the wire keys, levy levels, command actions, every on-screen word and size the tribe surfaces use |
 | `ui/hud/TribeRoster.gd` | All-`static`: who is in a tribe or a city's wards, the switcher's subjects, member order, the gathering place, the three-way crew split |
 | `ui/hud/TribePage.gd` | Builds the tribe page's zones from a `RefCounted` of collaborators and Callables; emits nothing itself; owns the fold button |
-| `ui/hud/TribePicker.gd` | All-`static`: the tribe-in-place-of-members entry list and the `Band:` row with its fold |
+| `ui/hud/TribePicker.gd` | All-`static`: the tribe-in-place-of-members entry list and the `Band:` row, its fold the pulldown's last entry |
 | `tools/ui_preview/fixture_rushford_tribe.json` | Three real player bands from a playtest export (Rushford's 17 jobs and four orders, Millstone, Duskmere) with the herds and patches they work, read by the chapter's Rushford walk |
 | `tools/ui_preview/chapters/tribe_panel.gd` | The chapter: switcher count, tribe page, drill-in, both pickers' command lines, Crafting, the orb row |
 | `tools/ui_preview/chapters/settlement_progress.gd` | The `Toward <stage>` chapter: a tribe toward a city (people short with a linked note, granary building / needed / met, food short, belief met), a lone band toward a village, empty `stage_id` drawing nothing; rows found by `SETTLEMENT_*_META` |
 | `tools/ui_preview/chapters/city_panel.gd` | The city chapter: the switcher collapse, the city page healthy and failing, the focus commands, a drilled ward (Alderman) and the seat (Mayor), the picker, the join clock and the orb offer |
 
-## Shared works: the Goals button (#1077)
+## Shared works: the Open button (#1077)
 
-`TribePage._build_work_row` adds `Goals` before `Stop` on a works row whose store is our tribe's
-(`store_of`, `on_store` wired in `BandPanelController._group_work_page`); it opens the tribe store sheet
-(`band-city-panel.md`, "Fetching from a store").
+`TribePage._build_work_row` adds `Open` before `Stop` on a works row that has a store page (`work_page`, `on_open_page` wired in
+`BandPanelController._group_work_page`): a store of ours that stands, is being built or is falling in, and a finished monument; a
+road row is unchanged. `Open` opens the same page the tile card's line opens (`band-city-panel.md`, "Fetching from a store"), and
+`Stop` wears the page's hover (what is lost when nobody looks after it).
 
 ## Shared works: a press on the row goes to its hex
 
 A press on a works row outside its buttons goes to the hex (`focus_labor_source`) through `TribePage.on_open_work`,
 wired in `BandPanelController._group_work_page` (so the tribe, city and faction pages all do it). A road goes to
 the hex alone: its inspector is the band's. Every other branch also emits `tribe_work_sheet_requested`, which `Hud`
-relays to `DrawerComposeController.open_tribe_tile_sheet`. That opens the tile crew sheet with the tribe pinned
+relays to `DrawerComposeController.open_tribe_tile_sheet`. That opens the store page where something stands or is being built, else the tile build sheet with the tribe pinned
 (`_tile_tribe_pin`), so `Band:` reads the tribe and not the member band that crews the work (which
-`_seed_tile_tribe` would otherwise pick). The row's labels ignore the mouse, so the press reaches the row; Goals
+`_seed_tile_tribe` would otherwise pick). The row's labels ignore the mouse, so the press reaches the row; Open
 and Stop stop their own press.
 
 A work that is a store names the thing, `Storehouse (13, 12)` or `Storage pit (x, y)`, with its state under it

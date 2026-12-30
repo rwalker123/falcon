@@ -253,11 +253,14 @@ fn run_needs(
         .into_iter()
         .filter_map(|(material, required)| {
             let held = claim(material, required);
-            (required > held).then(|| MaterialNeed {
+            // Judged at two decimals (`logistics::has_enough`), and the gap stated in them, so a row
+            // never reads a lack of 0.00.
+            let (need, have) = (required.to_f32(), held.to_f32());
+            (!crate::logistics::has_enough(have, need)).then(|| MaterialNeed {
                 material: material.to_string(),
                 required,
                 held,
-                short: required - held,
+                short: scalar_from_f32(crate::logistics::lack_amount(need, have)),
             })
         })
         .collect()
@@ -380,8 +383,14 @@ pub fn suggestion_material_shortfalls(
 /// out because the *projection* ([`bench_material_rate`]) has to ask the same question the draw will
 /// ask and a second reading of it would be free to drift from the one that actually spends.
 fn pass_is_affordable(store: &LocalStore, recipe: &RecipeDef, tiers: &BenchTiers) -> bool {
+    // **"Enough" is judged at two decimals** (`logistics::has_enough`, the one rule the shortfall
+    // reads too): a band the shortfall calls covered always has what the draw asks. The draw itself
+    // takes what is there (`take_material` never goes below zero or mints material).
     recipe.inputs.iter().all(|input| {
-        store.material_total(&input.material) >= required(input.amount, tiers.material_efficiency)
+        crate::logistics::has_enough(
+            store.material_total(&input.material).to_f32(),
+            required(input.amount, tiers.material_efficiency).to_f32(),
+        )
     })
 }
 

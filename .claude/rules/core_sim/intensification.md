@@ -2523,7 +2523,8 @@ source row takes (`party_source_position` names the tile; the party carries no c
 forks it.
 
 **A tile crew row on a bare tile IS the order for the branch's first build.** When
-`assign_labor ... tile <branch> <x> <y> <n>` creates or raises a row (n > 0) and the tile stands at
+`assign_labor ... tile <branch> <x> <y> <n>` creates or raises a row (any n, **including 0**: a
+player builds without naming a crew, and the 0 row carries no Max) and the tile stands at
 the branch's root rung with no build declared on it by any band of the faction, the sim declares the
 rung above the root - `food_stores` -> `storage_pit` (`dig`), `belief` -> `monument` (`raise`) - read
 off the catalog (`LadderConfig::root_of` / `above_rung`), never a branch name
@@ -2533,7 +2534,7 @@ off the catalog (`LadderConfig::root_of` / `above_rung`), never a branch name
 declares nothing, with no error. A tile already holding the improvement declares nothing and the
 crew keeps it, and the climb never passes the first rung above the root. An explicit `build` verb
 afterwards replaces the declaration in place, so it is a harmless repeat. Pinned by the
-`a_tile_crew_row_*` / `an_explicit_dig_*` tests in `server.rs`.
+`a_tile_crew_row_*` (the zero-crew line among them) / `an_explicit_dig_*` tests in `server.rs`.
 
 **Building**: `build <verb> <faction> <x> <y>` with a tile-kind verb - no band token, the deposit
 grammar. It resolves to `LaborTarget::Tile`, gates on the knowledge and on the rung beneath being held

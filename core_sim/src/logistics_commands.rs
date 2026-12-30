@@ -85,7 +85,9 @@ pub fn world_band_goods(world: &World, entity: Entity) -> BTreeMap<String, GoodF
         .zip(world.get_resource::<crate::weathering::GoodsWeather>())
         .map(|(id, weather)| weather.lines_of(*id).clone())
         .unwrap_or_default();
+    let auto_wait = crate::auto_craft::auto_wait_need(world, entity);
     let facts = BandFacts {
+        auto_wait: &auto_wait,
         weather: &weather_lines,
         build_piles: &build_piles,
         cohort,
@@ -214,10 +216,10 @@ pub fn apply_supply_move(
         .get(good)
         .map_or(Urgency::Routine, |f| f.urgency);
     let room = giver_room(world, &giver, from, &giver_goods, good);
-    let cap = if held.inputs.has_leader {
+    let cap = if held.inputs.has_leader && !held.inputs.bench_tool {
         giveable(&held.inputs, room.stock, urgency, &cfg)
     } else {
-        room.stock.max(0.0).floor() as u32
+        crate::logistics::spare_units(room.stock, 0.0)
     };
     if cap.min(amount) > 0 && room.pack_units == 0 {
         return Err(format!("Band {} can carry no more this turn.", from.0));
@@ -319,7 +321,8 @@ pub fn apply_supply_move_from_store(
         .map(|q| q.amount)
         .sum();
     let held =
-        (open_store.held.get(good).copied().unwrap_or(0.0).floor() as u32).saturating_sub(promised);
+        crate::logistics::spare_units(open_store.held.get(good).copied().unwrap_or(0.0), 0.0)
+            .saturating_sub(promised);
     if held == 0 {
         return Err(format!("The store at ({x}, {y}) holds no {good}."));
     }
@@ -517,7 +520,11 @@ pub fn apply_supply_fill(
                     if militia_short == 0 {
                         break;
                     }
-                    if store.held.get(&item).is_none_or(|held| held.floor() < 1.0) {
+                    if store
+                        .held
+                        .get(&item)
+                        .is_none_or(|held| crate::logistics::spare_units(*held, 0.0) < 1)
+                    {
                         continue;
                     }
                     let Ok(units) = apply_supply_move_from_store(
@@ -552,7 +559,7 @@ pub fn apply_supply_fill(
             let Some(&held) = store.held.get(&key) else {
                 continue;
             };
-            if held.floor() < 1.0 {
+            if crate::logistics::spare_units(held, 0.0) < 1 {
                 continue;
             }
             let Ok(units) = apply_supply_move_from_store(
@@ -831,6 +838,15 @@ pub fn apply_store_goal(
             "The tribe has no leader yet - a store goal needs one; move its goods by hand."
                 .to_string(),
         );
+    }
+    // **A bench tool stays with its band** (a loom, a frame, an awl, a billet): no goal for one.
+    if value.is_some()
+        && world
+            .resource::<crate::equipment_config::EquipmentConfigHandle>()
+            .get()
+            .is_bench_tool(&good)
+    {
+        return Err("A storehouse does not take bench tools.".to_string());
     }
     if value.is_some() && !store_kind_holds(world, holds, &good) {
         return Err(format!(

@@ -1038,11 +1038,12 @@ fn shortfalls_for(
         .filter_map(|input| {
             let required = scalar_from_f32(input.amount * tiers.material_efficiency);
             let held = store.material_total(&input.material);
-            (held < required).then(|| MaterialShortfallState {
+            let (required, held) = (required.to_f32(), held.to_f32());
+            (!crate::logistics::has_enough(held, required)).then(|| MaterialShortfallState {
                 material_id: input.material.clone(),
-                required: required.to_f32(),
-                held: held.to_f32(),
-                short: (required - held).to_f32(),
+                required,
+                held,
+                short: crate::logistics::lack_amount(required, held),
             })
         })
         .collect()
@@ -1072,11 +1073,13 @@ fn refusal_reasons(
         });
     }
     for shortfall in shortfalls {
-        // **The NUMBER, never "cannot craft".** One decimal, because a material accumulates
-        // fractionally and *"short 5 bone"* on a band holding 4.9 would be a lie by a whole unit.
+        // **The NUMBER, never "cannot craft".** One decimal (two under a tenth, so a real lack never
+        // prints 0.0), because a material accumulates fractionally and *"short 5 bone"* on a band
+        // holding 4.9 would be a lie by a whole unit.
         reasons.push(format!(
-            "Short {:.1} {}",
-            shortfall.short, shortfall.material_id
+            "Short {} {}",
+            crate::logistics::lack_text(shortfall.short),
+            shortfall.material_id
         ));
     }
     reasons

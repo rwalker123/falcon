@@ -2,7 +2,8 @@
 //! work himself: [`refresh_tribe_proposals`] offers **one** candidate per tribe and the player answers
 //! `tribe_proposal <f> <b> approve <key>` or `defer <key>` ("Not now").
 //!
-//! The candidates are ranked monument, then storage pits, then roads:
+//! The candidates are ranked storage, then monument, then roads (stock is lost every turn a store is
+//! missing, and a member offers no store itself, so a monument left unanswered must never hide it):
 //!
 //! * a **monument** at the members' shared gathering place (the leader band's `belief_anchor`), on the
 //!   rungs `belief_config.json -> improvement_belief` lists, through the gate `tribe_work` itself runs
@@ -183,41 +184,162 @@ fn owns_a_store(world: &World, band: BandId, faction: FactionId, holds: StoreHol
         })
 }
 
-/// Whether the tribe owns a store that holds `holds` within the supply reach of `camp`: a member
-/// there has a store of its tribe's to put into and fetch from, so it is offered none of its own.
-fn tribe_store_in_reach(world: &World, tribe: &Tribe, camp: UVec2, holds: StoreHolds) -> bool {
+/// The supply reach and the map's shape, read once: what every "within reach of the camp" test needs.
+struct Reach {
+    reach: u32,
+    width: u32,
+    height: u32,
+    wrap: bool,
+}
+
+fn reach_of(world: &World) -> Option<Reach> {
+    let reach = world
+        .get_resource::<crate::SupplyNetworkConfigHandle>()?
+        .get()
+        .reach_tiles;
+    let registry = world.resource::<crate::TileRegistry>();
+    Some(Reach {
+        reach,
+        width: registry.width,
+        height: registry.height,
+        wrap: world
+            .resource::<crate::SimulationConfig>()
+            .map_topology
+            .wrap_horizontal,
+    })
+}
+
+/// Whether the tribe owns a **standing store with room left** that holds `holds` within the supply
+/// reach of `camp`: a member there has a store of its tribe's to put into, so it is offered none. A
+/// full one does not count - the member's goods still lie in the open (goods) or its food still
+/// rots (food), and the tribe proposes the next store.
+fn tribe_store_with_room_in_reach(
+    world: &World,
+    tribe: &Tribe,
+    camp: UVec2,
+    holds: StoreHolds,
+) -> bool {
+    let Some(reach) = reach_of(world) else {
+        return false;
+    };
+    crate::fixed_store::tribe_store_sites_in_world(world)
+        .iter()
+        .any(|site| {
+            site.tribe == tribe.id
+                && site.spec.holds == holds
+                && site.room > 0.0
+                && hex_distance_wrapped(camp, site.tile, reach.width, reach.wrap) <= reach.reach
+        })
+}
+
+/// **WHETHER A TRIBE STORE THAT HOLDS `holds` IS ALREADY UNDER WAY within reach of `camp`**: a tribe
+/// work toward a store rung of that kind the tile has not reached yet, or a tribe-owned improvement on
+/// such a branch that is no store yet (being built). The leader proposes no second one meanwhile.
+fn tribe_store_under_way(world: &World, tribe: &Tribe, camp: UVec2, holds: StoreHolds) -> bool {
+    let Some(reach) = reach_of(world) else {
+        return false;
+    };
     let ladder = world.resource::<crate::LadderConfigHandle>().get();
     let keeping = world
         .resource::<crate::demographics_config::DemographicsConfigHandle>()
         .get();
-    let Some(reach) = world
-        .get_resource::<crate::SupplyNetworkConfigHandle>()
-        .map(|handle| handle.get().reach_tiles)
-    else {
-        return false;
+    let improvements = world.resource::<crate::tile_improvement::TileImprovementRegistry>();
+    let near =
+        |tile: UVec2| hex_distance_wrapped(camp, tile, reach.width, reach.wrap) <= reach.reach;
+    let is_store_branch = |branch: BranchId| {
+        keeping
+            .keeping
+            .fixed_stores
+            .iter()
+            .any(|store| store.holds == holds && store.rung.branch == branch)
     };
-    let width = world.resource::<crate::TileRegistry>().width;
-    let wrap = world
-        .resource::<crate::SimulationConfig>()
-        .map_topology
-        .wrap_horizontal;
-    world
-        .resource::<crate::tile_improvement::TileImprovementRegistry>()
-        .iter()
-        .any(|improvement| {
+    let work_under_way = tribe.works.iter().any(|work| {
+        let Some(target) = work.target_rung else {
+            return false;
+        };
+        is_store_branch(work.branch)
+            && near(work.tile)
+            && !improvements
+                .get(work.tile, work.branch)
+                .is_some_and(|held| ladder.at_or_above(held.held_rung(), target))
+    });
+    work_under_way
+        || improvements.iter().any(|improvement| {
             improvement.owner_tribe() == Some(tribe.id)
-                && keeping
-                    .keeping
-                    .store_spec(&ladder, improvement.held_rung())
-                    .is_some_and(|spec| spec.holds == holds)
-                && hex_distance_wrapped(camp, improvement.tile, width, wrap) <= reach
+                && is_store_branch(improvement.branch)
+                && near(improvement.tile)
+                && crate::fixed_store::store_view(&keeping.keeping, &ladder, improvement).is_none()
         })
 }
 
-/// The storage candidates: a pit for each member with no food store of its own or its tribe's in reach
-/// and food rotting at least `storage_build_min_saved` a turn, then a storehouse for each member with
-/// no goods store of its own or its tribe's in reach and spare goods wearing out at least
-/// `storehouse_build_min_saved` a turn (the chief's own `storageSaves` reading for both).
+/// **WHERE THE TRIBE WOULD RAISE `rung` FOR `member`**: its camp hex, else the nearest hex within the
+/// supply reach of the camp that the verb's gate allows and nothing blocks (ties by row, then column).
+/// A hex is free when the tribe has no work on it and its branch holds nothing there - or holds the
+/// tribe's own store that `rung` raises (a granary on the tribe's pit). The `bool` is `true` for
+/// that upgrade of a standing tribe store.
+fn store_site(
+    world: &World,
+    tribe: &Tribe,
+    member: &Member,
+    ladder: &crate::intensification::LadderConfig,
+    rung: RungId,
+) -> Option<(UVec2, bool)> {
+    let reach = reach_of(world)?;
+    let improvements = world.resource::<crate::tile_improvement::TileImprovementRegistry>();
+    let mut tiles = crate::grid_utils::hex_range_tiles(
+        member.camp,
+        reach.reach,
+        reach.width,
+        reach.height,
+        reach.wrap,
+    );
+    tiles.sort_by_key(|tile| {
+        (
+            hex_distance_wrapped(member.camp, *tile, reach.width, reach.wrap),
+            tile.y,
+            tile.x,
+        )
+    });
+    tiles.into_iter().find_map(|tile| {
+        let held = improvements.get(tile, rung.branch);
+        let upgrade = held
+            .is_some_and(|held| held.owner_tribe() == Some(tribe.id) && held.held_rung() != rung);
+        let free = held.is_none_or(|held| {
+            held.owner_tribe() == Some(tribe.id)
+                || ladder
+                    .root_of(rung.branch)
+                    .is_some_and(|root| held.held_rung() == root.rung_id())
+        });
+        (free
+            && !tribe
+                .works
+                .iter()
+                .any(|work| work.same_site(tile, rung.branch))
+            && !crate::warn_off::promised_or_held(
+                world,
+                tribe.faction,
+                &crate::warn_off::SourceRef::tile(tile),
+            )
+            && crate::build_gates::with_scene(world, |scene| {
+                crate::build_gates::validate_tile_verb(
+                    scene,
+                    tribe.faction,
+                    tile,
+                    rung.branch,
+                    ladder.rung(rung),
+                )
+            })
+            .is_ok())
+        .then_some((tile, upgrade))
+    })
+}
+
+/// The storage candidates, member by member: a food store (a pit, or a granary on the tribe's own
+/// full pit) for each member whose food rots at least `storage_build_min_saved` a turn and that has
+/// no food store of its own or a tribe's with room left in reach; then a storehouse for each member
+/// whose goods still lie in the open after all shelter and lose at least `storehouse_build_min_saved`
+/// a turn (the chief's own `storageSaves` reading for both). None for a kind while one is under way
+/// within the member's reach. The site is the member's camp, else the nearest free hex in reach.
 fn storage_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<Candidate> {
     let ladder = world.resource::<crate::LadderConfigHandle>().get();
     let orders = world
@@ -238,11 +360,11 @@ fn storage_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<C
             continue;
         };
         let has_food_store = owns_a_store(world, member.band, tribe.faction, StoreHolds::Food)
-            || tribe_store_in_reach(world, tribe, member.camp, StoreHolds::Food);
-        let has_goods_store = owns_a_store(world, member.band, tribe.faction, StoreHolds::Goods)
-            || tribe_store_in_reach(world, tribe, member.camp, StoreHolds::Goods);
-        // The pit is the tile-kind store rung the band's own `storageSaves` quotes the most for.
-        let mut best: Option<(f32, RungId)> = None;
+            || tribe_store_with_room_in_reach(world, tribe, member.camp, StoreHolds::Food)
+            || tribe_store_under_way(world, tribe, member.camp, StoreHolds::Food);
+        // The food store is the tile-kind store rung the band's own `storageSaves` quotes the most for;
+        // a raise of the tribe's own store comes before a second one.
+        let mut best: Option<(bool, f32, RungId, UVec2)> = None;
         if !has_food_store {
             for row in spoilage
                 .actionable(orders.storage_build_min_saved)
@@ -251,83 +373,70 @@ fn storage_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<C
                 let Ok(rung) = row.rung.parse::<RungId>() else {
                     continue;
                 };
-                if allowed_here(world, tribe, member, &ladder, rung)
-                    && best.is_none_or(|(saved, _)| row.food_saved > saved)
-                {
-                    best = Some((row.food_saved, rung));
+                let Some((site, upgrade)) = store_site(world, tribe, member, &ladder, rung) else {
+                    continue;
+                };
+                if best.is_none_or(|(was_upgrade, saved, ..)| {
+                    (upgrade, row.food_saved) > (was_upgrade, saved)
+                }) {
+                    best = Some((upgrade, row.food_saved, rung, site));
                 }
             }
         }
-        let storehouse = (!has_goods_store)
-            .then(|| spoilage.actionable_goods(orders.storehouse_build_min_saved))
-            .flatten()
-            .and_then(|row| row.rung.parse::<RungId>().ok())
-            .filter(|rung| allowed_here(world, tribe, member, &ladder, *rung));
-        if let Some((_, rung)) = best {
-            pits.extend(storage_candidate(world, tribe, member, &ladder, rung));
+        if let Some((_, _, rung, site)) = best {
+            pits.extend(storage_candidate(world, tribe, member, &ladder, rung, site));
         }
-        if let Some(rung) = storehouse {
-            houses.extend(storage_candidate(world, tribe, member, &ladder, rung));
+        // The storehouse: the goods still lying in the open after every shelter, own and tribe's.
+        let wears = spoilage
+            .storehouse_anywhere
+            .as_ref()
+            .filter(|row| row.lesson_known && row.goods_saved >= orders.storehouse_build_min_saved);
+        if let Some(row) = wears {
+            if !tribe_store_under_way(world, tribe, member.camp, StoreHolds::Goods) {
+                if let Ok(rung) = row.rung.parse::<RungId>() {
+                    if let Some((site, _)) = store_site(world, tribe, member, &ladder, rung) {
+                        houses.extend(storage_candidate(world, tribe, member, &ladder, rung, site));
+                    }
+                }
+            }
         }
     }
+    let mut seen = std::collections::BTreeSet::new();
     pits.extend(houses);
+    pits.retain(|candidate| seen.insert(candidate.key.clone()));
     pits
 }
 
-/// Whether the tile verb for `rung` is open to the tribe's people on the member's camp.
-fn allowed_here(
-    world: &World,
-    tribe: &Tribe,
-    member: &Member,
-    ladder: &crate::intensification::LadderConfig,
-    rung: RungId,
-) -> bool {
-    crate::build_gates::with_scene(world, |scene| {
-        crate::build_gates::validate_tile_verb(
-            scene,
-            tribe.faction,
-            member.camp,
-            rung.branch,
-            ladder.rung(rung),
-        )
-    })
-    .is_ok()
-}
-
-/// The candidate for `rung` on `member`'s camp, `None` when the tribe already has a work there.
+/// The candidate for `rung` on `site` for `member`.
 fn storage_candidate(
     world: &World,
     tribe: &Tribe,
     member: &Member,
     ladder: &crate::intensification::LadderConfig,
     rung: RungId,
+    site: UVec2,
 ) -> Option<Candidate> {
     if tribe
         .works
         .iter()
-        .any(|work| work.same_site(member.camp, rung.branch))
+        .any(|work| work.same_site(site, rung.branch))
     {
         return None;
     }
     let name = band_name(world, member.entity, member.band);
     Some(Candidate {
-        key: format!(
-            "{KIND_STORAGE}:{}@{},{}",
-            rung.wire_key(),
-            member.camp.x,
-            member.camp.y
-        ),
+        key: format!("{KIND_STORAGE}:{}@{},{}", rung.wire_key(), site.x, site.y),
         kind: KIND_STORAGE,
         action: format!(
             "{} for {name} at ({}, {})",
             proposal_phrase(ladder.rung(rung)),
-            member.camp.x,
-            member.camp.y
+            site.x,
+            site.y
         ),
-        tile: member.camp,
+        tile: site,
         for_band: member.band.0,
         works: vec![WorkSpec {
-            tile: member.camp,
+            tile: site,
             branch: rung.branch,
             rung,
         }],
@@ -456,14 +565,14 @@ fn road_candidates(
     found
 }
 
-/// Every proposal the leader could make now, ranked: monument, storage pits, roads.
+/// Every proposal the leader could make now, ranked: storage, monument, roads.
 fn candidates(world: &mut World, id: TribeId) -> Vec<Candidate> {
     let Some(tribe) = world.resource::<TribeRegistry>().get(id).cloned() else {
         return Vec::new();
     };
     let members = resident_members(world, &tribe.members);
-    let mut found = monument_candidates(world, &tribe, &members);
-    found.extend(storage_candidates(world, &tribe, &members));
+    let mut found = storage_candidates(world, &tribe, &members);
+    found.extend(monument_candidates(world, &tribe, &members));
     // The monument and the pits are works on a tile; a tile the tribe's people promised to leave is
     // no ground to propose on (`docs/plan_warn_off.md` §2). A road is no source and stays.
     found.retain(|candidate| {

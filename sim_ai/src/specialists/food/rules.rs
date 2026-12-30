@@ -12,7 +12,7 @@
 
 use sim_runtime::{
     CommandPayload, FloraShareInfo, ForagePatchState, HerdTelemetryState, KitOptionState,
-    LaborAssignmentState, PopulationCohortState,
+    LaborAssignmentState, PopulationCohortState, TribeOrderAction,
 };
 
 use super::ledger::{
@@ -27,7 +27,7 @@ use super::sources::{
 use super::{
     Food, INTENT_ASSIGN, INTENT_DRAWDOWN, INTENT_DROP_STORE, INTENT_FEED_MOVE, INTENT_HOLD,
     INTENT_HUNT, INTENT_PROPOSAL, INTENT_ROOM, INTENT_SETTLE, INTENT_SPLIT, INTENT_STORAGE,
-    INTENT_UPGRADE, NO_MAX, ROLE_FORAGE, ROLE_HUNT,
+    INTENT_TRIBE_STORE, INTENT_UPGRADE, NO_MAX, ROLE_FORAGE, ROLE_HUNT,
 };
 use crate::board::{Demand, Resource, BARE_KIT_ID};
 use crate::geometry::Tile;
@@ -7928,10 +7928,14 @@ impl Food {
         if band.leader_kind != 0 || !self.storage_may_be_ordered(memory, band) {
             return None;
         }
+        // **A tribe member leaves its tile stores to its tribe**: the tribe leader proposes them
+        // ([`Self::answer_tribe_proposal`] approves); only the band's own rack is its to order.
+        let tribe_member = !band.tribe_name.is_empty();
         // Food storage first; a storehouse only when no food build qualifies.
         let food_save = band
             .storage_saves
             .iter()
+            .filter(|save| !(tribe_member && save.tile_kept))
             .filter(|save| {
                 save.goods_saved <= NO_GOODS_SAVED
                     && save.lesson_known
@@ -7943,7 +7947,8 @@ impl Food {
             .max_by(|a, b| a.food_saved.total_cmp(&b.food_saved));
         let save = food_save.or_else(|| {
             band.storage_saves.iter().find(|save| {
-                save.goods_saved > NO_GOODS_SAVED
+                !(tribe_member && save.tile_kept)
+                    && save.goods_saved > NO_GOODS_SAVED
                     && save.lesson_known
                     && !save.declared
                     && save.goods_saved >= band.storehouse_build_min_saved
@@ -7986,6 +7991,42 @@ impl Food {
                     save.rung, save.food_saved, save.keeping, band.storage_build_min_saved
                 )
             },
+            memo: None,
+            standing: false,
+        })
+    }
+
+    /// **APPROVE THE STORE THE TRIBE LEADER PROPOSES FOR THIS BAND** (`food:tribe_store:<band>`): the
+    /// frame's `tribeProposal` of kind `storage` naming this band. The engine already held it to the
+    /// storage levers (`storageBuildMinSaved`, `storehouseBuildMinSaved`), so the band approves it
+    /// whenever it may order a store at all ([`Self::storage_may_be_ordered`]: fed, not travelling,
+    /// no camp move planned). A proposal the band does not wait on, or one it may not order, is left.
+    pub fn answer_tribe_proposal(
+        &self,
+        memory: &SeatMemory,
+        band: &PopulationCohortState,
+    ) -> Option<Proposal> {
+        let proposal = &band.tribe_proposal;
+        if band.tribe_name.is_empty()
+            || proposal.kind != TRIBE_STORAGE_KIND
+            || proposal.for_band != band.band_id
+            || !self.storage_may_be_ordered(memory, band)
+        {
+            return None;
+        }
+        let commands = vec![CommandPayload::TribeOrder {
+            faction_id: self.faction,
+            band_id: band.band_id,
+            action: TribeOrderAction::ApproveProposal {
+                key: proposal.key.clone(),
+            },
+        }];
+        Some(Proposal {
+            cost: Cost::claimed(0, band.band_id, &commands),
+            commands,
+            intent: intent_key(SPECIALIST_FOOD, INTENT_TRIBE_STORE, band.band_id),
+            score: STORAGE_BUILD_SCORE,
+            reason: format!("tribe store: approve {}", proposal.key),
             memo: None,
             standing: false,
         })
@@ -8146,6 +8187,9 @@ impl Food {
         })
     }
 }
+
+/// The `kind` of a tribe leader's storage proposal (`tribe_proposals::KIND_STORAGE`).
+const TRIBE_STORAGE_KIND: &str = "storage";
 
 /// A chief proposal whose build key starts with this is a plant-ladder climb (`plant:tended@x,y`).
 const PLANT_BUILD_PREFIX: &str = "plant:";

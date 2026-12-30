@@ -253,6 +253,31 @@ fn stone_never_weathers_and_takes_no_room() {
     );
 }
 
+/// A pile far under a unit: the wear must act on its exact figure, never a two-decimal rounding.
+const SMALL_PILE: f32 = 0.3;
+
+/// **NOTHING STORED IS ROUNDED**: the two-decimal rule judges "enough", it never rounds a pile, so a
+/// stock of 0.3 wood left in the open still wears turn after turn.
+#[test]
+fn a_pile_under_a_unit_in_the_open_still_wears() {
+    let (mut app, band) = world();
+    stock_material(&mut app, band, WOOD, SMALL_PILE);
+    let mut previous = SMALL_PILE;
+    for _ in 0..SIX_TURNS {
+        weather(&mut app);
+        let held = app
+            .world
+            .get::<core_sim::PopulationCohort>(band)
+            .unwrap()
+            .stores
+            .material_total(WOOD)
+            .to_f32();
+        assert!(held < previous, "the pile wore: {previous} -> {held}");
+        previous = held;
+    }
+    assert!(line(&app, OWNER, WOOD).lost > 0.0, "and the loss is booked");
+}
+
 /// **A STOREHOUSE TOO SMALL SHELTERS THE SHORTEST-LIVED GOODS FIRST** and the rest wears;
 /// sheltered + open is the spare stock.
 #[test]
@@ -1310,4 +1335,524 @@ fn with_envelope<R>(app: &mut App, f: impl FnOnce(fb::WorldSnapshot<'_>) -> R) -
     let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
     let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
     f(envelope.payload_as_snapshot().expect("a snapshot"))
+}
+
+// ---------------------------------------------------------------------------------------------
+// A tribe's storehouse shelters its members' own idle goods (#1077)
+// ---------------------------------------------------------------------------------------------
+
+/// A hex beside the camp: one step from it, inside the supply reach.
+fn beside_camp() -> UVec2 {
+    UVec2::new(CAMP.0 + 1, CAMP.1)
+}
+
+/// Move `band` onto `at`.
+fn stand_on(app: &mut App, band: Entity, at: UVec2) {
+    let tile = app
+        .world
+        .resource::<TileRegistry>()
+        .index(at.x, at.y)
+        .expect("the harness map carries the tile");
+    app.world
+        .get_mut::<PopulationCohort>(band)
+        .unwrap()
+        .current_tile = tile;
+}
+
+/// Give band `id` (a new band at `at`) `TEN` spare spears.
+fn spear_band(app: &mut App, id: u64, at: UVec2) -> Entity {
+    let band = spawn_band(app, id, FACTION, at);
+    let mut kit = BandEquipment::default();
+    kit.stock(SPEARS, TEN, SPEAR_TIER, None);
+    app.world.entity_mut(band).insert(kit);
+    band
+}
+
+/// The bands `ids` as one tribe (the first has a chief); the tribe's id.
+fn found_tribe(app: &mut App, chief: Entity, ids: &[u64]) -> core_sim::TribeId {
+    core_sim::give_band_leader(
+        &mut app.world,
+        chief,
+        Some("Chief"),
+        core_sim::LeaderKind::Chief,
+        1,
+    );
+    let members: std::collections::BTreeSet<BandId> = ids.iter().map(|id| BandId(*id)).collect();
+    core_sim::found_scenario_tribe(&mut app.world, FACTION, &members, camp(), None)
+        .expect("a tribe is founded")
+}
+
+/// A finished storehouse on `tile`, the tribe's.
+fn raise_tribe_storehouse(app: &mut App, tile: UVec2, tribe: core_sim::TribeId) {
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let (base, width) = tile_rung_span(storehouse(), &ladder);
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .place_owned(
+            tile,
+            goods_stores(),
+            FACTION,
+            Some(core_sim::tile_improvement::StoreOwner::Tribe(tribe)),
+            &ladder,
+        )
+        .set_position(base + width, &ladder);
+}
+
+/// What the weather says the store at `tile` shelters of `good`.
+fn sheltered_in(app: &App, tile: UVec2, good: &str) -> f32 {
+    app.world
+        .resource::<GoodsWeather>()
+        .stores
+        .get(&(tile.y, tile.x, goods_stores()))
+        .and_then(|goods| goods.get(good))
+        .copied()
+        .unwrap_or(0.0)
+}
+
+/// A tribe of two spear bands on the camp with the tribe's storehouse on it.
+fn tribe_with_two_spear_bands() -> (App, Entity, Entity, core_sim::TribeId) {
+    let (mut app, one) = world();
+    let two = spear_band(&mut app, NEIGHBOUR, camp());
+    let tribe = found_tribe(&mut app, one, &[OWNER, NEIGHBOUR]);
+    raise_tribe_storehouse(&mut app, camp(), tribe);
+    (app, one, two, tribe)
+}
+
+/// **A TRIBE'S STOREHOUSE ROOFS ITS MEMBERS' IDLE GEAR, AND THE GEAR STAYS THEIR OWN.**
+#[test]
+fn a_tribe_storehouse_shelters_its_members_idle_spears_and_they_stay_the_bands() {
+    let (mut app, one, two, _) = tribe_with_two_spear_bands();
+    weather(&mut app);
+    for id in [OWNER, NEIGHBOUR] {
+        let spears = line(&app, id, SPEARS);
+        assert_eq!(spears.sheltered, TEN as f32, "band {id} is roofed");
+        assert_eq!(spears.open, 0.0);
+        assert_eq!(spears.lost, 0.0, "nothing wears under the roof");
+    }
+    assert_eq!(sheltered_in(&app, camp(), SPEARS), (2 * TEN) as f32);
+    assert_eq!(spears_held(&app, one), TEN as f32, "still the band's stock");
+    assert_eq!(spears_held(&app, two), TEN as f32);
+    let store = app
+        .world
+        .resource::<TileImprovementRegistry>()
+        .get(camp(), goods_stores())
+        .unwrap();
+    assert_eq!(store.goods_items.count_of(SPEARS), 0, "nothing moved");
+}
+
+/// **WHAT WAS PUT INTO THE STORE HAS THE ROOM FIRST**: the room for members' goods is the capacity
+/// less the real contents, and sheltering never changes what the next put-in finds.
+#[test]
+fn what_was_put_in_has_the_room_first_and_shelter_never_takes_it_from_a_put_in() {
+    const CAPACITY: f32 = 15.0;
+    const PUT_IN: u32 = 5;
+    let (mut app, _, _, _) = tribe_with_two_spear_bands();
+    set_storehouse_capacity(&mut app, CAPACITY);
+    {
+        let (_, kit) = {
+            let mut put = BandEquipment::default();
+            put.stock(SPEARS, PUT_IN, SPEAR_TIER, None);
+            let batches = put.shed_units(SPEARS, PUT_IN);
+            (put, batches)
+        };
+        app.world
+            .resource_mut::<TileImprovementRegistry>()
+            .get_mut(camp(), goods_stores())
+            .unwrap()
+            .goods_items
+            .place_batches(SPEARS, kit);
+    }
+    let room = |app: &App| {
+        core_sim::fixed_store::tribe_store_sites_in_world(&app.world)
+            .iter()
+            .find(|site| site.tile == camp())
+            .map(|site| site.room)
+            .expect("the tribe's store stands")
+    };
+    let before = room(&app);
+    assert_eq!(before, CAPACITY - PUT_IN as f32);
+    weather(&mut app);
+    assert_eq!(
+        sheltered_in(&app, camp(), SPEARS),
+        before,
+        "members' goods take what room the contents left, and no more"
+    );
+    assert_eq!(room(&app), before, "a put-in is offered the same room");
+    let open: f32 = [OWNER, NEIGHBOUR]
+        .iter()
+        .map(|id| line(&app, *id, SPEARS).open)
+        .sum();
+    assert_eq!(open, (2 * TEN) as f32 - before, "the rest lies in the open");
+}
+
+/// **MEMBERS SHARE THE ROOM IN ONE ORDER**: the shortest open life, then the nearest to the store,
+/// then the lower band id - and no band id counts for more than that last tie.
+#[test]
+fn members_share_the_last_room_nearest_first_then_by_id_and_swapping_ids_changes_nothing_else() {
+    let sheltered_by = |near_id: u64, far_id: u64| {
+        let (mut app, near) = world();
+        // `world()` made OWNER; reuse it as whichever band the claim names by moving it.
+        let far = spear_band(&mut app, NEIGHBOUR, camp());
+        let (near_band, far_band) = if near_id == OWNER {
+            (near, far)
+        } else {
+            (far, near)
+        };
+        stand_on(&mut app, near_band, camp());
+        stand_on(&mut app, far_band, beside_camp());
+        let chief = near_band;
+        let tribe = found_tribe(&mut app, chief, &[OWNER, NEIGHBOUR]);
+        raise_tribe_storehouse(&mut app, camp(), tribe);
+        set_storehouse_capacity(&mut app, TEN as f32);
+        weather(&mut app);
+        (
+            line(&app, near_id, SPEARS).sheltered,
+            line(&app, far_id, SPEARS).sheltered,
+        )
+    };
+    assert_eq!(
+        sheltered_by(OWNER, NEIGHBOUR),
+        (TEN as f32, 0.0),
+        "the nearer band is roofed, the lower id"
+    );
+    assert_eq!(
+        sheltered_by(NEIGHBOUR, OWNER),
+        (TEN as f32, 0.0),
+        "the nearer band is roofed, the higher id: ids do not decide"
+    );
+    // Equal distance: the lower band id.
+    let (mut app, one, two, _) = tribe_with_two_spear_bands();
+    set_storehouse_capacity(&mut app, TEN as f32);
+    weather(&mut app);
+    assert_eq!(line(&app, OWNER, SPEARS).sheltered, TEN as f32);
+    assert_eq!(line(&app, NEIGHBOUR, SPEARS).sheltered, 0.0);
+    let _ = (one, two);
+}
+
+/// **THE SHORTEST OPEN LIFE COMES FIRST, WHOSEVER IT IS**: a higher-id band's spears (60 turns) are
+/// roofed before a lower-id band's wood (240).
+#[test]
+fn the_goods_that_wear_soonest_are_roofed_first_across_members() {
+    let (mut app, one, _two, _) = tribe_with_two_spear_bands();
+    stock_material(&mut app, one, WOOD, 40.0);
+    app.world
+        .get_mut::<BandEquipment>(one)
+        .unwrap()
+        .shed_units(SPEARS, TEN);
+    set_storehouse_capacity(&mut app, TEN as f32);
+    weather(&mut app);
+    assert_eq!(line(&app, NEIGHBOUR, SPEARS).sheltered, TEN as f32);
+    assert_eq!(
+        line(&app, OWNER, WOOD).sheltered,
+        0.0,
+        "no room left for wood"
+    );
+    assert!(
+        line(&app, OWNER, WOOD).lost > 0.0,
+        "liveness: the wood wears"
+    );
+}
+
+/// **A STORE FALLING IN SHELTERS NOTHING, AND A BAND OUTSIDE THE TRIBE GETS NONE.**
+#[test]
+fn a_falling_tribe_store_and_a_non_member_shelter_nothing() {
+    let (mut app, _, _, tribe) = tribe_with_two_spear_bands();
+    app.world
+        .resource_mut::<core_sim::TribeRegistry>()
+        .get_mut(tribe)
+        .unwrap()
+        .members
+        .remove(&BandId(NEIGHBOUR));
+    weather(&mut app);
+    assert_eq!(line(&app, OWNER, SPEARS).sheltered, TEN as f32, "liveness");
+    assert_eq!(
+        line(&app, NEIGHBOUR, SPEARS).sheltered,
+        0.0,
+        "a band outside the tribe is not roofed"
+    );
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let (base, width) = tile_rung_span(storehouse(), &ladder);
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .get_mut(camp(), goods_stores())
+        .unwrap()
+        .set_position(base + width - 2.0, &ladder);
+    weather(&mut app);
+    assert_eq!(
+        line(&app, OWNER, SPEARS).sheltered,
+        0.0,
+        "a falling store shelters nothing"
+    );
+}
+
+/// **A BAND USES ITS OWN STORE FIRST, THEN THE TRIBE'S.**
+#[test]
+fn a_band_fills_its_own_store_before_its_tribes() {
+    let (mut app, _, _, _) = tribe_with_two_spear_bands();
+    let own = beside_camp();
+    raise_storehouse(&mut app, own, Some(BandId(OWNER)));
+    set_storehouse_capacity(&mut app, TEN as f32);
+    weather(&mut app);
+    assert_eq!(
+        sheltered_in(&app, own, SPEARS),
+        TEN as f32,
+        "own store first"
+    );
+    assert_eq!(
+        sheltered_in(&app, camp(), SPEARS),
+        TEN as f32,
+        "the tribe's store roofs the other band, not the one already roofed"
+    );
+    assert_eq!(line(&app, OWNER, SPEARS).sheltered, TEN as f32);
+}
+
+/// **A LOADED WORLD'S FIRST FRAME SHOWS THE SAME SHELTERED WEIGHT AS THE SAVED ONE.**
+#[test]
+fn a_tribe_stores_sheltered_weight_is_published_and_survives_a_save() {
+    let (mut app, _, _, _) = tribe_with_two_spear_bands();
+    weather(&mut app);
+    let sheltered_weight = |app: &mut App| {
+        with_envelope(app, |snapshot| {
+            let rows = snapshot
+                .routes()
+                .and_then(|section| section.tileImprovements())
+                .expect("improvement rows");
+            let row = rows
+                .iter()
+                .find(|row| row.tileX() == CAMP.0 && row.tileY() == CAMP.1)
+                .expect("the storehouse row");
+            (row.shelteredWeight(), row.storedWeight())
+        })
+    };
+    let saved = sheltered_weight(&mut app);
+    let carry = app
+        .world
+        .resource::<core_sim::ExpeditionConfigHandle>()
+        .get()
+        .carry
+        .item_carry_weight;
+    assert_eq!(saved.0, 2.0 * TEN as f32 * carry, "published");
+    assert_eq!(
+        saved.1, saved.0,
+        "the stored weight counts it with the contents"
+    );
+    let state = core_sim::sim_state::capture_sim_state(&app.world);
+    core_sim::sim_state::restore_sim_state(&mut app.world, &state);
+    assert_eq!(
+        sheltered_weight(&mut app),
+        saved,
+        "first frame of a loaded world"
+    );
+}
+
+/// A store row's goods as `(good, amount, sheltered)` and its `shelteredWeight`, read off the frame.
+fn stored_goods_row(app: &mut App, at: UVec2) -> (Vec<(String, f32, f32)>, f32) {
+    with_envelope(app, |snapshot| {
+        let row = snapshot
+            .routes()
+            .and_then(|section| section.tileImprovements())
+            .expect("improvement rows")
+            .iter()
+            .find(|row| row.tileX() == at.x && row.tileY() == at.y)
+            .expect("the storehouse row");
+        let goods = row
+            .storedGoods()
+            .map(|goods| {
+                goods
+                    .iter()
+                    .map(|good| {
+                        (
+                            good.good().unwrap_or_default().to_string(),
+                            good.amount(),
+                            good.sheltered(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        (goods, row.shelteredWeight())
+    })
+}
+
+/// **A TRIBE STORE'S ROW SPLITS WHAT IT HOLDS FROM WHAT IT ONLY ROOFS**: each good's `sheltered` is
+/// the part of its `amount` that is the bands' own, `amount - sheltered` is exactly the store's real
+/// contents, and the sheltered amounts weigh `shelteredWeight`. **A BAND'S OWN STORE READS 0 FOR
+/// BOTH**: everything in it is its owner's, and the client lists `amount - sheltered`.
+#[test]
+fn a_stored_goods_row_splits_the_roofed_part_from_the_real_contents() {
+    const PUT_IN: u32 = 3;
+    let (mut app, one, _two, _) = tribe_with_two_spear_bands();
+    let own = beside_camp();
+    raise_storehouse(&mut app, own, Some(BandId(OWNER)));
+    weather(&mut app);
+    {
+        let batches = app
+            .world
+            .get_mut::<BandEquipment>(one)
+            .unwrap()
+            .shed_units(SPEARS, PUT_IN);
+        let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
+        let house = registry.get_mut(camp(), goods_stores()).unwrap();
+        house.goods_items.place_batches(SPEARS, batches);
+    }
+    let held = {
+        let registry = app.world.resource::<TileImprovementRegistry>();
+        registry
+            .get(camp(), goods_stores())
+            .unwrap()
+            .goods_items
+            .total_units() as f32
+    };
+    assert!(held > 0.0, "liveness: the store holds something real");
+    let carry = app
+        .world
+        .resource::<core_sim::ExpeditionConfigHandle>()
+        .get()
+        .carry
+        .item_carry_weight;
+    let (rows, sheltered_weight) = stored_goods_row(&mut app, camp());
+    let spears = rows
+        .iter()
+        .find(|(good, _, _)| good == SPEARS)
+        .expect("spears row");
+    assert!(spears.2 > 0.0, "liveness: some of it is only roofed");
+    assert_eq!(
+        spears.1 - spears.2,
+        held,
+        "amount - sheltered is the contents"
+    );
+    let roofed: f32 = rows.iter().map(|(_, _, sheltered)| sheltered * carry).sum();
+    assert_eq!(
+        roofed, sheltered_weight,
+        "the sheltered amounts weigh shelteredWeight"
+    );
+    // The band's own store beside it.
+    let (own_rows, own_weight) = stored_goods_row(&mut app, own);
+    let own_spears = own_rows
+        .iter()
+        .find(|(good, _, _)| good == SPEARS)
+        .expect("liveness: the band's store roofs its spears");
+    assert!(own_spears.1 > 0.0);
+    assert_eq!(own_spears.2, 0.0, "a band's own store shelters nothing");
+    assert_eq!(own_weight, 0.0, "and weighs no sheltered goods");
+}
+
+/// **WHAT AN UNKEPT IMPROVEMENT WOULD LAST IS PUBLISHED FOR THE VIEWER'S OWN PEOPLE**: a kept storehouse
+/// reads 33 turns (3 of grace and the decay through its span), a pit 23, and the figure is the one
+/// `turnsUntilLost` counts down from on the first unkept turn. Another people's reads -1 and not ours.
+#[test]
+fn an_improvements_unkept_lifetime_is_published_for_its_own_people_only() {
+    const STOREHOUSE_UNKEPT: u32 = 33;
+    const PIT_UNKEPT: u32 = 23;
+    let (mut app, _band) = world();
+    raise_storehouse(&mut app, camp(), Some(BandId(OWNER)));
+    dig_pit_here(&mut app);
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let keeping = app.world.resource::<DemographicsConfigHandle>().get();
+    let unkept = |app: &App, tile: UVec2, branch: BranchId| {
+        let registry = app.world.resource::<TileImprovementRegistry>();
+        core_sim::fixed_store::turns_if_unkept(
+            &keeping.keeping,
+            &ladder,
+            registry.get(tile, branch).unwrap(),
+        )
+    };
+    assert_eq!(
+        unkept(&app, camp(), goods_stores()),
+        Some(STOREHOUSE_UNKEPT)
+    );
+    assert_eq!(unkept(&app, camp(), food_stores()), Some(PIT_UNKEPT));
+    // The same walk as the countdown: a full store left unkept from its first turn reads the same.
+    {
+        let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
+        let house = registry.get_mut(camp(), goods_stores()).unwrap();
+        let basis = house.keeping_basis(&ladder);
+        house.upkeep_demanded = Some(basis);
+        house.upkeep_supplied = 0.0;
+        house.goods_materials.deposit_material(
+            WOOD,
+            core_sim::BandKey(vec![0, 0]),
+            scalar_from_f32(1.0),
+            &Default::default(),
+        );
+    }
+    let registry = app.world.resource::<TileImprovementRegistry>();
+    assert_eq!(
+        core_sim::fixed_store::turns_until_lost(
+            &keeping.keeping,
+            &ladder,
+            registry.get(camp(), goods_stores()).unwrap()
+        ),
+        Some(STOREHOUSE_UNKEPT)
+    );
+    let read = |app: &mut App| {
+        with_envelope(app, |snapshot| {
+            snapshot
+                .routes()
+                .and_then(|section| section.tileImprovements())
+                .expect("rows")
+                .iter()
+                .find(|row| {
+                    row.tileX() == CAMP.0
+                        && row.tileY() == CAMP.1
+                        && row.branch().unwrap_or_default() == goods_stores().as_str()
+                })
+                .map(|row| (row.turnsIfUnkept(), row.ownPeople()))
+                .expect("the row")
+        })
+    };
+    assert_eq!(read(&mut app), (STOREHOUSE_UNKEPT as i32, true));
+    app.world
+        .insert_resource(ViewerFaction(FactionId(FACTION.0 + 1)));
+    assert_eq!(read(&mut app), (-1, false), "another people's is not ours");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bench tools stay with their band (#1077)
+// ---------------------------------------------------------------------------------------------
+
+const BONE_AWL: &str = "bone_awl";
+/// The opening life of an idle bench tool in the open (`weathering.bench_tool_open_life_turns`).
+const BENCH_TOOL_LIFE: f32 = 120.0;
+
+/// **AN IDLE BENCH TOOL WEARS 1/120 OF A UNIT A TURN, AND NO STOREHOUSE ROOFS IT**: the band's own
+/// store, with room, shelters the spears beside it and not the awl; a tribe's store likewise.
+#[test]
+fn an_idle_bench_tool_wears_at_its_own_life_and_no_storehouse_roofs_it() {
+    let (mut app, band) = world();
+    app.world
+        .get_mut::<BandEquipment>(band)
+        .unwrap()
+        .stock(BONE_AWL, 1, SPEAR_TIER, None);
+    raise_storehouse(&mut app, camp(), Some(BandId(OWNER)));
+    weather(&mut app);
+    let awl = line(&app, OWNER, BONE_AWL);
+    assert_eq!(awl.sheltered, 0.0, "the store beside it takes no tool");
+    assert_eq!(awl.open, 1.0);
+    assert!(
+        (awl.lost - 1.0 / BENCH_TOOL_LIFE).abs() < EPSILON * 0.1,
+        "one unit loses 1/120 a turn: {}",
+        awl.lost
+    );
+    assert_eq!(
+        line(&app, OWNER, SPEARS).sheltered,
+        TEN as f32,
+        "liveness: the same store roofs the spears"
+    );
+    assert_eq!(sheltered_in(&app, camp(), BONE_AWL), 0.0);
+}
+
+/// The same for a tribe's storehouse.
+#[test]
+fn a_tribe_storehouse_roofs_no_bench_tool() {
+    let (mut app, one, _two, _) = tribe_with_two_spear_bands();
+    app.world
+        .get_mut::<BandEquipment>(one)
+        .unwrap()
+        .stock(BONE_AWL, 2, SPEAR_TIER, None);
+    weather(&mut app);
+    assert_eq!(line(&app, OWNER, BONE_AWL).sheltered, 0.0);
+    assert_eq!(line(&app, OWNER, BONE_AWL).open, 2.0);
+    assert_eq!(sheltered_in(&app, camp(), BONE_AWL), 0.0);
+    assert_eq!(line(&app, OWNER, SPEARS).sheltered, TEN as f32, "liveness");
 }

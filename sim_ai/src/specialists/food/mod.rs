@@ -132,6 +132,8 @@ pub const INTENT_STORAGE: &str = "storage";
 pub const INTENT_DROP_STORE: &str = "drop_store";
 /// The intent of answering a chief's build proposal (approve or "Not now").
 pub const INTENT_PROPOSAL: &str = "proposal";
+/// The intent of approving the tribe leader's storage proposal for this band.
+pub const INTENT_TRIBE_STORE: &str = "tribe_store";
 pub const INTENT_HUNT: &str = "hunt";
 pub const INTENT_UPGRADE: &str = "upgrade";
 pub const INTENT_DRAWDOWN: &str = "drawdown";
@@ -654,6 +656,8 @@ impl Specialist for Food {
             out.proposals.extend(self.build_storage(memory, band));
             out.proposals.extend(self.answer_proposal(memory, band));
             out.proposals
+                .extend(self.answer_tribe_proposal(memory, band));
+            out.proposals
                 .extend(self.drop_lossy_store(band, &view.snapshot));
         }
         // **No rule opens, restaffs or builds on a source this people promised to leave or that is
@@ -1091,6 +1095,68 @@ pub(crate) mod tests {
         let mut short = band(ready, false);
         short.turns_of_food = 0.0;
         assert!(food().build_storage(&memory(), &short).is_none());
+    }
+
+    /// **A tribe member leaves its tile stores to its tribe** (#1077): a leaderless member orders no
+    /// pit or storehouse itself (its drying rack stays its own), and approves the tribe leader's
+    /// storage proposal when it names that band.
+    #[test]
+    fn a_tribe_member_leaves_tile_stores_to_the_tribe_and_approves_its_proposal() {
+        use sim_runtime::StorageSaveState;
+        const THRESHOLD: f32 = 0.2;
+        let save = |rung: &str, tile_kept: bool| StorageSaveState {
+            rung: rung.to_string(),
+            keeping: "grain".to_string(),
+            food_saved: THRESHOLD * 2.0,
+            lesson_known: true,
+            declared: false,
+            material_id: "wood".to_string(),
+            material_needed: 4.0,
+            material_on_hand: 4.0,
+            tile_kept,
+            goods_saved: 0.0,
+            build_work: CHEAP_BUILD_WORK,
+            upkeep_work: CHEAP_UPKEEP_WORK,
+        };
+        let member = |save: StorageSaveState, tribe: &str| {
+            let mut band = fed(own_band(&a_view()).clone());
+            band.storage_build_min_saved = THRESHOLD;
+            band.storage_saves = vec![save];
+            band.tribe_name = tribe.to_string();
+            band
+        };
+        let pit = save("food_stores:storage_pit", true);
+        assert!(food()
+            .build_storage(&memory(), &member(pit.clone(), ""))
+            .is_some());
+        assert!(food()
+            .build_storage(&memory(), &member(pit.clone(), "Reed tribe"))
+            .is_none());
+        assert!(food()
+            .build_storage(
+                &memory(),
+                &member(save("camp_stores:drying_rack", false), "Reed tribe")
+            )
+            .is_some());
+        let mut band = member(pit, "Reed tribe");
+        band.tribe_proposal = sim_runtime::TribeProposalState {
+            key: "storage:food_stores:storage_pit@3,4".to_string(),
+            kind: "storage".to_string(),
+            for_band: band.band_id,
+            ..sim_runtime::TribeProposalState::default()
+        };
+        let answer = food()
+            .answer_tribe_proposal(&memory(), &band)
+            .expect("the proposal names this band");
+        assert!(matches!(
+            &answer.commands[0],
+            CommandPayload::TribeOrder {
+                action: sim_runtime::TribeOrderAction::ApproveProposal { key },
+                ..
+            } if key == "storage:food_stores:storage_pit@3,4"
+        ));
+        band.tribe_proposal.for_band += 1;
+        assert!(food().answer_tribe_proposal(&memory(), &band).is_none());
     }
 
     /// **The seat answers a chief's proposal as a player would**: approve a storage build that saves

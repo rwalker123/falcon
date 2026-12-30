@@ -842,6 +842,9 @@ func _ready() -> void:
     _drawercompose.work_priority_requested.connect(
         func(payload: Dictionary) -> void: work_priority_requested.emit(payload))
     _drawercompose.stop_labor_requested.connect(_on_stop_labor_requested)
+    # **A TILE IMPROVEMENT'S FIRST BUILD goes straight out** after its no-limit crew line, like the road ladder's declaration below.
+    _drawercompose.tile_improvement_requested.connect(
+        func(payload: Dictionary) -> void: improvement_requested.emit(payload))
     # **STOP BUILDING, FROM A SITE'S OWN SHEET** rides the work row chip's relay, so the optimistic half
     # (`record_pending_unqueue`) is written once whichever control ended the build.
     _drawercompose.unqueue_requested.connect(_on_queue_row_unqueue_requested)
@@ -1257,7 +1260,8 @@ func _ready() -> void:
     _drawer.army_attack_requested.connect(
         func(enemy: int) -> void: _order_of_battle.open_attack(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
     _drawer.set_camp_story(_camp_story)
-    _drawer.set_supply(_supply)
+    _drawercompose.set_supply(_supply)
+    _supply.page_reader = _drawercompose.store_page_extras
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
     # hence its minimum size — and this controller's fit gate + declared rail widths are measurements
@@ -1843,6 +1847,7 @@ func update_kit_roster(kits_variant: Variant, default_hunt: Variant, default_for
 func update_crafting_catalogues(materials: Variant, characteristic_bands: Variant,
         recipes: Variant, craft_knowledge: Variant) -> void:
     _production.set_catalogues(materials, characteristic_bands, recipes, craft_knowledge)
+    _supply.set_bench_tools(materials)
     # …and the diplomacy sheets' ask lists name goods the band may not hold, so they need the catalogue.
     _band_labor.set_material_catalog(materials)
     # …and every load computation weighs a material by the catalogue's own `carry_weight`.

@@ -163,8 +163,10 @@ static func model_from_row(row: Dictionary) -> Dictionary:
 
 ## **DRAW THE STRIP.** `handlers` carries `on_ladder: Callable(anchor: Control)` and
 ## `on_ring: Callable(anchor: Control)`, each called with the control that was pressed so the rung card
-## anchors under it. `sheet` takes the compose sheet's larger squares and lets the marks fill the width.
-static func build(model: Dictionary, handlers: Dictionary, sheet: bool = false) -> HBoxContainer:
+## anchors under it. `sheet` takes the compose sheet's larger squares and lets the marks fill the width. `chip_only` draws the
+## ladder chip and nothing else (no rung mark, glyphs, warn, info or crew column): the tile build sheet's and store page's strip,
+## whose workers are stated in words; the caller drops a strip with no chip (`has_marks`).
+static func build(model: Dictionary, handlers: Dictionary, sheet: bool = false, chip_only: bool = false) -> HBoxContainer:
     var strip := HBoxContainer.new()
     strip.add_theme_constant_override("separation", HudWorkVocab.WORK_STRIP_SEPARATION)
     strip.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -176,8 +178,11 @@ static func build(model: Dictionary, handlers: Dictionary, sheet: bool = false) 
     if sheet:
         marks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     strip.add_child(marks)
-    _add_rung_mark(marks, model, handlers)
+    if not chip_only:
+        _add_rung_mark(marks, model, handlers)
     _add_ladder(marks, model, handlers)
+    if chip_only:
+        return strip
     var floor_glyph := String(model.get(M_FLOOR_GLYPH, ""))
     if floor_glyph != "":
         var floor_label := _mark_label(floor_glyph, HudStyle.INK_DIM, String(model.get(M_FLOOR_TIP, "")))
@@ -203,6 +208,10 @@ static func build(model: Dictionary, handlers: Dictionary, sheet: bool = false) 
         marks.add_child(info)
     strip.add_child(_build_crew_column(model, sheet))
     return strip
+
+## Does a strip built `chip_only` carry its chip? (An empty strip is not mounted, so no empty row opens.)
+static func has_marks(strip: HBoxContainer) -> bool:
+    return strip.get_child_count() > 0 and (strip.get_child(0) as Control).get_child_count() > 0
 
 ## **THE HANDS THE HOLD CREW GAVE A BENCH ORDER, ON ITS OWN LINE UNDER THE STRIP** (`null` when the sim's
 ## sentence is empty, so nothing is mounted and no gap opens). Amber, right-aligned under the crew figure it

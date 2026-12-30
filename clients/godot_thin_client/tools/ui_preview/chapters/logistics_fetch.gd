@@ -16,11 +16,26 @@ const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 91
+const EXPECTED_CHECKPOINTS := 96
+const BELIEF_BRANCH := "belief"
+## The belief a monument's site asks, so the catalog marks its branch as a sacred one.
+const SACRED_BELIEF := 5.0
+const NARROW_CANVAS := Vector2i(1500, 900)
+const WIDE_CANVAS := Vector2i(3840, 1050)
+## Gear the long store page holds besides every material.
+const GEAR_GOODS := ["bow", "flint_knife", "sling", "digging_stick", "basket"]
 
 var h
 
 const NBSP := "\u00a0"
+## The workers the wire says a standing store wants (`upkeepWorkersNeeded`), so the page and the tribe row both read `N of 3 workers`.
+const UPKEEP_WORKERS := 3
+## The turns a kept storehouse lasts once nobody works it, and the weight of the bands' own goods under a tribe store's roof.
+const TURNS_IF_UNKEPT := 33
+const SHELTERED_WEIGHT := 56.0
+const BENCH_TOOL := "loom"
+## The crew cap the wire publishes while a store is built (`buildersCap`).
+const BUILD_CREW_CAP := 4
 const FACTION := 0
 const ASHFELL := 9401
 const THORNHOLLOW := 9402
@@ -87,6 +102,7 @@ func _neighbour() -> Dictionary:
 func _house(extra: Dictionary = {}) -> Dictionary:
 	var row := {"tile_x": HOUSE_X, "tile_y": HOUSE_Y, "branch": GOODS_BRANCH, "current_rung": "goods_stores:storehouse",
 		"is_queued": false, "build_turns_remaining": -1, "builders_staffed": 0, "builders_cap": 0,
+		"upkeep_workers_needed": UPKEEP_WORKERS, "own_people": true,
 		"stores_goods": true, "store_capacity": 200.0, "stored_weight": 56.0, "stored_food": 0.0,
 		"stored_goods": [{"good": "hide", "group": "material", "amount": 15.0}, {"good": "spears", "group": "kit", "amount": 8.0}],
 		"has_store_owner": false, "store_owner_band": 0, "store_in_reach": false, "store_spoiled": 0.0,
@@ -104,7 +120,10 @@ func _refs() -> Array:
 	return [{"x": HOUSE_X, "y": HOUSE_Y, "branch": GOODS_BRANCH}, {"x": PIT_X, "y": PIT_Y, "branch": FOOD_BRANCH}]
 
 func _rungs() -> Array:
+	# Each branch's ROOT rung is what a hex with no store stands at, as the catalog publishes it: `No store`.
 	return [
+		_rung("food_stores:unstored", FOOD_BRANCH, 1, "No store", "", ""),
+		_rung("goods_stores:unstored", GOODS_BRANCH, 1, "No store", "", ""),
 		_rung("food_stores:storage_pit", FOOD_BRANCH, 2, "Storage pit", "dig", "food_stores:unstored"),
 		_rung("goods_stores:storehouse", GOODS_BRANCH, 2, "Storehouse", "stow", "goods_stores:unstored"),
 	]
@@ -199,6 +218,9 @@ func run(harness) -> void:
 	await _unrowed()
 	await _goal_sheet()
 	await _add_a_good()
+	await _store_page_states()
+	await _store_page_scroll()
+	await _build_sheet_states()
 	await _offers()
 
 # ---- 1. THE SUPPLY SHEET: STORES AS GIVERS -------------------------------------------------------------------------
@@ -307,6 +329,9 @@ func _lone_band() -> void:
 # ---- 3. FETCH ON THE TILE CARD --------------------------------------------------------------------------------------
 
 func _card(band: Dictionary, rows: Array, x: int, y: int) -> void:
+	h._hud._supply.close_sheet()
+	# A crew a page sent is held as pending until the sim answers; each card starts from the published rows alone.
+	h._hud._band_labor._pending_labor.clear()
 	_stage([band, _neighbour()], rows)
 	h._hud._supply.refresh([band, _neighbour()], 1)
 	h._hud._bandpanel.render_band(band)
@@ -314,12 +339,30 @@ func _card(band: Dictionary, rows: Array, x: int, y: int) -> void:
 		"visibility_state": "active", "habitability": 0.5, "temperature": 12.0, "relative_height": 6})
 	await h._settle()
 
+## The store page on the improvement at (x, y, branch), opened the way the card's line does (`open_tile_compose` routes a standing
+## improvement to its page), and left open.
+func _page_at(x: int, y: int, branch: String) -> StorePage:
+	h._hud._drawercompose.open_tile_compose(h._hud._selection.tile_info(), branch)
+	await h._settle()
+	return h._hud._supply.store_sheet()
+
+## The Fetch buttons on that store's page: the footer shows one exactly where the card used to.
+## The tile card's text as `Vector2i(lines in the text, lines drawn)`: equal when no row wrapped.
+func _card_wrap() -> Vector2i:
+	var detail: RichTextLabel = h._hud.tile_detail
+	var squeezed := String(detail.get_parsed_text()).strip_edges()
+	return Vector2i(squeezed.split("\n").size(), detail.get_line_count())
+
+func _fetches(x: int, y: int, branch: String) -> Array:
+	var page := await _page_at(x, y, branch)
+	return _find_all_meta(page, "store_fetch")
+
 func _fetch_on_the_tile_card() -> void:
 	await _card(_ashfell(_refs()), [_house(), _pit()], HOUSE_X, HOUSE_Y)
-	var fetch := _find_all_meta(h._hud, "store_fetch")
-	h._assert_hud("an open store the open band lists, holding something it uses, shows `Fetch` on the tile card",
+	var fetch := await _fetches(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	h._assert_hud("an open store the open band lists, holding something it uses, shows `Fetch` on its page",
 		fetch.size() == 1 and (fetch[0] as Button).text == "Fetch" and (fetch[0] as Button).is_visible_in_tree())
-	await h._save("tile_card_fetch")
+	await h._save("store_page_fetch")
 	_press(fetch[0] as Button)
 	await h._settle()
 	var sheet: SupplySheet = h._hud._supply.sheet()
@@ -331,13 +374,13 @@ func _fetch_on_the_tile_card() -> void:
 	h._hud._supply.close_sheet()
 	# No Fetch where the band does not list the store, where it holds nothing, or where the band uses none of it.
 	await _card(_ashfell([]), [_house(), _pit()], HOUSE_X, HOUSE_Y)
-	h._assert_hud("a band that does not list the store gets no Fetch", _find_all_meta(h._hud, "store_fetch").is_empty())
+	h._assert_hud("a band that does not list the store gets no Fetch", (await _fetches(HOUSE_X, HOUSE_Y, GOODS_BRANCH)).is_empty())
 	await _card(_ashfell(_refs()), [_house({"stored_goods": [], "stored_weight": 0.0})], HOUSE_X, HOUSE_Y)
-	h._assert_hud("an empty store gets no Fetch", _find_all_meta(h._hud, "store_fetch").is_empty())
+	h._assert_hud("an empty store gets no Fetch", (await _fetches(HOUSE_X, HOUSE_Y, GOODS_BRANCH)).is_empty())
 	await _card(_ashfell(_refs()), [_house({"stored_goods": [{"good": "wood", "group": "material", "amount": 9.0}]})], HOUSE_X, HOUSE_Y)
-	h._assert_hud("a store holding only a good the band has never held still shows `Fetch`", _find_all_meta(h._hud, "store_fetch").size() == 1)
+	h._assert_hud("a store holding only a good the band has never held still shows `Fetch`", (await _fetches(HOUSE_X, HOUSE_Y, GOODS_BRANCH)).size() == 1)
 	await _card(_ashfell(_refs()), [_house(), _pit()], PIT_X, PIT_Y)
-	h._assert_hud("the pit's card offers its own Fetch (food)", _find_all_meta(h._hud, "store_fetch").size() == 1)
+	h._assert_hud("the pit's card offers its own Fetch (food)", (await _fetches(PIT_X, PIT_Y, FOOD_BRANCH)).size() == 1)
 
 # ---- 3b. A GOOD THE BAND HAS NEVER HELD --------------------------------------------------------------------------
 
@@ -350,7 +393,7 @@ func _calm() -> Dictionary:
 func _unrowed() -> void:
 	var band := _calm()
 	await _card(band, [_house()], HOUSE_X, HOUSE_Y)
-	var fetch := _find_all_meta(h._hud, "store_fetch")
+	var fetch := await _fetches(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
 	h._assert_hud("a band with nothing short still gets `Fetch` on a store holding hide and spears", fetch.size() == 1)
 	_press(fetch[0] as Button)
 	await h._settle()
@@ -389,12 +432,12 @@ func _unrowed() -> void:
 	# A store holding ONLY a good the band has never held.
 	var only := _house({"stored_goods": [{"good": "spears", "group": "kit", "amount": 8.0}], "stored_weight": 8.0})
 	await _card(band, [only], HOUSE_X, HOUSE_Y)
-	fetch = _find_all_meta(h._hud, "store_fetch")
+	fetch = await _fetches(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
 	h._assert_hud("a store holding only spears still shows `Fetch` to a band with no spears row", fetch.size() == 1)
 	await h._save("fetch_unrowed_only_store")
 	# A good that IS short still offers the neighbour and keeps both fill buttons (the present behaviour).
 	await _card(_ashfell(_refs()), [_house()], HOUSE_X, HOUSE_Y)
-	_press(_find_all_meta(h._hud, "store_fetch")[0] as Button)
+	_press((await _fetches(HOUSE_X, HOUSE_Y, GOODS_BRANCH))[0] as Button)
 	await h._settle()
 	h._assert_hud("a short good on a store focus keeps the neighbour and `Fill every need`",
 		not _find_all_meta(sheet, "supply_giver").is_empty() and not _find_all_meta(sheet, "supply_fill_all").is_empty())
@@ -408,7 +451,7 @@ func _fills_and_stale_picks() -> void:
 		{"good": "wood", "group": "material", "amount": 9.0}]
 	var house := _house({"stored_goods": held})
 	await _card(_ashfell(_refs()), [house], HOUSE_X, HOUSE_Y)
-	_press(_find_all_meta(h._hud, "store_fetch")[0] as Button)
+	_press((await _fetches(HOUSE_X, HOUSE_Y, GOODS_BRANCH))[0] as Button)
 	await h._settle()
 	var sheet: SupplySheet = h._hud._supply.sheet()
 	var house_key := SupplyPlan.store_key({"x": HOUSE_X, "y": HOUSE_Y, "branch": GOODS_BRANCH})
@@ -444,26 +487,24 @@ func _full_store() -> Dictionary:
 		held.append({"good": good, "group": "material", "amount": amount})
 		amount -= 1.0
 	return _house({"stored_goods": held, "stored_weight": 190.0, "has_owner_tribe": true, "owner_tribe": TRIBE_ID,
-		"open_to_people": true, "turns_until_lost": -1,
+		"open_to_people": true, "turns_until_lost": -1, "turns_if_unkept": TURNS_IF_UNKEPT,
 		"store_goals": [{"good": "hide", "value": 20}, {"good": "wood", "value": 0}, {"good": "ember", "value": 5}]})
 
 func _goal_sheet() -> void:
 	var band := _ashfell(_refs(), true, true)
 	await _card(band, [_full_store()], HOUSE_X, HOUSE_Y)
-	var goals := _find_all_meta(h._hud, "store_goals")
-	h._assert_hud("a tribe's store shows `Goals` on its tile card", goals.size() == 1 and (goals[0] as Button).text == "Goals")
+	h._assert_hud("the tile card carries no Fetch or Goals button any more",
+		_find_all_meta(h._hud, "store_fetch").is_empty() and _find_all_meta(h._hud, "store_goals").is_empty())
 	_lines.clear()
-	_press(goals[0] as Button)
-	await h._settle()
-	var sheet: StoreGoalSheet = h._hud._supply.store_sheet()
-	h._assert_hud("a REAL press opens the store sheet and Esc's claimant is the Supply sheet's",
+	var sheet: StorePage = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	h._assert_hud("the card's door opens the store page and Esc's claimant is the Supply sheet's",
 		sheet.is_open() and h._hud.is_supply_sheet_open()
 		and MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, h._hud.is_supply_sheet_open(), false)
 			== MAIN_SCRIPT.ESC_SUPPLY_SHEET)
 	var rows := _meta_values(sheet, "store_goal_row")
 	h._assert_hud("one row per good held or with a goal: 20 held + 1 goal-only (%d)" % rows.size(), rows.size() == 21 and rows.has("ember"))
-	h._assert_hud("…titled `Storehouse · Redwater tribe` (%s)" % str(_meta_values(sheet, "store_goal_title")),
-		_meta_values(sheet, "store_goal_title") == ["Storehouse · " + TRIBE_NAME])
+	h._assert_hud("…titled `Storehouse · 190 / 200` (%s)" % str(_meta_values(sheet, "store_goal_title")),
+		_meta_values(sheet, "store_goal_title") == ["Storehouse · 190 / 200"])
 	var faces := {}
 	for node in _find_all_meta(sheet, "store_goal_row"):
 		var value := _find_all_meta(node, "store_goal_value")
@@ -471,7 +512,7 @@ func _goal_sheet() -> void:
 	h._assert_hud("an unset goal reads Any, a goal of 0 reads None, a goal reads its number (%s %s %s)" % [faces["spears"], faces["wood"], faces["hide"]],
 		faces["spears"] == "Any" and faces["wood"] == "None" and faces["hide"] == "20" and faces["ember"] == "5")
 	var scroll := _find_all_meta(sheet, "store_goal_scroll")[0] as ScrollContainer
-	var card_rect := (scroll.get_parent() as Control).get_global_rect()
+	var card_rect := (scroll.get_parent().get_parent() as Control).get_global_rect()
 	h._assert_hud("the full list scrolls inside a card that fits the screen (%s in %s)" % [card_rect, h.get_viewport().get_visible_rect().size],
 		scroll.get_v_scroll_bar().max_value > scroll.size.y
 		and card_rect.end.y <= h.get_viewport().get_visible_rect().size.y and card_rect.position.y >= 0.0)
@@ -536,8 +577,7 @@ func _goal_sheet() -> void:
 	# LEADERLESS: the steppers are absent, not disabled, and the sheet says why.
 	var chiefless := _ashfell(_refs(), true, false)
 	await _card(chiefless, [_full_store()], HOUSE_X, HOUSE_Y)
-	h._hud._supply.open_store_sheet(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
-	await h._settle()
+	sheet = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
 	h._assert_hud("a tribe with no leader gets rows but no steppers and no `Add a good` at all (%s)" % _texts(sheet).substr(0, 120),
 		_find_all_meta(sheet, "store_goal_add").is_empty() and _find_all_meta(sheet, "store_goal_row").size() == 21 and _find_all_meta(sheet, "store_goal_more").is_empty()
 		and _find_all_meta(sheet, "store_goal_less").is_empty() and _find_all_meta(sheet, "store_goal_any").is_empty()
@@ -546,7 +586,11 @@ func _goal_sheet() -> void:
 	h._hud._supply.close_sheet()
 	# A store that is not the tribe's has no Goals.
 	await _card(band, [_house()], HOUSE_X, HOUSE_Y)
-	h._assert_hud("a store nobody owns has no Goals button", _find_all_meta(h._hud, "store_goals").is_empty())
+	sheet = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	h._assert_hud("a store nobody owns lists what it holds and has no goals to set",
+		_find_all_meta(sheet, "store_goal_more").is_empty() and _find_all_meta(sheet, "store_goal_hint").is_empty()
+		and not _find_all_meta(sheet, "store_goal_row").is_empty())
+	h._hud._supply.close_sheet()
 	# THE TRIBE PAGE'S SHARED WORKS ROW.
 	band["tribe_works"] = [{"x": HOUSE_X, "y": HOUSE_Y, "branch": GOODS_BRANCH, "target_rung": "goods_stores:storehouse",
 		"priority": "normal", "bands": [ASHFELL], "workers": 2}]
@@ -554,12 +598,14 @@ func _goal_sheet() -> void:
 	h._hud._supply.refresh([band], 1)
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
-	var row_goals := _find_all_meta(_panel(), "tribe_work_goals")
-	h._assert_hud("the tribe page's shared works row for its store wears `Goals`", row_goals.size() == 1 and (row_goals[0] as Button).is_visible_in_tree())
-	await h._save("tribe_works_goals_row")
-	_press(row_goals[0] as Button)
+	var row_open := _find_all_meta(_panel(), "tribe_work_open")
+	h._assert_hud("the tribe page's shared works row for its store wears `Open`",
+		row_open.size() == 1 and (row_open[0] as Button).is_visible_in_tree() and (row_open[0] as Button).text == "Open"
+		and _find_all_meta(_panel(), "tribe_work_goals").is_empty())
+	await h._save("tribe_works_open_row")
+	_press(row_open[0] as Button)
 	await h._settle()
-	h._assert_hud("…and a REAL press opens the same store sheet", sheet.is_open() and _find_all_meta(sheet, "store_goal_row").size() == 21)
+	h._assert_hud("…and a REAL press opens the same store page", sheet.is_open() and _find_all_meta(sheet, "store_goal_row").size() == 21)
 	h._hud._supply.close_sheet()
 	await _shared_work_row_click(band)
 
@@ -600,7 +646,8 @@ func _shared_work_row_click(band: Dictionary) -> void:
 	h._assert_hud("…and asks for the branch's sheet FOR THE TRIBE (%s)" % [sheets], sheets == [[TRIBE_ID, HOUSE_X, HOUSE_Y, GOODS_BRANCH]])
 	focused.clear()
 	sheets.clear()
-	# The store press opened the tribe's tile sheet over the page; put it away before the next press.
+	# The store press opened the store page over the tribe's page; put it away before the next press.
+	h._hud._supply.close_sheet()
 	h._hud._drawercompose.close_compose_sheet()
 	# The road row sits below the fold when both works are listed, so it is pressed with only it listed.
 	var both: Array = band["tribe_works"]
@@ -625,11 +672,21 @@ func _shared_work_row_click(band: Dictionary) -> void:
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
 	store_row = _find_all_meta(_panel(), "tribe_work_row")[0]
-	for button in _find_all_meta(store_row, "tribe_work_goals"):
+	for button in _find_all_meta(store_row, "tribe_work_open"):
 		_press(button as Button)
 	await h._settle()
-	h._assert_hud("`Goals` does only its own thing: no hex, no tribe sheet", focused.is_empty() and sheets.is_empty())
+	h._assert_hud("`Open` does only its own thing: no hex, no tribe sheet", focused.is_empty() and sheets.is_empty())
+	var words := RegEx.create_from_string("\\d+ of \\d+ workers")
+	var row_match := words.search(_texts(store_row))
+	h._assert_hud("the tribe's row says `2 of %d workers` and its page says the same words for the same store (%s)" % [UPKEEP_WORKERS, _texts(store_row)],
+		row_match != null and row_match.get_string() == "2 of %d workers" % UPKEEP_WORKERS
+		and _all_text(h._hud._supply.store_sheet()).contains(row_match.get_string()))
 	h._hud._supply.close_sheet()
+	var row_stops: Array = []
+	_find_buttons_named(store_row, "Stop", row_stops)
+	h._assert_hud("the tribe row's Stop says the same as the page's: about %d turns" % TURNS_IF_UNKEPT,
+		row_stops.size() == 1 and (row_stops[0] as Button).tooltip_text
+			== "Nobody will work here. It falls in after about 33 turns, and what's inside is lost.")
 	var stops: Array = []
 	road_row = _find_all_meta(_panel(), "tribe_work_row")[1]
 	_find_buttons_named(road_row, "Stop", stops)
@@ -664,7 +721,7 @@ func _find_buttons_named(root: Node, word: String, out: Array) -> void:
 
 # ---- 4b. A GOAL FOR A GOOD THE STORE DOES NOT HOLD YET ------------------------------------------------------------
 
-func _pick(sheet: StoreGoalSheet, label: String) -> void:
+func _pick(sheet: StorePage, label: String) -> void:
 	var picker := _find_all_meta(sheet, "store_goal_add")[0] as OptionButton
 	for index in picker.item_count:
 		if picker.get_item_text(index) == label:
@@ -676,9 +733,7 @@ func _add_a_good() -> void:
 	var tribe := {"has_owner_tribe": true, "owner_tribe": TRIBE_ID, "turns_until_lost": -1}
 	var empty := _house(tribe.merged({"stored_goods": [], "stored_weight": 0.0}))
 	await _card(_ashfell(_refs(), true, true), [empty], HOUSE_X, HOUSE_Y)
-	h._hud._supply.open_store_sheet(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
-	await h._settle()
-	var sheet: StoreGoalSheet = h._hud._supply.store_sheet()
+	var sheet: StorePage = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
 	var picker_nodes := _find_all_meta(sheet, "store_goal_add")
 	h._assert_hud("an empty storehouse opens with no rows and the `Add a good` control (%d rows)" % _find_all_meta(sheet, "store_goal_row").size(),
 		sheet.is_open() and _find_all_meta(sheet, "store_goal_row").is_empty() and picker_nodes.size() == 1
@@ -727,8 +782,7 @@ func _add_a_good() -> void:
 	h._hud._supply.close_sheet()
 	# A FOOD STORE has the single row Food, empty or not, and no picker.
 	await _card(_ashfell(_refs(), true, true), [_pit(tribe.merged({"stored_food": 0.0}))], PIT_X, PIT_Y)
-	h._hud._supply.open_store_sheet(PIT_X, PIT_Y, FOOD_BRANCH)
-	await h._settle()
+	sheet = await _page_at(PIT_X, PIT_Y, FOOD_BRANCH)
 	h._assert_hud("an empty granary has the one row, Food, and no `Add a good` (%s)" % str(_meta_values(sheet, "store_goal_row")),
 		_meta_values(sheet, "store_goal_row") == ["provisions"] and _find_all_meta(sheet, "store_goal_add").is_empty())
 	h._hud._supply.close_sheet()
@@ -840,3 +894,372 @@ func _offers() -> void:
 		tribe_sent == ["tribe_proposal 0 %d approve %s" % [ASHFELL, TRIBE_KEY]])
 	h._hud.turn_orb.toggle_popover()
 	_stage([], [])
+
+# ---- 6. THE STORE PAGE, STATE BY STATE ------------------------------------------------------------------------------------
+
+func _all_text(root: Node) -> String:
+	return _texts(root)
+
+## Lines a press sent, as the live builders make them: tribe commands, stops and crew lines in the order they went out.
+func _capture_commands() -> Dictionary:
+	var sent: Array = []
+	var tribe := func(payload: Dictionary) -> void: sent.append(String((MAIN_SCRIPT.format_tribe_command(payload) as Dictionary).get("line", "")))
+	var stop := func(payload: Dictionary) -> void: sent.append(String((MAIN_SCRIPT.format_stop_labor(payload) as Dictionary).get("line", "")))
+	var assign := func(payload: Dictionary) -> void: sent.append(String((MAIN_SCRIPT.format_assign_labor(payload) as Dictionary).get("line", "")))
+	var build := func(payload: Dictionary) -> void:
+		sent.append(String((MAIN_SCRIPT.format_improvement(payload, h._hud.ladder_rungs()) as Dictionary).get("line", "")))
+	h._hud.tribe_command_requested.connect(tribe)
+	h._hud.stop_labor_requested.connect(stop)
+	h._hud.assign_labor_requested.connect(assign)
+	h._hud.improvement_requested.connect(build)
+	return {"sent": sent, "tribe": tribe, "stop": stop, "assign": assign, "build": build}
+
+func _release_commands(capture: Dictionary) -> void:
+	h._hud.tribe_command_requested.disconnect(capture["tribe"])
+	h._hud.stop_labor_requested.disconnect(capture["stop"])
+	h._hud.assign_labor_requested.disconnect(capture["assign"])
+	h._hud.improvement_requested.disconnect(capture["build"])
+
+func _button_named(root: Node, face: String) -> Button:
+	var found := _buttons_named(root, face)
+	return found[0] if not found.is_empty() else null
+
+func _store_page_states() -> void:
+	# THE CARD: one line per store, `Goods stores: Storehouse · 190 / 200 ›`; the owner, holds, reach, Fetch and Goals are gone.
+	var tribe_band := _ashfell(_refs(), true, true)
+	tribe_band["tribe_works"] = [{"x": HOUSE_X, "y": HOUSE_Y, "branch": GOODS_BRANCH, "target_rung": "", "priority": "normal",
+		"bands": [ASHFELL], "workers": 1}]
+	var tribe_store := _full_store()
+	tribe_store["turns_until_lost"] = -1
+	# The sim's own words for this store: a kept storehouse lasts 33 turns once nobody works it, and 56 of its weight is the bands'
+	# own goods under its roof. A loom lies in it, a bench tool no store takes a goal for.
+	tribe_store["turns_if_unkept"] = TURNS_IF_UNKEPT
+	tribe_store["sheltered_weight"] = SHELTERED_WEIGHT
+	(tribe_store["stored_goods"] as Array).append({"good": BENCH_TOOL, "group": "kit", "amount": 1.0})
+	# The bands' own part of a good (`sheltered`, same unit as `amount`): hide and spears are MIXED, ember and salt are ONLY sheltered
+	# (ember has a goal, salt none).
+	for entry in tribe_store["stored_goods"]:
+		if entry["good"] == "hide":
+			entry["sheltered"] = 6.0
+		elif entry["good"] == "spears":
+			entry["sheltered"] = 10.0
+	(tribe_store["stored_goods"] as Array).append({"good": "ember", "group": "material", "amount": 4.0, "sheltered": 4.0})
+	(tribe_store["stored_goods"] as Array).append({"good": "salt", "group": "material", "amount": 5.0, "sheltered": 5.0})
+	h._hud._supply.set_bench_tools([{"id": "flax", "tool_item_id": BENCH_TOOL}, {"id": "stone", "tool_item_id": ""}])
+	await _card(tribe_band, [tribe_store], HOUSE_X, HOUSE_Y)
+	var card_lines: Array = h._hud._drawer._land_lines
+	var store_lines: Array = card_lines.filter(func(line: String) -> bool: return line.begins_with("Storehouse"))
+	h._assert_hud("the tile card carries ONE line for the store, keyed by its own name: `Storehouse  190 / 200` (%s)" % str(store_lines),
+		store_lines.size() == 1 and String(store_lines[0]).replace(NBSP, " ").contains("190 / 200")
+		and card_lines.filter(func(line: String) -> bool: return line.begins_with("Goods stores")).is_empty())
+	h._assert_hud("…on ONE line at the card's normal width (%s)" % _card_wrap(),
+		_card_wrap().x == _card_wrap().y)
+	h._assert_hud("…and no Owner, Holds or Open-to line, no Fetch or Goals button",
+		card_lines.filter(func(line: String) -> bool: return line.begins_with("Owner") or line.begins_with("Holds")).is_empty()
+		and _find_all_meta(h._hud, "store_fetch").is_empty() and _find_all_meta(h._hud, "store_goals").is_empty())
+	await h._save("store_card_line")
+	# THE WIDEST LINE: `400 / 400 ⚠` with a worker mark still stands on one line.
+	var widest := _house({"store_capacity": 400.0, "stored_weight": 400.0, "turns_until_lost": 12, "has_owner_tribe": true,
+		"owner_tribe": TRIBE_ID, "has_store_owner": false})
+	await _card(tribe_band, [widest], HOUSE_X, HOUSE_Y)
+	h._assert_hud("a full 400 / 400 store with the warning mark and a worker mark is still ONE line (%s)" % _card_wrap(),
+		_card_wrap().x == _card_wrap().y and h._hud._drawer._land_lines.filter(func(line: String) -> bool:
+			return line.begins_with("Storehouse") and line.contains("⚠")).size() == 1)
+	await h._save("store_card_line_widest")
+	# WHILE BUILT: the store's name and the meter, `Storehouse  40%`; with no store the row stays `Goods stores  <rung>`.
+	var raising := _house({"store_capacity": 0.0, "stored_weight": 0.0, "stored_goods": [], "current_rung": "goods_stores:unstored",
+		"is_queued": true, "build_destination_rung": "goods_stores:storehouse", "build_fraction": 0.4, "turns_until_lost": -1,
+		"builders_cap": BUILD_CREW_CAP, "upkeep_workers_needed": 0, "has_owner_tribe": true, "owner_tribe": TRIBE_ID,
+		"open_to_people": false})
+	await _card(tribe_band, [raising], HOUSE_X, HOUSE_Y)
+	var raising_lines: Array = h._hud._drawer._land_lines.filter(func(line: String) -> bool: return line.begins_with("Storehouse"))
+	h._assert_hud("a store being built reads `Storehouse  40%%` on one line (%s / %s)" % [str(raising_lines), _card_wrap()],
+		raising_lines.size() == 1 and String(raising_lines[0]).replace(NBSP, " ").contains("40%") and _card_wrap().x == _card_wrap().y)
+	await _card(tribe_band, [], HOUSE_X, HOUSE_Y)
+	h._assert_hud("with no store the row stays under the branch's name (%s)" % str(h._hud._drawer._land_lines),
+		not h._hud._drawer._land_lines.filter(func(line: String) -> bool: return line.begins_with("Goods stores")).is_empty())
+	await _card(tribe_band, [tribe_store], HOUSE_X, HOUSE_Y)
+	# A TRIBE STORE, looked after: title, owner and workers, reach, chip, goals, Fetch and Stop.
+	var capture := _capture_commands()
+	var page: StorePage = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	var text := _all_text(page)
+	h._assert_hud("a tribe store's page: title `Storehouse · 190 / 200`, the tribe as owner, `1 of 3 workers`, who may use it (%s)" % text.substr(0, 200),
+		_meta_values(page, "store_goal_title") == ["Storehouse · 190 / 200"] and text.contains(TRIBE_NAME + " · 1 of %d workers" % UPKEEP_WORKERS)
+		and text.contains(HudStoresVocab.STORE_PAGE_REACH_TRIBE))
+	h._assert_hud("…the goals are on the list, and the strip carries no lone crew number (a strip with no chip is not drawn)",
+		not _find_all_meta(page, "store_goal_more").is_empty() and _find_all_meta(page, HudWorkVocab.WORK_STRIP_CREW_META).is_empty())
+	h._assert_hud("…the footer holds Fetch and Stop, and Stop says what is lost (%s)" % text.substr(text.length() - 120),
+		_button_named(page, "Fetch") != null and _button_named(page, "Stop") != null and _button_named(page, "Send workers") == null
+		and _button_named(page, "Stop").tooltip_text
+			== "Nobody will work here. It falls in after about 33 turns, and what's inside is lost.")
+	h._assert_hud("…the page says in one line that it also keeps the bands' own goods, in the title's unit (%s)" % text.substr(0, 260),
+		_meta_values(page, HudStoresVocab.STORE_PAGE_SHELTERED_META) == ["Also keeping your bands' own goods: 56"])
+	var held_of := func(good: String) -> Variant:
+		var rows := _find_all_meta(page, "store_goal_row").filter(func(row: Node) -> bool: return String(row.get_meta("store_goal_row")) == good)
+		return null if rows.is_empty() else _texts(rows[0])
+	h._assert_hud("a mixed good's `N held` is amount less sheltered (hide 30 - 6 = 24, spears 29 - 10 = 19) (%s / %s)"
+			% [held_of.call("hide"), held_of.call("spears")],
+		String(held_of.call("hide")).contains("24 held") and String(held_of.call("spears")).contains("19 held"))
+	h._assert_hud("an only-sheltered good with no goal has no row; with a goal it keeps its row at `0 held`",
+		held_of.call("salt") == null and String(held_of.call("ember")).contains("0 held"))
+	var tribe_improvement: Dictionary = page._view.get("improvement", {})
+	h._assert_hud("what Fetch can take reads the same: held_of/held_goods leave out the bands' own part (%s)" % str(SupplyPlan.held_goods(tribe_improvement)),
+		SupplyPlan.held_of(tribe_improvement, "hide") == 24 and SupplyPlan.held_of(tribe_improvement, "spears") == 19
+		and SupplyPlan.held_of(tribe_improvement, "salt") == 0 and not SupplyPlan.held_goods(tribe_improvement).has("salt")
+		and not SupplyPlan.held_goods(tribe_improvement).has("ember"))
+	h._assert_hud("…and so does the card's hover list of goods (%s)" % str(HudWorkVocab.stored_goods_lines(tribe_improvement)),
+		HudWorkVocab.stored_goods_lines(tribe_improvement).has("Hide 24") and not HudWorkVocab.stored_goods_lines(tribe_improvement).any(
+			func(line: String) -> bool: return line.begins_with("Salt") or line.begins_with("Ember")))
+	var kept_line := _find_all_meta(page, HudStoresVocab.STORE_PAGE_SHELTERED_META)[0] as Control
+	var reach_line := _find_all_meta(page, "store_page_reach_line")[0] as Control
+	var hint_line := _find_all_meta(page, "store_goal_hint")[0] as Control
+	h._assert_hud("the sheltered line stands right after `Open to...`, over the goals sentence, and its hover lists the goods (%s)" % kept_line.tooltip_text,
+		reach_line.get_index() + 1 == kept_line.get_index() and kept_line.get_index() < hint_line.get_index()
+		and kept_line.tooltip_text.begins_with("Spears 10, Hide 6"))
+	page._names[BENCH_TOOL] = "Loom"
+	page._names["bow"] = "Bow"
+	var addable := (page.addable_goods(page._view.get("improvement", {})) as Array).map(func(entry): return String(entry["good"]))
+	h._assert_hud("a bench tool is never offered in `Add a good`, other gear is (%s)" % str(addable.size()),
+		not addable.has(BENCH_TOOL) and addable.has("bow"))
+	var loom_rows := _find_all_meta(page, "store_goal_row").filter(func(row: Node) -> bool: return String(row.get_meta("store_goal_row")) == BENCH_TOOL)
+	h._assert_hud("…and one lying in the store is a row with no stepper",
+		loom_rows.size() == 1 and _find_all_meta(loom_rows[0], "store_goal_more").is_empty()
+		and _find_all_meta(loom_rows[0], "store_goal_less").is_empty())
+	await h._save("store_page_tribe")
+	_press(_button_named(page, "Stop"))
+	await h._settle()
+	h._assert_hud("Stop on a tribe's store sends the tribe stop line (%s)" % str(capture["sent"]),
+		capture["sent"] == ["tribe_work 0 %d stop %s %d %d" % [ASHFELL, GOODS_BRANCH, HOUSE_X, HOUSE_Y]])
+	capture["sent"].clear()
+	# THE SAME STORE WITH NOBODY LOOKING AFTER IT: `Send workers` in place of Stop (the tribe owns it).
+	tribe_band["tribe_works"] = []
+	await _card(tribe_band, [tribe_store], HOUSE_X, HOUSE_Y)
+	page = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	h._assert_hud("with nobody looking after a tribe's store the footer says `Send workers`, no Stop and no picker",
+		_button_named(page, "Send workers") != null and _button_named(page, "Stop") == null and _button_named(page, "Take over") == null
+		and _button_named(page, "Send workers").tooltip_text == HudStoresVocab.STORE_PAGE_SEND_WORKERS_TIP
+		and _find_all_meta(page, HudStoresVocab.STORE_PAGE_FOOTER_META)[0].find_children("*", "OptionButton", true, false).is_empty())
+	await h._save("store_page_tribe_unkept")
+	_press(_button_named(page, "Send workers"))
+	await h._settle()
+	h._assert_hud("Send workers on a tribe's store sends the `tribe_work` line (%s)" % str(capture["sent"]),
+		capture["sent"] == ["tribe_work 0 %d %s %d %d" % [ASHFELL, GOODS_BRANCH, HOUSE_X, HOUSE_Y]])
+	capture["sent"].clear()
+	# A BAND'S OWN STORE: held only (no goals), Stop sends stop_labor, Send workers the no-limit crew line.
+	var own_row := _house({"has_store_owner": true, "store_owner_band": ASHFELL, "store_in_reach": true, "turns_until_lost": -1})
+	var own_band := _ashfell(_refs())
+	own_band["labor_assignments"] = [{"kind": "tile", "branch": GOODS_BRANCH, "target_x": HOUSE_X, "target_y": HOUSE_Y, "workers": 2,
+		"for_tribe": false, "max_workers": 0}]
+	await _card(own_band, [own_row], HOUSE_X, HOUSE_Y)
+	page = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	text = _all_text(page)
+	h._assert_hud("a store with nothing sheltered says no such line, and Stop without a figure drops the number",
+		_meta_values(page, HudStoresVocab.STORE_PAGE_SHELTERED_META).is_empty()
+		and _button_named(page, "Stop").tooltip_text == "Nobody will work here. It falls in, and what's inside is lost.")
+	h._assert_hud("a band's own store: the band owns it, it shows what it holds and no goals (%s)" % text.substr(0, 160),
+		text.contains("Ashfell") and not _find_all_meta(page, "store_goal_row").is_empty()
+		and _find_all_meta(page, "store_goal_more").is_empty() and _find_all_meta(page, "store_goal_any").is_empty())
+	await h._save("store_page_band_own")
+	_press(_button_named(page, "Stop"))
+	await h._settle()
+	h._assert_hud("Stop on a band's own store sends `stop_labor` (%s)" % str(capture["sent"]),
+		capture["sent"] == ["stop_labor 0 %d tile %s %d %d" % [ASHFELL, GOODS_BRANCH, HOUSE_X, HOUSE_Y]]
+		or capture["sent"].size() == 1 and String(capture["sent"][0]).begins_with("stop_labor"))
+	capture["sent"].clear()
+	own_band["labor_assignments"] = []
+	await _card(own_band, [own_row], HOUSE_X, HOUSE_Y)
+	page = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	_press(_button_named(page, "Send workers"))
+	await h._settle()
+	h._assert_hud("Send workers on a band's own store sends the no-limit crew line (%s)" % str(capture["sent"]),
+		capture["sent"] == ["assign_labor 0 %d tile %s %d %d 0" % [ASHFELL, GOODS_BRANCH, HOUSE_X, HOUSE_Y]])
+	capture["sent"].clear()
+	# THE OWNER, NOT THE PANEL'S BAND: a store owned by the neighbour band is looked after by the neighbour (`store_owner_band`).
+	var neighbours_row := _house({"has_store_owner": true, "store_owner_band": THORNHOLLOW, "store_in_reach": true, "turns_until_lost": -1})
+	await _card(own_band, [neighbours_row], HOUSE_X, HOUSE_Y)
+	page = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	var look_after_button := _button_named(page, "Send workers")
+	if look_after_button != null:
+		_press(look_after_button)
+	await h._settle()
+	h._assert_hud("Send workers on the neighbour's store addresses the OWNER band, not the one on the panel (%s)" % str(capture["sent"]),
+		capture["sent"] == ["assign_labor 0 %d tile %s %d %d 0" % [THORNHOLLOW, GOODS_BRANCH, HOUSE_X, HOUSE_Y]])
+	capture["sent"].clear()
+	# FALLING IN: the card's words on the page, in the warning ink.
+	await _card(_ashfell(_refs()), [_house({"turns_until_lost": 12})], HOUSE_X, HOUSE_Y)
+	page = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	h._assert_hud("a store falling in says `Falls in, 12 turns left` on its page (%s)" % _all_text(page).substr(0, 160),
+		_find_all_meta(page, "store_page_state_line").size() == 1 and _all_text(page).contains("Falls in, 12 turns left"))
+	await h._save("store_page_falling")
+	# NOBODY'S: `Take over` with the who-for picker beside it.
+	h._assert_hud("a nobody's store has `Take over` and the who-for picker beside it, and the owner reads Nobody's",
+		_all_text(page).contains("Nobody's") and _button_named(page, "Take over") != null and _button_named(page, "Send workers") == null
+		and _button_named(page, "Take over").tooltip_text == HudStoresVocab.STORE_PAGE_TAKE_OVER_TIP and not _find_all_meta(page, HudStoresVocab.STORE_PAGE_FOOTER_META).is_empty()
+		and not _find_all_meta(page, HudStoresVocab.STORE_PAGE_FOOTER_META)[0].find_children("*", "OptionButton", true, false).is_empty())
+	capture["sent"].clear()
+	_press(_button_named(page, "Take over"))
+	await h._settle()
+	h._assert_hud("Take over sends the line for the PICKED band (%s)" % str(capture["sent"]),
+		capture["sent"] == ["assign_labor 0 %d tile %s %d %d 0" % [ASHFELL, GOODS_BRANCH, HOUSE_X, HOUSE_Y]])
+	capture["sent"].clear()
+	tribe_band["tribe_works"] = []
+	await _card(tribe_band, [_house({"turns_until_lost": 12})], HOUSE_X, HOUSE_Y)
+	h._hud._drawercompose._page_who_tribe = TRIBE_ID
+	page = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	_press(_button_named(page, "Take over"))
+	await h._settle()
+	h._assert_hud("…and for the PICKED tribe (%s)" % str(capture["sent"]),
+		capture["sent"] == ["tribe_work 0 %d %s %d %d" % [ASHFELL, GOODS_BRANCH, HOUSE_X, HOUSE_Y]])
+	h._hud._drawercompose._page_who_tribe = HudTribeVocab.NO_TRIBE
+	capture["sent"].clear()
+	h._hud._supply.close_sheet()
+	# BUILDING: a build in flight, in the card's words.
+	var building := _house({"store_capacity": 0.0, "stored_weight": 0.0, "stored_goods": [], "current_rung": "goods_stores:unstored",
+		"is_queued": true, "build_destination_rung": "goods_stores:storehouse", "build_fraction": 0.4, "turns_until_lost": -1,
+		"builders_cap": BUILD_CREW_CAP, "upkeep_workers_needed": 0,
+		"has_owner_tribe": true, "owner_tribe": TRIBE_ID, "open_to_people": false})
+	tribe_band["tribe_works"] = [{"x": HOUSE_X, "y": HOUSE_Y, "branch": GOODS_BRANCH, "target_rung": "goods_stores:storehouse",
+		"priority": "normal", "bands": [ASHFELL], "workers": 2}]
+	await _card(tribe_band, [building], HOUSE_X, HOUSE_Y)
+	page = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	h._assert_hud("a store being built says so in the card's words and lists no goods (%s)" % _all_text(page).substr(0, 160),
+		_find_all_meta(page, "store_page_state_line").size() == 1 and _all_text(page).contains("building")
+		and _all_text(page).contains("2 of %d workers" % BUILD_CREW_CAP) and _find_all_meta(page, "store_goal_row").is_empty()
+		and _find_all_meta(page, HudStoresVocab.STORE_PAGE_CHIP_META).is_empty())
+	await h._save("store_page_building")
+	h._hud._supply.close_sheet()
+	# ANOTHER PEOPLE'S STORE: its published line, and nothing opens.
+	var foreign := _house({"store_capacity": 0.0, "stored_weight": 0.0, "stored_goods": [], "turns_until_lost": -1,
+		"open_to_people": false, "own_people": false})
+	await _card(_ashfell(_refs()), [foreign], HOUSE_X, HOUSE_Y)
+	h._hud._drawercompose.open_tile_compose(h._hud._selection.tile_info(), GOODS_BRANCH)
+	await h._settle()
+	h._assert_hud("another people's store opens no page", not h._hud._supply.store_sheet().is_open())
+	h._hud._drawercompose.close_compose_sheet()
+	# A MONUMENT: no goods; nobody on it, so `Send workers` with the picker.
+	var rungs := _rungs()
+	rungs.append(_rung("belief:gathering_ground", BELIEF_BRANCH, 1, "Gathering ground", "", ""))
+	var monument_rung := _rung("belief:monument", BELIEF_BRANCH, 2, "Monument", "raise", "belief:gathering_ground")
+	monument_rung["min_belief"] = SACRED_BELIEF
+	rungs.append(monument_rung)
+	h._hud.update_ladder_rungs(rungs)
+	h._hud.update_ladder_branches([
+		{"branch": FOOD_BRANCH, "area": "food", "source_kind": "tile", "label": "Food stores"},
+		{"branch": GOODS_BRANCH, "area": "food", "source_kind": "tile", "label": "Goods stores"},
+		{"branch": BELIEF_BRANCH, "area": "belief", "source_kind": "tile", "label": "Sacred site"},
+	])
+	var monument := {"tile_x": HOUSE_X, "tile_y": HOUSE_Y, "branch": BELIEF_BRANCH, "current_rung": "belief:monument", "is_queued": false,
+		"store_capacity": 0.0, "has_owner_tribe": false, "owner_tribe": 0, "open_to_people": false, "turns_until_lost": -1,
+		"own_people": true}
+	await _card(_ashfell(_refs()), [monument], HOUSE_X, HOUSE_Y)
+	page = await _page_at(HOUSE_X, HOUSE_Y, BELIEF_BRANCH)
+	h._assert_hud("a standing monument has a page with no list of goods and a bare Stop-less hint (%s)" % _all_text(page).substr(0, 160),
+		page.is_open() and _find_all_meta(page, HudStoresVocab.STORE_PAGE_LIST_SCROLL_META).is_empty()
+		and _button_named(page, "Fetch") == null and _button_named(page, "Send workers") != null)
+	await h._save("store_page_monument")
+	h._hud._supply.close_sheet()
+	_release_commands(capture)
+	h._hud.update_ladder_rungs(_rungs())
+	h._hud.update_ladder_branches([
+		{"branch": FOOD_BRANCH, "area": "food", "source_kind": "tile", "label": "Food stores"},
+		{"branch": GOODS_BRANCH, "area": "food", "source_kind": "tile", "label": "Goods stores"},
+	])
+
+# ---- 6b. THE LONG LIST SCROLLS; THE HEAD AND FOOTER STAY --------------------------------------------------------------------
+
+func _long_store() -> Dictionary:
+	var goods: Array = _twenty_goods() + EXTRA_MATERIALS + GEAR_GOODS
+	var held: Array = []
+	for good in goods:
+		held.append({"good": good, "group": "material", "amount": 5.0})
+	return _house({"stored_goods": held, "stored_weight": 150.0, "has_owner_tribe": true, "owner_tribe": TRIBE_ID,
+		"turns_until_lost": -1, "store_goals": []})
+
+func _store_page_scroll() -> void:
+	var band := _ashfell(_refs(), true, true)
+	band["tribe_works"] = [{"x": HOUSE_X, "y": HOUSE_Y, "branch": GOODS_BRANCH, "target_rung": "", "priority": "normal",
+		"bands": [ASHFELL], "workers": 1}]
+	for size in [NARROW_CANVAS, WIDE_CANVAS]:
+		h._canvas_size = size
+		await _card(band, [_long_store()], HOUSE_X, HOUSE_Y)
+		var page: StorePage = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+		await h._settle()
+		await h._settle()
+		var tag := "%dx%d" % [size.x, size.y]
+		var window := Rect2(Vector2.ZERO, h.get_viewport().get_visible_rect().size)
+		var scroll := _find_all_meta(page, HudStoresVocab.STORE_PAGE_LIST_SCROLL_META)[0] as ScrollContainer
+		var card := page.find_child("Card", true, false) as Control
+		var title := _find_all_meta(page, "store_goal_title")[0] as Control
+		var footer := _find_all_meta(page, HudStoresVocab.STORE_PAGE_FOOTER_META)[0] as Control
+		var add := _find_all_meta(page, "store_goal_add")[0] as Control
+		h._assert_hud("%s: the title and footer are inside the card and the window, outside the scroll (%s)" % [tag, card.get_global_rect()],
+			card.get_global_rect().encloses(title.get_global_rect()) and card.get_global_rect().encloses(footer.get_global_rect())
+			and window.encloses(card.get_global_rect()) and not scroll.is_ancestor_of(title) and not scroll.is_ancestor_of(footer))
+		h._assert_hud("%s: `Add a good` stays under the list and above the footer, outside the scroll" % tag,
+			not scroll.is_ancestor_of(add) and add.get_global_rect().position.y >= scroll.get_global_rect().end.y - 1.0
+			and add.get_global_rect().end.y <= footer.get_global_rect().position.y + 1.0)
+		h._assert_hud("%s: the page stops short of the window by the margin (%s)" % [tag, card.get_global_rect()],
+			card.get_global_rect().end.y <= window.size.y - HudStoresVocab.STORE_PAGE_WINDOW_MARGIN / 2.0 + 1.0)
+		h._assert_hud("%s: the list is longer than its window, so it scrolls" % tag,
+			scroll.get_v_scroll_bar().max_value > scroll.size.y)
+		var rows := _find_all_meta(page, "store_goal_row")
+		var last := rows[rows.size() - 1] as Control
+		scroll.ensure_control_visible(last)
+		await h._settle()
+		h._assert_hud("%s: the last good (%s) can be scrolled to" % [tag, String(last.get_meta("store_goal_row"))],
+			scroll.get_global_rect().grow(1.0).encloses(last.get_global_rect()))
+		await h._save("store_page_long_%s" % tag)
+		h._hud._supply.close_sheet()
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	# A short list leaves no empty scroll area.
+	await _card(_ashfell(_refs(), true, true), [_house({"stored_goods": [{"good": "hide", "group": "material", "amount": 15.0}],
+		"has_owner_tribe": true, "owner_tribe": TRIBE_ID, "turns_until_lost": -1})], HOUSE_X, HOUSE_Y)
+	var short_page: StorePage = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	await h._settle()
+	var short_scroll := _find_all_meta(short_page, HudStoresVocab.STORE_PAGE_LIST_SCROLL_META)[0] as ScrollContainer
+	h._assert_hud("a one-good list leaves no empty scroll area (%s)" % short_scroll.size,
+		short_scroll.size.y <= (short_scroll.get_child(0) as Control).get_combined_minimum_size().y + 2.0)
+	h._hud._supply.close_sheet()
+
+# ---- 6c. THE BUILD SHEET: A HEX WITH NO STORE -------------------------------------------------------------------------------
+
+func _build_sheet_states() -> void:
+	var tribe_band := _ashfell([], true, true)
+	var capture := _capture_commands()
+	h._hud._drawercompose._compose.reset_tile_source()
+	await _card(tribe_band, [], HOUSE_X, HOUSE_Y)
+	# The tribe page's way in: a shared work's row opens the sheet with the tribe pinned (a member's own page opens on that band).
+	h._hud._drawercompose.open_tribe_tile_sheet(TRIBE_ID, HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	await h._settle()
+	var sheet: Node = h._hud._drawercompose._compose_sheet
+	var text := _all_text(sheet)
+	h._assert_hud("a bare hex opens the build sheet: the Band picker, a button named for what is built, no crew stepper (%s)" % text,
+		text.contains("Band") and text.contains("Build storehouse") and not text.contains("Crew") and not text.contains("Assign crew"))
+	h._assert_hud("…and no lone number under the picker, no strip row of marks where there is no chip (%s)" % text,
+		not Array(text.split(" | ")).any(func(part: String) -> bool: return part.is_valid_int())
+		and _find_all_meta(sheet, HudWorkVocab.WORK_STRIP_CREW_META).is_empty())
+	h._assert_hud("a hex with no store reads `No store` on the card for either branch (%s)" % str(h._hud._drawer._land_lines),
+		h._hud._drawer._land_lines.any(func(line: String) -> bool: return line.begins_with("Goods stores") and line.ends_with("No store"))
+		and h._hud._drawer._land_lines.any(func(line: String) -> bool: return line.begins_with("Food stores") and line.ends_with("No store")))
+	await h._save("store_build_sheet")
+	var commit := Q.find_meta_node(sheet, HudWidgets.COMPOSE_COMMIT_META) as Button
+	_press(commit)
+	await h._settle()
+	h._assert_hud("with the tribe picked, the button sends `tribe_work` naming the first rung (%s)" % str(capture["sent"]),
+		capture["sent"] == ["tribe_work 0 %d %s %d %d %s:storehouse" % [ASHFELL, GOODS_BRANCH, HOUSE_X, HOUSE_Y, GOODS_BRANCH]])
+	capture["sent"].clear()
+	# A band picked (a lone band, so the sheet opens on it): the no-limit crew line, then the explicit build.
+	h._hud._drawercompose.close_compose_sheet()
+	h._hud._drawercompose._compose.reset_tile_source()
+	await _card(_ashfell([]), [], HOUSE_X, HOUSE_Y)
+	h._hud._drawercompose.open_tile_compose(h._hud._selection.tile_info(), GOODS_BRANCH)
+	await h._settle()
+	sheet = h._hud._drawercompose._compose_sheet
+	_press(Q.find_meta_node(sheet, HudWidgets.COMPOSE_COMMIT_META) as Button)
+	await h._settle()
+	h._assert_hud("with a band picked, it sends the no-limit crew line and then `build` (%s)" % str(capture["sent"]),
+		capture["sent"] == ["assign_labor 0 %d tile %s %d %d 0" % [ASHFELL, GOODS_BRANCH, HOUSE_X, HOUSE_Y],
+			"build stow 0 %d %d" % [HOUSE_X, HOUSE_Y]])
+	capture["sent"].clear()
+	_release_commands(capture)
+	h._hud._supply.close_sheet()

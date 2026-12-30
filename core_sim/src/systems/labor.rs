@@ -3481,7 +3481,7 @@ fn build_is_stalled_on_materials(
     build_material_wants(in_flight, f32::INFINITY, ladder)
         .keys()
         .any(|id| {
-            stores.material_total(id.as_str()).to_f32() <= crate::components::MATERIAL_DUST_UNITS
+            crate::logistics::goods_hundredths(stores.material_total(id.as_str()).to_f32()) <= 0
         })
 }
 
@@ -4219,14 +4219,20 @@ fn settle_scarce_store(demands: &[(SourcePriority, f32)], available: f32) -> Vec
 /// under it settles to nothing, so the coverage is exactly zero and the quote is `Blocked` /
 /// `Materials` ("no hurdles"). Every material settlement goes through this.
 fn settle_scarce_material_store(demands: &[(SourcePriority, f32)], held: f32) -> Vec<f32> {
-    let available = if held < crate::components::MATERIAL_DUST_UNITS {
+    // Enough is judged at two decimals (`logistics::has_enough`): a store a hundredth short of the
+    // whole demand pays every claim whole, and one holding under half a hundredth has nothing.
+    let total: f32 = demands.iter().map(|(_, wanted)| wanted).sum();
+    if crate::logistics::has_enough(held, total) {
+        return demands.iter().map(|(_, wanted)| *wanted).collect();
+    }
+    let available = if crate::logistics::goods_hundredths(held) <= 0 {
         NOTHING_DEMANDED
     } else {
         held
     };
     let mut settled = settle_scarce_store(demands, available);
     for share in &mut settled {
-        if *share < crate::components::MATERIAL_DUST_UNITS {
+        if crate::logistics::goods_hundredths(*share) <= 0 {
             *share = NOTHING_DEMANDED;
         }
     }
@@ -5404,10 +5410,6 @@ fn spend_counted(
     }
 }
 
-/// **HOW FAR A SIMULATED DRAW MAY FALL SHORT OF A CLAIM AND STILL COUNT AS SERVING IT** — the
-/// fixed-point rounding of converting panels to units and back, far below anything a player owes.
-const MATERIAL_SETTLE_TOLERANCE: f32 = 0.0001;
-
 /// **STANDARD PANELS ONE HELD UNIT OF `id` COVERS ON AVERAGE** when counted by `axis` — the store's
 /// whole cover over its whole count. `None` (a plain count) and an empty store are exactly `1.0`,
 /// and so is a store whose units all read the standard (cover and count are the same fixed-point
@@ -5618,7 +5620,7 @@ fn settle_material_upkeep(
                         .to_f32(),
                 };
                 // A claim the draw served in full is paid exactly what it asked.
-                if drawn < requested - MATERIAL_SETTLE_TOLERANCE {
+                if !crate::logistics::has_enough(drawn, requested) {
                     paid[at] = drawn;
                 }
             }
@@ -15400,6 +15402,32 @@ pub(crate) struct MigrationTally {
 impl MigrationTally {
     pub fn immigrated_total(&self) -> u32 {
         self.immigrated_own + self.immigrated_foreign.values().sum::<u32>()
+    }
+}
+
+#[cfg(test)]
+mod material_settlement_tests {
+    use super::*;
+
+    /// What a declared build's pile asks of the store in these tests.
+    const PILE: f32 = 1.0;
+
+    /// **A DECLARED BUILD IS PAID WHOLE AT TWO DECIMALS**: a store 0.0005 or 0.005 under the pile pays
+    /// it in full, one 0.006 under pays it proportionally short, and a store under half a hundredth
+    /// pays nothing.
+    #[test]
+    fn a_declared_builds_pile_is_judged_at_two_decimals() {
+        let demands = [(SourcePriority::Normal, PILE)];
+        for under in [0.0005_f32, 0.005] {
+            assert_eq!(
+                settle_scarce_material_store(&demands, PILE - under),
+                vec![PILE],
+                "{under} under is enough"
+            );
+        }
+        let short = settle_scarce_material_store(&demands, PILE - 0.006);
+        assert!(short[0] < PILE && short[0] > 0.0, "{short:?}");
+        assert_eq!(settle_scarce_material_store(&demands, 0.004), vec![0.0]);
     }
 }
 

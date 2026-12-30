@@ -459,6 +459,9 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
     };
     let threshold = labor.band_orders.storage_build_min_saved;
     let goods_threshold = labor.band_orders.storehouse_build_min_saved;
+    let tribe_member = world
+        .get_resource::<crate::tribe::TribeRegistry>()
+        .is_some_and(|tribes| tribes.tribe_of(view.id).is_some());
     let mut found = Vec::new();
     crate::build_gates::with_scene(world, |gates| {
         for (branch_index, branch) in ladder.branches_in_config_order().into_iter().enumerate() {
@@ -505,6 +508,18 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 _ => continue,
             };
             if eligible.is_err() {
+                continue;
+            }
+            // **A member of a standing tribe leaves its tile stores to the tribe**: the tribe leader
+            // proposes the storage pit, granary or storehouse for it (`tribe_proposals`), so its own
+            // chief never does. The drying rack is no fixed store and stays.
+            if tribe_member
+                && matches!(target, LaborTarget::Tile { .. })
+                && demographics
+                    .keeping
+                    .store_spec(&ladder, rung.rung_id())
+                    .is_some()
+            {
                 continue;
             }
             // **A storage rung's figure is the band's own `storageSaves` row**, and it is gated by the
@@ -989,10 +1004,15 @@ fn storage_would_save(
     threshold: f32,
     goods_threshold: f32,
 ) -> bool {
+    // A tribe member's tile stores are its tribe's to propose: only its drying rack can trigger.
+    let tribe_member = world
+        .get_resource::<crate::tribe::TribeRegistry>()
+        .is_some_and(|tribes| tribes.tribe_of(view.id).is_some());
     band_spoilage_for(world, view).is_some_and(|spoilage| {
-        spoilage.actionable_goods(goods_threshold).is_some()
+        (!tribe_member && spoilage.actionable_goods(goods_threshold).is_some())
             || spoilage.storage_saves.iter().any(|row| {
                 row.lesson_known
+                    && !(tribe_member && row.tile_kept)
                     && !row.declared
                     && spoilage
                         .rung_food_saved

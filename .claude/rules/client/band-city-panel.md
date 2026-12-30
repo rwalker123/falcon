@@ -6131,7 +6131,7 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
   declared (`HudStoresVocab.offers_storehouse`). The sim sends that row only while the band has no storehouse of
   its own on its tile, and sends `tile_kept: true` on it always (it means the rung is a tile improvement, not
   that one stands), so `tile_kept` is never read for this offer. It arms
-  `TargetingController.begin_verb_pick` with mission `storehouse`; the click opens the tile crew sheet for the
+  `TargetingController.begin_verb_pick` with mission `storehouse`; the click opens the tile build sheet for the
   `goods_stores` branch after `HudTileVocab.site_refusal`. The target dictionary carries the tile's own info
   under `PICK_TILE_INFO_KEY`.
 - **Transfer lines.** `SupplyController.moved_this_turn` also reads causes 13 and 14 (into a store, from a
@@ -6189,26 +6189,68 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
 - **Command.** `supply_move <f> store <x> <y> <branch> <to_band> <good> <amount>`; the receiver is the band
   that carries it. The good for food is `provisions`; the player reads `Food`. The sim's refusals return through
   the existing supply text path. `Main.format_supply_command` owns both new lines.
-- **Tile card.** `SubjectDrawerController._mount_store_actions` mounts `Fetch` (when the selected band lists the
-  store in `open_stores` and it holds something) and `Goals` (our tribe's store) into the hidden land
-  `_allocation_panel`, clearing it first. `Fetch` opens the Supply sheet on that store (`store_focus`).
-- **Tribe store sheet** (`StoreGoalSheet.gd`, opened by `SupplyController.open_store_sheet` from the tile card
-  and the tribe page's shared-works row). One row per good (held plus goal), `N held`, and a goal stepper whose
-  unset face reads `Any`, `None` for 0, else the number; `Any` button returns a set goal to unset. Steppers exist
-  only when the tribe has a leader, acting or settled (`SupplyController.store_view` takes `led` as: some member band
-  publishes a non-zero `tribe_leader_id`, the sim's own test for `store_goal`); a leaderless tribe
-  shows `Goals need a leader, and the tribe has none yet.` and no steppers. Commands:
-  `store_goal <f> <x> <y> <branch> <good> <n|clear>`. Esc closes it through the Supply sheet's claimant
-  (`is_sheet_open` / `close_sheet` cover both sheets). The list scrolls inside the screen at twenty goods and keeps its scroll position across a press.
-  From Any, `-` sets None (0) in one press (a held good too) and `+` sets held plus one step (1 at 0 held).
-  A food store has the single row Food, held or not. A goods store carries `Add a good` below the scroll (an
-  `OptionButton` from `HudWidgets.build_option_picker`, its list capped at `STORE_SHEET_PICKER_HEIGHT_SHARE` of
-  the window and scrolling past it): every catalogue material (`MaterialCarry.ids`) and equipment item name
-  with no row yet, minus fodder, by name with its icon, sorted. A pick adds the row at `0 held` on Any, scrolled
-  into view, and sends nothing until a step; the sim accepts a goal for any good this kind of store can hold.
-  A leaderless tribe has no control.
+- **Tile card.** A store that stands or is being built is ONE line keyed by its own name, `Storehouse: 50 / 200 ›` (`40%` while it
+  is built; the worker mark kept, the falling-in `⚠` kept; `DrawerComposeController.store_card_row`, which `tile_branch_models`
+  folds into the row's key and value), on one line at the card's normal width up to `400 / 400 ⚠`. With no store the row stays under
+  the branch's name (`Goods stores: No store`). Pressing it opens the store page. The owner, what it holds, who may use it, `Fetch` and `Goals` are on the page, not the card
+  (`SubjectDrawerController._append_tile_branch_rows` writes the `›` from `DrawerComposeController.has_store_page`). Another
+  people's store keeps its published line and opens nothing (`HudStorageVocab.page_kind`: a store branch with no capacity and
+  nothing queued is `PAGE_NONE`).
+- **The store page** (`StorePage.gd`, owned by `SupplyController`, opened by `open_store_page` from the card's line, the tribe
+  page's `Open` and every other door into a tile improvement: `DrawerComposeController.open_tile_compose` routes to it whenever
+  `store_page_extras` answers). It is the one page for a tile store of ours that stands, is being built or is falling in, and for
+  a standing monument (no list of goods). Top to bottom: the title `Storehouse · 50 / 200`; the owner (tribe, band, or `Nobody's`)
+  with `N of M workers` (stage-2 wording: `M` is `BandPanelController.work_wants`, absent where the wire states no want); the
+  state line (`building, 40%`, `Falls in, 12 turns left`) in the card's words; who may use it; the work strip's ladder chip
+  (`_mount_tile_strip`, at its natural size at the left; none while a store's first build is in flight, since the state line says it); what it holds, one row per good with its goal; `Add a good`; and the footer. **Only the goods list
+  scrolls**: the head and footer stay put, `Add a good` stays under the list, and the page grows with its content up to the window's
+  height less `STORE_PAGE_WINDOW_MARGIN` (`StorePage._fit`, run a frame after the build, sets the list's minimum height to its
+  content or what room is left, so a short list leaves no empty scroll area). The page holds no commands of its own but
+  `store_goal`: the lines, chip, who-for picker and the footer's callables come in on the view
+  (`DrawerComposeController.store_page_extras` through `SupplyController.page_reader`).
+- **What is ours, what is sheltered, bench tools.** A store or monument is shown only where the sim says `own_people` (a foreign one reads
+  zero of everything else and opens no page: `DrawerComposeController.store_is_ours`). `sheltered_weight` is the part of `stored_weight` that is
+  the bands' own goods under a tribe store's roof; when it is above zero one line sits right after `Open to...` (over the goals sentence)
+  and says `Also keeping your bands' own goods: 56` (the title's unit), its hover listing them by good (`Spears 10, Hide 6`,
+  `StorePage.sheltered_tip`). Each `stored_goods` entry carries `sheltered` (the bands' own part of `amount`; absent reads 0), and every
+  reader counts only `HudWorkVocab.held_part` = `amount - sheltered`: the page's `N held` (a good that is only sheltered has no row unless
+  it has a goal, then `0 held`), `SupplyPlan.held_of` / `held_goods` (what Fetch and the Supply sheet can take and offer) and
+  `HudWorkVocab.stored_goods_lines` (the card's `Holds` text and the Work row's hover). The title and the capacity bar still count the
+  whole `stored_weight`, the roof's real load.
+  No bench tool is offered in `Add a good`, and one lying in the store is a row without a stepper (still fetchable): the set is the published
+  `tool_item_id` of every material (`SupplyController.set_bench_tools`, off `update_crafting_catalogues`), never a list of names.
+- **Footer.** `Fetch` where the card used to show it (the open band lists the store and it holds something; opens the Supply
+  sheet) and `Stop` while someone looks after it: a tribe's store sends `tribe_work <f> <b> stop <branch> <x> <y>`, a band's own
+  `stop_labor`. Its hover says what is lost when nobody looks after it; `turns_until_lost` is `-1` while kept; `turns_if_unkept` is the turns a kept store lasts once nobody works it (33 storehouse, 23 pit,
+  `-1` = none stated), so the hover reads `Nobody will work here. It falls in after about 33 turns, and what's inside is lost.` (the sentence
+  without the number where none is stated; no mention of contents for a monument or an empty store). The tribe Work row's Stop reads the same
+  (`HudStoresVocab.stop_tip`). While nobody works it `Stop` is `Send workers` where one of ours owns the store (no picker: a tribe store sends the
+  `tribe_work` line, a band's own the no-limit `assign_labor ... tile <branch> <x> <y> 0`, both to the owner) and `Take over` where it has no
+  owner (`Nobody's`), with the `Band:` who-for picker beside the button; its line is the PICKED band's or tribe's, and the new owner is theirs
+  (a standing monument, which publishes no owner, gets `Send workers` with the picker; `StorePage`'s `take_over` view key); with people on it the footer is Stop alone and the picker is not drawn. A band's own store is looked
+  after by its OWNER band (`store_owner_band`), never the first band that has a tile row. Goals exist only on a tribe's store (a band's own lists what it holds); a leaderless
+  tribe reads the goals as text.
+- **Goals** are `store_goal <f> <x> <y> <branch> <good> <n|clear>`. One row per good (held plus goal), `N held`, a stepper whose
+  unset face reads `Any`, `None` for 0, else the number; `Any` returns a set goal to unset. Steppers exist only when the tribe has a
+  leader, acting or settled (`SupplyController.store_view` takes `led` as: some member band publishes a non-zero
+  `tribe_leader_id`, the sim's own test for `store_goal`); a leaderless tribe shows `Goals need a leader, and the tribe has none
+  yet.` and no steppers. Esc closes the page through the Supply sheet's claimant (`is_sheet_open` / `close_sheet` cover both). The
+  list keeps its scroll position across a press. From Any, `-` sets None (0) in one press (a held good too) and `+` sets held plus one step (1 at 0 held).
+  A food store has the single row Food, held or not. A goods store carries `Add a good` under the list (an `OptionButton` from
+  `HudWidgets.build_option_picker`, its list capped at `STORE_SHEET_PICKER_HEIGHT_SHARE` of the window and scrolling past it):
+  every catalogue material (`MaterialCarry.ids`) and equipment item name with no row yet, minus fodder, by name with its icon,
+  sorted. A pick adds the row at `0 held` on Any, scrolled into view, and sends nothing until a step; the sim accepts a goal for any
+  good this kind of store can hold.
+- **The first build (a hex with no store)** is the tile build sheet, not the page: `Band:` picker (the tribe, its bands once shown,
+  bands outside it), the ladder chip and ONE button named `Build ` and the catalog's rung name in lower case (`Build storage pit`, `Build monument`: never the verb). The
+  strip on the sheet and the page is the ladder chip alone (`WorkStrip.build(..., chip_only)`): no crew number or bar, since the workers
+  are stated in words, and nothing is mounted, no empty row, where there is no chip (`WorkStrip.has_marks`). The player
+  chooses to build and for whom, never how many people. A tribe sends `tribe_work <f> <b> <branch> <x> <y> <first rung>` (the rung is
+  NAMED: a work with no rung only places the branch's root). A band sends `assign_labor <f> <b> tile <branch> <x> <y> 0` and then
+  `build <verb> <f> <x> <y>`. A staffed tile row at 0 has no Max and the sim declares the branch's first rung on it
+  (`declare_the_branchs_first_build` fires for a staffed row at any count), so the explicit `build` is a harmless repeat that names the rung.
 - **Gaps on the wire.** A tribe proposal's text carries no goods reason, so only its label (`Storehouse · <tribe>`) and mark are client-owned.
 
 | Script | Role |
 |---|---|
-| `ui/hud/StoreGoalSheet.gd` | The tribe store sheet: `rows_of`, the goal steppers, `goal_requested(good, value, clear)` |
+| `ui/hud/StorePage.gd` | The store page: the head, the scrolling goods list (`rows_of`, the goal steppers, `goal_requested(good, value, clear)`), `Add a good`, the footer |

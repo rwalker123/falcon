@@ -68144,8 +68144,10 @@
       "neglect_grace_remaining": 28,
       "neglect_turns": 69,
       "open_to_people": true,
+      "own_people": false,
       "owner_tribe": 6,
-      "slipped": false,
+      "sheltered_weight": 22.09,
+      "slipped": true,
       "store_capacity": 106.93,
       "store_goals": [
         {
@@ -68153,7 +68155,7 @@
           "value": 41
         }
       ],
-      "store_in_reach": true,
+      "store_in_reach": false,
       "store_owner_band": 31,
       "store_spoiled": 79.93,
       "stored_food": 28.75,
@@ -68161,13 +68163,15 @@
         {
           "amount": 34.200001,
           "good": "tile_improvements[0].stored_goods[0].good",
-          "group": "tile_improvements[0].stored_goods[0].group"
+          "group": "tile_improvements[0].stored_goods[0].group",
+          "sheltered": 25.389999
         }
       ],
       "stored_weight": 33.610001,
-      "stores_goods": false,
+      "stores_goods": true,
       "tile_x": 1,
       "tile_y": 12,
+      "turns_if_unkept": 178,
       "turns_until_lost": 86,
       "upkeep_demand": 29.129999,
       "upkeep_hands": 21.309999,
@@ -68222,8 +68226,10 @@
       "neglect_grace_remaining": 199,
       "neglect_turns": 78,
       "open_to_people": true,
+      "own_people": false,
       "owner_tribe": 153,
-      "slipped": false,
+      "sheltered_weight": 13.14,
+      "slipped": true,
       "store_capacity": 19.26,
       "store_goals": [
         {
@@ -68231,7 +68237,7 @@
           "value": 148
         }
       ],
-      "store_in_reach": true,
+      "store_in_reach": false,
       "store_owner_band": 154,
       "store_spoiled": 32.43,
       "stored_food": 21.709999,
@@ -68239,13 +68245,15 @@
         {
           "amount": 57.130001,
           "good": "tile_improvements[1].stored_goods[0].good",
-          "group": "tile_improvements[1].stored_goods[0].group"
+          "group": "tile_improvements[1].stored_goods[0].group",
+          "sheltered": 60.68
         }
       ],
       "stored_weight": 85.349998,
-      "stores_goods": false,
+      "stores_goods": true,
       "tile_x": 184,
       "tile_y": 173,
+      "turns_if_unkept": 37,
       "turns_until_lost": 79,
       "upkeep_demand": 87.389999,
       "upkeep_hands": 106.089996,
@@ -68300,8 +68308,10 @@
       "neglect_grace_remaining": 74,
       "neglect_turns": 103,
       "open_to_people": false,
+      "own_people": false,
       "owner_tribe": 200,
-      "slipped": false,
+      "sheltered_weight": 7.69,
+      "slipped": true,
       "store_capacity": 30.91,
       "store_goals": [
         {
@@ -68309,7 +68319,7 @@
           "value": 91
         }
       ],
-      "store_in_reach": true,
+      "store_in_reach": false,
       "store_owner_band": 21,
       "store_spoiled": 18.16,
       "stored_food": 25.450001,
@@ -68317,13 +68327,15 @@
         {
           "amount": 72.269997,
           "good": "tile_improvements[2].stored_goods[0].good",
-          "group": "tile_improvements[2].stored_goods[0].group"
+          "group": "tile_improvements[2].stored_goods[0].group",
+          "sheltered": 48.25
         }
       ],
       "stored_weight": 20.040001,
-      "stores_goods": false,
+      "stores_goods": true,
       "tile_x": 103,
       "tile_y": 114,
+      "turns_if_unkept": 120,
       "turns_until_lost": 8,
       "upkeep_demand": 96.349998,
       "upkeep_hands": 3.65,
@@ -68336,7 +68348,7 @@
           "required": 91.32
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_needed": 16
     },
     {
@@ -68378,8 +68390,10 @@
       "neglect_grace_remaining": 13,
       "neglect_turns": 200,
       "open_to_people": true,
+      "own_people": true,
       "owner_tribe": 27,
-      "slipped": true,
+      "sheltered_weight": 0.98,
+      "slipped": false,
       "store_capacity": 27.129999,
       "store_goals": [
         {
@@ -68395,13 +68409,15 @@
         {
           "amount": 55.82,
           "good": "tile_improvements[3].stored_goods[0].good",
-          "group": "tile_improvements[3].stored_goods[0].group"
+          "group": "tile_improvements[3].stored_goods[0].group",
+          "sheltered": 53.93
         }
       ],
       "stored_weight": 87.18,
-      "stores_goods": false,
+      "stores_goods": true,
       "tile_x": 198,
       "tile_y": 187,
+      "turns_if_unkept": 11,
       "turns_until_lost": 73,
       "upkeep_demand": 42.540001,
       "upkeep_hands": 78.389999,
@@ -68414,7 +68430,7 @@
           "required": 82.940002
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_needed": 83
     },
     {
@@ -68456,8 +68472,10 @@
       "neglect_grace_remaining": 48,
       "neglect_turns": 177,
       "open_to_people": true,
+      "own_people": false,
       "owner_tribe": 114,
-      "slipped": false,
+      "sheltered_weight": 36.209999,
+      "slipped": true,
       "store_capacity": 102.809998,
       "store_goals": [
         {
@@ -68473,13 +68491,15 @@
         {
           "amount": 59.709999,
           "good": "tile_improvements[4].stored_goods[0].good",
-          "group": "tile_improvements[4].stored_goods[0].group"
+          "group": "tile_improvements[4].stored_goods[0].group",
+          "sheltered": 20.959999
         }
       ],
       "stored_weight": 50.450001,
-      "stores_goods": true,
+      "stores_goods": false,
       "tile_x": 29,
       "tile_y": 40,
+      "turns_if_unkept": 150,
       "turns_until_lost": 146,
       "upkeep_demand": 39.580002,
       "upkeep_hands": 7.59,

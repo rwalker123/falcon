@@ -17,6 +17,20 @@ moves goods.
 
 ## The figures (`logistics.rs`, pure)
 
+- **Enough is judged at two decimals, everywhere** (Ray's rule; `logistics.rs`, the one home:
+  `GOODS_STEPS_PER_UNIT` 100, `round_goods`, `has_enough(have, need)`, `lack_units`, `lack_amount`, `lack_text`,
+  `spare_units`, `passes_for`). Only the FINAL have and need of a comparison are rounded to a hundredth; the stock
+  itself, a rate, wear and every term on the way stay exact (a pile of 0.3 wood in the open still wears). `lack_units`
+  is 0 exactly when `has_enough`, so the shortfall and the bench's draw (`pass_is_affordable`) can never disagree.
+  Readers: `shortfall`, `shortfall_before_bench`, `giveable`, `purpose_of`, the goal checks, `craft_suggestions`
+  (whole shortfalls, passes, coming up), Auto's wait, `run_needs`, the offer's `shortfalls_for` and its `Short n`
+  text (a shown lack is at least 0.01, printed at two decimals when under 0.1), a declared build's settlement, and the
+  whole-unit clamps of put-in, fetch, queued moves and `supply_move`/`supply_fill` (`spare_units`). Not this question,
+  left exact: food eaten, upkeep paid as a share, combat and wear. The draw takes `min(have, need)` and never leaves a
+  pile below zero; under half a hundredth left after a draw may stay. Pinned by
+  `logistics::tests::{the_shortfall_is_zero_exactly_when_the_draw_succeeds, two_decimals_judge_the_edges}`,
+  `bench_parallel_orders::{a_queued_order_draws_at_two_decimals, auto_starts_at_two_decimals_*}`,
+  `labor::material_settlement_tests` and `goods_weathering::a_pile_under_a_unit_in_the_open_still_wears`.
 - `forecast = stock + net x look_ahead_turns`; `short = ceil(use x safety - forecast)` on the raw
   (possibly negative) forecast. A kit is short `ceil(needed_now - forecast)` (`needed_now` is
   `hands` for a band with a leader; see `kit_needed_now` below), but its forecast is **not**
@@ -41,7 +55,7 @@ moves goods.
   stock shown stays the real stock. A material has no such gap: its output goes straight into the store. Pinned by
   `core_sim/tests/logistics_split_links_and_kit_need.rs::a_unit_finished_this_turn_and_parked_still_covers_the_short`.
 - **`short_before_bench`** (`shortfall_before_bench`): for a kit `ceil(needed_now - (stock - breaking + parked))`
-  with the same whole-unit tolerance as `short`, floored at `short`; for any other good equal to `short`
+  on the same two-decimal rule as `short`, floored at `short`; for any other good equal to `short`
   (a material's bench output is netted through `committed`). Always `>= short`.
 - Urgency: Hungry (food runout <= `starving_turns`, or stock under a turn's use), Slipping, Routine.
 - Status, first match wins: Hungry, Short, BelowGoal, HelpsGrowth, Spare, Unused, Falling, KeptUp (wire codes 0 to 7: HelpsGrowth is 7, appended).
@@ -299,7 +313,17 @@ used and not stored, wears out.
   not fit weathers: gear loses `open x durability / life` condition a turn, charged to the tail of
   the issue order at that batch's own tier durability, so a 140-point tier lasts as long as a
   100-point one; a material loses `open / life` of its stock.
-- **Lives** are config: `logistics_config.json` -> `weathering` (`gear_open_life_turns` **60**,
+- **A bench tool stays with its band** (#1077): an item that bounds a craft line (`EquipmentConfig::
+  is_bench_tool`: loom, tanning frame, bone awl, billet, carpenter's bench - read off the roster, no
+  list of names). `giveable` reads 0 at every urgency (`GoodInputs.bench_tool`), so the pass never puts
+  one into a tribe store nor gives one to a neighbour; a player's own `supply_move` of one still works
+  (the clamp is the stock). No storehouse shelters one, the band's own included, and it takes no room;
+  it wears idle in the open at `weathering.bench_tool_open_life_turns` (**120**) while one in use at the
+  bench wears by its work. `store_goal` for one is refused ("A storehouse does not take bench tools.";
+  `clear` still clears an old goal). The storehouse saving (`goods_a_new_store_would_shelter`) and the
+  storage lesson's lost weight leave bench tools out, so tools alone make no storehouse proposal. What a
+  long move cannot carry still goes into stores (`goods_cache`).
+- **Lives** are config: `logistics_config.json` -> `weathering` (`gear_open_life_turns` **60**, `bench_tool_open_life_turns` **120**,
   `material_open_life_turns` per material: hide, fibre, cordage, leather and the crops 60, wood,
   timber, hurdles and bone 240, stone 0 = never; every material is named, validated at boot against
   `materials.json`). Opening values, playtest dials, all Workbench rows. Ten idle spears lose one unit
@@ -462,3 +486,24 @@ Design: `docs/plan_logistics.md` §5.2. The mirror image of the open-store fetch
   every queued good weighed by its own group (`group_of_good`), clamped at 0, the one function the command's clamp
   also uses. A store in `openStores` is accepted by the verb; one not listed is refused.
 - A world with no tribe store has no site, so the step returns before it reads anything.
+- **A tribe's goods store also shelters its members' own idle goods** (`weathering::shelter_in_tribe_stores`,
+  inside `weather_goods`, after each band's own stores: a band uses its own store first, then its tribe's).
+  The goods stay in the band's stock and stay its own (a ledger line). The room for them is the store's
+  capacity less its real contents (`TribeStoreSite.room`), so **what was put in has the room first** and
+  sheltered goods never stop a put-in. Members of the owning tribe with a camp within `reach_tiles` of a
+  standing store share it in one order: the shortest open life first, then the member nearest the store,
+  then band id, then good id; whole units of gear; a good that never wears takes no room. A store falling
+  in shelters nothing. The result is `GoodsWeather.stores` for the tribe store's key.
+- **Wire**: `TileImprovementState.shelteredWeight` (appended, own people, a goods store) is the carry
+  weight of what is sheltered there now; `storedWeight` counts it with the real contents, so what was put in
+  is `storedWeight - shelteredWeight`. `turnsIfUnkept` (`fixed_store::turns_if_unkept`, the same walk
+  `turnsUntilLost` counts down, at the whole bill unpaid; 33 a storehouse, 23 a pit) and `ownPeople`
+  (the improvement is the viewer's people's) are appended likewise. A saved world needs no new field: the
+  shelter rides `GoodsWeather.stores`.
+- **No tile store of a member's own**: a member of a standing tribe proposes no pit, granary or storehouse
+  through its chief or elders (and a leaderless AI member orders none, `sim_ai` `Food::build_storage`); the
+  tribe leader proposes the next one (`leadership.md`). `sim_ai` approves the storage proposal that names its
+  band (`Food::answer_tribe_proposal`, intent `tribe_store`).
+- **Food in a member's larder is not sheltered by the tribe's pit**: the spoilage pass reads a band's own
+  stores only (`owned_stores_in_reach`), so a member's larder rots at its own class rates; what it puts in
+  the pit keeps at the pit's life.

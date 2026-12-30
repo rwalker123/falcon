@@ -42,6 +42,7 @@ const ONE_PAIR_OF_HANDS: f32 = 2.0;
 const PLENTY_OF_HANDS: f32 = 30.0;
 const PIT: &str = "food_stores:storage_pit";
 const PIT_BRANCH: &str = "food_stores";
+const GRANARY: &str = "food_stores:granary";
 const GRADE: &str = "route:dirt_road";
 
 fn spawn_world() -> App {
@@ -348,9 +349,12 @@ fn a_storehouse_is_proposed_for_a_member_with_open_goods_and_no_goods_store() {
     assert_eq!(proposal.for_band, id(1).0);
 }
 
-/// **A TRIBE STOREHOUSE IN REACH SUPPRESSES THE CANDIDATE; A TRIBE PIT DOES NOT.**
+/// **A FULL TRIBE STOREHOUSE DOES NOT STOP THE NEXT ONE**: the member's goods still lie in the open
+/// after all shelter (`wear_in_the_open` is the weather's own reading after it), so the tribe proposes
+/// another, on the nearest free hex where the camp's is taken; a tribe pit changes nothing; and none
+/// is proposed while one is being built or declared within the member's reach.
 #[test]
-fn a_tribe_storehouse_in_reach_suppresses_the_storehouse_and_a_tribe_pit_does_not() {
+fn a_full_tribe_storehouse_gets_a_second_on_another_hex_and_none_while_one_is_under_way() {
     let (mut app, tribe, _, _) = tribe_of_two();
     learn(&mut app, STORAGE_DISCOVERY_ID);
     pits_off(&mut app);
@@ -364,10 +368,75 @@ fn a_tribe_storehouse_in_reach_suppresses_the_storehouse_and_a_tribe_pit_does_no
     );
     tribe_store(&mut app, PLACE, STOREHOUSE, STOREHOUSE_BRANCH, tribe);
     refresh_tribe_proposals(&mut app.world);
+    let second = offer(&app, tribe).expect("the first is full: a second is proposed");
+    assert_eq!(second.kind, "storage");
+    assert_ne!(
+        (second.tile_x, second.tile_y),
+        (PLACE.x, PLACE.y),
+        "the camp's hex holds a store already: another hex"
+    );
+    let steps = core_sim::grid_utils::hex_distance_wrapped(
+        PLACE,
+        UVec2::new(second.tile_x, second.tile_y),
+        app.world.resource::<core_sim::TileRegistry>().width,
+        false,
+    );
+    assert_eq!(steps, 1, "the nearest free hex");
+    approve_tribe_proposal(&mut app.world, FACTION, id(2), &second.key).expect("approved");
+    refresh_tribe_proposals(&mut app.world);
     assert!(
         offer(&app, tribe).is_none(),
-        "the tribe's storehouse already covers band 1: {:?}",
+        "one is declared within reach: no third: {:?}",
         offer(&app, tribe)
+    );
+}
+
+/// **FOOD**: a tribe pit with room left in reach proposes nothing; a full one no longer blocks, and
+/// the tribe offers the granary on its own pit before a second pit.
+#[test]
+fn a_full_tribe_pit_no_longer_blocks_and_the_granary_comes_before_a_second_pit() {
+    let (mut app, tribe, one, two) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    make_it_rot(&mut app, two);
+    own_a_pit(&mut app, EAST, 2);
+    tribe_store(&mut app, PLACE, PIT, PIT_BRANCH, tribe);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_none(),
+        "a pit with room is a store in reach: {:?}",
+        offer(&app, tribe)
+    );
+    // Fill the pit to its capacity.
+    let capacity = {
+        let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+        let keeping = app
+            .world
+            .resource::<core_sim::DemographicsConfigHandle>()
+            .get();
+        keeping
+            .keeping
+            .store_spec(&ladder, PIT.parse().unwrap())
+            .expect("the pit is a store")
+            .capacity
+    };
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .get_mut(PLACE, PIT_BRANCH.into())
+        .unwrap()
+        .contents
+        .add_aged("dry", scalar_from_f32(capacity), 0);
+    refresh_tribe_proposals(&mut app.world);
+    let next = offer(&app, tribe).expect("a full pit no longer blocks a proposal");
+    assert_eq!(next.kind, "storage");
+    // The tribe proposes the raise of its own pit when the granary's lesson is known and it saves enough.
+    learn_for(&mut app, GRANARY);
+    refresh_tribe_proposals(&mut app.world);
+    let after = offer(&app, tribe).expect("a proposal stands");
+    assert_eq!(
+        after.key,
+        format!("storage:{GRANARY}@10,10"),
+        "the granary on the tribe's own pit, before a second pit"
     );
 }
 
@@ -446,11 +515,12 @@ fn a_build_short_of_builders_holds_the_offer_back_and_a_stalled_one_does_not() {
     learn(&mut app, STORAGE_DISCOVERY_ID);
     make_it_rot(&mut app, one);
     refresh_tribe_proposals(&mut app.world);
-    let first = offer(&app, tribe).expect("liveness: the monument comes first");
-    assert_eq!(first.kind, "monument");
-    approve_tribe_proposal(&mut app.world, FACTION, id(1), &first.key).unwrap();
-    let next = offer(&app, tribe).expect("a gated build does not block the next proposal");
-    assert_eq!(next.kind, "storage");
+    let storage = offer(&app, tribe).expect("liveness: storage comes first");
+    assert_eq!(storage.kind, "storage");
+    approve_tribe_proposal(&mut app.world, FACTION, id(1), &storage.key).unwrap();
+    let next = offer(&app, tribe).expect("the monument is the next offer");
+    assert_eq!(next.kind, "monument");
+    approve_tribe_proposal(&mut app.world, FACTION, id(1), &next.key).unwrap();
 
     // A pit has no stone to wait on, so it can progress; one builder short of its cap holds the offer.
     let (mut app, tribe, one, _two) = tribe_of_two();
@@ -650,4 +720,22 @@ fn the_frame_carries_the_offer_on_every_member_and_the_ids_parallel_the_names() 
             .is_none_or(|p| p.key().unwrap_or("").is_empty())),
         "a band in no tribe carries no offer"
     );
+}
+
+#[test]
+fn storage_is_offered_before_the_monument_and_the_monument_when_storage_is_put_off() {
+    let (mut app, tribe, one, _two) = tribe_of_two();
+    ready_the_monument(&mut app);
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    refresh_tribe_proposals(&mut app.world);
+    let first = offer(&app, tribe).expect("liveness: both are possible");
+    assert_eq!(
+        first.kind, "storage",
+        "stock is lost every turn: storage first"
+    );
+    core_sim::tribe_proposals::defer_tribe_proposal(&mut app.world, FACTION, id(1), &first.key)
+        .unwrap();
+    let next = offer(&app, tribe).expect("the monument is offered while storage is put off");
+    assert_eq!(next.kind, "monument");
 }

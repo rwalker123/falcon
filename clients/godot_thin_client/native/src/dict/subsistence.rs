@@ -1555,11 +1555,18 @@ pub(crate) fn tile_improvements_to_array(
                 let _ = entry.insert("good", good.good().unwrap_or(""));
                 let _ = entry.insert("group", good.group().unwrap_or(""));
                 let _ = entry.insert("amount", f64::from(good.amount()));
+                let _ = entry.insert("sheltered", f64::from(good.sheltered()));
                 stored_goods.push(&entry.to_variant());
             }
         }
         let _ = dict.insert("stored_goods", &stored_goods);
         let _ = dict.insert("stored_weight", f64::from(row.storedWeight()));
+        // The part of `stored_weight` that members' (or the owner's) spare goods shelter here: put-in is the rest (#1077).
+        let _ = dict.insert("sheltered_weight", f64::from(row.shelteredWeight()));
+        // Turns this (own) improvement would last from now if nobody kept it; -1 owes no keeping / not ours.
+        let _ = dict.insert("turns_if_unkept", i64::from(row.turnsIfUnkept()));
+        // Whether the improvement is the viewer's own people's.
+        let _ = dict.insert("own_people", row.ownPeople());
         let _ = dict.insert("turns_until_lost", i64::from(row.turnsUntilLost()));
         // The improvement was finished at a rung once and holds less now: an EMPTY falling-in store reads
         // `turns_until_lost == -1` and is told from one being built by this.

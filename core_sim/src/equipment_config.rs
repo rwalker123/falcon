@@ -3060,6 +3060,14 @@ impl EquipmentConfig {
             .unwrap_or(id)
     }
 
+    /// **WHETHER `item` IS A BENCH TOOL** (a loom, a tanning frame, a bone awl, a billet, a carpenter's
+    /// bench): an item that bounds a craft line, read off the roster and never a list of names. A band
+    /// keeps its bench tools - no store takes them, no neighbour is given one by the pass.
+    pub fn is_bench_tool(&self, item: &str) -> bool {
+        self.item(item)
+            .is_some_and(|def| def.bounds_craft().is_some())
+    }
+
     /// **The bench tool for a craft line, whether or not this band has one** — the item whose
     /// `bounds_craft` names it. Unique by `validate`, so there is one answer.
     ///

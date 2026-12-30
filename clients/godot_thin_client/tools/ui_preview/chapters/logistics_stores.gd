@@ -15,7 +15,7 @@ const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 95
+const EXPECTED_CHECKPOINTS := 94
 
 var h
 
@@ -712,11 +712,11 @@ func _rung(key: String, branch: String, order: int, display: String, verb: Strin
 
 func _store_row(extra: Dictionary) -> Dictionary:
 	var row := {"tile_x": TILE_X, "tile_y": TILE_Y, "branch": STORE_BRANCH, "current_rung": "goods_stores:storehouse",
-		"is_queued": false, "build_turns_remaining": -1, "builders_staffed": 0, "builders_cap": 0,
+		"is_queued": false, "build_turns_remaining": -1, "builders_staffed": 0, "builders_cap": 0, "upkeep_workers_needed": 3,
 		"stores_goods": true, "store_capacity": 200.0, "stored_weight": 62.0, "stored_food": 0.0,
 		"stored_goods": [{"good": "hide", "group": "material", "amount": 12.0}, {"good": "spears", "group": "kit", "amount": 30.0},
 			{"good": "wood", "group": "material", "amount": 20.0}],
-		"has_store_owner": true, "store_owner_band": BAND_ID, "store_in_reach": true, "store_spoiled": 0.0,
+		"has_store_owner": true, "store_owner_band": BAND_ID, "store_in_reach": true, "store_spoiled": 0.0, "own_people": true,
 		"turns_until_lost": -1, "has_owner_tribe": false, "owner_tribe": 0, "open_to_people": false, "store_goals": []}
 	row.merge(extra, true)
 	return row
@@ -781,6 +781,30 @@ func _card(band: Dictionary, row: Dictionary) -> String:
 	var squeeze := RegEx.new()
 	squeeze.compile("[ \\t]+")
 	return squeeze.sub(String(h._hud.tile_detail.get_parsed_text()).replace(NBSP, " "), " ", true)
+
+## The store page on the tile the card last showed: its text (labels and buttons), left open for the caller to close.
+func _page() -> String:
+	h._hud._drawercompose.open_tile_compose(h._hud._selection.tile_info(), STORE_BRANCH)
+	await h._settle()
+	var parts: Array[String] = []
+	var stack: Array = [h._hud._supply.store_sheet()]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is Label:
+			parts.append((node as Label).text)
+		elif node is Button:
+			parts.append((node as Button).text)
+		stack.append_array(node.get_children())
+	return " | ".join(parts)
+
+func _meta_node(root: Node, meta: String) -> Control:
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node.has_meta(meta):
+			return node as Control
+		stack.append_array(node.get_children())
+	return null
 
 func _work_rows_and_cards() -> void:
 	var band := _band(_roster_rows(), [])
@@ -892,30 +916,50 @@ func _work_rows_and_cards() -> void:
 	await _groundwork_tab()
 
 	# THE TILE CARD.
-	var abandoned := await _card(band, _store_row({"has_store_owner": false, "open_to_people": true, "turns_until_lost": 12}))
-	h._assert_hud("an abandoned storehouse says whose it is, what it holds and that it is open",
-		abandoned.contains("Owner Nobody's") and abandoned.contains("Holds Spears 30, Wood 20, Hide 12")
-		and abandoned.contains("62 / 200") and abandoned.contains("Open to any of your bands in reach")
-		and abandoned.contains("Falls in, 12 turns left"))
-	await h._save("tile_card_store_abandoned")
+	# An abandoned store has nobody on it: no band here crews the tile and no tribe work stands on it.
+	var idle_band := band.duplicate(true)
+	idle_band["labor_assignments"] = []
+	var abandoned := await _card(idle_band, _store_row({"has_store_owner": false, "open_to_people": true, "turns_until_lost": 12}))
+	h._assert_hud("an abandoned storehouse is ONE line on the card (name, room used), with no owner or holds lines (%s)" % abandoned,
+		abandoned.contains("Storehouse") and abandoned.contains("62 / 200") and not abandoned.contains("Owner")
+		and not abandoned.contains("Holds") and not abandoned.contains("Open to any"))
+	var abandoned_page := await _page()
+	h._assert_hud("…and its page says whose it is, what it holds and that it is open",
+		abandoned_page.contains("Nobody's") and abandoned_page.contains("Spears") and abandoned_page.contains("Wood")
+		and abandoned_page.contains("Hide") and abandoned_page.contains("62 / 200")
+		and abandoned_page.contains("Open to any band in reach") and abandoned_page.contains("Falls in, 12 turns left"))
+	var abandoned_footer: Control = _meta_node(h._hud._supply.store_sheet(), HudStoresVocab.STORE_PAGE_FOOTER_META)
+	h._assert_hud("an abandoned store shows the who-for picker beside `Take over`, no Stop, and no worker count",
+		abandoned_footer != null and not abandoned_footer.find_children("*", "OptionButton", true, false).is_empty()
+		and abandoned_page.contains("Take over") and not abandoned_page.contains("Stop")
+		and not abandoned_page.contains("worker"))
+	await h._save("store_page_abandoned")
+	h._hud._supply.close_sheet()
 	var tribe := await _card(band, _store_row({"has_store_owner": false, "has_owner_tribe": true, "owner_tribe": TRIBE_ID,
 		"open_to_people": true}))
-	h._assert_hud("a tribe's store names the tribe",
-		tribe.contains("Owner " + TRIBE_NAME) and tribe.contains("Open to the tribe's bands in reach")
-		and not tribe.contains("any of your bands"))
-	await h._save("tile_card_store_tribe")
+	var tribe_page := await _page()
+	h._assert_hud("a tribe's store names the tribe on its page",
+		tribe_page.contains(TRIBE_NAME) and tribe_page.contains("Open to the tribe's bands in reach")
+		and not tribe_page.contains("any band"))
+	h._hud._supply.close_sheet()
 	var full := await _card(band, _store_row({"stored_weight": 200.0, "turns_until_lost": 6}))
-	h._assert_hud("a full storehouse nobody keeps shows 200 / 200 and the falls-in line",
-		full.contains("200 / 200") and full.contains("Falls in, 6 turns left")
-		and not full.contains("Open to any of your bands"))
-	await h._save("tile_card_store_full")
+	var full_page := await _page()
+	h._assert_hud("a full storehouse nobody keeps shows 200 / 200 and the falls-in line on its page",
+		full_page.contains("200 / 200") and full_page.contains("Falls in, 6 turns left")
+		and not full_page.contains("Open to any band"))
+	h._hud._supply.close_sheet()
 	var kept_card := await _card(band, _store_row({}))
-	h._assert_hud("a kept store of the selected band's own names it by band",
-		kept_card.contains("Owner Ashfell") and not kept_card.contains("Falls in"))
+	var kept_page := await _page()
+	h._assert_hud("a kept store of the selected band's own names it by band on its page",
+		kept_page.contains("Ashfell") and not kept_page.contains("Falls in"))
+	h._hud._supply.close_sheet()
 	var foreign := await _card(band, _store_row({"stores_goods": false, "stored_weight": 0.0, "stored_goods": [],
-		"has_store_owner": false, "store_capacity": 200.0}))
-	h._assert_hud("another people's store (nothing published of it) stays as it was: no owner line",
-		not foreign.contains("Owner") and not foreign.contains("Open to any"))
+		"has_store_owner": false, "store_capacity": 0.0, "own_people": false}))
+	h._hud._drawercompose.open_tile_compose(h._hud._selection.tile_info(), STORE_BRANCH)
+	await h._settle()
+	h._assert_hud("another people's store (nothing published of it) keeps its published line and opens nothing",
+		not foreign.contains("Owner") and not foreign.contains("Open to any") and not h._hud._supply.store_sheet().is_open())
+	h._hud._drawercompose.close_compose_sheet()
 	_stage(_band(_roster_rows(), []), [])
 	h._hud.update_tile_improvements([])
 

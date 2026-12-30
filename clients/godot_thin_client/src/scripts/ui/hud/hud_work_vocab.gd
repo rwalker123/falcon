@@ -3268,8 +3268,6 @@ const STORE_OPEN_LINE := "Open to any of your bands in reach"
 const STORE_OPEN_TRIBE_LINE := "Open to the tribe's bands in reach"
 const STORE_OPEN_ROW := "Open to"
 const STORE_HOVER_SEPARATOR := "\n"
-## The tile card row's value is `<rung name> · <stored line>`.
-const STORE_ROW_VALUE_JOINER := " · "
 ## `shelf_life` sentinel: the owner's `held_stores` row carries no figure, so the hover omits the sentence.
 const STORE_NO_SHELF_LIFE := -1.0
 ## The card's hazard mark, after the pair: a loss this turn or an owner out of reach.
@@ -3346,20 +3344,25 @@ static func store_reach_sentence(improvement: Dictionary, owner_name: String) ->
         return STORE_OUT_OF_REACH_HOVER_FORMAT % owner_name
     return (STORE_IN_REACH_GOODS_HOVER_FORMAT if is_goods_store(improvement) else STORE_IN_REACH_HOVER_FORMAT) % owner_name
 
+## What the STORE itself holds of one `stored_goods` entry: its amount less the part that is the bands' own goods sheltered under the
+## roof (`sheltered`, absent reads 0). Those cannot be fetched and carry no goal, so every reader of the entries counts only this.
+static func held_part(entry: Dictionary) -> float:
+    return maxf(float(entry.get("amount", 0.0)) - float(entry.get("sheltered", 0.0)), 0.0)
+
 ## What a goods store holds, most first, one `Hides 12` per good (`names` is the roster's item names).
 static func stored_goods_lines(improvement: Dictionary, names: Dictionary = {}) -> Array[String]:
     var goods: Array = []
     for entry in improvement.get("stored_goods", []):
-        if entry is Dictionary and float((entry as Dictionary).get("amount", 0.0)) > 0.0:
+        if entry is Dictionary and held_part(entry) > 0.0:
             goods.append(entry)
     goods.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-        if not is_equal_approx(float(a.get("amount", 0.0)), float(b.get("amount", 0.0))):
-            return float(a.get("amount", 0.0)) > float(b.get("amount", 0.0))
+        if not is_equal_approx(held_part(a), held_part(b)):
+            return held_part(a) > held_part(b)
         return String(a.get("good", "")) < String(b.get("good", "")))
     var lines: Array[String] = []
     for entry in goods:
         lines.append(STORE_GOODS_LINE_FORMAT % [HudStoresVocab.good_title(String((entry as Dictionary).get("good", "")), names),
-            maxi(roundi(float((entry as Dictionary).get("amount", 0.0))), 1)])
+            maxi(roundi(held_part(entry as Dictionary)), 1)])
     return lines
 
 ## The tile card's `Holds` value: the three most-held goods, then `+N more`; `""` for a store holding no goods.

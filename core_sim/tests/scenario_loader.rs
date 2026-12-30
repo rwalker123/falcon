@@ -2525,10 +2525,18 @@ fn the_storehouses_playtest_opens_six_points_and_stays_a_working_economy() {
             }
         }
         let east = band_row(&frame, &applied, "east");
+        // East is a tribe member: its own chief proposes no tile store, the tribe leader does.
+        assert!(
+            east.chief_proposals
+                .iter()
+                .all(|p| p.rung != "goods_stores:storehouse"),
+            "a tribe member's chief proposes no storehouse"
+        );
         if proposed_on.is_none()
-            && east.chief_proposals.iter().any(|p| {
-                p.rung == "goods_stores:storehouse" && p.reason.contains("lie in the open")
-            })
+            && east
+                .tribe_proposal
+                .key
+                .starts_with("storage:goods_stores:storehouse")
         {
             proposed_on = Some(turn);
         }
@@ -2560,7 +2568,7 @@ fn the_storehouses_playtest_opens_six_points_and_stays_a_working_economy() {
             assert!(store_row(&frame, LEFT_PIT_TILE).stored_food > 0.0);
         }
     }
-    let proposed_on = proposed_on.expect("the east chief raises a storehouse proposal");
+    let proposed_on = proposed_on.expect("the tribe leader proposes a storehouse");
     assert!(proposed_on <= PROPOSAL_BY_TURN, "on turn {proposed_on}");
 }
 

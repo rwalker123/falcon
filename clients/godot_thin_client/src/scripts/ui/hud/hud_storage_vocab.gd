@@ -129,6 +129,8 @@ static func saves_text(band: Dictionary, best: Dictionary) -> String:
 enum StoreState { NOT_BUILT, BUILDING, BUILT }
 const STORE_NOT_BUILT_LINE := "not built"
 const STORE_BUILDING_LINE := "building"
+## The card row's value while a store is being built: the meter alone.
+const STORE_CARD_PERCENT_FORMAT := "%d%%"
 const STORE_BUILDING_PERCENT_FORMAT := "building, %d%%"
 const STORE_BUILT_LINE := "built"
 ## A store that slipped and is being put right, in the tile card's words (`%d%% · needs repair`).
@@ -192,6 +194,24 @@ static func rung_branch(rung_id: String) -> String:
 
 static func is_store_branch(band: Dictionary, branch: String) -> bool:
 	return rung_id_of(band, branch) != ""
+
+## What the store page is for on a tile improvement row: `PAGE_NONE` for none, `PAGE_STORE` for a store of ours (standing, being
+## built or falling in), `PAGE_MONUMENT` for a standing improvement of a branch whose site term is belief (the catalog's
+## `min_belief`: `monument_branch`) or any other build in flight. Another people's store reads zero capacity and has nothing queued
+## here, and no belief term to make it a monument, so it is `PAGE_NONE`: its line is published and opens nothing.
+const PAGE_NONE := ""
+const PAGE_STORE := "store"
+const PAGE_MONUMENT := "monument"
+
+static func page_kind(row: Dictionary, store_branch: bool, root_key: String, monument_branch: bool) -> String:
+	if row.is_empty():
+		return PAGE_NONE
+	if float(row.get("store_capacity", 0.0)) > 0.0:
+		return PAGE_STORE
+	if bool(row.get("is_queued", false)):
+		return PAGE_STORE if store_branch else PAGE_MONUMENT
+	var held := String(row.get("current_rung", ""))
+	return PAGE_MONUMENT if monument_branch and held != "" and held != root_key else PAGE_NONE
 
 ## The bare rung key (`drying_rack`) the branch's store raises, `""` for a branch that is not a store.
 static func store_rung_key(band: Dictionary, branch: String) -> String:

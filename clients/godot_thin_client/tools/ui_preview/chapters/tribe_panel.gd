@@ -602,10 +602,9 @@ func run(harness) -> void:
 	var works_text := _labels_text(_panel())
 	h._assert_hud("a work is named by its branch label and tile, with the target rung",
 		works_text.contains("Road (44, 28)") and works_text.contains("Dirt Road") or works_text.contains("Dirt road"))
-	h._assert_hud("…handed to Greyfen, then Pinewold when two bands carry it, with the worker count",
-		works_text.contains("handed to Greyfen, then Pinewold") and works_text.contains("5 workers"))
-	h._assert_hud("…and a single band reads `handed to Saltmarch`",
-		works_text.contains("handed to Saltmarch") and works_text.contains("3 workers"))
+	h._assert_hud("…a work says only its workers, never who it is handed to (%s)" % works_text,
+		works_text.contains("5 workers") and works_text.contains("3 workers") and not works_text.contains("handed"))
+	await _senders_of_shared_works(bandpanel, roster)
 	bandpanel._tribe_open_folds.clear()
 
 	# ---- the tribe page's own commands ------------------------------------------------------------------
@@ -724,9 +723,14 @@ func run(harness) -> void:
 	await h._settle()
 	h._assert_hud("the road card's `Band:` picker names the tribe by default (%s)" % _picker_face(),
 		_picker_face() == TRIBE_NAME)
-	h._assert_hud("…with a closed fold beside it", _fold_open_state() == false)
+	h._assert_hud("…its fold is closed", _fold_open_state() == false)
+	var road_picker := _picker_in(drawer._road_ladder)
+	h._assert_hud("…no fold button stands beside the road card's picker",
+		road_picker != null and _row_has_only_the_pulldown(road_picker))
+	h._assert_hud("…its last entry is Production's fold wording",
+		road_picker != null and road_picker.get_item_text(road_picker.item_count - 1) == HudTribeVocab.PICKER_FOLD_SHOW_ENTRY)
 	await h._save("tribe_road_picker_folded")
-	_press_first(drawer._road_ladder, HudTribeVocab.PICKER_FOLD_META)
+	_fold_via_popup(_picker_in(drawer._road_ladder))
 	await h._settle()
 	var entries := _picker_entries()
 	h._assert_hud("opening the fold lists the members indented beneath the tribe, then Ashfell (%s)" % str(entries),
@@ -738,7 +742,7 @@ func run(harness) -> void:
 	await h._save("tribe_road_picker_open")
 	if open_picker != null:
 		open_picker.get_popup().hide()
-	_press_first(drawer._road_ladder, HudTribeVocab.PICKER_FOLD_META)
+	_fold_via_popup(_picker_in(drawer._road_ladder))
 	await h._settle()
 	var grade_row := _rung_button(HudRouteVocab.RUNG_KEY_DIRT_ROAD)
 	h._assert_hud("the card offers the grade rung", grade_row != null)
@@ -755,7 +759,7 @@ func run(harness) -> void:
 	await h._settle()
 	await _open_road_card()
 	await h._settle()
-	_press_first(drawer._road_ladder, HudTribeVocab.PICKER_FOLD_META)
+	_fold_via_popup(_picker_in(drawer._road_ladder))
 	await h._settle()
 	_pick_entry("Pinewold")
 	await h._settle()
@@ -795,16 +799,17 @@ func run(harness) -> void:
 	await h._settle()
 	h._assert_hud("the tile crew sheet defaults to the tribe from the tribe's page (%s)" % _sheet_picker_face(),
 		_sheet_picker_face() == TRIBE_NAME)
-	h._assert_hud("…and says where the work lands", _labels_text(drawer._compose_sheet).contains("Joins the tribe's shared works"))
+	h._assert_hud("…and the sheet has no crew stepper and no hint, only the build button",
+		not _labels_text(drawer._compose_sheet).contains("Crew") and _sheet_commit() != null)
 	await h._save("tribe_tile_sheet")
 	var commit := _sheet_commit()
 	h._assert_hud("the sheet's commit is present", commit != null)
 	if commit != null:
 		commit.pressed.emit()
 	await h._settle()
-	h._assert_hud("a tribe's crew with no rung sends `tribe_work 0 11 food_stores 8 8` and no assign_labor (%s / %s)"
+	h._assert_hud("a tribe's first build names the first rung: `tribe_work 0 11 food_stores 8 8 food_stores:storage_pit`, no assign_labor (%s / %s)"
 			% [str(tile_lines), str(labor_lines)],
-		tile_lines == ["tribe_work 0 11 %s %d %d" % [TileBranches.STORES_BRANCH, TileBranches.TILE_X, TileBranches.TILE_Y]]
+		tile_lines == ["tribe_work 0 11 %s %d %d food_stores:storage_pit" % [TileBranches.STORES_BRANCH, TileBranches.TILE_X, TileBranches.TILE_Y]]
 			and labor_lines.is_empty())
 	# A rung pressed from the tribe's strip: through the rung card.
 	tile_lines.clear()
@@ -853,8 +858,22 @@ func run(harness) -> void:
 	drawer.open_tile_compose(tile_info, TileBranches.STORES_BRANCH)
 	await h._settle()
 	var sheet_picker := _sheet_picker()
-	_press_first(drawer._compose_sheet, HudTribeVocab.PICKER_FOLD_META)
+	h._assert_hud("no fold button stands beside the tile sheet's picker",
+		sheet_picker != null and _row_has_only_the_pulldown(sheet_picker))
+	h._assert_hud("the tile sheet's last entry is Production's fold wording",
+		sheet_picker != null and sheet_picker.get_item_text(sheet_picker.item_count - 1) == HudTribeVocab.PICKER_FOLD_SHOW_ENTRY)
+	_fold_via_popup(_sheet_picker())
 	await h._settle()
+	h._assert_hud("the fold on the sheet keeps the face on the tribe (%s)" % _sheet_picker_face(),
+		_sheet_picker_face() == TRIBE_NAME)
+	h._assert_hud("…and lists the members beneath it", _sheet_picker().get_item_text(1) == "Pinewold")
+	var sheet_open := _sheet_picker()
+	if sheet_open != null:
+		sheet_open.show_popup()
+		await h._settle()
+	await h._save("tribe_sheet_picker_open")
+	if sheet_open != null:
+		sheet_open.get_popup().hide()
 	_pick_sheet_entry("Greyfen")
 	await h._settle()
 	tile_lines.clear()
@@ -1174,16 +1193,84 @@ func _sheet_picker_face() -> String:
 	var picker := _sheet_picker()
 	return picker.text if picker != null else ""
 
+## Whether the fold is open, read off the road card's pulldown: its last entry offers to fold it back.
+## `N of M workers` where the wire carries what the work wants now, and the hover naming each band that sends workers.
+func _senders_of_shared_works(bandpanel, roster: Array) -> void:
+	var staffed := roster.duplicate(true)
+	_give_tribe_row(staffed[0], "roadwork", WORKS_AT, "", PINEWOLD_ROAD_WORKERS)
+	_give_tribe_row(staffed[1], "roadwork", WORKS_AT, "", GREYFEN_ROAD_WORKERS)
+	_give_tribe_row(staffed[2], "tile", STORE_AT, "food_stores", SALTMARCH_STORE_WORKERS)
+	h._hud.update_band_alerts(staffed)
+	h._hud._band_labor.set_roads([{"tile_x": WORKS_AT.x, "tile_y": WORKS_AT.y, "has_keeper": true,
+		"keeper_band_id": GREYFEN["band_id"], "builders_staffed": ROAD_BUILDERS, "builders_cap": ROAD_BUILD_CAP,
+		"upkeep_workers_needed": 1}])
+	h._hud.update_tile_improvements([{"tile_x": STORE_AT.x, "tile_y": STORE_AT.y, "branch": "food_stores",
+		"current_rung": "food_stores:granary", "is_queued": false, "upkeep_workers_needed": STORE_UPKEEP_WORKERS}])
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	var text := _labels_text(_panel())
+	h._assert_hud("a building work reads workers over the build's cap (%s)" % text,
+		text.contains("%d of %d workers" % [PINEWOLD_ROAD_WORKERS + GREYFEN_ROAD_WORKERS, ROAD_BUILD_CAP]))
+	h._assert_hud("a finished store reads workers over its upkeep",
+		text.contains("%d of %d workers" % [SALTMARCH_STORE_WORKERS, STORE_UPKEEP_WORKERS]))
+	var hovers: Array[String] = []
+	for row in _collect_meta(_panel(), HudTribeVocab.WORK_ROW_META):
+		for label in _all_labels(row):
+			if label.tooltip_text != "":
+				hovers.append(label.tooltip_text)
+	h._assert_hud("the hover names each band that sends workers, nearest first (%s)" % str(hovers),
+		hovers == ["Greyfen %d\nPinewold %d" % [GREYFEN_ROAD_WORKERS, PINEWOLD_ROAD_WORKERS],
+			"Saltmarch %d" % SALTMARCH_STORE_WORKERS])
+	await h._save("tribe_works_workers")
+	h._hud.update_band_alerts(roster)
+	h._hud.update_tile_improvements([])
+	h._hud._band_labor.set_roads([{"tile_x": WORKS_AT.x, "tile_y": WORKS_AT.y, "has_keeper": true,
+		"keeper_band_id": GREYFEN["band_id"], "builders_staffed": ROAD_BUILDERS}])
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+
+const PINEWOLD_ROAD_WORKERS := 2
+const GREYFEN_ROAD_WORKERS := 3
+const SALTMARCH_STORE_WORKERS := 3
+const ROAD_BUILD_CAP := 6
+const STORE_UPKEEP_WORKERS := 3
+
+## A labor row on a tribe work, as the wire sends it: `for_tribe`, on the work's tile, `workers` heads.
+func _give_tribe_row(member: Dictionary, kind: String, at: Vector2i, branch: String, workers: int) -> void:
+	(member["labor_assignments"] as Array).append({"kind": kind, "workers": workers, "for_tribe": true,
+		"target_x": at.x, "target_y": at.y, "branch": branch})
+
+func _all_labels(root: Node) -> Array[Label]:
+	var out: Array[Label] = []
+	for child in root.get_children():
+		if child is Label:
+			out.append(child)
+		out.append_array(_all_labels(child))
+	return out
+
 func _fold_open_state() -> bool:
-	var folds := _collect_meta(h._hud._drawercompose._road_ladder, HudTribeVocab.PICKER_FOLD_META)
-	return bool((folds[0] as Node).get_meta(HudTribeVocab.PICKER_FOLD_META)) if not folds.is_empty() else false
+	var picker := _picker_in(h._hud._drawercompose._road_ladder)
+	return picker != null and picker.get_item_text(picker.item_count - 1) == HudTribeVocab.PICKER_FOLD_HIDE_ENTRY
+
+## Picks the pulldown's LAST entry (the fold) through the real popup, as a click on it does.
+func _fold_via_popup(picker: OptionButton) -> void:
+	if picker != null:
+		picker.get_popup().index_pressed.emit(picker.item_count - 1)
+
+## True when nothing but the pulldown stands in the picker's row: no fold triangle beside it.
+func _row_has_only_the_pulldown(picker: OptionButton) -> bool:
+	for child in picker.get_parent().get_children():
+		if child is Button and child != picker:
+			return false
+	return true
 
 func _picker_entries() -> Array:
 	var out: Array = []
 	var picker := _picker_in(h._hud._drawercompose._road_ladder)
 	if picker == null:
 		return out
-	for i in range(picker.item_count):
+	# Every entry but the last: that one is the fold (`_fold_open_state`), not a pick.
+	for i in range(picker.item_count - 1):
 		out.append(picker.get_item_text(i))
 	return out
 

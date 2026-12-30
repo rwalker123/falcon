@@ -25,15 +25,18 @@ var on_scout: Callable = Callable()
 var on_levy: Callable = Callable()
 ## `Callable(work: Dictionary)` — stop one shared work.
 var on_stop: Callable = Callable()
-## `Callable(x, y, branch) -> Dictionary`: the tile improvement row of a shared work (`{}` where the frame has none), and
-## `Callable(x, y, branch)`: opens the tribe store's goal sheet. A work that IS one of the tribe's stores wears a `Goals` button.
-var store_of: Callable = Callable()
-var on_store: Callable = Callable()
+## `Callable(x, y, branch) -> Dictionary`: the store page's view of a shared work (`{}` where nothing stands or is being built, and for
+## a road), and `Callable(x, y, branch)`: opens that page. A work with a page wears an `Open` button, and its `✕ Stop` the page's hover.
+var work_page: Callable = Callable()
+var on_open_page: Callable = Callable()
 ## `Callable(work: Dictionary)` — a press on a shared work's row, outside its buttons: go to its hex, and open its sheet where it has one.
 var on_open_work: Callable = Callable()
 ## `Callable(x, y, branch) -> Dictionary`: `{name, state}` of a shared work that is a store (the thing itself and where it stands),
 ## `{}` for any other work.
 var store_lines: Callable = Callable()
+## `Callable(x, y, branch) -> int`: the workers a shared work wants now (the build's cap while it builds, else the
+## upkeep's `upkeepWorkersNeeded`); `0` where the wire carries no such figure.
+var work_wants: Callable = Callable()
 ## `Callable() -> Array[Control]` — this government's leader block and NEXT LEADER bar (#956).
 var leader_blocks: Callable = Callable()
 ## `Callable(band) -> Control` — the band's rows exactly as the Band panel builds them.
@@ -1261,14 +1264,32 @@ func _build_works_blocks() -> Array[Control]:
 			out.append(_build_work_row(work_variant, names))
 	return out
 
-## "handed to Greyfen" / "handed to Greyfen, then Pinewold", named off `bands` (nearest first).
-static func handed_to(work: Dictionary, names: Dictionary) -> String:
-	var who: Array[String] = []
+## Who sends a shared work its workers: `[[band name, workers], ...]` in the work's own band order (nearest first),
+## each count read off that member's own `for_tribe` labor row on the work's tile (a `route` work is a `roadwork` row,
+## any other a `tile` row on its branch). Bands with no workers on it are left out.
+static func senders_of(work: Dictionary, members: Array, names: Dictionary) -> Array:
+	var x := int(work.get(HudTribeVocab.WORK_X, -1))
+	var y := int(work.get(HudTribeVocab.WORK_Y, -1))
+	var branch := String(work.get(HudTribeVocab.WORK_BRANCH, ""))
+	var row_kind := HudConst.LABOR_KIND_ROADWORK if branch == HudTribeVocab.ROAD_BRANCH else HudConst.LABOR_KIND_TILE
+	var out: Array = []
 	for band_id in work.get(HudTribeVocab.WORK_BANDS, []):
-		who.append(String(names.get(int(band_id), "")))
-	if who.is_empty():
-		return ""
-	return HudTribeVocab.HANDED_ONE_FORMAT % HudTribeVocab.HANDED_MANY_SEPARATOR.join(who)
+		for member in members:
+			if int((member as Dictionary).get("band_id", HudConst.NO_BAND_ID)) != int(band_id):
+				continue
+			var count := 0
+			for row_variant in HudBandLaborState.labor_assignments_of(member):
+				var row: Dictionary = row_variant
+				if not bool(row.get(HudTribeVocab.ROW_FOR_TRIBE, false)) \
+						or String(row.get(HudTribeVocab.ROW_KIND, "")).to_lower() != row_kind \
+						or int(row.get("target_x", -1)) != x or int(row.get("target_y", -1)) != y:
+					continue
+				if row_kind == HudConst.LABOR_KIND_TILE and String(row.get("branch", "")) != branch:
+					continue
+				count += HudBandLaborState.staffed_total(row)
+			if count > 0:
+				out.append([String(names.get(int(band_id), "")), count])
+	return out
 
 func _build_work_row(work: Dictionary, names: Dictionary) -> PanelContainer:
 	var x := int(work.get(HudTribeVocab.WORK_X, -1))
@@ -1312,28 +1333,35 @@ func _build_work_row(work: Dictionary, names: Dictionary) -> PanelContainer:
 	var hands := Label.new()
 	var workers := int(work.get(HudTribeVocab.WORK_WORKERS, 0))
 	var count := HudTribeVocab.WORKERS_ONE if workers == 1 else HudTribeVocab.WORKERS_FORMAT % workers
-	var handed := handed_to(work, names)
-	hands.text = count if handed == "" else HudTribeVocab.SUB_LINE_SEPARATOR.join(
-		PackedStringArray([handed, count]))
+	var wants := int(work_wants.call(x, y, branch)) if work_wants.is_valid() else 0
+	if wants > 0:
+		count = HudTribeVocab.WORKERS_OF_FORMAT % [workers, wants]
+	hands.text = count
+	var senders: Array[String] = []
+	for sender in senders_of(work, members, names):
+		senders.append(HudTribeVocab.WORK_SENDERS_FORMAT % [sender[0], sender[1]])
+	hands.tooltip_text = HudTribeVocab.WORK_SENDERS_SEPARATOR.join(senders)
 	hands.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
 	hands.add_theme_color_override("font_color", HudStyle.INK_DIM)
 	hands.clip_text = true
 	hands.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	hands.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# PASS, not IGNORE: the hover names who sends the workers, and a press still reaches the row.
+	hands.mouse_filter = Control.MOUSE_FILTER_PASS
 	col.add_child(hands)
-	if store_of.is_valid() and on_store.is_valid() and SupplyController.is_tribe_store(store_of.call(x, y, branch)):
-		var goals := Button.new()
-		goals.text = HudStoresVocab.STORE_SHEET_BUTTON
-		goals.tooltip_text = HudStoresVocab.STORE_SHEET_BUTTON_TIP
-		goals.focus_mode = Control.FOCUS_NONE
-		goals.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		HudStyle.apply_button(goals, "ghost")
-		goals.set_meta("tribe_work_goals", "%d,%d:%s" % [x, y, branch])
-		goals.pressed.connect(func() -> void: on_store.call(x, y, branch))
-		line.add_child(goals)
+	var page: Dictionary = work_page.call(x, y, branch) if work_page.is_valid() and branch != HudTribeVocab.ROAD_BRANCH else {}
+	if not page.is_empty() and on_open_page.is_valid():
+		var open := Button.new()
+		open.text = HudStoresVocab.STORE_PAGE_OPEN
+		open.tooltip_text = HudStoresVocab.STORE_PAGE_OPEN_TIP
+		open.focus_mode = Control.FOCUS_NONE
+		open.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		HudStyle.apply_button(open, "ghost")
+		open.set_meta("tribe_work_open", "%d,%d:%s" % [x, y, branch])
+		open.pressed.connect(func() -> void: on_open_page.call(x, y, branch))
+		line.add_child(open)
 	var stop := Button.new()
 	stop.text = HudTribeVocab.STOP_LABEL
-	stop.tooltip_text = HudTribeVocab.STOP_TIP
+	stop.tooltip_text = String(page.get("stop_tip", HudTribeVocab.STOP_TIP)) if not page.is_empty() else HudTribeVocab.STOP_TIP
 	stop.focus_mode = Control.FOCUS_NONE
 	stop.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	HudStyle.apply_button(stop, "ghost")

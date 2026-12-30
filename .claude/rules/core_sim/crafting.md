@@ -1397,7 +1397,7 @@ those zeros as the zeros they are.
   `BandBench::finished`**. The parked ones count because the labor pass settles tools *before* the
   bench runs: on the turn an item completes the lines still read it missing while its order has
   already counted it made, so netting the queue alone raised the suggestion by the item just made
-  (and kept it there when the order popped). Next turn it is delivered, issued, and gone from both. The shortfall is `ceil(Σ missing − WHOLE_UNIT_TOLERANCE)`, so float noise never asks
+  (and kept it there when the order popped). Next turn it is delivered, issued, and gone from both. The shortfall is `logistics::lack_units` of the summed missing (two decimals, `logistics.md` -> "Enough is judged at two decimals"), so float noise never asks
   for a second tool; a netted count at or below zero drops the suggestion.
 - **Work a turn recovered** is stated only where the gear adds build or keeping work — on pool and
   site sources, `workers without × build_work_per_worker(item)`: the `build_work` **equipped** value
@@ -1497,11 +1497,11 @@ only wearing out is a `CraftSuggestion` like any other, with empty `sources`.
   `auto_craft::band_suggestions_and_offers` now builds the offers before the list). Lead = the queued
   orders' remaining work (`remaining() x recipe.work - progress`, over each order's own rate; an
   order at rate `0` adds nothing) plus `recipe.work / per-pass output / rate` for the item, ceiled
-  with `WHOLE_UNIT_TOLERANCE`, minimum one turn. A rate is `systems::rate_per_turn` at the bench's
+  with `BENCH_TURNS_TOLERANCE` (turns, not goods), minimum one turn. A rate is `systems::rate_per_turn` at the bench's
   crew, **one crafter when the bench is unstaffed** (`UNSTAFFED_BENCH_QUOTE_CREW`). An item with no
   recipe, or whose recipe one crafter cannot advance, has no forecast.
 - **Units coming up** = `short(live after) - short(live now)` where `short(live)` is
-  `ceil(need - live - WHOLE_UNIT_TOLERANCE)` floored at zero and `need` is the sum of `required` over
+  `logistics::lack_units(need, live)` (two decimals) and `need` is the sum of `required` over
   the item's lines (the larger of the standing and hunt-turn passes, `item_needs`). A spare unit
   nobody holds absorbs the loss; a unit already short is not counted twice; a bench tool, appearing
   on no line, is never forecast.
@@ -1649,7 +1649,7 @@ order; `craft_suggestions::band_kit_needs` + `snapshot::crafting::kit_need_state
 | `people` | `LaborAllocation::workers_on_job` summed over the kit's `jobs` |
 | `have` (per item) | `Σ filled` over the settled lines that serve **this kit's jobs**, plus the **spare** units — `live_units − Σ filled over ALL lines`, floored at zero |
 | `claimed` (per item) | `Σ required` over the settled lines **on this kit** (`SupplySource::is_on_kit`): a take row is on the kit it CHOSE (`SupplySource::Take.kit`, so the sled shared by `big_game` and `trapping` is counted once, on the row's own), a pool by its job, a site by its keeping job, a declared build on the kit carrying the item whose jobs include `builders`. A kit nobody's row chose reads 0. Of the standing and the hunt-turn pass, the one with the larger shortfall (Make Next's rule) |
-| `short` (per item) | `whole_shortfall(Σ (required - filled).max(0))` over those same lines - `ceil(missing - WHOLE_UNIT_TOLERANCE)`, the one formula Make Next starts its count from, **before** the bench's `queued` nets it. The reader nets `queued`. Pinned by `craft_suggestions::tests` |
+| `short` (per item) | `whole_shortfall(Σ (required - filled).max(0))` over those same lines - `logistics::lack_units` (two decimals), the one formula Make Next starts its count from, **before** the bench's `queued` nets it. The reader nets `queued`. Pinned by `craft_suggestions::tests` |
 | `queued` | `craft_suggestions::queued_units` — the very figure the suggestions net by (queue + parked) |
 | `finished` (per item) | `craft_suggestions::parked_units` — whole units of the item on `BandBench::finished` (made this turn, stocked at the top of the next). A pure readout: `queued` already includes them (`queued_units` adds the same `parked_units` sum), so `queued − finished` is what the queue still owes. On the turn an item completes with its order popped `queued == finished == 1`; next turn both are `0` and the unit is in the equipment ledger. Pinned off the encoded frame by `bench_parallel_orders` |
 | `recipes` | one per recipe whose output is the item, book order: `outputPerPass`, and `inputs` — each amount **per pass with the bench's material efficiency applied** (`systems::required`, the call the bench draws with) |
@@ -1756,6 +1756,24 @@ tops it up and the chief re-sizes it, but it can be removed. Pinned by
   Pinned off the encoded frame by
   `bench_parallel_orders::{auto_blocked_on_a_short_suggestion_publishes_the_offers_own_reason,
   auto_off_publishes_no_wait_reason}`.
+- **What auto waits for is a need** (#1077): the same decision (`auto_craft::auto_blocked_on`, the core of
+  `auto_wait_reason`) names the ONE item auto waits for, and when its craft is known (the offer is
+  `queueable`) but one item's inputs are not payable, `auto_wait_need` / `auto_wait_materials` returns
+  one item's materials (`queue_material_needs` over a one-item order). They are added to `committed` in
+  `logistics_pass::band_goods` (`BandFacts.auto_wait`; the pass, the commands and the snapshot rows read
+  it alike), so the band's shortage reads, its neighbours' `giveable` holds them back, step 2b fetches
+  them from open stores and a chief asks for them. Nothing with Auto off, a workable order below its crew
+  cap, an unknown craft, or an order already queued for the item (then it is the order's own draw, never
+  counted twice). The draw gate (`pass_is_affordable`, the one
+  question `draw_pass`, `recipe_is_drawable` and the staffing ask) asks `logistics::has_enough` - the ONE two-decimal
+  rule the shortfall reads too (`logistics.md` -> "Enough is judged at two decimals") - so a band the shortfall calls
+  covered always has what the draw asks, and one 0.0005 or 0.005 short of an input starts the item (the draw takes
+  what is there, never below zero, minting nothing) instead of reading no shortage and waiting for ever; 0.006 short
+  is short, is fetched, then made. A declared build's pile is settled by `settle_scarce_material_store` on the same
+  rule. A chief-led band is brought the rest by a
+  chief-led neighbour; a leaderless human band asks nobody but shows the row short and `supply_fill` covers it.
+  Pinned by `bench_parallel_orders::what_auto_waits_for_*`, `a_chief_led_band_short_of_fibre_*`,
+  `a_leaderless_band_short_of_fibre_*` and `a_band_a_sliver_short_of_an_input_starts_the_item_*`.
 - **A workable order with no crafter publishes `No spare hands this turn`** (`neutral`): the deal funded the sites before it and the pool ran out.
 - **A queued auto order that later runs short WAITS** (the ordinary skip/waiting semantics) and no
   longer holds the bench: the next fill queues what can be made. Only the player's skip parks it.

@@ -2246,6 +2246,7 @@ pub fn make_weatherproof(app: &mut App) {
     let handle = app.world.resource::<LogisticsConfigHandle>();
     let mut config = (*handle.get()).clone();
     config.weathering.gear_open_life_turns = 0.0;
+    config.weathering.bench_tool_open_life_turns = 0.0;
     for life in config.weathering.material_open_life_turns.values_mut() {
         *life = 0.0;
     }

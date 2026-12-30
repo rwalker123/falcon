@@ -1031,3 +1031,70 @@ fn a_militia_armed_from_a_tribe_store_does_not_ping_pong() {
 const FED_LARDER: f32 = 5_000.0;
 /// Militiamen of the taker in the ping-pong test.
 const MILITIA_CALLED_SMALL: u32 = 4;
+
+const BONE_AWL: &str = "bone_awl";
+const AWLS_HELD: u32 = 5;
+const AWL_TIER: &str = "plain";
+
+fn awls_held(app: &App, band: Entity) -> u32 {
+    app.world
+        .get::<core_sim::BandEquipment>(band)
+        .expect("ledger")
+        .live_units(
+            BONE_AWL,
+            &app.world
+                .resource::<core_sim::EquipmentConfigHandle>()
+                .get(),
+        )
+}
+
+/// **A BENCH TOOL STAYS WITH ITS BAND** (#1077): over 20 turns a member's idle awls go into no tribe
+/// store and to no neighbour, while the spare clubs beside them do go in (liveness), and a
+/// `store_goal` for one is refused in words (a goal can still be cleared).
+#[test]
+fn a_members_idle_bench_tools_are_never_put_in_a_tribe_store() {
+    let mut p = tribe_with_storehouse();
+    arm_militia(&mut p.app, p.giver, SPARE_CLUBS, 0);
+    arm_militia(&mut p.app, p.taker, 0, 0);
+    for band in [p.giver, p.taker] {
+        p.app
+            .world
+            .get_mut::<core_sim::BandEquipment>(band)
+            .expect("ledger")
+            .stock(BONE_AWL, AWLS_HELD, AWL_TIER, None);
+    }
+    let mut clubs_put = 0.0;
+    let mut awls_moved = 0.0;
+    for _ in 0..LONG_RUN {
+        run_turn(&mut p.app);
+        for band in [p.giver, p.taker] {
+            clubs_put += clubs_crossed(&p.app, band, TransferCause::IntoStore);
+            awls_moved += p
+                .app
+                .world
+                .get::<PopulationCohort>(band)
+                .expect("band")
+                .last_turn_transfer_crossings
+                .iter()
+                .filter(|c| c.commodity == BONE_AWL)
+                .map(|c| c.amount)
+                .sum::<f32>();
+        }
+    }
+    assert!(clubs_put > 0.0, "LIVENESS: spare clubs go into the store");
+    assert_eq!(awls_moved, 0.0, "no awl crossed to a store or a neighbour");
+    assert!(awls_held(&p.app, p.giver) > 0 && awls_held(&p.app, p.taker) > 0);
+    let at = tile_of(&p.app, p.taker);
+    let refused = apply_store_goal(
+        &mut p.app.world,
+        p.faction,
+        at,
+        GOODS_STORES,
+        BONE_AWL,
+        Some(AWLS_HELD),
+    );
+    assert_eq!(
+        refused,
+        Err("A storehouse does not take bench tools.".to_string())
+    );
+}

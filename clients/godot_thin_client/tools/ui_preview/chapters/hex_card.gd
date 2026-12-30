@@ -364,7 +364,7 @@ func _store_place(store: String, branch: String, going: bool, progress: float = 
 	return {"tile": PLACES_TILE, "store": store, "branch": branch, "going": going, "progress": progress, "stalled": false}
 
 func _improvement(branch: String, rung: String, extra: Dictionary = {}) -> Dictionary:
-	var row := {"tile_x": PLACES_TILE.x, "tile_y": PLACES_TILE.y, "branch": branch, "current_rung": rung}
+	var row := {"tile_x": PLACES_TILE.x, "tile_y": PLACES_TILE.y, "branch": branch, "current_rung": rung, "own_people": true}
 	row.merge(extra, true)
 	return row
 

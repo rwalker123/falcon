@@ -68,6 +68,10 @@ pub struct BandFacts<'a> {
     /// The hands each bench order lends to a hunt this turn, index-aligned with the queue: the shown
     /// bench flows leave them out. Empty where no muster has been planned.
     pub bench_lent: &'a [u32],
+    /// **THE MATERIALS ONE ITEM OF WHAT AUTO WAITS FOR WOULD DRAW** ([`crate::auto_craft::auto_wait_need`]):
+    /// a need that counts into `committed` before any order is queued for it. Empty with Auto off or
+    /// waiting for another reason.
+    pub auto_wait: &'a BTreeMap<String, f32>,
 }
 
 /// The configs the figures read.
@@ -628,6 +632,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         needed,
         for_others,
         bench_lent,
+        auto_wait,
     } = facts;
     let people = cohort.total().to_f32();
     let orders = &cfgs.labor.band_orders;
@@ -762,12 +767,16 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         // The declared builds' whole remaining pile: their last draw is left out of the asked use,
         // so nothing is counted twice.
         let build_draw = build_piles.get(material).copied().unwrap_or(0.0);
-        (bench_draw + build_draw - bench_makes).max(0.0)
+        // The one item Auto waits for: its inputs are a need before an order is queued for them (the
+        // wait ends the turn it queues, so nothing is counted twice).
+        let auto_draw = auto_wait.get(material).copied().unwrap_or(0.0);
+        (bench_draw + build_draw + auto_draw - bench_makes).max(0.0)
     };
     materials.extend(
         bench_need
             .keys()
             .chain(build_piles.keys())
+            .chain(auto_wait.keys())
             .filter(|material| committed_of(material) > 0.0)
             .cloned(),
     );
@@ -923,6 +932,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             build_hands,
             army_hands: army_hands.get(&item).copied().unwrap_or(0.0),
             militia_hands: militia_hands.get(&item).copied().unwrap_or(0.0),
+            bench_tool: cfgs.equipment.is_bench_tool(&item),
             asked_use: wear_units,
             asked_net: made_units - wear_units,
             ask_runout_net: made_units - wear_units,
@@ -1245,7 +1255,7 @@ impl Plan {
             return 0;
         };
         let weight = unit_load(group, good, &self.books[from].carry, &self.materials);
-        let by_stock = self.books[from].unkept_stock(good).max(0.0).floor() as u32;
+        let by_stock = crate::logistics::spare_units(self.books[from].unkept_stock(good), 0.0);
         let by_carry = pack_fit(self.books[from].carry_left, weight, u32::MAX);
         let units = want.min(by_stock).min(by_carry);
         if units == 0 {
@@ -1331,13 +1341,10 @@ impl Plan {
             .get(good)
             .map_or_else(|| self.group_without_a_row(good), |f| f.inputs.group);
         let weight = unit_load(group, good, &self.books[to].carry, &self.materials);
-        let by_store = self.stores[store]
-            .held
-            .get(good)
-            .copied()
-            .unwrap_or(0.0)
-            .max(0.0)
-            .floor() as u32;
+        let by_store = crate::logistics::spare_units(
+            self.stores[store].held.get(good).copied().unwrap_or(0.0),
+            0.0,
+        );
         let by_carry = pack_fit(self.books[to].carry_left, weight, u32::MAX);
         let units = want.min(by_store).min(by_carry);
         if units == 0 {
@@ -1377,7 +1384,8 @@ impl Plan {
         let Some(held) = giver.goods.get(good) else {
             return want;
         };
-        if !giver.has_leader && kind == QueuedKind::Move {
+        // The player's own move of a bench tool is clamped by the stock alone, as a leaderless giver's is.
+        if (!giver.has_leader || held.inputs.bench_tool) && kind == QueuedKind::Move {
             return want;
         }
         let urgency = self.books[to]
@@ -1514,7 +1522,9 @@ pub fn advance_logistics(world: &mut World) {
             .get_resource::<crate::weathering::GoodsWeather>()
             .map(|weather| weather.lines_of(id).clone())
             .unwrap_or_default();
+        let auto_wait = crate::auto_craft::auto_wait_need(world, entity);
         let facts = BandFacts {
+            auto_wait: &auto_wait,
             weather: &weather_lines,
             cohort,
             allocation: world.get::<LaborAllocation>(entity),
@@ -2069,7 +2079,7 @@ fn put_into_tribe_stores(
                 let mut spare = giveable(&figures.inputs, stock, Urgency::Routine, cfg);
                 if good == FOOD && !book.has_leader {
                     let keeps = default_food_turns * figures.inputs.asked_use;
-                    spare = spare.min((stock - keeps).max(0.0).floor() as u32);
+                    spare = spare.min(crate::logistics::spare_units(stock, keeps));
                 }
                 if good == FOOD {
                     // Only the classes the store keeps leave the larder.
@@ -2083,7 +2093,7 @@ fn put_into_tribe_stores(
                                 .total()
                                 .to_f32()
                         });
-                    spare = spare.min(kept.floor() as u32);
+                    spare = spare.min(crate::logistics::spare_units(kept, 0.0));
                 }
                 // Never so much that the good would read short next turn.
                 let (mut low, mut high) = (0, spare);
@@ -2100,7 +2110,7 @@ fn put_into_tribe_stores(
                 let mut units = low;
                 if let Some(goal) = site.goals.get(&good) {
                     let held = site.held.get(&good).copied().unwrap_or(0.0).max(0.0);
-                    units = units.min(goal.saturating_sub(held.ceil() as u32));
+                    units = units.min(goal.saturating_sub(crate::logistics::lack_units(held, 0.0)));
                 }
                 let carry_weight = unit_load(group, &good, &book.carry, &plan.materials);
                 units = units.min(pack_fit(book.carry_left, carry_weight, u32::MAX));
@@ -2165,7 +2175,7 @@ fn fill_ask(plan: &mut Plan, to: usize, ask: &Ask, source: GiveFrom, cfg: &Logis
             plan.making
                 .get(&(plan.books[giver].id, ask.band, ask.good.clone()))
         {
-            let above_keep = (held - *keep as f32).max(0.0).floor() as u32;
+            let above_keep = crate::logistics::spare_units(held, *keep as f32);
             spare = spare.max((*units).min(above_keep));
         }
         plan.plan(giver, to, &ask.good, left.min(spare));
@@ -2454,7 +2464,7 @@ fn route_requests(
             .unwrap_or(0);
         let mut left = ask.want.saturating_sub(got);
         if let Some(goal) = asker.explicit_goals.get(&ask.good) {
-            let held = (asker.stock(&ask.good).max(0.0).floor() as u32).min(*goal);
+            let held = crate::logistics::spare_units(asker.stock(&ask.good), 0.0).min(*goal);
             left = left.min(goal - held);
         }
         Some(left)

@@ -176,13 +176,13 @@ static func store_key(ref: Dictionary) -> String:
 static func is_store_key(key: Variant) -> bool:
 	return key is String and (key as String).begins_with(HudStoresVocab.STORE_KEY_PREFIX)
 
-## What a store holds of `good`, whole units: a goods store's `stored_goods` entry, a food store's `stored_food` for the larder's good.
+## What a store holds of `good`, whole units, less the bands' own goods sheltered in it (`HudWorkVocab.held_part`): a goods store's `stored_goods` entry, a food store's `stored_food` for the larder's good.
 static func held_of(improvement: Dictionary, good: String) -> int:
 	if HudWorkVocab.is_goods_store(improvement):
 		var total := 0.0
 		for entry in improvement.get("stored_goods", []):
 			if entry is Dictionary and String((entry as Dictionary).get("good", "")) == good:
-				total += float((entry as Dictionary).get("amount", 0.0))
+				total += HudWorkVocab.held_part(entry as Dictionary)
 		return int(floorf(total))
 	if good == HudStoresVocab.GOOD_FOOD:
 		return int(floorf(float(improvement.get("stored_food", 0.0))))
@@ -193,10 +193,10 @@ static func held_goods(improvement: Dictionary) -> Array:
 	var out: Array = []
 	if HudWorkVocab.is_goods_store(improvement):
 		for entry in improvement.get("stored_goods", []):
-			if entry is Dictionary and float((entry as Dictionary).get("amount", 0.0)) >= 1.0:
+			if entry is Dictionary and HudWorkVocab.held_part(entry as Dictionary) >= 1.0:
 				out.append(entry)
 		out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return float(a.get("amount", 0.0)) > float(b.get("amount", 0.0)))
+			return HudWorkVocab.held_part(a) > HudWorkVocab.held_part(b))
 		return out.map(func(entry: Dictionary) -> String: return String(entry.get("good", "")))
 	if int(floorf(float(improvement.get("stored_food", 0.0)))) >= 1:
 		out.append(HudStoresVocab.GOOD_FOOD)

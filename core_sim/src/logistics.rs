@@ -28,19 +28,83 @@ use crate::{
     orders::FactionId,
 };
 
-/// **A summed `f32` may sit this far above a whole number and still be that number** — the
-/// `ceil(12.0000001)` that would ask for a unit nobody is short of. A thousandth of a unit, far
-/// below any quantity a band holds or moves.
-const WHOLE_UNIT_TOLERANCE: f32 = 1e-3;
+/// **GOODS ARE JUDGED IN HUNDREDTHS** (Ray's rule): "do I have enough", "how many units short" and
+/// "how many can I spare" are asked of the FINAL have and need of a comparison rounded to two decimals.
+/// The stock stored, a rate, wear and every term on the way stay exact; only the two figures a verdict
+/// is struck between are rounded. This is the one home of the rule: the shortfall, the giveable, the
+/// bench's draw and every other "enough?" read it, so they can never disagree (a band the shortfall
+/// calls covered always has what the draw asks).
+pub const GOODS_STEPS_PER_UNIT: i64 = 100;
+
+/// A figure in hundredths of a unit, rounded to the nearest.
+pub fn goods_hundredths(figure: f32) -> i64 {
+    (figure * GOODS_STEPS_PER_UNIT as f32).round() as i64
+}
+
+/// A figure rounded to two decimals.
+pub fn round_goods(figure: f32) -> f32 {
+    goods_hundredths(figure) as f32 / GOODS_STEPS_PER_UNIT as f32
+}
+
+/// **Is `have` enough for `need`?** Both rounded to two decimals first.
+pub fn has_enough(have: f32, need: f32) -> bool {
+    goods_hundredths(have) >= goods_hundredths(need)
+}
+
+/// **THE WHOLE UNITS `have` LACKS of `need`**, rounded up, on the rounded figures: 0 exactly when
+/// [`has_enough`].
+pub fn lack_units(need: f32, have: f32) -> u32 {
+    let lack = goods_hundredths(need) - goods_hundredths(have);
+    if lack <= 0 {
+        return 0;
+    }
+    ((lack + GOODS_STEPS_PER_UNIT - 1) / GOODS_STEPS_PER_UNIT) as u32
+}
+
+/// **THE LACK, in units to two decimals** (`need - have` on the rounded figures): the figure a row
+/// prints. Only meaningful when `!has_enough`, where it is at least 0.01.
+pub fn lack_amount(need: f32, have: f32) -> f32 {
+    (goods_hundredths(need) - goods_hundredths(have)).max(0) as f32 / GOODS_STEPS_PER_UNIT as f32
+}
+
+/// **A LACK AS A PLAYER READS IT**: one decimal, but two when it is under a tenth so a real lack never
+/// prints as 0.0 (a lack is at least a hundredth).
+pub fn lack_text(lack: f32) -> String {
+    if lack < ONE_DECIMAL_FLOOR {
+        format!("{lack:.2}")
+    } else {
+        format!("{lack:.1}")
+    }
+}
+
+/// A lack under this prints at two decimals.
+const ONE_DECIMAL_FLOOR: f32 = 0.1;
+
+/// **THE WHOLE PASSES OF `per_pass` UNITS THAT COVER `amount`**, rounded up, on the rounded figures (a
+/// pass makes at least a hundredth).
+pub fn passes_for(amount: f32, per_pass: f32) -> f32 {
+    let per_pass = goods_hundredths(per_pass).max(1);
+    let amount = goods_hundredths(amount).max(0);
+    ((amount + per_pass - 1) / per_pass) as f32
+}
+
+/// **THE WHOLE UNITS `have` HOLDS ABOVE `keep`**, rounded down, on the rounded figures.
+pub fn spare_units(have: f32, keep: f32) -> u32 {
+    let spare = goods_hundredths(have) - goods_hundredths(keep);
+    if spare <= 0 {
+        return 0;
+    }
+    (spare / GOODS_STEPS_PER_UNIT) as u32
+}
 
 /// **A flow this small is no flow**: a net rate at or above this is treated as not falling, so float
 /// dust never reads as a runout.
 const NO_FLOW: f32 = 1e-6;
 
-/// **A FIGURE IN WHOLE UNITS, ROUNDED UP**, float dust (a thousandth over a whole number) not counted
-/// as a unit: the `ceil` every ask and brief figure is stated in.
+/// **A FIGURE IN WHOLE UNITS, ROUNDED UP**, at two decimals: the `ceil` every ask and brief figure is
+/// stated in.
 pub fn whole_units(figure: f32) -> u32 {
-    (figure - WHOLE_UNIT_TOLERANCE).ceil().max(0.0) as u32
+    lack_units(figure, 0.0)
 }
 
 /// What a good with no run-out publishes on the wire (`StoreRowState.runout`).
@@ -276,6 +340,10 @@ pub struct GoodInputs {
     /// shortage that is this and the work's alike ranks at the smaller of the two tiers. `0` for any
     /// other good.
     pub militia_hands: f32,
+    /// **A BENCH TOOL** (a kit): an item that bounds a craft line. It stays with its band: nothing
+    /// gives it away and no store is filled from it ([`giveable`] reads `0`); only the player's own
+    /// `supply_move` sends one.
+    pub bench_tool: bool,
 }
 
 /// An empty row of one good: nothing held, made, used or asked for. `workers_per_unit` is `1`, one
@@ -313,6 +381,7 @@ impl Default for GoodInputs {
             build_hands: 0.0,
             army_hands: 0.0,
             militia_hands: 0.0,
+            bench_tool: false,
         }
     }
 }
@@ -415,11 +484,7 @@ pub fn shortfall(inputs: &GoodInputs, cfg: &LogisticsConfig) -> u32 {
     } else {
         inputs.asked_use * inputs.safety_turns + inputs.committed
     };
-    let short = wanted - forecast - WHOLE_UNIT_TOLERANCE;
-    if short <= 0.0 {
-        return 0;
-    }
-    short.ceil() as u32
+    lack_units(wanted, forecast)
 }
 
 /// **WHAT A BAND WOULD BE SHORT OF IF ITS OWN BENCH MADE NOTHING**, in whole units. A kit reads the
@@ -428,12 +493,11 @@ pub fn shortfall_before_bench(inputs: &GoodInputs, short: u32) -> u32 {
     if !inputs.is_kit() {
         return short;
     }
-    let before =
-        inputs.needed_now - (inputs.stock - inputs.breaking + inputs.parked) - WHOLE_UNIT_TOLERANCE;
-    if before <= 0.0 {
-        return short;
-    }
-    (before.ceil() as u32).max(short)
+    lack_units(
+        inputs.needed_now,
+        inputs.stock - inputs.breaking + inputs.parked,
+    )
+    .max(short)
 }
 
 /// **HOW PRESSING A SHORT GOOD IS** — *going hungry* only for the larder running out inside
@@ -461,8 +525,13 @@ pub fn urgency_of(inputs: &GoodInputs, short: u32, cfg: &LogisticsConfig) -> Urg
 /// - A giver **without a leader** keeps the safety buffer (a kit its hands) plus the same burn: it
 ///   has no goal to protect.
 ///
-/// Whole units, floored. `stock` is passed so the pass can ask again after earlier gives.
+/// Whole units, floored. `stock` is passed so the pass can ask again after earlier gives. A **bench tool** is
+/// never giveable (`0` at every urgency).
 pub fn giveable(inputs: &GoodInputs, stock: f32, asker: Urgency, cfg: &LogisticsConfig) -> u32 {
+    // **A bench tool stays with its band**, whoever asks and however urgently.
+    if inputs.bench_tool {
+        return 0;
+    }
     let burn = if inputs.is_kit() {
         inputs.breaking
     } else {
@@ -488,11 +557,7 @@ pub fn giveable(inputs: &GoodInputs, stock: f32, asker: Urgency, cfg: &Logistics
         };
         base + inputs.committed + burn
     };
-    let spare = stock - hold + WHOLE_UNIT_TOLERANCE;
-    if spare <= 0.0 {
-        return 0;
-    }
-    spare.floor() as u32
+    spare_units(stock, hold)
 }
 
 /// **WHY A SHORT GOOD IS WANTED**: a kit only declared builds want, or a material short only because
@@ -503,8 +568,8 @@ fn purpose_of(inputs: &GoodInputs, short: u32, cfg: &LogisticsConfig) -> Purpose
     }
     if inputs.is_kit() {
         let wanted = inputs.needed_now > NO_FLOW;
-        let only_builds = wanted && inputs.build_hands + WHOLE_UNIT_TOLERANCE >= inputs.needed_now;
-        let only_warriors = wanted && inputs.army_hands + WHOLE_UNIT_TOLERANCE >= inputs.needed_now;
+        let only_builds = wanted && has_enough(inputs.build_hands, inputs.needed_now);
+        let only_warriors = wanted && has_enough(inputs.army_hands, inputs.needed_now);
         if only_builds {
             return Purpose::Build;
         }
@@ -514,15 +579,13 @@ fn purpose_of(inputs: &GoodInputs, short: u32, cfg: &LogisticsConfig) -> Purpose
         // **The militia's weapons** (#1077): a kit short for them and for work (or the army) alike
         // ranks at the smaller of the tiers; short for them alone, at theirs.
         if inputs.militia_hands > NO_FLOW {
-            let militia_only =
-                wanted && inputs.militia_hands + WHOLE_UNIT_TOLERANCE >= inputs.needed_now;
+            let militia_only = wanted && has_enough(inputs.militia_hands, inputs.needed_now);
             if militia_only {
                 return Purpose::MilitiaGear;
             }
             let other = if wanted
                 && inputs.army_hands > NO_FLOW
-                && inputs.army_hands + inputs.militia_hands + WHOLE_UNIT_TOLERANCE
-                    >= inputs.needed_now
+                && has_enough(inputs.army_hands + inputs.militia_hands, inputs.needed_now)
             {
                 Purpose::ArmyGear
             } else {
@@ -571,7 +634,7 @@ pub fn forecast_good(inputs: GoodInputs, cfg: &LogisticsConfig) -> GoodFigures {
     let below_goal = inputs.has_leader
         && inputs
             .goal_units
-            .is_some_and(|goal| goal > 0.0 && inputs.stock + WHOLE_UNIT_TOLERANCE < goal);
+            .is_some_and(|goal| goal > 0.0 && !has_enough(inputs.stock, goal));
     let unused = inputs.use_per_turn - inputs.weather <= NO_FLOW
         && inputs.goal_units.unwrap_or(0.0) <= 0.0
         && inputs.hands <= NO_FLOW
@@ -648,10 +711,10 @@ pub fn goal_for(
     }
     match group {
         GoodGroup::Kit => {
-            let extra = (hands * cfg.kit_wear_per_turn * cfg.bench_lead_turns as f32
-                - WHOLE_UNIT_TOLERANCE)
-                .ceil()
-                .max(0.0);
+            let extra = lack_units(
+                hands * cfg.kit_wear_per_turn * cfg.bench_lead_turns as f32,
+                0.0,
+            ) as f32;
             let units = hands + extra;
             (units, false, units.round() as u32)
         }
@@ -1184,6 +1247,54 @@ mod tests {
         assert_ne!(short.status, StoreStatus::Unused);
     }
 
+    /// Needs the sweep asks for, and the finest step of the haves it tries (a thousandth, finer than
+    /// the hundredth the rule judges at, so every rounding edge is crossed).
+    const SWEEP_NEEDS: [f32; 5] = [0.3, 1.0, 1.25, 2.0, 3.0];
+    const SWEEP_STEPS_PER_UNIT: u32 = 1000;
+    const SWEEP_MAX_UNITS: u32 = 4;
+
+    /// **THE PROPERTY WHOSE ABSENCE WAS THE BUG**: the shortfall is 0 exactly when the draw's own test
+    /// (`has_enough`, the one `pass_is_affordable` asks) succeeds, over a sweep of haves and needs, and
+    /// a lack that is stated is never read as 0.00.
+    #[test]
+    fn the_shortfall_is_zero_exactly_when_the_draw_succeeds() {
+        let cfg = cfg();
+        for need in SWEEP_NEEDS {
+            for step in 0..=SWEEP_STEPS_PER_UNIT * SWEEP_MAX_UNITS {
+                let have = step as f32 / SWEEP_STEPS_PER_UNIT as f32;
+                let figures = forecast_good(material(have, need, false), &cfg);
+                assert_eq!(
+                    figures.short == 0,
+                    has_enough(have, need),
+                    "have {have} need {need}: short {}",
+                    figures.short
+                );
+                assert_eq!(lack_units(need, have) == 0, has_enough(have, need));
+                if !has_enough(have, need) {
+                    assert!(
+                        lack_amount(need, have) >= 1.0 / GOODS_STEPS_PER_UNIT as f32 - f32::EPSILON,
+                        "a stated lack is at least a hundredth: have {have} need {need}"
+                    );
+                    assert_ne!(lack_text(lack_amount(need, have)), "0.0");
+                    assert_ne!(lack_text(lack_amount(need, have)), "0.00");
+                }
+            }
+        }
+    }
+
+    /// The edges Ray's rule names: 0.9995 and 0.995 of a unit are enough for one, 0.994 is short.
+    #[test]
+    fn two_decimals_judge_the_edges() {
+        assert!(has_enough(0.9995, 1.0));
+        assert!(has_enough(0.995, 1.0));
+        assert!(!has_enough(0.994, 1.0));
+        assert_eq!(lack_units(1.0, 0.994), 1);
+        assert_eq!(lack_text(lack_amount(1.0, 0.994)), "0.01");
+        assert_eq!(lack_text(1.5), "1.5");
+        assert_eq!(spare_units(2.995, 1.0), 2);
+        assert_eq!(spare_units(2.994, 1.0), 1);
+    }
+
     #[test]
     fn purpose_tiers_order_asks_and_shipped_tiers_keep_work_before_build() {
         let tiers = PurposeTiers::default();
@@ -1259,5 +1370,32 @@ mod tests {
         let mut held = kit(6.0, 6.0, 0.0);
         held.army_hands = 6.0;
         assert_eq!(forecast_good(held, &cfg).purpose, Purpose::WorkGear);
+    }
+
+    /// **A BENCH TOOL STAYS WITH ITS BAND**: nothing of it is giveable at any urgency, leader or not.
+    #[test]
+    fn a_bench_tool_is_never_giveable() {
+        for leader in [true, false] {
+            let tool = GoodInputs {
+                good: "bone_awl".to_string(),
+                group: GoodGroup::Kit,
+                stock: 5.0,
+                has_leader: leader,
+                goal_units: leader.then_some(0.0),
+                bench_tool: true,
+                ..GoodInputs::default()
+            };
+            let gear = GoodInputs {
+                bench_tool: false,
+                ..tool.clone()
+            };
+            for urgency in [Urgency::Routine, Urgency::Slipping, Urgency::Hungry] {
+                assert_eq!(giveable(&tool, 5.0, urgency, &cfg()), 0);
+                assert!(
+                    giveable(&gear, 5.0, urgency, &cfg()) > 0,
+                    "liveness: the same stock of gear is giveable"
+                );
+            }
+        }
     }
 }

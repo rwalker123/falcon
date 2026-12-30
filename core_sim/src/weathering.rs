@@ -37,6 +37,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::components::{BandEquipment, BandId, PopulationCohort, ResidentBand};
 use crate::demographics_config::StoreHolds;
+use crate::grid_utils::hex_distance_wrapped;
 use crate::tile_improvement::TileImprovementKey;
 
 /// What one good did in the weather this turn, for one band.
@@ -162,6 +163,10 @@ pub fn goods_a_new_store_would_shelter(
         .iter()
         .filter(|(_, line)| line.open > 0.0 && line.lost > 0.0)
         .filter_map(|(good, line)| {
+            // A storehouse does not roof a bench tool, so it would save none.
+            if terms.equipment.is_bench_tool(good) {
+                return None;
+            }
             let (is_item, weight, life) = if terms.equipment.item(good).is_some() {
                 (
                     true,
@@ -216,6 +221,8 @@ struct Spare {
     amount: f32,
     weight: f32,
     life: f32,
+    /// A bench tool: it wears at its own life and no storehouse roofs it.
+    bench_tool: bool,
 }
 
 /// **WEATHER EVERY BAND'S SPARE GOODS** - see the module docs. An exclusive system: the hands it
@@ -252,6 +259,8 @@ pub fn weather_goods(world: &mut World) {
     // The weight each goods store already holds: its real contents, then what bands shelter in it.
     let mut used: BTreeMap<TileImprovementKey, f32> = BTreeMap::new();
 
+    // Phase 1: each band's own stores shelter first (a band uses its own store, then its tribe's).
+    let mut pending: Vec<Pending> = Vec::new();
     for (id, entity) in bands {
         // **Only a band that is not travelling takes its cached goods home**, so a departure and the
         // return can never bounce the cache straight back to a band that has just left. A
@@ -295,11 +304,10 @@ pub fn weather_goods(world: &mut World) {
             });
         }
 
-        let mut lines: BTreeMap<String, WeatherLine> = BTreeMap::new();
-        let mut lost_weight = 0.0_f32;
+        let mut sheltered_by_good = Vec::with_capacity(spare.len());
         for good in &spare {
             let mut sheltered = 0.0_f32;
-            if good.life > 0.0 {
+            if good.life > 0.0 && !good.bench_tool {
                 for site in &sites {
                     let key = (site.tile.y, site.tile.x, site.branch);
                     let held = used.get(&key).copied().unwrap_or(0.0);
@@ -322,13 +330,35 @@ pub fn weather_goods(world: &mut World) {
                     sheltered += take;
                 }
             }
+            sheltered_by_good.push(sheltered);
+        }
+        pending.push(Pending {
+            id,
+            entity,
+            at: band_position(world, entity),
+            spare,
+            sheltered: sheltered_by_good,
+        });
+    }
+
+    // Phase 2: what is still in the open goes under a standing tribe store in reach.
+    shelter_in_tribe_stores(world, &mut pending, &mut weather);
+
+    // Phase 3: what lies in the open wears.
+    for band in pending {
+        let mut lines: BTreeMap<String, WeatherLine> = BTreeMap::new();
+        let mut lost_weight = 0.0_f32;
+        for (good, sheltered) in band.spare.iter().zip(band.sheltered) {
             let open = (good.amount - sheltered).max(0.0);
             let lost = if good.life > 0.0 && open > 0.0 {
-                weather_open(world, entity, good, open, &equipment)
+                weather_open(world, band.entity, good, open, &equipment)
             } else {
                 0.0
             };
-            lost_weight += lost * good.weight;
+            // A storehouse would not save a bench tool, so its wear teaches nothing about stores.
+            if !good.bench_tool {
+                lost_weight += lost * good.weight;
+            }
             lines.insert(
                 good.good.clone(),
                 WeatherLine {
@@ -338,10 +368,103 @@ pub fn weather_goods(world: &mut World) {
                 },
             );
         }
-        weather.lost_weight.insert(id, lost_weight);
-        weather.lines.insert(id, lines);
+        weather.lost_weight.insert(band.id, lost_weight);
+        weather.lines.insert(band.id, lines);
     }
     world.insert_resource(weather);
+}
+
+/// One band's goods between the shelter and the weather: what is spare (`spare`, wearing-first order)
+/// and how much of each good a store has taken already (`sheltered`, parallel to `spare`).
+struct Pending {
+    id: BandId,
+    entity: Entity,
+    /// Where the band stands, `None` when its tile cannot be read.
+    at: Option<UVec2>,
+    spare: Vec<Spare>,
+    sheltered: Vec<f32>,
+}
+
+/// The tile a band stands on.
+fn band_position(world: &World, entity: Entity) -> Option<UVec2> {
+    let cohort = world.get::<PopulationCohort>(entity)?;
+    world
+        .get::<crate::components::Tile>(cohort.current_tile)
+        .map(|tile| tile.position)
+}
+
+/// **A TRIBE'S GOODS STORE ALSO SHELTERS ITS MEMBERS' OWN IDLE GOODS** (#1077, after each band's own
+/// stores). For each standing goods store of a standing tribe (`(y, x, branch)` order), the members of
+/// that tribe with a camp within `reach_tiles` of it share what room it has left - its capacity less
+/// its real contents, what was put into it having the room first - in one order: the shortest open life
+/// first, then the member nearest the store, then band id, then good id. Whole units of gear; a good
+/// that never wears takes no room. The goods stay in the band's own stock (a ledger line); the store's
+/// row in [`GoodsWeather::stores`] shows them.
+fn shelter_in_tribe_stores(world: &World, pending: &mut [Pending], weather: &mut GoodsWeather) {
+    let sites: Vec<crate::fixed_store::TribeStoreSite> =
+        crate::fixed_store::tribe_store_sites_in_world(world)
+            .into_iter()
+            .filter(|site| site.spec.holds == StoreHolds::Goods)
+            .collect();
+    if sites.is_empty() {
+        return;
+    }
+    let (Some(registry), Some(supply), Some(sim)) = (
+        world.get_resource::<crate::resources::TileRegistry>(),
+        world.get_resource::<crate::SupplyNetworkConfigHandle>(),
+        world.get_resource::<crate::resources::SimulationConfig>(),
+    ) else {
+        return;
+    };
+    let (width, wrap) = (registry.width, sim.map_topology.wrap_horizontal);
+    let reach = supply.get().reach_tiles;
+    for site in sites {
+        let mut room = site.room;
+        let key = (site.tile.y, site.tile.x, site.branch);
+        // (open life rank, hex steps to the store, band, good, band index, spare index)
+        let mut queue: Vec<(f32, u32, BandId, &str, usize, usize)> = Vec::new();
+        for (b, band) in pending.iter().enumerate() {
+            let Some(at) = band.at else { continue };
+            let faction = world
+                .get::<PopulationCohort>(band.entity)
+                .map(|cohort| cohort.faction);
+            if faction != Some(site.faction) || !site.members.contains(&band.id) {
+                continue;
+            }
+            let distance = hex_distance_wrapped(at, site.tile, width, wrap);
+            if distance > reach {
+                continue;
+            }
+            for (g, good) in band.spare.iter().enumerate() {
+                if good.life > 0.0 && !good.bench_tool && good.amount - band.sheltered[g] > 0.0 {
+                    queue.push((wear_rank(good.life), distance, band.id, &good.good, b, g));
+                }
+            }
+        }
+        queue.sort_by(|a, b| {
+            a.0.total_cmp(&b.0)
+                .then(a.1.cmp(&b.1))
+                .then(a.2.cmp(&b.2))
+                .then_with(|| a.3.cmp(b.3))
+        });
+        let placements: Vec<(usize, usize)> = queue.iter().map(|q| (q.4, q.5)).collect();
+        for (b, g) in placements {
+            let good = &pending[b].spare[g];
+            let want = good.amount - pending[b].sheltered[g];
+            let take = shelter_take(room, want, good.weight, good.is_item);
+            if take <= 0.0 {
+                continue;
+            }
+            room -= take * good.weight;
+            *weather
+                .stores
+                .entry(key)
+                .or_default()
+                .entry(good.good.clone())
+                .or_default() += take;
+            pending[b].sheltered[g] += take;
+        }
+    }
 }
 
 /// **A band back within reach of a store of its own takes its goods home** (#1077): every real
@@ -445,12 +568,18 @@ fn spare_goods(
                 .unwrap_or(0);
         let amount = live.saturating_sub(held) as f32;
         if amount > 0.0 {
+            let bench_tool = equipment.is_bench_tool(item);
             spare.push(Spare {
                 good: item.to_string(),
                 is_item: true,
                 amount,
                 weight: item_weight,
-                life: weathering.gear_open_life_turns,
+                life: if bench_tool {
+                    weathering.bench_tool_open_life_turns
+                } else {
+                    weathering.gear_open_life_turns
+                },
+                bench_tool,
             });
         }
     }
@@ -465,6 +594,7 @@ fn spare_goods(
             amount,
             weight: crate::carry::material_weight(materials, material).to_f32(),
             life: weathering.material_life(material).unwrap_or(0.0),
+            bench_tool: false,
         });
     }
     Some(spare)
@@ -548,5 +678,45 @@ mod storehouse_tests {
             goods_a_new_store_would_save(&BTreeMap::new(), 100.0, &terms),
             0.0
         );
+    }
+
+    /// A storehouse would not save a bench tool, so wearing tools alone make no storehouse worth building.
+    #[test]
+    fn a_new_store_saves_nothing_of_a_bench_tool() {
+        let equipment = crate::equipment_config::EquipmentConfig::builtin();
+        let materials = crate::materials_config::MaterialsConfig::builtin();
+        let logistics = crate::logistics_config::LogisticsConfig::builtin();
+        let terms = ShelterTerms {
+            equipment: &equipment,
+            materials: &materials,
+            weathering: &logistics.weathering,
+            item_weight: 1.0,
+        };
+        let tool = "bone_awl";
+        assert!(
+            equipment.is_bench_tool(tool),
+            "liveness: it is a bench tool"
+        );
+        let wearing = |good: &str| -> BTreeMap<String, WeatherLine> {
+            [(
+                good.to_string(),
+                WeatherLine {
+                    sheltered: 0.0,
+                    open: 5.0,
+                    lost: 0.5,
+                },
+            )]
+            .into()
+        };
+        assert_eq!(
+            goods_a_new_store_would_save(&wearing(tool), 100.0, &terms),
+            0.0
+        );
+        let gear = equipment
+            .items()
+            .map(|(id, _)| id.to_string())
+            .find(|id| !equipment.is_bench_tool(id))
+            .expect("the roster has ordinary gear");
+        assert!(goods_a_new_store_would_save(&wearing(&gear), 100.0, &terms) > 0.0);
     }
 }

@@ -15311,6 +15311,48 @@ mod tests {
         );
     }
 
+    /// **A PLAYER BUILDS WITHOUT NAMING A CREW**: `assign_labor ... tile <branch> <x> <y> 0` on a bare
+    /// tile places the root, leaves the row with no Max (no cap on its hands) and declares the
+    /// branch's first build by itself.
+    #[test]
+    fn a_tile_crew_row_of_zero_builds_with_no_named_crew() {
+        let mut fixture = PitFixture::new();
+        fixture.learn_storage();
+        handle_assign_labor(
+            &mut fixture.app,
+            fixture.faction,
+            Some(fixture.band),
+            "tile".to_string(),
+            0,
+            Some(fixture.tile.x),
+            Some(fixture.tile.y),
+            None,
+            Some("food_stores".to_string()),
+            None,
+            None,
+            Vec::new(),
+            false,
+            false,
+        );
+        let pit = RungId::new(core_sim::BranchId::new("food_stores"), "storage_pit");
+        assert_eq!(fixture.crew_rows(), 1, "the row is assigned");
+        assert_eq!(
+            fixture.declared_builds(),
+            vec![BuildJob::Climb(pit)],
+            "the count 0 line declares the first build by itself"
+        );
+        let tile = fixture.tile;
+        let max = fixture
+            .app
+            .world
+            .query::<&LaborAllocation>()
+            .iter(&fixture.app.world)
+            .flat_map(|allocation| allocation.assignments.iter())
+            .find(|row| matches!(&row.target, LaborTarget::Tile { tile: at, .. } if *at == tile))
+            .map(|row| row.max_workers);
+        assert_eq!(max, Some(None), "the row carries no Max");
+    }
+
     /// The gate is the explicit verb's: an unlearned lesson declares nothing, and is no error.
     #[test]
     fn a_refusing_gate_leaves_the_row_assigned_and_declares_nothing() {
@@ -17113,9 +17155,18 @@ mod tests {
     const TRIBE_STOREHOUSE_KEY: &str = "storage:goods_stores:storehouse@17,11";
     const CHIEF_STOREHOUSE_KEY: &str = "goods_stores:storehouse@17,11";
 
-    /// The playtest with the tribe's monument put off, so the tribe leader offers the storehouse for
-    /// Duskmere (band 3) that Duskmere's own chief also offers. Both are asserted on the frame.
-    fn both_offer_duskmeres_storehouse() -> (bevy::prelude::App, u64, u64) {
+    fn tribe_offer_key(app: &bevy::prelude::App) -> Option<String> {
+        app.world
+            .resource::<core_sim::tribe_proposals::TribeProposalBook>()
+            .current(core_sim::TribeId(1))
+            .map(|offer| offer.key.clone())
+    }
+
+    /// **A TRIBE MEMBER'S CHIEF OFFERS NO STORE; THE TRIBE LEADER DOES** (#1077): the playtest with the
+    /// tribe's monument put off. The tribe leader offers the storehouse for Duskmere (band 3), and
+    /// Duskmere's own chief offers none; approving the tribe's puts the work on the tribe's list.
+    #[test]
+    fn a_tribe_member_leaves_its_storehouse_to_the_tribe_leader() {
         let (mut app, applied) = storehouses_world();
         let (home, duskmere) = (applied.bands["home"].0, applied.bands["east"].0);
         send_command_line(
@@ -17124,51 +17175,24 @@ mod tests {
         );
         recapture_and_broadcast(&mut app);
         assert_eq!(
-            offered_key(&mut app, duskmere).as_deref(),
-            Some(CHIEF_STOREHOUSE_KEY),
-            "the chief offers the storehouse"
-        );
-        assert_eq!(
             tribe_offer_key(&app).as_deref(),
             Some(TRIBE_STOREHOUSE_KEY),
-            "and so does the tribe leader"
+            "liveness: the tribe leader offers the storehouse"
         );
-        (app, home, duskmere)
-    }
-
-    fn tribe_offer_key(app: &bevy::prelude::App) -> Option<String> {
-        app.world
-            .resource::<core_sim::tribe_proposals::TribeProposalBook>()
-            .current(core_sim::TribeId(1))
-            .map(|offer| offer.key.clone())
-    }
-
-    /// **Ray's case**: the tribe approves the store for Duskmere and the chief's offer for the same
-    /// build is off the next frame, with no turn between.
-    #[test]
-    fn the_tribes_approval_of_a_store_clears_the_chiefs_offer_for_it() {
-        let (mut app, home, duskmere) = both_offer_duskmeres_storehouse();
+        assert_ne!(
+            offered_key(&mut app, duskmere).as_deref(),
+            Some(CHIEF_STOREHOUSE_KEY),
+            "the member's chief offers none"
+        );
         send_command_line(
             &mut app,
             &format!("tribe_proposal 0 {home} approve {TRIBE_STOREHOUSE_KEY}"),
         );
-        assert_ne!(
-            offered_key(&mut app, duskmere).as_deref(),
-            Some(CHIEF_STOREHOUSE_KEY),
-            "the chief's offer for the tribe's store is gone"
-        );
-    }
-
-    /// The reverse: the chief's approval takes the tribe's offer for that store off the frame.
-    #[test]
-    fn the_chiefs_approval_of_a_store_clears_the_tribes_offer_for_it() {
-        let (mut app, _, duskmere) = both_offer_duskmeres_storehouse();
-        send_command_line(&mut app, &format!("approve_proposal 0 {duskmere}"));
         recapture_and_broadcast(&mut app);
         assert_ne!(
             tribe_offer_key(&app).as_deref(),
             Some(TRIBE_STOREHOUSE_KEY),
-            "the tribe's offer for the chief's store is gone"
+            "an approved proposal clears"
         );
     }
 

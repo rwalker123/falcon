@@ -3303,6 +3303,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             row.hands_to_bench = hands_to_bench_text(bench, &assignment.target, &bench_state);
         }
     }
+    // The materials one item of what Auto waits for would draw (a need, `committed`), filled below.
+    let mut auto_wait = std::collections::BTreeMap::new();
     // **WHAT TO MAKE NEXT** (`docs/plan_crafting_and_materials.md` §7 "Suggestions") — scored off the
     // same settled lines the wire publishes: the pools' and site crews' off the allocation, the take
     // rows' off `row_gear`, which is what each row's `kitToe` is copied from. **A detached party
@@ -3406,18 +3408,19 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     craft_inputs.equipment,
                     &kit,
                 );
-                bench_state.auto_wait_reason =
-                    crate::auto_craft::auto_wait_reason(&crate::auto_craft::AutoWaitInputs {
-                        bench,
-                        plan: &plan,
-                        suggestions: &suggestions,
-                        offers: &craft_offers,
-                        store: &cohort.stores,
-                        wear: &kit,
-                        recipes: craft_inputs.recipes,
-                        materials: craft_inputs.materials,
-                        equipment: craft_inputs.equipment,
-                    });
+                let waiting = crate::auto_craft::AutoWaitInputs {
+                    bench,
+                    plan: &plan,
+                    suggestions: &suggestions,
+                    offers: &craft_offers,
+                    store: &cohort.stores,
+                    wear: &kit,
+                    recipes: craft_inputs.recipes,
+                    materials: craft_inputs.materials,
+                    equipment: craft_inputs.equipment,
+                };
+                bench_state.auto_wait_reason = crate::auto_craft::auto_wait_reason(&waiting);
+                auto_wait = crate::auto_craft::auto_wait_materials(&waiting);
             }
             // **WHICH OF EACH ORDER'S ITEMS ARE FOR THE TRIBE** - the same lines and the same winning
             // pass Make next ranks by, split band-first then tribe (`bench_orders_for_tribe`).
@@ -3573,6 +3576,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             let for_others = requests.made_for_others_by_item();
             let mut rows = crate::logistics_pass::band_goods(
                 &crate::logistics_pass::BandFacts {
+                    auto_wait: &auto_wait,
                     weather: &weather,
                     build_piles: &build_piles,
                     cohort,

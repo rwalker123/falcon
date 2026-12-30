@@ -100,6 +100,7 @@ fn create_tile_improvements<'a>(
                             good: Some(id),
                             group: Some(group),
                             amount: good.amount,
+                            sheltered: good.sheltered,
                         },
                     )
                 })
@@ -163,6 +164,9 @@ fn create_tile_improvements<'a>(
                     storeGoals: Some(store_goals),
                     isRepair: improvement.is_repair,
                     slipped: improvement.slipped,
+                    shelteredWeight: improvement.sheltered_weight,
+                    turnsIfUnkept: improvement.turns_if_unkept,
+                    ownPeople: improvement.own_people,
                 },
             )
         })
@@ -276,6 +280,7 @@ fn decode_tile_improvement(improvement: fb::TileImprovementState<'_>) -> TileImp
                         good: text(row.good()),
                         group: text(row.group()),
                         amount: row.amount(),
+                        sheltered: row.sheltered(),
                     })
                     .collect()
             })
@@ -298,6 +303,9 @@ fn decode_tile_improvement(improvement: fb::TileImprovementState<'_>) -> TileImp
             .unwrap_or_default(),
         is_repair: improvement.isRepair(),
         slipped: improvement.slipped(),
+        sheltered_weight: improvement.shelteredWeight(),
+        turns_if_unkept: improvement.turnsIfUnkept(),
+        own_people: improvement.ownPeople(),
     }
 }
 

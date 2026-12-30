@@ -40,6 +40,31 @@ pub(crate) struct StoreGoodsContext<'a> {
 }
 
 impl StoreGoodsContext<'_> {
+    /// **THE CARRY WEIGHT OF THE SPARE GOODS SHELTERED UNDER `improvement`'S ROOF THIS TURN**: the part of
+    /// [`Self::stored_goods`]' weight that is not its real contents (a band's own goods, or a tribe's members').
+    fn sheltered_weight(&self, improvement: &crate::tile_improvement::TileImprovement) -> f32 {
+        // A band's own store roofs its owner's goods alone: all of it reads as the store's, none as
+        // sheltered. Only a tribe store's roof covers goods that stay its bands'.
+        if improvement.owner_tribe().is_none() {
+            return 0.0;
+        }
+        let key = (improvement.tile.y, improvement.tile.x, improvement.branch);
+        self.weather
+            .stores
+            .get(&key)
+            .into_iter()
+            .flatten()
+            .map(|(good, amount)| {
+                let unit = if self.materials.material(good).is_some() {
+                    crate::carry::material_weight(self.materials, good).to_f32()
+                } else {
+                    self.carry.item_carry_weight
+                };
+                unit * amount
+            })
+            .sum()
+    }
+
     /// **THE GOODS IN `improvement`, by good, and their carry weight**: its real contents (what a
     /// long move left) plus the spare goods sheltered in it this turn.
     fn stored_goods(
@@ -48,13 +73,15 @@ impl StoreGoodsContext<'_> {
     ) -> (Vec<sim_runtime::StoredGoodState>, f32) {
         const KIT: &str = "kit";
         const MATERIAL: &str = "material";
-        let mut lines: std::collections::BTreeMap<(String, &'static str), f32> = Default::default();
+        // (amount, sheltered part of it) per good.
+        let mut lines: std::collections::BTreeMap<(String, &'static str), (f32, f32)> =
+            Default::default();
         for (item, batches) in improvement.goods_items.batches() {
             let units: u32 = batches.iter().map(|batch| batch.count).sum();
-            *lines.entry((item.to_string(), KIT)).or_default() += units as f32;
+            lines.entry((item.to_string(), KIT)).or_default().0 += units as f32;
         }
         for (material, _) in improvement.goods_materials.materials() {
-            *lines.entry((material.to_string(), MATERIAL)).or_default() += improvement
+            lines.entry((material.to_string(), MATERIAL)).or_default().0 += improvement
                 .goods_materials
                 .material_total(material)
                 .to_f32();
@@ -66,13 +93,17 @@ impl StoreGoodsContext<'_> {
             } else {
                 KIT
             };
-            *lines.entry((good.clone(), group)).or_default() += amount;
+            let line = lines.entry((good.clone(), group)).or_default();
+            line.0 += amount;
+            if improvement.owner_tribe().is_some() {
+                line.1 += amount;
+            }
         }
         let mut weight = 0.0;
         let rows = lines
             .into_iter()
-            .filter(|(_, amount)| *amount > 0.0)
-            .map(|((good, group), amount)| {
+            .filter(|(_, (amount, _))| *amount > 0.0)
+            .map(|((good, group), (amount, sheltered))| {
                 let unit = if group == MATERIAL {
                     crate::carry::material_weight(self.materials, &good).to_f32()
                 } else {
@@ -83,6 +114,7 @@ impl StoreGoodsContext<'_> {
                     good,
                     group: group.to_string(),
                     amount,
+                    sheltered,
                 }
             })
             .collect();
@@ -261,6 +293,18 @@ pub(crate) fn tile_improvement_states(
                     &improvement.standing(),
                 )
                 .is_some(),
+                turns_if_unkept: if own {
+                    crate::fixed_store::turns_if_unkept(keeping, ladder, improvement)
+                        .map_or(-1, |turns| turns as i32)
+                } else {
+                    -1
+                },
+                own_people: own,
+                sheltered_weight: if own && stores_goods {
+                    goods.sheltered_weight(improvement)
+                } else {
+                    0.0
+                },
             }
         })
         .collect()

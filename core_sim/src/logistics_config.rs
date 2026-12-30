@@ -141,6 +141,10 @@ pub struct WeatheringConfig {
     /// condition each turn, so ten spare spears lose about one every six turns at the opening 60.
     /// Finite and `>= 0`; `0` is gear that never weathers.
     pub gear_open_life_turns: f32,
+    /// **Turns an IDLE bench tool lasts in the open** (a loom, a tanning frame, a bone awl, a billet,
+    /// a carpenter's bench: any item a craft's bench is bounded by). Longer than gear: a tool is
+    /// kept, never stored, so what lies idle wears at this pace. Finite and `>= 0`; `0` never wears.
+    pub bench_tool_open_life_turns: f32,
     /// **Turns a material lasts in the open**, per material id. A stock of `n` loses `n / life` a
     /// turn, off its batches in proportion. **Every material in the roster is named, and nothing
     /// else** (`validate_weathering`); finite and `>= 0`, `0` meaning it never wears out (stone).
@@ -165,6 +169,12 @@ impl WeatheringConfig {
             return Err(format!(
                 "weathering.gear_open_life_turns ({}) must be finite and >= 0",
                 self.gear_open_life_turns
+            ));
+        }
+        if !self.bench_tool_open_life_turns.is_finite() || self.bench_tool_open_life_turns < 0.0 {
+            return Err(format!(
+                "weathering.bench_tool_open_life_turns ({}) must be finite and >= 0",
+                self.bench_tool_open_life_turns
             ));
         }
         for (id, life) in &self.material_open_life_turns {

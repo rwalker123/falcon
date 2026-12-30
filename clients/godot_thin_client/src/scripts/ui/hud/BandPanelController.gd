@@ -9918,12 +9918,14 @@ func _group_work_page(members: Array, group_id: int, is_city: bool) -> TribePage
             return _leaders.government_blocks(TribeRoster.tribe_id_of(members[0]))
     page.branch_label = _tribe_branch_label
     page.rung_line = _tribe_rung_line
-    page.store_of = func(x: int, y: int, branch: String) -> Dictionary: return _band_labor.tile_improvement_at(x, y, branch)
-    page.on_store = func(x: int, y: int, branch: String) -> void:
+    page.work_page = func(x: int, y: int, branch: String) -> Dictionary:
+        return _supply.store_view(x, y, branch) if _supply != null else {}
+    page.on_open_page = func(x: int, y: int, branch: String) -> void:
         if _supply != null:
-            _supply.open_store_sheet(x, y, branch)
+            _supply.open_store_page(x, y, branch)
     page.on_open_work = func(work: Dictionary) -> void: _open_tribe_work(members, work)
     page.store_lines = func(x: int, y: int, branch: String) -> Dictionary: return _tribe_store_lines(members, x, y, branch)
+    page.work_wants = func(x: int, y: int, branch: String) -> int: return work_wants(x, y, branch)
     return page
 
 func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
@@ -10060,6 +10062,23 @@ func _open_tribe_work(members: Array, work: Dictionary) -> void:
     if branch == HudTribeVocab.ROAD_BRANCH or members.is_empty():
         return
     tribe_work_sheet_requested.emit(TribeRoster.tribe_id_of(members[0]), x, y, branch)
+
+## What a shared work wants in workers NOW, as the wire publishes it and the tile card reads it: the build's crew cap
+## while it builds (`builders_cap`), else the upkeep's `upkeep_workers_needed`. `0` where the work has no row to read.
+func work_wants(x: int, y: int, branch: String) -> int:
+    var source := _band_labor.tile_improvement_at(x, y, branch)
+    if source.is_empty() and branch == HudTribeVocab.ROAD_BRANCH:
+        for road in _band_labor.roads():
+            if road is Dictionary and int((road as Dictionary).get("tile_x", -1)) == x \
+                    and int((road as Dictionary).get("tile_y", -1)) == y:
+                source = road
+    if source.is_empty():
+        return 0
+    var prefix := SourceForecast.BARE_SOURCE_PREFIX
+    var building := bool(source.get("is_queued", false)) or SourceForecast.build_crew_staffed(source, prefix) > 0
+    if building and SourceForecast.build_crew_cap(source, prefix) > 0:
+        return SourceForecast.build_crew_cap(source, prefix)
+    return int(source.get("upkeep_workers_needed", SourceForecast.NO_UPKEEP_CREW))
 
 ## What a shared work's row calls itself when the work is a store: the thing (`Storehouse`, `Storage pit`, `Granary`) and its state
 ## (`62 / 200 stored`, `building, 30%`), the band's own row's words. `{}` for any other work.

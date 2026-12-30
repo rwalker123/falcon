@@ -1785,6 +1785,17 @@
           "hint": "How many turns spare gear lying in the open lasts before it is worn out. 0: it never weathers. Gear in a storehouse, and gear in use, does not weather."
         },
         {
+          "pointer": "/weathering/bench_tool_open_life_turns",
+          "label": "Bench tool weathering",
+          "type": "float",
+          "min": 0,
+          "max": 400,
+          "step": 5,
+          "default": 120,
+          "unit": "turns",
+          "hint": "How many turns an idle bench tool (loom, tanning frame, bone awl, billet, carpenter's bench) lying in the open lasts before it is worn out. 0: it never weathers. A storehouse does not roof tools, and one in use at the bench wears by its work alone."
+        },
+        {
           "pointer": "/weathering/material_open_life_turns/hide",
           "label": "Hide weathering",
           "type": "float",

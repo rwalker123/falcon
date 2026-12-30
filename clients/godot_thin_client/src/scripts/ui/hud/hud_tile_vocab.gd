@@ -131,16 +131,12 @@ static func refusal_hover(refusal: Dictionary) -> String:
 			parts.append(part)
 	return REFUSAL_HOVER_SEPARATOR.join(parts)
 
-## Sheet: eyebrow `ASSIGN CREW` (through `HudComposeVocab.COMPOSE_SHEET_EYEBROW_FORMAT`), the branch's
-## catalog noun as the title, a `Crew` stepper, one hint line, the commit.
-const CREW_SHEET_NOUN := "crew"
-const CREW_STEPPER_LABEL := "Crew"
-const CREW_HINT := "Adding the crew starts the first build. They keep it; the band's builders raise it."
-const COMMIT_LABEL := "Assign crew"
+## The build sheet: eyebrow `BUILD`, the branch's name as the title, the `Band:` picker, the ladder chip and ONE button named for
+## the first rung (`Build storage pit`: `Build` and the catalog's rung name, lower case). No crew count: the game sends the workers.
+const BUILD_SHEET_EYEBROW := "Build"
+const BUILD_BUTTON_FORMAT := "Build %s"
 
-## Handle the harnesses find the crew sheet's stepper row by (the value is the `x,y:branch` subject key).
-const CREW_ROW_META := "tile_branch_crew_row"
-## ...and the crew sheet's work strip (its ladder chip is the way to the step card).
+## The build sheet's work strip (its ladder chip is the way to the step card).
 const STRIP_META := "tile_branch_strip"
 
 ## Does this tile's card offer the branch at all? The first buildable rung's lesson is known, or the tile

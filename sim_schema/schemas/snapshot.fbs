@@ -7382,6 +7382,18 @@ table TileImprovementState {
   // (`repair::is_slipped`). A store that is falling in is slipped even when it is empty and `turnsUntilLost` reads -1, so a
   // client tells it from one being built. Published to every viewer who sees the row, like `buildFraction`.
   slipped:bool = false;
+  // THE WEIGHT OF GOODS SHELTERED UNDER THIS STORE'S ROOF THIS TURN (appended last, #1077 stage 2): the spare goods its
+  // owner (a band) or its tribe's members (a tribe store) keep under it. They stay the bands' own stock, and
+  // `storedWeight` already counts them with the real contents, so what was put into the store is `storedWeight -
+  // shelteredWeight`. 0 for a store that shelters nothing, and to every viewer who is not its people.
+  shelteredWeight:float = 0;
+  // HOW LONG IT WOULD LAST UNKEPT (appended last, #1077): the turns a kept improvement of the viewer's people would last
+  // from now if nobody looked after it - the neglect grace still to run, then the decay to fully fallen in (the walk
+  // `turnsUntilLost` counts down, at the whole bill unpaid). -1 for one that owes no keeping, and to every other viewer.
+  // `turnsUntilLost` keeps its meaning: -1 while kept.
+  turnsIfUnkept:int = -1;
+  // WHETHER THE IMPROVEMENT IS THE VIEWER'S OWN PEOPLE'S (appended last, #1077): a foreign monument or store reads false.
+  ownPeople:bool = false;
 }
 
 // ONE GOAL OF A TRIBE'S STORE (`TileImprovementState.storeGoals`): the good (`provisions` for food,
@@ -7397,6 +7409,10 @@ table StoredGoodState {
   good:string;
   group:string;
   amount:float = 0;
+  // The part of `amount` that is only roofed here (a band's own goods, or a tribe's members' goods
+  // sheltered under the store), same unit as `amount`. `amount - sheltered` is what the store really holds:
+  // the part a fetch or a goal can use.
+  sheltered:float = 0;
 }
 
 table RouteSection {

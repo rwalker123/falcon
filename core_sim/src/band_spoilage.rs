@@ -143,6 +143,10 @@ pub struct BandSpoilage {
     /// **The goods a new storehouse would shelter**, lower-case display names, most weight lost
     /// first (the walk behind the storehouse row's `goodsSaved`). Not published.
     pub storehouse_goods: Vec<String>,
+    /// **The storehouse row as if the band's tile held none** (#1077): what one more goods store
+    /// would stop wearing out of the goods still lying in the open after every shelter. A tribe's
+    /// leader reads it for a member whose camp already holds a full store. Not published.
+    pub storehouse_anywhere: Option<sim_schema::StorageSaveState>,
 }
 
 impl BandSpoilage {
@@ -306,9 +310,13 @@ pub fn band_spoilage(scene: &SpoilScene<'_>) -> BandSpoilage {
         });
     }
     let mut storehouse_goods = Vec::new();
-    if let Some((row, goods)) = storehouse_save(scene) {
-        storage_saves.push(row);
-        storehouse_goods = goods;
+    let mut storehouse_anywhere = None;
+    if let Some((row, goods, held_here)) = storehouse_save(scene) {
+        if !held_here {
+            storage_saves.push(row.clone());
+            storehouse_goods = goods;
+        }
+        storehouse_anywhere = Some(row);
     }
     let rung_food_saved = rung_held
         .into_iter()
@@ -322,14 +330,17 @@ pub fn band_spoilage(scene: &SpoilScene<'_>) -> BandSpoilage {
         held_stores,
         rung_food_saved,
         storehouse_goods,
+        storehouse_anywhere,
     }
 }
 
 /// **THE STOREHOUSE ROW** (#1077): the goods store the band does not yet hold on its tile, priced in
 /// the carry weight a turn one of its own would stop the weather wearing out of the band's spare goods
-/// (`goodsSaved`), after the shelter it already has. `None` for a band with nothing wearing, one that
-/// stands nowhere, or a tile that already holds the rung.
-fn storehouse_save(scene: &SpoilScene<'_>) -> Option<(sim_schema::StorageSaveState, Vec<String>)> {
+/// (`goodsSaved`), after the shelter it already has. `None` for a band with nothing wearing or one that
+/// stands nowhere; the flag is `true` when the tile already holds the rung (no row is published then).
+fn storehouse_save(
+    scene: &SpoilScene<'_>,
+) -> Option<(sim_schema::StorageSaveState, Vec<String>, bool)> {
     let store = scene
         .keeping
         .fixed_stores
@@ -341,9 +352,6 @@ fn storehouse_save(scene: &SpoilScene<'_>) -> Option<(sim_schema::StorageSaveSta
         .improvements
         .get(tile, store.rung.branch)
         .is_some_and(|held| scene.ladder.at_or_above(held.held_rung(), store.rung));
-    if held_here {
-        return None;
-    }
     let sheltered = crate::weathering::goods_a_new_store_would_shelter(
         scene.weather,
         store.capacity,
@@ -388,7 +396,7 @@ fn storehouse_save(scene: &SpoilScene<'_>) -> Option<(sim_schema::StorageSaveSta
         build_work: rung.build_cost(RUNG_COST_UNSCALED).unwrap_or_default(),
         upkeep_work: rung.upkeep_demand(crate::tile_improvement::TILE_KEEPING_LOAD),
     };
-    Some((row, names))
+    Some((row, names, held_here))
 }
 
 /// **WHAT A READOUT CALLS A GOOD**, lower case: an equipment item's own display name, else the

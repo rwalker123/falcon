@@ -30,8 +30,8 @@ const ACTION_GIVE := "give"
 var _popover_host: Callable
 var _orb: TurnOrbController = null
 var _sheet: SupplySheet = null
-## The tribe store's goal sheet (#1077), owned here because this controller is the one emitter of the logistics verbs.
-var _store_sheet: StoreGoalSheet = null
+## The store page (#1077), owned here because this controller is the one emitter of the logistics verbs.
+var _store_sheet: StorePage = null
 var _bands: Array = []
 var _turn := 0
 var _names: Dictionary = {}
@@ -132,11 +132,11 @@ func open_fetch(band: Dictionary, x: int, y: int, branch: String) -> void:
 func can_fetch(band: Dictionary, x: int, y: int, branch: String) -> bool:
 	return SupplyPlan.can_fetch_from(band, x, y, branch)
 
-# ---- The tribe store's goal sheet -----------------------------------------------------------------------------
+# ---- The store page -----------------------------------------------------------------------------
 
-func store_sheet() -> StoreGoalSheet:
+func store_sheet() -> StorePage:
 	if _store_sheet == null:
-		_store_sheet = StoreGoalSheet.new()
+		_store_sheet = StorePage.new()
 		_store_sheet.set_names(_names)
 		_store_sheet.set_count_names(_count_names)
 		_store_sheet.goal_requested.connect(_on_store_goal)
@@ -145,29 +145,55 @@ func store_sheet() -> StoreGoalSheet:
 			host.add_child(_store_sheet)
 	return _store_sheet
 
-## What the goal sheet draws for the store at (x, y, branch): `{x, y, branch, improvement, kind, owner, led}`, `{}` when the frame
-## has no such store or it is not a tribe's. `led` is whether the tribe has a leader (the sim refuses a goal without one); the wire
-## names the leader only by name, so it is read as a member band whose own leader is that name.
+## `Callable(x, y, branch) -> Dictionary`: what the page draws about a tile improvement of ours that stands, is being built or is falling
+## in (`DrawerComposeController.store_page_extras`: title, owner and workers lines, the chip, the footer's commands), `{}` for a tile with
+## nothing the page is for.
+var page_reader: Callable = Callable()
+
+## What the store page draws for the improvement at (x, y, branch): the reader's lines and commands plus `{x, y, branch, owner, led,
+## goals}` for the goals; `{}` when the frame has no such page. `led` is whether the tribe has a leader (the sim refuses a goal without
+## one); the wire names the leader only by name, so it is read as a member band whose own leader is that name.
+## The equipment items that bound a craft line (a loom, a tanning frame): the published `tool_item_id` of every material. No store takes
+## one, so the page offers no goal for them.
+var _bench_tools: Array = []
+
+func set_bench_tools(materials: Variant) -> void:
+	# A snapshot delta carries the catalogue only when it changed: an absent one leaves the roster as it was.
+	if materials is Array and not (materials as Array).is_empty():
+		_bench_tools = bench_tool_ids(materials)
+
+static func bench_tool_ids(materials: Variant) -> Array:
+	var ids: Array = []
+	if materials is Array:
+		for material in materials:
+			var tool := String((material as Dictionary).get(HudCraftingVocab.MATERIAL_TOOL_ITEM_ID_KEY, "")) \
+				if material is Dictionary else ""
+			if tool != "" and not ids.has(tool):
+				ids.append(tool)
+	return ids
+
 func store_view(x: int, y: int, branch: String) -> Dictionary:
-	if not SupplyPlan.store_reader.is_valid():
+	if not page_reader.is_valid():
 		return {}
-	var info: Dictionary = SupplyPlan.store_reader.call({}, {"x": x, "y": y, "branch": branch})
-	var improvement: Dictionary = info.get("improvement", {})
-	if improvement.is_empty() or not is_tribe_store(improvement):
+	var view: Dictionary = page_reader.call(x, y, branch)
+	if view.is_empty():
 		return {}
+	var improvement: Dictionary = view.get("improvement", {})
 	var tribe_id := int(improvement.get("owner_tribe", HudTribeVocab.NO_TRIBE))
 	var owner := ""
 	var led := false
-	for band_variant in _bands:
-		var band: Dictionary = band_variant
-		if int(band.get(HudTribeVocab.KEY_TRIBE_ID, HudTribeVocab.NO_TRIBE)) != tribe_id:
-			continue
-		if owner == "":
-			owner = String(band.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
-		if _tribe_has_leader(band):
-			led = true
-	return {"x": x, "y": y, "branch": branch, "improvement": improvement, "kind": String(info.get("kind", "")),
-		"owner": owner, "led": led}
+	if is_tribe_store(improvement):
+		for band_variant in _bands:
+			var band: Dictionary = band_variant
+			if int(band.get(HudTribeVocab.KEY_TRIBE_ID, HudTribeVocab.NO_TRIBE)) != tribe_id:
+				continue
+			if owner == "":
+				owner = String(band.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
+			if _tribe_has_leader(band):
+				led = true
+	view.merge({"x": x, "y": y, "branch": branch, "owner": owner, "led": led, "bench_tools": _bench_tools,
+		"goals": is_tribe_store(improvement)}, true)
+	return view
 
 ## The tribe has a leader, acting or settled: the member band carries a non-zero `tribe_leader_id`, the sim's own test for `store_goal`.
 static func _tribe_has_leader(band: Dictionary) -> bool:
@@ -177,10 +203,16 @@ static func _tribe_has_leader(band: Dictionary) -> bool:
 static func is_tribe_store(improvement: Dictionary) -> bool:
 	return bool(improvement.get("has_owner_tribe", false)) and float(improvement.get("store_capacity", 0.0)) > 0.0
 
-func open_store_sheet(x: int, y: int, branch: String) -> void:
+func open_store_page(x: int, y: int, branch: String) -> void:
 	var view := store_view(x, y, branch)
 	if not view.is_empty():
 		store_sheet().open(view)
+
+## Re-read the open page from the frame (a choice on the page changed what it says).
+func refresh_store_page() -> void:
+	if _store_sheet != null and _store_sheet.is_open():
+		var current := _store_sheet.view()
+		_store_sheet.refresh(store_view(int(current.get("x", -1)), int(current.get("y", -1)), String(current.get("branch", ""))))
 
 func _on_store_goal(good: String, value: int, clear: bool) -> void:
 	var view := _store_sheet.view()

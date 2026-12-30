@@ -1073,7 +1073,6 @@ const GOAL_UNSET := -1
 # ---- The tribe store sheet (#1077, piece 2) -----------------------------------------------------------------------
 
 const STORE_SHEET_WIDTH := 560.0
-const STORE_SHEET_HEIGHT := 520.0
 const STORE_SHEET_ROW_HEIGHT := 34.0
 const STORE_SHEET_VALUE_WIDTH := 56.0
 const STORE_SHEET_STOCK_WIDTH := 84.0
@@ -1088,11 +1087,42 @@ const STORE_SHEET_ADD_FACE := "Add a good"
 ## The picker's list never grows past this share of the window's height; past it the list scrolls.
 const STORE_SHEET_PICKER_HEIGHT_SHARE := 0.6
 const STORE_SHEET_ADD_TIP := "Set a goal for a good this store does not hold yet."
-const STORE_SHEET_BUTTON := "Goals"
-const STORE_SHEET_BUTTON_TIP := "Set how much of each good this store takes from the tribe's bands."
-## The Fetch button on a store's tile card.
+## The Fetch button in the store page's footer.
 const FETCH_BUTTON := "Fetch"
 const FETCH_TIP := "Take goods from this store with the band you have open."
+
+# ---- The store page (one page for a tile store or monument of ours) -----------------------------------------------------
+## The page grows with its content up to the window's height less this margin, then ONLY the goods list scrolls.
+const STORE_PAGE_WINDOW_MARGIN := 48.0
+## The page's id on the nodes a harness finds it by.
+const STORE_PAGE_NAME := "StorePage"
+const STORE_PAGE_TITLE_FORMAT := "%s · %d / %d"
+const STORE_PAGE_OWNER_FORMAT := "%s · %s"
+const STORE_PAGE_REACH_TRIBE := "Open to the tribe's bands in reach"
+const STORE_PAGE_REACH_ALL := "Open to any band in reach"
+const STORE_PAGE_STOP := "Stop"
+## Stop's hover: `turns_if_unkept` is the turns a kept store lasts once nobody works it (`-1` = the sim states none).
+const STORE_PAGE_STOP_TIP_GOODS_TURNS := "Nobody will work here. It falls in after about %d turns, and what's inside is lost."
+const STORE_PAGE_STOP_TIP_GOODS := "Nobody will work here. It falls in, and what's inside is lost."
+const STORE_PAGE_STOP_TIP_BARE_TURNS := "Nobody will work here. It falls in after about %d turns."
+const STORE_PAGE_STOP_TIP_BARE := "Nobody will work here. It falls in."
+## The one line above the list when the store also keeps the bands' own goods (the weight, in the title's unit).
+const STORE_PAGE_SHELTERED_FORMAT := "Also keeping your bands' own goods: %d"
+const STORE_PAGE_SHELTERED_SEPARATOR := ", "
+const STORE_PAGE_SHELTERED_META := &"store_page_sheltered_line"
+## The button where nobody works the store: `Take over` where it has no owner (the pick beside it becomes its owner), `Send workers`
+## where one of ours owns it (the workers go to the owner).
+const STORE_PAGE_TAKE_OVER := "Take over"
+const STORE_PAGE_TAKE_OVER_TIP := "It becomes theirs, along with everything inside."
+const STORE_PAGE_SEND_WORKERS := "Send workers"
+const STORE_PAGE_SEND_WORKERS_TIP := "Workers go to keep it standing."
+const STORE_PAGE_TAKE_OVER_META := &"store_page_take_over"
+const STORE_PAGE_SEND_WORKERS_META := &"store_page_send_workers"
+const STORE_PAGE_OPEN := "Open"
+const STORE_PAGE_OPEN_TIP := "Open this store's page."
+const STORE_PAGE_LIST_SCROLL_META := &"store_goal_scroll"
+const STORE_PAGE_FOOTER_META := &"store_page_footer"
+const STORE_PAGE_CHIP_META := &"store_page_chip"
 const STORE_SHEET_CLOSE_META := &"store_goal_close"
 
 # ---- The row's right-hand cells as number + icon (#1077, Ray's playtest) ----------------------------------------------
@@ -1228,3 +1258,9 @@ static func summary_cells(drawn: int, short: int, below: int, filling: int, shor
     if cells.is_empty() and filling > 0:
         cells.append(cell(SLOT_STATUS, str(filling), ICON_FLAG, HudStyle.INK_DIM, CELL_TIP_SUMMARY_FILLING % filling))
     return cells
+
+## Stop's hover: the turns a kept store lasts once nobody works it, or the sentence without a number.
+static func stop_tip(has_contents: bool, turns_if_unkept: int) -> String:
+    if turns_if_unkept >= 0:
+        return (STORE_PAGE_STOP_TIP_GOODS_TURNS if has_contents else STORE_PAGE_STOP_TIP_BARE_TURNS) % turns_if_unkept
+    return STORE_PAGE_STOP_TIP_GOODS if has_contents else STORE_PAGE_STOP_TIP_BARE

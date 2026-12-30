@@ -248,6 +248,12 @@ pub struct TileImprovementState {
     pub is_repair: bool,
     /// Finished at a rung once and holds a rung beneath it now (appended last); an empty falling-in store reads `true`.
     pub slipped: bool,
+    /// The weight of goods sheltered under this store's roof this turn, counted in `stored_weight` (appended last).
+    pub sheltered_weight: f32,
+    /// Turns a kept improvement would last from now if nobody kept it; `-1` when it owes no keeping or is not the viewer's (appended last).
+    pub turns_if_unkept: i32,
+    /// The improvement is the viewer's own people's (appended last).
+    pub own_people: bool,
 }
 
 /// **ONE GOAL OF A TRIBE'S STORE** (`snapshot.fbs` `StoreGoalState`).
@@ -266,6 +272,9 @@ pub struct StoredGoodState {
     pub group: String,
     /// Units (an item) or amount (a material).
     pub amount: f32,
+    /// The part of `amount` only roofed here (sheltered goods of the owner's bands), same unit; `amount -
+    /// sheltered` is the store's real contents.
+    pub sheltered: f32,
 }
 
 impl Default for TileImprovementState {
@@ -311,6 +320,9 @@ impl Default for TileImprovementState {
             store_goals: Vec::new(),
             is_repair: false,
             slipped: false,
+            sheltered_weight: 0.0,
+            turns_if_unkept: -1,
+            own_people: false,
         }
     }
 }

@@ -712,6 +712,10 @@ in a camp that never moves.
   neighbour or its bench for clubs. What it fetches comes off its club shortage, and the units stay
   with the band that turn (they are not given away or put back).
 - **An owner that comes back into reach has its store back**, with whatever is still in it.
+- **A tribe's goods store roofs its members' own idle goods.** They stay in the band's stock and stay the
+  band's; what was put in has the room first; members share the room shortest open life first, then nearest
+  the store, then band id. A band uses its own store first. A member proposes no tile store of its own: the
+  tribe proposes the next one when the first is full.
 - **A tribe's store with no goal set** takes whatever its members can spare, until it is full. A goal
   set for a good is the most of it the store takes. No member is taken below what it keeps for
   itself, and what a member puts in counts as the tribe's from then on.
