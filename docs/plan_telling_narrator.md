@@ -36,9 +36,9 @@ Unknown medium ids fall back to `oral`, the same table-with-fallback rule as `ME
 
 ## What is spoken
 
-- **The Telling panel** — the beats of the page that just became visible: on an oral beat's
-  arrival, on a leaf, on `reveal_newest` (turn advance). Never on the backfill of a full snapshot,
-  a world reset, a medium-change re-render, or while the panel is collapsed.
+- **The written Telling** — each leaf as it starts being written, and a leaf turned to with `‹ ›`.
+  Never on the backfill of a full snapshot, a world reset, a medium change, or when the small roll
+  is reopened. As built: `.claude/rules/client/narrator.md`.
 - **The fork card** — the narration in the active register (re-spoken on a register toggle), not
   the choice buttons. A fork's echo line arrives as a `narrative_fork` feed entry and is spoken by
   the panel rule above.

@@ -766,8 +766,8 @@ func _ready() -> void:
 	#     why just one frame moved;
 	#   • MapView's awaiting-expedition / targeting pulses are not in any frame — both MapViews this
 	#     harness builds are `visible = false`, data only;
-	#   • the ONE tween in the whole client is `TellingPanel`'s page turn, and this harness pushes no
-	#     narrative beats, so no tween is ever created here. `ui_preview` has to flush tweens in its
+	#   • `TellingPanel` moves by `Tween`, and this harness pushes no narrative beats, so none of its
+	#     tweens is ever created here. `ui_preview` has to flush tweens in its
 	#     settle; there is deliberately nothing to flush here. RE-CHECK THAT if a state ever drives the
 	#     Telling panel: a Tween at `time_scale = 0` never advances AT ALL, so it would pin at its
 	#     starting frame rather than merely render at a fixed phase.
@@ -2950,12 +2950,12 @@ func _assert_ceilings_cover_the_columns(state_name: String, under: String) -> vo
 ## block is deleted from `HudLayer.tscn`. The right-hand column is the RIGHT DOCK alone now, so the
 ## widest thing it can hold is the widest CARD it can hold, and the staging is the one
 ## `_assert_right_dock_clears_the_parked_chrome` already uses for the vertical question: the Victory
-## card beside the Telling panel. Staging the retired
+## card. Staging the retired
 ## readouts instead would call `update_demographics`, which no longer exists — and a missing method
 ## does not fail politely here, it ABORTS this coroutine and takes every assertion under it with it.
 ##
 ## **The Terrain Types legend used to be staged here too and is retired** (`overlay-channels.md`), so
-## the two remaining cards ARE the widest content — which costs this claim nothing, a card leaving the
+## the one remaining card IS the widest content — which costs this claim nothing, a card leaving the
 ## dock only lowering the widest-card term.
 ##
 ## **It restores the dock EXACTLY, and that is checked by the frame set rather than trusted** — the HUD
@@ -3017,11 +3017,9 @@ func _report_bottom_yield_geometry(state_name: String) -> void:
 ## The other half of the flush-right rail, and the reason the rail may BE flush. When the HUD keeps a
 ## bottom dock's strip, `DockRowController` has parked the minimap, the zoom rail and the turn orb into
 ## that strip's trailing end, hard against the screen — the same corner the right dock's cards occupy.
-## Measured on this canvas before the clearance existed: the Telling card at its page cap, the Victory
-## card and an 11-row Terrain Types legend put the right dock's content at y 170→1151 against a strip
-## whose top edge is 720, so the legend card alone lay 334px inside the parked chrome. **That legend
-## card is retired** (`overlay-channels.md`) — which is what moved this block's negative control off
-## the CONTENT and onto the CLIP BOX; see the comment on the control itself.
+## The right dock holds only the Victory card, too short to reach the strip on its own, but its clip box
+## is sized by the dock and not by its content, so without the clearance the box does reach the parked
+## chrome. That is why the negative control is on the CLIP BOX; see the comment on the control itself.
 ##
 ## **It is asserted against BOTH rects, and neither implies the other.** Clearing the strip's whole
 ## band is the general claim — it is what a future right-dock card has to keep satisfying — while
@@ -3030,14 +3028,14 @@ func _report_bottom_yield_geometry(state_name: String) -> void:
 ##
 ## **THE NEGATIVE CONTROL IS THE WHOLE VALUE OF IT** (`_assert_card_clears_lateral_columns`' rule): the
 ## right dock is empty in every other state in this file, and an empty column clears anything. So the
-## dock is STAGED at the tallest content it can hold — the Victory card beside the Telling panel — and
+## dock is STAGED with the one card it can hold — the Victory card — and
 ## the clearance is then RELEASED to check that the CLIP BOX really does reach the chrome without it,
 ## before it is put back and the claim is made.
 ##
 ## **The staging is restored exactly and the restore is not incidental**: the HUD is long-lived, so a
-## Victory card left showing re-renders in every later frame. No narrative beat is pushed
-## for the same reason `TellingPanel` is untouched everywhere else here — the page turn is the client's
-## one `Tween`, and a `Tween` at `Engine.time_scale = 0` never advances at all.
+## Victory card left showing re-renders in every later frame. No narrative beat is pushed: the Telling
+## floats outside the dock, and its motion is a `Tween`, which never advances at
+## `Engine.time_scale = 0`.
 func _assert_right_dock_clears_the_parked_chrome(state_name: String) -> void:
 	if not _hud.has_method("set_right_column_bottom_clearance"):
 		_fail("%s — the HUD has no right-column clearance to assert" % state_name)
@@ -3056,12 +3054,9 @@ func _assert_right_dock_clears_the_parked_chrome(state_name: String) -> void:
 	var held: Dictionary = _right_dock_content_reach()
 
 	var strip_top: float = _panel._root.get_global_rect().position.y
-	# **THE CONTROL IS THE CLIP BOX, NOT THE CONTENT, and it moved there when the legend card was
-	# retired.** It used to stage a Terrain Types legend long enough to reach that card's own height
-	# cap and assert the CARDS reached the chrome. With the legend gone the right dock's tallest
-	# possible content is the Telling panel's `PAGE_MAX_HEIGHT` (320) plus the Victory card (~50), which
-	# cannot reach the strip on any dock this harness stages — measured at 284 against a strip starting
-	# 624 — so a content-reach control could only ever refuse to prove anything.
+	# **THE CONTROL IS THE CLIP BOX, NOT THE CONTENT.** The right dock's only card is the Victory card,
+	# which does not reach the strip on any dock this harness stages, so a content-reach control could
+	# only ever refuse to prove anything.
 	#
 	# The clip box is the better subject anyway, and the assertion under it already says why: *a card
 	# can only overflow the strip if the box it is clipped to reaches into it.* The box is sized by the
@@ -3085,18 +3080,11 @@ func _assert_right_dock_clears_the_parked_chrome(state_name: String) -> void:
 		int(held["over_rail"]) == 0)
 	# **THE CARD IS THE SECOND ISLAND IN THAT CORNER, AND IT ONLY BECAME ONE WHEN THE TRAILING BOUND WAS
 	# DROPPED.** While the card held the right column clear it could not reach the right dock's x-range
-	# at all; it now runs to one gutter short of the rail, which overlaps that range by ~65px at 1920 —
-	# so the only thing keeping the two apart is this clearance, and it has to be asserted about the card
-	# as well as the chrome. It is asked HERE rather than beside the card's own column claim because the
-	# right dock has to be STAGED tall for it to mean anything: at the fixtures' near-empty right dock
-	# the content stops ~400px above the strip whatever the clearance does.
-	#
-	# **IT CURRENTLY PASSES ON THE HORIZONTAL AXIS TOO, BY 1.5px AT 1920 — WHICH IS WHY THE GAP IS
-	# PRINTED.** `_card_width()` is quantised to whole zone columns, so the card stops a little short of
-	# the span it is allowed; the span itself reaches `extent - rail_span`, which is 23px INSIDE the
-	# right dock's painted x-range, so a card whose column arithmetic ever gave it those 23px would be
-	# relying on the vertical clearance alone. A future reader must be able to see how thin that is
-	# rather than read a green line.
+	# at all; it now runs to one gutter short of the rail, which overlaps that range — so the only thing
+	# keeping the two apart is this clearance, and it has to be asserted about the card as well as the
+	# chrome. It is asked HERE rather than beside the card's own column claim because the right dock has
+	# to be STAGED with its card for it to mean anything: an empty right dock is hidden and paints
+	# nothing.
 	var card := _panel._panel.get_global_rect()
 	var painted := Rect2(held["painted"])
 	_assert_band_panel("%s: the band card %s is not drawn over the right dock's painted content %s (%.0fpx of horizontal daylight, %.0f vertical)"

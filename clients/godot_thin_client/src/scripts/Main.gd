@@ -4226,10 +4226,9 @@ static func band_panel_lateral_bounds(edge: int, size: float, hud_layer: Node) -
 ## **The other half of the conditional inset, and the half `set_reserved_inset` structurally cannot
 ## do.** When the HUD keeps a BOTTOM band dock's strip, `DockRowController` has parked the minimap,
 ## the zoom rail and the turn orb into the card's chrome rail — which is pinned FLUSH to the screen's
-## trailing edge, the corner the right dock's own cards occupy. Measured on a 2560×1080 canvas: the
-## Telling card at its page cap, the Victory card and an 11-row Terrain Types legend put the right
-## dock's content at y 170→1151 against a strip whose top edge is 720, so the legend card alone lands
-## 334px inside the parked chrome. It is not a hypothetical future card; `L` and `V` reach it today.
+## trailing edge, the corner the right dock occupies. The right dock holds only the Victory card (and is
+## hidden when that is off), but its clip box is sized by the dock and not by what is in it, so without
+## the clearance the box reaches into the parked chrome and a card growing inside it could be drawn there.
 ##
 ## **Only the RIGHT column yields, and that asymmetry is the point.** The LEFT column has nothing in
 ## that strip — the band card is centred and holds clear of it — and its full height across the whole

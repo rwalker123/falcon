@@ -1977,12 +1977,13 @@ The measurement that decided it: on a 2560 bottom dock with the strip top at `y=
 those were one keypress away (`V`, `L`), so the region-versus-content distinction did not rescue it: a
 flush rail really would sit under the minimap.
 
-**THE LEGEND CARD HAS SINCE BEEN RETIRED, AND THE CLEARANCE STAYS** (`overlay-channels.md`). The
-tallest the right dock can now reach is the Telling page plus Victory — 718 of that same 720, i.e.
-**two pixels** — so the clearance is holding by a margin no future card can be assumed to leave. What
-changed with it is what a HARNESS can stage: `band_panel_preview`'s negative control moved off the
-CONTENT and onto the CLIP BOX, which is sized by the dock and the clearance rather than by what is in
-it, and is therefore as sharp with an empty dock as with a full one (`harness-band-panel.md`).
+**THE LEGEND CARD AND THE TELLING PAGE HAVE SINCE LEFT THE RIGHT DOCK, AND THE CLEARANCE STAYS**
+(`overlay-channels.md`, `telling-panel.md`). The dock now holds only the Victory card and is hidden
+while that is off, so nothing in it reaches the strip today. The clearance is for the next card: the
+dock's clip box still runs into the parked chrome without it. What changed is what a HARNESS can
+stage: `band_panel_preview`'s negative control moved off the CONTENT and onto the CLIP BOX, which is
+sized by the dock and the clearance rather than by what is in it, and is therefore as sharp with an
+empty dock as with a full one (`harness-band-panel.md`).
 
 So the clearance moved to the right dock's own container.
 `Hud.set_right_column_bottom_clearance(px)` adds to `RightDock`'s `margin_bottom`, pushed by

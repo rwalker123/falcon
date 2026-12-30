@@ -421,8 +421,9 @@ static func build_material_chief(target: VBoxContainer, ctx: Dictionary, order: 
 
 # ---- The food and fodder sheets -------------------------------------------------------------------
 
-## Every chief row listed under `kind`, then every other row that brings the kind's product in, so
-## the list adds up to the order's `take`. `yours` marks the rows the player crews. Each `{row, yours}`.
+## The chief's forage and hunt rows listed under `kind` (his store rows are not food sites), then every
+## other row that brings the kind's product in, so the list adds up to the order's `take`. `yours` marks
+## the rows the player crews. Each `{row, yours}`.
 static func order_sources(band: Dictionary, kind: String) -> Array:
     var sources: Array = []
     for row_variant in band.get("labor_assignments", []):
@@ -430,7 +431,9 @@ static func order_sources(band: Dictionary, kind: String) -> Array:
             continue
         var row: Dictionary = row_variant
         var chiefs := HudOrdersVocab.row_is_chiefs(row)
-        if (chiefs and HudOrdersVocab.row_order_kind(row) == kind) or HudOrdersVocab.product_of(row, kind) > 0.0:
+        var listed_site := chiefs and HudOrdersVocab.row_order_kind(row) == kind \
+                and String(row.get("kind", "")) in [SourceForecast.LABOR_KIND_FORAGE, SourceForecast.LABOR_KIND_HUNT]
+        if listed_site or HudOrdersVocab.product_of(row, kind) > 0.0:
             sources.append({"row": row, "yours": not chiefs})
     return sources
 

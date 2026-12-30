@@ -14,7 +14,7 @@ const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
-const EXPECTED_CHECKPOINTS := 87
+const EXPECTED_CHECKPOINTS := 89
 
 var h
 var _workings
@@ -27,6 +27,9 @@ const HAY_X := 70
 const HAY_Y := 19
 const HARVEST_X := 71
 const HARVEST_Y := 18
+## The hex of a store the band keeps.
+const STORE_X := 69
+const STORE_Y := 20
 
 ## The per-row food figures sheet: one row per branch of `HudOrdersVocab.food_of`.
 const NEED_HERD_ID := "game_need"
@@ -68,6 +71,7 @@ func run(harness) -> void:
 	await _stone_sheets()
 	await _wood_sheets()
 	await _food_sheets()
+	await _food_store_rows_sheet()
 	await _total_sheets()
 	await _hunt_sheets()
 	h._hud._drawercompose.close_compose_sheet()
@@ -482,6 +486,37 @@ func _food_figures_sheet() -> void:
 		sum += got.to_float()
 	h._assert_hud("the printed figures sum to the order's take (got %.2f)" % sum,
 		is_equal_approx(sum, FIGURES_TAKE))
+
+## The sim lists a band's store-keeping rows (a tile's store, the band's own) under the food order;
+## they bring no food in, so the sheet names only the real sites.
+func _food_store_rows_sheet() -> void:
+	var band := chief_band()
+	band["band_orders"][0]["take"] = CREWED_REALIZED
+	band["labor_assignments"] = [
+		_row("forage", HARVEST_X, HARVEST_Y, 6, "food", true, {"realized_yield": CREWED_REALIZED,
+			"sustainable_yield": CREWED_REALIZED}),
+		{"kind": "tile", "workers": 2, "target_x": STORE_X, "target_y": STORE_Y, "fauna_id": "",
+			"order_kind": "food", "chief_owned": true, "floor": 0.5, "kit_id": ""},
+		{"kind": "band", "workers": 1, "target_x": 0, "target_y": 0, "fauna_id": "",
+			"order_kind": "food", "chief_owned": true, "floor": 0.5, "kit_id": ""},
+	]
+	await _open_order(band, "food")
+	await h._save("band_orders_food_store_rows")
+	var names := _source_names(_sheet())
+	h._assert_hud("the Food sheet lists the real site (got %s)" % str(names),
+		names.has("Harvest (%d, %d)" % [HARVEST_X, HARVEST_Y]))
+	h._assert_hud("…and neither store row (got %s)" % str(names), names.size() == 1)
+
+## Each source line's name on the open sheet, in row order.
+func _source_names(node: Node, out: Array = []) -> Array:
+	if node.is_queued_for_deletion():
+		return out
+	if node.has_meta(BandOrdersSheets.META_SOURCE_ROW):
+		out.append(String(node.get_meta(BandOrdersSheets.META_SOURCE_ROW)))
+		return out
+	for child in node.get_children():
+		_source_names(child, out)
+	return out
 
 # ---- One total, its split on hover ----------------------------------------------------------------
 
