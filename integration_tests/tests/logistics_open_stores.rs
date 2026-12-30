@@ -1137,3 +1137,86 @@ fn two_short_militias_share_one_store_without_over_drawing_it() {
     let house = registry.get(at, goods_stores()).expect("the storehouse");
     assert_eq!(house.goods_items.count_of(SPEARS), 0);
 }
+
+/// What `p.taker` was handed from the stores over the last turn, spears and clubs together.
+fn weapons_fetched(p: &Pair) -> f32 {
+    fetched(&p.app, p.taker, SPEARS) + fetched(&p.app, p.taker, CLUBS)
+}
+
+/// **A WEAPON THE PLAYER FETCHES FOR A SHORT MILITIA IS COUNTED AGAINST IT** (#1077): spears queued
+/// by hand arm three of the four, so the pass fetches one club, never four - and the militia is
+/// armed once, not over-armed.
+#[test]
+fn a_hand_fetch_of_spears_lowers_the_militia_short_before_the_pass_fetches() {
+    let (mut p, at) = pair_with_arms(STORED_SPEARS, STORED_CLUBS);
+    set_militia(&mut p.app, p.taker, 0, MILITIA);
+    let units = apply_supply_move_from_store(
+        &mut p.app.world,
+        p.faction,
+        p.taker_id,
+        (at.x, at.y, GOODS_STORES),
+        SPEARS,
+        STORED_SPEARS,
+    )
+    .expect("the fetch queues");
+    assert_eq!(units, STORED_SPEARS, "liveness: all the spears are queued");
+    run_turn(&mut p.app);
+    assert_eq!(fetched(&p.app, p.taker, SPEARS), STORED_SPEARS as f32);
+    assert_eq!(
+        fetched(&p.app, p.taker, CLUBS),
+        (MILITIA - STORED_SPEARS) as f32,
+        "only the one still short is fetched"
+    );
+}
+
+/// **`supply_fill` COUNTS THE MILITIA WEAPONS IT QUEUES**: fill then turn arms the militia once, and
+/// pressing it twice queues nothing twice.
+#[test]
+fn supply_fill_arms_a_short_militia_once_even_when_pressed_twice() {
+    for presses in [1, 2] {
+        let (mut p, _) = pair_with_arms(STORED_SPEARS, STORED_CLUBS);
+        set_militia(&mut p.app, p.taker, 0, MILITIA);
+        for _ in 0..presses {
+            let _ = apply_supply_fill(&mut p.app.world, p.faction, p.taker_id, None);
+        }
+        run_turn(&mut p.app);
+        assert_eq!(
+            fetched(&p.app, p.taker, SPEARS),
+            STORED_SPEARS as f32,
+            "{presses} press(es): the best weapons first"
+        );
+        assert_eq!(
+            weapons_fetched(&p),
+            MILITIA as f32,
+            "{presses} press(es): one weapon per militiaman, no more"
+        );
+    }
+}
+
+/// **TWO FETCHES ARE NEVER PROMISED THE SAME GOODS**: the second fetch of a store's last spears is
+/// refused in the usual words.
+#[test]
+fn a_second_fetch_of_the_same_goods_is_refused() {
+    let (mut p, at) = pair_with_arms(STORED_SPEARS, 0);
+    let store = (at.x, at.y, GOODS_STORES);
+    let first = apply_supply_move_from_store(
+        &mut p.app.world,
+        p.faction,
+        p.taker_id,
+        store,
+        SPEARS,
+        STORED_SPEARS,
+    )
+    .expect("the first fetch queues");
+    assert_eq!(first, STORED_SPEARS, "liveness");
+    let second = apply_supply_move_from_store(
+        &mut p.app.world,
+        p.faction,
+        p.taker_id,
+        store,
+        SPEARS,
+        STORED_SPEARS,
+    );
+    let words = second.expect_err("nothing is left to promise");
+    assert!(words.contains("holds no spears"), "{words}");
+}

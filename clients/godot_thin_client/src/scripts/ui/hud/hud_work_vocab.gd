@@ -3291,6 +3291,11 @@ static func turns_until_lost(improvement: Dictionary) -> int:
 static func falls_in(improvement: Dictionary) -> bool:
     return turns_until_lost(improvement) >= 0
 
+## A store that was finished once and holds less now, with nothing queued to raise it back: falling in even when it is
+## empty and `turns_until_lost` reads `-1`. Never a build, so no `% built` line.
+static func is_falling(improvement: Dictionary) -> bool:
+    return bool(improvement.get("slipped", false)) and not bool(improvement.get("is_queued", false))
+
 ## `Falls in, 14 turns left`, `""` for a store that is kept.
 static func falls_in_text(improvement: Dictionary) -> String:
     var turns := turns_until_lost(improvement)

@@ -1270,6 +1270,43 @@ impl Plan {
         units
     }
 
+    /// **A weapon the player's queued move delivers arms the receiver's short militia** (#1077):
+    /// `units` of `good` reaching `to` in step 2 come off `militia_short`, the `army_weapon` shortage
+    /// and its stock ask, and are kept, exactly as a fetch of [`arm_militia_from_open_stores`] is, so
+    /// step 2b and the asks never fetch them again. What the receiver's own work short of that same
+    /// item still needs (`delivered_before` is what was already queued to it) is covered first and
+    /// never counted twice.
+    fn count_toward_militia(&mut self, to: usize, good: &str, units: u32, delivered_before: u32) {
+        let book = &self.books[to];
+        if units == 0 || book.militia_short == 0 || !book.militia_order.iter().any(|g| g == good) {
+            return;
+        }
+        let own_work = if book.militia_ask.as_deref() == Some(good) {
+            0
+        } else {
+            book.goods
+                .get(good)
+                .map_or(0, |figures| figures.short)
+                .saturating_sub(delivered_before)
+        };
+        let got = units.saturating_sub(own_work).min(book.militia_short);
+        if got == 0 {
+            return;
+        }
+        let book = &mut self.books[to];
+        book.militia_short -= got;
+        *book.kept.entry(good.to_string()).or_default() += got;
+        if let Some(ask) = book.militia_ask.clone() {
+            if let Some(figures) = book.goods.get_mut(&ask) {
+                figures.short = figures.short.saturating_sub(got);
+                figures.short_before_bench = figures.short_before_bench.saturating_sub(got);
+            }
+            if let Some(stock_ask) = book.stock_asks.get_mut(&ask) {
+                *stock_ask = stock_ask.saturating_sub(got);
+            }
+        }
+    }
+
     /// The group of a good a book has no row for: food and fodder are food, a material of the roster
     /// a material, and anything else a store can hold an equipment item (the same split
     /// [`group_of_good`] makes off the equipment roster).
@@ -1662,11 +1699,17 @@ pub fn advance_logistics(world: &mut World) {
             if plan.books[to].faction != queued.faction || !reachable {
                 continue;
             }
+            let before = plan
+                .delivered
+                .get(&(queued.to, queued.good.clone()))
+                .copied()
+                .unwrap_or(0);
             let units = plan.plan_from_store(store, to, &queued.good, queued.amount);
             *plan
                 .delivered
                 .entry((queued.to, queued.good.clone()))
                 .or_default() += units;
+            plan.count_toward_militia(to, &queued.good, units, before);
             continue;
         }
         let (Some(&from), Some(&to)) = (plan.index.get(&queued.from), plan.index.get(&queued.to))
@@ -1680,7 +1723,13 @@ pub fn advance_logistics(world: &mut World) {
             continue;
         }
         let amount = plan.queued_cap(from, to, queued.kind, &queued.good, queued.amount, &cfg);
-        plan.plan(from, to, &queued.good, amount);
+        let before = plan
+            .delivered
+            .get(&(queued.to, queued.good.clone()))
+            .copied()
+            .unwrap_or(0);
+        let units = plan.plan(from, to, &queued.good, amount);
+        plan.count_toward_militia(to, &queued.good, units, before);
     }
 
     // 2b. Open stores give to short bands before any neighbour is asked.

@@ -1457,8 +1457,8 @@ by `auto_craft::a_tool_that_pays_for_itself_is_auto_crafted_and_a_little_work_ge
 
 `SupplySource::Militia` (#1077, wire kind `militia`) is the band's militia's line: one weapon per militiaman
 no weapon arms, item `army_weapon`, ranked at `purpose_tiers.militia_gear`. Auto queues an item whose
-suggestion lines are all the militia's at Low as a `ChiefOrderPurpose::Militia` order, crewed normally
-at Low (never `is_spare_hands_only`); a chief sizes it from `GearFacts.militia` (the militia `short`
+suggestion lines are all the militia's at Low as a `ChiefOrderPurpose::Militia` order, spare-hands-only
+at Low (`is_spare_hands_only`; a player who raises it gets it crewed like any order); a chief sizes it from `GearFacts.militia` (the militia `short`
 alone, never the unlimited plan) when no need or neighbour is sized, and `opening_priority` opens it at Low.
 
 `SupplySource::Asked { band, purpose }` is a request that this bench make an item for another band

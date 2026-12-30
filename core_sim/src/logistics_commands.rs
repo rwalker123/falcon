@@ -305,7 +305,21 @@ pub fn apply_supply_move_from_store(
             to.0
         ));
     }
-    let held = open_store.held.get(good).copied().unwrap_or(0.0).floor() as u32;
+    // Net of the fetches already queued out of this store, as `open_stores_for` reads it: two
+    // fetches are never promised the same goods.
+    let queued = world.resource::<LogisticsState>().queued.clone();
+    let promised: u32 = queued
+        .iter()
+        .filter(|q| {
+            q.good == good
+                && q.store
+                    .as_ref()
+                    .is_some_and(|(qx, qy, qb)| at == UVec2::new(*qx, *qy) && branch == *qb)
+        })
+        .map(|q| q.amount)
+        .sum();
+    let held =
+        (open_store.held.get(good).copied().unwrap_or(0.0).floor() as u32).saturating_sub(promised);
     if held == 0 {
         return Err(format!("The store at ({x}, {y}) holds no {good}."));
     }
@@ -321,7 +335,6 @@ pub fn apply_supply_move_from_store(
         || crate::logistics_pass::group_of_good(&equipment, good),
         |figures| figures.inputs.group,
     );
-    let queued = world.resource::<LogisticsState>().queued.clone();
     let carry = crate::dealings::pack_of(world, taker.faction);
     let materials = world
         .get_resource::<crate::materials_config::MaterialsConfigHandle>()
@@ -429,6 +442,12 @@ pub fn apply_supply_fill(
     }
     // What the queue already brings counts against the need: `short` is gross.
     let coming = queued_figures(&world.resource::<LogisticsState>().queued, to);
+    // What each good was short of before the queue was counted: a queued weapon that covers a work
+    // shortage of its own item is not counted again toward the militia below.
+    let gross_short: BTreeMap<String, u32> = short
+        .iter()
+        .map(|f| (f.inputs.good.clone(), f.short))
+        .collect();
     let before = short.len();
     for figures in &mut short {
         let on_its_way = coming.get(&figures.inputs.good).map_or(0, |(c, _)| *c);
@@ -465,6 +484,33 @@ pub fn apply_supply_fill(
         });
         let (mut militia_short, order) =
             crate::logistics_pass::world_militia_fit(world, taker.entity, &equipment);
+        // **Weapons already queued to the band arm its militia too**: any the militia may hold,
+        // less what covers a work shortage of its own item, comes off the militia's shortfall and
+        // off the club shortage, so pressing the fill twice queues nothing twice.
+        let club = equipment.army_weapon.as_deref();
+        let mut already_queued = 0;
+        for item in &order {
+            let on_its_way = coming.get(item).map_or(0, |(c, _)| *c);
+            let own_work = if club == Some(item.as_str()) {
+                0
+            } else {
+                gross_short.get(item).copied().unwrap_or(0).min(on_its_way)
+            };
+            already_queued += on_its_way - own_work;
+        }
+        already_queued = already_queued.min(militia_short);
+        militia_short -= already_queued;
+        if let Some(club) = club {
+            let off_club: u32 = order
+                .iter()
+                .filter(|item| item.as_str() != club)
+                .map(|item| coming.get(item).map_or(0, |(c, _)| *c))
+                .sum::<u32>()
+                .min(already_queued);
+            for figures in short.iter_mut().filter(|f| f.inputs.good == club) {
+                figures.short = figures.short.saturating_sub(off_club);
+            }
+        }
         if wanted_here {
             for item in order {
                 for (_, store) in open_stores_for(world, taker.entity, to, faction) {
@@ -721,7 +767,7 @@ fn store_kind_holds(
 /// **`store_goal <faction> <x> <y> <branch> <good> <n|clear>`** - the most of one good a tribe's
 /// store takes from its members (units; food in units, `provisions` or `food`). `None` clears the
 /// goal, back to as much as members can spare. Refused for a store that is not there, not the
-/// faction's, not a tribe's, a tribe whose leader band has no leader, a good this KIND of store
+/// faction's, not a tribe's, a tribe with no leader (acting or settled), a good this KIND of store
 /// cannot hold (setting a goal: a food store holds `provisions`/`food`, a goods store any material or
 /// equipment item; an empty store may still be told what to take or to keep out), or a good with no
 /// goal (clearing one).
@@ -765,18 +811,21 @@ pub fn apply_store_goal(
             "The store at ({x}, {y}) is not your tribe's - only a tribe's store takes a goal."
         ));
     };
-    let leader_band = world
+    // **The tribe has a leader, acting or settled** - the tribe's own post, not its seat band's: a
+    // settled leader holds the tribe's post and may leave the band's post empty.
+    let tribe_state = world
         .get_resource::<crate::tribe::TribeRegistry>()
         .and_then(|tribes| tribes.get(tribe_id))
         .filter(|tribe| tribe.faction == faction)
-        .map(|tribe| tribe.seat);
-    let Some(leader_band) = leader_band else {
+        .cloned();
+    let Some(tribe_state) = tribe_state else {
         return Err(format!(
             "The tribe that owned the store at ({x}, {y}) is gone - its goals are not set."
         ));
     };
-    let led = find_band(world, leader_band)
-        .is_some_and(|found| crate::staffing::band_has_a_leader(world, found.entity));
+    let led = world
+        .get_resource::<crate::leaders::LeaderRegistry>()
+        .is_some_and(|registry| crate::leaders::tribe_post_stands(registry, &tribe_state));
     if !led {
         return Err(
             "The tribe has no leader yet - a store goal needs one; move its goods by hand."

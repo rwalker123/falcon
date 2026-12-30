@@ -78,7 +78,7 @@ land does not draw.
   `stalled`, drawn as a `NN%` plate at its mark (the store's foot, so the plate hangs under the building,
   clear of the camp's name and the band's food dot) with the build edge
   (`SecondaryMarkerRenderer._draw_store_plate`); main's source badge does not hang on a store, which is a tile
-  improvement and not a worked source. A store falling in keeps its finished picture.
+  improvement and not a worked source. A store falling in keeps its finished picture: a row with `slipped` (`TileImprovementState.slipped`, the one `repair::is_slipped` test) and no queue is never a going-up store (its meter reads above 0 and its held rung may already read the root), `StoreKind::of_falling` draws the pit or storehouse, and the hover card and Work row say `Falls in, N turns left` when `turns_until_lost >= 0`, not `built`. An EMPTY falling store has `turns_until_lost` -1 but `slipped` true: it is told from one going up, reads its normal `0 / N stored` line in WARN and never `% built` (`HudWorkVocab.is_falling`).
 - **A store never stands behind a deposit.** On a hex with stone or wood drawn on it, `place_stores`
   (`compose.rs`) chooses each store's spot instead of fixing it: the table's spot first, then a short list
   of candidates (back, front, edge, sides) at 0.5, 0.42 and 0.34. It takes the first where the deposit's

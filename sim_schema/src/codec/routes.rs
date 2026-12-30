@@ -162,6 +162,7 @@ fn create_tile_improvements<'a>(
                     openToPeople: improvement.open_to_people,
                     storeGoals: Some(store_goals),
                     isRepair: improvement.is_repair,
+                    slipped: improvement.slipped,
                 },
             )
         })
@@ -296,6 +297,7 @@ fn decode_tile_improvement(improvement: fb::TileImprovementState<'_>) -> TileImp
             })
             .unwrap_or_default(),
         is_repair: improvement.isRepair(),
+        slipped: improvement.slipped(),
     }
 }
 

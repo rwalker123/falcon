@@ -7378,6 +7378,10 @@ table TileImprovementState {
   // finished rung slipped, and the player did not. It is staffed like any build; the flag only says how it looks.
   // Viewer-scoped like `isQueued`: false when none of the viewer's own bands declared it, or the player did.
   isRepair:bool = false;
+  // THE IMPROVEMENT SLIPPED (appended last): it was finished at a rung once (`peak_rung`) and holds a rung beneath it now
+  // (`repair::is_slipped`). A store that is falling in is slipped even when it is empty and `turnsUntilLost` reads -1, so a
+  // client tells it from one being built. Published to every viewer who sees the row, like `buildFraction`.
+  slipped:bool = false;
 }
 
 // ONE GOAL OF A TRIBE'S STORE (`TileImprovementState.storeGoals`): the good (`provisions` for food,

@@ -415,7 +415,7 @@ pub fn rot_band_larders(
     supply: Option<Res<SupplyNetworkConfigHandle>>,
     tile_registry: Option<Res<TileRegistry>>,
     sim_config: Option<Res<SimulationConfig>>,
-    weather: Option<Res<crate::weathering::GoodsWeather>>,
+    mut weather: Option<ResMut<crate::weathering::GoodsWeather>>,
     mut cohorts: Query<(&mut PopulationCohort, Option<&BandId>), With<ResidentBand>>,
 ) {
     let config = demographics.get();
@@ -460,10 +460,11 @@ pub fn rot_band_larders(
             .zip(weather.as_deref())
             .map_or(0.0, |(band, weather)| weather.lost_weight_of(*band));
         // **What a long move really lost teaches it too, once**: food at 1, goods by weight like the
-        // weather's (`GoodsWeather::moved`, written at the departure this turn).
+        // weather's (`GoodsWeather::moved`, written at a departure after the last rot pass and
+        // carried over by `weather_goods`); taking it here is what makes it once.
         let moved = band_id
-            .zip(weather.as_deref())
-            .and_then(|(band, weather)| weather.moved.get(band).copied())
+            .zip(weather.as_deref_mut())
+            .and_then(|(band, weather)| weather.moved.remove(band))
             .unwrap_or_default();
         let practice = storage_practice(
             rotted.to_f32()
@@ -488,6 +489,10 @@ pub fn rot_band_larders(
                 );
             }
         }
+    }
+    // A loss of a band this pass never visited (gone from the world) is not kept for later.
+    if let Some(weather) = weather.as_deref_mut() {
+        weather.moved.clear();
     }
 }
 

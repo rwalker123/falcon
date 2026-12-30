@@ -246,6 +246,8 @@ pub struct TileImprovementState {
     pub store_goals: Vec<StoreGoalState>,
     /// Whether the declared build here is a repair the sim declared again for a slipped rung (appended last).
     pub is_repair: bool,
+    /// Finished at a rung once and holds a rung beneath it now (appended last); an empty falling-in store reads `true`.
+    pub slipped: bool,
 }
 
 /// **ONE GOAL OF A TRIBE'S STORE** (`snapshot.fbs` `StoreGoalState`).
@@ -308,6 +310,7 @@ impl Default for TileImprovementState {
             open_to_people: false,
             store_goals: Vec::new(),
             is_repair: false,
+            slipped: false,
         }
     }
 }

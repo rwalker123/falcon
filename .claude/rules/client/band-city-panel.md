@@ -6195,8 +6195,8 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
 - **Tribe store sheet** (`StoreGoalSheet.gd`, opened by `SupplyController.open_store_sheet` from the tile card
   and the tribe page's shared-works row). One row per good (held plus goal), `N held`, and a goal stepper whose
   unset face reads `Any`, `None` for 0, else the number; `Any` button returns a set goal to unset. Steppers exist
-  only when the tribe has a leader (the wire carries no tribe-leader flag, so `SupplyController.store_view`
-  takes `led` as: some member band `has_leader` with `leader_name == tribe_leader_name`); a leaderless tribe
+  only when the tribe has a leader, acting or settled (`SupplyController.store_view` takes `led` as: some member band
+  publishes a non-zero `tribe_leader_id`, the sim's own test for `store_goal`); a leaderless tribe
   shows `Goals need a leader, and the tribe has none yet.` and no steppers. Commands:
   `store_goal <f> <x> <y> <branch> <good> <n|clear>`. Esc closes it through the Supply sheet's claimant
   (`is_sheet_open` / `close_sheet` cover both sheets). The list scrolls inside the screen at twenty goods and keeps its scroll position across a press.

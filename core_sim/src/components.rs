@@ -6044,8 +6044,8 @@ pub enum ChiefOrderPurpose {
     /// Kit made up to the chief's goal for it, nobody lacking it yet.
     Spare,
     /// **The weapons his militia draw** (#1077): one per militiaman no weapon arms. Opens at Low
-    /// like the stock-keeping orders, but is crewed normally at Low, never by spare hands only, so
-    /// it takes no hand from a Normal order.
+    /// like the stock-keeping orders and is made by spare hands only until the player raises it,
+    /// so it takes no hand from a Normal order and no worker from a rival's food.
     Militia,
 }
 
@@ -6147,14 +6147,11 @@ impl BenchOrder {
         }
     }
 
-    /// **WHETHER ONLY HANDS WITH NOTHING ELSE TO DO MAY WORK THIS ORDER**: a Neighbour or Spare order
+    /// **WHETHER ONLY HANDS WITH NOTHING ELSE TO DO MAY WORK THIS ORDER**: a Neighbour, Spare or Militia order
     /// still at the Low priority it opened at. Both staffings deal it after every other site, from
     /// the hands left over; the player raising it to Normal or High makes it an ordinary order.
     pub fn is_spare_hands_only(&self) -> bool {
-        !matches!(
-            self.purpose,
-            ChiefOrderPurpose::Need | ChiefOrderPurpose::Militia
-        ) && self.priority == SourcePriority::Low
+        !matches!(self.purpose, ChiefOrderPurpose::Need) && self.priority == SourcePriority::Low
     }
 
     /// **Items this order still owes** — `count − made`, never below zero.

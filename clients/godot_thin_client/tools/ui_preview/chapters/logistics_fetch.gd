@@ -69,7 +69,8 @@ func _ashfell(open_stores: Array, tribe: bool = false, led: bool = false) -> Dic
 			"tribe_member_names": ["Ashfell"], "tribe_levy_ceiling": 3, "tribe_works": [], "tribe_proposal": {},
 			"tribe_leader_name": CHIEF}, true)
 		if led:
-			band.merge({"leader_kind": 1, "leader_name": CHIEF}, true)
+			# SETTLED into the tribe post: the band itself has no leader of its own, the tribe publishes one.
+			band.merge({"tribe_leader_kind": 1, "tribe_leader_id": 7}, true)
 	return band
 
 func _neighbour() -> Dictionary:
@@ -145,11 +146,11 @@ func _meta_values(root: Node, meta: String) -> Array:
 	return _find_all_meta(root, meta).map(func(node: Node) -> Variant: return node.get_meta(meta))
 
 ## A REAL press: hover, press and release at the control's centre through the viewport's own dispatch.
-func _press(control: Control) -> void:
+func _press(control: Control, shift: bool = false) -> void:
 	var at := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(), control.get_global_rect().get_center())
 	InputProbe.hover(h.get_viewport(), at)
-	InputProbe.press_left(h.get_viewport(), at)
-	InputProbe.release_left(h.get_viewport(), at)
+	InputProbe.press_left(h.get_viewport(), at, shift)
+	InputProbe.release_left(h.get_viewport(), at, shift)
 
 func _stage(bands: Array, rows: Array) -> void:
 	h._hud.update_band_alerts(bands)
@@ -398,6 +399,33 @@ func _unrowed() -> void:
 	h._assert_hud("a short good on a store focus keeps the neighbour and `Fill every need`",
 		not _find_all_meta(sheet, "supply_giver").is_empty() and not _find_all_meta(sheet, "supply_fill_all").is_empty())
 	h._hud._supply.close_sheet()
+	await _fills_and_stale_picks()
+
+## Fill every need fills the SHORT goods only: a pick on a good the store holds that is not short stays. And a pick the next turn
+## cannot honour (the store holds less now, or the good is gone) is clamped or dropped, so Move counts only what it sends.
+func _fills_and_stale_picks() -> void:
+	var held := [{"good": "hide", "group": "material", "amount": 15.0}, {"good": "spears", "group": "kit", "amount": 8.0},
+		{"good": "wood", "group": "material", "amount": 9.0}]
+	var house := _house({"stored_goods": held})
+	await _card(_ashfell(_refs()), [house], HOUSE_X, HOUSE_Y)
+	_press(_find_all_meta(h._hud, "store_fetch")[0] as Button)
+	await h._settle()
+	var sheet: SupplySheet = h._hud._supply.sheet()
+	var house_key := SupplyPlan.store_key({"x": HOUSE_X, "y": HOUSE_Y, "branch": GOODS_BRANCH})
+	sheet.amounts()["wood"] = {house_key: 4}
+	_press(_find_all_meta(sheet, "supply_fill_all")[0] as Button)
+	await h._settle()
+	h._assert_hud("Fill every need on a store keeps the pick on a good that is not short (%s)" % str(sheet.amounts()),
+		int((sheet.amounts().get("wood", {}) as Dictionary).get(house_key, 0)) == 4
+		and int((sheet.amounts().get("hide", {}) as Dictionary).get(house_key, 0)) > 0)
+	# A turn passes with the sheet open: the store now holds 2 hide and no wood.
+	var drained := _house({"stored_goods": [{"good": "hide", "group": "material", "amount": 2.0}, {"good": "spears", "group": "kit", "amount": 8.0}]})
+	_stage([_ashfell(_refs()), _neighbour()], [drained])
+	h._hud._supply.refresh([_ashfell(_refs()), _neighbour()], 2)
+	await h._settle()
+	h._assert_hud("a pick on a store that now holds less is clamped to what is left, and one on a good it no longer holds is dropped (%s)" % str(sheet.amounts()),
+		int((sheet.amounts().get("hide", {}) as Dictionary).get(house_key, 0)) == 2 and not sheet.amounts().has("wood"))
+	h._hud._supply.close_sheet()
 
 # ---- 4. THE TRIBE STORE'S GOALS -------------------------------------------------------------------------------------
 
@@ -448,6 +476,19 @@ func _goal_sheet() -> void:
 		scroll.get_v_scroll_bar().max_value > scroll.size.y
 		and card_rect.end.y <= h.get_viewport().get_visible_rect().size.y and card_rect.position.y >= 0.0)
 	await h._save("store_goal_sheet_full")
+	# SHIFT IS READ AT PRESS TIME: the sheet was built with no Shift held, a Shift-click steps by the big step, and the next plain
+	# click (on the rebuilt row) steps by one.
+	_lines.clear()
+	_press(_find_all_meta(sheet, "store_goal_more").filter(func(n): return n.get_meta("store_goal_more") == "wood")[0], true)
+	await h._settle()
+	h._assert_hud("a Shift-click steps by %d though Shift went down after the row was built (%s)" % [HudStoresVocab.STEP_SHIFT, str(_lines)],
+		_lines == ["store_goal 0 %d %d %s wood %d" % [HOUSE_X, HOUSE_Y, GOODS_BRANCH, HudStoresVocab.STEP_SHIFT]])
+	_lines.clear()
+	_press(_find_all_meta(sheet, "store_goal_more").filter(func(n): return n.get_meta("store_goal_more") == "wood")[0])
+	await h._settle()
+	h._assert_hud("…and the next plain click steps by one (%s)" % str(_lines),
+		_lines == ["store_goal 0 %d %d %s wood %d" % [HOUSE_X, HOUSE_Y, GOODS_BRANCH, HudStoresVocab.STEP_SHIFT + 1]])
+	_lines.clear()
 	# THE STEPPERS, by real presses.
 	_press(_find_all_meta(sheet, "store_goal_more").filter(func(n): return n.get_meta("store_goal_more") == "spears")[0])
 	await h._settle()
@@ -783,6 +824,12 @@ func _offers() -> void:
 	h._assert_hud("a tribe leader's storehouse offer is named Storehouse and carries the sim's sentence (%s)" % tribe_text,
 		tribe_text.contains("Storehouse · " + TRIBE_NAME) and tribe_text.contains(TRIBE_TEXT))
 	await h._save("offer_storehouse_tribe")
+	# A STAFFING PRESS rebuilds the idle rows only: the tribe's offer is none of them and stays.
+	h._hud._after_pending_change()
+	for _wait in range(4):
+		await h._settle()
+	h._assert_hud("a staffing press keeps the tribe leader's storehouse offer on the orb",
+		_texts(_entry_of(h._hud.turn_orb._popover, "The tribe's leader proposes")).contains(TRIBE_TEXT))
 	var tribe_sent: Array = []
 	var tribe_record := func(p: Dictionary) -> void: tribe_sent.append(String(MAIN_SCRIPT.format_chief_proposal(p).get("line", "")))
 	h._hud.chief_proposal_requested.connect(tribe_record)

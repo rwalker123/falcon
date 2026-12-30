@@ -61,11 +61,12 @@ pub struct GoodsWeather {
     /// `sheltered` / `open` figures. Saved with the checkpoint: a restored world publishes its
     /// first frame before any turn runs.
     pub lines: BTreeMap<BandId, BTreeMap<String, WeatherLine>>,
-    /// Per band, what a long move this turn REALLY lost (the shed no store took): the food units and
-    /// the goods' carry weight. Written at the departure and read the same turn by
-    /// [`crate::spoilage::rot_band_larders`], which credits it to `storage` once; this resource is
-    /// rebuilt at the end of the turn, so it can never be credited twice. Food and goods put away in
-    /// a store are not in it and teach nothing.
+    /// Per band, what a long move REALLY lost (the shed no store took): the food units and the
+    /// goods' carry weight. Written at the departure, AFTER this turn's
+    /// [`crate::spoilage::rot_band_larders`] has run, so [`weather_goods`] carries it into the
+    /// rebuilt resource and the NEXT turn's rot pass credits it to `storage` and empties it: once,
+    /// and saved with the checkpoint in between. Food and goods put away in a store are not in it
+    /// and teach nothing.
     pub moved: BTreeMap<BandId, MoveLoss>,
     /// Per goods store `(y, x, branch)`, the goods sheltered in it this turn, by good.
     pub stores: BTreeMap<TileImprovementKey, BTreeMap<String, f32>>,
@@ -240,7 +241,14 @@ pub fn weather_goods(world: &mut World) {
         .collect();
     bands.sort();
 
-    let mut weather = GoodsWeather::default();
+    let mut weather = GoodsWeather {
+        // The losses of this turn's long moves wait here for the next rot pass (see `moved`).
+        moved: world
+            .get_resource_mut::<GoodsWeather>()
+            .map(|mut old| std::mem::take(&mut old.moved))
+            .unwrap_or_default(),
+        ..GoodsWeather::default()
+    };
     // The weight each goods store already holds: its real contents, then what bands shelter in it.
     let mut used: BTreeMap<TileImprovementKey, f32> = BTreeMap::new();
 

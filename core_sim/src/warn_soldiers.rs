@@ -653,7 +653,7 @@ fn transfer(world: &mut World, built: &Built, to: FactionId) {
                 .get_mut(*tile, *branch)
             {
                 improvement.faction = to;
-                improvement.owner = None;
+                improvement.set_owner(None);
             }
         }
         // A working has no owner: it is the new crew's by working it.

@@ -986,8 +986,8 @@ fn an_unarmed_militia_is_suggested_clubs_and_auto_queues_them_at_low() {
     assert_eq!(order.purpose, core_sim::ChiefOrderPurpose::Militia);
     assert_eq!(order.priority, core_sim::SourcePriority::Low);
     assert!(
-        !order.is_spare_hands_only(),
-        "crewed normally at Low, never by spare hands only"
+        order.is_spare_hands_only(),
+        "made by spare hands only while it stays at Low"
     );
 }
 
@@ -1041,7 +1041,7 @@ fn a_work_gear_lack_is_made_before_the_militias_clubs() {
 /// **A CHIEF'S BAND QUEUES THE MILITIA'S CLUBS AT LOW**, sized from the militia's short alone, and
 /// the order takes no hand a Normal order is owed.
 #[test]
-fn a_chiefs_militia_clubs_open_at_low_and_are_never_spare_hands_only() {
+fn a_chiefs_militia_clubs_open_at_low_and_are_made_by_spare_hands_only() {
     let sizing = core_sim::staffing::GearSizing {
         militia: MILITIA,
         ..Default::default()
@@ -1066,7 +1066,10 @@ fn a_chiefs_militia_clubs_open_at_low_and_are_never_spare_hands_only() {
     let order = &bench.orders[0];
     assert!(order.by_chief && order.count == MILITIA);
     assert_eq!(order.priority, core_sim::SourcePriority::Low);
-    assert!(!order.is_spare_hands_only());
+    assert!(order.is_spare_hands_only());
+    // A player who raises it gets it crewed like any order.
+    bench.orders[0].priority = core_sim::SourcePriority::Normal;
+    assert!(!bench.orders[0].is_spare_hands_only());
 }
 
 const SPEARS: &str = "spears";

@@ -652,7 +652,7 @@ fn apply_to_member(
             let owner = crate::tile_improvement::StoreOwner::Tribe(id);
             if let Some(existing) = improvements.get_mut(work.tile, work.branch) {
                 if existing.faction == faction {
-                    existing.owner = Some(owner);
+                    existing.set_owner(Some(owner));
                 }
             } else if work.target_rung.is_some() {
                 improvements.place_owned(

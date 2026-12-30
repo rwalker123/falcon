@@ -306,8 +306,9 @@ used and not stored, wears out.
   every six turns at the shipped values.
 - **One record, saved.** `GoodsWeather` (resource, in `SimState`, `SAVE_FORMAT_VERSION` 138) holds
   per band the weather lines (`lines`: sheltered, open, lost per good), the weight lost
-  (`lost_weight`), what each store sheltered (`stores`) and what a long move really lost this turn
-  (`moved`, rebuilt every turn so it is credited once). The stores row's `weather` flow, `sheltered`
+  (`lost_weight`), what each store sheltered (`stores`) and what a long move really lost
+  (`moved`: written at the departure after that turn's rot pass, carried through `weather_goods`,
+  credited to `storage` and emptied by the NEXT turn's rot pass, so once). The stores row's `weather` flow, `sheltered`
   and `open` and the wire's `goodsWeathering` read it, so a loaded world's first frame equals the
   saved one's.
 - **Wire.** `FlowSource::Weather` (word `weather`) is the last `used` source of a material or kit
@@ -332,7 +333,9 @@ used and not stored, wears out.
   in all of it is lost with one `store_lost` feed line. `TileImprovementState.turnsUntilLost` counts
   from the first unkept turn (grace left plus decay through each rung's own span); a pit left on its
   first unkept turn reads 3 + 20 = 23 and counts down by one a turn to the real loss; `-1` when kept,
-  empty or not the viewer's.
+  empty or not the viewer's. `TileImprovementState.slipped` (appended last, every viewer who sees the row,
+  `repair::is_slipped` off `peak_rung`) is true for an improvement finished once and holding less now,
+  so an empty falling-in store is told from one being built.
 - **A long move puts its shed into stores first** (`goods_cache::plan_cache`, one pure plan read by
   the departure and by the `longMoveStores*` forecast; `band-carry.md`). Food put away books
   `foodIntoStore`, real goods book `into_store` / `from_store` crossings (wire causes 13 / 14).
@@ -343,7 +346,10 @@ used and not stored, wears out.
 
 - `TileImprovement.owner` is `Option<StoreOwner>`, `StoreOwner::{Band(BandId), Tribe(TribeId)}`
   (`tile_improvement.rs`); `owner_band()` and `owner_tribe()` read it. `store_goals` (good to
-  units) sits beside it, empty until a tribe sets one.
+  units) sits beside it, empty until a tribe sets one. **`TileImprovement::set_owner` is the one
+  place an owner changes**: when the owning tribe changes or goes (another tribe, a band, none, the
+  sweep that drops a gone tribe's claim, a capture) the goals are cleared with it; the same tribe
+  keeps them.
 - A store a tribe levy row places is the tribe's from its first work. A tribe work added on a
   member's existing store of the same people makes it the tribe's, goods staying in it. Stopping
   the work leaves it the tribe's.
@@ -381,8 +387,12 @@ used and not stored, wears out.
   comes off the band's `army_weapon` (club) shortage and its stock ask, so nothing is asked for or
   fetched twice. A unit fetched this way is `Book.kept` for the pass: never given to a neighbour
   and never put into a tribe store the same turn; the next turn's muster arms it, so no ping-pong.
-  Neighbours are still asked for clubs only. `supply_fill` does the same before its own store draw
-  (`world_militia_fit` gives the short and the order). Pinned by `logistics_open_stores.rs` and
+  A weapon the player's queued move or fetch delivers in step 2 counts the same way
+  (`Plan::count_toward_militia`: off `militia_short`, the club shortage and the stock ask, and kept),
+  except what covers a work shortage of its own item. Neighbours are still asked for clubs only.
+  `supply_fill` does the same before its own store draw (`world_militia_fit` gives the short and the
+  order) and first subtracts the militia weapons already queued to the band, so pressing it twice
+  queues nothing twice. Pinned by `logistics_open_stores.rs` and
   `logistics_tribe_stores.rs`.
 - **`supply_move` names a store as the source**: `supply_move <faction_id> store <x> <y> <branch>
   <to_band> <good> <amount>` (`SupplyMoveCommand.store`, `SupplyStoreSource { x, y, branch }`; the band
@@ -391,6 +401,8 @@ used and not stored, wears out.
   `deliver_from_store`. Refused in words when: no store of that branch stands on the tile, it holds none
   of the good, it is not open to the taker (the text says someone with a claim is near or it holds
   nothing), the taker is not the viewer's, or the amount is nothing.
+- A fetch's `held` is net of the fetches already queued out of that store (as `open_stores_for`
+  reads it): two fetches are never promised the same goods, and the second is refused with "holds no".
 - **`supply_fill`** draws open stores first, then neighbours, for the rest of the shortage.
 - **Settlement stage credit.** A tribe-owned store counts for the ONE member band in reach whose camp
   is nearest to it (ties: lower band id); a band-owned store counts for its owner as before
@@ -436,7 +448,8 @@ Design: `docs/plan_logistics.md` §5.2. The mirror image of the open-store fetch
   proto `StoreGoalCommand` field 121, `CommandPayload::StoreGoal`, `value: None` for `clear`; logged and replayed as
   its text line). `good` is `provisions` (or `food`), a material or an equipment id. Refused in words for: no store
   of that branch on the tile; a store of another people; a store that is not a tribe's; a tribe that is gone; a tribe
-  whose leader band has no leader; setting a goal for a good this kind of store cannot hold (a food store takes
+  with no leader, acting or settled (`leaders::tribe_post_stands`, the tribe's own post, not its seat
+  band's: a settled leader leaves the band's post empty); setting a goal for a good this kind of store cannot hold (a food store takes
   `provisions`/`food`; a goods store takes any material or equipment id in the rosters; the refusal says it "cannot
   hold" it); clearing a good that has no goal.
 - **Wire** (append-only): `TileImprovementState.storeGoals` (`[StoreGoalState { good, value }]`, own people only;

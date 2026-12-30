@@ -68145,6 +68145,7 @@
       "neglect_turns": 69,
       "open_to_people": true,
       "owner_tribe": 6,
+      "slipped": false,
       "store_capacity": 106.93,
       "store_goals": [
         {
@@ -68152,7 +68153,7 @@
           "value": 41
         }
       ],
-      "store_in_reach": false,
+      "store_in_reach": true,
       "store_owner_band": 31,
       "store_spoiled": 79.93,
       "stored_food": 28.75,
@@ -68164,7 +68165,7 @@
         }
       ],
       "stored_weight": 33.610001,
-      "stores_goods": true,
+      "stores_goods": false,
       "tile_x": 1,
       "tile_y": 12,
       "turns_until_lost": 86,
@@ -68179,7 +68180,7 @@
           "required": 108.529999
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_needed": 122
     },
     {
@@ -68222,6 +68223,7 @@
       "neglect_turns": 78,
       "open_to_people": true,
       "owner_tribe": 153,
+      "slipped": false,
       "store_capacity": 19.26,
       "store_goals": [
         {
@@ -68229,7 +68231,7 @@
           "value": 148
         }
       ],
-      "store_in_reach": false,
+      "store_in_reach": true,
       "store_owner_band": 154,
       "store_spoiled": 32.43,
       "stored_food": 21.709999,
@@ -68241,7 +68243,7 @@
         }
       ],
       "stored_weight": 85.349998,
-      "stores_goods": true,
+      "stores_goods": false,
       "tile_x": 184,
       "tile_y": 173,
       "turns_until_lost": 79,
@@ -68256,7 +68258,7 @@
           "required": 35.419998
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_needed": 197
     },
     {
@@ -68299,6 +68301,7 @@
       "neglect_turns": 103,
       "open_to_people": false,
       "owner_tribe": 200,
+      "slipped": false,
       "store_capacity": 30.91,
       "store_goals": [
         {
@@ -68306,7 +68309,7 @@
           "value": 91
         }
       ],
-      "store_in_reach": false,
+      "store_in_reach": true,
       "store_owner_band": 21,
       "store_spoiled": 18.16,
       "stored_food": 25.450001,
@@ -68318,7 +68321,7 @@
         }
       ],
       "stored_weight": 20.040001,
-      "stores_goods": true,
+      "stores_goods": false,
       "tile_x": 103,
       "tile_y": 114,
       "turns_until_lost": 8,
@@ -68333,7 +68336,7 @@
           "required": 91.32
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_needed": 16
     },
     {
@@ -68376,6 +68379,7 @@
       "neglect_turns": 200,
       "open_to_people": true,
       "owner_tribe": 27,
+      "slipped": true,
       "store_capacity": 27.129999,
       "store_goals": [
         {
@@ -68383,7 +68387,7 @@
           "value": 174
         }
       ],
-      "store_in_reach": true,
+      "store_in_reach": false,
       "store_owner_band": 128,
       "store_spoiled": 57.040001,
       "stored_food": 32.369999,
@@ -68410,7 +68414,7 @@
           "required": 82.940002
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_needed": 83
     },
     {
@@ -68453,6 +68457,7 @@
       "neglect_turns": 177,
       "open_to_people": true,
       "owner_tribe": 114,
+      "slipped": false,
       "store_capacity": 102.809998,
       "store_goals": [
         {
@@ -68460,7 +68465,7 @@
           "value": 77
         }
       ],
-      "store_in_reach": false,
+      "store_in_reach": true,
       "store_owner_band": 59,
       "store_spoiled": 33.720001,
       "stored_food": 109.93,
@@ -68487,7 +68492,7 @@
           "required": 49.950001
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_needed": 174
     }
   ],

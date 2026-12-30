@@ -255,6 +255,12 @@ pub(crate) fn tile_improvement_states(
                 }),
                 is_queued: queued,
                 build_fraction: improvement.build_fraction(ladder),
+                slipped: crate::repair::is_slipped(
+                    ladder,
+                    improvement.peak_rung,
+                    &improvement.standing(),
+                )
+                .is_some(),
             }
         })
         .collect()

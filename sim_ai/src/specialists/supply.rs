@@ -12,6 +12,9 @@
 //! leaderless band gives (a led band's goods are its chief's); any band receives. One proposal per
 //! receiving band carries its moves, intent `supply:level:<to_band>`.
 //!
+//! **No fill to arm a militia** (#1077): a good short only for the band's militia (its craft
+//! suggestion's sources are all `militia`) is not asked for; the band's bench makes those weapons.
+//!
 //! **A duty, not a bid**: always on, every proposal `standing` with an empty `Cost` (a fill spends no
 //! worker and claims no row, band or move). Intent `supply:fill:<band>`.
 
@@ -33,6 +36,8 @@ pub const INTENT_LEVEL: &str = "level";
 const FOOD_GOOD: &str = FOOD_CARGO_KEY;
 /// `PopulationCohortState::leader_kind`: the band has no leader.
 const NO_LEADER: u8 = 0;
+/// `CraftSuggestionSourceState::kind` of the band's militia's weapon line.
+const SOURCE_KIND_MILITIA: &str = "militia";
 /// A duty is weighed at face value; the score only orders the log.
 const DUTY_SCORE: f32 = 1.0;
 /// `StoreRowState::urgency` of a good going hungry (the most urgent rung; 1 slipping, 2 routine).
@@ -160,12 +165,27 @@ impl Supply {
         out
     }
 
+    /// Whether a short good is short only for the band's militia (#1077): the band's craft
+    /// suggestion for it names nothing but `militia` sources. A seat moves no goods between its
+    /// bands to arm a militia; the band's bench makes the weapons from spare hands.
+    fn is_militia_only(band: &PopulationCohortState, good: &str) -> bool {
+        band.craft_suggestions.iter().any(|suggestion| {
+            suggestion.item_id == good
+                && !suggestion.sources.is_empty()
+                && suggestion
+                    .sources
+                    .iter()
+                    .all(|source| source.kind == SOURCE_KIND_MILITIA)
+        })
+    }
+
     /// The band's most urgent short good as `(urgency, runout turns)`, lower first; `None` when
     /// nothing is short.
     fn urgency_of(band: &PopulationCohortState) -> Option<(u8, f32)> {
         band.store_rows
             .iter()
             .filter(|row| row.short > 0)
+            .filter(|row| !Self::is_militia_only(band, &row.good))
             .map(|row| {
                 let runout = if row.runout == NO_RUNOUT {
                     f32::MAX
@@ -329,6 +349,38 @@ mod tests {
     fn a_short_band_with_nobody_in_reach_is_not_filled() {
         let proposals = run(vec![band(1, NO_LEADER, vec![row(9, URGENCY_HUNGRY, 1.0)])]);
         assert!(proposals.is_empty());
+    }
+
+    /// A band short only of the militia's weapon is not filled; one short of it for a worker too is.
+    #[test]
+    fn a_band_short_only_for_its_militia_is_not_filled() {
+        use sim_runtime::{CraftSuggestionSourceState, CraftSuggestionState};
+        let weapon_row = StoreRowState {
+            good: "army_weapon".to_owned(),
+            short: 4,
+            urgency: 2,
+            runout: NO_RUNOUT,
+            ..Default::default()
+        };
+        let suggestion = |kinds: &[&str]| CraftSuggestionState {
+            item_id: "army_weapon".to_owned(),
+            count: 4,
+            sources: kinds
+                .iter()
+                .map(|kind| CraftSuggestionSourceState {
+                    kind: (*kind).to_owned(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let mut only = linked(band(1, NO_LEADER, vec![weapon_row.clone()]));
+        only.craft_suggestions = vec![suggestion(&["militia"])];
+        let mut shared = linked(band(2, NO_LEADER, vec![weapon_row]));
+        shared.craft_suggestions = vec![suggestion(&["militia", "pool"])];
+        let proposals = run(vec![only, shared]);
+        let intents: Vec<&str> = proposals.iter().map(|p| p.intent.as_str()).collect();
+        assert_eq!(intents, vec!["supply:fill:2"]);
     }
 
     #[test]

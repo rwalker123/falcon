@@ -65,7 +65,35 @@ func refresh(bands: Array) -> void:
 		if _subject().is_empty():
 			close()
 		else:
+			_drop_stale_amounts()
 			_rebuild()
+
+## A turn may have emptied a store or a giver the picks name: drop the picks whose source is gone and clamp the rest to what is left,
+## so Move sends only what is still there.
+func _drop_stale_amounts() -> void:
+	var subject := _subject()
+	for good in _amounts.keys():
+		var by_id: Dictionary = _amounts[good]
+		for id in by_id.keys():
+			var left := _source_left(subject, String(good), id)
+			if left <= 0:
+				by_id.erase(id)
+			else:
+				by_id[id] = mini(int(by_id[id]), left)
+		if by_id.is_empty():
+			_amounts.erase(good)
+
+## What the pick `id` (a store key, or a band id) can still give of `good` now.
+func _source_left(subject: Dictionary, good: String, id: Variant) -> int:
+	if SupplyPlan.is_store_key(id):
+		for store in SupplyPlan.store_entries(subject, good):
+			if String((store as Dictionary)["key"]) == String(id):
+				return int((store as Dictionary)["held"])
+		return 0
+	for entry in SupplyPlan.candidates(subject, good, _others(), _mode):
+		if int((entry as Dictionary)["id"]) == int(id):
+			return int((entry as Dictionary)["cap"])
+	return 0
 
 func close() -> void:
 	if not visible:
@@ -521,6 +549,9 @@ func _footer(subject: Dictionary, left: Array) -> Control:
 	fill_all.set_meta("supply_fill_all", true)
 	fill_all.pressed.connect(func() -> void:
 		for r in left:
+			# On a store focus the list also holds goods that are not short: those keep what the player picked.
+			if supplying and not HudStoresVocab.is_short(r as Dictionary):
+				continue
 			var g := String((r as Dictionary).get("good", ""))
 			_amounts[g] = _plan(subject, g)
 		_rebuild())

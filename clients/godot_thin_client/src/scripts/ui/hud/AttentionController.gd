@@ -794,9 +794,13 @@ func refresh_idle_rows(attention: Array, player_bands: Array) -> Array:
                 out.append(row)
     return out
 
-## Both rows a pending edit can swap between (idle hands carry the proposal, else falling food does).
+## Both rows a pending edit can swap between (idle hands carry the proposal, else falling food does). The TRIBE's storehouse
+## offer shares the storehouse kind but is no band's row: it is not recomputed here, so it must pass through.
 static func _is_idle_or_falling_row(row: Dictionary) -> bool:
     var kind := String(row.get("kind", ""))
+    var proposal: Variant = row.get(HudAttentionVocab.ATTENTION_PROPOSAL, {})
+    if proposal is Dictionary and bool((proposal as Dictionary).get(HudTribeVocab.ORB_PROPOSAL_TRIBE_FLAG, false)):
+        return false
     return kind == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS \
         or kind == HudAttentionVocab.ATTENTION_KIND_FOOD_FALLING \
         or kind == HudAttentionVocab.ATTENTION_KIND_LOW_YIELD \

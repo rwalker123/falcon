@@ -77,6 +77,8 @@ fn spawn_world() -> App {
     config.map_preset_id = "earthlike".to_string();
     config.map_seed = MAP_SEED;
     app.world.insert_resource(config);
+    // The fixture counts what a party carries and a band holds: idle goods must not weather away.
+    core_sim::make_weatherproof(&mut app);
     app.update();
     app
 }

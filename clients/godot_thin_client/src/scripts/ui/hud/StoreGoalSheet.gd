@@ -280,7 +280,6 @@ func _row(row: Dictionary, led: bool) -> Control:
 		read_only.set_meta("store_goal_value", face)
 		line.add_child(read_only)
 		return panel
-	var step := HudStoresVocab.STEP_SHIFT if _shift_held else 1
 	var less := Button.new()
 	less.text = HudWorkVocab.STEPPER_MINUS_FACE
 	less.focus_mode = Control.FOCUS_NONE
@@ -288,7 +287,7 @@ func _row(row: Dictionary, led: bool) -> Control:
 	HudStyle.apply_button(less, "ghost")
 	less.set_meta("store_goal_less", good)
 	# From Any a press keeps the good out (None); from a number it steps down to 0 at the lowest.
-	less.pressed.connect(func() -> void: _send(good, 0 if goal < 0 else maxi(goal - step, 0), false))
+	less.pressed.connect(func() -> void: _send(good, 0 if goal < 0 else maxi(goal - _step_size(), 0), false))
 	line.add_child(less)
 	var value := _label(face, HudStoresVocab.BODY_FONT_SIZE + 2, HudStyle.INK if goal >= 0 else HudStyle.INK_DIM)
 	value.custom_minimum_size.x = HudStoresVocab.STORE_SHEET_VALUE_WIDTH
@@ -301,7 +300,7 @@ func _row(row: Dictionary, led: bool) -> Control:
 	HudStyle.apply_button(more, "ghost")
 	more.set_meta("store_goal_more", good)
 	# From Any the first step lands one step above what is held, so the store keeps taking until it has that much.
-	more.pressed.connect(func() -> void: _send(good, (int(row["held"]) if goal < 0 else goal) + step, false))
+	more.pressed.connect(func() -> void: _send(good, (int(row["held"]) if goal < 0 else goal) + _step_size(), false))
 	line.add_child(more)
 	if goal >= 0:
 		var any := Button.new()
@@ -318,6 +317,10 @@ func _row(row: Dictionary, led: bool) -> Control:
 		spacer.custom_minimum_size.x = HudStoresVocab.STORE_SHEET_ANY_WIDTH
 		line.add_child(spacer)
 	return panel
+
+## Read when the button is pressed, not when the row was built: Shift may be pressed after the sheet was drawn.
+func _step_size() -> int:
+	return HudStoresVocab.STEP_SHIFT if _shift_held else 1
 
 func _send(good: String, value: int, clear: bool) -> void:
 	_pending[good] = HudStoresVocab.GOAL_UNSET if clear else value

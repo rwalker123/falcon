@@ -1058,6 +1058,58 @@ fn only_a_rung_that_stood_once_keeps_falling_when_unkept() {
     }
 }
 
+/// **`slipped` TELLS AN EMPTY FALLING-IN STORE FROM ONE BEING BUILT** on the encoded envelope: a
+/// storehouse finished once and holding less now is slipped (and publishes no turns, being empty); a
+/// first build part way and a finished storehouse are not.
+#[test]
+fn slipped_is_published_for_an_empty_falling_store_and_not_for_a_building_or_finished_one() {
+    let (mut app, _) = world();
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let (base, width) = tile_rung_span(storehouse(), &ladder);
+    let tiles = [
+        (UVec2::new(CAMP.0, CAMP.1), base + width, true),
+        (UVec2::new(CAMP.0 + 2, CAMP.1), base + width / 2.0, false),
+        (UVec2::new(CAMP.0 + 4, CAMP.1), base + width - 1.0, true),
+    ];
+    for (at, position, slips_first) in tiles {
+        let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
+        let site = registry.place_owned(
+            at,
+            goods_stores(),
+            FACTION,
+            Some(core_sim::tile_improvement::StoreOwner::Band(BandId(OWNER))),
+            &ladder,
+        );
+        if slips_first {
+            site.set_position(base + width, &ladder);
+        }
+        site.set_position(position, &ladder);
+    }
+    let read = |app: &mut App, at: UVec2| {
+        with_envelope(app, |snapshot| {
+            let row = snapshot
+                .routes()
+                .and_then(|section| section.tileImprovements())
+                .expect("the improvement section")
+                .iter()
+                .find(|row| row.tileX() == at.x && row.tileY() == at.y)
+                .expect("the row is published");
+            (row.slipped(), row.turnsUntilLost())
+        })
+    };
+    // The first tile stays finished (the slip needs a lower position afterwards): lower the third only.
+    let (finished, _) = read(&mut app, tiles[0].0);
+    let (building, _) = read(&mut app, tiles[1].0);
+    let (slipped, turns) = read(&mut app, tiles[2].0);
+    assert!(!finished, "a finished storehouse is not slipped");
+    assert!(!building, "a first build part way is not slipped");
+    assert!(
+        slipped,
+        "a storehouse that stood once and holds less is slipped"
+    );
+    assert_eq!(turns, -1, "liveness: it is empty, so it publishes no turns");
+}
+
 // ---------------------------------------------------------------------------------------------
 // A long move, through the real movement system
 // ---------------------------------------------------------------------------------------------
@@ -1156,6 +1208,79 @@ fn a_long_move_does_what_the_published_forecast_said() {
             .any(|c| c.cause == core_sim::TransferCause::IntoStore)
             || (forecast.1 == 0 && forecast.2 == 0.0),
         "crossings are booked"
+    );
+}
+
+/// **WHAT A LONG MOVE LOST TEACHES STORAGE THE NEXT TURN, ONCE** (#1077): the departure writes the
+/// loss after the turn's rot pass, `weather_goods` carries it over, and the next rot pass credits and
+/// empties it - against a control run whose loss is dropped, and across a second turn.
+#[test]
+fn a_long_moves_loss_teaches_storage_the_next_turn_and_only_once() {
+    fn run(drop_the_loss: bool) -> (f32, f32, bool, bool, bool) {
+        let (mut app, band) = world();
+        app.world
+            .entity_mut(band)
+            .insert(core_sim::LaborAllocation::default());
+        dig_pit_here(&mut app);
+        raise_storehouse(&mut app, camp(), Some(BandId(OWNER)));
+        set_storehouse_capacity(&mut app, 4.0);
+        stock_material(&mut app, band, WOOD, 100.0);
+        make_weatherproof(&mut app);
+        {
+            let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
+            cohort
+                .stores
+                .add_food_aged("dry", scalar_from_f32(900.0), 0);
+            cohort.working = scalar_from_f32(2.0);
+            cohort.last_food_need = 10.0;
+        }
+        app.world
+            .entity_mut(band)
+            .insert(core_sim::BandTravel::to(UVec2::new(CAMP.0 + 40, CAMP.1)));
+        app.world.run_system_once(advance_band_movement);
+        let wrote = app
+            .world
+            .resource::<GoodsWeather>()
+            .moved
+            .get(&BandId(OWNER))
+            .is_some_and(|loss| loss.food > 0.0 && loss.goods_weight > 0.0);
+        let learned = |app: &App| {
+            app.world
+                .resource::<core_sim::DiscoveryProgressLedger>()
+                .get_progress(FACTION, core_sim::spoilage::STORAGE_DISCOVERY_ID)
+                .to_f32()
+        };
+        let start = learned(&app);
+        weather(&mut app);
+        let carried = app
+            .world
+            .resource::<GoodsWeather>()
+            .moved
+            .contains_key(&BandId(OWNER));
+        if drop_the_loss {
+            app.world.resource_mut::<GoodsWeather>().moved.clear();
+        }
+        app.world.run_system_once(rot_band_larders);
+        let first = learned(&app) - start;
+        let emptied = app.world.resource::<GoodsWeather>().moved.is_empty();
+        let mid = learned(&app);
+        weather(&mut app);
+        app.world.run_system_once(rot_band_larders);
+        let second = learned(&app) - mid;
+        (first, second, wrote, carried || drop_the_loss, emptied)
+    }
+    let (first, second, wrote, carried, emptied) = run(false);
+    let (control_first, control_second, ..) = run(true);
+    assert!(wrote, "liveness: the move lost food and goods");
+    assert!(carried, "weather_goods carries the loss over");
+    assert!(emptied, "the rot pass takes it");
+    assert!(
+        first > control_first + EPSILON,
+        "the loss taught storage the next turn ({first} vs {control_first})"
+    );
+    assert!(
+        (second - control_second).abs() < EPSILON,
+        "and once: the turn after teaches no more than the control ({second} vs {control_second})"
     );
 }
 

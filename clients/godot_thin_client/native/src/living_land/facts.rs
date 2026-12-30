@@ -116,6 +116,16 @@ const FOOD_BRANCH: &str = "food_stores";
 const GOODS_BRANCH: &str = "goods_stores";
 
 impl StoreKind {
+    /// The finished store a row that is falling in still shows: its meter climbs back as the keeping slips, and the held rung may already
+    /// read the root, but nothing is being raised. The pit on the food branch, the storehouse on the goods branch.
+    pub fn of_falling(branch: &str) -> Option<Self> {
+        match branch {
+            FOOD_BRANCH => Some(Self::Pit),
+            GOODS_BRANCH => Some(Self::Storehouse),
+            _ => None,
+        }
+    }
+
     /// What one tile row puts on the ground: the rung it is building towards while a build is on, else the rung it holds. A build
     /// whose destination is not named yet (a tribe's levy raising it) is the branch's first rung, because the root holds nothing.
     /// A finished granary is [`Facts::granaries`]'s, so it is `None` here.
@@ -715,6 +725,10 @@ mod tests {
             Some(Storehouse)
         );
         assert_eq!(of("belief", "belief:monument", "", true), None);
+        // A store falling in keeps its finished picture, whatever rung is held.
+        assert_eq!(StoreKind::of_falling("food_stores"), Some(Pit));
+        assert_eq!(StoreKind::of_falling("goods_stores"), Some(Storehouse));
+        assert_eq!(StoreKind::of_falling("belief"), None);
     }
 
     #[test]

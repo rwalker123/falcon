@@ -961,8 +961,6 @@ fn hands_phrase(escalation: u32, idle: u32, idle_turns: u32, spare_crafters: u32
 /// The lead of a proposal raised by spoiling food.
 const SPOILING_LEAD: &str = "Food spoiling";
 
-/// The lead of a proposal raised by spare goods wearing out in the open (the `spoiling` trigger's
-/// goods half).
 /// How many goods a storehouse reason names before it says "and more".
 const REASON_GOODS_NAMED: usize = 2;
 
@@ -977,6 +975,8 @@ fn wearing_reason(names: &[String]) -> String {
     }
 }
 
+/// The lead of a proposal raised by spare goods wearing out in the open (the `spoiling` trigger's
+/// goods half).
 const WEARING_LEAD: &str = "Goods wearing out";
 
 /// **WHETHER THE BAND'S FOOD IS ROTTING IN A WAY A STORAGE BUILD WOULD SAVE**: a row of its own

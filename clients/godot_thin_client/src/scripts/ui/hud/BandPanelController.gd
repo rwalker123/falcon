@@ -4374,7 +4374,7 @@ func _build_work_row_accounts(band: Dictionary, model: Dictionary) -> MarginCont
     for line in _work_row_party_lines_text(model):
         var party_label := _build_work_row_party_line(String(line))
         if String(line) == String(model.get("homeward_line", "")):
-            party_label.tooltip_text = HudWorkVocab.row_homeward_tip(model)
+            party_label.tooltip_text = String(model.get("homeward_tip", ""))
         column.add_child(party_label)
     margin.add_child(column)
     return margin
@@ -5369,6 +5369,8 @@ func _work_source_model(band: Dictionary, key: Variant, m: Dictionary, kind: Str
         # …and the one line saying who is walking home from this source and when they are free
         # (`HudWorkVocab.row_homeward_line`), `""` while nobody is. The party block closes on it.
         "homeward_line": HudWorkVocab.row_homeward_line(m),
+        # …and its hover, read off the same raw row (the model carries neither the walkers nor the food clause).
+        "homeward_tip": HudWorkVocab.row_homeward_tip(m),
         # …and the one saying how many of the row's own hands are walking back to it.
         "rejoining_line": HudWorkVocab.row_rejoining_line(m),
         # The sim's own chained estimate for the source, the strip's `done in ≈T` input.

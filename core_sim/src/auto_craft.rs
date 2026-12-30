@@ -281,8 +281,8 @@ fn fill_idle_bench(
                     );
                 }
             }
-            // **A line only the militia's opens at Low too, crewed normally** (#1077): the weapons
-            // their draw leaves short wait behind every Normal order for hands, never spare-hands-only.
+            // **A line only the militia's opens at Low too, by spare hands only** (#1077): the weapons
+            // their draw leaves short wait behind every Normal order, and a raised priority crews it.
             let only_militia = suggestions.iter().any(|suggestion| {
                 suggestion.item == item
                     && suggestion

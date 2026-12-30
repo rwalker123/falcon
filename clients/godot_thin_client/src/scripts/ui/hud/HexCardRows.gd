@@ -64,6 +64,13 @@ static func _place_rows(info: Dictionary, band_labor: HudBandLaborState, work_ro
 					and String(work.get(WorkOverlayModel.ROW_BUILD_NAME, "")).to_lower() == kind_name.to_lower()), info)
 		elif seen:
 			_stored_figure(row, improvement)
+			# A store nobody keeps still holds what it held: the card says it is falling in, in the Work tab's words.
+			if HudWorkVocab.falls_in(improvement):
+				_set_sub(row, HudWorkVocab.falls_in_text(improvement), HudStyle.WARN)
+				row[V.ROW_BAR_COLOR] = HudStyle.WARN
+			elif HudWorkVocab.is_falling(improvement):
+				# Empty, so no turns to count: the normal stored line, in the warning colour.
+				row[V.ROW_BAR_COLOR] = HudStyle.WARN
 		rows.append(row)
 	if bool(info.get(V.INFO_SACRED, false)):
 		var monument := band_labor != null and _holds_rung(band_labor, x, y, V.MONUMENT_RUNG)

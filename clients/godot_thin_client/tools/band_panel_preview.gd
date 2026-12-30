@@ -19530,6 +19530,13 @@ func _render_work_row_homeward_state() -> void:
 	_assert_band_panel("…while a row nobody walks home from grows no walker line (%s)" % str(far),
 		not far.any(func(line: String) -> bool: return line.contains(
 			" free ")))
+	var drawn_tip := ""
+	if pelt_row != null:
+		for control in _collect_meta_controls(pelt_row, HudWorkVocab.WORK_ROW_PARTY_META, []):
+			if (control as Label).text == want_pelt:
+				drawn_tip = (control as Label).tooltip_text
+	_assert_band_panel("…and the DRAWN walker line carries that hover on a real row (%s)" % drawn_tip,
+		drawn_tip != "" and drawn_tip.contains(str(ROW_HOMEWARD_PELT_WORKERS)))
 	var carried := {HudWorkVocab.HOMEWARD_WORKERS_KEY: ROW_HOMEWARD_PELT_WORKERS, HudWorkVocab.HOMEWARD_FOOD_KEY: ROW_HOMEWARD_PELT_FOOD}
 	_assert_band_panel("…and what the walkers carry is the line's hover, not the line (%s)" % HudWorkVocab.row_homeward_tip(carried),
 		HudWorkVocab.row_homeward_tip(carried).contains(SourceForecast.format_magnitude(ROW_HOMEWARD_PELT_FOOD)))

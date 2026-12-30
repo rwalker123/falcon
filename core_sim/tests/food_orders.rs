@@ -2851,3 +2851,76 @@ fn an_equally_close_patch_with_a_better_net_per_hand_still_wins_for_food() {
         "**LIVENESS**: a patch with a better basket is taken up over the worked one"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// A store's keeping row is no food row
+// ---------------------------------------------------------------------------------------------
+
+/// **A STORE ROW THE CHIEF LISTS UNDER HIS FOOD ORDER MAY BE STOPPED; A FOOD ROW MAY NOT.** A rival
+/// seat's `drop_store` sends `stop_labor` on the pit's row; it was refused every turn as "the chief
+/// keeps food on hand". The stop is accepted, and the chief's managing pass does not bring the row back.
+#[test]
+fn a_store_row_listed_under_the_food_order_can_be_stopped_and_stays_stopped() {
+    let (mut app, band) = world();
+    app.update();
+    set_target(&mut app, band, FOOD, 1000);
+    set_larder(&mut app, band, NEED);
+    let at = band_tile(&app, band);
+    pit_holding_turns(&mut app, band, at, PIT_TURNS);
+    let store = LaborTarget::Tile {
+        tile: at,
+        branch: pit_branch(),
+    };
+    let store_key = source_key(&store).expect("a store row has a key");
+    {
+        let mut allocation = app.world.get_mut::<LaborAllocation>(band).unwrap();
+        assert!(allocation.set_staffed_row(store.clone(), None, None));
+        allocation
+            .order_rows
+            .insert(store_key.clone(), FOOD.to_string());
+    }
+    core_sim::staffing::restaff_band(&mut app.world, band);
+    let selected = core_sim::labor_commands::selected_band(&app.world, band);
+
+    // A listed food row is still refused: the chief keeps food on hand.
+    let food_row = {
+        let allocation = app.world.get::<LaborAllocation>(band).unwrap();
+        allocation
+            .assignments
+            .iter()
+            .map(|row| row.target.clone())
+            .find(|target| {
+                source_key(target).is_some_and(|key| {
+                    key.starts_with("f:") && allocation.order_rows.contains_key(&key)
+                })
+            })
+            .expect("**LIVENESS**: the chief lists a forage row")
+    };
+    assert!(
+        core_sim::labor_commands::kept_on_hand_refusal(&app.world, &selected, &food_row).is_some(),
+        "a listed food row is still refused"
+    );
+    // The store row is not.
+    assert!(
+        core_sim::labor_commands::kept_on_hand_refusal(&app.world, &selected, &store).is_none(),
+        "a store's keeping row is no food row"
+    );
+    assert!(core_sim::drop_holding_and_cancel_ring(
+        &mut app.world,
+        band,
+        &store
+    ));
+    core_sim::staffing::restaff_band(&mut app.world, band);
+    for _ in 0..3 {
+        app.update();
+        let allocation = app.world.get::<LaborAllocation>(band).unwrap();
+        assert!(
+            !allocation
+                .assignments
+                .iter()
+                .any(|row| row.target.same_source(&store)),
+            "the chief's managing pass does not bring the store row back"
+        );
+        assert!(!allocation.order_rows.contains_key(&store_key));
+    }
+}

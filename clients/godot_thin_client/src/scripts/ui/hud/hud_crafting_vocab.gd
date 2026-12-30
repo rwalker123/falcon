@@ -567,7 +567,7 @@ const ORDER_PURPOSE_KEY := "purpose"
 const ORDER_PURPOSE_OWN := 0
 const ORDER_PURPOSE_NEIGHBOUR := 1
 const ORDER_PURPOSE_SPARE := 2
-## 3: made only for the band's militia (#1077) - the band's own need, opening at Low and crewed normally.
+## 3: made only for the band's militia (#1077) - the band's own need, opening at Low and made by idle hands until raised.
 const ORDER_PURPOSE_MILITIA := 3
 ## Who a militia order is for, set in the `for %s` mark where a neighbour's order names its band.
 const MILITIA_MARK_NAME := "the militia"

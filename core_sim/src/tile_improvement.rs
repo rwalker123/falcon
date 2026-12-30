@@ -252,6 +252,16 @@ impl TileImprovement {
         crate::carry::goods_weight(&self.goods_materials, &self.goods_items, carry, materials)
     }
 
+    /// **THE ONE PLACE A STORE CHANGES OWNER**: the goals are the owning tribe's, so they go with
+    /// it - whenever the owning tribe changes or goes (a new tribe, a band's, none), the store
+    /// starts with no goals. The same owner keeps them.
+    pub fn set_owner(&mut self, owner: Option<StoreOwner>) {
+        if self.owner_tribe() != owner.and_then(StoreOwner::tribe) {
+            self.store_goals.clear();
+        }
+        self.owner = owner;
+    }
+
     /// The owning band, `None` for no owner or a tribe's store.
     pub fn owner_band(&self) -> Option<BandId> {
         self.owner.and_then(StoreOwner::band)

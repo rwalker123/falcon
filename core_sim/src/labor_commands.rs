@@ -745,12 +745,18 @@ pub fn off_site_placing_rung(world: &World, faction: FactionId, tile: UVec2) -> 
 
 /// **A MATERIAL A LEADER KEEPS ON HAND IS NOT CREWED BY HAND** (#874): the refusal `assign_labor
 /// extract`, `stop_labor` and `work_priority` give for a row on a material whose rows belong to the
-/// band's keep-on-hand order. `None` for every other target and for a band that crews by hand.
+/// band's keep-on-hand order. `None` for every other target, for a store's keeping row (a `Tile` or
+/// `Band` improvement row holds no food) and for a band that crews by hand.
 pub fn kept_on_hand_refusal(
     world: &World,
     band: &SelectedBand,
     target: &LaborTarget,
 ) -> Option<String> {
+    // A store's keeping row (a pit, a rack) holds no food: it is not the order's to keep, so the
+    // player or a rival seat may stop it (a seat drops a store that has become a loss).
+    if matches!(target, LaborTarget::Tile { .. } | LaborTarget::Band { .. }) {
+        return None;
+    }
     let allocation = world.get::<LaborAllocation>(band.entity)?;
     let keeper = band_keeper(world, band);
     // A forage, hunt or dig row the chief lists under an order is his; any other row is the player's.

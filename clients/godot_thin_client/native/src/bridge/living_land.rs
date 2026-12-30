@@ -282,13 +282,23 @@ impl LivingLandEngine {
         self.facts.granaries = holding(GRANARY_RUNG);
         self.facts.stores = rows(&improvements)
             .filter_map(|i| {
-                let building = flag(&i, "is_queued") || float(&i, "build_fraction") > 0.0;
+                // A store that slipped below the rung it once held is falling in (`slipped`, which an empty one reads too): its meter reads above 0 but nothing is being raised,
+                // unless a repair is queued on it. It keeps its finished picture.
+                let queued = flag(&i, "is_queued");
+                let falling = !queued && flag(&i, "slipped");
+                let building = !falling && (queued || float(&i, "build_fraction") > 0.0);
+                let branch = text(&i, "branch");
                 let kind = StoreKind::of_row(
-                    &text(&i, "branch"),
+                    &branch,
                     &text(&i, "current_rung"),
                     &text(&i, "build_destination_rung"),
                     building,
-                )?;
+                )
+                .or_else(|| {
+                    (falling && text(&i, "current_rung") != GRANARY_RUNG)
+                        .then(|| StoreKind::of_falling(&branch))
+                        .flatten()
+                })?;
                 let blocked = !text(&i, "build_blocked_reason").is_empty();
                 Some(StoreFact {
                     at: (int(&i, "tile_x"), int(&i, "tile_y")),

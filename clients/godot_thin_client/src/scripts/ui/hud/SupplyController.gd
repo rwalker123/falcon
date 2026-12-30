@@ -164,10 +164,14 @@ func store_view(x: int, y: int, branch: String) -> Dictionary:
 			continue
 		if owner == "":
 			owner = String(band.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
-		if HudOrdersVocab.has_leader(band) and String(band.get("leader_name", "")) == String(band.get("tribe_leader_name", "")):
+		if _tribe_has_leader(band):
 			led = true
 	return {"x": x, "y": y, "branch": branch, "improvement": improvement, "kind": String(info.get("kind", "")),
 		"owner": owner, "led": led}
+
+## The tribe has a leader, acting or settled: the member band carries a non-zero `tribe_leader_id`, the sim's own test for `store_goal`.
+static func _tribe_has_leader(band: Dictionary) -> bool:
+	return int(band.get(HudLeaderVocab.KEY_TRIBE_LEADER_ID, HudLeaderVocab.NO_LEADER)) != HudLeaderVocab.NO_LEADER
 
 ## A store of OUR tribe's: the sim publishes `has_owner_tribe` for the viewer's own people only, and a store carries a capacity.
 static func is_tribe_store(improvement: Dictionary) -> bool:

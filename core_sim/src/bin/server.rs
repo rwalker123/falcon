@@ -8108,14 +8108,14 @@ fn handle_band_order(
     }
 }
 
-/// **APPROVE THE CHIEF'S BUILD PROPOSAL** - `approve_proposal <faction> <band>`
-/// (`core_sim::chief_proposals`). The sim re-validates the proposal (it may be stale), declares the
-/// build as a player's declaration would and raises the keep orders it carries, in one step; the band
-/// is then restaffed so the builders show on the wire at once and the next proposal is offered.
 /// What a refused `approve_proposal` feed line opens with, ahead of the build's own phrase
 /// ("Could not dig a storage pit").
 const REFUSED_APPROVAL_PREFIX: &str = "Could not";
 
+/// **APPROVE THE CHIEF'S BUILD PROPOSAL** - `approve_proposal <faction> <band>`
+/// (`core_sim::chief_proposals`). The sim re-validates the proposal (it may be stale), declares the
+/// build as a player's declaration would and raises the keep orders it carries, in one step; the band
+/// is then restaffed so the builders show on the wire at once and the next proposal is offered.
 fn handle_approve_proposal(app: &mut bevy::prelude::App, faction: FactionId, band_id: u64) {
     if select_starting_band(
         app,

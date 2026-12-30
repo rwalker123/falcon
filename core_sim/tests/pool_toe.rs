@@ -1102,6 +1102,8 @@ fn with_published_cohort<T>(
 
 fn spawn_world() -> App {
     let mut app = build_test_app();
+    // The fixture reads which tool a turn wore: an idle tool must not weather in the open.
+    core_sim::make_weatherproof(&mut app);
     app.update();
     app
 }

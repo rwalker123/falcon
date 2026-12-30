@@ -1121,10 +1121,10 @@ pub fn deposit_into_stores(
             None => true,
         };
         if !valid {
-            improvement.owner = None;
+            improvement.set_owner(None);
         }
         if improvement.owner.is_none() {
-            improvement.owner = bands
+            let adopted = bands
                 .iter()
                 .filter(|(_, faction)| **faction == improvement.faction)
                 .map(|(id, _)| *id)
@@ -1137,6 +1137,7 @@ pub fn deposit_into_stores(
                     ))
                 })
                 .map(StoreOwner::Band);
+            improvement.set_owner(adopted);
         }
     }
 

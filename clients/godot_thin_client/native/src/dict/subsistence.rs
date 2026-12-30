@@ -1561,6 +1561,9 @@ pub(crate) fn tile_improvements_to_array(
         let _ = dict.insert("stored_goods", &stored_goods);
         let _ = dict.insert("stored_weight", f64::from(row.storedWeight()));
         let _ = dict.insert("turns_until_lost", i64::from(row.turnsUntilLost()));
+        // The improvement was finished at a rung once and holds less now: an EMPTY falling-in store reads
+        // `turns_until_lost == -1` and is told from one being built by this.
+        let _ = dict.insert("slipped", row.slipped());
         // A tribe's store (`has_owner_tribe` first: `0` is a real id) and whether it is open to people (#1077).
         let _ = dict.insert("has_owner_tribe", row.hasOwnerTribe());
         let _ = dict.insert("owner_tribe", row.ownerTribe() as i64);

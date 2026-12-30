@@ -2545,7 +2545,18 @@ fn the_storehouses_playtest_opens_six_points_and_stays_a_working_economy() {
         }
         if turn == LEFT_BEHIND_HELD_ON_TURN {
             assert!(good_in(store_row(&frame, LEFT_STOREHOUSE_TILE), "hide") > 0.0);
-            assert!(good_in(store_row(&frame, LEFT_STOREHOUSE_TILE), "spears") > 0.0);
+            // The one thing there somebody was short of: Rushford's militia took the spears.
+            assert_eq!(
+                good_in(store_row(&frame, LEFT_STOREHOUSE_TILE), "spears"),
+                0.0
+            );
+            let home = band_row(&frame, &applied, "home");
+            assert!(
+                home.militia_short < home.militia as f32,
+                "the spears arm Rushford's militia: {} of {} short",
+                home.militia_short,
+                home.militia
+            );
             assert!(store_row(&frame, LEFT_PIT_TILE).stored_food > 0.0);
         }
     }
@@ -2662,6 +2673,14 @@ fn a_fetch_from_a_left_behind_store_reaches_a_band_that_has_no_row_for_the_good(
     let storehouse = LEFT_STOREHOUSE_TILE;
     let pit = LEFT_PIT_TILE;
     let branch = |name: &str| core_sim::BranchId::new(name);
+    // No militia: one short of weapons takes the store's spears itself, and this reads the player's fetch.
+    for mut allocation in app
+        .world
+        .query::<&mut core_sim::LaborAllocation>()
+        .iter_mut(&mut app.world)
+    {
+        allocation.militia = 0;
+    }
 
     let opening = published_frame(&mut app);
     assert!(

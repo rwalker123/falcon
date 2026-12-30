@@ -467,16 +467,9 @@ fn store_goal_refuses_in_words() {
         ))
     );
 
-    // A tribe whose leader band has lost its leader.
+    // A tribe with no leader at all: its post is empty (acting or settled).
     let (mut leaderless, at) = tribe_pair(PIT_SEED_FOOD);
-    let giver = leaderless.giver;
-    if let Some(mut leadership) = leaderless
-        .app
-        .world
-        .get_mut::<core_sim::BandLeadership>(giver)
-    {
-        leadership.leader = None;
-    }
+    vacate_tribe_post(&mut leaderless);
     assert_eq!(
         apply_store_goal(
             &mut leaderless.app.world,
@@ -491,6 +484,136 @@ fn store_goal_refuses_in_words() {
                 .to_string()
         )
     );
+}
+
+/// Settle the tribe's leader in the tribe's own post.
+fn settle_tribe_leader(p: &mut Pair, id: core_sim::TribeId) {
+    p.app
+        .world
+        .resource_scope::<core_sim::TribeRegistry, _>(|world, mut tribes| {
+            world.resource_scope::<core_sim::LeaderRegistry, _>(|_, mut registry| {
+                let tribe = tribes.get_mut(id).expect("the tribe");
+                let leader = tribe.leader.id;
+                core_sim::leaders::settle_in_tribe(&mut registry, tribe, leader, 0);
+            });
+        });
+}
+
+/// The tribe in `p` (its one tribe), by id.
+fn tribe_id_of(p: &mut Pair) -> core_sim::TribeId {
+    p.app
+        .world
+        .resource::<core_sim::TribeRegistry>()
+        .iter()
+        .next()
+        .map(|tribe| tribe.id)
+        .expect("a tribe")
+}
+
+/// The tribe's post is empty: its settled leader goes to the pool.
+fn vacate_tribe_post(p: &mut Pair) {
+    let id = tribe_id_of(p);
+    settle_tribe_leader(p, id);
+    p.app
+        .world
+        .resource_scope::<core_sim::LeaderRegistry, _>(|_, mut registry| {
+            core_sim::leaders::release_tribe_post(&mut registry, id);
+        });
+}
+
+/// **WHO MAY SET A TRIBE STORE'S GOALS: THE TRIBE'S LEADER, ACTING OR SETTLED**, wherever the
+/// leader's old band post stands - a settled leader leaves the seat band's post empty.
+#[test]
+fn a_tribe_with_an_acting_or_settled_leader_takes_a_goal_and_one_with_none_does_not() {
+    let goal = |p: &mut Pair, at: UVec2| {
+        apply_store_goal(&mut p.app.world, p.faction, at, FOOD_STORES, FOOD, Some(5))
+    };
+    // Acting: a member band's leader stands in, still in the band's post.
+    let (mut acting, at) = tribe_pair(PIT_SEED_FOOD);
+    let id = tribe_id_of(&mut acting);
+    assert!(
+        acting
+            .app
+            .world
+            .resource::<core_sim::TribeRegistry>()
+            .get(id)
+            .expect("tribe")
+            .leader
+            .acting,
+        "liveness: the founding leader acts"
+    );
+    goal(&mut acting, at).expect("an acting leader sets goals");
+    // Settled, with the seat band's own post empty.
+    let (mut settled, at) = tribe_pair(PIT_SEED_FOOD);
+    let id = tribe_id_of(&mut settled);
+    settle_tribe_leader(&mut settled, id);
+    let giver = settled.giver;
+    settled
+        .app
+        .world
+        .get_mut::<core_sim::BandLeadership>(giver)
+        .expect("leadership")
+        .leader = None;
+    goal(&mut settled, at).expect("a settled leader sets goals with the band post empty");
+    // None.
+    let (mut none, at) = tribe_pair(PIT_SEED_FOOD);
+    vacate_tribe_post(&mut none);
+    assert!(goal(&mut none, at)
+        .expect_err("no leader")
+        .contains("no leader yet"));
+}
+
+/// **A STORE'S GOALS GO WITH ITS TRIBE**: another owner, none, or a tribe that is gone, and the store
+/// starts clean; the same owner keeps them.
+#[test]
+fn a_stores_goals_do_not_outlive_its_tribe() {
+    let (mut p, at) = tribe_pair(PIT_SEED_FOOD);
+    let id = tribe_id_of(&mut p);
+    apply_store_goal(&mut p.app.world, p.faction, at, FOOD_STORES, FOOD, Some(5)).expect("goal");
+    let goals = |p: &Pair| {
+        p.app
+            .world
+            .resource::<TileImprovementRegistry>()
+            .get(at, food_stores())
+            .expect("pit")
+            .store_goals
+            .len()
+    };
+    assert_eq!(goals(&p), 1, "liveness");
+    {
+        let mut registry = p.app.world.resource_mut::<TileImprovementRegistry>();
+        let pit = registry.get_mut(at, food_stores()).expect("pit");
+        pit.set_owner(Some(StoreOwner::Tribe(id)));
+    }
+    assert_eq!(goals(&p), 1, "the same tribe keeps its goals");
+    {
+        let mut registry = p.app.world.resource_mut::<TileImprovementRegistry>();
+        let pit = registry.get_mut(at, food_stores()).expect("pit");
+        pit.set_owner(Some(StoreOwner::Tribe(core_sim::TribeId(u64::MAX))));
+    }
+    assert_eq!(goals(&p), 0, "another tribe starts clean");
+
+    // A tribe that goes: the sweep drops its owner and its goals together.
+    let (mut gone, at) = tribe_pair(PIT_SEED_FOOD);
+    apply_store_goal(
+        &mut gone.app.world,
+        gone.faction,
+        at,
+        FOOD_STORES,
+        FOOD,
+        Some(5),
+    )
+    .expect("goal");
+    {
+        let mut registry = gone.app.world.resource_mut::<TileImprovementRegistry>();
+        let pit = registry.get_mut(at, food_stores()).expect("pit");
+        pit.owner = Some(StoreOwner::Tribe(core_sim::TribeId(u64::MAX)));
+    }
+    run_turn(&mut gone.app);
+    let registry = gone.app.world.resource::<TileImprovementRegistry>();
+    let pit = registry.get(at, food_stores()).expect("pit");
+    assert!(pit.store_goals.is_empty(), "no goals without a tribe");
+    assert!(pit.owner_tribe().is_none());
 }
 
 /// **NO PING-PONG.** Two members both holding more than they keep, twenty turns: the pit fills from the

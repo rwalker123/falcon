@@ -287,8 +287,11 @@ static func tile_store_state(tile_row: Dictionary, rung_key: String) -> int:
 		return StoreState.BUILT
 	# A queued build is BUILDING, and so is a tile whose own meter already holds progress: a tribe's work is raised by the
 	# levy, whose declaration may not sit in THIS band's queue, but the improvement's meter is the tile's own.
-	var raised := float(tile_row.get("build_fraction", 0.0)) > 0.0
-	return StoreState.BUILDING if bool(tile_row.get("is_queued", false)) or raised else StoreState.NOT_BUILT
+	var queued := bool(tile_row.get("is_queued", false))
+	# A store that slipped (`slipped`, which an empty one reads too) with nothing queued has a meter above 0 as it falls: that is no build.
+	var raised := float(tile_row.get("build_fraction", 0.0)) > 0.0 and not HudWorkVocab.falls_in(tile_row) \
+		and not HudWorkVocab.is_falling(tile_row)
+	return StoreState.BUILDING if queued or raised else StoreState.NOT_BUILT
 
 ## **WHAT A TILE STORE ROW NAMES AND HOW IT STATES IT** -- `{rung_key, state}` off the tile's own published
 ## improvement row, so a held pit is not renamed for the rung above it. `next_key` is the bare key of the band's
@@ -304,6 +307,9 @@ static func tile_store_row(tile_row: Dictionary, next_key: String, root_key: Str
 	# or the root rung reads as a store already BUILT.
 	if held != "" and held != _bare_rung(root_key):
 		return {"rung_key": held, "state": StoreState.BUILT}
+	# A store falling in with nobody repairing it is still the store: its rung may already read the root while it holds goods.
+	if HudWorkVocab.falls_in(tile_row) or HudWorkVocab.is_falling(tile_row):
+		return {"rung_key": next_key, "state": StoreState.BUILT}
 	return {"rung_key": next_key, "state": tile_store_state(tile_row, next_key)}
 
 static func _bare_rung(rung_id: String) -> String:
