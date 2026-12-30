@@ -33,11 +33,12 @@ for the points in "Changed since the pictures".
 | **Pictures** | Real painted art bled off the edge, faded into the panel. No icon where a word does |
 | **Shape and colour** | Danger never rides on colour alone: a broken outline on the map, a diamond on the small map |
 
-### Never use (a draft for Ray, whose list this is)
+### Never use (Ray's list)
 
 Rounded cards. Pills and badges. Boxes inside boxes. Grey-blue panels. Tabs with number badges. An icon
 beside every label. Amber for more than one meaning. Text under 18 px. A sentence where a number or a
-bar would do. Anything that explains why it is empty.
+bar would do. Anything that explains why it is empty. Overly wordy explanations on screen where maybe an Icon
+or Tooltip would be better.
 
 ## 3. The screen
 
@@ -209,11 +210,11 @@ Two ideas from the turn orb round come after the main build: letting leaders alw
 - "Map" and − + go on top of the small map (Ray, 2026-12-30).
 - Production and Knowledge get a place at the foot of the list.
 - The job settings above, until step 1 draws them.
+- The list is fixed on the left, so the panel no longer docks to other edges.
+- The four colour themes (`ember`, `loam`, `kiln`, `console`) go with `HudStyle`, since the new look
+  fixes what each colour means. #569 needs a new subject then.
 
 ## 10. Not decided
 
-- **Ray's "never use" list.** Section 2 has a draft.
-- **The four colour themes** (`ember`, `loam`, `kiln`, `console`). Proposed: they go with `HudStyle`,
-  since the new look fixes what each colour means. #569 would then be about something else.
 - **Paintings.** One ground per kind of terrain (38), with people, crops, animals and buildings laid over
   it. Until a ground is painted, the nearest one stands in.
