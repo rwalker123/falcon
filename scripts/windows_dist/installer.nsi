@@ -15,6 +15,8 @@ Unicode true
 ; and .onInit / un.onInit override a folder given on the command line. The game's own files (saves,
 ; settings) are elsewhere and are never touched.
 !define FOLDER "$LOCALAPPDATA\Programs\Out of the Cradle"
+; Where the installed game is moved just before it is deleted.
+!define OLD_FOLDER "${FOLDER}.old"
 
 Name "${NAME}"
 OutFile "${OUT_FILE}"
@@ -32,14 +34,24 @@ BrandingText "${NAME} ${VERSION}"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
-; Deletes the installed game, waiting for the player to close it: Windows keeps a running program's
-; files locked, and installing over them would leave a mix of two builds.
+; Deletes the installed game, waiting for the player to close it.
+; ⛔ RENAME FIRST, DELETE SECOND. Windows refuses to rename a folder while a program in it is running,
+; so the rename is the check, and Cancel leaves the installed game whole. RMDir /r is no check: it
+; deletes every file that is not locked, the uninstaller included, and only then reports a failure.
 !macro REMOVE_GAME
+  ; A program's current folder counts as in use, and that includes this one.
+  SetOutPath "$TEMP"
   remove_game:
-    RMDir /r "$INSTDIR"
+    ; Left behind if an earlier run was interrupted; the rename cannot succeed while it exists.
+    RMDir /r "${OLD_FOLDER}"
     IfFileExists "$INSTDIR\*.*" 0 game_removed
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${NAME} is still running. Close it, then choose Retry." /SD IDCANCEL IDRETRY remove_game
+    ClearErrors
+    Rename "$INSTDIR" "${OLD_FOLDER}"
+    IfErrors 0 game_moved
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${NAME} is still running, or its folder is open. Close it, then choose Retry." /SD IDCANCEL IDRETRY remove_game
     Abort
+  game_moved:
+    RMDir /r "${OLD_FOLDER}"
   game_removed:
 !macroend
 

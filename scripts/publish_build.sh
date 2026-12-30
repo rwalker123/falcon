@@ -12,8 +12,9 @@
 # inside R2, so the two can never be different builds of the same number.
 #
 # `last_build` is the newest build number taken. It is written BEFORE the games, so a publish that
-# fails part way never hands its number to a different build. build.json is written after them: while
-# a publish runs, or after one failed, a channel's games can be newer than its build.json says.
+# fails part way never hands its number to a different build. It only ever goes up: publishing an
+# older build again, to go back to it, leaves it alone. build.json is written after the games: while a
+# publish runs, or after one failed, a channel's games can differ from what its build.json says.
 #
 # Usage:  scripts/publish_build.sh <build number> <commit sha> <setup exe> <windows zip> <macos dmg>
 #         scripts/publish_build.sh --last-build     print the newest build number taken, or 0 if none
@@ -35,17 +36,23 @@ if ! grep -qx "$remote:" <<<"$remotes"; then
     exit 2
 fi
 
-if [[ "${1:-}" == "--last-build" ]]; then
+# Prints the newest build number taken, or 0 if none.
+read_last_build() {
+    local files
     # List first: "no build yet" is an answer, but an unreachable bucket must stop the release.
     if ! files="$(rclone lsf --files-only "$root")"; then
         echo "Could not read the '$bucket' bucket (the error is above)." >&2
-        exit 1
+        return 1
     fi
     if grep -qx "last_build" <<<"$files"; then
         rclone cat "$root/last_build" | jq -e 'numbers'
     else
         echo 0
     fi
+}
+
+if [[ "${1:-}" == "--last-build" ]]; then
+    read_last_build
     exit 0
 fi
 
@@ -71,8 +78,13 @@ trap 'rm -rf "$work"' EXIT
 jq -n --argjson build "$build" --arg sha "$sha" --arg published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     '{build: $build, sha: $sha, published: $published}' > "$work/build.json"
 
-echo "$build" > "$work/last_build"
-put "$work/last_build" last_build
+last_build="$(read_last_build)"
+if (( build > last_build )); then
+    echo "$build" > "$work/last_build"
+    put "$work/last_build" last_build
+elif (( build < last_build )); then
+    echo "b$build is older than b$last_build; the next release will still be b$(( last_build + 1 ))."
+fi
 
 echo "Uploading b$build to daily..."
 # The saved file's name carries the build number, so a player can say which build they have.

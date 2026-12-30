@@ -42,8 +42,9 @@ model on the first build (`.claude/rules/client/narrator.md`).
 - **Windows** (`scripts/windows_dist/installer.nsi`, built with NSIS): installs for the current user
   in `%LOCALAPPDATA%\Programs\Out of the Cradle`, so it needs no administrator password. It adds
   Start menu and desktop shortcuts and an entry in Settings ▸ Apps. Installing over an old version
-  replaces it whole, after asking the player to close the game. ⛔ The folder is fixed on purpose:
-  updating and uninstalling delete it, so it must never hold anything else.
+  replaces it whole. If the game is running, the installer and uninstaller ask the player to close
+  it, and Cancel leaves the installed game as it was. ⛔ The folder is fixed on purpose: updating
+  and uninstalling delete it, so it must never hold anything else.
 - **macOS**: a `.dmg` with the app beside an Applications shortcut. The window's layout is the
   committed `scripts/macos_dist/dmg_layout.DS_Store`, written by `make_dmg_layout.py`.
 
@@ -107,8 +108,9 @@ opens only for people with access to the repo.
   branch replaces the main build for everyone who downloads it. If only the upload fails, the
   script prints the command that retries it without rebuilding.
 - **The build number is one past the newest one taken**, read from `last_build` in the bucket. A
-  publish that fails keeps its number, so no two builds share one. The number is in
-  the name the player's browser saves (`OutOfTheCradle-setup-b<N>.exe`).
+  publish that fails keeps its number, and publishing an older build again never lowers it, so no
+  two builds share one. The number is in the name the player's browser saves
+  (`OutOfTheCradle-setup-b<N>.exe`).
 - **Publishing starts the full Rust checks** (`.github/workflows/rust.yml`) on the branch it
   built. Merges to `main` do not run them; otherwise `main` is tested as a whole only on the 1st
   and 15th of each month, and after a dependency or toolchain change.
