@@ -4,7 +4,7 @@ extends RefCounted
 ## THE SPOKEN NARRATOR (docs/plan_telling_narrator.md) — the controller half. It owns the native
 ## `NarratorEngine`, the `AudioStreamPlayer` it speaks through, the lines of the page being read and
 ## the current voice medium. `HudLayer` holds one as `_narrator` and delegates thinly; the
-## triggers (a page turn, the opening card, a fork) are signals other controllers emit and the HUD
+## triggers (a leaf of the Telling, a fork) are signals other controllers emit and the HUD
 ## wires to `speak` / `stop`.
 ##
 ## ## THE NEWEST REQUEST WINS
@@ -46,6 +46,8 @@ var _pending_ids: Array[int] = []
 var _streams: Dictionary = {}
 ## Each request id's line, for naming it if it has no pronunciation.
 var _texts: Dictionary = {}
+## Each request id's pause anchors: (character index, seconds).
+var _anchors: Dictionary = {}
 var _next_index: int = 0
 var _is_speaking: bool = false
 ## The source whose `speak` currently owns playback (`HudNarratorVocab.SOURCE_*`).
@@ -73,6 +75,7 @@ func speak(lines: PackedStringArray, source: String = HudNarratorVocab.SOURCE_NO
 	_engine.call("cancel_all")
 	_results_owner_id = get_instance_id()
 	_texts.clear()
+	_anchors.clear()
 	var row: Dictionary = HudNarratorVocab.VOICES.get(
 		_medium_id, HudNarratorVocab.VOICES[HudNarratorVocab.MEDIUM_ORAL])
 	var voice := String(row[HudNarratorVocab.KEY_VOICE])
@@ -94,7 +97,7 @@ func stop_source(source: String) -> void:
 	if source == _owner:
 		stop()
 
-## Load the model as soon as narration can run here, so the first line (the opening card's) is not
+## Load the model as soon as narration can run here, so the first line of a new game is not
 ## delayed by it. Called by the HUD once it is in the tree; inert under every harness, because
 ## `_ensure_configured` never configures outside the game scene.
 func activate() -> void:
@@ -109,6 +112,8 @@ func stop() -> void:
 		_player.stop()
 	_pending_ids.clear()
 	_streams.clear()
+	_texts.clear()
+	_anchors.clear()
 	_next_index = 0
 	_is_speaking = false
 	_pause_left = 0.0
@@ -118,6 +123,51 @@ func stop() -> void:
 ## The wait for the first line to be ready is not reading.
 func is_reading() -> bool:
 	return _is_speaking or (_next_index > 0 and _next_index < _pending_ids.size())
+
+## Where the voice is in `text`, read-only: `{state}` and, while speaking, `{position}` in characters.
+func line_progress(text: String) -> Dictionary:
+	var line := text.strip_edges()
+	var found := -1
+	if ClientSettings.narration_enabled and _engine != null and _results_owner_id == get_instance_id():
+		for index in range(_pending_ids.size()):
+			if _texts.get(_pending_ids[index], "") != line:
+				continue
+			found = index
+			# The copy being read, or still to be read, wins over one already read.
+			if index >= _next_index - 1:
+				break
+	if found < 0:
+		return _line_state(HudNarratorVocab.LINE_OFF)
+	var id := _pending_ids[found]
+	if _streams.has(id) and _streams[id] == null:
+		return _line_state(HudNarratorVocab.LINE_OFF)
+	if found >= _next_index:
+		return _line_state(HudNarratorVocab.LINE_WAITING)
+	if found < _next_index - 1 or not _is_speaking:
+		return _line_state(HudNarratorVocab.LINE_DONE)
+	var progress := _line_state(HudNarratorVocab.LINE_SPEAKING)
+	progress[HudNarratorVocab.POSITION_KEY] = character_at(
+		_anchors.get(id, PackedVector2Array()), _heard_seconds())
+	return progress
+
+static func _line_state(state: String) -> Dictionary:
+	return {HudNarratorVocab.STATE_KEY: state}
+
+## The second of the playing line that is reaching the ears now.
+func _heard_seconds() -> float:
+	return maxf(0.0, _player.get_playback_position() + AudioServer.get_time_since_last_mix()
+		- AudioServer.get_output_latency())
+
+## The character reached at `seconds`, straight between the anchors either side.
+static func character_at(anchors: PackedVector2Array, seconds: float) -> float:
+	if anchors.is_empty():
+		return 0.0
+	for index in range(1, anchors.size()):
+		var to := anchors[index]
+		if seconds < to.y:
+			var from := anchors[index - 1]
+			return lerpf(from.x, to.x, clampf((seconds - from.y) / maxf(to.y - from.y, 0.01), 0.0, 1.0))
+	return anchors[anchors.size() - 1].x
 
 ## Driven every frame by the HUD: collects finished lines and starts the next one when due.
 func process(delta: float) -> void:
@@ -172,6 +222,7 @@ func _collect_finished() -> void:
 		stream.stereo = false
 		stream.data = result[HudNarratorVocab.PCM_KEY]
 		_streams[id] = stream
+		_anchors[id] = result.get(HudNarratorVocab.ANCHORS_KEY, PackedVector2Array())
 
 ## A line with no pronunciation is reported once per process; every other error, each time.
 func _warn_synthesis_error(result: Dictionary, text: String) -> void:

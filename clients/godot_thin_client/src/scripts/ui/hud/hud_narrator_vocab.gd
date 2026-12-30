@@ -6,7 +6,7 @@ extends RefCounted
 ## for. The voice table is a LEVER judged by ear in playtest, not a gate on the build.
 
 # ---- voice per medium ------------------------------------------------------
-## A table with a fallback row, never a `match` (`TellingPanel.MEDIUM_STYLES`' rule): `mediumId` is
+## A table with a fallback row, never a `match` (`HudTellingVocab.MEDIA`'s rule): `mediumId` is
 ## free-form on the wire, so an unknown id speaks as the first rung.
 const MEDIUM_ORAL := "oral"
 const KEY_VOICE := "voice"
@@ -21,7 +21,6 @@ const VOICES := {
 ## another source's `speak` has taken over (the newest request still preempts any other).
 const SOURCE_NONE := ""
 const SOURCE_PANEL := "panel"
-const SOURCE_OPENING := "opening"
 const SOURCE_FORK := "fork"
 
 ## Silence between the lines of one page.
@@ -34,6 +33,16 @@ const ERROR_KEY := "error"
 ## Set on an error result whose line has no pronunciation in the lexicon.
 const UNPRONOUNCEABLE_KEY := "unpronounceable"
 const ID_KEY := "id"
+## `PackedVector2Array` of (character index, seconds) on a finished line.
+const ANCHORS_KEY := "anchors"
+## `NarratorController.line_progress`'s answer: a state, and the character position while speaking.
+const STATE_KEY := "state"
+const POSITION_KEY := "position"
+## Narration cannot or will not read the line.
+const LINE_OFF := "off"
+const LINE_WAITING := "waiting"
+const LINE_SPEAKING := "speaking"
+const LINE_DONE := "done"
 ## `NarratorEngine.request` answers this when narration is not configured.
 const NO_REQUEST := -1
 
@@ -57,7 +66,7 @@ const ENGINE_CLASS := "NarratorEngine"
 ## Narration runs only in the game proper: every harness instances HudLayer under its own scene.
 const GAME_SCENE_PATH := "res://src/Main.tscn"
 ## The menu the game boots into: the model loads there, while the player is still choosing, so it is
-## ready by the time the opening card shows. Narration (and its load) is allowed in these two scenes only.
+## ready by the time a new game speaks its opening lines. Narration (and its load) is allowed in these two scenes only.
 const LANDING_SCENE_PATH := "res://src/ui/LandingScreen.tscn"
 const NARRATION_SCENE_PATHS := [GAME_SCENE_PATH, LANDING_SCENE_PATH]
 const PLAYER_NODE_NAME := "NarratorPlayer"

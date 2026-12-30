@@ -14,6 +14,7 @@ const EXPECTED_CHECKPOINTS := 512
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 const FixtureHerd := preload("res://tools/ui_preview/fixtures_herd.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
 const RUNG_FX := preload("res://tools/ui_preview/fixtures_rung.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -1705,6 +1706,7 @@ func _narrow_stage(band: Dictionary) -> void:
 	h._hud.update_band_alerts([band])
 	h._hud.update_warn_off(_section())
 	h._hud.update_dealings([])
+	WorldFx.occupy_right_dock(h._hud, true)
 	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, NARROW_LEFT_RESERVE, false)
 	await h._settle()
 	var region: Rect2 = h._hud.stage().region().get_global_rect()
@@ -1719,6 +1721,7 @@ func _narrow_stage(band: Dictionary) -> void:
 		absf(card.position.x - (region.position.x + HudWarnVocab.PANEL_MARGIN)) <= EDGE_EPSILON)
 	await h._save("warn_places_narrow")
 	h._hud.warn_places().close()
+	WorldFx.occupy_right_dock(h._hud, false)
 	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, 0.0, false)
 	await h._settle()
 

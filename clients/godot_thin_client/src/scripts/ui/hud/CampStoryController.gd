@@ -581,7 +581,7 @@ func _show_threat(id: String, model: Dictionary) -> void:
 	var held := _stage.is_open(id)
 	# The card does not take a busy stage: it waits (an orb row, the strip's badge). The card stays where the owner
 	# left it; the stage's slot is what hides it.
-	_stage.ask(id, _threat_card, title, _nothing, _nothing, true, _on_parked.bind(id))
+	_stage.ask(id, _threat_card, title, _nothing, _nothing, _on_parked.bind(id))
 	if held:
 		_stage.refit_surface(id)
 

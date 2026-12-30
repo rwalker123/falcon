@@ -15,6 +15,14 @@ const KIND_FOOD := "food"
 const KIND_FODDER := "fodder"
 const ROW_ORDER_KIND_KEY := "order_kind"
 const ROW_CHIEF_OWNED_KEY := "chief_owned"
+## A labor row's food figures (`product_of`). The need row is the hunt row that moves with its herd;
+## the staffed keys sum to the sim's `staffing.total()`.
+const ROW_NEED_KEY := "move_with_herd"
+const ROW_SUSTAINABLE_YIELD_KEY := "sustainable_yield"
+const ROW_REALIZED_YIELD_KEY := "realized_yield"
+const ROW_EATEN_SHORTFALL_KEY := "eaten_shortfall"
+const ROW_STANDING_YIELD_KEY := "standing_yield"
+const ROW_STAFFED_KEYS: Array[String] = ["keepers_staffed", "kitted_staffed", "bare_staffed"]
 ## `leader_kind` 0 is no leader (`HudFormat.LEADER_KIND_NONE`); 2 is an elders' council.
 const LEADER_KIND_NONE := 0
 const LEADER_KIND_COUNCIL := 2
@@ -310,7 +318,8 @@ const EASE_LEARNING_FORMAT := "Above %d turns, every row eases to Learning."
 const CUT_BEST_FORMAT := "%s every meadow at Best and never overdraws."
 const NO_ROWS := "Nobody is sent while the order is met."
 const BYPRODUCT_FORMAT := "Also brings in hide +%.1f and bone +%.1f a turn."
-const FODDER_COMES_HOME_FORMAT := "+%.2f fodder comes home with the food from %s."
+## The Next turn total's split: the chief's possessive, his crews' figure, the player's.
+const TAKE_SPLIT_TOOLTIP_FORMAT := "%s crews: +%.2f\nYour crews: +%.2f"
 
 const CHIEF_ROW_DISABLED_TIP_FORMAT := "%s this while the order runs it. Press Crew it yourself to take it back."
 
@@ -804,19 +813,32 @@ static func tone_color(tone: StringName) -> Color:
 
 # ---- Rows: what a labor row brings in --------------------------------------------------------------
 
-## What a row brought in of an order's product last turn, per turn. `row` is a labor assignment dict.
+## What a row brings in of an order's product, per turn, as `BandOrderState.take` sums it: food at its
+## steady income (`food_of`), the rest at last turn's landing. `row` is a wire labor assignment dict.
 static func product_of(row: Dictionary, kind: String) -> float:
     match kind:
         KIND_FOOD:
-            if row.has("realized_yield"):
-                return float(row["realized_yield"])
-            return float(row.get("actual_yield", 0.0))
+            return food_of(row)
         KIND_FODDER:
             return float(row.get("fodder_yield", 0.0))
     for entry in row.get("material_yield", []):
         if entry is Dictionary and String((entry as Dictionary).get("material_id", "")) == kind:
             return float((entry as Dictionary).get("amount", 0.0))
     return 0.0
+
+## A row's steady food income a turn, the sim's `LaborAllocation::steady_food`: a need row reads its
+## herd's sustainable rate; a row with a crew or a party out reads its realized rate less what spoils
+## uneaten; any other row pays only its standing yield (milk and eggs).
+static func food_of(row: Dictionary) -> float:
+    if bool(row.get(ROW_NEED_KEY, false)):
+        return float(row.get(ROW_SUSTAINABLE_YIELD_KEY, 0.0))
+    var crew := int(row.get(SourceForecast.ASSIGNMENT_PARTY_WORKERS_KEY, 0))
+    for key in ROW_STAFFED_KEYS:
+        crew += int(row.get(key, 0))
+    if crew > 0:
+        return float(row.get(ROW_REALIZED_YIELD_KEY, 0.0)) \
+            * (1.0 - float(row.get(ROW_EATEN_SHORTFALL_KEY, 0.0)))
+    return float(row.get(ROW_STANDING_YIELD_KEY, 0.0))
 
 ## The band's store of one material (`material_store` rows).
 static func store_amount(band: Dictionary, material: String) -> float:

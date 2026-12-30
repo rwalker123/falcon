@@ -3786,10 +3786,6 @@ func _send_runtime_command(line: String, message: String,
 
 ## ESC PRECEDENCE, as data. Which surface claims the key, innermost first:
 ##   (1) an open pause menu resumes;
-##   (1b) the OPENING CARD hands off to the outfitting card — the same thing its button does. It is
-##       modal (a scrim over everything), so nothing behind it can be the surface the player means.
-##       `opening_card_open` is the trailing parameter and defaults false, so a caller that predates
-##       the card asks the chain it always asked;
 ##   (2) an open COMPOSE SHEET closes — it is the innermost working surface, so it claims ESC ahead
 ##       of targeting (docs/plan_tile_panel_layout.md §15);
 ##   (3) active targeting keeps ESC for MapView's targeting-cancel path (we must NOT consume it);
@@ -3825,7 +3821,6 @@ func _send_runtime_command(line: String, message: String,
 ## knowledge screen up and nothing selected, ESC still falls through to the pause menu exactly as it
 ## did before — the plan asks ESC to close the reading and asks nothing about closing the screen.
 const ESC_RESUME := "resume"
-const ESC_OPENING_CARD := "opening_card"
 const ESC_COMPOSE_SHEET := "compose_sheet"
 ## The Supply sheet (#1075) is a modal like the compose sheet: it answers ESC ahead of a pick or the stage.
 const ESC_SUPPLY_SHEET := "supply_sheet"
@@ -3845,12 +3840,10 @@ const ESC_PAUSE := "pause"
 
 static func escape_claimant(pause_open: bool, compose_open: bool, targeting: bool,
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
-        opening_card_open: bool = false, stage_open: bool = false, order_of_battle_open: bool = false,
+        stage_open: bool = false, order_of_battle_open: bool = false,
         supply_sheet_open: bool = false, leader_sheet_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
-    if opening_card_open:
-        return ESC_OPENING_CARD
     if compose_open:
         return ESC_COMPOSE_SHEET
     if supply_sheet_open:
@@ -3885,7 +3878,6 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_work_inspector_open") and bool(hud.call("is_work_inspector_open")),
             hud != null and hud.has_method("is_knowledge_detail_open") and bool(hud.call("is_knowledge_detail_open")),
             hud != null and hud.has_method("is_verb_form_open") and bool(hud.call("is_verb_form_open")),
-            hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")),
             hud != null and hud.has_method("is_stage_open") and bool(hud.call("is_stage_open")),
             hud != null and hud.has_method("order_of_battle_has_escape_step") and bool(hud.call("order_of_battle_has_escape_step")),
             hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")),
@@ -3897,9 +3889,6 @@ func _unhandled_input(event: InputEvent) -> void:
                 if not (pause_menu != null and pause_menu.has_method("consume_escape")
                         and bool(pause_menu.call("consume_escape"))):
                     _hide_pause_menu()
-                get_viewport().set_input_as_handled()
-            ESC_OPENING_CARD:
-                hud.call("dismiss_opening_card")
                 get_viewport().set_input_as_handled()
             ESC_COMPOSE_SHEET:
                 hud.call("close_compose_sheet")
@@ -4038,7 +4027,7 @@ func _reserver_overlays_map(id: StringName, edge: int) -> bool:
 ## COLUMNS their full height across the entire window. That is right exactly when the HUD has something
 ## in that strip the card would otherwise be drawn over:
 ##
-## - **TOP** — the HUD's top-right column (turn, faction totals, the Telling card) lives there, and the
+## - **TOP** — the HUD's top-right column (the Victory card and the floating Telling) lives there, and the
 ##   card is a CENTRED island with open strip either side of it. Yielding pushed that whole column DOWN
 ##   below the strip, stranding it in the middle of the map while the space it belongs in sat empty
 ##   beside the card. It belongs BESIDE the card, which is what it gets when the HUD does not yield.
@@ -4237,10 +4226,9 @@ static func band_panel_lateral_bounds(edge: int, size: float, hud_layer: Node) -
 ## **The other half of the conditional inset, and the half `set_reserved_inset` structurally cannot
 ## do.** When the HUD keeps a BOTTOM band dock's strip, `DockRowController` has parked the minimap,
 ## the zoom rail and the turn orb into the card's chrome rail — which is pinned FLUSH to the screen's
-## trailing edge, the corner the right dock's own cards occupy. Measured on a 2560×1080 canvas: the
-## Telling card at its page cap, the Victory card and an 11-row Terrain Types legend put the right
-## dock's content at y 170→1151 against a strip whose top edge is 720, so the legend card alone lands
-## 334px inside the parked chrome. It is not a hypothetical future card; `L` and `V` reach it today.
+## trailing edge, the corner the right dock occupies. The right dock holds only the Victory card (and is
+## hidden when that is off), but its clip box is sized by the dock and not by what is in it, so without
+## the clearance the box reaches into the parked chrome and a card growing inside it could be drawn there.
 ##
 ## **Only the RIGHT column yields, and that asymmetry is the point.** The LEFT column has nothing in
 ## that strip — the band card is centred and holds clear of it — and its full height across the whole
@@ -4640,6 +4628,9 @@ func _toggle_victory_visibility() -> void:
         return
     if hud.has_method("toggle_victory"):
         _hud_invoke("toggle_victory")
+        # An empty right dock takes no width, so what keeps clear of it moves with the card.
+        _update_event_dock_insets()
+        _update_band_panel_lateral_bounds()
 
 # FOG OF WAR IS SERVER-AUTHORITATIVE. The sim owns `fog_enabled` on its config — it gates BOTH the
 # visibility raster and the herd display list, which is the point: with fog off the fauna the filter

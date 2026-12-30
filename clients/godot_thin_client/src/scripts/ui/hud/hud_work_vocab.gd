@@ -1227,28 +1227,92 @@ static func dig_load_line(assignment: Dictionary, material: String) -> String:
     return line + (DIG_LOAD_HOME_CLAUSE_ONE_FORMAT if home_in == WORK_ROW_PARTY_TURNS_SINGULAR \
         else DIG_LOAD_HOME_CLAUSE_FORMAT % home_in)
 
-## **WHAT THE WALK HOME LOSES TO ROT** (#706) — food whose keeping class's shelf life is shorter than
-## the walk rots before its pack lands. ONE sentence for both surfaces that state it: the compose
-## sheet's PER TURN box (an amber bullet under the numbers) and a committed far row's party block.
-## Two registers off the same pair — everything rots (the rate home rounds to nothing), or part does.
-## Present only when the lost rate clears `SourceForecast.has_component`.
-const ROT_ALL_TEXT := "Every pack rots before it gets home"
-const ROT_RATE_FORMAT := "%s food a turn rots on the way home"
-## The row's rate line is signed, so the row states the loss as a debit; the sheet's bullet does not.
-const WORK_ROW_PARTY_SPOILS_LEAD := "−"
+## **WHAT ROTS OF WHAT A FAR PARTY TAKES** (#706). `spoiled_rate_home` sums two losses and
+## `transit_keeps_turns` tells them apart: above 0 a food class keeps shorter than the walk and rots on
+## it, 0 with a loss means it rotted at the source waiting for a carrier (a kill, or a gather).
+## ONE wording for the two surfaces that state it: the compose sheet's amber bullet (`rot_line`) and a
+## committed far row's `⚠` hover (`rot_warn`). Present only when the lost rate clears
+## `SourceForecast.has_component`; everything lost when the rate home does not.
+const ROT_AT_KILL := "at the kill"
+const ROT_BEFORE_CARRIED := "before it is carried home"
+const ROT_ON_WAY_HOME := "on the way home"
+const ROT_RATE_FORMAT := "%s food a turn rots %s"
+const ROT_ALL_FORMAT := "All of it rots %s"
 
-## The rot sentence for a rate home and the rate lost on the walk, or `""` when nothing rots.
-## `lead` prefixes the partial register's figure (`WORK_ROW_PARTY_SPOILS_LEAD` on the row).
-static func rot_line(spoiled: float, rate_home: float, lead: String = "") -> String:
+const ROT_WARN_LINE_FORMAT := "⚠ %s"
+const ROT_FIX_LINE_FORMAT := "Fix: %s"
+const ROT_WARN_SEPARATOR := "\n"
+## `[animal, loads, workers, crew noun, carry verb, loads carried]`, each carrier taking one load.
+const ROT_LOADS_LINE_FORMAT := "1 %s is %d loads · %d %s %s %d"
+const ROT_CARRY_ONE := "carries"
+const ROT_CARRY_MANY := "carry"
+## `[turns, turn word]`.
+const ROT_KEEPS_LINE_FORMAT := "It keeps %d %s, too short for this walk"
+const ROT_FIX_WALK := "move the camp closer or build a road"
+## `[loads, crew noun]` / `[crew noun]`; `ROT_REMEDY_FORMAT` appends what the player can raise, if anything.
+const ROT_FIX_CREW_FORMAT := "%d %s here"
+const ROT_FIX_MORE_FORMAT := "more %s here"
+const ROT_REMEDY_FORMAT := " · %s"
+const ROT_REMEDY_NONE := ""
+const ROT_REMEDY_MAX := "raise its Max"
+const ROT_REMEDY_PRIORITY := "raise its Priority"
+const ROT_PLURAL_SUFFIX := "s"
+## No load count to state: the caller could not price one (unknown pack or body, or a kit-short row).
+const ROT_LOADS_UNKNOWN := 0
+
+## Where the loss happens, for a row or sheet of `kind` (`SourceForecast.LABOR_KIND_*`).
+static func rot_place(kind: String, transit_keeps_turns: float) -> String:
+    if transit_keeps_turns > 0.0:
+        return ROT_ON_WAY_HOME
+    return ROT_AT_KILL if kind == SourceForecast.LABOR_KIND_HUNT else ROT_BEFORE_CARRIED
+
+## The one sentence saying how much rots and where, or `""` when nothing rots.
+static func rot_line(spoiled: float, rate_home: float, kind: String,
+        transit_keeps_turns: float) -> String:
     if not SourceForecast.has_component(spoiled):
         return ""
+    var place := rot_place(kind, transit_keeps_turns)
     if not SourceForecast.has_component(rate_home):
-        return ROT_ALL_TEXT
-    return lead + ROT_RATE_FORMAT % SourceForecast.format_magnitude(spoiled)
+        return ROT_ALL_FORMAT % place
+    return ROT_RATE_FORMAT % [SourceForecast.format_magnitude(spoiled), place]
 
-## Is this party line the rot line? The one test the row's builder tints by.
-static func is_party_spoils_line(text: String) -> bool:
-    return text == ROT_ALL_TEXT or text.begins_with(WORK_ROW_PARTY_SPOILS_LEAD)
+## **WHAT THE PLAYER CAN RAISE TO GET MORE HANDS ONTO THE ROW**, or `ROT_REMEDY_NONE`. A row at its Max
+## (`max_workers` 0 = no Max) is held by the Max. Priority helps only below High, on a row the player crews
+## (a hand command on a chief's row is refused), and only up to `hold_crew`, the most the sim deals it.
+static func rot_remedy(row_workers: int, max_workers: int, hold_crew: int, priority: String,
+        chief_owned: bool) -> String:
+    if chief_owned:
+        return ROT_REMEDY_NONE
+    if max_workers > 0 and row_workers >= max_workers:
+        return ROT_REMEDY_MAX
+    if row_workers < hold_crew and work_priority_of(priority) != WORK_PRIORITY_HIGH:
+        return ROT_REMEDY_PRIORITY
+    return ROT_REMEDY_NONE
+
+## **A FAR ROW'S ROT WARNING**, the `⚠ reason` over `Fix: remedy` shape of `SHORT_CREW_HANDS_FORMAT`, or
+## `""` when nothing rots. `loads` is how many carriers one animal needs (`ROT_LOADS_UNKNOWN` = not
+## priced), `workers` the party's posted hands, `crew_noun` the row's lower-cased plural, `remedy`
+## `rot_remedy`'s answer.
+static func rot_warn(spoiled: float, rate_home: float, kind: String, transit_keeps_turns: float,
+        workers: int, loads: int, animal: String, crew_noun: String, remedy: String) -> String:
+    var head := rot_line(spoiled, rate_home, kind, transit_keeps_turns)
+    if head == "":
+        return ""
+    var lines: Array[String] = [ROT_WARN_LINE_FORMAT % head]
+    var remedy_clause := "" if remedy == ROT_REMEDY_NONE else ROT_REMEDY_FORMAT % remedy
+    if transit_keeps_turns > 0.0:
+        var turns := roundi(transit_keeps_turns)
+        lines.append(ROT_KEEPS_LINE_FORMAT % [turns, need_turns_word(turns)])
+        lines.append(ROT_FIX_LINE_FORMAT % ROT_FIX_WALK)
+    elif kind == SourceForecast.LABOR_KIND_HUNT and loads > workers:
+        var single := workers == WORK_ROW_PARTY_TURNS_SINGULAR
+        lines.append(ROT_LOADS_LINE_FORMAT % [animal, loads, workers,
+            crew_noun.trim_suffix(ROT_PLURAL_SUFFIX) if single else crew_noun,
+            ROT_CARRY_ONE if single else ROT_CARRY_MANY, workers])
+        lines.append(ROT_FIX_LINE_FORMAT % (ROT_FIX_CREW_FORMAT % [loads, crew_noun] + remedy_clause))
+    else:
+        lines.append(ROT_FIX_LINE_FORMAT % (ROT_FIX_MORE_FORMAT % crew_noun + remedy_clause))
+    return ROT_WARN_SEPARATOR.join(PackedStringArray(lines))
 
 ## The count at which both singular forks are taken. Its own const rather than a bare `1`, and
 ## deliberately NOT a read of `DetailFormat.BUILD_TURNS_SINGULAR`: a vocab leaf reaching for a
@@ -1432,11 +1496,6 @@ static func party_block_lines(party: Dictionary, crew_noun: String,
     elif walking > 0:
         lines.append(WORK_ROW_PARTY_WALKING_OUT_FORMAT % [walk_target, walking])
     # The soonest load home is the row's one load line (`row_homeward_line`), not a line of the party block.
-    var rot := rot_line(float(party.get(SourceForecast.ASSIGNMENT_SPOILED_RATE_HOME_KEY, 0.0)),
-        float(party.get(SourceForecast.ASSIGNMENT_NET_RATE_HOME_KEY, 0.0)),
-        WORK_ROW_PARTY_SPOILS_LEAD)
-    if rot != "":
-        lines.append(rot)
     return lines
 
 ## ⛔ **THE ROW'S GEAR MARK — A MARK OF ITS OWN, NOT A SECOND ⚠.** A row short of GEAR and a row
@@ -1614,6 +1673,23 @@ static func short_crew_reason(short: int, kit_names: String) -> String:
     if kit_names != "":
         return SHORT_CREW_KIT_FORMAT % [short, noun, kit_names, kit_names]
     return SHORT_CREW_HANDS_FORMAT % [short, noun]
+
+## One `⚠` hover line per short kit item the band cannot make now: `[item, the sim's own reason]`.
+const CANT_MAKE_FORMAT := "Can't make %s yet: %s"
+
+static func cant_make_line(item_name: String, reason: String) -> String:
+    return CANT_MAKE_FORMAT % [item_name, reason.left(1).to_lower() + reason.substr(1)]
+
+## The item ids of every short line of a `kit_toe`, in the table's order, once each.
+static func toe_short_item_ids(lines: Array) -> Array[String]:
+    var ids: Array[String] = []
+    for row_variant in lines:
+        if not (row_variant is Dictionary) or not pool_toe_row_is_short(row_variant):
+            continue
+        var id := String((row_variant as Dictionary).get(HudBandLaborState.POOL_TOE_ITEM_KEY, ""))
+        if id != "" and not ids.has(id):
+            ids.append(id)
+    return ids
 
 ## **A TAKE ROW'S KIT NOTE** — the row's own `kit_toe` read the same way: `Short of baskets`, `Short of
 ## spears and sleds`. It is the 🎒 mark's hover and the inspector's KITS line.

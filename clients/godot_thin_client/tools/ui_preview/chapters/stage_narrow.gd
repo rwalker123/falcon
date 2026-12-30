@@ -13,7 +13,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk; **the order is load-bearing** (`test-harnesses.md`).
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 46
+const EXPECTED_CHECKPOINTS := 41
 ## A scroll offset past the bench, so the ledger fills the view (the scroll clamps it to its end).
 const LEDGER_SCROLL_TARGET := 100000
 
@@ -22,7 +22,7 @@ const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
 const StoryFx := preload("res://tools/ui_preview/chapters/camp_story_fixtures.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
-const OpeningCard := preload("res://tools/ui_preview/chapters/opening_card.gd")
+const LoadoutChapter := preload("res://tools/ui_preview/chapters/starting_loadout.gd")
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 
 ## The id and depth of the left strip the band panel docked wide would reserve: the stage that is left is about 590px,
@@ -33,9 +33,14 @@ const NARROW_LEFT_RESERVE := 640.0
 const EDGE_EPSILON := 0.5
 ## The widest the narrowed stage may be for the precondition to mean anything (the widest nominal surface is 960).
 const NARROW_STAGE_CEILING := 700.0
+const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
+
 var h
 func run(harness) -> void:
 	h = harness
+	# The claims here are about the room left between BOTH columns.
+	WorldFx.occupy_right_dock(h._hud, true)
+	await h._settle()
 	var stage: StageController = h._hud.stage()
 	stage.reset()
 	h._hud._targeting.cancel_active_targeting()
@@ -51,10 +56,12 @@ func run(harness) -> void:
 	await _camp_cards(stage)
 	await _battle_and_picker(stage)
 	await _army(stage)
-	await _opening_and_loadout(stage)
+	await _outfitting(stage)
 	stage.reset()
 	h._hud.update_pending_forks([])
 	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, 0.0, false)
+	await h._settle()
+	WorldFx.occupy_right_dock(h._hud, false)
 	await h._settle()
 
 func _assert_inside(what: String, card: Control) -> void:
@@ -179,25 +186,21 @@ func _army(stage: StageController) -> void:
 	stage.reset()
 	await h._settle()
 
-func _opening_and_loadout(stage: StageController) -> void:
-	var opening = OpeningCard.new()
-	opening.h = h
-	opening._new_world()
-	h._hud.update_band_alerts([opening._grant_band(true)])
-	h._hud.ingest_command_events(opening._opening_events())
-	await h._settle()
-	await h._settle()
-	_assert_inside("opening card", h._hud.opening_card().panel()._card)
-	await h._save("stage_narrow_opening")
-	h._hud.dismiss_opening_card()
+func _outfitting(stage: StageController) -> void:
+	var loadout = LoadoutChapter.new()
+	loadout.h = h
+	h._hud.reset_world_state()
+	h._hud.update_equipment_config(JSON.stringify(loadout._equipment_config()))
+	h._hud.update_opening_loadout(loadout._campaign())
+	h._hud.update_band_alerts([loadout._grant_band()])
 	await h._settle()
 	await h._settle()
 	_assert_inside("outfitting", h._hud.starting_loadout_panel().panel())
 	await h._save("stage_narrow_outfitting")
 
-## The strip lies inside the stage rect on both edges, and neither it nor the surface overlaps the Telling card
-## ("At the fire"). Static so the main stage chapter reuses it.
-static func assert_strip_and_clear(harness, what: String, card: Control) -> void:
+## The strip lies inside the stage rect on both edges, and both it and the surface are drawn over the
+## floating Telling. Static so the main stage chapter reuses it.
+static func assert_strip_and_clear(harness, what: String, _card: Control) -> void:
 	var stage: StageController = harness._hud.stage()
 	var strip := stage.strip()
 	var bounds: Rect2 = stage.stage_rect()
@@ -206,8 +209,5 @@ static func assert_strip_and_clear(harness, what: String, card: Control) -> void
 			% [what, strip_rect.position.x, strip_rect.end.x, bounds.position.x, bounds.end.x],
 		strip.visible and strip_rect.position.x >= bounds.position.x - EDGE_EPSILON
 		and strip_rect.end.x <= bounds.end.x + EDGE_EPSILON)
-	var telling: Control = harness._hud.telling_panel
-	var telling_rect := telling.get_global_rect() if telling != null and telling.is_visible_in_tree() else Rect2()
-	var card_rect := card.get_global_rect() if card != null else Rect2()
-	harness._assert_hud("stage/%s: neither the strip nor the surface overlaps the At the fire card" % what,
-		not strip_rect.intersects(telling_rect) and not card_rect.intersects(telling_rect))
+	harness._assert_hud("stage/%s: the strip and the surface are drawn over the Telling" % what,
+		stage.root().get_index() > (harness._hud._telling as Node).get_index())

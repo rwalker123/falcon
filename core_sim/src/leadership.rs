@@ -635,8 +635,8 @@ pub struct LeaderJudgement {
 ///   patience 1).
 ///
 /// The order readings are one turn old: the labor pass resolves after `simulate_population`, so they
-/// show what the last turn's take and larder were - accepted, and the same lag the fertility
-/// food-flow reading has.
+/// show the rows and larder the last turn left (food income at its steady rate,
+/// `LaborAllocation::steady_food`) - accepted, and the same lag the fertility food-flow reading has.
 pub fn judge_leader(
     config: &LeadershipMoraleConfig,
     allocation: Option<&LaborAllocation>,

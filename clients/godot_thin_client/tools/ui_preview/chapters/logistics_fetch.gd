@@ -515,7 +515,7 @@ func _goal_sheet() -> void:
 	var sheet: StorePage = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
 	h._assert_hud("the card's door opens the store page on the stage and Esc's claimant is the stage's Back",
 		sheet.is_open() and h._hud.stage().is_showing(HudStageVocab.ID_STORE) and not h._hud.is_supply_sheet_open()
-		and MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, h._hud.is_stage_open(), false,
+		and MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, h._hud.is_stage_open(), false,
 			h._hud.is_supply_sheet_open(), false) == MAIN_SCRIPT.ESC_STAGE_BACK)
 	var rows := _meta_values(sheet, "store_goal_row")
 	h._assert_hud("every good has its row, the 20 held first and the goal-only one next (%d)" % rows.size(),

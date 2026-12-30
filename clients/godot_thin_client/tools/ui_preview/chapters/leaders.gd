@@ -1204,7 +1204,7 @@ func _unit_leader_details(squad: int) -> void:
 		and Main_line(_orders[-1]) == "assign_leader 0 1 pool" and not _sheet().is_open())
 	_press(_door(_oob().view_node().detail(), 1))
 	await _settle_twice()
-	var claimed := MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false,
+	var claimed := MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false,
 		h._hud.is_leader_sheet_open())
 	h._hud.close_leader_sheet()
 	h._assert_hud("details: Esc is claimed by the sheet and leaves the order of battle open",
@@ -1730,7 +1730,7 @@ func _assign() -> void:
 	h._assert_hud("a press on the scrim closes", not sheet.is_open())
 	_controller().open_assign(3)
 	h._assert_hud("Esc is claimed by the leader sheet", MAIN_SCRIPT.escape_claimant(false, false, false, false,
-		false, false, false, false, false, false, h._hud.is_leader_sheet_open()) == MAIN_SCRIPT.ESC_LEADER_SHEET)
+		false, false, false, false, false, h._hud.is_leader_sheet_open()) == MAIN_SCRIPT.ESC_LEADER_SHEET)
 	h._hud.close_leader_sheet()
 
 func _risen_event(id: int, name: String, place: String, band_id: int, seq: int,

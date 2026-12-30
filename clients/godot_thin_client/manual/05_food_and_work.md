@@ -28,6 +28,8 @@ Work far from camp becomes a **work party**. Workers walk the food home in packs
 
 On a hunt set to **Everything**, for a herd more than 2 hexes from camp, you can tick **Leave the kill**. The hunters keep killing and bring nothing home, and the sheet says how long it takes to finish the herd. Then they come home.
 
+A big kill needs enough hunters to carry it, and what is left behind rots. The warning triangle on the work row says why food is rotting and what fixes it.
+
 ## Improving land and herds
 
 The work sheet has a tickbox to **improve** what you are working. Improvements cost work, and the build meter falls back if you neglect it. An improvement that has slipped below finished (a farm at 95%) is a **repair**, not a new build: its work row shows a mallet on an amber fill, its tile line reads "needs repair" until builders are on it, then "being repaired". It is crewed like any other build.

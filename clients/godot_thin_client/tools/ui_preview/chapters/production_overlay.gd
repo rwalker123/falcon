@@ -18,6 +18,7 @@ const NARROW_STAGE_WIDTH := 568.0
 const REAL_STAGE_WIDTH := 768.0
 const ProductionFx := preload("res://tools/ui_preview/fixtures_production.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
@@ -396,6 +397,7 @@ func _tribe_group_claims(bands: Array) -> void:
 ## overlap any of them, and the widths are the fixed ones wherever the room allows.
 func _real_size_states() -> void:
 	h._hud.production()._on_good_picked(PICKED_GOOD)
+	WorldFx.occupy_right_dock(h._hud, true)
 	for size in WINDOW_SIZES:
 		var tag := "%dx%d" % [int(size.x), int(size.y)]
 		h._canvas_size = Vector2i(int(size.x), int(size.y))
@@ -417,6 +419,7 @@ func _real_size_states() -> void:
 		h._assert_hud("%s: the window really is that size (%s)" % [tag, window_rect.size],
 			h.get_window().size == h._canvas_size)
 		await h._save("production_%s" % tag)
+	WorldFx.occupy_right_dock(h._hud, false)
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._settle()
 
@@ -450,7 +453,7 @@ func _close_and_stage_states() -> void:
 	await h._settle()
 	h._assert_hud("choosing the channel again puts the tab back, in front", _controller().is_showing() and _tabs() == [PRODUCTION])
 	h._assert_hud("Esc with the tab held is the stage's Back",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, h._hud.is_stage_open())
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, h._hud.is_stage_open())
 			== MAIN_SCRIPT.ESC_STAGE_BACK)
 	h._hud.stage_back()
 	await h._settle()

@@ -14,7 +14,7 @@ const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
-const EXPECTED_CHECKPOINTS := 61
+const EXPECTED_CHECKPOINTS := 89
 
 var h
 var _workings
@@ -27,6 +27,38 @@ const HAY_X := 70
 const HAY_Y := 19
 const HARVEST_X := 71
 const HARVEST_Y := 18
+## The hex of a store the band keeps.
+const STORE_X := 69
+const STORE_Y := 20
+
+## The per-row food figures sheet: one row per branch of `HudOrdersVocab.food_of`.
+const NEED_HERD_ID := "game_need"
+const FAR_HERD_ID := "game_far"
+const KEPT_HERD_ID := "game_kept"
+const NEED_SUSTAINABLE := 1.1
+const FAR_REALIZED := 2.0
+const FAR_SHORTFALL := 0.25
+const FAR_PARTY := 4
+const KEPT_LEFTOVER_REALIZED := 3.0
+const KEPT_STANDING := 0.3
+const CREWED_REALIZED := 2.4
+## The order's published take: need + far (less the shortfall) + standing + crewed.
+const FIGURES_TAKE := 5.3
+const FIGURES_EXPECTED: Array = ["+1.10", "+1.50", "+0.30", "+2.40"]
+
+## The whole band's take of each order off `chief_band`'s rows: the hay patch's food and the food
+## patch's hay count too.
+const BAND_FOOD_TAKE := 6.86
+const BAND_FODDER_TAKE := 0.65
+## A hunt the player crews, on top of the chief's rows.
+const OWN_HERD_ID := "game_own"
+const OWN_FOOD := 1.2
+const FOOD_TAKE_WITH_OWN := BAND_FOOD_TAKE + OWN_FOOD
+const FOOD_SPLIT_TIP := "Orrin's crews: +6.86\nYour crews: +1.20"
+const COUNCIL_SPLIT_TIP := "The elders' crews: +6.86\nYour crews: +1.20"
+## The wood order with the working-tile stand in the player's hands: his other stand, then yours.
+const WOOD_TAKE := 2.2
+const WOOD_SPLIT_TIP := "Orrin's crews: +0.80\nYour crews: +1.40"
 
 var _sent: Array = []
 
@@ -39,6 +71,8 @@ func run(harness) -> void:
 	await _stone_sheets()
 	await _wood_sheets()
 	await _food_sheets()
+	await _food_store_rows_sheet()
+	await _total_sheets()
 	await _hunt_sheets()
 	h._hud._drawercompose.close_compose_sheet()
 	await h._settle()
@@ -72,19 +106,19 @@ func chief_band(stone_owned: bool = true, wood_owned: bool = true, food_owned: b
 	band["material_store"] = [{"material_id": "stone", "amount": 12.4}, {"material_id": "wood", "amount": 8.0}]
 	var food_refill := 4 if on_hand_food < 20.0 else 0
 	band["band_orders"] = [
-		_order("food", 20, "high", food_owned, 4.0, on_hand_food, [8, 8], [food_refill, food_refill], 6.0),
-		_order("fodder", 10, "normal", food_owned, 2.0, 6.0, [2, 2], [2, 2], 3.0),
+		_order("food", 20, "high", food_owned, 4.0, on_hand_food, [8, 8], [food_refill, food_refill], BAND_FOOD_TAKE),
+		_order("fodder", 10, "normal", food_owned, 2.0, 6.0, [2, 2], [2, 2], BAND_FODDER_TAKE),
 		_order("stone", 30, "normal", stone_owned, 1.0, 12.4, [2, 2], [3, 3], 2.0),
-		_order("wood", 30, "low", wood_owned, 1.5, 8.0, [3, 3], [7, 7], 2.2, wood_sustainable),
+		_order("wood", 30, "low", wood_owned, 1.5, 8.0, [3, 3], [7, 7], WOOD_TAKE, wood_sustainable),
 	]
 	band["labor_assignments"] = [
 		_row("forage", HARVEST_X, HARVEST_Y, 6, "food", food_rows_chief, {"actual_yield": 2.4,
-			"sustainable_yield": 2.4, "fodder_yield": 0.25, "material_yield": [{"material_id": "fibre", "amount": 0.05},
+			"realized_yield": 2.4, "sustainable_yield": 2.4, "fodder_yield": 0.25, "material_yield": [{"material_id": "fibre", "amount": 0.05},
 			{"material_id": "hide", "amount": 0.0}]}),
 		_row("hunt", 70, 17, 8, "food", food_rows_chief, {"fauna_id": HERD_ID, "herd_id": HERD_ID,
-			"actual_yield": 4.4, "sustainable_yield": 4.4, "material_yield": [{"material_id": "hide", "amount": 0.4},
+			"actual_yield": 4.4, "realized_yield": 4.4, "sustainable_yield": 4.4, "material_yield": [{"material_id": "hide", "amount": 0.4},
 			{"material_id": "bone", "amount": 0.2}]}),
-		_row("forage", HAY_X, HAY_Y, 4, "fodder", food_rows_chief, {"actual_yield": 0.06, "fodder_yield": 0.4,
+		_row("forage", HAY_X, HAY_Y, 4, "fodder", food_rows_chief, {"actual_yield": 0.06, "realized_yield": 0.06, "fodder_yield": 0.4,
 			"sustainable_yield": 0.06}),
 		_row("extract", _workings.WORKING_TILE_X, _workings.WORKING_TILE_Y, 5, "stone", stone_owned,
 			{"material": "stone", "fauna_id": "", "material_yield": [{"material_id": "stone", "amount": 2.0}]}),
@@ -405,6 +439,171 @@ func _food_sheets() -> void:
 	h._assert_hud("…with a range/fodder split bar per herd", _find_meta(_sheet(), BandOrdersSheets.META_PEN_BAR) != null)
 	h._assert_hud("…listing the tamed herd that draws fodder beside the pens", _has_text("(63, 17)"))
 	h._assert_hud("…and not the tamed herd its range feeds outright", not _has_text("(60, 15)"))
+	await _food_figures_sheet()
+
+## Each source line's printed figure on the open sheet, in row order.
+func _source_figures(node: Node, out: Array = []) -> Array:
+	if node.is_queued_for_deletion():
+		return out
+	if node.has_meta(BandOrdersSheets.META_SOURCE_ROW):
+		out.append((node.get_child(node.get_child_count() - 1) as Label).text)
+		return out
+	for child in node.get_children():
+		_source_figures(child, out)
+	return out
+
+## A need row between hunts, a far hunt whose packs partly spoil, a stood-down kept herd with a
+## leftover forecast and no crew, and an ordinary crewed patch: the figures sum to the order's take.
+func _food_figures_sheet() -> void:
+	var band := chief_band()
+	band["band_orders"][0]["take"] = FIGURES_TAKE
+	band["labor_assignments"] = [
+		_row("hunt", 70, 17, 0, "food", true, {"fauna_id": NEED_HERD_ID, "herd_id": NEED_HERD_ID,
+			"move_with_herd": true, "realized_yield": 0.0, "sustainable_yield": NEED_SUSTAINABLE}),
+		_row("hunt", 90, 30, FAR_PARTY, "food", true, {"fauna_id": FAR_HERD_ID, "herd_id": FAR_HERD_ID,
+			"realized_yield": FAR_REALIZED, "eaten_shortfall": FAR_SHORTFALL, "party_workers": FAR_PARTY,
+			"sustainable_yield": FAR_REALIZED}),
+		_row("hunt", 66, 19, 0, "food", true, {"fauna_id": KEPT_HERD_ID, "herd_id": KEPT_HERD_ID,
+			"realized_yield": KEPT_LEFTOVER_REALIZED, "standing_yield": KEPT_STANDING,
+			"sustainable_yield": KEPT_LEFTOVER_REALIZED}),
+		_row("forage", HARVEST_X, HARVEST_Y, 6, "food", true, {"realized_yield": CREWED_REALIZED,
+			"sustainable_yield": CREWED_REALIZED}),
+	]
+	_push(band)
+	h._hud._drawercompose.open_order_sheet(int(band["entity"]), "food")
+	await h._settle()
+	await h._save("band_orders_food_figures")
+	var figures := _source_figures(_sheet())
+	h._assert_hud("the Food sheet lists all four sources (got %s)" % str(figures),
+		figures.size() == FIGURES_EXPECTED.size())
+	var names := ["a need row reads its sustainable rate", "a far hunt loses what spoils uneaten",
+		"a stood-down row reads its standing yield, not the leftover forecast",
+		"a crewed row reads its realized rate"]
+	var sum := 0.0
+	for i in range(FIGURES_EXPECTED.size()):
+		var got := String(figures[i]) if i < figures.size() else ""
+		h._assert_hud("%s (got `%s`)" % [names[i], got], got == FIGURES_EXPECTED[i])
+		sum += got.to_float()
+	h._assert_hud("the printed figures sum to the order's take (got %.2f)" % sum,
+		is_equal_approx(sum, FIGURES_TAKE))
+
+## The sim lists a band's store-keeping rows (a tile's store, the band's own) under the food order;
+## they bring no food in, so the sheet names only the real sites.
+func _food_store_rows_sheet() -> void:
+	var band := chief_band()
+	band["band_orders"][0]["take"] = CREWED_REALIZED
+	band["labor_assignments"] = [
+		_row("forage", HARVEST_X, HARVEST_Y, 6, "food", true, {"realized_yield": CREWED_REALIZED,
+			"sustainable_yield": CREWED_REALIZED}),
+		{"kind": "tile", "workers": 2, "target_x": STORE_X, "target_y": STORE_Y, "fauna_id": "",
+			"order_kind": "food", "chief_owned": true, "floor": 0.5, "kit_id": ""},
+		{"kind": "band", "workers": 1, "target_x": 0, "target_y": 0, "fauna_id": "",
+			"order_kind": "food", "chief_owned": true, "floor": 0.5, "kit_id": ""},
+	]
+	await _open_order(band, "food")
+	await h._save("band_orders_food_store_rows")
+	var names := _source_names(_sheet())
+	h._assert_hud("the Food sheet lists the real site (got %s)" % str(names),
+		names.has("Harvest (%d, %d)" % [HARVEST_X, HARVEST_Y]))
+	h._assert_hud("…and neither store row (got %s)" % str(names), names.size() == 1)
+
+## Each source line's name on the open sheet, in row order.
+func _source_names(node: Node, out: Array = []) -> Array:
+	if node.is_queued_for_deletion():
+		return out
+	if node.has_meta(BandOrdersSheets.META_SOURCE_ROW):
+		out.append(String(node.get_meta(BandOrdersSheets.META_SOURCE_ROW)))
+		return out
+	for child in node.get_children():
+		_source_names(child, out)
+	return out
+
+# ---- One total, its split on hover ----------------------------------------------------------------
+
+func _total_label() -> Label:
+	return _find_meta(_sheet(), BandOrdersSheets.META_TAKE_TOTAL) as Label
+
+## The tooltip on the total's figure and on its unit; `?` where they differ or could not be hovered.
+func _total_tip() -> String:
+	var figure := _total_label()
+	var unit := figure.get_parent().get_child(1) as Label
+	for label: Label in [figure, unit]:
+		if label.tooltip_text != "" and label.mouse_filter != Control.MOUSE_FILTER_STOP:
+			return "?"
+	return figure.tooltip_text if figure.tooltip_text == unit.tooltip_text else "?"
+
+func _figure_sum(figures: Array) -> float:
+	var sum := 0.0
+	for figure in figures:
+		sum += String(figure).to_float()
+	return sum
+
+## The `+x.xx` figures the tooltip prints.
+func _tip_sum(tip: String) -> float:
+	var sum := 0.0
+	for line in tip.split("\n"):
+		sum += line.get_slice("+", 1).to_float()
+	return sum
+
+func _assert_total(label: String, take: float, tip: String) -> void:
+	var figures := _source_figures(_sheet())
+	var got := _total_tip()
+	h._assert_hud("%s: the total printed is everything (got `%s`)" % [label, _total_label().text],
+		_total_label().text == "%.2f" % take)
+	h._assert_hud("%s: the printed sources add up to it (got %s)" % [label, str(figures)],
+		is_equal_approx(_figure_sum(figures), take))
+	h._assert_hud("%s: the tooltip splits it (got `%s`)" % [label, got.c_escape()],
+		got == tip and is_equal_approx(_tip_sum(got), take))
+	h._assert_hud("%s: with no separate `yours` line" % label, not _has_text("crews:"))
+
+func _band_with_own_hunt() -> Dictionary:
+	var band := chief_band()
+	band["band_orders"][0]["take"] = FOOD_TAKE_WITH_OWN
+	(band["labor_assignments"] as Array).append(_row("hunt", 68, 16, 3, "food", false,
+		{"fauna_id": OWN_HERD_ID, "herd_id": OWN_HERD_ID, "realized_yield": OWN_FOOD,
+		"sustainable_yield": OWN_FOOD}))
+	return band
+
+func _open_order(band: Dictionary, kind: String) -> void:
+	_push(band)
+	h._hud._drawercompose.close_compose_sheet()
+	h._hud._drawercompose.open_order_sheet(int(band["entity"]), kind)
+	# The sheet's card fits over two frames.
+	await h._settle()
+	await h._settle()
+
+func _total_sheets() -> void:
+	await _open_order(_band_with_own_hunt(), "food")
+	await h._save("band_orders_food_yours")
+	_assert_total("food with a hunt of yours", FOOD_TAKE_WITH_OWN, FOOD_SPLIT_TIP)
+	var council := _band_with_own_hunt()
+	council["leader_kind"] = HudOrdersVocab.LEADER_KIND_COUNCIL
+	await _open_order(council, "food")
+	h._assert_hud("a council's split names the elders", _total_tip() == COUNCIL_SPLIT_TIP)
+
+	await _open_order(chief_band(), "food")
+	h._assert_hud("with no row of yours the total has no tooltip", _total_tip() == "")
+	h._assert_hud("…and every row that brings food in is listed, the hay patch's too",
+		is_equal_approx(_figure_sum(_source_figures(_sheet())), BAND_FOOD_TAKE))
+
+	await _open_order(chief_band(), "fodder")
+	await h._save("band_orders_fodder_total")
+	var figures := _source_figures(_sheet())
+	h._assert_hud("the Fodder sheet lists the food patch's hay as a source (got %s)" % str(figures),
+		figures.size() == 2 and is_equal_approx(_figure_sum(figures), BAND_FODDER_TAKE))
+	h._assert_hud("…once, with no second line saying it comes home",
+		not _has_text("comes home with the food"))
+	h._assert_hud("…and no tooltip, no row being yours", _total_tip() == "")
+
+	var wood := _band_with_player_wood_stand()
+	await _open_order(wood, "wood")
+	await h._save("band_orders_wood_total")
+	_assert_total("wood with a stand of yours", WOOD_TAKE, WOOD_SPLIT_TIP)
+	h._assert_hud("…your stand is marked as yours, below his",
+		_has_text("50% left · yours") and _source_figures(_sheet()) == ["+0.80", "+1.40"])
+	var release := _find_meta(_sheet(), BandOrdersSheets.META_RELEASE) as Button
+	h._assert_hud("…and the release still counts only his stands",
+		release.tooltip_text == "Takes Orrin's 1 wood stand back to you")
 
 # ---- Hunt and gather ---------------------------------------------------------------------------------
 

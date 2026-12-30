@@ -238,7 +238,7 @@ func _present(id: int) -> void:
 	var surface := HudStageVocab.battle_surface(id)
 	var held := _stage.is_open(surface)
 	_stage.ask(surface, panel, _title_of(id), func() -> void: _render(id), func() -> void: _on_stage_closed(id),
-		true, func() -> void: pass)
+		func() -> void: pass)
 	if held:
 		_render(id)
 

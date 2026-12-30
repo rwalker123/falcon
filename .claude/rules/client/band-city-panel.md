@@ -387,7 +387,7 @@ command center**: shown whenever ≥1 player band exists, always displaying a
     (`Main._reserver_overlays_hud`). Insetting the HUD is right exactly when the HUD has something IN
     that strip the card would be drawn over. **BOTTOM**: the bottom bar lives there, so the HUD yields
     and `DockRowController` relocates the minimap and orb into the card's row. **TOP**: the HUD's
-    top-right column (turn, faction totals, the Telling card) lives there, and the card is a centred
+    top-right column (the Victory card and the floating Telling) lives there, and the card is a centred
     island with open strip either side — so yielding pushed that whole column DOWN below the strip,
     stranding it mid-map while the space it belongs in sat empty beside the card.
   - **The exemption is only HALF the fix, and the missing half is why it looks complete.**
@@ -1902,8 +1902,8 @@ into it because a mid-flight resize swept the band. Sabotage with `RIGHT_COLUMN_
 reproduces it deterministically and names the widths.
 
 **`RIGHT_COLUMN_CEILING` is 352, and it is DERIVED FROM THE SCENE rather than measured off a render.**
-It sums three named authored terms — `RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH` (320, `TellingPanel`'s own
-minimum, the widest card in `RightStack`) + `RIGHT_DOCK_SCROLLBAR_SPAN` (8) +
+It sums three named authored terms — `RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH` (320, the width the dock's
+authored minimum gives a card in `RightStack`) + `RIGHT_DOCK_SCROLLBAR_SPAN` (8) +
 `RIGHT_DOCK_MARGIN_SPAN` (24) — which is exactly the 344 the column reserves empty, plus the vertical
 scrollbar that appears when the stack overflows.
 
@@ -1977,12 +1977,13 @@ The measurement that decided it: on a 2560 bottom dock with the strip top at `y=
 those were one keypress away (`V`, `L`), so the region-versus-content distinction did not rescue it: a
 flush rail really would sit under the minimap.
 
-**THE LEGEND CARD HAS SINCE BEEN RETIRED, AND THE CLEARANCE STAYS** (`overlay-channels.md`). The
-tallest the right dock can now reach is the Telling page plus Victory — 718 of that same 720, i.e.
-**two pixels** — so the clearance is holding by a margin no future card can be assumed to leave. What
-changed with it is what a HARNESS can stage: `band_panel_preview`'s negative control moved off the
-CONTENT and onto the CLIP BOX, which is sized by the dock and the clearance rather than by what is in
-it, and is therefore as sharp with an empty dock as with a full one (`harness-band-panel.md`).
+**THE LEGEND CARD AND THE TELLING PAGE HAVE SINCE LEFT THE RIGHT DOCK, AND THE CLEARANCE STAYS**
+(`overlay-channels.md`, `telling-panel.md`). The dock now holds only the Victory card and is hidden
+while that is off, so nothing in it reaches the strip today. The clearance is for the next card: the
+dock's clip box still runs into the parked chrome without it. What changed is what a HARNESS can
+stage: `band_panel_preview`'s negative control moved off the CONTENT and onto the CLIP BOX, which is
+sized by the dock and the clearance rather than by what is in it, and is therefore as sharp with an
+empty dock as with a full one (`harness-band-panel.md`).
 
 So the clearance moved to the right dock's own container.
 `Hud.set_right_column_bottom_clearance(px)` adds to `RightDock`'s `margin_bottom`, pushed by
@@ -5046,11 +5047,25 @@ count, so a line added to the block is paid for without a second edit anywhere.
    the rest of the posting's life, and it drops the line.
 4. `Load in <N> turns` (`1 turn` at one), joined to `<M> free ...` where hands walk home — **only while `nextLoadHomeIn > 0`.** `0` is
    *"nobody is carrying a load home"*, never *"lands this turn"*.
-5. The rot line (#706, `HudWorkVocab.rot_line`, shared with the compose sheet's PER TURN bullet) —
-   **only while `spoiledRateHome` clears `has_component`**: `Every pack rots before it gets home`
-   where the row's `netRateHome` rounds to nothing, else `−0.35 food a turn rots on the way home`
-   (`WORK_ROW_PARTY_SPOILS_LEAD`, the row's rates being signed). The rate line above is already NET of
-   it. So a running posting reads at most two block lines (crew, next load) plus this one.
+
+**What rots of a far party's take is not a block line.** It is on the row's `⚠` hover
+(`HudWorkVocab.rot_warn`, #706), only while `spoiledRateHome` clears `has_component`, and it flags the
+row for attention as a kit shortfall does (no amber stripe). `spoiledRateHome` sums rot at the source
+and rot on the walk; `transitKeepsTurns` tells them apart (`rot_place`):
+
+- **At the source** (0): `rots at the kill` on a hunt, `rots before it is carried home` on a forage. A
+  hunt row not short of its kit, whose animal is more loads than the party's hands
+  (`ceil(body_mass / hunt carry under the row's kit)`), states the loads and `Fix: N hunters here`;
+  otherwise `Fix: more hunters here` / `more harvesters here`.
+- **On the walk** (above 0): `rots on the way home`, the shelf life in turns, and the camp or road fix.
+- A `netRateHome` that rounds to nothing reads `All of it rots …`.
+- The remedy (`rot_remedy`) names the row's Max when its workers have reached it, else its Priority where that
+  can add a hand: the row is below High and below `hold_crew`, the most the sim deals it. Otherwise, and on a
+  chief's row (hand commands are refused there), the fix states the crew alone.
+
+A short kit item the band cannot make now adds `Can't make <item> yet: <the craft offer's reason>` to
+the same hover (`_add_cant_make_warns`), on every staffed row; the inspector's KITS line does not carry
+it. `band_panel_preview`'s `band_panel_work_row_rot_at_kill` / `_rot_cant_make` cover both.
 
 **A FAR ROW'S FODDER AND MATERIALS ARE ITS HOME RATES** (#706) — forage, hunt or pen alike, the
 readers making no kind check. Its accounts line reads
@@ -5061,11 +5076,9 @@ head's fodder total, the filter chips, the sort and the map's worked-source pane
 (`BandOverlayRenderer._entry_fodder` / `_entry_materials`) follow it. `band_panel_work_party_spoils`
 carries a far forage row and a far hunt row (hide only) between packs and asserts both lines.
 
-Every line is the row's quiet `INK_DIM` **except the spoil line, which wears `WARN`** — the amber of
-the Food line's `Spoiled` row — keyed by `HudWorkVocab.is_party_spoils_line` (the all-rots text, or
-the `WORK_ROW_PARTY_SPOILS_LEAD`). `_work_row_party_lines_text` still returns plain strings.
-`band_panel_preview`'s `band_panel_work_party_spoils` asserts the line, its ink, and its absence on a
-posting whose walk rots nothing.
+Every line is the row's quiet `INK_DIM`. `_work_row_party_lines_text` returns plain strings.
+`band_panel_preview`'s `band_panel_work_party_spoils` asserts that no party line mentions rot and that
+the walk's loss is on the triangle.
 
 > #### ⛔ THE EAT-FIRST RULE'S LINES ARE RETIRED WITH IT
 >

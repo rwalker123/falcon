@@ -73,7 +73,8 @@ impl NarratorEngine {
         }
     }
 
-    /// Finished requests: `{id, pcm16, sample_rate}` or `{id, error}`. An error caused by text
+    /// Finished requests: `{id, pcm16, sample_rate, anchors}` (`anchors` as
+    /// (character index, seconds) pairs) or `{id, error}`. An error caused by text
     /// the lexicon has no pronunciation for also carries `unpronounceable: true`.
     #[func]
     pub fn poll(&mut self) -> VarArray {
@@ -85,9 +86,15 @@ impl NarratorEngine {
             let mut d = VarDictionary::new();
             d.set("id", done.id);
             match done.result {
-                Ok(pcm) => {
-                    d.set("pcm16", &PackedByteArray::from(pcm.as_slice()));
+                Ok(line) => {
+                    d.set("pcm16", &PackedByteArray::from(line.pcm.as_slice()));
                     d.set("sample_rate", i64::from(SAMPLE_RATE));
+                    let anchors: PackedVector2Array = line
+                        .anchors
+                        .iter()
+                        .map(|&(index, seconds)| Vector2::new(index, seconds))
+                        .collect();
+                    d.set("anchors", &anchors);
                 }
                 Err(e) => {
                     if matches!(e, SynthError::Unpronounceable(_)) {

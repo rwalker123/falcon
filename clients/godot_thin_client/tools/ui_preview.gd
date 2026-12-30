@@ -56,7 +56,6 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/supply_network.gd",
 	"res://tools/ui_preview/chapters/starting_loadout.gd",
 	"res://tools/ui_preview/chapters/workings.gd",
-	"res://tools/ui_preview/chapters/opening_card.gd",
 	"res://tools/ui_preview/chapters/migration_mode.gd",
 	"res://tools/ui_preview/chapters/station.gd",
 	"res://tools/ui_preview/chapters/fourth_rung.gd",
@@ -440,7 +439,7 @@ func _ready() -> void:
 	#     are MapView's, and this harness's MapView is `visible = false` — data only;
 	#   • the turn orb's breath is `0.5 - 0.5 * cos(t)`, which DEGENERATES to its minimum at phase 0,
 	#     so its phase is seeded to the midpoint below rather than left at 0;
-	#   • the ONE tween in the whole client (TellingPanel's page turn) never advances at time_scale 0,
+	#   • the Telling's open, smudge and roll-up tweens never advance at time_scale 0,
 	#     so `_settle` drives live tweens to their END state — see `_flush_tweens`.
 	# `_settle` waits on `process_frame`, which still fires at time_scale 0.
 	Engine.time_scale = 0.0
@@ -484,9 +483,6 @@ func _ready() -> void:
 	# floor and channels, and the `event_dock_*` states walk all four.
 	EventDockPanel.config_path_override = PREVIEW_EVENT_PREFS_PATH
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PREVIEW_EVENT_PREFS_PATH))
-	# The Telling panel restores its collapsed state in its constructor, so pin it expanded BEFORE
-	# the HUD instantiates (into the scratch file, now that the override is set).
-	TellingPanel.save_collapsed(false)
 	# PIN THE INTERFACE SCALE, the fourth determinism source and the same one `map_preview` records
 	# for the speed sliders: `ClientSettings` is an autoload that has already read the developer's real
 	# `user://client_settings.cfg`, and `UiScaler` has already pushed whatever it found onto the

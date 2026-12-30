@@ -1473,6 +1473,9 @@ func _report_event_row_columns(dock: EventDockPanel) -> void:
 
 func run(harness) -> void:
 	h = harness
+	# The claims here are about the room left between BOTH columns.
+	WorldFx.occupy_right_dock(h._hud, true)
+	await h._settle()
 
 	# ---- THE EVENT DOCK (issue #272) ---------------------------------------------------------
 	# Its own CanvasLayer, injected here and freed below, so it exists only for the frames that judge
@@ -2883,4 +2886,6 @@ func run(harness) -> void:
 
 	event_dock.queue_free()
 	await h.get_tree().process_frame
+	await h._settle()
+	WorldFx.occupy_right_dock(h._hud, false)
 	await h._settle()

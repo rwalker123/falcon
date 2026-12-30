@@ -155,7 +155,7 @@ degenerate; `tile_panel_band` and `herd_corral_under_herded` moved because the O
 page BEFORE the turn. `_settle` therefore drives every live tween to its END with one oversized
 `custom_step` (`_flush_tweens`), and the ONE state that must capture a turn in flight calls
 `_settle(false)` after stepping it a fixed 40% of its own duration — a chosen phase instead of a
-raced one. TellingPanel's page turn is the only `create_tween` in the whole client.
+raced one. The Telling's open, smudge and roll-up are tweens, which its chapter parks through `debug_*` hooks.
 
 **RE-CHECK RULE for anything animated added later** (the same one `map_preview` and `blend_probe`
 carry): an AMPLITUDE term (`A * sin(t)`) — or any tween — vanishes or degenerates at phase 0, and a
@@ -1724,7 +1724,7 @@ inherit it.
 
 ⛔ **ONE CARRY METER (#732).** Every window is capped by its `carry_capacity` in load — expanded item
 units × `item_carry_weight` + Σ material units × that material's catalogue `carry_weight`, all 1.0 in this
-chapter's fixture catalogue (a deliberate unit-weight one; `opening_card.gd` walks the shipped hide 1.0 / bone 1.5), so `big_game` (spears + sled) weighs 2 and `gathering` 1. The grant's WHOLE carry is **78**
+chapter's fixture catalogue (a deliberate unit-weight one; the last state walks the shipped hide 1.0 / bone 1.5), so `big_game` (spears + sled) weighs 2 and `gathering` 1. The grant's WHOLE carry is **78**
 with a **fixed 18 larder** inside it (`food_fixed`), so its goods allowance is 60; its held default
 (4/4/4 kits = 20 items, bone 3 / fibre 17 / hide 8 = 28 units) weighs **48**, so the card opens on
 `12 / 78 left` with a `Food 18` legend. Meter needles are LITERALS (`/ 78 left`,
@@ -3288,7 +3288,7 @@ is held to the same rule (19 tiles / 19 turns, one harvester, first load at 42).
 **`herd_hunt_far_party_spoils` (#706)** follows `herd_hunt_far_party_small`: the far boar with a
 reply whose whole carried take rots (`rate_home` 0, `spoiled_rate_home` 0.08). Claims: the PER TURN
 box's rot bullet (`HudWidgets.WORK_PARTY_ROT_META`, read by `Readout.work_party_rot`) is
-`HudWorkVocab.ROT_ALL_TEXT` at `VERDICT_SLOW`, and the WORK PARTY section stays one line. The partial
+`HudWorkVocab.ROT_ALL_FORMAT` (*All of it rots on the way home*) at `VERDICT_SLOW`, and the WORK PARTY section stays one line. The partial
 register is `food_forage_far_party`'s. The compose sheet keeps the taller state's height into
 `herd_hunt_band_near`, so that frame's sheet bottom edge moved when this state was inserted.
 
@@ -3439,42 +3439,6 @@ Alert".
 work-link set fails the link claim. Dropping the status scoping fails both detail claims.
 
 **A clean run is 467 frames / 2511 `PASS`, exit 0 — RE-MEASURED windowed.**
-
-## `chapters/opening_card.gd` — the Telling's opening card, and its hand-off
-
-Three frames and 32 checkpoints (`EXPECTED_CHECKPOINTS` **32**, read back off the run), appended
-LAST in `CHAPTERS`. The behaviour is `starting-loadout.md` → "THE OPENING CARD"; what belongs here
-is the shape of the drive.
-
-- **Every block starts on a WORLD BOUNDARY** (`Hud.reset_world_state`), because that is the only
-  thing that re-arms a once-per-world card. A reset also clears the outfitting card's catalogues and
-  the Telling's book, which every earlier chapter relies on — that is why the chapter is last, and it
-  ends on a boundary too. Each block re-pushes the equipment config and the campaign section after
-  its reset.
-- **The first block pushes the two inputs in `Main`'s order with no frame between** —
-  `update_band_alerts` (the window) and then `ingest_command_events` (the beats). That is the order a
-  real opening frame arrives in, and the one a decision taken where either lands gets wrong. The
-  scrim-click block pushes the beats first, and the late block a whole snapshot late.
-- **The two lines are the sim's own prose**, `beat_definitions.json`'s mythic wording at the
-  fixture's band size, spelled out as chapter constants. A tick-3 beat and a tick-0 row of another
-  kind ride the same ingest, and both must stay off the card.
-- **The button and the scrim are pressed with real pointer input**, press and release with no frame
-  between. The scrim point is derived from the card's own rect and asserted outside it. ESC is
-  asserted through `Main.escape_claimant` with the HUD's own `is_opening_card_open`, then driven
-  through `dismiss_opening_card`, the name `Main` calls.
-
-| frame | what only IT can say |
-|---|---|
-| `opening_card` | the two opening lines as prose on the fork's card, one `Choose what we carry` button, the outfitting card at its pill behind the scrim |
-| `opening_card_handoff` | the button opened the opening band's outfitting card |
-| `opening_card_late` | a story arriving a snapshot after the window raises the card over the outfitting card, put away to its pill |
-
-**Sabotage-verified** by making the hand-off do nothing and dropping the once-per-world flag: exactly
-**five** claims fail — the three hand-offs (button, scrim, ESC), the late block's hand-back, and the
-re-sent opening raising the card again. `EXIT=1`.
-
-**A clean run is 470 frames / 2540 `PASS`, exit 0 — MEASURED windowed on this tree.**
-`band_panel_preview` 1518 `PASS`, exit 0, on the same tree.
 
 ## The band's standing toward its people's heart (`chapters/band_expedition.gd`, issue #284)
 
@@ -3930,6 +3894,23 @@ real one: a 1920x1080 window with the band panel docked left at its own width, a
   a replay with 1100 against 1500, an onlooker's two long names and a victory choice; and the Production menu in
   both rooms, with the tight room's goods view, a good's page and the Make page.
 - **Frames:** `stage_room_*` (768) and `stage_narrow_*` (568).
+
+## `chapters/telling.gd`: the written Telling
+
+The rules are `telling-panel.md`'s. The clock is frozen, so a state parks the writing at a character position, holds
+the roll-up at a time or steps the pacing by hand through the panel's `debug_*` hooks, and ends on a reset so no
+later frame carries the surface. `EXPECTED_CHECKPOINTS` is in the chapter.
+
+- **The opening of a game** drives `ingest_command_events` with the turn set through `update_overlay`: on turn 1 the
+  first batch opens on the first line with the outfitting card expanded beside it (`telling_opening`,
+  `telling_opening_wide`), on turn 20 the same batch only shows the roll, and a reset opens again.
+- **The arrows** are measured as the buttons are really laid out, against `TellingInk.word_rects` for the chapter's
+  narration lines and every line `beat_definitions.json` can produce; each surface also runs one box to its foot, which
+  must be caught. `telling_<medium>_long_arrows_wide` is the longest line between both arrows.
+
+**A claim about the right column stands a card in it** (`fixtures_world.occupy_right_dock`): an empty right dock is
+hidden and takes no width, so `event_dock`, `stage_narrow`, `stage_fit`, `production_overlay`, `warn_off` and the
+band-panel harness show the Victory card for the states that measure the room between both columns.
 
 ## `chapters/send_modes.gd` (#844)
 

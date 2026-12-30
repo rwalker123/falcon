@@ -1,5 +1,6 @@
 extends Node
 
+const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
 
 ## Dev-only preview harness for the dockable Band / City panel (slice 2 scaffold).
@@ -765,8 +766,8 @@ func _ready() -> void:
 	#     why just one frame moved;
 	#   • MapView's awaiting-expedition / targeting pulses are not in any frame — both MapViews this
 	#     harness builds are `visible = false`, data only;
-	#   • the ONE tween in the whole client is `TellingPanel`'s page turn, and this harness pushes no
-	#     narrative beats, so no tween is ever created here. `ui_preview` has to flush tweens in its
+	#   • `TellingPanel` moves by `Tween`, and this harness pushes no narrative beats, so none of its
+	#     tweens is ever created here. `ui_preview` has to flush tweens in its
 	#     settle; there is deliberately nothing to flush here. RE-CHECK THAT if a state ever drives the
 	#     Telling panel: a Tween at `time_scale = 0` never advances AT ALL, so it would pin at its
 	#     starting frame rather than merely render at a fixed phase.
@@ -2333,7 +2334,9 @@ func _render_dock_row_states() -> void:
 	# height. What it COSTS is measured and deliberate: the band flank drops from two columns to one, so
 	# the strip is 360 rather than 335 and the band zone renders at the SHORT tier.
 	_assert_hud_yields_the_strip(false, "band_panel_dockrow_bottom")
+	await _occupy_right_dock(true)
 	_assert_lateral_columns_reach_the_bottom(true, "band_panel_dockrow_bottom")
+	await _occupy_right_dock(false)
 	# 1920 is the commonest window this panel ever draws in, and it is now a bounded strip — so the two
 	# island claims and the column clearance are asked here as well as at the wide canvas below.
 	_assert_card_clears_lateral_columns("band_panel_dockrow_bottom")
@@ -2401,7 +2404,9 @@ func _render_dock_row_states() -> void:
 	# the board really gets its readable column rather than a squeezed one. The card gaining a shell
 	# is the retirement's one geometric dividend, and this state is where it is stated.
 	_assert_shell_is_wide(true, "band_panel_dockrow_top")
+	await _occupy_right_dock(true)
 	await _assert_card_clears_hud_columns("band_panel_dockrow_top")
+	await _occupy_right_dock(false)
 
 	# LEFT — THE CONTROL. A vertical dock keeps today's behaviour exactly: the chrome is back in
 	# `BottomBar` and the rails contribute nothing. The work-zone baseline captured here is what the
@@ -2535,7 +2540,9 @@ func _render_bottom_yield_states() -> void:
 	# tile column therefore reaches the window's bottom edge, and the card is STILL in the wide shell —
 	# the thing a naive exemption loses.
 	_assert_hud_yields_the_strip(false, "band_panel_dockrow_bottom_yield")
+	await _occupy_right_dock(true)
 	_assert_lateral_columns_reach_the_bottom(true, "band_panel_dockrow_bottom_yield")
+	await _occupy_right_dock(false)
 	_assert_shell_is_wide(true, "band_panel_dockrow_bottom_yield")
 	# THE NEGATIVE. "The column got taller" passes trivially by letting it grow straight THROUGH the
 	# card, so the card clearing both columns is asserted as its own rect claim, behind its own control.
@@ -2595,6 +2602,17 @@ func _assert_hud_yields_the_strip(expected_yield: bool, state_name: String) -> v
 ## (`Hud.set_right_column_bottom_clearance`), so its drawn content stops above what this measures. That
 ## claim is `_assert_right_dock_clears_the_parked_chrome`'s, and the two are not interchangeable: this
 ## one says the row was not shortened, that one says nothing is painted in the chrome's corner.
+## An empty right dock is hidden and takes no room, so a claim about the right column stands the
+## Victory card in it for the claim.
+func _occupy_right_dock(occupied: bool) -> void:
+	WorldFx.occupy_right_dock(_hud, occupied)
+	await _settle()
+	# As `Main._toggle_victory_visibility` does: the card's lateral bounds move with the column.
+	var live: Vector2 = _main_lateral_bounds()
+	_panel.set_lateral_bounds(live.x, live.y)
+	_hud._bandpanel.rerender()
+	await _settle()
+
 func _assert_lateral_columns_reach_the_bottom(expected: bool, state_name: String) -> void:
 	var window_bottom: float = get_viewport().get_visible_rect().size.y
 	var failures: Array[String] = []
@@ -2932,12 +2950,12 @@ func _assert_ceilings_cover_the_columns(state_name: String, under: String) -> vo
 ## block is deleted from `HudLayer.tscn`. The right-hand column is the RIGHT DOCK alone now, so the
 ## widest thing it can hold is the widest CARD it can hold, and the staging is the one
 ## `_assert_right_dock_clears_the_parked_chrome` already uses for the vertical question: the Victory
-## card beside the Telling panel. Staging the retired
+## card. Staging the retired
 ## readouts instead would call `update_demographics`, which no longer exists — and a missing method
 ## does not fail politely here, it ABORTS this coroutine and takes every assertion under it with it.
 ##
 ## **The Terrain Types legend used to be staged here too and is retired** (`overlay-channels.md`), so
-## the two remaining cards ARE the widest content — which costs this claim nothing, a card leaving the
+## the one remaining card IS the widest content — which costs this claim nothing, a card leaving the
 ## dock only lowering the widest-card term.
 ##
 ## **It restores the dock EXACTLY, and that is checked by the frame set rather than trusted** — the HUD
@@ -2999,11 +3017,9 @@ func _report_bottom_yield_geometry(state_name: String) -> void:
 ## The other half of the flush-right rail, and the reason the rail may BE flush. When the HUD keeps a
 ## bottom dock's strip, `DockRowController` has parked the minimap, the zoom rail and the turn orb into
 ## that strip's trailing end, hard against the screen — the same corner the right dock's cards occupy.
-## Measured on this canvas before the clearance existed: the Telling card at its page cap, the Victory
-## card and an 11-row Terrain Types legend put the right dock's content at y 170→1151 against a strip
-## whose top edge is 720, so the legend card alone lay 334px inside the parked chrome. **That legend
-## card is retired** (`overlay-channels.md`) — which is what moved this block's negative control off
-## the CONTENT and onto the CLIP BOX; see the comment on the control itself.
+## The right dock holds only the Victory card, too short to reach the strip on its own, but its clip box
+## is sized by the dock and not by its content, so without the clearance the box does reach the parked
+## chrome. That is why the negative control is on the CLIP BOX; see the comment on the control itself.
 ##
 ## **It is asserted against BOTH rects, and neither implies the other.** Clearing the strip's whole
 ## band is the general claim — it is what a future right-dock card has to keep satisfying — while
@@ -3012,14 +3028,14 @@ func _report_bottom_yield_geometry(state_name: String) -> void:
 ##
 ## **THE NEGATIVE CONTROL IS THE WHOLE VALUE OF IT** (`_assert_card_clears_lateral_columns`' rule): the
 ## right dock is empty in every other state in this file, and an empty column clears anything. So the
-## dock is STAGED at the tallest content it can hold — the Victory card beside the Telling panel — and
+## dock is STAGED with the one card it can hold — the Victory card — and
 ## the clearance is then RELEASED to check that the CLIP BOX really does reach the chrome without it,
 ## before it is put back and the claim is made.
 ##
 ## **The staging is restored exactly and the restore is not incidental**: the HUD is long-lived, so a
-## Victory card left showing re-renders in every later frame. No narrative beat is pushed
-## for the same reason `TellingPanel` is untouched everywhere else here — the page turn is the client's
-## one `Tween`, and a `Tween` at `Engine.time_scale = 0` never advances at all.
+## Victory card left showing re-renders in every later frame. No narrative beat is pushed: the Telling
+## floats outside the dock, and its motion is a `Tween`, which never advances at
+## `Engine.time_scale = 0`.
 func _assert_right_dock_clears_the_parked_chrome(state_name: String) -> void:
 	if not _hud.has_method("set_right_column_bottom_clearance"):
 		_fail("%s — the HUD has no right-column clearance to assert" % state_name)
@@ -3038,12 +3054,9 @@ func _assert_right_dock_clears_the_parked_chrome(state_name: String) -> void:
 	var held: Dictionary = _right_dock_content_reach()
 
 	var strip_top: float = _panel._root.get_global_rect().position.y
-	# **THE CONTROL IS THE CLIP BOX, NOT THE CONTENT, and it moved there when the legend card was
-	# retired.** It used to stage a Terrain Types legend long enough to reach that card's own height
-	# cap and assert the CARDS reached the chrome. With the legend gone the right dock's tallest
-	# possible content is the Telling panel's `PAGE_MAX_HEIGHT` (320) plus the Victory card (~50), which
-	# cannot reach the strip on any dock this harness stages — measured at 284 against a strip starting
-	# 624 — so a content-reach control could only ever refuse to prove anything.
+	# **THE CONTROL IS THE CLIP BOX, NOT THE CONTENT.** The right dock's only card is the Victory card,
+	# which does not reach the strip on any dock this harness stages, so a content-reach control could
+	# only ever refuse to prove anything.
 	#
 	# The clip box is the better subject anyway, and the assertion under it already says why: *a card
 	# can only overflow the strip if the box it is clipped to reaches into it.* The box is sized by the
@@ -3067,18 +3080,11 @@ func _assert_right_dock_clears_the_parked_chrome(state_name: String) -> void:
 		int(held["over_rail"]) == 0)
 	# **THE CARD IS THE SECOND ISLAND IN THAT CORNER, AND IT ONLY BECAME ONE WHEN THE TRAILING BOUND WAS
 	# DROPPED.** While the card held the right column clear it could not reach the right dock's x-range
-	# at all; it now runs to one gutter short of the rail, which overlaps that range by ~65px at 1920 —
-	# so the only thing keeping the two apart is this clearance, and it has to be asserted about the card
-	# as well as the chrome. It is asked HERE rather than beside the card's own column claim because the
-	# right dock has to be STAGED tall for it to mean anything: at the fixtures' near-empty right dock
-	# the content stops ~400px above the strip whatever the clearance does.
-	#
-	# **IT CURRENTLY PASSES ON THE HORIZONTAL AXIS TOO, BY 1.5px AT 1920 — WHICH IS WHY THE GAP IS
-	# PRINTED.** `_card_width()` is quantised to whole zone columns, so the card stops a little short of
-	# the span it is allowed; the span itself reaches `extent - rail_span`, which is 23px INSIDE the
-	# right dock's painted x-range, so a card whose column arithmetic ever gave it those 23px would be
-	# relying on the vertical clearance alone. A future reader must be able to see how thin that is
-	# rather than read a green line.
+	# at all; it now runs to one gutter short of the rail, which overlaps that range — so the only thing
+	# keeping the two apart is this clearance, and it has to be asserted about the card as well as the
+	# chrome. It is asked HERE rather than beside the card's own column claim because the right dock has
+	# to be STAGED with its card for it to mean anything: an empty right dock is hidden and paints
+	# nothing.
 	var card := _panel._panel.get_global_rect()
 	var painted := Rect2(held["painted"])
 	_assert_band_panel("%s: the band card %s is not drawn over the right dock's painted content %s (%.0fpx of horizontal daylight, %.0f vertical)"
@@ -19353,6 +19359,8 @@ func _render_work_row_click_states() -> void:
 ## The running posting's walk loses this much food a turn to rot — its meat keeps fewer turns than
 ## its 8-tile walk takes — and the row's rate is already net of it.
 const SPOIL_RATE_HOME := 0.35
+## The shelf life that walk outlasts — above 0 is what says the loss is on the walk, not at the kill.
+const SPOIL_KEEPS_TURNS := 4.0
 ## The pelt posting's three hands, stood down: they walk home carrying its load, part of which rots.
 const HOMEWARD_WORKERS := PARTY_PELT_WORKERS
 const HOMEWARD_FOOD := 2.4
@@ -19386,6 +19394,7 @@ func _work_party_spoil_band_fixture() -> Dictionary:
 			continue
 		if String(row.get("fauna_id", "")) == PARTY_FAR_HERD_ID:
 			row[SourceForecast.ASSIGNMENT_SPOILED_RATE_HOME_KEY] = SPOIL_RATE_HOME
+			row[SourceForecast.ASSIGNMENT_TRANSIT_KEEPS_TURNS_KEY] = SPOIL_KEEPS_TURNS
 			row[SourceForecast.ASSIGNMENT_MATERIAL_YIELD_KEY] = []
 			row[SourceForecast.ASSIGNMENT_MATERIALS_RATE_HOME_KEY] = [{
 				"material_id": FAR_HUNT_HIDE_ID, "amount": FAR_HUNT_HIDE_RATE_HOME}]
@@ -19541,7 +19550,129 @@ func _render_work_row_homeward_state() -> void:
 	_assert_band_panel("…and what the walkers carry is the line's hover, not the line (%s)" % HudWorkVocab.row_homeward_tip(carried),
 		HudWorkVocab.row_homeward_tip(carried).contains(SourceForecast.format_magnitude(ROW_HOMEWARD_PELT_FOOD)))
 
-## **THE TWO #706 READOUTS ON THE BAND PANEL**: the work row's amber spoil line under its party block
+## The rot warning's aurochs: a 120-biomass body against the equipped hunt kit's 40 pack is three loads.
+const ROT_AUROCHS_BODY_MASS := 120.0
+const ROT_HUNTERS := 2
+const ROT_SPOILED := 0.3
+const ROT_WALK_TILES := 4
+## The most the sim deals the row: above its two hunters, so a higher Priority adds one.
+const ROT_HOLD_CREW := 4
+const ROT_RATE_HOME := 0.9
+## The sim's reason on the spears' craft offer, and the line the triangle makes of it.
+const ROT_CANT_MAKE_REASON := "Short 0.6 fibre"
+const ROT_CANT_MAKE_LINE := "Can't make spears yet: short 0.6 fibre"
+const ROT_AT_KILL_WARN := "⚠ 0.30 food a turn rots at the kill\n1 aurochs is 3 loads · 2 hunters carry 2\nFix: 3 hunters here · raise its Priority"
+const ROT_AT_MAX_WARN := "⚠ 0.30 food a turn rots at the kill\n1 aurochs is 3 loads · 2 hunters carry 2\nFix: 3 hunters here · raise its Max"
+const ROT_NO_REMEDY_WARN := "⚠ 0.30 food a turn rots at the kill\n1 aurochs is 3 loads · 2 hunters carry 2\nFix: 3 hunters here"
+const ROT_ALL_WARN := "⚠ All of it rots at the kill\n1 aurochs is 3 loads · 2 hunters carry 2\nFix: 3 hunters here · raise its Priority"
+const ROT_SHORT_KIT_WARN := "⚠ 0.30 food a turn rots at the kill\nFix: more hunters here · raise its Priority"
+const ROT_FORAGE_WARN := "⚠ 0.30 food a turn rots before it is carried home\nFix: more harvesters here · raise its Priority"
+
+func _any_line_mentions_rot(lines: Array) -> bool:
+	return lines.any(func(line: Variant) -> bool: return String(line).contains(" rots "))
+
+## The `⚠` lines of the board model for one herd's row, or for the forage row when `herd_id` is "".
+func _warn_lines_for_herd(herd_id: String) -> Array:
+	var model := _rot_model(herd_id)
+	return model.get("warn_lines", []) as Array
+
+func _rot_model(herd_id: String) -> Dictionary:
+	var kind := SourceForecast.LABOR_KIND_FORAGE if herd_id == "" else SourceForecast.LABOR_KIND_HUNT
+	for model_variant in _hud._bandpanel._work_source_models(_hud._band_labor._panel_band):
+		var model: Dictionary = model_variant
+		if String(model.get("kind", "")) == kind and String(model.get("herd_id", "")) == herd_id:
+			return model
+	return {}
+
+## A band with one far aurochs hunt and one far gather, both losing `spoiled` at the source; `row_extra`
+## is laid over the hunt row.
+func _rot_band_fixture(spoiled: float, row_extra: Dictionary = {}, offers: Array = []) -> Dictionary:
+	var band := BandFx.with_equipped_kit(_work_party_band_fixture())
+	var hunt := _work_party_row(PARTY_FAR_HERD_ID, ROT_HUNTERS, ROT_WALK_TILES, 0, 0, 0,
+		ROT_RATE_HOME)
+	hunt[SourceForecast.ASSIGNMENT_SPOILED_RATE_HOME_KEY] = spoiled
+	hunt[SourceForecast.ASSIGNMENT_TRANSIT_KEEPS_TURNS_KEY] = 0.0
+	hunt["hold_crew"] = ROT_HOLD_CREW
+	hunt.merge(row_extra, true)
+	var forage := hunt.duplicate()
+	forage.erase("fauna_id")
+	forage.merge({"kind": "forage", "target_x": FAR_FORAGE_X, "target_y": FAR_FORAGE_Y,
+		"kit_id": BandFx.KIT_DEFAULT_FORAGE}, true)
+	forage.erase(SourceForecast.ASSIGNMENT_KIT_TOE_KEY)
+	band["labor_assignments"] = [hunt, forage]
+	band[HudCraftingVocab.BAND_CRAFT_OFFERS_KEY] = offers
+	return band
+
+func _push_rot_band(band: Dictionary) -> void:
+	_push_bands([band])
+	_panel.set_active_tab(&"work")
+	await _settle()
+
+## The warning triangle's rot and can't-make lines, on an aurochs two hunters cannot carry.
+func _render_work_row_rot_states() -> void:
+	_hud.update_kit_roster(BandFx.kit_roster_fixture(),
+		BandFx.KIT_DEFAULT_HUNT, BandFx.KIT_DEFAULT_FORAGE,
+		BandFx.KIT_DEFAULT_SCOUT, BandFx.KIT_DEFAULT_EXPEDITION)
+	_hud.update_equipment_config(_kit_toe_equipment_config())
+	_set_world_herds([{"id": PARTY_FAR_HERD_ID, "species": "Aurochs", "x": 64, "y": 11,
+		"population": 90, "ecology_phase": "thriving",
+		SourceForecast.FORECAST_BODY_MASS_KEY: ROT_AUROCHS_BODY_MASS}])
+	await _push_rot_band(_rot_band_fixture(ROT_SPOILED))
+	await _save("band_panel_work_row_rot_at_kill")
+	var lines := _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	_assert_band_panel("rot warning — at the kill with its loads and fix — got %s" % str(lines),
+		lines.has(ROT_AT_KILL_WARN) and bool(_rot_model(PARTY_FAR_HERD_ID).get("attention", false)))
+	var forage_lines := _warn_lines_for_herd("")
+	_assert_band_panel("rot warning — a gather says before it is carried home — got %s"
+			% str(forage_lines), forage_lines.has(ROT_FORAGE_WARN))
+	var party := _work_party_lines(_work_row_for_herd(PARTY_FAR_HERD_ID))
+	_assert_band_panel("rot warning — no party line mentions rot (%s)" % str(party),
+		not party.is_empty() and not _any_line_mentions_rot(party))
+
+	await _push_rot_band(_rot_band_fixture(ROT_SPOILED, {"max_workers": ROT_HUNTERS}))
+	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	_assert_band_panel("rot warning — a row at its Max names the Max — got %s" % str(lines),
+		lines.has(ROT_AT_MAX_WARN))
+
+	for no_help: Dictionary in [{"priority": HudWorkVocab.WORK_PRIORITY_HIGH}, {"hold_crew": ROT_HUNTERS},
+			{HudOrdersVocab.ROW_CHIEF_OWNED_KEY: true}]:
+		await _push_rot_band(_rot_band_fixture(ROT_SPOILED, no_help))
+		lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+		_assert_band_panel("rot warning — no Priority advice where it adds nobody (%s) — got %s"
+				% [str(no_help), str(lines)], lines.has(ROT_NO_REMEDY_WARN))
+
+	await _push_rot_band(_rot_band_fixture(ROT_SPOILED, {"net_rate_home": 0.0}))
+	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	_assert_band_panel("rot warning — nothing arriving reads all of it — got %s" % str(lines),
+		lines.has(ROT_ALL_WARN))
+
+	await _push_rot_band(_rot_band_fixture(0.0))
+	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	_assert_band_panel("rot warning — nothing spoiled, no rot on the triangle — got %s" % str(lines),
+		not _rot_model(PARTY_FAR_HERD_ID).is_empty() and not _any_line_mentions_rot(lines))
+
+	var short_row := {SourceForecast.ASSIGNMENT_KIT_WORKERS_HOLDING_KEY: 1.0,
+		SourceForecast.ASSIGNMENT_KIT_TOE_KEY: [
+			_kit_toe_line(KIT_TOE_SPEARS, KIT_TOE_CLAIMED, KIT_TOE_SHORT_FILLED)]}
+	var offer := {HudCraftingVocab.OFFER_OUTPUT_ITEM_ID_KEY: KIT_TOE_SPEARS,
+		HudCraftingVocab.OFFER_AVAILABLE_KEY: false,
+		HudCraftingVocab.OFFER_SUGGESTED_KEY: true,
+		HudCraftingVocab.OFFER_REASON_KEY: ROT_CANT_MAKE_REASON}
+	await _push_rot_band(_rot_band_fixture(ROT_SPOILED, short_row, [offer]))
+	await _save("band_panel_work_row_rot_cant_make")
+	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	_assert_band_panel("rot warning — a kit-short row claims no load count — got %s" % str(lines),
+		lines.has(ROT_SHORT_KIT_WARN))
+	_assert_band_panel("can't make — the short item the band cannot make is named — got %s"
+			% str(lines), lines.has(ROT_CANT_MAKE_LINE))
+	offer[HudCraftingVocab.OFFER_AVAILABLE_KEY] = true
+	await _push_rot_band(_rot_band_fixture(ROT_SPOILED, short_row, [offer]))
+	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	_assert_band_panel("can't make — a makeable item adds no line — got %s" % str(lines),
+		lines.has(ROT_SHORT_KIT_WARN) and not lines.has(ROT_CANT_MAKE_LINE))
+	_hud.update_equipment_config(JSON.stringify({}))
+
+## **THE TWO #706 READOUTS ON THE BAND PANEL**: what a far row's walk rots on its `⚠`
 ## (`band_panel_work_party_spoils`), and the WORKFORCE zone's walking-home lines over a bar that counts
 ## those hands (`band_panel_homeward`).
 func _render_work_party_spoil_states() -> void:
@@ -19557,18 +19688,12 @@ func _render_work_party_spoil_states() -> void:
 	_assert_zone_content_fits()
 	var far_row := _work_row_for_herd(PARTY_FAR_HERD_ID)
 	var far := _work_party_lines(far_row)
-	var want_spoil := HudWorkVocab.WORK_ROW_PARTY_SPOILS_LEAD \
-		+ HudWorkVocab.ROT_RATE_FORMAT % SourceForecast.format_magnitude(SPOIL_RATE_HOME)
-	_assert_band_panel("band_panel_work_party_spoils: a far row whose walk rots states the loss after its crew line, ahead of the load line (%s)"
-			% str(far),
-		far.size() == 3 and far[1] == want_spoil)
-	var spoil_ink_ok := false
-	if far_row != null:
-		for control in _collect_meta_controls(far_row, HudWorkVocab.WORK_ROW_PARTY_META, []):
-			if String(control.get_meta(HudWorkVocab.WORK_ROW_PARTY_META)) == want_spoil:
-				spoil_ink_ok = (control as Label).get_theme_color(FONT_COLOR_THEME_KEY) \
-					.is_equal_approx(HudStyle.WARN)
-	_assert_band_panel("…in the Spoiled row's amber", spoil_ink_ok)
+	_assert_band_panel("band_panel_work_party_spoils: no party line mentions rot (%s)" % str(far),
+		far.size() == 2 and not _any_line_mentions_rot(far))
+	var far_warns := _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	var want_walk := "⚠ %s food a turn rots on the way home\nIt keeps 4 turns, too short for this walk\nFix: move the camp closer or build a road" % SourceForecast.format_magnitude(SPOIL_RATE_HOME)
+	_assert_band_panel("…the triangle says it rots on the way home — want [%s], got %s"
+			% [want_walk, str(far_warns)], far_warns.has(want_walk))
 	# **A FAR FORAGE ROW STATES ITS HOME-ARRIVING HAY AND FIBRE** (#706), not the nothing that landed
 	# between packs.
 	var forage_accounts := _work_row_accounts_text(_work_row_labelled(
@@ -19588,8 +19713,10 @@ func _render_work_party_spoil_states() -> void:
 			% [want_hunt, hunt_accounts],
 		hunt_accounts.contains(want_hunt))
 	var near := _work_party_lines(_work_row_for_herd(PARTY_NEAR_HERD_ID))
-	_assert_band_panel("…while a posting whose walk rots nothing grows no spoil line (%s)" % str(near),
-		near.size() == 2 and not HudWorkVocab.is_party_spoils_line(near[near.size() - 1]))
+	var near_warns := _warn_lines_for_herd(PARTY_NEAR_HERD_ID)
+	_assert_band_panel("…while a posting that rots nothing has no rot on its triangle (%s / %s)"
+			% [str(near), str(near_warns)],
+		near.size() == 2 and not _any_line_mentions_rot(near_warns))
 
 	await _pin_canvas(PREVIEW_SIZE)
 	_panel.set_dock(SIDE_LEFT)
@@ -19626,6 +19753,7 @@ func _render_work_party_spoil_states() -> void:
 	# frame moves.
 	await _render_work_row_homeward_state()
 	await _render_work_row_rejoining_state()
+	await _render_work_row_rot_states()
 
 	# Hand the world and the reference band back.
 	_set_forage_patches([])

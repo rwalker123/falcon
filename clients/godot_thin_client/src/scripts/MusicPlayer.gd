@@ -13,7 +13,7 @@ const HARDSHIP_PATH := "res://assets/music/hardship.mp3"
 const RUN_GAP_SECONDS := 180.0
 const BATTLE_PATH := "res://assets/music/battle.mp3"
 const BATTLE_GAP_SECONDS := 6.0
-## Into a run before the first note: the title theme is still fading and the opening card is speaking.
+## Into a run before the first note: the title theme is still fading and the opening lines are being read.
 const RUN_FIRST_DELAY_SECONDS := 8.0
 ## The quiet between the end of one of a run's pieces, or of a battle, and the start of the next.
 const HANDOVER_PAUSE_SECONDS := 20.0

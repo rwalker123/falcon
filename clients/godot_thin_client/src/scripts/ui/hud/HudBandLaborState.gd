@@ -1655,6 +1655,8 @@ func effective_worker_map(band: Dictionary) -> Dictionary:
 			# the floor's reason: it is a standing property of the row, and every surface that reads
 			# this map reads it.
 			"priority": HudWorkVocab.work_priority_of(a.get("priority", "")),
+			# The chief works this row, so hand commands on it are refused (`HudWorkVocab.rot_remedy`).
+			HudOrdersVocab.ROW_CHIEF_OWNED_KEY: bool(a.get(HudOrdersVocab.ROW_CHIEF_OWNED_KEY, false)),
 			# Per-source yields (food/turn) for the row headline/tooltip/overhunt flag. `has_yield`
 			# gates the readout — a confirmed assignment carries them; a pending one (below) does not.
 			"actual_yield": float(a.get("actual_yield", 0.0)),

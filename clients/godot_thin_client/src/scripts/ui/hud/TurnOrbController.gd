@@ -707,8 +707,4 @@ func _on_turn_orb_proposal_action(payload: Dictionary) -> void:
 	proposal_action_requested.emit(payload)
 
 func _on_turn_orb_advance() -> void:
-	# Advancing the turn is "catch me up": reveal the newest telling so a player who moves on isn't left
-	# parked on an old page (mid-turn beats only mark the book unread — see TellingPanel.reveal_newest).
-	if _telling != null:
-		_telling.reveal_newest()
 	emit_signal("advance_requested")

@@ -251,7 +251,7 @@ assertions that pin it are in `labor-ui.md` → "THE HEIGHT CHROME IS THE HEADER
 | Script | Purpose |
 |--------|---------|
 | `ui/AutoSizingPanel.gd` | Shared helper for panels that expand to fit content — `fit_to_content` (height, ceiling `max_height`) and `fit_width` (width, ceiling `max_width`), plus `available_room(margin)`, all measured against `room_bounds` where one was set and against the raw viewport where it was not. **`centred_in_room`** picks which half of the room the height ceiling is (see above) and **`has_fitted_width()`** answers whether a width has ever been applied, which is how a caller applies its nominal before the measuring frame on the FIRST mount only. Callers: the Inspector, `ui/hud/WorkInspectorDialog.gd` and `ui/hud/CraftingPanel.gd` (the one that sets `room_bounds`, to the HUD's `FloatingRoom`) |
-| `ui/hud/StageController.gd` · `hud_stage_vocab.gd` | **The panel stage** (`docs/plan_panel_stage.md`): the one place every opened screen and every question the game asks is shown. `RefCounted` held by `Hud.gd` as `_stage` (`hud.stage()`), built BEFORE the controllers it is handed to. It owns the region (`floating_room` ∩ `center_room`, below a permanent strip), the history (ordered ids + the showing index), the strip, and the waiting queue. API: `show_work(id, node, title, closer)` for screens the player opened, `ask(id, node, title, present, closer, parkable, parker)` for questions, `bring_forward`, `take`, `withdraw`, `close`, `not_now`, `back`, `reset`, `refit_room`, `refit_surface`. Signals `changed`, `waiting_requested` (the badge). Surface ids and strings are `HudStageVocab` |
+| `ui/hud/StageController.gd` · `hud_stage_vocab.gd` | **The panel stage** (`docs/plan_panel_stage.md`): the one place every opened screen and every question the game asks is shown. `RefCounted` held by `Hud.gd` as `_stage` (`hud.stage()`), built BEFORE the controllers it is handed to. It owns the region (`floating_room` ∩ `center_room`, below a permanent strip), the history (ordered ids + the showing index), the strip, and the waiting queue. API: `show_work(id, node, title, closer)` for screens the player opened, `ask(id, node, title, present, closer, parker)` for questions, `bring_forward`, `take`, `withdraw`, `close`, `not_now`, `back`, `reset`, `refit_room`, `refit_surface`. Signals `changed`, `waiting_requested` (the badge). Surface ids and strings are `HudStageVocab` |
 
 ## HUD Panel Framework (Docked PanelCards)
 
@@ -397,26 +397,22 @@ always reports a correct minimum size, so the dock reflows automatically.
   the readouts. **The node type is the fix, not a property**: `RichTextLabel`
   exposes neither `clip_text` nor `text_overrun_behavior` (checked against
   Godot 4.7's `extension_api.json`), and its `fit_content` drives both axes with
-  no per-axis switch. `TellingPanel._build_chrome` still depends on the header
-  being child index 0 of `CardContent`; it is.
+  no per-axis switch.
 - **The KIND eyebrow is deliberately still unbounded.** An `HBox` pays every
   child its minimum before the expanding one gets anything, so trimming both
   would collapse both to slivers instead of spending the shortfall on the one
   string that can be arbitrarily long. `card_kind` is a one-word authored
   vocabulary with a single value today (`"Tile"`); a long one could widen a card
   again. A conscious limit, not an oversight.
-- API: `card_title` / `set_card_title()`, `get_content()`, `hotkey_hint`
+- API: `card_title` / `set_card_title()`, `get_content()` and `hotkey_hint`
   (renders the toggle key in the header, e.g. `"Terrain Types (L)"`; leave empty
-  for panels with no show/hide hotkey), and `set_title_color()` — for a card whose
-  TITLE is itself a signal rather than just a name (today only the Telling panel,
-  whose title and accent age with the narrator's medium). Most cards should leave
-  the title on the shared `HudStyle.INK`.
+  for panels with no show/hide hotkey). The title is always the shared
+  `HudStyle.INK`.
 - Replaces the bespoke `ui/AutoSizingPanel.gd` height math — the dock's own
   `ScrollContainer` owns overflow, so cards only size to content. A card whose
   content grows without bound caps itself against the dock via the shared
   `ui/hud/DockScrollFit.gd` (the subject drawer is the remaining caller, the command
-  feed having been retired); the Telling panel grows to fit its own bounded page
-  capped at `PAGE_MAX_HEIGHT` and needs neither.
+  feed having been retired).
 
 ### PanelDock (`ui/PanelDock.gd`)
 Ordered controller for one dock region's `VBoxContainer`. Panels `add(panel,
@@ -429,12 +425,12 @@ and `right_dock` in `_ready()`.
 gone** (issue #272): its events are the event dock's now (`event-dock.md`), `R` toggles
 that instead, and the left column is the selection card's again — which is what its
 40%-of-dock `DockScrollFit` cap existed to protect in the first place.
-RIGHT = **Telling 10** · Victory 20. **The Terrain Types card that held slot 30 is gone**, with `L`
+RIGHT = Victory 20 alone; a right dock with no card showing is hidden, taking no width and no mouse. **The Terrain Types card that held slot 30 is gone**, with `L`
 and `LegendController`: the map's legend rides the minimap picker's own popover now
 (`overlay-channels.md`). Victory is
 `set_relevant(false)` by default and toggled by `V` (`Hud.toggle_victory`,
 persisting to `user://narrative.cfg` `[hud_panels]` — the
-same file the voice register and the Telling panel's collapsed state use; do not
+same file the voice register uses; do not
 add a third prefs file). A card that ships hidden must go through `set_relevant`
 rather than a bare `visible = false` so the dock reflows without leaving a gap.
 
@@ -446,7 +442,7 @@ spilling under a sideways scrollbar (which reads as unpolished for a game HUD).
 the scene (`HudLayer.tscn`); both docks use `AUTO`, so a scrollbar appears only
 when the stack actually overflows.
 
-**Migration status:** `TilePanel` (the one selection card), `TellingPanel`, and
+**Migration status:** `TilePanel` (the one selection card) and
 `TerrainLegendPanel` are now `PanelCard`s (the last two dropped the bespoke
 `AutoSizingPanel` height math and the legend's absolute `PRESET_TOP_RIGHT`
 positioning that used to overlap the Victory panel). `StockpilePanel` and
@@ -462,7 +458,7 @@ would fight a container that does not exist.
 
 ## The panel stage
 
-Every screen the player opens (Production, Knowledge, the order of battle, the outfitting card, the battle panel) and every question the game asks (the opening card, the narrative fork, the camp warning, At the gates) is a surface on ONE stage (`StageController`). Compose sheets, the replay, the work inspector, popovers and the faction page's army ZONE (the summary, not the order of battle view) are not.
+Every screen the player opens (Production, Knowledge, the order of battle, the outfitting card, the battle panel) and every question the game asks (the narrative fork, the camp warning, At the gates) is a surface on ONE stage (`StageController`). Compose sheets, the replay, the work inspector, popovers and the faction page's army ZONE (the summary, not the order of battle view) are not.
 
 - **The stage supplies the room; surfaces do not position themselves.** Each surface node is reparented into a per-surface slot under the stage root, which sits at the canvas origin so coordinates are preserved. The stage sets `room_bounds` on the node to the region and calls `refit()` when the node has one (a node with none is centred at its minimum size). An `AutoSizingPanel` surface still centres itself against that region; the sizing helper is unchanged.
 - **The stage hides the SLOT, never `node.visible`**, so `node.visible` keeps meaning "open".

@@ -80,7 +80,7 @@ npz reader is built without deflate.
 ## One voice per MEDIUM
 
 The voice table is keyed by `mediumId` and falls back to the `oral` row for an unknown id — the
-`TellingPanel.MEDIUM_STYLES` rule, because `mediumId` is free-form on the wire. A medium change
+`HudTellingVocab.MEDIA` rule, because `mediumId` is free-form on the wire. A medium change
 affects the NEXT request; a line already playing finishes in the voice it started in. The table is a
 lever judged by ear, not a fact the code depends on.
 
@@ -89,29 +89,33 @@ lever judged by ear, not a fact the code depends on.
 **The narrator reads what the player is looking at, at the moment it comes into view.** That is the
 whole rule, and every trigger is an instance of it:
 
-- **The Telling panel** emits `page_shown(lines)` on an oral beat's arrival (oral pins to newest, so
-  arrival IS showing), on `leaf(±1)`, and on `reveal_newest()` when it changes the page. **Painted and
-  written never speak on arrival** — the book does not turn its own page there, and a voice reading a
-  line the player cannot see breaks that. Never on a full-snapshot backfill, the first paint, a
-  medium-change re-render, `reset()`, `debug_jump_to`, or while collapsed; collapsing stops it.
-- **The opening card** speaks its turn-0 lines when it shows, and **the hand-off to the outfitting
-  card does NOT stop them** — they keep playing while the player picks kits. Only a newer `speak`
-  or a world reset cuts them off. (Stopping on hand-off silenced the opening entirely in playtest:
-  the player had clicked through before the first line was ready.) A first oral beat into an EMPTY
-  panel is treated as initial population and not spoken — the tick-0 lines are the opening card's.
+- **The written Telling** emits `page_shown([line])` as each leaf starts being written, and when `‹ ›` turns a
+  leaf. Never on a backfill, a reopen of the small roll, a medium change or a reset. A new game's opening is a
+  telling like any other, read leaf by leaf as it is written. Rolling up by a click stops it; rolling up by itself does
+  not.
 - **The fork card** speaks its narration in the active register on open, and again on a register
   toggle. Never the choices. Its echo line arrives as a `narrative_fork` feed entry and is the panel's.
 - **Never the gloss** — the sampled numbers are proof for the reader, not prose.
 
 **The newest request wins, and a source stops only its own narration.** Any `speak` cancels the
 engine queue and stops playback before starting its own lines. A source's stop (`stop_source`) is a
-no-op unless that source still owns playback, so a fork card closing cannot cut off a Telling page
+no-op unless that source still owns playback, so a fork card closing cannot cut off a Telling leaf
 the panel started after it. Lines of one page are requested together — one worker, so they finish
 in order — and played with `LINE_PAUSE_SECONDS` between them; a failed line is skipped, never fatal.
 
+## Where the voice is
+
+The model gives no word timings, so the worker finds them in the audio (`native/src/narrator/anchors.rs`): quiet
+runs of the finished PCM, matched in order to the line's punctuation marks (never the last), give
+`(character index, seconds)` anchors, cached with the PCM and delivered as `anchors` on each result. Indexes count
+Unicode scalars, as GDScript does.
+
+`NarratorController.line_progress(text)` is read-only: `off` (will not read it), `waiting`, `speaking` with the
+character position (anchors at the playback position, corrected for the audio mix and output latency), or `done`.
+
 ## Inert under every harness — by scene, not by flag
 
-The ui_preview and other harnesses drive the LIVE TellingPanel paths, so a `page_shown` fires under
+The ui_preview and other harnesses drive the LIVE Telling paths, so a `page_shown` fires under
 them. The engine is therefore configured only on a **non-headless display whose current scene is
 in `HudNarratorVocab.NARRATION_SCENE_PATHS`** — `Main.tscn` and `LandingScreen.tscn`. Every harness
 runs under its own scene or headless, and none instances `LandingScreen`, so none configures the
@@ -124,7 +128,7 @@ controller warns once and drops the engine, rather than warning on every line of
 ## One engine per PROCESS, warmed up in the menu
 
 Loading the model takes ~2.4 s warm and several seconds on a cold OS page cache; a line after that
-~0.5 s. The opening card's lines are the first narration a player hears, and in playtest a load
+~0.5 s. The opening lines are the first narration a player hears, and in playtest a load
 paid at game start made them ~5 s late.
 
 - **The engine and the permanent verdict are process-wide `static var`s on `NarratorController`.**

@@ -44,7 +44,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 210
+const EXPECTED_CHECKPOINTS := 211
 
 const Q := preload("res://tools/ui_preview/node_query.gd")
 ## The walk's shared band fixtures — `with_band_id` is what stamps a cohort's durable id and its name,
@@ -86,11 +86,14 @@ const ITEM_CARRY_WEIGHT := 1.0
 ## ⛔ **THIS CHAPTER'S CATALOGUE IS A UNIT-WEIGHT ONE, ON PURPOSE.** The sim now prices each material by its
 ## own `materials.json` weight (bone 1.5, stone 3.0, …), but this chapter's arithmetic (fill the carry
 ## exactly, one unit left over, refit counts) is stated in whole units, so every material here weighs 1.0.
-## The per-material weighing itself is walked by `opening_card.gd` (shipped bone and hide weights).
+## The per-material weighing itself is `_each_material_weighs_its_own_weight` (shipped bone and hide weights).
 const MATERIAL_CARRY_WEIGHT := 1.0
 ## The shipped weights of the materials no fixture load is built from (held at 0 on every frame), so
 ## a frame shows a real `2.4 carry` and `3 carry` without moving any load arithmetic.
 const HEAVY_MATERIAL_WEIGHTS := {"wood": 2.4, "stone": 3.0}
+## Two shipped materials at their own `materials.json` weights.
+const SHIPPED_HIDE_WEIGHT := 1.0
+const SHIPPED_BONE_WEIGHT := 1.5
 ## The shipped pick list, in the profile's own order — which is also the draw order of the resources
 ## column and of the legend above the recipe list.
 const PICKABLE := ["bone", "fibre", "hide", "wood", "stone"]
@@ -437,7 +440,46 @@ func run(harness) -> void:
 	await _outfit_for_my_work()
 	await _take_bars()
 	_assert_window_shuts()
+	await _each_material_weighs_its_own_weight()
 	h._hud.set_starting_loadout_requested.disconnect(_on_order)
+
+# ---- per-material weighing --------------------------------------------------
+
+## The one state on the SHIPPED material weights: a load is each material's units times its own
+## weight, never a flat count. It follows the shut, so its window is new, and it shuts it again.
+func _each_material_weighs_its_own_weight() -> void:
+	var campaign := _campaign()
+	campaign[HudLoadoutVocab.PICKABLE_MATERIALS_KEY] = ["hide", "bone"]
+	MaterialCarry.set_catalogue([
+		{"id": "hide", "carry_weight": SHIPPED_HIDE_WEIGHT},
+		{"id": "bone", "carry_weight": SHIPPED_BONE_WEIGHT}])
+	h._hud.update_opening_loadout(campaign)
+	h._hud.update_band_alerts([_band(HOME_BAND_ENTITY, {
+		HudLoadoutVocab.OPEN_KEY: true,
+		HudLoadoutVocab.CARRY_CAPACITY_KEY: GRANT_WHOLE_CARRY,
+		HudLoadoutVocab.GOODS_ALLOWANCE_KEY: CARRY_CAPACITY,
+		HudLoadoutVocab.PARENT_BAND_ID_KEY: HudLoadoutVocab.GRANT_PARENT_BAND_ID,
+		HudLoadoutVocab.WINDOW_KITS_KEY: [
+			{HudLoadoutVocab.KIT_DEFAULT_ID_KEY: KIT_STALKING,
+				HudLoadoutVocab.KIT_DEFAULT_COUNT_KEY: DEFAULT_STALKING},
+			{HudLoadoutVocab.KIT_DEFAULT_ID_KEY: KIT_GATHERING,
+				HudLoadoutVocab.KIT_DEFAULT_COUNT_KEY: DEFAULT_GATHERING},
+		],
+		HudLoadoutVocab.WINDOW_MATERIALS_KEY: [
+			{HudLoadoutVocab.MATERIAL_DEFAULT_ID_KEY: "hide",
+				HudLoadoutVocab.MATERIAL_DEFAULT_UNITS_KEY: DEFAULT_HIDE},
+			{HudLoadoutVocab.MATERIAL_DEFAULT_ID_KEY: "bone",
+				HudLoadoutVocab.MATERIAL_DEFAULT_UNITS_KEY: DEFAULT_BONE},
+		],
+	})])
+	await h._settle()
+	var expected := float(DEFAULT_STALKING * KIT_STALKING_ITEMS + DEFAULT_GATHERING * KIT_GATHERING_ITEMS) \
+		* ITEM_CARRY_WEIGHT + DEFAULT_HIDE * SHIPPED_HIDE_WEIGHT + DEFAULT_BONE * SHIPPED_BONE_WEIGHT
+	h._assert_hud("loadout/weights: the card's load weighs each material by its own weight (%s vs %s)"
+		% [_controller().carry_spent(), expected], is_equal_approx(_controller().carry_spent(), expected))
+	_campaign()   # the unit-weight catalogue back
+	_shut_the_grant()
+	await h._settle()
 
 # ---- the opening state ------------------------------------------------------
 
@@ -1380,6 +1422,11 @@ func _assert_window_shuts() -> void:
 		not _controller().is_open())
 	h._assert_hud("loadout — …and the orb's rows go with it",
 		_controller().attention_rows().is_empty())
+
+func _shut_the_grant() -> void:
+	var home := _grant_band()
+	(home[HudLoadoutVocab.WINDOW_KEY] as Dictionary)[HudLoadoutVocab.OPEN_KEY] = false
+	h._hud.update_band_alerts([home])
 
 # ---- the TAKE a split opens ---------------------------------------------------------------------
 

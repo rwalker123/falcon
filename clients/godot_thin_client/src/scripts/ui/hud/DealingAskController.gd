@@ -102,7 +102,7 @@ func _present(id: int) -> void:
 	var surface := HudStageVocab.ask_surface(id)
 	var model := _model(id)
 	_stage.ask(surface, panel, String(model["sentence"]), func() -> void: _render(id),
-		func() -> void: _hide(id), true, func() -> void: _hide(id))
+		func() -> void: _hide(id), func() -> void: _hide(id))
 	if _stage.is_open(surface):
 		_render(id)
 

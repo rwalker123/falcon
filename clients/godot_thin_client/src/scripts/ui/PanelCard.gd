@@ -54,9 +54,6 @@ var _kind_label: Label
 var _title_label: Label
 var _content: VBoxContainer
 var _built: bool = false
-## Header ink. Defaults to the shared INK; `set_title_color` re-tints it for a card whose title
-## itself carries meaning (the Telling panel's title ages with the narrator's medium).
-var _title_color: Color = HudStyle.INK
 
 func _ready() -> void:
 	_build()
@@ -84,15 +81,6 @@ func set_header_trailing(items: Array) -> void:
 		if item is Control:
 			(item as Control).set_meta(TRAILING_META, true)
 			_header_row.add_child(item)
-
-## Tint the header ink. For cards where the TITLE is itself a signal rather than just a name —
-## today only the Telling panel, whose title and accent age together with the narrator's medium.
-## Most cards should leave this alone and stay on the shared INK.
-func set_title_color(color: Color) -> void:
-	_title_color = color
-	_build()
-	if _title_label != null:
-		_title_label.add_theme_color_override("font_color", _title_color)
 
 func _build() -> void:
 	if _built:
@@ -157,7 +145,7 @@ func _build() -> void:
 	# PASS rather than STOP so the card underneath still sees the event.
 	_title_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	_title_label.add_theme_font_size_override("font_size", TITLE_FONT_SIZE)
-	_title_label.add_theme_color_override("font_color", _title_color)
+	_title_label.add_theme_color_override("font_color", HudStyle.INK)
 	_title_label.resized.connect(_update_title_tooltip)
 	_header_row.add_child(_title_label)
 

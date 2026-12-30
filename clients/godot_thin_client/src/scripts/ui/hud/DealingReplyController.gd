@@ -108,7 +108,7 @@ func _ensure_panel() -> DealingRepliesPanel:
 func _present() -> void:
 	var panel := _ensure_panel()
 	var surface := HudStageVocab.ID_REPLIES
-	_stage.ask(surface, panel, HudStageVocab.TITLE_REPLIES, _render, _finish_close, true, func() -> void: pass)
+	_stage.ask(surface, panel, HudStageVocab.TITLE_REPLIES, _render, _finish_close, func() -> void: pass)
 	if _stage.is_open(surface):
 		_render()
 	_emit_rows()

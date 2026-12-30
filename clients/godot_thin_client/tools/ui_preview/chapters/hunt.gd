@@ -990,7 +990,7 @@ func run(harness) -> void:
 	var spoil_rot := Readout.work_party_rot(spoil_sheet)
 	h._assert_hud("a walk that rots every pack states it as an amber bullet under the numbers - got %s"
 			% str(spoil_rot),
-		spoil_rot[0] == HudWorkVocab.ROT_ALL_TEXT and spoil_rot[1] == SourceForecast.VERDICT_SLOW)
+		spoil_rot[0] == "All of it rots on the way home" and spoil_rot[1] == SourceForecast.VERDICT_SLOW)
 	h._assert_hud("...and the WORK PARTY section stays one line - got %s"
 			% str(Readout.work_party_lines(spoil_sheet)),
 		Readout.work_party_lines(spoil_sheet).size() == 1)

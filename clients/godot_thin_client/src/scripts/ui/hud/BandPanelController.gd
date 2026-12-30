@@ -2988,7 +2988,7 @@ func _extract_source_models(band: Dictionary) -> Array:
         model["lent_to_hunt"] = int(_band_labor.extract_assignment_of(
             band, tile.x, tile.y, String(model["material"])).get("lent_to_hunt", 0))
         _put_staffed_fields(model, _band_labor.effective_worker_map(band).get(key, {}),
-            _band_labor.extract_assignment_of(band, tile.x, tile.y, String(model["material"])))
+            _band_labor.extract_assignment_of(band, tile.x, tile.y, String(model["material"])), band)
         models.append(model)
     return models
 
@@ -3016,12 +3016,15 @@ func _add_short_crew_warn(warn_lines: Array, workers: int, max_workers: int, use
 ## the crew and the kit's on-screen item words, off the merged row `merged` (pending-aware for the Max) and
 ## the confirmed assignment `assignment` (the table of equipment). One writer, so the work, groundwork
 ## and tile rows cannot read one crew three ways.
-func _put_staffed_fields(model: Dictionary, merged: Dictionary, assignment: Dictionary) -> void:
+func _put_staffed_fields(model: Dictionary, merged: Dictionary, assignment: Dictionary,
+        band: Dictionary = {}) -> void:
     model["max_workers"] = int(merged.get("max_workers", 0))
     var warn_lines: Array = (model.get("warn_lines", []) as Array).duplicate()
     _add_short_crew_warn(warn_lines, int(model.get("workers", 0)), int(merged.get("max_workers", 0)),
         int(merged.get("useful_crew", 0)), assignment.get(SourceForecast.ASSIGNMENT_KIT_TOE_KEY, []) as Array,
         "", int(merged.get("bare_idle", 0)) != 0, int(merged.get("hold_crew", 0)))
+    _add_cant_make_warns(warn_lines, band,
+        assignment.get(SourceForecast.ASSIGNMENT_KIT_TOE_KEY, []) as Array)
     model["warn_lines"] = warn_lines
     model["hold_crew"] = int(merged.get("hold_crew", 0))
     model[HudWorkVocab.ROW_HANDS_TO_BENCH_KEY] = String(merged.get(HudWorkVocab.ROW_HANDS_TO_BENCH_KEY, ""))
@@ -3096,7 +3099,7 @@ func _tile_model(band: Dictionary, x: int, y: int, branch: String, assignment: D
             # `held_stores` is scoped to the tile the band keeps, so only the camp tile's row reads its shelf life.
             HudStorageVocab.held_rows_of(band, branch) if distance == 0 else [],
             SourceForecast.build_is_repair(row, SourceForecast.BARE_SOURCE_PREFIX))
-    _put_staffed_fields(model, _band_labor.effective_worker_map(band).get(key, {}), assignment)
+    _put_staffed_fields(model, _band_labor.effective_worker_map(band).get(key, {}), assignment, band)
     return model
 
 ## **THE TILE CREW SHEET'S STRIP ROW** -- `{row, ...}` for one `(tile, branch)` whether or not this band crews
@@ -3139,7 +3142,7 @@ func _band_improvement_models(band: Dictionary) -> Array:
             "name": HudRouteVocab.branch_name(branches, branch),
             "rung_name": HudRouteVocab.branch_root_name(catalog, branch),
         })
-        _put_staffed_fields(models[models.size() - 1], merged, assignment)
+        _put_staffed_fields(models[models.size() - 1], merged, assignment, band)
         _name_band_store(models[models.size() - 1], band, catalog)
     # A store the band knows how to raise gets its row before any crew is on it: the row IS the offer.
     for save_variant in band.get(HudStorageVocab.STORAGE_SAVES_KEY, []):
@@ -4462,8 +4465,8 @@ func _build_follow_toggle(band: Dictionary, model: Dictionary) -> Button:
 
 ## One line of a row's party block, in the quiet ink of the accounts above it. **None of its lines is
 ## a warning**: the home band feeds its party through its ordinary consumption, so a posting has no
-## supply gap to state (`.claude/rules/core_sim/work-party.md` → "RETIRED: an eat-first rule"). The
-## one amber line is the walk's spoilage (#706) — a loss, tinted as the Food line's `Spoiled` row is.
+## supply gap to state (`.claude/rules/core_sim/work-party.md` → "RETIRED: an eat-first rule"). What
+## rots is on the row's `⚠` (`HudWorkVocab.rot_warn`), not on a line.
 ##
 ## `OVERRUN_TRIM_ELLIPSIS` and the unconditional hover are the accounts line's treatment, taken for
 ## its reason: a `Label` with autowrap off reports its whole text as its minimum width, and this zone
@@ -4474,10 +4477,7 @@ func _build_work_row_party_line(text: String) -> Label:
     var label := Label.new()
     label.text = text
     label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    # The spoil line (#706) is the one line of the block that states a LOSS, so it wears the Food
-    # line's `Spoiled` amber; every other line is the quiet ink of the accounts above it.
-    label.add_theme_color_override("font_color",
-        HudStyle.WARN if HudWorkVocab.is_party_spoils_line(text) else HudStyle.INK_DIM)
+    label.add_theme_color_override("font_color", HudStyle.INK_DIM)
     label.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
     HudWidgets.set_label_tooltip(label, text)
     label.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -4517,7 +4517,7 @@ func _work_row_party_lines(model: Dictionary) -> int:
 ## this existed.
 ##
 ## The order is the block's own and is load-bearing to read: who and where, the walk out while it
-## lasts, when the next load lands, and what the walk loses to rot (#706).
+## lasts, and when the next load lands.
 ##
 ## ⛔ **EVERY LINE BUT THE FIRST IS PRESENT ONLY WHEN ITS OWN FIELD SAYS SO.** Each of the two
 ## countdowns reads `0` as *there is nothing to say* (`walkOutRemaining` for the rest of a posting once
@@ -5173,11 +5173,16 @@ func _work_source_model(band: Dictionary, key: Variant, m: Dictionary, kind: Str
         _add_short_crew_warn(warn_lines, workers, int(m.get("max_workers", 0)), int(m.get("useful_crew", 0)),
             m.get(SourceForecast.ASSIGNMENT_KIT_TOE_KEY, []) as Array, kit_note,
             int(m.get("bare_idle", 0)) != 0, int(m.get("hold_crew", 0)))
+    _add_cant_make_warns(warn_lines, band, m.get(SourceForecast.ASSIGNMENT_KIT_TOE_KEY, []) as Array)
     # **THE WORK PARTY ON THIS ROW** (`docs/plan_civilization_steps.md` §One work party), read
     # ONCE here so the row's block, its height and the board's own reservation all ask the same
     # answer. `SourceForecast.party_readout` is the only place the wire's party keys are read and
     # the only place *"is there a party"* is decided.
     var party := SourceForecast.party_readout(m)
+    # **WHAT ROTS OF A FAR PARTY'S TAKE** rides the one `⚠`, with its fix.
+    var rot_warn := _work_row_rot_warn(party, m, band, kind, live_herd, herd_id, workers)
+    if rot_warn != "":
+        warn_lines.append(rot_warn)
     # **MIGRATION MODE ON A HUNT ROW** — whether the row offers the toggle, whether it is on, and
     # the one status line saying where the band stands. Read once here, with the live herd in hand,
     # so the row's block, its height and the board's reservation all ask one answer.
@@ -5470,7 +5475,7 @@ func _work_source_model(band: Dictionary, key: Variant, m: Dictionary, kind: Str
         # band-level *"you are short N kits"* readout Ray declined: *"we don't need it if in the
         # work tab we show each row that is short of kits."*
         "attention": bool(yld.get("warn", false)) or note != "" or pending
-            or overstaffed != "" or kit_note != "" or pen_underfed,
+            or overstaffed != "" or kit_note != "" or pen_underfed or rot_warn != "",
 }
 
 ## **HOW FAR THIS ROW'S GEAR REACHES, AS THE ROW'S OWN SENTENCE** — `""` for every row with nothing
@@ -5523,6 +5528,52 @@ func _work_row_kit_note(row: Dictionary) -> String:
     return HudWorkVocab.kit_short_note(KitRoster.shortfall_sentence(kit,
         int(coverage[KitRoster.ROW_COVERAGE_HELD_KEY]),
         int(coverage[KitRoster.ROW_COVERAGE_CREW_KEY])))
+
+## A far row's rot warning (`HudWorkVocab.rot_warn`), `""` on a row with no party or nothing rotting.
+func _work_row_rot_warn(party: Dictionary, row: Dictionary, band: Dictionary, kind: String,
+        herd: Dictionary, herd_id: String, row_workers: int) -> String:
+    if not SourceForecast.party_is_posted(party):
+        return ""
+    var is_hunt := kind == SourceForecast.LABOR_KIND_HUNT
+    return HudWorkVocab.rot_warn(
+        float(party[SourceForecast.ASSIGNMENT_SPOILED_RATE_HOME_KEY]),
+        float(party[SourceForecast.ASSIGNMENT_NET_RATE_HOME_KEY]), kind,
+        float(party[SourceForecast.ASSIGNMENT_TRANSIT_KEEPS_TURNS_KEY]),
+        int(party[SourceForecast.ASSIGNMENT_PARTY_WORKERS_KEY]),
+        _work_row_animal_loads(row, band, herd) if is_hunt else HudWorkVocab.ROT_LOADS_UNKNOWN,
+        _need_animal_noun(herd, herd_id) if is_hunt else "",
+        _work_row_crew_noun({"kind": kind, "herd_id": herd_id,
+            "improvement": row.get("improvement", "")}).to_lower(),
+        HudWorkVocab.rot_remedy(row_workers, int(row.get("max_workers", 0)), int(row.get("hold_crew", 0)),
+            String(row.get("priority", "")), bool(row.get(HudOrdersVocab.ROW_CHIEF_OWNED_KEY, false))))
+
+## How many hunters' packs one animal of this herd fills under the row's own kit, or
+## `ROT_LOADS_UNKNOWN` where the pack or the body is not stated, or the row is short of its kit (some
+## hands then carry less than the pack).
+func _work_row_animal_loads(row: Dictionary, band: Dictionary, herd: Dictionary) -> int:
+    if KitRoster.row_toe_is_short(row):
+        return HudWorkVocab.ROT_LOADS_UNKNOWN
+    var kits: Array = _band_labor.kits()
+    var kit := KitRoster.kit_by_id(kits, String(row.get("kit_id", KitRoster.NO_KIT_ID)))
+    if kit.is_empty():
+        return HudWorkVocab.ROT_LOADS_UNKNOWN
+    var pack := float(KitRoster.effective_tiers(kits, kit, band).get(KitRoster.KIT_HUNT_CARRY_KEY, 0.0))
+    var body := float(herd.get(SourceForecast.FORECAST_BODY_MASS_KEY, 0.0))
+    if pack <= 0.0 or body <= 0.0:
+        return HudWorkVocab.ROT_LOADS_UNKNOWN
+    # A whole number of packs must not round up on the wire's float.
+    return ceili(body / pack * (1.0 - DrawerComposeController.ANIMAL_COUNT_EPSILON))
+
+## One `⚠` line per short kit item the band cannot make now, in the sim's own words.
+func _add_cant_make_warns(warn_lines: Array, band: Dictionary, toe: Array) -> void:
+    for item_id in HudWorkVocab.toe_short_item_ids(toe):
+        if HudCraftingVocab.can_make(band, item_id):
+            continue
+        var reason := HudCraftingVocab.make_reason(band, item_id).strip_edges()
+        var item_name := String(_item_display_names.get(item_id, "")).strip_edges().to_lower()
+        if reason == "" or item_name == "":
+            continue
+        warn_lines.append(HudWorkVocab.cant_make_line(item_name, reason))
 
 ## The source's STANDING RUNG as `{glyph, tooltip}` — `{}` for WILD ground / a wild herd, which is the
 ## honest default and keeps the common row unmarked (see `HudWorkVocab.WORK_ROW_RUNG_TENDED_TOOLTIP`).

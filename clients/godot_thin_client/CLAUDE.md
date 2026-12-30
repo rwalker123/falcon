@@ -178,7 +178,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `playtest-report.md` | The debug-only in-game playtest report: F1 freeze + red-pen markup, the thread folder format shared with the watching Claude session, the chat panel and its poll | `devtools/**`, `playtest_report_probe.gd` |
 | `inspector-panels.md` | Every `ui/inspector/` panel | `Inspector.gd`, `ui/inspector/**` |
 | `workbench.md` | The designer surface replacing the Inspector: shell, page registry, config tuning | `ui/workbench/**`, `tools/workbench_*` |
-| `telling-panel.md` | The Telling book UX and the narrative fork | `TellingPanel.gd`, `NarrativeForkPanel.gd` |
+| `telling-panel.md` | The written Telling (hide, cave wall, scroll) and the narrative fork | `TellingPanel.gd`, `NarrativeForkPanel.gd` |
 | `music.md` | The music: which piece plays when, the fade across a scene swap, the volume and the dip under the narrator, and the scripts and public-domain recordings the pieces are made from | `MusicPlayer.gd`, `MusicPiece.gd`, `LandingScreen.gd`, `assets/music/**`, `scripts/music/**` |
 | `narrator.md` | The spoken narrator — Kokoro voice per medium, what is spoken when, the pronunciation lexicon, harness inertness | `NarratorController.gd`, `hud_narrator_vocab.gd`, `native/src/narrator/**`, `fetch_narrator_model.sh` |
 | `sprites-widgets.md` | Sprites, icons, `HudStyle`, small widgets | `*Sprites.gd`, `HudStyle.gd`, `IconSprites.gd` |
@@ -214,7 +214,7 @@ the top of this file for the test.
 - The client is **2D-only**; an experimental 3D relief view was permanently removed (see `docs/architecture.md` → "Removed: 3D Relief Rendering")
 - Toggle: `I` hides/shows inspector, `V` shows/hides
   Victory. The Victory card ships **hidden** (persisted to `user://narrative.cfg` `[hud_panels]`), so
-  the right dock is the narrative surface's by default. **The right dock's `L` Terrain Types legend is
+  by default the right dock is empty, hidden and takes no width. **The right dock's `L` Terrain Types legend is
   retired** — the map's legend rides the minimap's own picker now
   (`.claude/rules/client/overlay-channels.md`)
 
@@ -280,7 +280,7 @@ shown build can never go stale.
 | `R` | Show/hide the **event dock** (the notification bar; **shown by default**, persisted) |
 | `B` | Open/close the **order of battle** (a panel-stage work screen) (see `.claude/rules/client/hud-modules.md`) |
 | `F1` | Playtest report: freeze frame, mark up, send to the Claude session and chat with it — debug builds only (see `.claude/rules/client/playtest-report.md`) |
-| `Esc` | Cancel an armed Workbench tile pick, else hand the game-start opening card off to the outfitting card, else close the compose sheet, else close the Supply sheet, else close the leader sheet, else cancel targeting, else close a band verb's sheet, else close the Band panel's work inspector, else put away what is open inside the order of battle (a rename, a chooser, the muster list, a send mode), else close the knowledge screen's open reading, else step Back on the panel stage (the tab to the left; on the leftmost, close a work screen or park a question), else open/close the pause menu (`Main.escape_claimant`) |
+| `Esc` | Cancel an armed Workbench tile pick, else close the compose sheet, else close the Supply sheet, else close the leader sheet, else cancel targeting, else close a band verb's sheet, else close the Band panel's work inspector, else put away what is open inside the order of battle (a rename, a chooser, the muster list, a send mode), else close the knowledge screen's open reading, else step Back on the panel stage (the tab to the left; on the leftmost, close a work screen or park a question), else open/close the pause menu (`Main.escape_claimant`) |
 
 **EVERY KEY ABOVE IS INERT WHILE SOMETHING ELSE OWNS THE KEYBOARD** — while a `LineEdit`/`TextEdit`
 holds focus, or while the pause menu is open. `Esc` is the exception, since it is how the player gets

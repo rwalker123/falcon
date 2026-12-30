@@ -7680,20 +7680,22 @@ its ordinary consumption, nothing is eaten at the source, and the whole take wal
 line, its eats-everything reasons and its `[text, is_shortfall]` pairs went with it:
 `work_party_section_lines` returns plain strings, and no line is a warning.
 
-**THE WALK HOME CAN ROT THE TAKE (#706), and the PER TURN box says so as an amber bullet directly
-under its numbers.** The reply's `rate_home` is NET of transit rot and `spoiled_rate_home` is the
-per-turn food lost on the walk (`0` when nothing rots, and on a deposit — a material keeps).
-`_with_home_rate` stores `HudWorkVocab.rot_line(spoiled, rate_home)` on the model (`YIELD_MODEL_ROT`)
+**A FAR PARTY'S TAKE CAN ROT (#706), and the PER TURN box says so as an amber bullet directly under
+its numbers.** The reply's `rate_home` is NET of the loss and `spoiled_rate_home` is the per-turn food
+lost (`0` when nothing rots, and on a deposit — a material keeps). `transit_keeps_turns` above 0 means
+it rots on the walk; 0 means it rots at the source waiting for a carrier. `_with_home_rate` stores
+`HudWorkVocab.rot_line(spoiled, rate_home, kind, transit_keeps_turns)` on the model (`YIELD_MODEL_ROT`)
 and `_fill_yields_host` mounts it through `HudWidgets.build_verdict_line` at `VERDICT_SLOW` (amber),
-tagged `HudWidgets.WORK_PARTY_ROT_META`. Two registers, present only when `spoiled_rate_home` clears
-`SourceForecast.has_component`:
+tagged `HudWidgets.WORK_PARTY_ROT_META`. It states no fix (the committed row's `⚠` does). Present only
+when `spoiled_rate_home` clears `SourceForecast.has_component`:
 
-- **Everything rots** (`rate_home` rounds to nothing): `Every pack rots before it gets home`.
-- **Some rots**: `0.05 food a turn rots on the way home`.
+- **Everything rots** (`rate_home` rounds to nothing): `All of it rots at the kill` (hunt), `…before it
+  is carried home` (forage), `…on the way home` (walk).
+- **Some rots**: `0.05 food a turn rots at the kill`, and the same three endings.
 
-The food is named generically — the wire carries no keeping class. `transit_keeps_turns` is decoded
-but no client surface reads it. `ui_preview`'s `herd_hunt_far_party_spoils` renders the
-everything-rots register on a hunt; `food_forage_far_party` renders the partial one on a forage sheet.
+The food is named generically — the wire carries no keeping class. `ui_preview`'s
+`herd_hunt_far_party_spoils` renders the everything-rots walk register on a hunt;
+`food_forage_far_party` renders the partial at-source one on a forage sheet.
 
 **A FAR SHEET'S FODDER AND MATERIAL ROWS ARE THE HOME RATES TOO** (#706). The packs carry a forage
 party's hay and fibre and a hunt party's hide, bone and sinew with the food, so on the forage AND hunt

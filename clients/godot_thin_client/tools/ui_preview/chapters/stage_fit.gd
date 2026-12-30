@@ -53,6 +53,8 @@ const AFTERMATH_TURN := 50
 const AREA_FOOD := &"food"
 const AREA_PICK := "cultivation"
 
+const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
+
 var h
 ## The knowledge chapter's instance, for its fixtures and real-pointer presses.
 var _knowledge_kit
@@ -61,6 +63,9 @@ var _knowledge_size := Vector2.ZERO
 
 func run(harness) -> void:
 	h = harness
+	# The claims here are about the room left between BOTH columns.
+	WorldFx.occupy_right_dock(h._hud, true)
+	await h._settle()
 	var stage: StageController = h._hud.stage()
 	stage.reset()
 	h._hud._targeting.cancel_active_targeting()
@@ -89,6 +94,8 @@ func run(harness) -> void:
 	await _real_room(stage)
 	stage.reset()
 	await _reserve(0.0)
+	WorldFx.occupy_right_dock(h._hud, false)
+	await h._settle()
 
 func _assert_inside(what: String, card: Control) -> void:
 	StageNarrow.assert_inside(h, what, card)
@@ -342,8 +349,7 @@ func _strip_refit() -> void:
 func _escape_claim() -> String:
 	var hud: HudLayer = h._hud
 	return MAIN_SCRIPT.escape_claimant(false, hud.is_compose_sheet_open(), hud.is_targeting_active(),
-		hud.is_work_inspector_open(), hud.is_knowledge_detail_open(), hud.is_verb_form_open(),
-		hud.is_opening_card_open(), hud.is_stage_open(), hud.order_of_battle_has_escape_step(),
+		hud.is_work_inspector_open(), hud.is_knowledge_detail_open(), hud.is_verb_form_open(), hud.is_stage_open(), hud.order_of_battle_has_escape_step(),
 		hud.is_supply_sheet_open())
 
 func _channel_row(picker: OverlayPicker) -> Button:

@@ -49,17 +49,17 @@ func chief_band(orders: Array) -> Dictionary:
 	for order in orders:
 		by_kind[String(order["kind"])] = String(order["priority"])
 	band["labor_assignments"] = [
-		_row("forage", 71, 18, 6, "food", true, {"actual_yield": 2.4, "sustainable_yield": 2.4,
+		_row("forage", 71, 18, 6, "food", true, {"actual_yield": 2.4, "realized_yield": 2.4, "sustainable_yield": 2.4,
 			"fodder_yield": 0.25, "material_yield": [{"material_id": "fibre", "amount": 0.05}]}),
 		_row("hunt", 70, 17, 8, "food", true, {"fauna_id": "game_deer_07", "herd_id": "game_deer_07",
-			"actual_yield": 4.4, "sustainable_yield": 4.4, "material_yield": [{"material_id": "hide", "amount": 0.4},
+			"actual_yield": 4.4, "realized_yield": 4.4, "sustainable_yield": 4.4, "material_yield": [{"material_id": "hide", "amount": 0.4},
 			{"material_id": "bone", "amount": 0.2}]}),
-		_row("forage", 70, 19, 4, "fodder", true, {"actual_yield": 0.06, "fodder_yield": 0.4}),
+		_row("forage", 70, 19, 4, "fodder", true, {"actual_yield": 0.06, "realized_yield": 0.06, "fodder_yield": 0.4}),
 		_row("extract", near.x, near.y, 5, "stone", true, {"material": "stone", "fauna_id": "",
 			"material_yield": [{"material_id": "stone", "amount": 2.0}]}),
 		_row("extract", near.x, near.y, 3, "wood", true, {"material": "wood", "fauna_id": "",
 			"material_yield": [{"material_id": "wood", "amount": 1.4}]}),
-		_row("forage", 66, 19, 2, "", false, {"actual_yield": 0.3}),
+		_row("forage", 66, 19, 2, "", false, {"actual_yield": 0.3, "realized_yield": 0.3}),
 		# Two chief rows with nobody on them: the order's reserve.
 		_row("forage", 66, 21, 0, "food", true, {"actual_yield": 0.0}),
 		_row("forage", 65, 21, 0, "food", true, {"actual_yield": 0.0}),

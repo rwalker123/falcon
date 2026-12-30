@@ -4,8 +4,10 @@
 //! * [`engine`] — `NarratorEngine`, the `GodotClass` GDScript drives.
 //! * [`Narrator`] — the engine-free core: ONE background worker, a request queue, a finished
 //!   list the main thread polls, and a bounded cache of synthesized lines.
+//! * [`anchors`] — the pauses in a finished line matched to its punctuation.
 //! * [`kokoro`] / [`tokenizer`] — text to phonemes and inference; vocabulary + chunker.
 
+pub(crate) mod anchors;
 pub(crate) mod engine;
 pub(crate) mod kokoro;
 pub(crate) mod tokenizer;
@@ -18,6 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 
+use anchors::Anchor;
 use kokoro::{Kokoro, SynthError};
 
 /// Most distinct (voice, speed, text) lines kept; the oldest is evicted past this. A page is a
@@ -37,9 +40,16 @@ impl Paths {
     }
 }
 
+/// One synthesized line, as cached.
+pub struct Line {
+    pub pcm: Vec<u8>,
+    /// Scanned on the worker, so reading them costs the frame nothing.
+    pub anchors: Vec<Anchor>,
+}
+
 pub struct Completed {
     pub id: i64,
-    pub result: Result<Arc<Vec<u8>>, SynthError>,
+    pub result: Result<Arc<Line>, SynthError>,
 }
 
 type CacheKey = (String, u32, String);
@@ -70,17 +80,17 @@ struct Shared {
 
 #[derive(Default)]
 struct Cache {
-    entries: HashMap<CacheKey, Arc<Vec<u8>>>,
+    entries: HashMap<CacheKey, Arc<Line>>,
     order: VecDeque<CacheKey>,
 }
 
 impl Cache {
-    fn get(&self, key: &CacheKey) -> Option<Arc<Vec<u8>>> {
+    fn get(&self, key: &CacheKey) -> Option<Arc<Line>> {
         self.entries.get(key).cloned()
     }
 
-    fn insert(&mut self, key: CacheKey, pcm: Arc<Vec<u8>>) {
-        if self.entries.insert(key.clone(), pcm).is_none() {
+    fn insert(&mut self, key: CacheKey, line: Arc<Line>) {
+        if self.entries.insert(key.clone(), line).is_none() {
             self.order.push_back(key);
         }
         while self.order.len() > CACHE_ENTRY_CAP {
@@ -120,13 +130,13 @@ impl Narrator {
             .lock()
             .ok()
             .and_then(|cache| cache.get(&key));
-        if let Some(pcm) = cached {
+        if let Some(line) = cached {
             if let Ok(mut finished) = self.shared.finished.lock() {
                 finished.push((
                     generation,
                     Completed {
                         id,
-                        result: Ok(pcm),
+                        result: Ok(line),
                     },
                 ));
             }
@@ -255,14 +265,17 @@ fn worker_loop(shared: Arc<Shared>, paths: Paths) {
         let result = match loaded {
             Ok(kokoro) => kokoro
                 .synthesize(&job.text, &job.voice, job.speed)
-                .map(Arc::new),
+                .map(|pcm| {
+                    let anchors = anchors::anchors(&job.text, &pcm, kokoro::SAMPLE_RATE);
+                    Arc::new(Line { pcm, anchors })
+                }),
             Err(e) => Err(SynthError::Failed(e.clone())),
         };
-        if let Ok(pcm) = &result {
+        if let Ok(line) = &result {
             if let Ok(mut cache) = shared.cache.lock() {
                 cache.insert(
                     (job.voice.clone(), job.speed.to_bits(), job.text.clone()),
-                    Arc::clone(pcm),
+                    Arc::clone(line),
                 );
             }
         }
@@ -376,6 +389,13 @@ mod tests {
                 "{voice}: {seconds}s of audio"
             );
             assert!(peak > AUDIBLE_PEAK, "{voice} is silent (peak {peak})");
+            let found = anchors::anchors(text, &pcm, kokoro::SAMPLE_RATE);
+            println!("synth: {voice} anchors {found:?}");
+            // A real telling pauses at some of its punctuation, and time only goes forward.
+            assert!(found.len() > 2, "{voice}: no pause was matched");
+            assert!(found
+                .windows(2)
+                .all(|p| p[0].0 <= p[1].0 && p[0].1 <= p[1].1));
         }
     }
 
@@ -383,7 +403,11 @@ mod tests {
     fn the_cache_evicts_oldest_past_its_cap() {
         let mut cache = Cache::default();
         for n in 0..(CACHE_ENTRY_CAP + 5) {
-            cache.insert(("v".into(), 0, n.to_string()), Arc::new(vec![0u8]));
+            let line = Line {
+                pcm: vec![0u8],
+                anchors: Vec::new(),
+            };
+            cache.insert(("v".into(), 0, n.to_string()), Arc::new(line));
         }
         assert_eq!(cache.entries.len(), CACHE_ENTRY_CAP);
         assert!(cache.get(&("v".into(), 0, "0".into())).is_none());
