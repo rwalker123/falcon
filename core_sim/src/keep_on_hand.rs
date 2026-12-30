@@ -328,12 +328,52 @@ pub fn discovered_deposit_tiles<'a>(
         .collect()
 }
 
+/// **WHETHER THE CHIEF IS ALREADY WORKING A SITE** - read off his listed row there and the staffing
+/// the last deal stamped on it, so no new saved field. Declared worst to best: the derived order is
+/// the ranking's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Held {
+    /// No listed row of his stands on the site.
+    Not,
+    /// His listed row stands there with nobody on it (a store at its target, where nobody cuts, keeps
+    /// the place).
+    Standing,
+    /// His listed row had hands or a party out last turn.
+    Crewed,
+}
+
+/// The chief's hold on the site of `key`: [`Held::Crewed`] when his listed row there had hands (its
+/// keepers included) or a party last turn, [`Held::Standing`] when it is listed with nobody on it,
+/// [`Held::Not`] otherwise.
+pub(crate) fn site_held(allocation: &LaborAllocation, key: &str, material: &str) -> Held {
+    allocation
+        .assignments
+        .iter()
+        .filter(|row| source_key(&row.target).as_deref() == Some(key))
+        .filter(|row| allocation.row_order(&row.target) == Some(material))
+        .map(|row| {
+            if row.staffing.total() > 0 || row.party.is_some() {
+                Held::Crewed
+            } else {
+                Held::Standing
+            }
+        })
+        .max()
+        .unwrap_or(Held::Not)
+}
+
 /// **A SITE'S STANDING IN THE RANKING** - most NET per hand (what one hand brings home after the
-/// walk), then the most the tile can give a turn, then tile order. There is no "shortest walk" key:
-/// distance is already inside the net figure, and inside the apron it is nothing.
+/// walk), then the site the chief already works ([`Held`]), then the most the tile can give a turn,
+/// then tile order. There is no "shortest walk" key: distance is already inside the net figure, and
+/// inside the apron it is nothing. `Held` sits ahead of `gives` because a renewing stand's `gives`
+/// is its cap, which falls as a turn's cutting draws the stock down: without it the worked stand lost
+/// the tie to its untouched neighbours and the chief cut a different hex every turn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SiteRank {
     tile: UVec2,
+    /// Whether the chief already works this site; set by the managing pass, [`Held::Not`] from
+    /// [`rank_site`].
+    held: Held,
     /// What one hand cuts a turn at the site (the working's yield plus the best live kit's take),
     /// before any walk.
     per_hand: f32,
@@ -361,6 +401,9 @@ impl SiteRank {
     fn beats(&self, other: &SiteRank) -> bool {
         if self.net_per_hand != other.net_per_hand {
             return self.net_per_hand > other.net_per_hand;
+        }
+        if self.held != other.held {
+            return self.held > other.held;
         }
         if self.gives != other.gives {
             return self.gives > other.gives;
@@ -528,6 +571,7 @@ fn rank_site(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> Option<
     let gives = if cap.is_finite() { cap } else { reachable };
     Some(SiteRank {
         tile,
+        held: Held::Not,
         per_hand,
         net_per_hand,
         gives,
@@ -608,7 +652,7 @@ fn row_is_pinned(allocation: &LaborAllocation, target: &LaborTarget) -> bool {
 ///   every ordered kind it has none for, and the kinds are queued for the feed line.
 /// - **per chief-owned material**: the order's **want** is the band's draw plus the deficit spread
 ///   over `keep_on_hand_refill_turns` (zero at or above the target). The candidate sites are ranked
-///   ([`SiteRank`]: most NET per hand after the walk, then the most the tile can give a turn, then tile order) and each gets a share, in
+///   ([`SiteRank`]: most NET per hand after the walk, then the site already worked, then the most the tile can give a turn, then tile order) and each gets a share, in
 ///   that order, of up to what it gives a turn at the order's floor without drawing it down, until
 ///   the want is covered; the best site is always in the set, so a band at target keeps its row. A
 ///   deposit that never regrows gives without bound, so it ends with one row. A row is created on each
@@ -740,9 +784,19 @@ pub fn manage_dig_rows(
             .filter(|tile| inputs.inside_fence(*tile))
             .filter(|tile| site_can_hold_the_working(inputs, *tile, &material))
             .filter_map(|tile| rank_site(inputs, tile, &material))
+            .map(|site| SiteRank {
+                held: site_held(
+                    allocation,
+                    &dig_key(&material, site.tile.x, site.tile.y),
+                    &material,
+                ),
+                ..site
+            })
             .collect();
         // **Closest site first**: the nearest eligible site is filled to the store's ask before a
-        // second; the net-per-hand ranking only breaks ties between equally distant sites.
+        // second; among equally distant sites the net-per-hand ranking decides, then the site the
+        // chief already works (he stays with it until it cannot give the whole want, then the next
+        // is added), then what the tile gives.
         ranked.sort_by(|a, b| {
             let (near_a, near_b) = (inputs.distance(a.tile), inputs.distance(b.tile));
             if near_a != near_b {

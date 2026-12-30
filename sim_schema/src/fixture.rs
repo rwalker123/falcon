@@ -702,6 +702,7 @@ fn seed_snapshot() -> WorldSnapshot {
         cohort.hunt_meals = rows();
         cohort.spoil_ahead = rows();
         cohort.storage_saves = rows();
+        cohort.open_stores = rows();
         cohort.held_stores = rows();
         // A proposal's own `keep_raises` is a nested repeated field, so both levels are seeded.
         cohort.chief_proposals = rows_of(crate::state::population::ChiefProposalState {
@@ -809,6 +810,8 @@ fn seed_snapshot() -> WorldSnapshot {
             tile_x: 5,
             tile_y: 6,
             for_band: 7,
+            title: "Storehouse".to_string(),
+            purpose: "For the band's goods".to_string(),
             ..TribeProposalState::default()
         };
         // The tribe's levy (#862): a ceiling, a range and a work whose carrying bands are a seeded
@@ -1106,6 +1109,8 @@ fn seed_snapshot() -> WorldSnapshot {
         build_legs: vec![crate::state::subsistence::BuildLegState::default()],
         upkeep_toe: vec![crate::state::population::KitToeLineState::default()],
         build_toe: build_toe_rows(),
+        stored_goods: vec![crate::state::routes::StoredGoodState::default()],
+        store_goals: vec![crate::state::routes::StoreGoalState::default()],
         ..Default::default()
     });
 

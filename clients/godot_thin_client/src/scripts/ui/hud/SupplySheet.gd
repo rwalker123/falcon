@@ -19,6 +19,9 @@ var _bands: Array = []
 var _names: Dictionary = {}
 var _count_names: Dictionary = {}
 var _card: PanelContainer = null
+## The open store the sheet was opened on (`SupplyPlan.store_key`), `""` when it was opened on a good. A store focus lists every good the
+## store holds, a good the band has no row for included (`SupplyPlan.with_store_rows`).
+var _store_focus := ""
 
 func _ready() -> void:
 	name = "SupplySheet"
@@ -45,10 +48,11 @@ func set_count_names(count_names: Dictionary) -> void:
 	_count_names = count_names
 
 ## Open on `band_id` in `mode`, on `good` (`""` = the first of the left list). `bands`: every own band dict.
-func open(band_id: int, mode: String, good_id: String, bands: Array) -> void:
+func open(band_id: int, mode: String, good_id: String, bands: Array, store_focus: String = "") -> void:
 	_subject_id = band_id
 	_mode = mode
 	_good = good_id
+	_store_focus = store_focus
 	_amounts = {}
 	_bands = bands
 	visible = true
@@ -61,13 +65,42 @@ func refresh(bands: Array) -> void:
 		if _subject().is_empty():
 			close()
 		else:
+			_drop_stale_amounts()
 			_rebuild()
+
+## A turn may have emptied a store or a giver the picks name: drop the picks whose source is gone and clamp the rest to what is left,
+## so Move sends only what is still there.
+func _drop_stale_amounts() -> void:
+	var subject := _subject()
+	for good in _amounts.keys():
+		var by_id: Dictionary = _amounts[good]
+		for id in by_id.keys():
+			var left := _source_left(subject, String(good), id)
+			if left <= 0:
+				by_id.erase(id)
+			else:
+				by_id[id] = mini(int(by_id[id]), left)
+		if by_id.is_empty():
+			_amounts.erase(good)
+
+## What the pick `id` (a store key, or a band id) can still give of `good` now.
+func _source_left(subject: Dictionary, good: String, id: Variant) -> int:
+	if SupplyPlan.is_store_key(id):
+		for store in SupplyPlan.store_entries(subject, good):
+			if String((store as Dictionary)["key"]) == String(id):
+				return int((store as Dictionary)["held"])
+		return 0
+	for entry in SupplyPlan.candidates(subject, good, _others(), _mode):
+		if int((entry as Dictionary)["id"]) == int(id):
+			return int((entry as Dictionary)["cap"])
+	return 0
 
 func close() -> void:
 	if not visible:
 		return
 	visible = false
 	_amounts = {}
+	_store_focus = ""
 	for child in get_children():
 		child.queue_free()
 	closed.emit()
@@ -75,8 +108,27 @@ func close() -> void:
 func _subject() -> Dictionary:
 	for band in _bands:
 		if int((band as Dictionary).get("band_id", -1)) == _subject_id:
-			return band as Dictionary
+			return SupplyPlan.with_store_rows(band as Dictionary, _store_focus)
 	return {}
+
+## Is the sheet on a store with the picked good not wanted: nothing short of it, nothing below its goal?
+func _taking_from_store(subject: Dictionary) -> bool:
+	return _store_focus != "" and _mode == SupplyPlan.MODE_SUPPLY and _good != "" \
+		and HudStoresVocab.wanted_of(HudStoresVocab.row_of(subject, _good)) <= 0
+
+## What the focused store holds of `good_id`.
+func _focus_held(subject: Dictionary, good_id: String) -> int:
+	for store in SupplyPlan.store_entries(subject, good_id):
+		if String((store as Dictionary)["key"]) == _store_focus:
+			return int((store as Dictionary)["held"])
+	return 0
+
+## The focused store's kind in words (`storehouse`), lower case for a sentence.
+func _focus_kind(subject: Dictionary) -> String:
+	for store in SupplyPlan.store_entries(subject, _good):
+		if String((store as Dictionary)["key"]) == _store_focus and String((store as Dictionary)["kind"]) != "":
+			return String((store as Dictionary)["kind"]).to_lower()
+	return HudStoresVocab.STORE_HEAD_FALLBACK
 
 func _others() -> Array:
 	return _bands.filter(func(b): return int((b as Dictionary).get("band_id", -1)) != _subject_id)
@@ -107,6 +159,8 @@ func _rebuild() -> void:
 	if subject.is_empty():
 		return
 	var left := SupplyPlan.left_goods(subject, _mode)
+	if _store_focus != "":
+		left = SupplyPlan.fetchable_goods(subject, _store_focus)
 	# Supply mode keeps the good it was opened on, even with other goods short; send mode keeps it only while it can be spared.
 	var keeps := not HudStoresVocab.row_of(subject, _good).is_empty() if _mode == SupplyPlan.MODE_SUPPLY \
 		else _in_rows(left, _good) or left.is_empty()
@@ -137,7 +191,7 @@ func _rebuild() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", HudStoresVocab.SHEET_SEPARATION * 2)
 	column.add_child(body)
-	body.add_child(_left_column(subject, SupplyPlan.listed_goods(subject, _mode, _good)))
+	body.add_child(_left_column(subject, left if _store_focus != "" else SupplyPlan.listed_goods(subject, _mode, _good)))
 	body.add_child(_right_column(subject))
 	column.add_child(_footer(subject, left))
 
@@ -171,9 +225,10 @@ func _left_column(subject: Dictionary, left: Array) -> Control:
 	var any_short := false
 	for row in left:
 		any_short = any_short or HudStoresVocab.is_short(row as Dictionary)
-	column.add_child(HudWidgets.alloc_section_label(
-		(HudStoresVocab.LEFT_SHORT_HEAD if any_short else HudStoresVocab.LEFT_GOOD_HEAD) \
-		if _mode == SupplyPlan.MODE_SUPPLY else HudStoresVocab.LEFT_SPARE_HEAD))
+	var left_head := HudStoresVocab.LEFT_SHORT_HEAD if any_short else HudStoresVocab.LEFT_GOOD_HEAD
+	if _store_focus != "" and not any_short:
+		left_head = HudStoresVocab.LEFT_STORE_HEAD
+	column.add_child(HudWidgets.alloc_section_label(left_head if _mode == SupplyPlan.MODE_SUPPLY else HudStoresVocab.LEFT_SPARE_HEAD))
 	if left.is_empty():
 		column.add_child(_label(HudStoresVocab.NOTHING_SHORT if _mode == SupplyPlan.MODE_SUPPLY \
 			else HudStoresVocab.NOTHING_TO_SPARE, HudStoresVocab.BODY_FONT_SIZE, HudStyle.INK_DIM))
@@ -218,6 +273,9 @@ func _need_row(subject: Dictionary, row: Dictionary, covered: bool) -> Control:
 		elif HudStoresVocab.is_short(row):
 			figure = "short %d" % HudStoresVocab.still_short(row)
 			ink = HudStoresVocab.status_color(row)
+		elif _store_focus != "":
+			# On a store the left figure is what the store holds of the good, not the band's own standing.
+			figure = str(_focus_held(subject, good_id))
 		elif HudStoresVocab.is_below_goal(row) or HudStoresVocab.is_filling(row):
 			figure = HudStoresVocab.status_text(row)
 			ink = HudStoresVocab.status_color(row)
@@ -261,6 +319,10 @@ func _right_column(subject: Dictionary) -> Control:
 			head = HudStoresVocab.HEAD_SHORT_NO_RUNOUT_FORMAT % [name, short, short_label]
 	elif wanted > 0:
 		head = HudStoresVocab.HEAD_BELOW_FORMAT % [name, wanted, HudStoresVocab.count_label(_good, wanted, _names, _count_names)]
+	elif _store_focus != "":
+		var in_store := _focus_held(subject, _good)
+		head = HudStoresVocab.STORE_HEAD_FORMAT % [_focus_kind(subject), in_store,
+			HudStoresVocab.count_label(_good, in_store, _names, _count_names)]
 	else:
 		head = HudStoresVocab.HEAD_COVERED_FORMAT % [name, HudStoresVocab.many_label(_good, _names, _count_names)]
 	if _mode == SupplyPlan.MODE_SUPPLY and (HudStoresVocab.is_short(row) or wanted > 0):
@@ -268,7 +330,8 @@ func _right_column(subject: Dictionary) -> Control:
 	var head_label := _label(head, HudStoresVocab.BODY_FONT_SIZE + 1, head_ink, true)
 	head_label.set_meta("supply_head", head)
 	column.add_child(head_label)
-	column.add_child(_planned_bar(row))
+	var taking := _taking_from_store(subject)
+	column.add_child(_planned_bar(row, _focus_held(subject, _good) if taking else -1))
 	column.add_child(HudWidgets.alloc_section_label(
 		(HudStoresVocab.TAKE_HEAD_FORMAT if _mode == SupplyPlan.MODE_SUPPLY else HudStoresVocab.SEND_HEAD_FORMAT) % label.to_upper()))
 	var scroll := ScrollContainer.new()
@@ -279,10 +342,15 @@ func _right_column(subject: Dictionary) -> Control:
 	list.add_theme_constant_override("separation", 4)
 	scroll.add_child(list)
 	column.add_child(scroll)
-	var entries := SupplyPlan.candidates(subject, _good, _others(), _mode)
+	# A sheet opened to take from a store, on a good nothing is short of, does not offer the neighbours.
+	var entries := SupplyPlan.candidates(subject, _good, _others(), _mode) if not taking else []
 	var in_reach: Array = entries.filter(func(e): return bool((e as Dictionary)["in_reach"]))
 	var out_of_reach := entries.size() - in_reach.size()
-	if in_reach.is_empty():
+	# THE OPEN STORES COME FIRST (nearest first): the sim fills a shortage from them before it asks a neighbour.
+	var stores: Array = SupplyPlan.store_entries(subject, _good) if _mode == SupplyPlan.MODE_SUPPLY else []
+	for store in stores:
+		list.add_child(_store_row(subject, store as Dictionary))
+	if in_reach.is_empty() and stores.is_empty():
 		list.add_child(_label(HudStoresVocab.NO_GIVERS if _mode == SupplyPlan.MODE_SUPPLY else HudStoresVocab.NO_TAKERS,
 			HudStoresVocab.BODY_FONT_SIZE, HudStyle.INK_DIM, true))
 	for entry in in_reach:
@@ -292,8 +360,9 @@ func _right_column(subject: Dictionary) -> Control:
 			else HudStoresVocab.OUT_OF_REACH_MANY % out_of_reach, HudStoresVocab.SMALL_FONT_SIZE, HudStyle.INK_FAINT))
 	return column
 
-func _planned_bar(row: Dictionary) -> Control:
-	var short := maxf(float(HudStoresVocab.wanted_of(row)), 1.0)
+## `store_held` >= 0: nothing is wanted, so the bar fills toward what the focused store holds.
+func _planned_bar(row: Dictionary, store_held: int = -1) -> Control:
+	var short := maxf(float(HudStoresVocab.wanted_of(row)) if store_held < 0 else float(store_held), 1.0)
 	var planned := float(SupplyPlan.planned_total(_amounts, _good))
 	var bar := ProgressBar.new()
 	bar.custom_minimum_size.y = HudStoresVocab.BAR_HEIGHT
@@ -351,7 +420,43 @@ func _giver_row(subject: Dictionary, entry: Dictionary) -> Control:
 	line.add_child(_stepper(id, amount, int(entry["cap"])))
 	return panel
 
-func _stepper(id: int, amount: int, cap: int) -> Control:
+## **AN OPEN STORE AS A GIVER**: `Storage pit · 3 hexes`, what it holds of the good, and the band's own limit once that is what
+## stops the stepper (`Your band can carry 40 more this turn`). The receiver carries a fetch, so the cap is the pack room, not what a
+## giver can spare.
+func _store_row(subject: Dictionary, store: Dictionary) -> Control:
+	var key := String(store["key"])
+	var amount := int((_amounts.get(_good, {}) as Dictionary).get(key, 0))
+	var cap := SupplyPlan.store_cap(subject, store, _good, _amounts)
+	var held := int(store["held"])
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.y = HudStoresVocab.GIVER_ROW_HEIGHT
+	panel.add_theme_stylebox_override("panel", HudStyle.readout_stylebox())
+	panel.set_meta("supply_store", key)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 8)
+	panel.add_child(line)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_theme_constant_override("separation", 0)
+	var kind := String(store["kind"]) if String(store["kind"]) != "" else HudStoresVocab.STORE_GIVER_FALLBACK
+	var name_label := _label(HudStoresVocab.STORE_GIVER_NAME_FORMAT % [kind, HudStoresVocab.distance_words(int(store["distance"]))],
+		HudStoresVocab.BODY_FONT_SIZE + 1, HudStyle.INK)
+	text.add_child(name_label)
+	var info := HudStoresVocab.STORE_HOLDS_FORMAT % [held, HudStoresVocab.count_label(_good, held, _names, _count_names)]
+	var ink := HudStyle.INK_DIM
+	var binds := cap < held
+	if binds:
+		var left := maxi(cap - amount, 0)
+		info = HudStoresVocab.STORE_CARRY_LIMIT_FORMAT % left if left > 0 else HudStoresVocab.STORE_CARRY_FULL
+		ink = HudStyle.WARN
+	var info_label := _label(info, HudStoresVocab.SMALL_FONT_SIZE, ink, true)
+	info_label.set_meta("supply_store_info", info)
+	text.add_child(info_label)
+	line.add_child(text)
+	line.add_child(_stepper(key, amount, cap))
+	return panel
+
+func _stepper(id: Variant, amount: int, cap: int) -> Control:
 	var box := HBoxContainer.new()
 	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_theme_constant_override("separation", 4)
@@ -388,7 +493,7 @@ func _input(event: InputEvent) -> void:
 func _step_size() -> int:
 	return HudStoresVocab.STEP_SHIFT if _shift_held else 1
 
-func _step(id: int, delta: int, cap: int) -> void:
+func _step(id: Variant, delta: int, cap: int) -> void:
 	var by_good: Dictionary = _amounts.get(_good, {})
 	by_good[id] = clampi(int(by_good.get(id, 0)) + delta, 0, cap)
 	_amounts[_good] = by_good
@@ -412,10 +517,21 @@ func _footer(subject: Dictionary, left: Array) -> Control:
 				% good_words
 	HudStyle.apply_button(fill_one, "ghost")
 	fill_one.set_meta("supply_fill_good", true)
+	var take_all := _taking_from_store(subject)
+	if take_all:
+		fill_one.text = HudStoresVocab.TAKE_ALL
+		var take_plan := SupplyPlan.take_all(subject, _store_focus, _good, _amounts)
+		fill_one.disabled = take_plan.is_empty()
+		fill_one.tooltip_text = HudStoresVocab.TAKE_ALL_FULL_TIP if take_plan.is_empty() else ""
 	fill_one.pressed.connect(func() -> void:
-		_amounts[_good] = _plan(subject, _good)
+		_amounts[_good] = SupplyPlan.take_all(subject, _store_focus, _good, _amounts) if take_all else _plan(subject, _good)
 		_rebuild())
 	row.add_child(fill_one)
+	# Fill every need fills shortages: with none on a store focus it would only sit there doing nothing.
+	var any_short := false
+	for r in left:
+		any_short = any_short or HudStoresVocab.is_short(r as Dictionary)
+	var show_fill_all := _store_focus == "" or any_short
 	var fill_all := Button.new()
 	fill_all.text = HudStoresVocab.FILL_ALL
 	fill_all.focus_mode = Control.FOCUS_NONE
@@ -433,10 +549,16 @@ func _footer(subject: Dictionary, left: Array) -> Control:
 	fill_all.set_meta("supply_fill_all", true)
 	fill_all.pressed.connect(func() -> void:
 		for r in left:
+			# On a store focus the list also holds goods that are not short: those keep what the player picked.
+			if supplying and not HudStoresVocab.is_short(r as Dictionary):
+				continue
 			var g := String((r as Dictionary).get("good", ""))
 			_amounts[g] = _plan(subject, g)
 		_rebuild())
-	row.add_child(fill_all)
+	if show_fill_all:
+		row.add_child(fill_all)
+	else:
+		fill_all.free()
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
@@ -455,8 +577,14 @@ func _footer(subject: Dictionary, left: Array) -> Control:
 	return row
 
 func _plan(subject: Dictionary, good_id: String) -> Dictionary:
-	return SupplyPlan.fill_supply(subject, good_id, _others()) if _mode == SupplyPlan.MODE_SUPPLY \
+	return SupplyPlan.fill_supply(subject, good_id, _others(), _amounts) if _mode == SupplyPlan.MODE_SUPPLY \
 		else SupplyPlan.fill_send(subject, good_id, _others())
+
+func _store_by_key(key: String, good_id: String) -> Dictionary:
+	for store in SupplyPlan.store_entries(_subject(), good_id):
+		if String((store as Dictionary)["key"]) == key:
+			return store as Dictionary
+	return {}
 
 func _on_move() -> void:
 	var moves: Array = []
@@ -465,7 +593,12 @@ func _on_move() -> void:
 			var amount := int((_amounts[good_id] as Dictionary)[id])
 			if amount <= 0:
 				continue
-			if _mode == SupplyPlan.MODE_SUPPLY:
+			if SupplyPlan.is_store_key(id):
+				var store := _store_by_key(String(id), String(good_id))
+				moves.append({"store": {HudStoresVocab.KEY_STORE_X: int(store.get("x", -1)), HudStoresVocab.KEY_STORE_Y: int(store.get("y", -1)),
+					HudStoresVocab.KEY_STORE_BRANCH: String(store.get("branch", ""))}, "kind": String(store.get("kind", "")),
+					"to": _subject_id, "good": String(good_id), "amount": amount})
+			elif _mode == SupplyPlan.MODE_SUPPLY:
 				moves.append({"from": int(id), "to": _subject_id, "good": String(good_id), "amount": amount})
 			else:
 				moves.append({"from": _subject_id, "to": int(id), "good": String(good_id), "amount": amount})

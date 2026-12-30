@@ -1,7 +1,7 @@
 {
   "name": "tribe_forming_playtest",
   "opening": false,
-  "note": "Three kin chief bands (150 people each, three tiles apart, one people sharing the 12-belief gathering place at (13, 11)) open with NO tribe: nothing founds it at load. Watch the pairs earn their closeness (about 5.7 points a turn each toward 100) and the three Band panel entries fold into one tribe on turn 18; that same turn the tribe leader's first proposal, a monument at the gathering place, appears (Ritual is known). Elders keep each band's food. The settlement stage is not this file's story.",
+  "note": "Three kin chief bands (150 people each, three tiles apart, one people sharing the 12-belief gathering place at (13, 11)) open with NO tribe: nothing founds it at load. Watch the pairs earn their closeness (about 5.7 points a turn each toward 100) and the three Band panel entries fold into one tribe on turn 18; that same turn the tribe leader's first offer appears, a storehouse for the goods lying in the open; answer it, or press Not now, and the next is a monument at the gathering place (Ritual is known). Elders keep each band's food. The settlement stage is not this file's story.",
   "world": {
     "preset": "earthlike",
     "width": 80,

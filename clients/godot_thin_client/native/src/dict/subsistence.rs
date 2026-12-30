@@ -261,6 +261,7 @@ pub(crate) fn herds_to_array(
         if let Some(build_blocked_reason) = herd.buildBlockedReason() {
             let _ = dict.insert("build_blocked_reason", build_blocked_reason);
         }
+        let _ = dict.insert("is_repair", herd.isRepair());
         // **WHO PREYED ON THIS HERD THIS TURN, AND HOW MUCH** — the cause behind a
         // `predators_ate_growth` block. `predator_eaten_by` is the predator's fauna_config species KEY
         // (`"wolf"`), empty when nothing preyed on the herd; `predator_eaten` is the biomass drawn, in
@@ -950,6 +951,7 @@ pub(crate) fn forage_patches_to_array(
         if let Some(build_blocked_reason) = patch.buildBlockedReason() {
             let _ = dict.insert("build_blocked_reason", build_blocked_reason);
         }
+        let _ = dict.insert("is_repair", patch.isRepair());
         // The plant twin of the herd row's DESTINATION and its remaining LEGS — and the web the
         // distinction is real on: this patch carries ONE position in cumulative work units
         // (`plant:tended` runs 0→50, `plant:farm` 50→125), so a `sow` declared on untended ground is
@@ -1535,6 +1537,7 @@ pub(crate) fn tile_improvements_to_array(
             &crate::dict::population::kit_toe_to_array(row.upkeepToe()),
         );
         let _ = dict.insert("is_queued", row.isQueued());
+        let _ = dict.insert("is_repair", row.isRepair());
         // The improvement as a fixed store (#709): `store_capacity` 0 = not a store; read
         // `has_store_owner` before `store_owner_band`.
         let _ = dict.insert("stored_food", f64::from(row.storedFood()));
@@ -1543,6 +1546,47 @@ pub(crate) fn tile_improvements_to_array(
         let _ = dict.insert("store_owner_band", row.storeOwnerBand() as i64);
         let _ = dict.insert("store_spoiled", f64::from(row.storeSpoiled()));
         let _ = dict.insert("store_in_reach", row.storeInReach());
+        // The goods store (#1077): `store_capacity` is a carry weight when `stores_goods`.
+        let _ = dict.insert("stores_goods", row.storesGoods());
+        let mut stored_goods = VarArray::new();
+        if let Some(goods) = row.storedGoods() {
+            for good in goods.iter() {
+                let mut entry = VarDictionary::new();
+                let _ = entry.insert("good", good.good().unwrap_or(""));
+                let _ = entry.insert("group", good.group().unwrap_or(""));
+                let _ = entry.insert("amount", f64::from(good.amount()));
+                let _ = entry.insert("sheltered", f64::from(good.sheltered()));
+                stored_goods.push(&entry.to_variant());
+            }
+        }
+        let _ = dict.insert("stored_goods", &stored_goods);
+        let _ = dict.insert("stored_weight", f64::from(row.storedWeight()));
+        // The part of `stored_weight` that members' (or the owner's) spare goods shelter here: put-in is the rest (#1077).
+        let _ = dict.insert("sheltered_weight", f64::from(row.shelteredWeight()));
+        // Turns this (own) improvement would last from now if nobody kept it; -1 owes no keeping / not ours.
+        let _ = dict.insert("turns_if_unkept", i64::from(row.turnsIfUnkept()));
+        // Whether the improvement is the viewer's own people's.
+        let _ = dict.insert("own_people", row.ownPeople());
+        // How much of its life a falling-in store has left, 0..1 (-1 kept, empty or not ours).
+        let _ = dict.insert("store_life_left", f64::from(row.storeLifeLeft()));
+        let _ = dict.insert("turns_until_lost", i64::from(row.turnsUntilLost()));
+        // The improvement was finished at a rung once and holds less now: an EMPTY falling-in store reads
+        // `turns_until_lost == -1` and is told from one being built by this.
+        let _ = dict.insert("slipped", row.slipped());
+        // A tribe's store (`has_owner_tribe` first: `0` is a real id) and whether it is open to people (#1077).
+        let _ = dict.insert("has_owner_tribe", row.hasOwnerTribe());
+        let _ = dict.insert("owner_tribe", row.ownerTribe() as i64);
+        let _ = dict.insert("open_to_people", row.openToPeople());
+        let mut store_goals = VarArray::new();
+        if let Some(goals) = row.storeGoals() {
+            for goal in goals.iter() {
+                let mut entry = VarDictionary::new();
+                let _ = entry.insert("good", goal.good().unwrap_or(""));
+                let _ = entry.insert("value", i64::from(goal.value()));
+                store_goals.push(&entry.to_variant());
+            }
+        }
+        let _ = dict.insert("store_goals", &store_goals);
         let _ = dict.insert("build_fraction", f64::from(row.buildFraction()));
         crate::dict::population::insert_build_crew(
             &mut dict,
@@ -1596,6 +1640,7 @@ pub(crate) fn band_improvements_to_array(
             &crate::dict::population::kit_toe_to_array(row.upkeepToe()),
         );
         let _ = dict.insert("is_queued", row.isQueued());
+        let _ = dict.insert("is_repair", row.isRepair());
         let _ = dict.insert("build_fraction", f64::from(row.buildFraction()));
         crate::dict::population::insert_build_crew(
             &mut dict,

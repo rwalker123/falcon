@@ -102,6 +102,26 @@ impl Muster {
     }
 }
 
+/// **THE ITEMS A MILITIAMAN MAY HOLD, best first**: the order [`arm`] picks the militia's weapon in
+/// (highest defence worth of the item's default tier, ties by item id), never a second ranking. An
+/// item no militiaman may hold is left out.
+pub fn militia_weapon_order<'a>(
+    config: &EquipmentConfig,
+    items: impl IntoIterator<Item = &'a str>,
+) -> Vec<String> {
+    let mut ranked: Vec<(String, f32)> = items
+        .into_iter()
+        .filter_map(|item| {
+            let tier = config.item(item)?.default_tier().id.clone();
+            let weapon = Weapon::from_config(config, item, &tier, 1.0);
+            let profile = weapon.profile_for(GroupKind::Militia)?;
+            Some((item.to_string(), worth(profile, Stance::Defence)))
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    ranked.into_iter().map(|(item, _)| item).collect()
+}
+
 /// Muster the camp's two groups.
 pub fn muster(input: &MusterInput) -> Muster {
     // A stable order makes "the best weapon" a pure function of the declared values: ties break by

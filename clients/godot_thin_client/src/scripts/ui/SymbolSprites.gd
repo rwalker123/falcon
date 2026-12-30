@@ -29,6 +29,9 @@ const KEY_STAR := "star"
 const KEY_URN := "urn"
 ## The vitals rows' INFO mark (`VitalsIssues`): a circled `i`, tinted `HudStyle.INFO`. It replaces no text glyph, so it has no `GLYPHS` entry.
 const KEY_INFO := "info"
+## The Stores tab's cells (#1077): `rain` marks goods wearing out in the open, `give` what a band can spare. Neither replaces a text glyph.
+const KEY_RAIN := "rain"
+const KEY_GIVE := "give"
 ## The solid pencil on a rename button. No `GLYPHS` entry: `✎` is never a mark inside a line of text.
 const KEY_EDIT := "edit"
 const SPRITE_PATHS := {
@@ -39,6 +42,8 @@ const SPRITE_PATHS := {
 	KEY_STAR: SPRITE_DIR + "star.png",
 	KEY_URN: SPRITE_DIR + "urn.png",
 	KEY_INFO: SPRITE_DIR + "info.png",
+	KEY_RAIN: SPRITE_DIR + "rain.png",
+	KEY_GIVE: SPRITE_DIR + "give.png",
 	KEY_EDIT: SPRITE_DIR + "edit.png",
 }
 

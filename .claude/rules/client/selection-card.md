@@ -180,7 +180,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
       | `Foraging` | the forage sheet | `_forage_compose_available` |
       | each deposit's material row | THAT working's deposit sheet | `_deposit_compose_available` |
       | each `Road` row | the ladder card for that road's index | the road exists |
-      | `Sacred site` / the branch row | the tile crew sheet | the branch is offered and `_tile_compose_available` |
+      | `Sacred site` / the branch row | the tile build sheet (the store page where something stands) | the branch is offered and `_tile_compose_available` |
 
       The tile-sourced rows are driven off the catalog (`DrawerComposeController.tile_branch_models`,
       `HudTileVocab.readout_row_key`): a branch whose site term is belief is stated by the dead's own
@@ -313,7 +313,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
         sentence the row already registers. They come from the same `_standing_summary_model` call the
         retired button made. A tile branch the site term refuses stays a readout whose hover is the
         refusal (`HudTileVocab.refusal_hover`: the short reason, then the long one).
-      - **THE TILE BRANCH STEP CARD** (Monument / Storage pit) is reached row → crew sheet → the sheet's work-strip
+      - **THE TILE BRANCH STEP CARD** (Monument / Storage pit) is reached row → build sheet or store page → the work-strip
         ladder chip (`DrawerComposeController._mount_tile_strip`), the same chip the Work tab's tile row wears
         (`BandPanelController.tile_strip_row`, `RungCardController.open_tile_track`).
     - **The builders were NOT reparented — they were PARAMETERISED.** `_build_forage_assign_controls(

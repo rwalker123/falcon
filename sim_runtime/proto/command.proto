@@ -515,6 +515,15 @@ message SupplyMoveCommand {
   uint64 to_band = 3;
   string good = 4;
   uint32 amount = 5;
+  // Set: the goods come out of this open store, not a band; `from_band` then repeats `to_band`.
+  optional SupplyStoreSource store = 6;
+}
+
+// A fixed store named by its tile and branch (`supply_move ... store <x> <y> <branch>`).
+message SupplyStoreSource {
+  uint32 x = 1;
+  uint32 y = 2;
+  string branch = 3;
 }
 
 // `supply_fill`: plan and queue moves covering `to_band`'s short goods (all, or `good` when set).
@@ -537,6 +546,18 @@ message BandGoalCommand {
   uint64 band_id = 2;
   string good = 3;
   uint32 value = 4;
+}
+
+// `store_goal`: the most of one good a tribe's store takes from its members (units; food in units).
+// `clear` set removes the goal (back to "as much as members can spare"); `value` is read when it is unset.
+message StoreGoalCommand {
+  uint32 faction_id = 1;
+  uint32 x = 2;
+  uint32 y = 3;
+  string branch = 4;
+  string good = 5;
+  uint32 value = 6;
+  bool clear = 7;
 }
 
 // A BAND ORDER (#860): `kind` is "food", "fodder" or a material id. `target` and `priority` (`high`,
@@ -2235,6 +2256,8 @@ message CommandEnvelope {
     DemandLeaveCommand demand_leave = 118;
     OfferStayCommand offer_stay = 119;
     ProposePeaceCommand propose_peace = 120;
+    // Warn-off took 118-120, so the tribe store's goal takes 121 (append-only).
+    StoreGoalCommand store_goal = 121;
   }
 }
 

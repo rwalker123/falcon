@@ -18,6 +18,10 @@ pub const PEAK_SLIM: f32 = 0.86;
 const GROWTH_SHARE: f32 = 0.25;
 /// Between the painting and the first thing in front of it.
 const NEARER: f32 = 0.001;
+/// Where a bird sorts when it is not passing behind the tree: past the frontmost thing the land draws, whose
+/// order is its map row and so never reaches this. It is on top of people, houses, herds and trees on every hex
+/// about the wonder; names and marks are other nodes, above it.
+pub const BIRDS_ORDER: f32 = 1.0e6;
 
 const GOLD: [f32; 3] = [1.0, 0.80, 0.36];
 const SUN: [f32; 3] = [1.0, 0.97, 0.80];
@@ -160,6 +164,11 @@ fn basin(canvas: &mut Canvas, atlas: &Atlas, s: Site, t: f32) {
     const BIRD_PACE: f32 = 0.34;
     const WINGBEATS: f32 = 1.6;
     const BIRD_SIZE: f32 = 0.13;
+    /// Half the width of the basin's tree crown at the height the birds circle, as a share of the painting's
+    /// size, read off the painting (the crown spans 142 to 631 of its 768 px).
+    const CROWN_HALF: f32 = 0.32;
+    /// Half a wingspan, widest, as a share of the painting's size.
+    const WING_HALF: f32 = BIRD_SIZE * 1.22 / 2.0;
 
     let near = s.order + NEARER;
     let breath = 0.8 + 0.2 * (t * 0.9 + s.seed).sin();
@@ -212,23 +221,94 @@ fn basin(canvas: &mut Canvas, atlas: &Atlas, s: Site, t: f32) {
         );
         canvas.puff(at.0, at.1, 0.035 * s.size, FIREFLY, on * s.alpha, near);
     }
-    // Birds circle the crown: round behind it and out over the water.
+    // Birds circle the crown: round behind it and out over the water. On the back half of the circle a bird passes
+    // behind the tree while it overlaps the crown; everywhere else it is drawn on top of the land. The order
+    // changes only where the bird is beside the crown, so nothing pops.
     for i in 0..BIRDS {
         let k = i as f32;
         let turn = t * BIRD_PACE + k / BIRDS as f32 * TAU + (k * 1.9).sin() * 0.35 + s.seed;
         let (sin, cos) = turn.sin_cos();
         let reach = 0.42 + 0.07 * (k * 2.3).sin();
         let (x, y) = s.at(cos * reach, 0.68 + 0.05 * (k * 1.3).cos() - sin * 0.15);
+        let behind_the_crown = sin < 0.0 && (cos * reach).abs() < CROWN_HALF + WING_HALF;
+        let order = if behind_the_crown {
+            s.order - 2.0 * NEARER
+        } else {
+            BIRDS_ORDER
+        };
         let beat = cycle(t, WINGBEATS, i, BIRDS, k * 0.13);
         let name = WINGS[(beat * WINGS.len() as f32) as usize % WINGS.len()];
         let look = Look {
             flip: sin > 0.0,
             alpha: s.alpha,
             shadow: false,
-            order: Some(s.order + sin.signum() * 2.0 * NEARER),
+            order: Some(order),
             ..Look::default()
         };
         let size = BIRD_SIZE * (1.0 + 0.22 * sin) * s.size;
         canvas.still(atlas.still(name), x, y, size, look);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The draw order of every bird of a basin drawn at `t`.
+    fn birds_at(atlas: &Atlas, t: f32, site: Site) -> Vec<f32> {
+        let mut canvas = Canvas::new(atlas);
+        draw(&mut canvas, atlas, Wonder::VerdantBasin, site, t);
+        let wingbeat: Vec<f32> = WINGS
+            .iter()
+            .map(|name| atlas.still(name).index as f32)
+            .collect();
+        canvas
+            .sprites
+            .iter()
+            .filter(|i| wingbeat.contains(&i.painting()))
+            .map(|i| i.order)
+            .collect()
+    }
+
+    fn site() -> Site {
+        // A wonder far down a tall map.
+        Site {
+            x: 0.0,
+            y: 300.0,
+            size: 1.0,
+            order: 300.0 + DEPTH,
+            alpha: 1.0,
+            seed: 0.3,
+        }
+    }
+
+    #[test]
+    fn a_bird_beside_the_crown_is_in_front_of_an_actor_on_the_hex_in_front() {
+        let atlas = Atlas::bundled();
+        let worker = 300.0 + 1.0;
+        let mut in_front = 0;
+        for step in 0..400 {
+            for order in birds_at(&atlas, step as f32 * 0.17, site()) {
+                if order > site().order {
+                    in_front += 1;
+                    assert!(order > worker);
+                }
+            }
+        }
+        assert!(in_front > 0);
+    }
+
+    #[test]
+    fn a_back_half_bird_over_the_crown_is_behind_the_wonder() {
+        let atlas = Atlas::bundled();
+        let mut behind = 0;
+        for step in 0..400 {
+            for order in birds_at(&atlas, step as f32 * 0.17, site()) {
+                if order < site().order {
+                    behind += 1;
+                }
+            }
+        }
+        assert!(behind > 0);
     }
 }

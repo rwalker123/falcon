@@ -232,7 +232,12 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 135 | Walking goes by travel time (#1059, #282): `BandTravel` gained `progress` (`TravelProgress`), `UnitMarch` and `Headquarters` gained `progress`, `StationWalk` became `{ from, to, at, progress, moved_turn }`, `Road` gained `travel_kept`, and `SimState` lost the visibility sweep's previous positions — a version-134 blob does not decode |
 /// | 136 | A march recorded after the turn's roads pass waits in the log until the next turn: `SimState` gained `route_traffic` (`RouteTrafficLog`), and `BandTravel` gained `told_no_way` (a band following a herd it cannot reach has been told); a version-135 blob lacks both |
 /// | 137 | Leave the kill: `LaborTarget::Hunt` gained `leave_kill`; a version-136 blob lacks it |
-pub const SAVE_FORMAT_VERSION: u32 = 137;
+/// | 138 | Goods weather and the goods store (#1077): `SimState` gained `goods_weather`, and `TileImprovement` gained `goods_materials` / `goods_items`, the goods a long move left in a storehouse; stage 2 of the same issue: `TileImprovement.owner` became `StoreOwner` (band or tribe) with `store_goals`, `QueuedMove` gained `store` (the store a queued move draws from) and `TransferCrossing` gained `store` (the store tile of a store crossing). A version-137 blob lacks them |
+/// | 139 | A slipped rung is declared again by the sim (#1077): `LaborAllocation` gained `repairs` (the declared builds the sim declared) and `repairs_stopped` (repairs the player unqueued, held until the rung is finished and slips again). A version-138 blob lacks them |
+/// | 140 | The chief's militia weapon order (#1077): `ChiefOrderPurpose` gained `Militia`, the purpose of a bench order made for the weapons the militia draw. A version-139 blob has no such order |
+/// | 141 | A tribe's offer says what it is for (#1077): the saved `TribeProposalState` gained `title` and `purpose`, and `text` became the short ask ("Build it at (x, y)?"), not the leader's sentence. A version-140 blob lacks them |
+/// | 142 | A falling store's life left (#1077): `TileImprovement` gained `fell_from`, the rung its current fall began from, kept while the fall loses rungs and cleared when it stands whole at its peak again. |
+pub const SAVE_FORMAT_VERSION: u32 = 142;
 
 /// gzip level for the payload document.
 ///

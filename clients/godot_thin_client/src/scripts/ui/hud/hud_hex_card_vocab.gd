@@ -46,11 +46,20 @@ const ROW_KIND_WORKING := "working"
 const ROW_KIND_WORK := "work"
 const ROW_KIND_TRADE := "trade"
 const ROW_KIND_GROUND := "ground"
+const ROW_KIND_STORE := "store"
+const ROW_KIND_SACRED := "sacred"
+const ROW_KIND_WONDER := "wonder"
 
 # ---- the hover payload keys `MapView` adds ---------------------------------------------------------
 const INFO_WORK_ROWS := "work_rows"
 const INFO_TRADE_ROWS := "trade_rows"
 const INFO_GROUND_HERDS := "ground_herds"
+## The stores the map draws on this hex (`LivingLandLayer.store_places()`), whether the hex's sacred site is drawn
+## (`MapView.sacred_places()`), and the wonder's id (its name rides `site_name`).
+const INFO_STORES := "hex_stores"
+const INFO_SACRED := "hex_sacred"
+const INFO_WONDER_ID := "wonder_id"
+const INFO_WONDER_GLYPH := "wonder_glyph"
 const INFO_HEX_RECT := "hex_screen_rect"
 const INFO_AVOID_RECT := "card_avoid_rect"
 
@@ -79,6 +88,9 @@ const CREW_NOUN_BUILD := "builders"
 const BUILD_CREW_CLAUSE_FORMAT := "%d %s"
 const CREW_NOUN_FALLBACK := "workers"
 const BUILT_FORMAT := "%d%% built"
+## A repair of a rung that slipped reads its percent with the state, as the tile card does (`HudSelectionVocab.RUNG_*_REPAIR*`).
+const NEEDS_REPAIR_FORMAT := "%d%% · needs repair"
+const BEING_REPAIRED_FORMAT := "%d%% · being repaired"
 ## A build on a source's own row names what is being built: "Woodlot 40% built".
 const BUILT_NAMED_FORMAT := "%s %d%% built"
 const NAME_WITH_BAND_FORMAT := "%s · %s"
@@ -92,3 +104,7 @@ const JOB_VERB_FALLBACK := "Working"
 ## A build row is named for what is being built: "Building woodlot". Without a resolved name: "Building" + the target.
 const BUILD_VERB := "Building"
 const SUB_JOIN := " · "
+## A store's contents read as the Work tab's store row does (`HudWorkVocab.WORK_ROW_STORED_FORMAT`).
+const SACRED_NAME := "Sacred site"
+const MONUMENT_NAME := "Monument"
+const MONUMENT_RUNG := "belief:monument"

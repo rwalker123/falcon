@@ -151,16 +151,9 @@ static func build_group(band: Dictionary, controller: BandOrdersController,
                     column.add_child(node as Control)
         for also in also_by_kind.get(kind, []):
             column.add_child(_also_line(also as Dictionary))
-    var summary := HudOrdersVocab.summary_of(band, orders, item_names)
+    var summary := HudOrdersVocab.summary_of(band, orders, item_names, controller.idle_hands(band), controller.named_hands(band))
     column.add_child(HudWidgets.build_dashed_rule())
-    var summary_label := text(String(summary["line"]), HudOrdersVocab.LINE_FONT_SIZE,
-        HudStyle.INK_DIM, true)
-    summary_label.set_meta(HudOrdersVocab.ORDER_SUMMARY_META, String(summary["line"]))
-    column.add_child(summary_label)
-    if String(summary["warning"]) != "":
-        column.add_child(text(String(summary["warning"]), HudOrdersVocab.LINE_FONT_SIZE,
-            HudOrdersVocab.tone_color(summary["tone"]), true))
-    column.add_child(_legend())
+    column.add_child(_summary_row(summary))
     _free_unplaced_rows(rows_by_kind)
     return group
 
@@ -381,6 +374,29 @@ static func _also_line(also: Dictionary) -> Control:
     panel.add_child(row)
     panel.set_meta(HudOrdersVocab.ORDER_ALSO_META, String(also.get("text", "")))
     return panel
+
+## The summary row: `56 / 80` and the workers' mark (hover: where the hands are), the alert mark while an order waits or falls (hover: which
+## and why), and the colour key at the far end, all on one line.
+static func _summary_row(summary: Dictionary) -> Control:
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", HudOrdersVocab.SECTION_SEPARATION * 2)
+    var cells: Array = summary["cells"]
+    var number := StoreCellIcons.control_for(cells[0] as Dictionary, HudOrdersVocab.LINE_FONT_SIZE, HudOrdersVocab.SUMMARY_ICON_SIDE)
+    number.set_meta(HudOrdersVocab.ORDER_SUMMARY_META, String((cells[0] as Dictionary)["text"]))
+    row.add_child(number)
+    if String(summary["alert"]) != "":
+        var alert := StoreCellIcons.icon_control(HudOrdersVocab.SUMMARY_ICON_ALERT, HudOrdersVocab.SUMMARY_ICON_SIDE,
+            HudOrdersVocab.tone_color(summary["alert_tone"]))
+        alert.mouse_filter = Control.MOUSE_FILTER_STOP
+        alert.tooltip_text = String(summary["alert"])
+        alert.set_meta(HudOrdersVocab.ORDER_SUMMARY_ALERT_META, String(summary["alert"]))
+        row.add_child(alert)
+    var spacer := Control.new()
+    spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    row.add_child(spacer)
+    row.add_child(_legend())
+    return row
 
 static func _legend() -> Control:
     var key := HBoxContainer.new()

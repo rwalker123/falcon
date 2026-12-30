@@ -547,6 +547,27 @@ pub fn held_load(
     }
 }
 
+/// **THE CARRY WEIGHT OF SOME STORED GOODS** - every whole item unit at `item_carry_weight` and every
+/// material unit at its own weight. A goods store's room is its capacity less this
+/// (`keeping.fixed_stores`, #1077).
+pub fn goods_weight(
+    materials_held: &LocalStore,
+    items_held: &BandEquipment,
+    carry: &CarryConfig,
+    materials: &MaterialsConfig,
+) -> Scalar {
+    CarryLoad::goods(
+        items_held.total_units(),
+        material_load(
+            materials_held
+                .materials()
+                .map(|(material, _)| (material, materials_held.material_total(material))),
+            materials,
+        ),
+    )
+    .goods_load(carry)
+}
+
 /// **`target` whole units in the mix of `source`**, by largest remainder: each row's exact quota is
 /// `target × count ÷ total`; every row takes its floor, and the units left over go one each to the
 /// rows with the largest remainders, ties to the lower id. A source holding `target` units or fewer

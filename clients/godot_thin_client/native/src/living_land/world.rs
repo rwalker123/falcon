@@ -703,7 +703,15 @@ const STONE_DUST: [f32; 3] = [0.86, 0.84, 0.78];
 const FLAME: [f32; 3] = [1.0, 0.62, 0.12];
 const FLAME_HEART: [f32; 3] = [1.0, 0.93, 0.5];
 const FIRELIGHT: [f32; 3] = [1.0, 0.55, 0.15];
-const SMOKE: [f32; 3] = [0.90, 0.89, 0.87];
+/// Smoke is a soft grey that reads on dry grass and thatch: dark where it leaves the roof or the fire, pale as it
+/// thins out and rises.
+const SMOKE_FOOT: [f32; 3] = [0.30, 0.29, 0.29];
+const SMOKE_TOP: [f32; 3] = [0.74, 0.73, 0.72];
+/// How solid it is at its foot, before it fades, and how big its first puff is next to the ones above it.
+const SMOKE_DENSITY: f32 = 1.0;
+/// Puffs in one plume: close enough to overlap, so the plume reads as one body of smoke and not as dots.
+const SMOKE_PUFFS: usize = 16;
+const SMOKE_FOOT_SIZE: f32 = 0.2;
 /// Smoke drifts over anything within three hexes in front of it.
 const SMOKE_ORDER: f32 = 3.0;
 
@@ -796,15 +804,15 @@ fn draw_actor(
 }
 
 fn smoke(canvas: &mut Canvas, x: f32, y: f32, size: f32, t: f32, seed: f32, alpha: f32) {
-    const PUFFS: usize = 7;
-    for i in 0..PUFFS {
-        let f = (t * 0.13 + i as f32 / PUFFS as f32 + seed).rem_euclid(1.0);
+    for i in 0..SMOKE_PUFFS {
+        let f = (t * 0.13 + i as f32 / SMOKE_PUFFS as f32 + seed).rem_euclid(1.0);
+        let rgb = std::array::from_fn(|c| SMOKE_FOOT[c] + (SMOKE_TOP[c] - SMOKE_FOOT[c]) * f);
         canvas.puff(
             x + f * f * 0.42 + (f * 7.0 + seed).sin() * 0.03,
             y - f * size * 1.5,
-            (0.07 + f * 0.42) * size * 1.6,
-            SMOKE,
-            (f * 5.0).min(1.0) * (1.0 - f) * 0.6 * alpha,
+            (SMOKE_FOOT_SIZE + f * 0.42) * size * 1.6,
+            rgb,
+            (f * 5.0).min(1.0) * (1.0 - f).powf(0.7) * SMOKE_DENSITY * alpha,
             y + SMOKE_ORDER,
         );
     }

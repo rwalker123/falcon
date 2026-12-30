@@ -19,11 +19,11 @@ use crate::state::population::{
     HarvestTaskState, HeldStoreState, KeepRaiseState, KeepingMealState, KeepingSpoilState,
     KitItemConditionState, KitNeedItemState, KitNeedRecipeState, KitNeedState, KitToeLineState,
     LaborAssignmentState, LeaderBankState, LeaderHelpState, MaterialAmountState,
-    MaterialBatchState, MaterialShortfallState, OpenAskState, PoolCrewLineState, PoolToeLineState,
-    PoolingLinkState, PopulationCohortState, PopulationDemographicsState, ScoutTaskState,
-    SettlementProgressState, SettlementStageViewState, SourcePriorityState, StorageSaveState,
-    StoreRowState, TransferCrossingState, TribeClosenessState, TribePairState, TribeProposalState,
-    TribeWorkState, WorkKitWantState,
+    MaterialBatchState, MaterialShortfallState, OpenAskState, OpenStoreRefState, PoolCrewLineState,
+    PoolToeLineState, PoolingLinkState, PopulationCohortState, PopulationDemographicsState,
+    ScoutTaskState, SettlementProgressState, SettlementStageViewState, SourcePriorityState,
+    StorageSaveState, StoreRowState, TransferCrossingState, TribeClosenessState, TribePairState,
+    TribeProposalState, TribeWorkState, WorkKitWantState,
 };
 use crate::state::subsistence::BuildLegState;
 use crate::world::{WorldDelta, WorldSnapshot};
@@ -910,6 +910,7 @@ fn create_populations<'a>(
             let spoil_ahead = create_spoil_ahead(builder, &cohort.spoil_ahead);
             let held_stores = create_held_stores(builder, &cohort.held_stores);
             let storage_saves = create_storage_saves(builder, &cohort.storage_saves);
+            let open_stores = create_open_stores(builder, &cohort.open_stores);
             let chief_proposals = create_chief_proposals(builder, &cohort.chief_proposals);
             let kit_needs = create_kit_needs(builder, &cohort.kit_needs);
             let materials_free = create_material_amounts(builder, &cohort.materials_free);
@@ -1182,6 +1183,13 @@ fn create_populations<'a>(
                     longMoveLeavesFood: cohort.long_move_leaves_food,
                     longMoveLeavesItems: cohort.long_move_leaves_items,
                     longMoveLeavesMaterials: cohort.long_move_leaves_materials,
+                    longMoveStoresFood: cohort.long_move_stores_food,
+                    longMoveStoresItems: cohort.long_move_stores_items,
+                    longMoveStoresMaterials: cohort.long_move_stores_materials,
+                    goodsWeathering: cohort.goods_weathering,
+                    storehouseBuildMinSaved: cohort.storehouse_build_min_saved,
+                    openStores: Some(open_stores),
+                    fetchRoom: cohort.fetch_room,
                     foodLeftBehind: cohort.food_left_behind,
                     // WHAT TO MAKE NEXT — appended last. Always written; empty is a real answer.
                     craftSuggestions: Some(craft_suggestions),
@@ -2144,6 +2152,9 @@ fn decode_population(
             short_before_bench: row.shortBeforeBench(),
             made: decode_good_flows(row.made()),
             used: decode_good_flows(row.used()),
+            sheltered: row.sheltered(),
+            open: row.open(),
+            in_stores: row.inStores(),
         }),
         leadership_from_tribe: cohort.leadershipFromTribe(),
         open_asks: map_rows(cohort.openAsks(), |row| OpenAskState {
@@ -2313,6 +2324,9 @@ fn decode_population(
                 counterparty_faction: crossing.counterpartyFaction(),
                 party_id: crossing.partyId(),
                 amount: crossing.amount(),
+                has_store: crossing.hasStore(),
+                store_x: crossing.storeX(),
+                store_y: crossing.storeY(),
             }
         }),
         pooling_links: map_rows(cohort.poolingLinks(), |link| PoolingLinkState {
@@ -2334,6 +2348,17 @@ fn decode_population(
         long_move_leaves_food: cohort.longMoveLeavesFood(),
         long_move_leaves_items: cohort.longMoveLeavesItems(),
         long_move_leaves_materials: cohort.longMoveLeavesMaterials(),
+        long_move_stores_food: cohort.longMoveStoresFood(),
+        long_move_stores_items: cohort.longMoveStoresItems(),
+        long_move_stores_materials: cohort.longMoveStoresMaterials(),
+        goods_weathering: cohort.goodsWeathering(),
+        storehouse_build_min_saved: cohort.storehouseBuildMinSaved(),
+        open_stores: map_rows(cohort.openStores(), |row| OpenStoreRefState {
+            x: row.x(),
+            y: row.y(),
+            branch: text(row.branch()),
+        }),
+        fetch_room: cohort.fetchRoom(),
         food_left_behind: cohort.foodLeftBehind(),
         craft_suggestions: map_rows(cohort.craftSuggestions(), |suggestion| {
             CraftSuggestionState {
@@ -2468,6 +2493,7 @@ fn decode_population(
             build_toe: decode_build_toe(row.buildToe()),
             is_queued: row.isQueued(),
             build_fraction: row.buildFraction(),
+            is_repair: row.isRepair(),
         }),
         tribe_threshold: cohort.tribeThreshold(),
         tribe_weights: cohort
@@ -2575,6 +2601,9 @@ fn decode_population(
             material_needed: row.materialNeeded(),
             material_on_hand: row.materialOnHand(),
             tile_kept: row.tileKept(),
+            goods_saved: row.goodsSaved(),
+            build_work: row.buildWork(),
+            upkeep_work: row.upkeepWork(),
         }),
         food_into_store: cohort.foodIntoStore(),
         food_from_store: cohort.foodFromStore(),
@@ -2649,6 +2678,9 @@ fn create_transfer_crossings<'a>(
                     counterpartyFaction: crossing.counterparty_faction,
                     partyId: crossing.party_id,
                     amount: crossing.amount,
+                    hasStore: crossing.has_store,
+                    storeX: crossing.store_x,
+                    storeY: crossing.store_y,
                 },
             )
         })
@@ -2783,6 +2815,8 @@ fn create_tribe_proposal<'a>(
     let key = builder.shared_string(&proposal.key);
     let kind = builder.shared_string(&proposal.kind);
     let text = builder.shared_string(&proposal.text);
+    let title = builder.shared_string(&proposal.title);
+    let purpose = builder.shared_string(&proposal.purpose);
     fb::TribeProposalState::create(
         builder,
         &fb::TribeProposalStateArgs {
@@ -2792,6 +2826,8 @@ fn create_tribe_proposal<'a>(
             tileX: proposal.tile_x,
             tileY: proposal.tile_y,
             forBand: proposal.for_band,
+            title: Some(title),
+            purpose: Some(purpose),
         },
     )
 }
@@ -2805,6 +2841,8 @@ fn decode_tribe_proposal(proposal: Option<fb::TribeProposalState<'_>>) -> TribeP
             tile_x: proposal.tileX(),
             tile_y: proposal.tileY(),
             for_band: proposal.forBand(),
+            title: text(proposal.title()),
+            purpose: text(proposal.purpose()),
         })
         .unwrap_or_default()
 }
@@ -2962,6 +3000,7 @@ fn create_band_improvements<'a>(
                     buildToe: build_toe,
                     isQueued: row.is_queued,
                     buildFraction: row.build_fraction,
+                    isRepair: row.is_repair,
                 },
             )
         })
@@ -3131,6 +3170,9 @@ fn create_store_rows<'a>(
                     shortBeforeBench: row.short_before_bench,
                     made: Some(made),
                     used: Some(used),
+                    sheltered: row.sheltered,
+                    open: row.open,
+                    inStores: row.in_stores,
                 },
             )
         })
@@ -3334,6 +3376,31 @@ fn create_storage_saves<'a>(
                     materialNeeded: row.material_needed,
                     materialOnHand: row.material_on_hand,
                     tileKept: row.tile_kept,
+                    goodsSaved: row.goods_saved,
+                    buildWork: row.build_work,
+                    upkeepWork: row.upkeep_work,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+/// `PopulationCohortState.openStores`.
+fn create_open_stores<'a>(
+    builder: &mut FbBuilder<'a>,
+    rows: &[OpenStoreRefState],
+) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::OpenStoreRef<'a>>>> {
+    let offsets: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let branch = builder.shared_string(&row.branch);
+            fb::OpenStoreRef::create(
+                builder,
+                &fb::OpenStoreRefArgs {
+                    x: row.x,
+                    y: row.y,
+                    branch: Some(branch),
                 },
             )
         })

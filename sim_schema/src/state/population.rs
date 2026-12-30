@@ -1676,6 +1676,20 @@ pub struct PopulationCohortState {
     /// What a long move would leave behind: material units. Appended last.
     #[serde(default)]
     pub long_move_leaves_materials: f32,
+    /// Of the long move's shed, the food units the stores in reach of the band's tile would take (#1077).
+    pub long_move_stores_food: f32,
+    /// Whole item units those stores would take.
+    pub long_move_stores_items: u32,
+    /// Material units those stores would take.
+    pub long_move_stores_materials: f32,
+    /// Carry weight of goods the weather wore out this turn (own bands only; #1077).
+    pub goods_weathering: f32,
+    /// `band_orders.storehouse_build_min_saved`, echoed (own bands; #1077). Appended last.
+    pub storehouse_build_min_saved: f32,
+    /// **The open stores this band may fetch from**, nearest first (own bands; #1077). Appended last.
+    pub open_stores: Vec<OpenStoreRefState>,
+    /// The load the band can still bring home this turn, in carry weight (own bands; #1077).
+    pub fetch_room: f32,
     /// **The food this band left behind on a long move** since the last turn frame — one term of the
     /// larder ledger identity (`snapshot.fbs` → `foodLeftBehind`). Appended last.
     #[serde(default)]
@@ -2232,6 +2246,12 @@ pub struct StoreRowState {
     pub made: Vec<GoodFlowState>,
     /// What uses the good each turn, by source; sums to `use_per_turn`.
     pub used: Vec<GoodFlowState>,
+    /// Units (an item) or amount (a material) of the good lying spare under a goods store's roof (#1077).
+    pub sheltered: f32,
+    /// Units or amount of the good lying spare in the open, weathering.
+    pub open: f32,
+    /// Units or amount of the good held in open stores this band may fetch from (#1077).
+    pub in_stores: f32,
 }
 
 /// **ONE SOURCE'S PART** of a good's per-turn made or used figure (`snapshot.fbs` `GoodFlowState`).
@@ -2284,6 +2304,10 @@ pub struct TribeProposalState {
     pub tile_x: u32,
     pub tile_y: u32,
     pub for_band: u64,
+    /// What is offered (the rung's name, or "Road"). Appended last.
+    pub title: String,
+    /// What it is for. Appended last.
+    pub purpose: String,
 }
 
 /// **ONE WORK THE TRIBE OWNS** - a row of [`PopulationCohortState::tribe_works`]. See
@@ -2420,6 +2444,8 @@ pub struct BandImprovementState {
     pub is_queued: bool,
     /// The meter on the rung being raised, `0..=1`. Appended last.
     pub build_fraction: f32,
+    /// Whether the declared build here is a repair the sim declared again for a slipped rung (appended last).
+    pub is_repair: bool,
 }
 
 impl Default for BandImprovementState {
@@ -2447,6 +2473,7 @@ impl Default for BandImprovementState {
             build_toe: Vec::new(),
             is_queued: false,
             build_fraction: 0.0,
+            is_repair: false,
         }
     }
 }
@@ -2661,6 +2688,21 @@ pub struct StorageSaveState {
     pub material_on_hand: f32,
     /// A tile improvement on the band's own tile (a store) rather than a band improvement.
     pub tile_kept: bool,
+    /// A goods store's row: the carry weight a turn that one storehouse on the band's tile would stop
+    /// the weather wearing out (#1077). `0` on a food row.
+    pub goods_saved: f32,
+    /// The rung's build cost in work units, and what holding it owes a turn in the same unit.
+    pub build_work: f32,
+    pub upkeep_work: f32,
+}
+
+/// **ONE OPEN STORE A BAND MAY FETCH FROM** — a row of [`PopulationCohortState::open_stores`] (#1077).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct OpenStoreRefState {
+    pub x: u32,
+    pub y: u32,
+    /// The store's branch id (`food_stores`, `goods_stores`).
+    pub branch: String,
 }
 
 /// **ONE KEEPING CLASS'S HUNTING MEAL** — a row of [`PopulationCohortState::hunt_meals`]: the food
@@ -2736,6 +2778,10 @@ pub struct TransferCrossingState {
     pub counterparty_faction: u32,
     /// The carrying party's `band_id`, `0` = no party. The key one shipment's goods group under.
     pub party_id: u64,
+    /// The store tile the goods crossed through (#1077); meaningful only when `has_store`.
+    pub has_store: bool,
+    pub store_x: u32,
+    pub store_y: u32,
     /// A positive magnitude; [`Self::direction`] carries the sign.
     pub amount: f32,
 }

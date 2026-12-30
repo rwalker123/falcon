@@ -50,6 +50,9 @@ on which side with which weapon, calls the resolver once per round, and carries 
   among the weapons its wielder may hold (`Weapon::warrior` / `::militia`, priced by `EquipmentConfig::wield_profile`,
   per tier before per item); ties break by item then tier, so the answer never depends on list order. A warrior with
   no weapon fights bare-handed at the `person` row's stats; a worker with none does not muster (`militia_short`).
+  `militia_weapon_need` (beside `army_weapons_in_use`) reads the militia's weapon need off the same muster:
+  per item the units it draws, `short` (= the published `militiaShort` for a band with no garrison) and a
+  floor for the band's hands; the logistics pass keeps those weapons in the band (see `logistics.md`).
 - **The militia is always on defence**: the band's militia **count** (`LaborAllocation::militia`, a number of
   workers), clamped to `workers_in_camp`, then capped by what its weapons can arm. The caller leaves out workers and
   weapons held by a posted party. A new band opens it at `battle.militia_opening_share` of its working-age workers,

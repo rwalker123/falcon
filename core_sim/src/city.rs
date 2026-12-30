@@ -615,6 +615,7 @@ pub struct CityInputs<'w, 's> {
     stages: Res<'w, SettlementStages>,
     improvements: Option<Res<'w, TileImprovementRegistry>>,
     tiles: Query<'w, 's, &'static Tile>,
+    store_world: settlement::StoreCreditWorld<'w, 's>,
 }
 
 /// **Form, hold, decay and grow every city.** Cities and bands are visited in id order, so identity
@@ -633,9 +634,14 @@ pub fn advance_cities(
     let ladder = inputs.ladder.get();
     let demographics = inputs.demographics.get();
     let views = read_views(bands.iter(), &inputs.tiles);
+    let credit = inputs.store_world.credit(
+        inputs.improvements.as_deref(),
+        bands.iter().map(|(band, cohort, ..)| (band, cohort)),
+    );
     let readings = settlement::read_bands(
         bands.iter().map(|(band, cohort, ..)| (band, cohort)),
         inputs.improvements.as_deref(),
+        &credit,
         &ladder,
         &demographics.keeping,
     );

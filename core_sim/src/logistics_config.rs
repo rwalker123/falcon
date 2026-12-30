@@ -6,6 +6,7 @@
 //! looks, how much slack it keeps, and the defaults a goal falls back to.
 
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
     sync::Arc,
@@ -50,6 +51,8 @@ pub enum Purpose {
     Build,
     /// Kit that is only wearing out: nobody is without it yet.
     ComingUp,
+    /// **The weapons the band's militia draw** (#1077): one per militiaman.
+    MilitiaGear,
 }
 
 /// **The tier of each [`Purpose`], smaller first**, read by the craft suggestions' ranking and the
@@ -63,6 +66,8 @@ pub struct PurposeTiers {
     pub army_gear: u8,
     /// Tier of a declared build's goods and gear.
     pub build: u8,
+    /// Tier of the weapons the militia draw.
+    pub militia_gear: u8,
     /// Tier of kit that is only coming up short.
     pub coming_up: u8,
 }
@@ -73,7 +78,8 @@ impl Default for PurposeTiers {
             work_gear: 0,
             army_gear: 0,
             build: 1,
-            coming_up: 2,
+            militia_gear: 2,
+            coming_up: 3,
         }
     }
 }
@@ -85,6 +91,7 @@ impl PurposeTiers {
             Purpose::WorkGear => self.work_gear,
             Purpose::ArmyGear => self.army_gear,
             Purpose::Build => self.build,
+            Purpose::MilitiaGear => self.militia_gear,
             Purpose::ComingUp => self.coming_up,
         }
     }
@@ -124,6 +131,85 @@ impl Default for StockWarning {
     }
 }
 
+/// **HOW LONG GOODS LAST LYING IN THE OPEN** (#1077, `docs/plan_logistics.md` §5.1): the speed at
+/// which spare gear and materials a band leaves lying about wear out, per turn. A good under a
+/// storehouse's roof does not wear.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeatheringConfig {
+    /// **Turns a SPARE unit of gear lasts in the open.** A spare unit loses `durability / this` of
+    /// condition each turn, so ten spare spears lose about one every six turns at the opening 60.
+    /// Finite and `>= 0`; `0` is gear that never weathers.
+    pub gear_open_life_turns: f32,
+    /// **Turns an IDLE bench tool lasts in the open** (a loom, a tanning frame, a bone awl, a billet,
+    /// a carpenter's bench: any item a craft's bench is bounded by). Longer than gear: a tool is
+    /// kept, never stored, so what lies idle wears at this pace. Finite and `>= 0`; `0` never wears.
+    pub bench_tool_open_life_turns: f32,
+    /// **Turns a material lasts in the open**, per material id. A stock of `n` loses `n / life` a
+    /// turn, off its batches in proportion. **Every material in the roster is named, and nothing
+    /// else** (`validate_weathering`); finite and `>= 0`, `0` meaning it never wears out (stone).
+    pub material_open_life_turns: BTreeMap<String, f32>,
+}
+
+impl WeatheringConfig {
+    /// The open life of `material`, in turns. `None` for a material the config does not name
+    /// (boot validation makes that unreachable for any roster material); `Some(0)` is never.
+    pub fn material_life(&self, material: &str) -> Option<f32> {
+        self.material_open_life_turns.get(material).copied()
+    }
+
+    /// **The weathering table reconciles with the materials roster**: every roster id is named, no
+    /// unknown id is, every life finite and `>= 0`, and the gear life finite and `>= 0`. Run at boot
+    /// where both configs are in scope.
+    pub fn validate_against(
+        &self,
+        materials: &crate::materials_config::MaterialsConfig,
+    ) -> Result<(), String> {
+        if !self.gear_open_life_turns.is_finite() || self.gear_open_life_turns < 0.0 {
+            return Err(format!(
+                "weathering.gear_open_life_turns ({}) must be finite and >= 0",
+                self.gear_open_life_turns
+            ));
+        }
+        if !self.bench_tool_open_life_turns.is_finite() || self.bench_tool_open_life_turns < 0.0 {
+            return Err(format!(
+                "weathering.bench_tool_open_life_turns ({}) must be finite and >= 0",
+                self.bench_tool_open_life_turns
+            ));
+        }
+        for (id, life) in &self.material_open_life_turns {
+            if !materials.materials.contains_key(id) {
+                return Err(format!(
+                    "weathering.material_open_life_turns names '{id}', which is not in the \
+                     materials roster"
+                ));
+            }
+            if !life.is_finite() || *life < 0.0 {
+                return Err(format!(
+                    "weathering.material_open_life_turns['{id}'] ({life}) must be finite and >= 0"
+                ));
+            }
+        }
+        for id in materials.materials.keys() {
+            if !self.material_open_life_turns.contains_key(id) {
+                return Err(format!(
+                    "weathering.material_open_life_turns does not name roster material '{id}'"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The builtin file's `weathering` block, so the struct's `Default` states no second copy of its
+/// numbers.
+fn builtin_weathering() -> WeatheringConfig {
+    let mut root: serde_json::Value = serde_json::from_str(BUILTIN_LOGISTICS_CONFIG)
+        .expect("builtin logistics config should parse");
+    serde_json::from_value(root["weathering"].take())
+        .expect("builtin logistics config carries a weathering block")
+}
+
 /// Root logistics configuration.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
@@ -147,6 +233,9 @@ pub struct LogisticsConfig {
     /// When a stock reads as running out. Required.
     #[serde(default = "StockWarning::unset")]
     pub stock_warning: StockWarning,
+    /// **How goods left in the open wear out** (#1077). Required in the shipped file.
+    #[serde(default = "builtin_weathering")]
+    pub weathering: WeatheringConfig,
 }
 
 impl Default for LogisticsConfig {
@@ -161,6 +250,7 @@ impl Default for LogisticsConfig {
             not_now_turns: 20,
             purpose_tiers: PurposeTiers::default(),
             stock_warning: StockWarning::default(),
+            weathering: builtin_weathering(),
         }
     }
 }

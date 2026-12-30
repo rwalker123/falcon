@@ -43,6 +43,8 @@ const HURDLES: &str = "hurdles";
 /// subject is the shipped opening (`equipment.md` → "A FIXTURE DECLARES THE STOCK").
 fn open_window() -> (App, Entity, BandId) {
     let mut app = build_test_app();
+    // Idle stock weathers (#1077); these fixtures count the opening outfit, not the weather.
+    core_sim::make_weatherproof(&mut app);
     app.world.insert_resource(EquipmentConfigHandle::default());
     app.update();
     let (band, band_id) = app

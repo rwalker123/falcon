@@ -18,6 +18,8 @@ const KEEPING_KEY := "keeping"
 const FOOD_KEY := "food"
 const RUNG_KEY := "rung"
 const FOOD_SAVED_KEY := "food_saved"
+## A storehouse's row carries `goods_saved` (carry weight a turn it would stop wearing out) and no food.
+const GOODS_SAVED_KEY := "goods_saved"
 const LESSON_KNOWN_KEY := "lesson_known"
 const DECLARED_KEY := "declared"
 const TILE_KEPT_KEY := "tile_kept"
@@ -78,13 +80,33 @@ static func best_save_row(band: Dictionary) -> Dictionary:
 		if not (row_variant is Dictionary):
 			continue
 		var row: Dictionary = row_variant
-		if float(row.get(FOOD_SAVED_KEY, 0.0)) <= FOOD_EPSILON:
+		# The spoilage card is about FOOD: a storehouse row saves goods, never food (`best_goods_save_row`).
+		if is_goods_row(row) or float(row.get(FOOD_SAVED_KEY, 0.0)) <= FOOD_EPSILON:
 			continue
 		if best.is_empty() or (bool(row.get(DECLARED_KEY, false)) and not bool(best.get(DECLARED_KEY, false))) \
 				or (bool(row.get(DECLARED_KEY, false)) == bool(best.get(DECLARED_KEY, false))
 					and float(row.get(FOOD_SAVED_KEY, 0.0)) > float(best.get(FOOD_SAVED_KEY, 0.0))):
 			best = row
 	return best
+
+## Is the `storage_saves` row the storehouse's (the goods store's rung)?
+static func is_goods_row(row: Dictionary) -> bool:
+	return String(row.get(RUNG_KEY, "")).begins_with(GOODS_BRANCH + RUNG_ID_SEPARATOR)
+
+## The storehouse's `storage_saves` row when it would stop goods wearing out (`goods_saved` above nothing), else `{}`.
+static func best_goods_save_row(band: Dictionary) -> Dictionary:
+	for row_variant in band.get(STORAGE_SAVES_KEY, []):
+		if row_variant is Dictionary and is_goods_row(row_variant) \
+				and float((row_variant as Dictionary).get(GOODS_SAVED_KEY, 0.0)) > FOOD_EPSILON:
+			return row_variant
+	return {}
+
+## `A storehouse would stop 2.4 a turn wearing out.` -- what a storehouse saves, in goods and never in food; `""` for none.
+static func goods_saves_text(band: Dictionary) -> String:
+	var row := best_goods_save_row(band)
+	if row.is_empty():
+		return ""
+	return GOODS_SAVES_FORMAT % format_food(float(row.get(GOODS_SAVED_KEY, 0.0)))
 
 ## The saving a rung would make, as the clause's figure: one `storage_saves` row is its plain figure; a rung with
 ## a row per keeping class (each priced alone, so never summed) reads each class: `meat 1.2, greens 0.8`.
@@ -107,8 +129,12 @@ static func saves_text(band: Dictionary, best: Dictionary) -> String:
 enum StoreState { NOT_BUILT, BUILDING, BUILT }
 const STORE_NOT_BUILT_LINE := "not built"
 const STORE_BUILDING_LINE := "building"
+## The card row's value while a store is being built: the meter alone.
+const STORE_CARD_PERCENT_FORMAT := "%d%%"
 const STORE_BUILDING_PERCENT_FORMAT := "building, %d%%"
 const STORE_BUILT_LINE := "built"
+## A store that slipped and is being put right, in the tile card's words (`%d%% · needs repair`).
+const STORE_REPAIR_PERCENT_FORMAT := "needs repair, %d%%"
 const STORE_KEEPS_FORMAT := "%s keeps %d turns"
 ## Each further class on a rung that keeps several: `meat keeps 20 turns, greens 30`.
 const STORE_KEEPS_MORE_FORMAT := "%s %d"
@@ -168,6 +194,24 @@ static func rung_branch(rung_id: String) -> String:
 
 static func is_store_branch(band: Dictionary, branch: String) -> bool:
 	return rung_id_of(band, branch) != ""
+
+## What the store page is for on a tile improvement row: `PAGE_NONE` for none, `PAGE_STORE` for a store of ours (standing, being
+## built or falling in), `PAGE_MONUMENT` for a standing improvement of a branch whose site term is belief (the catalog's
+## `min_belief`: `monument_branch`) or any other build in flight. Another people's store reads zero capacity and has nothing queued
+## here, and no belief term to make it a monument, so it is `PAGE_NONE`: its line is published and opens nothing.
+const PAGE_NONE := ""
+const PAGE_STORE := "store"
+const PAGE_MONUMENT := "monument"
+
+static func page_kind(row: Dictionary, store_branch: bool, root_key: String, monument_branch: bool) -> String:
+	if row.is_empty():
+		return PAGE_NONE
+	if float(row.get("store_capacity", 0.0)) > 0.0:
+		return PAGE_STORE
+	if bool(row.get("is_queued", false)):
+		return PAGE_STORE if store_branch else PAGE_MONUMENT
+	var held := String(row.get("current_rung", ""))
+	return PAGE_MONUMENT if monument_branch and held != "" and held != root_key else PAGE_NONE
 
 ## The bare rung key (`drying_rack`) the branch's store raises, `""` for a branch that is not a store.
 static func store_rung_key(band: Dictionary, branch: String) -> String:
@@ -261,7 +305,13 @@ static func tile_store_state(tile_row: Dictionary, rung_key: String) -> int:
 	var held := String(tile_row.get("current_rung", ""))
 	if held.split(RUNG_ID_SEPARATOR)[-1] == rung_key:
 		return StoreState.BUILT
-	return StoreState.BUILDING if bool(tile_row.get("is_queued", false)) else StoreState.NOT_BUILT
+	# A queued build is BUILDING, and so is a tile whose own meter already holds progress: a tribe's work is raised by the
+	# levy, whose declaration may not sit in THIS band's queue, but the improvement's meter is the tile's own.
+	var queued := bool(tile_row.get("is_queued", false))
+	# A store that slipped (`slipped`, which an empty one reads too) with nothing queued has a meter above 0 as it falls: that is no build.
+	var raised := float(tile_row.get("build_fraction", 0.0)) > 0.0 and not HudWorkVocab.falls_in(tile_row) \
+		and not HudWorkVocab.is_falling(tile_row)
+	return StoreState.BUILDING if queued or raised else StoreState.NOT_BUILT
 
 ## **WHAT A TILE STORE ROW NAMES AND HOW IT STATES IT** -- `{rung_key, state}` off the tile's own published
 ## improvement row, so a held pit is not renamed for the rung above it. `next_key` is the bare key of the band's
@@ -273,8 +323,13 @@ static func tile_store_row(tile_row: Dictionary, next_key: String, root_key: Str
 	if bool(tile_row.get("is_queued", false)) and destination != "":
 		return {"rung_key": destination, "state": StoreState.BUILDING}
 	var held := _bare_rung(String(tile_row.get("current_rung", "")))
-	if held != "" and held != root_key:
+	# `root_key` is the catalog's FULL key (`goods_stores:unhoused`), `held` the bare rung: compare like with like,
+	# or the root rung reads as a store already BUILT.
+	if held != "" and held != _bare_rung(root_key):
 		return {"rung_key": held, "state": StoreState.BUILT}
+	# A store falling in with nobody repairing it is still the store: its rung may already read the root while it holds goods.
+	if HudWorkVocab.falls_in(tile_row) or HudWorkVocab.is_falling(tile_row):
+		return {"rung_key": next_key, "state": StoreState.BUILT}
 	return {"rung_key": next_key, "state": tile_store_state(tile_row, next_key)}
 
 static func _bare_rung(rung_id: String) -> String:
@@ -294,12 +349,51 @@ static func held_line(held_rows: Array) -> String:
 	return STORE_KEEPS_JOIN.join(parts)
 
 ## `held_rows` are the band's `held_stores` rows for a BUILT store: with none, the line is plain `built`.
-static func state_line(state: int, fraction: float = NO_BUILD_FRACTION, held_rows: Array = []) -> String:
+static func state_line(state: int, fraction: float = NO_BUILD_FRACTION, held_rows: Array = [], repair: bool = false) -> String:
 	match state:
 		StoreState.BUILT:
 			return held_line(held_rows) if not held_rows.is_empty() else STORE_BUILT_LINE
 		StoreState.BUILDING:
+			if repair and fraction >= 0.0:
+				return STORE_REPAIR_PERCENT_FORMAT % roundi(fraction * PERCENT_SCALE)
 			if fraction < 0.0:
 				return STORE_BUILDING_LINE
 			return STORE_BUILDING_PERCENT_FORMAT % roundi(fraction * PERCENT_SCALE)
 	return STORE_NOT_BUILT_LINE
+
+# ---- Storehouse, storage pit, granary (#1077) ---------------------------------------------------------
+## What a store is called, one word per thing, wherever a store is named.
+const GOODS_BRANCH := "goods_stores"
+const GOODS_SAVES_FORMAT := "A storehouse would stop %s a turn wearing out."
+const KIND_STOREHOUSE := "Storehouse"
+const KIND_PIT := "Storage pit"
+const KIND_GRANARY := "Granary"
+const GRANARY_RUNG := "granary"
+## The living land's own word for each store (`LivingLandEngine.stores()` / its `store` marks) and the art + name it has.
+const STORE_ID_PIT := "pit"
+const STORE_ID_GRANARY := "granary"
+const STORE_ID_STOREHOUSE := "storehouse"
+const STORE_ART := {STORE_ID_PIT: "storage_pit", STORE_ID_GRANARY: "granary", STORE_ID_STOREHOUSE: "storehouse"}
+const STORE_NAMES := {STORE_ID_PIT: KIND_PIT, STORE_ID_GRANARY: KIND_GRANARY, STORE_ID_STOREHOUSE: KIND_STOREHOUSE}
+
+## The art a store of this name wears (`Storage pit` -> `storage_pit`), `""` for a name that is none.
+static func store_mark_of(store_name: String) -> String:
+	for id in STORE_NAMES:
+		if String(STORE_NAMES[id]) == store_name:
+			return String(STORE_ART.get(id, ""))
+	return ""
+
+## `Storage pit` / `Granary` / `Storehouse` for the living land's store id, `""` for an id it does not know.
+static func store_name_of(store_id: String) -> String:
+	return String(STORE_NAMES.get(store_id, ""))
+## The tile row's own keys (`stores_goods` is true for a goods store, `store_capacity` > 0 for any store).
+const STORES_GOODS_KEY := "stores_goods"
+const STORE_CAPACITY_KEY := "store_capacity"
+
+## `Storehouse` / `Granary` / `Storage pit` for a tile-improvement row that is a store, `""` for one that is not.
+static func store_kind_name(improvement: Dictionary) -> String:
+	if bool(improvement.get(STORES_GOODS_KEY, false)):
+		return KIND_STOREHOUSE
+	if float(improvement.get(STORE_CAPACITY_KEY, 0.0)) <= 0.0:
+		return ""
+	return KIND_GRANARY if _bare_rung(String(improvement.get("current_rung", ""))) == GRANARY_RUNG else KIND_PIT

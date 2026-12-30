@@ -7459,6 +7459,7 @@
       "default_kit_id": "deposits[0].default_kit_id",
       "has_neglect_grace": true,
       "is_queued": false,
+      "is_repair": false,
       "ladder_position": 30.639999,
       "material": "deposits[0].material",
       "neglect_grace_remaining": 93,
@@ -7491,7 +7492,7 @@
           "required": 110.779999
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 34,
       "upkeep_workers_needed": 83
     },
@@ -7522,6 +7523,7 @@
       "default_kit_id": "deposits[1].default_kit_id",
       "has_neglect_grace": false,
       "is_queued": true,
+      "is_repair": true,
       "ladder_position": 57.09,
       "material": "deposits[1].material",
       "neglect_grace_remaining": 98,
@@ -7554,7 +7556,7 @@
           "required": 15.93
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 171,
       "upkeep_workers_needed": 112
     },
@@ -7585,6 +7587,7 @@
       "default_kit_id": "deposits[2].default_kit_id",
       "has_neglect_grace": false,
       "is_queued": true,
+      "is_repair": false,
       "ladder_position": 72.639999,
       "material": "deposits[2].material",
       "neglect_grace_remaining": 31,
@@ -7617,7 +7620,7 @@
           "required": 34.529999
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 128,
       "upkeep_workers_needed": 125
     },
@@ -7648,6 +7651,7 @@
       "default_kit_id": "deposits[3].default_kit_id",
       "has_neglect_grace": false,
       "is_queued": true,
+      "is_repair": false,
       "ladder_position": 14.47,
       "material": "deposits[3].material",
       "neglect_grace_remaining": 28,
@@ -7680,7 +7684,7 @@
           "required": 111.519997
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 73,
       "upkeep_workers_needed": 74
     },
@@ -7711,6 +7715,7 @@
       "default_kit_id": "deposits[4].default_kit_id",
       "has_neglect_grace": false,
       "is_queued": true,
+      "is_repair": false,
       "ladder_position": 66.779999,
       "material": "deposits[4].material",
       "neglect_grace_remaining": 9,
@@ -7743,7 +7748,7 @@
           "required": 1.16
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 166,
       "upkeep_workers_needed": 47
     }
@@ -9335,6 +9340,7 @@
       "fodder_per_biomass": 74.5,
       "has_neglect_grace": true,
       "has_owner": true,
+      "is_repair": false,
       "material_per_biomass": [
         {
           "amount": 66.779999,
@@ -9842,7 +9848,7 @@
           "required": 111.769997
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 58,
       "upkeep_workers_needed": 99,
       "x": 0,
@@ -10849,6 +10855,7 @@
       "fodder_per_biomass": 95.839996,
       "has_neglect_grace": false,
       "has_owner": false,
+      "is_repair": true,
       "material_per_biomass": [
         {
           "amount": 93.660004,
@@ -11356,7 +11363,7 @@
           "required": 35.0
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 51,
       "upkeep_workers_needed": 48,
       "x": 1,
@@ -12363,6 +12370,7 @@
       "fodder_per_biomass": 104.449997,
       "has_neglect_grace": false,
       "has_owner": true,
+      "is_repair": true,
       "material_per_biomass": [
         {
           "amount": 90.150002,
@@ -12854,7 +12862,7 @@
           "material_id": "forage_patches[2].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": true,
+      "upkeep_neglected": false,
       "upkeep_next_worker_turn": 92,
       "upkeep_shortfall": 101.790001,
       "upkeep_supplied": 78.580002,
@@ -12870,7 +12878,7 @@
           "required": 95.160004
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 48,
       "upkeep_workers_needed": 133,
       "x": 2,
@@ -13877,6 +13885,7 @@
       "fodder_per_biomass": 57.59,
       "has_neglect_grace": false,
       "has_owner": false,
+      "is_repair": true,
       "material_per_biomass": [
         {
           "amount": 93.290001,
@@ -14368,7 +14377,7 @@
           "material_id": "forage_patches[3].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": true,
+      "upkeep_neglected": false,
       "upkeep_next_worker_turn": 19,
       "upkeep_shortfall": 99.82,
       "upkeep_supplied": 108.919998,
@@ -14384,7 +14393,7 @@
           "required": 87.709999
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 89,
       "upkeep_workers_needed": 42,
       "x": 3,
@@ -15391,6 +15400,7 @@
       "fodder_per_biomass": 31.799999,
       "has_neglect_grace": false,
       "has_owner": true,
+      "is_repair": true,
       "material_per_biomass": [
         {
           "amount": 81.360001,
@@ -15882,7 +15892,7 @@
           "material_id": "forage_patches[4].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": true,
+      "upkeep_neglected": false,
       "upkeep_next_worker_turn": 14,
       "upkeep_shortfall": 51.860001,
       "upkeep_supplied": 23.540001,
@@ -15898,7 +15908,7 @@
           "required": 15.61
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 174,
       "upkeep_workers_needed": 191,
       "x": 0,
@@ -16573,6 +16583,7 @@
       "huntable": false,
       "husbandry_ceiling": "herds[0].husbandry_ceiling",
       "id": "herds[0].id",
+      "is_repair": false,
       "keeping": "herds[0].keeping",
       "label": "herds[0].label",
       "material_per_biomass": [
@@ -17086,7 +17097,7 @@
           "material_id": "herds[0].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": false,
+      "upkeep_neglected": true,
       "upkeep_next_worker_turn": 13,
       "upkeep_shortfall": 10.37,
       "upkeep_supplied": 24.889999,
@@ -17102,7 +17113,7 @@
           "required": 91.910004
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 111,
       "upkeep_workers_needed": 156,
       "x": 0,
@@ -17208,6 +17219,7 @@
       "huntable": true,
       "husbandry_ceiling": "herds[1].husbandry_ceiling",
       "id": "herds[1].id",
+      "is_repair": true,
       "keeping": "herds[1].keeping",
       "label": "herds[1].label",
       "material_per_biomass": [
@@ -17721,7 +17733,7 @@
           "material_id": "herds[1].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": true,
+      "upkeep_neglected": false,
       "upkeep_next_worker_turn": 134,
       "upkeep_shortfall": 8.97,
       "upkeep_supplied": 47.07,
@@ -17843,6 +17855,7 @@
       "huntable": true,
       "husbandry_ceiling": "herds[2].husbandry_ceiling",
       "id": "herds[2].id",
+      "is_repair": false,
       "keeping": "herds[2].keeping",
       "label": "herds[2].label",
       "material_per_biomass": [
@@ -18356,7 +18369,7 @@
           "material_id": "herds[2].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": false,
+      "upkeep_neglected": true,
       "upkeep_next_worker_turn": 175,
       "upkeep_shortfall": 75.959999,
       "upkeep_supplied": 46.810001,
@@ -18478,6 +18491,7 @@
       "huntable": true,
       "husbandry_ceiling": "herds[3].husbandry_ceiling",
       "id": "herds[3].id",
+      "is_repair": false,
       "keeping": "herds[3].keeping",
       "label": "herds[3].label",
       "material_per_biomass": [
@@ -18991,7 +19005,7 @@
           "material_id": "herds[3].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": false,
+      "upkeep_neglected": true,
       "upkeep_next_worker_turn": 8,
       "upkeep_shortfall": 65.800003,
       "upkeep_supplied": 62.220001,
@@ -19007,7 +19021,7 @@
           "required": 14.3
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 180,
       "upkeep_workers_needed": 153,
       "x": 3,
@@ -19113,6 +19127,7 @@
       "huntable": true,
       "husbandry_ceiling": "herds[4].husbandry_ceiling",
       "id": "herds[4].id",
+      "is_repair": false,
       "keeping": "herds[4].keeping",
       "label": "herds[4].label",
       "material_per_biomass": [
@@ -19626,7 +19641,7 @@
           "material_id": "herds[4].upkeep_material_supplied[4].material_id"
         }
       ],
-      "upkeep_neglected": false,
+      "upkeep_neglected": true,
       "upkeep_next_worker_turn": 97,
       "upkeep_shortfall": 23.950001,
       "upkeep_supplied": 41.919998,
@@ -19642,7 +19657,7 @@
           "required": 40.25
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 51,
       "upkeep_workers_needed": 128,
       "x": 0,
@@ -26617,6 +26632,7 @@
           "current_rung": "populations[0].band_improvements[0].current_rung",
           "has_neglect_grace": true,
           "is_queued": false,
+          "is_repair": false,
           "neglect_grace_remaining": 111,
           "neglect_turns": 46,
           "upkeep_demand": 46.330002,
@@ -26630,7 +26646,7 @@
               "required": 82.940002
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 165
         },
         {
@@ -26666,6 +26682,7 @@
           "current_rung": "populations[0].band_improvements[1].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": true,
           "neglect_grace_remaining": 4,
           "neglect_turns": 93,
           "upkeep_demand": 72.309998,
@@ -26679,7 +26696,7 @@
               "required": 50.630001
             }
           ],
-          "upkeep_tools_short": true,
+          "upkeep_tools_short": false,
           "upkeep_workers_needed": 106
         },
         {
@@ -26715,6 +26732,7 @@
           "current_rung": "populations[0].band_improvements[2].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 13,
           "neglect_turns": 200,
           "upkeep_demand": 17.82,
@@ -26728,7 +26746,7 @@
               "required": 21.120001
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 27
         },
         {
@@ -26764,6 +26782,7 @@
           "current_rung": "populations[0].band_improvements[3].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 130,
           "neglect_turns": 175,
           "upkeep_demand": 87.949997,
@@ -26777,7 +26796,7 @@
               "required": 62.459999
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 88
         },
         {
@@ -26813,6 +26832,7 @@
           "current_rung": "populations[0].band_improvements[4].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 59,
           "neglect_turns": 186,
           "upkeep_demand": 53.59,
@@ -26826,7 +26846,7 @@
               "required": 34.450001
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 193
         }
       ],
@@ -28764,6 +28784,7 @@
       "fertility_hunger": 0.000048,
       "fertility_reserve": 0.000077,
       "fertility_trend": 0.000084,
+      "fetch_room": 95.650002,
       "fodder_income": 108.830002,
       "fodder_need": 18.58,
       "fodder_store": 14.69,
@@ -28786,6 +28807,7 @@
       "founding_min_workers": 13,
       "founding_parent_min_workers": 132,
       "generation": 178,
+      "goods_weathering": 62.669998,
       "grievance": 0.000154,
       "guard_strength": 177,
       "has_belief_anchor": false,
@@ -33351,6 +33373,9 @@
       "long_move_leaves_food": 74.160004,
       "long_move_leaves_items": 168,
       "long_move_leaves_materials": 37.939999,
+      "long_move_stores_food": 106.75,
+      "long_move_stores_items": 130,
+      "long_move_stores_materials": 35.66,
       "material_batches": [
         {
           "amount": 61.650002,
@@ -33629,6 +33654,33 @@
           "want": 101
         }
       ],
+      "open_stores": [
+        {
+          "branch": "populations[0].open_stores[0].branch",
+          "x": 119,
+          "y": 130
+        },
+        {
+          "branch": "populations[0].open_stores[1].branch",
+          "x": 148,
+          "y": 137
+        },
+        {
+          "branch": "populations[0].open_stores[2].branch",
+          "x": 49,
+          "y": 60
+        },
+        {
+          "branch": "populations[0].open_stores[3].branch",
+          "x": 190,
+          "y": 179
+        },
+        {
+          "branch": "populations[0].open_stores[4].branch",
+          "x": 107,
+          "y": 118
+        }
+      ],
       "orders_carried_out": 82.110001,
       "output_multiplier": 0.000001,
       "pack_closing": false,
@@ -33737,59 +33789,74 @@
       "storage_build_min_saved": 15.01,
       "storage_saves": [
         {
+          "build_work": 72.959999,
           "declared": true,
           "food_saved": 25.700001,
+          "goods_saved": 14.06,
           "keeping": "populations[0].storage_saves[0].keeping",
           "lesson_known": false,
           "material_id": "populations[0].storage_saves[0].material_id",
           "material_needed": 90.389999,
           "material_on_hand": 49.740002,
           "rung": "populations[0].storage_saves[0].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 58.759998
         },
         {
+          "build_work": 87.120003,
           "declared": false,
           "food_saved": 100.370003,
+          "goods_saved": 49.240002,
           "keeping": "populations[0].storage_saves[1].keeping",
           "lesson_known": true,
           "material_id": "populations[0].storage_saves[1].material_id",
           "material_needed": 18.870001,
           "material_on_hand": 98.970001,
           "rung": "populations[0].storage_saves[1].rung",
-          "tile_kept": true
+          "tile_kept": true,
+          "upkeep_work": 87.349998
         },
         {
+          "build_work": 8.6,
           "declared": false,
           "food_saved": 82.5,
+          "goods_saved": 105.139999,
           "keeping": "populations[0].storage_saves[2].keeping",
           "lesson_known": true,
           "material_id": "populations[0].storage_saves[2].material_id",
           "material_needed": 39.060001,
           "material_on_hand": 101.260002,
           "rung": "populations[0].storage_saves[2].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 9.46
         },
         {
+          "build_work": 27.969999,
           "declared": false,
           "food_saved": 68.580002,
+          "goods_saved": 92.940002,
           "keeping": "populations[0].storage_saves[3].keeping",
           "lesson_known": true,
           "material_id": "populations[0].storage_saves[3].material_id",
           "material_needed": 5.48,
           "material_on_hand": 14.24,
           "rung": "populations[0].storage_saves[3].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 50.869999
         },
         {
+          "build_work": 26.82,
           "declared": false,
           "food_saved": 15.6,
+          "goods_saved": 76.029999,
           "keeping": "populations[0].storage_saves[4].keeping",
           "lesson_known": true,
           "material_id": "populations[0].storage_saves[4].material_id",
           "material_needed": 46.580002,
           "material_on_hand": 83.639999,
           "rung": "populations[0].storage_saves[4].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 99.559998
         }
       ],
       "store_rows": [
@@ -33806,6 +33873,7 @@
           "good": "populations[0].store_rows[0].good",
           "group": "populations[0].store_rows[0].group",
           "hands": 13.27,
+          "in_stores": 101.629997,
           "leaving": 41,
           "made": [
             {
@@ -33832,8 +33900,10 @@
           "maker_band": 167,
           "making": 38,
           "net": 14.69,
+          "open": 112.110001,
           "people_without": 10.18,
           "runout": 30.1,
+          "sheltered": 9.87,
           "short": 187,
           "short_before_bench": 106,
           "status": 147,
@@ -33876,6 +33946,7 @@
           "good": "populations[0].store_rows[1].good",
           "group": "populations[0].store_rows[1].group",
           "hands": 86.760002,
+          "in_stores": 103.489998,
           "leaving": 190,
           "made": [
             {
@@ -33902,8 +33973,10 @@
           "maker_band": 94,
           "making": 167,
           "net": 102.900002,
+          "open": 63.279999,
           "people_without": 49.400002,
           "runout": 48.040001,
+          "sheltered": 25.49,
           "short": 88,
           "short_before_bench": 107,
           "status": 170,
@@ -33946,6 +34019,7 @@
           "good": "populations[0].store_rows[2].good",
           "group": "populations[0].store_rows[2].group",
           "hands": 33.110001,
+          "in_stores": 89.790001,
           "leaving": 3,
           "made": [
             {
@@ -33972,8 +34046,10 @@
           "maker_band": 77,
           "making": 188,
           "net": 20.16,
+          "open": 1.32,
           "people_without": 10.88,
           "runout": 101.300003,
+          "sheltered": 87.379997,
           "short": 197,
           "short_before_bench": 188,
           "status": 141,
@@ -34016,6 +34092,7 @@
           "good": "populations[0].store_rows[3].good",
           "group": "populations[0].store_rows[3].group",
           "hands": 82.419998,
+          "in_stores": 92.449997,
           "leaving": 24,
           "made": [
             {
@@ -34042,8 +34119,10 @@
           "maker_band": 116,
           "making": 133,
           "net": 102.589996,
+          "open": 3.08,
           "people_without": 105.75,
           "runout": 8.94,
+          "sheltered": 7.03,
           "short": 162,
           "short_before_bench": 93,
           "status": 100,
@@ -34086,6 +34165,7 @@
           "good": "populations[0].store_rows[4].good",
           "group": "populations[0].store_rows[4].group",
           "hands": 14.5,
+          "in_stores": 99.769997,
           "leaving": 109,
           "made": [
             {
@@ -34112,8 +34192,10 @@
           "maker_band": 83,
           "making": 74,
           "net": 45.700001,
+          "open": 97.550003,
           "people_without": 36.860001,
           "runout": 14.49,
+          "sheltered": 35.560001,
           "short": 31,
           "short_before_bench": 126,
           "status": 175,
@@ -34144,6 +34226,7 @@
           ]
         }
       ],
+      "storehouse_build_min_saved": 16.870001,
       "stores": {
         "populations[0].stores[0].item": 0.000025,
         "populations[0].stores[1].item": 0.000072,
@@ -34162,6 +34245,7 @@
           "counterparty_faction": 26,
           "counterparty_name": "populations[0].transfer_crossings[0].counterparty_name",
           "direction": 60,
+          "has_store": true,
           "link": 183,
           "party_id": 75,
           "readings": [
@@ -34175,7 +34259,9 @@
               "band_name": "populations[0].transfer_crossings[0].readings[1].band_name",
               "value": 80.669998
             }
-          ]
+          ],
+          "store_x": 145,
+          "store_y": 156
         },
         {
           "amount": 109.57,
@@ -34185,6 +34271,7 @@
           "counterparty_faction": 163,
           "counterparty_name": "populations[0].transfer_crossings[1].counterparty_name",
           "direction": 83,
+          "has_store": false,
           "link": 138,
           "party_id": 30,
           "readings": [
@@ -34198,7 +34285,9 @@
               "band_name": "populations[0].transfer_crossings[1].readings[1].band_name",
               "value": 64.120003
             }
-          ]
+          ],
+          "store_x": 42,
+          "store_y": 31
         },
         {
           "amount": 1.11,
@@ -34208,6 +34297,7 @@
           "counterparty_faction": 40,
           "counterparty_name": "populations[0].transfer_crossings[2].counterparty_name",
           "direction": 14,
+          "has_store": false,
           "link": 181,
           "party_id": 97,
           "readings": [
@@ -34221,7 +34311,9 @@
               "band_name": "populations[0].transfer_crossings[2].readings[1].band_name",
               "value": 89.209999
             }
-          ]
+          ],
+          "store_x": 179,
+          "store_y": 190
         },
         {
           "amount": 42.810001,
@@ -34231,6 +34323,7 @@
           "counterparty_faction": 113,
           "counterparty_name": "populations[0].transfer_crossings[3].counterparty_name",
           "direction": 85,
+          "has_store": false,
           "link": 80,
           "party_id": 28,
           "readings": [
@@ -34244,7 +34337,9 @@
               "band_name": "populations[0].transfer_crossings[3].readings[1].band_name",
               "value": 39.130001
             }
-          ]
+          ],
+          "store_x": 124,
+          "store_y": 113
         },
         {
           "amount": 22.93,
@@ -34254,6 +34349,7 @@
           "counterparty_faction": 6,
           "counterparty_name": "populations[0].transfer_crossings[4].counterparty_name",
           "direction": 8,
+          "has_store": false,
           "link": 75,
           "party_id": 175,
           "readings": [
@@ -34267,7 +34363,9 @@
               "band_name": "populations[0].transfer_crossings[4].readings[1].band_name",
               "value": 47.73
             }
-          ]
+          ],
+          "store_x": 197,
+          "store_y": 8
         }
       ],
       "transfer_local_received_turn": 80.400002,
@@ -34419,9 +34517,11 @@
         "for_band": 94,
         "key": "populations[0].tribe_proposal.key",
         "kind": "populations[0].tribe_proposal.kind",
+        "purpose": "For the band's goods",
         "text": "populations[0].tribe_proposal.text",
         "tile_x": 62,
-        "tile_y": 51
+        "tile_y": 51,
+        "title": "Storehouse"
       },
       "tribe_scouting_range": 35,
       "tribe_settlement_stage_icon": "populations[0].tribe_settlement_stage.icon",
@@ -34605,6 +34705,7 @@
           "current_rung": "populations[1].band_improvements[0].current_rung",
           "has_neglect_grace": true,
           "is_queued": false,
+          "is_repair": false,
           "neglect_grace_remaining": 14,
           "neglect_turns": 147,
           "upkeep_demand": 75.379997,
@@ -34618,7 +34719,7 @@
               "required": 75.620003
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 36
         },
         {
@@ -34654,6 +34755,7 @@
           "current_rung": "populations[1].band_improvements[1].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": true,
           "neglect_grace_remaining": 121,
           "neglect_turns": 92,
           "upkeep_demand": 101.580002,
@@ -34667,7 +34769,7 @@
               "required": 50.360001
             }
           ],
-          "upkeep_tools_short": true,
+          "upkeep_tools_short": false,
           "upkeep_workers_needed": 159
         },
         {
@@ -34703,6 +34805,7 @@
           "current_rung": "populations[1].band_improvements[2].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 160,
           "neglect_turns": 81,
           "upkeep_demand": 19.370001,
@@ -34716,7 +34819,7 @@
               "required": 74.860001
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 94
         },
         {
@@ -34752,6 +34855,7 @@
           "current_rung": "populations[1].band_improvements[3].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 195,
           "neglect_turns": 154,
           "upkeep_demand": 46.279999,
@@ -34765,7 +34869,7 @@
               "required": 38.84
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 73
         },
         {
@@ -34801,6 +34905,7 @@
           "current_rung": "populations[1].band_improvements[4].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 138,
           "neglect_turns": 103,
           "upkeep_demand": 25.620001,
@@ -34814,7 +34919,7 @@
               "required": 46.169998
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 176
         }
       ],
@@ -36752,6 +36857,7 @@
       "fertility_hunger": 0.000157,
       "fertility_reserve": 0.000058,
       "fertility_trend": 0.000143,
+      "fetch_room": 104.660004,
       "fodder_income": 65.330002,
       "fodder_need": 40.869999,
       "fodder_store": 97.489998,
@@ -36774,6 +36880,7 @@
       "founding_min_workers": 168,
       "founding_parent_min_workers": 115,
       "generation": 195,
+      "goods_weathering": 55.560001,
       "grievance": 0.000053,
       "guard_strength": 196,
       "has_belief_anchor": false,
@@ -41212,6 +41319,9 @@
       "long_move_leaves_food": 105.839996,
       "long_move_leaves_items": 93,
       "long_move_leaves_materials": 9.03,
+      "long_move_stores_food": 87.040001,
+      "long_move_stores_items": 123,
+      "long_move_stores_materials": 15.62,
       "material_batches": [
         {
           "amount": 34.43,
@@ -41490,6 +41600,33 @@
           "want": 94
         }
       ],
+      "open_stores": [
+        {
+          "branch": "populations[1].open_stores[0].branch",
+          "x": 26,
+          "y": 15
+        },
+        {
+          "branch": "populations[1].open_stores[1].branch",
+          "x": 61,
+          "y": 72
+        },
+        {
+          "branch": "populations[1].open_stores[2].branch",
+          "x": 8,
+          "y": 197
+        },
+        {
+          "branch": "populations[1].open_stores[3].branch",
+          "x": 171,
+          "y": 182
+        },
+        {
+          "branch": "populations[1].open_stores[4].branch",
+          "x": 142,
+          "y": 131
+        }
+      ],
       "orders_carried_out": 61.57,
       "output_multiplier": 0.000118,
       "pack_closing": false,
@@ -41598,59 +41735,74 @@
       "storage_build_min_saved": 5.03,
       "storage_saves": [
         {
+          "build_work": 12.66,
           "declared": true,
           "food_saved": 78.75,
+          "goods_saved": 50.360001,
           "keeping": "populations[1].storage_saves[0].keeping",
           "lesson_known": false,
           "material_id": "populations[1].storage_saves[0].material_id",
           "material_needed": 26.91,
           "material_on_hand": 98.0,
           "rung": "populations[1].storage_saves[0].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 53.490002
         },
         {
+          "build_work": 9.09,
           "declared": false,
           "food_saved": 5.21,
+          "goods_saved": 69.080002,
           "keeping": "populations[1].storage_saves[1].keeping",
           "lesson_known": true,
           "material_id": "populations[1].storage_saves[1].material_id",
           "material_needed": 4.42,
           "material_on_hand": 41.41,
           "rung": "populations[1].storage_saves[1].rung",
-          "tile_kept": true
+          "tile_kept": true,
+          "upkeep_work": 8.13
         },
         {
+          "build_work": 92.370003,
           "declared": false,
           "food_saved": 102.199997,
+          "goods_saved": 101.889999,
           "keeping": "populations[1].storage_saves[2].keeping",
           "lesson_known": true,
           "material_id": "populations[1].storage_saves[2].material_id",
           "material_needed": 3.81,
           "material_on_hand": 43.59,
           "rung": "populations[1].storage_saves[2].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 59.119999
         },
         {
+          "build_work": 85.980003,
           "declared": false,
           "food_saved": 52.200001,
+          "goods_saved": 92.190002,
           "keeping": "populations[1].storage_saves[3].keeping",
           "lesson_known": true,
           "material_id": "populations[1].storage_saves[3].material_id",
           "material_needed": 65.68,
           "material_on_hand": 28.18,
           "rung": "populations[1].storage_saves[3].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 104.400002
         },
         {
+          "build_work": 6.55,
           "declared": false,
           "food_saved": 21.799999,
+          "goods_saved": 18.02,
           "keeping": "populations[1].storage_saves[4].keeping",
           "lesson_known": true,
           "material_id": "populations[1].storage_saves[4].material_id",
           "material_needed": 13.22,
           "material_on_hand": 91.860001,
           "rung": "populations[1].storage_saves[4].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 20.17
         }
       ],
       "store_rows": [
@@ -41667,6 +41819,7 @@
           "good": "populations[1].store_rows[0].good",
           "group": "populations[1].store_rows[0].group",
           "hands": 53.599998,
+          "in_stores": 9.41,
           "leaving": 82,
           "made": [
             {
@@ -41693,8 +41846,10 @@
           "maker_band": 154,
           "making": 27,
           "net": 38.68,
+          "open": 53.41,
           "people_without": 53.650002,
           "runout": 61.099998,
+          "sheltered": 80.940002,
           "short": 196,
           "short_before_bench": 135,
           "status": 14,
@@ -41737,6 +41892,7 @@
           "good": "populations[1].store_rows[1].good",
           "group": "populations[1].store_rows[1].group",
           "hands": 23.23,
+          "in_stores": 15.02,
           "leaving": 109,
           "made": [
             {
@@ -41763,8 +41919,10 @@
           "maker_band": 171,
           "making": 58,
           "net": 101.610001,
+          "open": 65.980003,
           "people_without": 33.080002,
           "runout": 57.32,
+          "sheltered": 68.190002,
           "short": 79,
           "short_before_bench": 110,
           "status": 95,
@@ -41807,6 +41965,7 @@
           "good": "populations[1].store_rows[2].good",
           "group": "populations[1].store_rows[2].group",
           "hands": 45.84,
+          "in_stores": 66.650002,
           "leaving": 12,
           "made": [
             {
@@ -41833,8 +41992,10 @@
           "maker_band": 192,
           "making": 97,
           "net": 61.459999,
+          "open": 7.9,
           "people_without": 49.049999,
           "runout": 98.410004,
+          "sheltered": 42.450001,
           "short": 166,
           "short_before_bench": 153,
           "status": 192,
@@ -41877,6 +42038,7 @@
           "good": "populations[1].store_rows[3].good",
           "group": "populations[1].store_rows[3].group",
           "hands": 90.629997,
+          "in_stores": 81.139999,
           "leaving": 95,
           "made": [
             {
@@ -41903,8 +42065,10 @@
           "maker_band": 153,
           "making": 16,
           "net": 2.19,
+          "open": 105.349998,
           "people_without": 74.879997,
           "runout": 92.800003,
+          "sheltered": 27.469999,
           "short": 9,
           "short_before_bench": 64,
           "status": 137,
@@ -41947,6 +42111,7 @@
           "good": "populations[1].store_rows[4].good",
           "group": "populations[1].store_rows[4].group",
           "hands": 61.790001,
+          "in_stores": 58.540001,
           "leaving": 78,
           "made": [
             {
@@ -41973,8 +42138,10 @@
           "maker_band": 22,
           "making": 63,
           "net": 43.689999,
+          "open": 37.049999,
           "people_without": 22.77,
           "runout": 53.689999,
+          "sheltered": 86.419998,
           "short": 8,
           "short_before_bench": 19,
           "status": 58,
@@ -42005,6 +42172,7 @@
           ]
         }
       ],
+      "storehouse_build_min_saved": 103.769997,
       "stores": {
         "populations[1].stores[0].item": 0.000168,
         "populations[1].stores[1].item": 0.000153,
@@ -42023,6 +42191,7 @@
           "counterparty_faction": 31,
           "counterparty_name": "populations[1].transfer_crossings[0].counterparty_name",
           "direction": 159,
+          "has_store": true,
           "link": 30,
           "party_id": 122,
           "readings": [
@@ -42036,7 +42205,9 @@
               "band_name": "populations[1].transfer_crossings[0].readings[1].band_name",
               "value": 52.16
             }
-          ]
+          ],
+          "store_x": 102,
+          "store_y": 91
         },
         {
           "amount": 32.880001,
@@ -42046,6 +42217,7 @@
           "counterparty_faction": 86,
           "counterparty_name": "populations[1].transfer_crossings[1].counterparty_name",
           "direction": 120,
+          "has_store": false,
           "link": 3,
           "party_id": 23,
           "readings": [
@@ -42059,7 +42231,9 @@
               "band_name": "populations[1].transfer_crossings[1].readings[1].band_name",
               "value": 47.799999
             }
-          ]
+          ],
+          "store_x": 85,
+          "store_y": 96
         },
         {
           "amount": 5.4,
@@ -42069,6 +42243,7 @@
           "counterparty_faction": 37,
           "counterparty_name": "populations[1].transfer_crossings[2].counterparty_name",
           "direction": 49,
+          "has_store": false,
           "link": 140,
           "party_id": 48,
           "readings": [
@@ -42082,7 +42257,9 @@
               "band_name": "populations[1].transfer_crossings[2].readings[1].band_name",
               "value": 100.080002
             }
-          ]
+          ],
+          "store_x": 8,
+          "store_y": 197
         },
         {
           "amount": 41.41,
@@ -42092,6 +42269,7 @@
           "counterparty_faction": 132,
           "counterparty_name": "populations[1].transfer_crossings[3].counterparty_name",
           "direction": 122,
+          "has_store": false,
           "link": 25,
           "party_id": 85,
           "readings": [
@@ -42105,7 +42283,9 @@
               "band_name": "populations[1].transfer_crossings[3].readings[1].band_name",
               "value": 31.59
             }
-          ]
+          ],
+          "store_x": 191,
+          "store_y": 2
         },
         {
           "amount": 80.720001,
@@ -42115,6 +42295,7 @@
           "counterparty_faction": 195,
           "counterparty_name": "populations[1].transfer_crossings[4].counterparty_name",
           "direction": 195,
+          "has_store": false,
           "link": 58,
           "party_id": 46,
           "readings": [
@@ -42128,7 +42309,9 @@
               "band_name": "populations[1].transfer_crossings[4].readings[1].band_name",
               "value": 0.75
             }
-          ]
+          ],
+          "store_x": 58,
+          "store_y": 47
         }
       ],
       "transfer_local_received_turn": 101.760002,
@@ -42280,9 +42463,11 @@
         "for_band": 141,
         "key": "populations[1].tribe_proposal.key",
         "kind": "populations[1].tribe_proposal.kind",
+        "purpose": "For the band's goods",
         "text": "populations[1].tribe_proposal.text",
         "tile_x": 33,
-        "tile_y": 44
+        "tile_y": 44,
+        "title": "Storehouse"
       },
       "tribe_scouting_range": 90,
       "tribe_settlement_stage_icon": "populations[1].tribe_settlement_stage.icon",
@@ -42491,6 +42676,7 @@
           "current_rung": "populations[2].band_improvements[0].current_rung",
           "has_neglect_grace": true,
           "is_queued": false,
+          "is_repair": false,
           "neglect_grace_remaining": 113,
           "neglect_turns": 76,
           "upkeep_demand": 43.689999,
@@ -42504,7 +42690,7 @@
               "required": 22.610001
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 87
         },
         {
@@ -42540,6 +42726,7 @@
           "current_rung": "populations[2].band_improvements[1].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": true,
           "neglect_grace_remaining": 30,
           "neglect_turns": 99,
           "upkeep_demand": 92.169998,
@@ -42553,7 +42740,7 @@
               "required": 89.07
             }
           ],
-          "upkeep_tools_short": true,
+          "upkeep_tools_short": false,
           "upkeep_workers_needed": 76
         },
         {
@@ -42589,6 +42776,7 @@
           "current_rung": "populations[2].band_improvements[2].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 195,
           "neglect_turns": 42,
           "upkeep_demand": 14.81,
@@ -42602,7 +42790,7 @@
               "required": 23.809999
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 185
         },
         {
@@ -42638,6 +42826,7 @@
           "current_rung": "populations[2].band_improvements[3].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 56,
           "neglect_turns": 121,
           "upkeep_demand": 44.580002,
@@ -42651,7 +42840,7 @@
               "required": 37.73
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 6
         },
         {
@@ -42687,6 +42876,7 @@
           "current_rung": "populations[2].band_improvements[4].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 109,
           "neglect_turns": 104,
           "upkeep_demand": 4.08,
@@ -42700,7 +42890,7 @@
               "required": 11.06
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 139
         }
       ],
@@ -44638,6 +44828,7 @@
       "fertility_hunger": 0.000186,
       "fertility_reserve": 0.000015,
       "fertility_trend": 0.000038,
+      "fetch_room": 90.809998,
       "fodder_income": 34.02,
       "fodder_need": 34.889999,
       "fodder_store": 72.870003,
@@ -44660,6 +44851,7 @@
       "founding_min_workers": 87,
       "founding_parent_min_workers": 118,
       "generation": 72,
+      "goods_weathering": 109.699997,
       "grievance": 0.00018,
       "guard_strength": 87,
       "has_belief_anchor": true,
@@ -49225,6 +49417,9 @@
       "long_move_leaves_food": 101.870003,
       "long_move_leaves_items": 158,
       "long_move_leaves_materials": 40.389999,
+      "long_move_stores_food": 73.940002,
+      "long_move_stores_items": 48,
+      "long_move_stores_materials": 30.08,
       "material_batches": [
         {
           "amount": 104.919998,
@@ -49503,6 +49698,33 @@
           "want": 147
         }
       ],
+      "open_stores": [
+        {
+          "branch": "populations[2].open_stores[0].branch",
+          "x": 53,
+          "y": 64
+        },
+        {
+          "branch": "populations[2].open_stores[1].branch",
+          "x": 18,
+          "y": 7
+        },
+        {
+          "branch": "populations[2].open_stores[2].branch",
+          "x": 3,
+          "y": 14
+        },
+        {
+          "branch": "populations[2].open_stores[3].branch",
+          "x": 136,
+          "y": 125
+        },
+        {
+          "branch": "populations[2].open_stores[4].branch",
+          "x": 65,
+          "y": 76
+        }
+      ],
       "orders_carried_out": 71.419998,
       "output_multiplier": 0.000051,
       "pack_closing": false,
@@ -49611,59 +49833,74 @@
       "storage_build_min_saved": 108.690002,
       "storage_saves": [
         {
+          "build_work": 73.07,
           "declared": true,
           "food_saved": 34.509998,
+          "goods_saved": 76.510002,
           "keeping": "populations[2].storage_saves[0].keeping",
           "lesson_known": false,
           "material_id": "populations[2].storage_saves[0].material_id",
           "material_needed": 13.31,
           "material_on_hand": 19.450001,
           "rung": "populations[2].storage_saves[0].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 83.07
         },
         {
+          "build_work": 13.22,
           "declared": false,
           "food_saved": 81.550003,
+          "goods_saved": 28.01,
           "keeping": "populations[2].storage_saves[1].keeping",
           "lesson_known": true,
           "material_id": "populations[2].storage_saves[1].material_id",
           "material_needed": 60.889999,
           "material_on_hand": 12.99,
           "rung": "populations[2].storage_saves[1].rung",
-          "tile_kept": true
+          "tile_kept": true,
+          "upkeep_work": 5.26
         },
         {
+          "build_work": 56.950001,
           "declared": false,
           "food_saved": 56.970001,
+          "goods_saved": 67.489998,
           "keeping": "populations[2].storage_saves[2].keeping",
           "lesson_known": true,
           "material_id": "populations[2].storage_saves[2].material_id",
           "material_needed": 22.120001,
           "material_on_hand": 44.849998,
           "rung": "populations[2].storage_saves[2].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 78.269997
         },
         {
+          "build_work": 11.25,
           "declared": false,
           "food_saved": 57.740002,
+          "goods_saved": 54.970001,
           "keeping": "populations[2].storage_saves[3].keeping",
           "lesson_known": true,
           "material_id": "populations[2].storage_saves[3].material_id",
           "material_needed": 23.74,
           "material_on_hand": 36.619999,
           "rung": "populations[2].storage_saves[3].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 53.02
         },
         {
+          "build_work": 2.96,
           "declared": false,
           "food_saved": 85.300003,
+          "goods_saved": 40.889999,
           "keeping": "populations[2].storage_saves[4].keeping",
           "lesson_known": true,
           "material_id": "populations[2].storage_saves[4].material_id",
           "material_needed": 29.969999,
           "material_on_hand": 10.78,
           "rung": "populations[2].storage_saves[4].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 58.240002
         }
       ],
       "store_rows": [
@@ -49680,6 +49917,7 @@
           "good": "populations[2].store_rows[0].good",
           "group": "populations[2].store_rows[0].group",
           "hands": 71.279999,
+          "in_stores": 42.540001,
           "leaving": 107,
           "made": [
             {
@@ -49706,8 +49944,10 @@
           "maker_band": 173,
           "making": 12,
           "net": 10.51,
+          "open": 24.09,
           "people_without": 87.269997,
           "runout": 111.949997,
+          "sheltered": 37.09,
           "short": 69,
           "short_before_bench": 148,
           "status": 61,
@@ -49750,6 +49990,7 @@
           "good": "populations[2].store_rows[1].good",
           "group": "populations[2].store_rows[1].group",
           "hands": 26.309999,
+          "in_stores": 110.239998,
           "leaving": 200,
           "made": [
             {
@@ -49776,8 +50017,10 @@
           "maker_band": 132,
           "making": 157,
           "net": 84.279999,
+          "open": 5.35,
           "people_without": 103.459999,
           "runout": 46.869999,
+          "sheltered": 81.419998,
           "short": 194,
           "short_before_bench": 101,
           "status": 116,
@@ -49820,6 +50063,7 @@
           "good": "populations[2].store_rows[2].good",
           "group": "populations[2].store_rows[2].group",
           "hands": 80.519997,
+          "in_stores": 80.919998,
           "leaving": 137,
           "made": [
             {
@@ -49846,8 +50090,10 @@
           "maker_band": 15,
           "making": 86,
           "net": 29.74,
+          "open": 30.52,
           "people_without": 36.709999,
           "runout": 1.51,
+          "sheltered": 62.939999,
           "short": 3,
           "short_before_bench": 122,
           "status": 67,
@@ -49890,6 +50136,7 @@
           "good": "populations[2].store_rows[3].good",
           "group": "populations[2].store_rows[3].group",
           "hands": 34.189999,
+          "in_stores": 18.4,
           "leaving": 102,
           "made": [
             {
@@ -49916,8 +50163,10 @@
           "maker_band": 110,
           "making": 103,
           "net": 72.07,
+          "open": 58.630001,
           "people_without": 111.410004,
           "runout": 8.99,
+          "sheltered": 11.8,
           "short": 104,
           "short_before_bench": 155,
           "status": 90,
@@ -49960,6 +50209,7 @@
           "good": "populations[2].store_rows[4].good",
           "group": "populations[2].store_rows[4].group",
           "hands": 53.91,
+          "in_stores": 24.719999,
           "leaving": 143,
           "made": [
             {
@@ -49986,8 +50236,10 @@
           "maker_band": 169,
           "making": 64,
           "net": 84.370003,
+          "open": 97.129997,
           "people_without": 1.94,
           "runout": 42.52,
+          "sheltered": 93.849998,
           "short": 9,
           "short_before_bench": 184,
           "status": 1,
@@ -50018,6 +50270,7 @@
           ]
         }
       ],
+      "storehouse_build_min_saved": 90.459999,
       "stores": {
         "populations[2].stores[0].item": 0.000151,
         "populations[2].stores[1].item": 0.000094,
@@ -50036,6 +50289,7 @@
           "counterparty_faction": 124,
           "counterparty_name": "populations[2].transfer_crossings[0].counterparty_name",
           "direction": 138,
+          "has_store": true,
           "link": 193,
           "party_id": 85,
           "readings": [
@@ -50049,7 +50303,9 @@
               "band_name": "populations[2].transfer_crossings[0].readings[1].band_name",
               "value": 105.260002
             }
-          ]
+          ],
+          "store_x": 55,
+          "store_y": 66
         },
         {
           "amount": 55.369999,
@@ -50059,6 +50315,7 @@
           "counterparty_faction": 125,
           "counterparty_name": "populations[2].transfer_crossings[1].counterparty_name",
           "direction": 193,
+          "has_store": false,
           "link": 156,
           "party_id": 16,
           "readings": [
@@ -50072,7 +50329,9 @@
               "band_name": "populations[2].transfer_crossings[1].readings[1].band_name",
               "value": 72.690002
             }
-          ]
+          ],
+          "store_x": 32,
+          "store_y": 21
         },
         {
           "amount": 34.330002,
@@ -50082,6 +50341,7 @@
           "counterparty_faction": 142,
           "counterparty_name": "populations[2].transfer_crossings[2].counterparty_name",
           "direction": 72,
+          "has_store": false,
           "link": 163,
           "party_id": 127,
           "readings": [
@@ -50095,7 +50355,9 @@
               "band_name": "populations[2].transfer_crossings[2].readings[1].band_name",
               "value": 100.050003
             }
-          ]
+          ],
+          "store_x": 189,
+          "store_y": 200
         },
         {
           "amount": 79.139999,
@@ -50105,6 +50367,7 @@
           "counterparty_faction": 151,
           "counterparty_name": "populations[2].transfer_crossings[3].counterparty_name",
           "direction": 79,
+          "has_store": false,
           "link": 86,
           "party_id": 66,
           "readings": [
@@ -50118,7 +50381,9 @@
               "band_name": "populations[2].transfer_crossings[3].readings[1].band_name",
               "value": 16.73
             }
-          ]
+          ],
+          "store_x": 78,
+          "store_y": 67
         },
         {
           "amount": 63.610001,
@@ -50128,6 +50393,7 @@
           "counterparty_faction": 96,
           "counterparty_name": "populations[2].transfer_crossings[4].counterparty_name",
           "direction": 134,
+          "has_store": false,
           "link": 125,
           "party_id": 113,
           "readings": [
@@ -50141,7 +50407,9 @@
               "band_name": "populations[2].transfer_crossings[4].readings[1].band_name",
               "value": 86.129997
             }
-          ]
+          ],
+          "store_x": 147,
+          "store_y": 158
         }
       ],
       "transfer_local_received_turn": 108.029999,
@@ -50293,9 +50561,11 @@
         "for_band": 60,
         "key": "populations[2].tribe_proposal.key",
         "kind": "populations[2].tribe_proposal.kind",
+        "purpose": "For the band's goods",
         "text": "populations[2].tribe_proposal.text",
         "tile_x": 200,
-        "tile_y": 189
+        "tile_y": 189,
+        "title": "Storehouse"
       },
       "tribe_scouting_range": 133,
       "tribe_settlement_stage_icon": "populations[2].tribe_settlement_stage.icon",
@@ -50479,6 +50749,7 @@
           "current_rung": "populations[3].band_improvements[0].current_rung",
           "has_neglect_grace": true,
           "is_queued": false,
+          "is_repair": false,
           "neglect_grace_remaining": 32,
           "neglect_turns": 169,
           "upkeep_demand": 1.48,
@@ -50492,7 +50763,7 @@
               "required": 18.49
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 174
         },
         {
@@ -50528,6 +50799,7 @@
           "current_rung": "populations[3].band_improvements[1].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": true,
           "neglect_grace_remaining": 123,
           "neglect_turns": 146,
           "upkeep_demand": 53.029999,
@@ -50541,7 +50813,7 @@
               "required": 24.190001
             }
           ],
-          "upkeep_tools_short": true,
+          "upkeep_tools_short": false,
           "upkeep_workers_needed": 1
         },
         {
@@ -50577,6 +50849,7 @@
           "current_rung": "populations[3].band_improvements[2].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 166,
           "neglect_turns": 51,
           "upkeep_demand": 85.849998,
@@ -50590,7 +50863,7 @@
               "required": 67.269997
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 180
         },
         {
@@ -50626,6 +50899,7 @@
           "current_rung": "populations[3].band_improvements[3].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 1,
           "neglect_turns": 4,
           "upkeep_demand": 42.91,
@@ -50639,7 +50913,7 @@
               "required": 95.410004
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 71
         },
         {
@@ -50675,6 +50949,7 @@
           "current_rung": "populations[3].band_improvements[4].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 44,
           "neglect_turns": 157,
           "upkeep_demand": 75.93,
@@ -50688,7 +50963,7 @@
               "required": 53.490002
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 2
         }
       ],
@@ -52626,6 +52901,7 @@
       "fertility_hunger": 0.000071,
       "fertility_reserve": 0.000132,
       "fertility_trend": 0.000049,
+      "fetch_room": 7.67,
       "fodder_income": 68.690002,
       "fodder_need": 42.509998,
       "fodder_store": 1.84,
@@ -52648,6 +52924,7 @@
       "founding_min_workers": 18,
       "founding_parent_min_workers": 165,
       "generation": 137,
+      "goods_weathering": 13.1,
       "grievance": 0.000047,
       "guard_strength": 98,
       "has_belief_anchor": false,
@@ -57086,6 +57363,9 @@
       "long_move_leaves_food": 87.190002,
       "long_move_leaves_items": 43,
       "long_move_leaves_materials": 18.99,
+      "long_move_stores_food": 97.610001,
+      "long_move_stores_items": 89,
+      "long_move_stores_materials": 16.65,
       "material_batches": [
         {
           "amount": 90.559998,
@@ -57364,6 +57644,33 @@
           "want": 108
         }
       ],
+      "open_stores": [
+        {
+          "branch": "populations[3].open_stores[0].branch",
+          "x": 88,
+          "y": 77
+        },
+        {
+          "branch": "populations[3].open_stores[1].branch",
+          "x": 27,
+          "y": 38
+        },
+        {
+          "branch": "populations[3].open_stores[2].branch",
+          "x": 170,
+          "y": 159
+        },
+        {
+          "branch": "populations[3].open_stores[3].branch",
+          "x": 61,
+          "y": 72
+        },
+        {
+          "branch": "populations[3].open_stores[4].branch",
+          "x": 92,
+          "y": 81
+        }
+      ],
       "orders_carried_out": 81.75,
       "output_multiplier": 0.000128,
       "pack_closing": false,
@@ -57472,59 +57779,74 @@
       "storage_build_min_saved": 59.790001,
       "storage_saves": [
         {
+          "build_work": 14.69,
           "declared": true,
           "food_saved": 61.18,
+          "goods_saved": 98.449997,
           "keeping": "populations[3].storage_saves[0].keeping",
           "lesson_known": false,
           "material_id": "populations[3].storage_saves[0].material_id",
           "material_needed": 85.480003,
           "material_on_hand": 50.419998,
           "rung": "populations[3].storage_saves[0].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 69.480003
         },
         {
+          "build_work": 87.410004,
           "declared": false,
           "food_saved": 87.43,
+          "goods_saved": 83.949997,
           "keeping": "populations[3].storage_saves[1].keeping",
           "lesson_known": true,
           "material_id": "populations[3].storage_saves[1].material_id",
           "material_needed": 83.860001,
           "material_on_hand": 58.650002,
           "rung": "populations[3].storage_saves[1].rung",
-          "tile_kept": true
+          "tile_kept": true,
+          "upkeep_work": 9.25
         },
         {
+          "build_work": 43.68,
           "declared": false,
           "food_saved": 84.989998,
+          "goods_saved": 71.489998,
           "keeping": "populations[3].storage_saves[2].keeping",
           "lesson_known": true,
           "material_id": "populations[3].storage_saves[2].material_id",
           "material_needed": 37.150002,
           "material_on_hand": 26.790001,
           "rung": "populations[3].storage_saves[2].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 21.719999
         },
         {
+          "build_work": 103.529999,
           "declared": false,
           "food_saved": 64.970001,
+          "goods_saved": 7.49,
           "keeping": "populations[3].storage_saves[3].keeping",
           "lesson_known": true,
           "material_id": "populations[3].storage_saves[3].material_id",
           "material_needed": 75.050003,
           "material_on_hand": 33.25,
           "rung": "populations[3].storage_saves[3].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 99.529999
         },
         {
+          "build_work": 103.639999,
           "declared": false,
           "food_saved": 74.190002,
+          "goods_saved": 4.28,
           "keeping": "populations[3].storage_saves[4].keeping",
           "lesson_known": true,
           "material_id": "populations[3].storage_saves[4].material_id",
           "material_needed": 5.14,
           "material_on_hand": 11.28,
           "rung": "populations[3].storage_saves[4].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 23.91
         }
       ],
       "store_rows": [
@@ -57541,6 +57863,7 @@
           "good": "populations[3].store_rows[0].good",
           "group": "populations[3].store_rows[0].group",
           "hands": 68.099998,
+          "in_stores": 62.669998,
           "leaving": 12,
           "made": [
             {
@@ -57567,8 +57890,10 @@
           "maker_band": 16,
           "making": 145,
           "net": 30.5,
+          "open": 15.8,
           "people_without": 37.27,
           "runout": 52.610001,
+          "sheltered": 79.730003,
           "short": 30,
           "short_before_bench": 65,
           "status": 56,
@@ -57611,6 +57936,7 @@
           "good": "populations[3].store_rows[1].good",
           "group": "populations[3].store_rows[1].group",
           "hands": 79.589996,
+          "in_stores": 84.860001,
           "leaving": 167,
           "made": [
             {
@@ -57637,8 +57963,10 @@
           "maker_band": 169,
           "making": 152,
           "net": 87.889999,
+          "open": 47.529999,
           "people_without": 91.580002,
           "runout": 33.439999,
+          "sheltered": 60.209999,
           "short": 161,
           "short_before_bench": 24,
           "status": 153,
@@ -57681,6 +58009,7 @@
           "good": "populations[3].store_rows[2].good",
           "group": "populations[3].store_rows[2].group",
           "hands": 81.919998,
+          "in_stores": 44.810001,
           "leaving": 74,
           "made": [
             {
@@ -57707,8 +58036,10 @@
           "maker_band": 10,
           "making": 35,
           "net": 65.379997,
+          "open": 45.709999,
           "people_without": 40.59,
           "runout": 58.880001,
+          "sheltered": 16.24,
           "short": 52,
           "short_before_bench": 199,
           "status": 190,
@@ -57751,6 +58082,7 @@
           "good": "populations[3].store_rows[3].good",
           "group": "populations[3].store_rows[3].group",
           "hands": 51.549999,
+          "in_stores": 24.200001,
           "leaving": 13,
           "made": [
             {
@@ -57777,8 +58109,10 @@
           "maker_band": 99,
           "making": 154,
           "net": 15.81,
+          "open": 58.279999,
           "people_without": 5.34,
           "runout": 71.459999,
+          "sheltered": 39.25,
           "short": 87,
           "short_before_bench": 70,
           "status": 111,
@@ -57821,6 +58155,7 @@
           "good": "populations[3].store_rows[4].good",
           "group": "populations[3].store_rows[4].group",
           "hands": 90.830002,
+          "in_stores": 61.16,
           "leaving": 168,
           "made": [
             {
@@ -57847,8 +58182,10 @@
           "maker_band": 12,
           "making": 5,
           "net": 104.400002,
+          "open": 32.389999,
           "people_without": 112.459999,
           "runout": 39.709999,
+          "sheltered": 10.5,
           "short": 162,
           "short_before_bench": 21,
           "status": 164,
@@ -57879,6 +58216,7 @@
           ]
         }
       ],
+      "storehouse_build_min_saved": 36.689999,
       "stores": {
         "populations[3].stores[0].item": 0.000054,
         "populations[3].stores[1].item": 0.000135,
@@ -57897,6 +58235,7 @@
           "counterparty_faction": 145,
           "counterparty_name": "populations[3].transfer_crossings[0].counterparty_name",
           "direction": 173,
+          "has_store": true,
           "link": 80,
           "party_id": 68,
           "readings": [
@@ -57910,7 +58249,9 @@
               "band_name": "populations[3].transfer_crossings[0].readings[1].band_name",
               "value": 74.919998
             }
-          ]
+          ],
+          "store_x": 36,
+          "store_y": 25
         },
         {
           "amount": 105.160004,
@@ -57920,6 +58261,7 @@
           "counterparty_faction": 160,
           "counterparty_name": "populations[3].transfer_crossings[1].counterparty_name",
           "direction": 14,
+          "has_store": false,
           "link": 197,
           "party_id": 105,
           "readings": [
@@ -57933,7 +58275,9 @@
               "band_name": "populations[3].transfer_crossings[1].readings[1].band_name",
               "value": 86.980003
             }
-          ]
+          ],
+          "store_x": 123,
+          "store_y": 134
         },
         {
           "amount": 109.82,
@@ -57943,6 +58287,7 @@
           "counterparty_faction": 43,
           "counterparty_name": "populations[3].transfer_crossings[2].counterparty_name",
           "direction": 107,
+          "has_store": false,
           "link": 66,
           "party_id": 150,
           "readings": [
@@ -57956,7 +58301,9 @@
               "band_name": "populations[3].transfer_crossings[2].readings[1].band_name",
               "value": 80.269997
             }
-          ]
+          ],
+          "store_x": 194,
+          "store_y": 183
         },
         {
           "amount": 0.39,
@@ -57966,6 +58313,7 @@
           "counterparty_faction": 106,
           "counterparty_name": "populations[3].transfer_crossings[3].counterparty_name",
           "direction": 44,
+          "has_store": false,
           "link": 135,
           "party_id": 195,
           "readings": [
@@ -57979,7 +58327,9 @@
               "band_name": "populations[3].transfer_crossings[3].readings[1].band_name",
               "value": 5.48
             }
-          ]
+          ],
+          "store_x": 33,
+          "store_y": 44
         },
         {
           "amount": 61.34,
@@ -57989,6 +58339,7 @@
           "counterparty_faction": 13,
           "counterparty_name": "populations[3].transfer_crossings[4].counterparty_name",
           "direction": 89,
+          "has_store": false,
           "link": 84,
           "party_id": 16,
           "readings": [
@@ -58002,7 +58353,9 @@
               "band_name": "populations[3].transfer_crossings[4].readings[1].band_name",
               "value": 46.380001
             }
-          ]
+          ],
+          "store_x": 120,
+          "store_y": 109
         }
       ],
       "transfer_local_received_turn": 99.449997,
@@ -58154,9 +58507,11 @@
         "for_band": 179,
         "key": "populations[3].tribe_proposal.key",
         "kind": "populations[3].tribe_proposal.kind",
+        "purpose": "For the band's goods",
         "text": "populations[3].tribe_proposal.text",
         "tile_x": 139,
-        "tile_y": 150
+        "tile_y": 150,
+        "title": "Storehouse"
       },
       "tribe_scouting_range": 164,
       "tribe_settlement_stage_icon": "populations[3].tribe_settlement_stage.icon",
@@ -58365,6 +58720,7 @@
           "current_rung": "populations[4].band_improvements[0].current_rung",
           "has_neglect_grace": true,
           "is_queued": false,
+          "is_repair": false,
           "neglect_grace_remaining": 91,
           "neglect_turns": 50,
           "upkeep_demand": 4.53,
@@ -58378,7 +58734,7 @@
               "required": 62.630001
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 9
         },
         {
@@ -58414,6 +58770,7 @@
           "current_rung": "populations[4].band_improvements[1].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": true,
           "neglect_grace_remaining": 104,
           "neglect_turns": 145,
           "upkeep_demand": 56.68,
@@ -58427,7 +58784,7 @@
               "required": 14.71
             }
           ],
-          "upkeep_tools_short": true,
+          "upkeep_tools_short": false,
           "upkeep_workers_needed": 22
         },
         {
@@ -58463,6 +58820,7 @@
           "current_rung": "populations[4].band_improvements[2].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 65,
           "neglect_turns": 164,
           "upkeep_demand": 8.77,
@@ -58476,7 +58834,7 @@
               "required": 91.169998
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 127
         },
         {
@@ -58512,6 +58870,7 @@
           "current_rung": "populations[4].band_improvements[3].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 126,
           "neglect_turns": 187,
           "upkeep_demand": 88.029999,
@@ -58525,7 +58884,7 @@
               "required": 92.050003
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 76
         },
         {
@@ -58561,6 +58920,7 @@
           "current_rung": "populations[4].band_improvements[4].current_rung",
           "has_neglect_grace": false,
           "is_queued": true,
+          "is_repair": false,
           "neglect_grace_remaining": 23,
           "neglect_turns": 166,
           "upkeep_demand": 56.869999,
@@ -58574,7 +58934,7 @@
               "required": 18.92
             }
           ],
-          "upkeep_tools_short": false,
+          "upkeep_tools_short": true,
           "upkeep_workers_needed": 69
         }
       ],
@@ -60512,6 +60872,7 @@
       "fertility_hunger": 0.000044,
       "fertility_reserve": 0.000105,
       "fertility_trend": 0.000112,
+      "fetch_room": 13.07,
       "fodder_income": 55.220001,
       "fodder_need": 12.92,
       "fodder_store": 94.919998,
@@ -60534,6 +60895,7 @@
       "founding_min_workers": 129,
       "founding_parent_min_workers": 136,
       "generation": 22,
+      "goods_weathering": 40.290001,
       "grievance": 0.000134,
       "guard_strength": 157,
       "has_belief_anchor": false,
@@ -65099,6 +65461,9 @@
       "long_move_leaves_food": 97.040001,
       "long_move_leaves_items": 180,
       "long_move_leaves_materials": 110.669998,
+      "long_move_stores_food": 44.389999,
+      "long_move_stores_items": 22,
+      "long_move_stores_materials": 101.550003,
       "material_batches": [
         {
           "amount": 28.709999,
@@ -65377,6 +65742,33 @@
           "want": 25
         }
       ],
+      "open_stores": [
+        {
+          "branch": "populations[4].open_stores[0].branch",
+          "x": 139,
+          "y": 150
+        },
+        {
+          "branch": "populations[4].open_stores[1].branch",
+          "x": 128,
+          "y": 117
+        },
+        {
+          "branch": "populations[4].open_stores[2].branch",
+          "x": 69,
+          "y": 80
+        },
+        {
+          "branch": "populations[4].open_stores[3].branch",
+          "x": 10,
+          "y": 199
+        },
+        {
+          "branch": "populations[4].open_stores[4].branch",
+          "x": 151,
+          "y": 162
+        }
+      ],
       "orders_carried_out": 42.669998,
       "output_multiplier": 0.000133,
       "pack_closing": true,
@@ -65485,59 +65877,74 @@
       "storage_build_min_saved": 11.82,
       "storage_saves": [
         {
+          "build_work": 39.810001,
           "declared": true,
           "food_saved": 65.769997,
+          "goods_saved": 101.379997,
           "keeping": "populations[4].storage_saves[0].keeping",
           "lesson_known": false,
           "material_id": "populations[4].storage_saves[0].material_id",
           "material_needed": 39.450001,
           "material_on_hand": 71.949997,
           "rung": "populations[4].storage_saves[0].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 17.469999
         },
         {
+          "build_work": 55.84,
           "declared": false,
           "food_saved": 14.09,
+          "goods_saved": 107.120003,
           "keeping": "populations[4].storage_saves[1].keeping",
           "lesson_known": true,
           "material_id": "populations[4].storage_saves[1].material_id",
           "material_needed": 76.580002,
           "material_on_hand": 65.300003,
           "rung": "populations[4].storage_saves[1].rung",
-          "tile_kept": true
+          "tile_kept": true,
+          "upkeep_work": 28.950001
         },
         {
+          "build_work": 40.700001,
           "declared": false,
           "food_saved": 63.279999,
+          "goods_saved": 28.33,
           "keeping": "populations[4].storage_saves[2].keeping",
           "lesson_known": true,
           "material_id": "populations[4].storage_saves[2].material_id",
           "material_needed": 91.730003,
           "material_on_hand": 38.98,
           "rung": "populations[4].storage_saves[2].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 63.099998
         },
         {
+          "build_work": 9.87,
           "declared": false,
           "food_saved": 112.459999,
+          "goods_saved": 39.490002,
           "keeping": "populations[4].storage_saves[3].keeping",
           "lesson_known": true,
           "material_id": "populations[4].storage_saves[3].material_id",
           "material_needed": 32.060001,
           "material_on_hand": 17.129999,
           "rung": "populations[4].storage_saves[3].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 59.740002
         },
         {
+          "build_work": 35.73,
           "declared": false,
           "food_saved": 33.77,
+          "goods_saved": 39.57,
           "keeping": "populations[4].storage_saves[4].keeping",
           "lesson_known": true,
           "material_id": "populations[4].storage_saves[4].material_id",
           "material_needed": 28.059999,
           "material_on_hand": 27.549999,
           "rung": "populations[4].storage_saves[4].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 31.709999
         }
       ],
       "store_rows": [
@@ -65554,6 +65961,7 @@
           "good": "populations[4].store_rows[0].good",
           "group": "populations[4].store_rows[0].group",
           "hands": 90.370003,
+          "in_stores": 28.16,
           "leaving": 61,
           "made": [
             {
@@ -65580,8 +65988,10 @@
           "maker_band": 19,
           "making": 98,
           "net": 93.989998,
+          "open": 62.880001,
           "people_without": 95.660004,
           "runout": 10.5,
+          "sheltered": 1.15,
           "short": 127,
           "short_before_bench": 30,
           "status": 47,
@@ -65624,6 +66034,7 @@
           "good": "populations[4].store_rows[1].good",
           "group": "populations[4].store_rows[1].group",
           "hands": 87.940002,
+          "in_stores": 76.029999,
           "leaving": 106,
           "made": [
             {
@@ -65650,8 +66061,10 @@
           "maker_band": 170,
           "making": 163,
           "net": 39.400002,
+          "open": 111.43,
           "people_without": 41.369999,
           "runout": 64.199997,
+          "sheltered": 96.400002,
           "short": 116,
           "short_before_bench": 79,
           "status": 134,
@@ -65694,6 +66107,7 @@
           "good": "populations[4].store_rows[2].good",
           "group": "populations[4].store_rows[2].group",
           "hands": 79.650002,
+          "in_stores": 91.199997,
           "leaving": 79,
           "made": [
             {
@@ -65720,8 +66134,10 @@
           "maker_band": 113,
           "making": 88,
           "net": 59.849998,
+          "open": 33.73,
           "people_without": 14.68,
           "runout": 88.82,
+          "sheltered": 42.889999,
           "short": 153,
           "short_before_bench": 168,
           "status": 137,
@@ -65764,6 +66180,7 @@
           "good": "populations[4].store_rows[3].good",
           "group": "populations[4].store_rows[3].group",
           "hands": 13.98,
+          "in_stores": 24.049999,
           "leaving": 68,
           "made": [
             {
@@ -65790,8 +66207,10 @@
           "maker_band": 72,
           "making": 113,
           "net": 72.839996,
+          "open": 108.300003,
           "people_without": 9.93,
           "runout": 94.769997,
+          "sheltered": 102.830002,
           "short": 78,
           "short_before_bench": 89,
           "status": 64,
@@ -65834,6 +66253,7 @@
           "good": "populations[4].store_rows[4].good",
           "group": "populations[4].store_rows[4].group",
           "hands": 29.42,
+          "in_stores": 16.26,
           "leaving": 89,
           "made": [
             {
@@ -65860,8 +66280,10 @@
           "maker_band": 127,
           "making": 70,
           "net": 110.980003,
+          "open": 55.18,
           "people_without": 49.290001,
           "runout": 43.549999,
+          "sheltered": 0.32,
           "short": 11,
           "short_before_bench": 2,
           "status": 115,
@@ -65892,6 +66314,7 @@
           ]
         }
       ],
+      "storehouse_build_min_saved": 45.310001,
       "stores": {
         "populations[4].stores[0].item": 0.000165,
         "populations[4].stores[1].item": 0.00014,
@@ -65910,6 +66333,7 @@
           "counterparty_faction": 14,
           "counterparty_name": "populations[4].transfer_crossings[0].counterparty_name",
           "direction": 144,
+          "has_store": true,
           "link": 75,
           "party_id": 71,
           "readings": [
@@ -65923,7 +66347,9 @@
               "band_name": "populations[4].transfer_crossings[0].readings[1].band_name",
               "value": 23.83
             }
-          ]
+          ],
+          "store_x": 21,
+          "store_y": 32
         },
         {
           "amount": 99.959999,
@@ -65933,6 +66359,7 @@
           "counterparty_faction": 119,
           "counterparty_name": "populations[4].transfer_crossings[1].counterparty_name",
           "direction": 111,
+          "has_store": false,
           "link": 182,
           "party_id": 10,
           "readings": [
@@ -65946,7 +66373,9 @@
               "band_name": "populations[4].transfer_crossings[1].readings[1].band_name",
               "value": 61.049999
             }
-          ]
+          ],
+          "store_x": 78,
+          "store_y": 67
         },
         {
           "amount": 65.940002,
@@ -65956,6 +66385,7 @@
           "counterparty_faction": 132,
           "counterparty_name": "populations[4].transfer_crossings[2].counterparty_name",
           "direction": 106,
+          "has_store": false,
           "link": 1,
           "party_id": 61,
           "readings": [
@@ -65969,7 +66399,9 @@
               "band_name": "populations[4].transfer_crossings[2].readings[1].band_name",
               "value": 55.02
             }
-          ]
+          ],
+          "store_x": 7,
+          "store_y": 18
         },
         {
           "amount": 50.669998,
@@ -65979,6 +66411,7 @@
           "counterparty_faction": 165,
           "counterparty_name": "populations[4].transfer_crossings[3].counterparty_name",
           "direction": 177,
+          "has_store": false,
           "link": 124,
           "party_id": 96,
           "readings": [
@@ -65992,7 +66425,9 @@
               "band_name": "populations[4].transfer_crossings[3].readings[1].band_name",
               "value": 85.43
             }
-          ]
+          ],
+          "store_x": 32,
+          "store_y": 21
         },
         {
           "amount": 13.42,
@@ -66002,6 +66437,7 @@
           "counterparty_faction": 34,
           "counterparty_name": "populations[4].transfer_crossings[4].counterparty_name",
           "direction": 196,
+          "has_store": false,
           "link": 183,
           "party_id": 155,
           "readings": [
@@ -66015,7 +66451,9 @@
               "band_name": "populations[4].transfer_crossings[4].readings[1].band_name",
               "value": 56.77
             }
-          ]
+          ],
+          "store_x": 185,
+          "store_y": 196
         }
       ],
       "transfer_local_received_turn": 3.53,
@@ -66167,9 +66605,11 @@
         "for_band": 122,
         "key": "populations[4].tribe_proposal.key",
         "kind": "populations[4].tribe_proposal.kind",
+        "purpose": "For the band's goods",
         "text": "populations[4].tribe_proposal.text",
         "tile_x": 114,
-        "tile_y": 103
+        "tile_y": 103,
+        "title": "Storehouse"
       },
       "tribe_scouting_range": 23,
       "tribe_settlement_stage_icon": "populations[4].tribe_settlement_stage.icon",
@@ -66583,6 +67023,7 @@
       "has_keeper": false,
       "has_neglect_grace": false,
       "holds_link_to_tiles": 83,
+      "is_repair": true,
       "keeper_band_id": 96,
       "keeper_remoteness": 49.759998,
       "neglect_grace_remaining": 80,
@@ -66624,6 +67065,7 @@
       "has_keeper": true,
       "has_neglect_grace": true,
       "holds_link_to_tiles": 76,
+      "is_repair": false,
       "keeper_band_id": 1,
       "keeper_remoteness": 63.98,
       "neglect_grace_remaining": 35,
@@ -66665,6 +67107,7 @@
       "has_keeper": true,
       "has_neglect_grace": false,
       "holds_link_to_tiles": 93,
+      "is_repair": true,
       "keeper_band_id": 42,
       "keeper_remoteness": 57.91,
       "neglect_grace_remaining": 14,
@@ -66706,6 +67149,7 @@
       "has_keeper": true,
       "has_neglect_grace": false,
       "holds_link_to_tiles": 86,
+      "is_repair": true,
       "keeper_band_id": 131,
       "keeper_remoteness": 110.849998,
       "neglect_grace_remaining": 65,
@@ -66747,6 +67191,7 @@
       "has_keeper": true,
       "has_neglect_grace": false,
       "holds_link_to_tiles": 39,
+      "is_repair": true,
       "keeper_band_id": 84,
       "keeper_remoteness": 61.41,
       "neglect_grace_remaining": 164,
@@ -67702,17 +68147,43 @@
       "builders_staffed": 20,
       "current_rung": "tile_improvements[0].current_rung",
       "has_neglect_grace": true,
+      "has_owner_tribe": false,
       "has_store_owner": false,
-      "is_queued": false,
+      "is_queued": true,
+      "is_repair": false,
       "neglect_grace_remaining": 28,
       "neglect_turns": 69,
+      "open_to_people": true,
+      "own_people": false,
+      "owner_tribe": 6,
+      "sheltered_weight": 22.09,
+      "slipped": true,
       "store_capacity": 106.93,
-      "store_in_reach": true,
+      "store_goals": [
+        {
+          "good": "tile_improvements[0].store_goals[0].good",
+          "value": 41
+        }
+      ],
+      "store_in_reach": false,
+      "store_life_left": 62.799999,
       "store_owner_band": 31,
       "store_spoiled": 79.93,
       "stored_food": 28.75,
+      "stored_goods": [
+        {
+          "amount": 34.200001,
+          "good": "tile_improvements[0].stored_goods[0].good",
+          "group": "tile_improvements[0].stored_goods[0].group",
+          "sheltered": 25.389999
+        }
+      ],
+      "stored_weight": 33.610001,
+      "stores_goods": true,
       "tile_x": 1,
       "tile_y": 12,
+      "turns_if_unkept": 178,
+      "turns_until_lost": 86,
       "upkeep_demand": 29.129999,
       "upkeep_hands": 21.309999,
       "upkeep_shortfall": 61.419998,
@@ -67724,7 +68195,7 @@
           "required": 108.529999
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_needed": 122
     },
     {
@@ -67759,17 +68230,43 @@
       "builders_staffed": 1,
       "current_rung": "tile_improvements[1].current_rung",
       "has_neglect_grace": false,
+      "has_owner_tribe": true,
       "has_store_owner": true,
-      "is_queued": true,
+      "is_queued": false,
+      "is_repair": false,
       "neglect_grace_remaining": 199,
       "neglect_turns": 78,
+      "open_to_people": true,
+      "own_people": false,
+      "owner_tribe": 153,
+      "sheltered_weight": 13.14,
+      "slipped": true,
       "store_capacity": 19.26,
+      "store_goals": [
+        {
+          "good": "tile_improvements[1].store_goals[0].good",
+          "value": 148
+        }
+      ],
       "store_in_reach": false,
+      "store_life_left": 110.510002,
       "store_owner_band": 154,
       "store_spoiled": 32.43,
       "stored_food": 21.709999,
+      "stored_goods": [
+        {
+          "amount": 57.130001,
+          "good": "tile_improvements[1].stored_goods[0].good",
+          "group": "tile_improvements[1].stored_goods[0].group",
+          "sheltered": 60.68
+        }
+      ],
+      "stored_weight": 85.349998,
+      "stores_goods": true,
       "tile_x": 184,
       "tile_y": 173,
+      "turns_if_unkept": 37,
+      "turns_until_lost": 79,
       "upkeep_demand": 87.389999,
       "upkeep_hands": 106.089996,
       "upkeep_shortfall": 99.129997,
@@ -67781,7 +68278,7 @@
           "required": 35.419998
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_needed": 197
     },
     {
@@ -67816,17 +68313,43 @@
       "builders_staffed": 2,
       "current_rung": "tile_improvements[2].current_rung",
       "has_neglect_grace": false,
-      "has_store_owner": true,
-      "is_queued": false,
+      "has_owner_tribe": true,
+      "has_store_owner": false,
+      "is_queued": true,
+      "is_repair": true,
       "neglect_grace_remaining": 74,
       "neglect_turns": 103,
+      "open_to_people": false,
+      "own_people": false,
+      "owner_tribe": 200,
+      "sheltered_weight": 7.69,
+      "slipped": true,
       "store_capacity": 30.91,
-      "store_in_reach": true,
+      "store_goals": [
+        {
+          "good": "tile_improvements[2].store_goals[0].good",
+          "value": 91
+        }
+      ],
+      "store_in_reach": false,
+      "store_life_left": 56.529999,
       "store_owner_band": 21,
       "store_spoiled": 18.16,
       "stored_food": 25.450001,
+      "stored_goods": [
+        {
+          "amount": 72.269997,
+          "good": "tile_improvements[2].stored_goods[0].good",
+          "group": "tile_improvements[2].stored_goods[0].group",
+          "sheltered": 48.25
+        }
+      ],
+      "stored_weight": 20.040001,
+      "stores_goods": true,
       "tile_x": 103,
       "tile_y": 114,
+      "turns_if_unkept": 120,
+      "turns_until_lost": 8,
       "upkeep_demand": 96.349998,
       "upkeep_hands": 3.65,
       "upkeep_shortfall": 22.08,
@@ -67838,7 +68361,7 @@
           "required": 91.32
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_needed": 16
     },
     {
@@ -67873,17 +68396,43 @@
       "builders_staffed": 143,
       "current_rung": "tile_improvements[3].current_rung",
       "has_neglect_grace": false,
-      "has_store_owner": true,
-      "is_queued": false,
+      "has_owner_tribe": true,
+      "has_store_owner": false,
+      "is_queued": true,
+      "is_repair": false,
       "neglect_grace_remaining": 13,
       "neglect_turns": 200,
+      "open_to_people": true,
+      "own_people": true,
+      "owner_tribe": 27,
+      "sheltered_weight": 0.98,
+      "slipped": false,
       "store_capacity": 27.129999,
-      "store_in_reach": true,
+      "store_goals": [
+        {
+          "good": "tile_improvements[3].store_goals[0].good",
+          "value": 174
+        }
+      ],
+      "store_in_reach": false,
+      "store_life_left": 24.34,
       "store_owner_band": 128,
       "store_spoiled": 57.040001,
       "stored_food": 32.369999,
+      "stored_goods": [
+        {
+          "amount": 55.82,
+          "good": "tile_improvements[3].stored_goods[0].good",
+          "group": "tile_improvements[3].stored_goods[0].group",
+          "sheltered": 53.93
+        }
+      ],
+      "stored_weight": 87.18,
+      "stores_goods": true,
       "tile_x": 198,
       "tile_y": 187,
+      "turns_if_unkept": 11,
+      "turns_until_lost": 73,
       "upkeep_demand": 42.540001,
       "upkeep_hands": 78.389999,
       "upkeep_shortfall": 86.860001,
@@ -67930,17 +68479,43 @@
       "builders_staffed": 176,
       "current_rung": "tile_improvements[4].current_rung",
       "has_neglect_grace": false,
-      "has_store_owner": true,
-      "is_queued": false,
+      "has_owner_tribe": true,
+      "has_store_owner": false,
+      "is_queued": true,
+      "is_repair": false,
       "neglect_grace_remaining": 48,
       "neglect_turns": 177,
+      "open_to_people": true,
+      "own_people": false,
+      "owner_tribe": 114,
+      "sheltered_weight": 36.209999,
+      "slipped": true,
       "store_capacity": 102.809998,
+      "store_goals": [
+        {
+          "good": "tile_improvements[4].store_goals[0].good",
+          "value": 77
+        }
+      ],
       "store_in_reach": true,
+      "store_life_left": 91.019997,
       "store_owner_band": 59,
       "store_spoiled": 33.720001,
       "stored_food": 109.93,
+      "stored_goods": [
+        {
+          "amount": 59.709999,
+          "good": "tile_improvements[4].stored_goods[0].good",
+          "group": "tile_improvements[4].stored_goods[0].group",
+          "sheltered": 20.959999
+        }
+      ],
+      "stored_weight": 50.450001,
+      "stores_goods": false,
       "tile_x": 29,
       "tile_y": 40,
+      "turns_if_unkept": 150,
+      "turns_until_lost": 146,
       "upkeep_demand": 39.580002,
       "upkeep_hands": 7.59,
       "upkeep_shortfall": 25.110001,

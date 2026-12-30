@@ -98,6 +98,8 @@ signal road_abandon_requested(payload: Dictionary)
 ## [<rung>]` through `HudLayer.tribe_command_requested`, never as `build ...` / `assign_labor`. No optimistic
 ## write: a tribe's work has no labor row on any band until the sim deals it.
 signal tribe_command_requested(payload: Dictionary)
+## `build <verb> <f> <x> <y>`: the explicit first build of a tile improvement, sent after the no-limit crew line (`Main._on_hud_improvement`).
+signal tile_improvement_requested(payload: Dictionary)
 
 ## **THERE IS NO KEEPING SIGNAL HERE** (`docs/plan_standing_upkeep.md` §2.5). `maintain_requested`
 ## retired with the `maintain` command it carried: maintenance left the tile, so the keeping is
@@ -190,6 +192,8 @@ var _road_ladder_band_entity: int = ComposeState.NO_BAND_ENTITY
 ## crew sheet's twin below, and the fold both pickers share - it starts CLOSED each time a card opens.
 var _road_ladder_tribe_id: int = HudTribeVocab.NO_TRIBE
 var _tile_tribe_id: int = HudTribeVocab.NO_TRIBE
+## The tribe a shared work's row opened the tile sheet for, only while that sheet is being opened.
+var _tile_tribe_pin: int = HudTribeVocab.NO_TRIBE
 var _tribe_picker_open: bool = false
 var _road_ladder_tile: Dictionary = {}
 var _road_ladder_index: int = -1
@@ -4397,7 +4401,7 @@ func _apply_chief_row_strip(target: VBoxContainer, band: Dictionary, source_kind
             HudComposeVocab.DONE_BUTTON_META, HudComposeVocab.SHOW_ON_MAP_META]
         for i in range(1, live.size()):
             BandOrdersSheets.disable_node(live[i], keep,
-                HudOrdersVocab.CHIEF_ROW_DISABLED_TIP_FORMAT % HudOrdersVocab.who(band))
+                HudOrdersVocab.CHIEF_ROW_DISABLED_TIP_FORMAT % HudOrdersVocab.who_verb(band, "sets"))
             # `Stop working here` is a hand command the sim refuses on his row.
             BandOrdersSheets.hide_meta(live[i], HudWidgets.COMPOSE_COMMIT_META)
 
@@ -4430,6 +4434,17 @@ func open_source_sheet(kind: String, x: int, y: int, herd_id: String, material: 
         HudConst.LABOR_KIND_TILE:
             # The branch rides the `material` slot, as it does in `pending_key`.
             open_tile_compose(_selection.tile_info(), material)
+
+## **A SHARED WORK'S ROW ON A TRIBE'S PAGE** opens the branch's crew sheet FOR THE TRIBE (`Band:` on the tribe), where the band's own
+## row opens it for the band crewing it. The row has already selected the hex; the tribe is pinned for the open and no longer.
+func open_tribe_tile_sheet(tribe_id: int, x: int, y: int, branch: String) -> void:
+    var tile_info := _selection.tile_info()
+    if int(tile_info.get("x", -1)) != x or int(tile_info.get("y", -1)) != y:
+        return
+    _tile_tribe_pin = tribe_id
+    _tile_tribe_id = tribe_id
+    open_tile_compose(tile_info, branch)
+    _tile_tribe_pin = HudTribeVocab.NO_TRIBE
 
 func open_forage_compose(tile_info: Dictionary) -> void:
     if not _forage_compose_available(tile_info):
@@ -5387,15 +5402,18 @@ func tile_branch_models(tile_info: Dictionary) -> Array[Dictionary]:
         var entry := HudTileVocab.first_buildable(ladder, branch)
         if entry.is_empty():
             continue
+        var card_store := store_card_row(x, y, branch)
         models.append({
             "branch": branch,
-            "row_key": HudTileVocab.readout_row_key(entry, _topbar.ladder_branches()),
-            "rung_name": HudTileVocab.standing_rung_name(ladder, branch, improvement, x, y),
+            "row_key": String(card_store["name"]) if not card_store.is_empty() \
+                else HudTileVocab.readout_row_key(entry, _topbar.ladder_branches()),
+            "rung_name": String(card_store["value"]) if not card_store.is_empty() \
+                else HudTileVocab.standing_rung_name(ladder, branch, improvement, x, y),
             # EVERYONE ON THE IMPROVEMENT: the hands on its row plus the builders the sim staffed on its build.
             "crew": HudWorkVocab.site_crew(crew, builders),
             "crew_words": HudWorkVocab.site_crew_words(crew, builders, HudWorkVocab.TILE_CREW_NOUN),
             "refusal": HudTileVocab.site_refusal(entry, tile_info),
-            "door": _tile_compose_available(tile_info, branch),
+            "door": _tile_compose_available(tile_info, branch) or has_store_page(x, y, branch),
         })
     return models
 
@@ -5412,6 +5430,9 @@ func _tile_compose_available(tile_info: Dictionary, branch: String) -> bool:
     return not entry.is_empty() and HudTileVocab.site_refusal(entry, tile_info).is_empty()
 
 func open_tile_compose(tile_info: Dictionary, branch: String) -> void:
+    # Something stands here, is being built or is falling in: its page, not a sheet to start a build.
+    if open_store_page_if_any(int(tile_info.get("x", -1)), int(tile_info.get("y", -1)), branch):
+        return
     if not _tile_compose_available(tile_info, branch):
         return
     _ensure_compose_sheet()
@@ -5419,16 +5440,32 @@ func open_tile_compose(tile_info: Dictionary, branch: String) -> void:
     _tribe_picker_open = false
     _compose.set_composing(ComposeState.KIND_TILE, subject_key)
     var content := _compose_sheet.open(
-        HudComposeVocab.COMPOSE_SHEET_EYEBROW_FORMAT % HudTileVocab.CREW_SHEET_NOUN,
+        HudTileVocab.BUILD_SHEET_EYEBROW,
         HudRouteVocab.branch_name(_topbar.ladder_branches(), branch), subject_key,
         _compose_anchor_rect())
     _build_tile_assign_controls(tile_info, branch, content)
     refresh_drawer_actions()
 
-## **THE TILE CREW SHEET, TOP TO BOTTOM**: the `Band:` picker, the crew stepper, a one-line hint, the
-## commit. The count the player dials is the count sent -- no cap is invented here beyond the band's own
-## working-age hands. A tile the band already crews edits live (the stepper re-sends) and offers
-## `Done` / `Stop working here`.
+## The store page on the improvement at (x, y, branch) when it has one; `false` (and nothing opened) for a bare tile.
+func open_store_page_if_any(x: int, y: int, branch: String) -> bool:
+    if _supply == null or store_page_extras(x, y, branch).is_empty():
+        return false
+    close_compose_sheet()
+    _supply.open_store_page(x, y, branch)
+    return true
+
+## Whether the improvement at (x, y, branch) has a store page (the card's line then wears the `›` that opens it).
+func has_store_page(x: int, y: int, branch: String) -> bool:
+    return not store_page_extras(x, y, branch).is_empty()
+
+## The supply controller: it owns the store page and answers `Fetch`.
+var _supply: SupplyController = null
+func set_supply(controller: SupplyController) -> void:
+    _supply = controller
+
+## **THE TILE BUILD SHEET, TOP TO BOTTOM**: the `Band:` picker (who it is built for - the tribe, its bands once shown, a band outside it),
+## the work strip's ladder chip (alone: no crew number), and ONE button `Build <rung name>` (`Build storage pit`).
+## The player picks whether to build and for whom, never how many people: the game sends the workers.
 func _build_tile_assign_controls(tile_info: Dictionary, branch: String, target: VBoxContainer) -> void:
     if target == null:
         return
@@ -5459,21 +5496,6 @@ func _build_tile_assign_controls(tile_info: Dictionary, branch: String, target: 
     var tribe_ctx := _tribe_ctx_of(tribe_members)
     if not tribe_members.is_empty():
         band = TribeRoster.address_band(tribe_members)
-    var band_entity := int(band.get("entity", ComposeState.NO_BAND_ENTITY))
-    if source_changed or _compose.tile_seeded_band() != band_entity:
-        # Seeded from THIS band's own row (its Max, else the crew the sim struck), else a crew of one.
-        var standing := _band_labor.tile_assignment_of(band, x, y, branch)
-        var seed := int(standing.get("max_workers", 0))
-        if seed <= 0:
-            seed = _band_labor.effective_tile_workers(band, x, y, branch)
-        _compose.seed_tile(maxi(seed, HudTileVocab.CREW_DEFAULT))
-    var is_working := _tribe_holds_work(tribe_members, x, y, branch) if not tribe_members.is_empty() \
-        else _band_labor.has_tile_row(band, x, y, branch)
-    var hands := maxi(int(band.get("working_age", 0)), 0)
-    for member in tribe_members:
-        if member != band:
-            hands += maxi(int((member as Dictionary).get("working_age", 0)), 0)
-    _compose.clamp_tile_max(hands, HudTileVocab.CREW_DEFAULT)
     var rebuild := func() -> void:
         _build_tile_assign_controls(_selection.tile_info(), branch, target)
     target.add_child(_build_band_picker(band, func(picked: Dictionary) -> void:
@@ -5488,47 +5510,254 @@ func _build_tile_assign_controls(tile_info: Dictionary, branch: String, target: 
                 _tribe_picker_open = not _tribe_picker_open
                 rebuild.call()}))
     # **THE WORK STRIP's LADDER CHIP** -- the deposit and forage sheets' own control, built from the Work
-    # tab's tile row (`tile_strip_row`), so Monument / Storage pit are one press from the sheet. It draws
-    # on every state, a band not yet crewing the tile included: the rung card names the missing crew.
+    # tab's tile row (`tile_strip_row`), so Monument / Storage pit are one press from the sheet.
     _mount_tile_strip(target, band, x, y, branch, tribe_ctx)
-    if tribe_members.is_empty():
-        var max_row := HBoxContainer.new()
-        max_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        max_row.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-        max_row.set_meta(HudTileVocab.CREW_ROW_META, subject_key)
-        max_row.add_child(HudWidgets.build_field_key(HudTileVocab.CREW_STEPPER_LABEL))
-        HudWidgets.add_max_stepper(max_row, _compose.tile_max(), hands, func(n: int) -> void:
-            _compose.set_tile_max(n)
-            if is_working:
-                _send_tile_assignment(band, x, y, branch)
-            rebuild.call(), false, HudTileVocab.CREW_DEFAULT)
-        target.add_child(max_row)
-        target.add_child(HudWidgets.alloc_hint_label(HudTileVocab.CREW_HINT))
-    else:
-        # **A TRIBE'S WORK HAS NO CREW COUNT TO DIAL** - the levy deals the hands - so the sheet says where the
-        # work lands instead.
-        target.add_child(HudWidgets.alloc_hint_label(HudTribeVocab.PICKER_ASIDE))
+    var entry := HudTileVocab.first_buildable(HudTileVocab.tile_ladder(_topbar.ladder_rungs()), branch)
+    var verb := HudDepositVocab.catalog_verb(entry)
+    var rung_key := String(entry.get(HudStorageVocab.CATALOG_RUNG_KEY, ""))
     var commit := Button.new()
     commit.set_meta(HudWidgets.COMPOSE_COMMIT_META, true)
-    commit.text = HudComposeVocab.STOP_WORKING_BUTTON if is_working else HudTileVocab.COMMIT_LABEL
-    commit.disabled = hands < HudTileVocab.CREW_DEFAULT
+    commit.text = HudTileVocab.BUILD_BUTTON_FORMAT % HudDepositVocab.catalog_display_name(entry).to_lower()
+    commit.disabled = int(band.get("working_age", 0)) < HudTileVocab.CREW_DEFAULT
     HudStyle.apply_button(commit, "primary")
     commit.pressed.connect(func() -> void:
         if not tribe_members.is_empty():
-            _emit_tribe_command(tribe_ctx, HudTribeVocab.COMMAND_STOP if is_working \
-                else HudTribeVocab.COMMAND_WORK, branch, x, y, "")
-        elif is_working:
-            _emit_tile_stop(band, x, y, branch)
+            # The first rung is NAMED: a work with no rung only places the branch's root and declares nothing.
+            _emit_tribe_command(tribe_ctx, HudTribeVocab.COMMAND_WORK, branch, x, y, rung_key)
         else:
-            _send_tile_assignment(band, x, y, branch)
+            _send_first_build(band, x, y, branch, verb)
         close_compose_sheet())
-    _mount_commit_row(target, commit, is_working)
+    _mount_commit_row(target, commit, false)
+
+## **A BAND'S FIRST BUILD HERE, WITH NO LIMIT ON ITS CREW**: `assign_labor <f> <band> tile <branch> <x> <y> 0` (a staffed row at 0 has
+## no Max - the sim sends the workers - and declares the branch's first rung), then the explicit `build <verb> <f> <x> <y>` naming it.
+func _send_first_build(band: Dictionary, x: int, y: int, branch: String, verb: String) -> void:
+    _note_applied()
+    _emit_assign_labor(band, HudConst.LABOR_KIND_TILE, 0, x, y, "", SourceForecast.FLOOR_UNNAMED, branch)
+    tile_improvement_requested.emit({
+        "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)), "improvement": verb, "x": x, "y": y})
+
+# ---- THE STORE PAGE'S SUBJECT (what it says and does for one tile improvement) ----------------------------------
+
+## What the store page draws about the improvement of ours at (x, y, branch), `{}` where nothing the page is for stands there:
+## `{improvement, kind, title, owner_line, state_line, state_warn, reach_line, holds_goods, can_fetch, looked_after, stop_tip, chip,
+## who_picker, take_over, fetch, stop, keep}` - lines and commands, so the page holds none of its own.
+func store_page_extras(x: int, y: int, branch: String) -> Dictionary:
+    if _band_labor == null or _topbar == null:
+        return {}
+    var improvement := _band_labor.tile_improvement_at(x, y, branch)
+    if not store_is_ours(improvement):
+        return {}
+    var bands: Array = _band_labor.current_player_bands()
+    var ladder := HudTileVocab.tile_ladder(_topbar.ladder_rungs())
+    var root_key := String(HudTileVocab.root_entry(ladder, branch).get(HudStorageVocab.CATALOG_RUNG_KEY, ""))
+    var monument_branch := HudTileVocab.catalog_min_belief(HudTileVocab.first_buildable(ladder, branch)) > HudTileVocab.BELIEF_NONE
+    if HudStorageVocab.page_kind(improvement, _is_store_branch(branch), root_key, monument_branch) == HudStorageVocab.PAGE_NONE:
+        return {}
+    var is_store := float(improvement.get("store_capacity", 0.0)) > 0.0
+    var capacity := int(roundf(float(improvement.get("store_capacity", 0.0))))
+    var name := _improvement_name(improvement, ladder, branch, x, y)
+    var owner_id := int(improvement.get("store_owner_band", HudConst.NO_BAND_ID))
+    var owner := HudWorkVocab.STORE_OWNER_NOBODY
+    if bool(improvement.get("has_store_owner", false)) and _band_labor.band_label_for_id(owner_id) != "":
+        owner = _band_labor.band_label_for_id(owner_id)
+    elif bool(improvement.get("has_owner_tribe", false)):
+        owner = TribeRoster.tribe_name_of(bands, int(improvement.get("owner_tribe", -1)), owner)
+    var tribe_id := int(improvement.get("owner_tribe", HudTribeVocab.NO_TRIBE)) \
+        if bool(improvement.get("has_owner_tribe", false)) else HudTribeVocab.NO_TRIBE
+    var members: Array = TribeRoster.members(bands, tribe_id) if tribe_id != HudTribeVocab.NO_TRIBE else []
+    var tribe_work := _tribe_work_at(bands, x, y, branch)
+    var workers := int(tribe_work.get(HudTribeVocab.WORK_WORKERS, 0)) if not tribe_work.is_empty() \
+        else _band_labor.tile_crew_total(x, y, branch)
+    var wants := _bandpanel.work_wants(x, y, branch) if _bandpanel != null else 0
+    var owner_line := HudStoresVocab.STORE_PAGE_OWNER_FORMAT % [owner, _workers_words(workers, wants)] if workers > 0 else owner
+    var building := bool(improvement.get("is_queued", false)) and not HudWorkVocab.is_falling(improvement)
+    var state := ""
+    if HudWorkVocab.falls_in(improvement):
+        state = HudWorkVocab.falls_in_text(improvement)
+    elif HudWorkVocab.is_falling(improvement):
+        state = HudStorageVocab.state_line(HudStorageVocab.StoreState.BUILDING,
+            float(improvement.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION)), [], true)
+    elif building:
+        state = HudStorageVocab.state_line(HudStorageVocab.StoreState.BUILDING,
+            float(improvement.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION)), [],
+            SourceForecast.build_is_repair(improvement, SourceForecast.BARE_SOURCE_PREFIX))
+    var reach := ""
+    if bool(improvement.get("open_to_people", false)):
+        reach = HudStoresVocab.STORE_PAGE_REACH_TRIBE if bool(improvement.get("has_owner_tribe", false)) \
+            else HudStoresVocab.STORE_PAGE_REACH_ALL
+    var panel_band := _band_labor.panel_band()
+    var keeper := _keeping_band(bands, x, y, branch)
+    var looked_after := not tribe_work.is_empty() or not keeper.is_empty()
+    var has_contents := HudWorkVocab.stored_amount(improvement) > 0
+    var title := HudStoresVocab.STORE_PAGE_TITLE_FORMAT % [name, HudWorkVocab.stored_amount(improvement), capacity] if is_store else name
+    var out := {
+        "improvement": improvement, "kind": name, "title": title, "owner_line": owner_line, "state_line": state,
+        "state_warn": HudWorkVocab.falls_in(improvement) or HudWorkVocab.is_falling(improvement), "reach_line": reach,
+        "holds_goods": is_store,
+        "can_fetch": _supply != null and not panel_band.is_empty() and _supply.can_fetch(panel_band, x, y, branch),
+        "looked_after": looked_after,
+        "stop_tip": HudStoresVocab.stop_tip(has_contents, int(improvement.get("turns_if_unkept", -1))),
+        "sheltered_line": HudStoresVocab.STORE_PAGE_SHELTERED_FORMAT % roundi(float(improvement.get("sheltered_weight", 0.0))) \
+            if float(improvement.get("sheltered_weight", 0.0)) > 0.0 else "",
+    }
+    var chip_band := keeper if not keeper.is_empty() else (panel_band if not panel_band.is_empty() else _resolve_assign_band())
+    var chip_members: Array = members
+    if not tribe_work.is_empty() and chip_members.is_empty():
+        chip_members = TribeRoster.members(bands, _tribe_of_work_holder(bands, x, y, branch))
+    out["chip"] = func() -> Control:
+        var holder := VBoxContainer.new()
+        # A store's first build says "building, 40%" already: no chip until something stands to be taken up a rung.
+        if not is_store and building:
+            return null
+        _mount_tile_strip(holder, chip_band, x, y, branch, _tribe_ctx_of(chip_members), false)
+        return holder if holder.get_child_count() > 0 else null
+    out["fetch"] = func() -> void:
+        if _supply != null and not panel_band.is_empty():
+            _supply.open_fetch(panel_band, x, y, branch)
+    out["stop"] = func() -> void:
+        if not tribe_work.is_empty():
+            _emit_tribe_command(_tribe_ctx_of(chip_members), HudTribeVocab.COMMAND_STOP, branch, x, y, "")
+        elif not keeper.is_empty():
+            _emit_tile_stop(keeper, x, y, branch)
+    if tribe_id != HudTribeVocab.NO_TRIBE and not members.is_empty():
+        out["keep"] = func() -> void:
+            _emit_tribe_command(_tribe_ctx_of(members), HudTribeVocab.COMMAND_WORK, branch, x, y, "")
+    elif bool(improvement.get("has_store_owner", false)) and not _band_labor.player_band_by_band_id(owner_id).is_empty():
+        out["keep"] = func() -> void:
+            _send_workers_band(_band_labor.player_band_by_band_id(owner_id), x, y, branch)
+    else:
+        # **NO OWNER**: `Take over`, the who-for picker beside it says whose it becomes; with people on it the page shows Stop alone.
+        # A standing monument has no store owner on the wire: it gets the picker and `Send workers`.
+        if not looked_after:
+            out["who_picker"] = func() -> Control: return _page_who_picker(x, y, branch)
+        out["take_over"] = is_store
+        out["keep"] = func() -> void: _send_workers_for_picked(x, y, branch)
+    return out
+
+## Does this branch hold stores: the goods branch, or one a band publishes a storage save or a held store for.
+func _is_store_branch(branch: String) -> bool:
+    if branch == HudStorageVocab.GOODS_BRANCH:
+        return true
+    for band_variant in _band_labor.current_player_bands():
+        if HudStorageVocab.is_store_branch(band_variant, branch):
+            return true
+    return false
+
+## Is this improvement our people's? The sim publishes it as `own_people`: a foreign store or monument reads zero of everything else.
+func store_is_ours(improvement: Dictionary) -> bool:
+    return bool(improvement.get("own_people", false))
+
+## What the improvement is called: a store by its kind, one being raised by the rung it is raised to, else the rung it stands at.
+func _improvement_name(improvement: Dictionary, ladder: Array[Dictionary], branch: String, x: int, y: int) -> String:
+    var name := HudStorageVocab.store_kind_name(improvement)
+    var destination := String(improvement.get(HudStorageVocab.BUILD_DESTINATION_KEY, ""))
+    if name == "" and bool(improvement.get("is_queued", false)) and destination != "":
+        name = HudRouteVocab.rung_name_in(_topbar.ladder_rungs(), destination.split(HudStorageVocab.RUNG_ID_SEPARATOR)[-1])
+    if name == "":
+        name = HudTileVocab.standing_rung_name(ladder, branch, improvement, x, y)
+    return name
+
+## **THE TILE CARD'S ONE LINE FOR A STORE** that stands or is being built: `{name, value}`, the store's own name the row's key and
+## `190 / 200` (with the card's warning mark), or `40%` while it is built, its value. `{}` where there is no store of ours to name.
+func store_card_row(x: int, y: int, branch: String) -> Dictionary:
+    if _band_labor == null or _topbar == null:
+        return {}
+    var improvement := _band_labor.tile_improvement_at(x, y, branch)
+    if not store_is_ours(improvement):
+        return {}
+    var ladder := HudTileVocab.tile_ladder(_topbar.ladder_rungs())
+    var root_key := String(HudTileVocab.root_entry(ladder, branch).get(HudStorageVocab.CATALOG_RUNG_KEY, ""))
+    if HudStorageVocab.page_kind(improvement, _is_store_branch(branch), root_key, false) != HudStorageVocab.PAGE_STORE:
+        return {}
+    var value := HudWorkVocab.stored_line(improvement, true)
+    if value == "":
+        var fraction := float(improvement.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION))
+        value = HudStorageVocab.STORE_CARD_PERCENT_FORMAT % roundi(maxf(fraction, 0.0) * HudStorageVocab.PERCENT_SCALE)
+    return {"name": _improvement_name(improvement, ladder, branch, x, y), "value": value}
+
+## `N of M workers` where the wire states what the work wants now, else `N workers` (`HudTribeVocab`'s two forms).
+static func _workers_words(workers: int, wants: int) -> String:
+    if wants > 0:
+        return HudTribeVocab.WORKERS_OF_FORMAT % [workers, wants]
+    return HudTribeVocab.WORKERS_ONE if workers == 1 else HudTribeVocab.WORKERS_FORMAT % workers
+
+## The tribe's published work at (x, y, branch) across every tribe of ours, `{}` for none.
+func _tribe_work_at(bands: Array, x: int, y: int, branch: String) -> Dictionary:
+    for band_variant in bands:
+        for work in TribeRoster.works([band_variant]):
+            if work is Dictionary and int(work.get(HudTribeVocab.WORK_X, -1)) == x \
+                    and int(work.get(HudTribeVocab.WORK_Y, -1)) == y \
+                    and String(work.get(HudTribeVocab.WORK_BRANCH, "")) == branch:
+                return work
+    return {}
+
+func _tribe_of_work_holder(bands: Array, x: int, y: int, branch: String) -> int:
+    for band_variant in bands:
+        for work in TribeRoster.works([band_variant]):
+            if work is Dictionary and int(work.get(HudTribeVocab.WORK_X, -1)) == x \
+                    and int(work.get(HudTribeVocab.WORK_Y, -1)) == y \
+                    and String(work.get(HudTribeVocab.WORK_BRANCH, "")) == branch:
+                return TribeRoster.tribe_id_of(band_variant)
+    return HudTribeVocab.NO_TRIBE
+
+## The first band of ours with its own crew row on the improvement, `{}` when none.
+func _keeping_band(bands: Array, x: int, y: int, branch: String) -> Dictionary:
+    for band_variant in bands:
+        if _band_labor.has_tile_row(band_variant, x, y, branch):
+            return band_variant
+    return {}
+
+## A band looks after it: the no-limit crew line, the same one the build sheet sends (the improvement stands, so nothing is declared).
+func _send_workers_band(band: Dictionary, x: int, y: int, branch: String) -> void:
+    _note_applied()
+    _emit_assign_labor(band, HudConst.LABOR_KIND_TILE, 0, x, y, "", SourceForecast.FLOOR_UNNAMED, branch)
+
+## Whom a nobody's store is looked after for: a tribe id, else a band's entity (`_page_who_band`).
+var _page_who_tribe: int = HudTribeVocab.NO_TRIBE
+var _page_who_band: int = ComposeState.NO_BAND_ENTITY
+
+func _page_who_picker(x: int, y: int, branch: String) -> Control:
+    var bands: Array = _band_labor.current_player_bands()
+    var band := _band_labor.player_band_by_entity(_page_who_band)
+    if band.is_empty():
+        band = _resolve_assign_band()
+    var refresh := func() -> void:
+        if _supply != null:
+            _supply.refresh_store_page()
+    return _build_band_picker(band, func(picked: Dictionary) -> void:
+        _page_who_tribe = HudTribeVocab.NO_TRIBE
+        _page_who_band = int(picked.get("entity", ComposeState.NO_BAND_ENTITY))
+        refresh.call(), {
+            "tribe_id": _page_who_tribe,
+            "on_tribe": func(tribe_id: int) -> void:
+                _page_who_tribe = tribe_id
+                refresh.call(),
+            "on_fold": func() -> void:
+                _tribe_picker_open = not _tribe_picker_open
+                refresh.call()})
+
+func _send_workers_for_picked(x: int, y: int, branch: String) -> void:
+    var bands: Array = _band_labor.current_player_bands()
+    if _page_who_tribe != HudTribeVocab.NO_TRIBE:
+        var members: Array = TribeRoster.members(bands, _page_who_tribe)
+        if not members.is_empty():
+            _emit_tribe_command(_tribe_ctx_of(members), HudTribeVocab.COMMAND_WORK, branch, x, y, "")
+            return
+    var band := _band_labor.player_band_by_entity(_page_who_band)
+    if band.is_empty():
+        band = _resolve_assign_band()
+    if not band.is_empty():
+        _send_workers_band(band, x, y, branch)
 
 ## **WHAT THE TILE CREW SHEET OPENS ON**: the tribe, unless a band already crews this tile branch (its own
 ## row is then what the sheet edits) or the Band panel is on a member band's own page, which defaults to
 ## that band. Only a band in a tribe has a tribe to default to.
 func _seed_tile_tribe(x: int, y: int, branch: String, resolved: Dictionary) -> void:
     _tile_tribe_id = HudTribeVocab.NO_TRIBE
+    if _tile_tribe_pin != HudTribeVocab.NO_TRIBE:
+        _tile_tribe_id = _tile_tribe_pin
+        return
     for band_variant in _band_labor.current_player_bands():
         if band_variant is Dictionary and _band_labor.has_tile_row(band_variant as Dictionary, x, y, branch):
             return
@@ -5568,23 +5797,21 @@ func _emit_tribe_command(ctx: Dictionary, action: String, branch: String, x: int
 ## The tile crew sheet's strip, mounted exactly as `_mount_work_strip` mounts a source's: the strip model
 ## off the Work tab's row producer, its handlers the board's own (the chip opens `open_tile_track`).
 func _mount_tile_strip(parent: VBoxContainer, band: Dictionary, x: int, y: int, branch: String,
-        tribe: Dictionary = {}) -> void:
+        tribe: Dictionary = {}, fill: bool = true) -> void:
     if _bandpanel == null:
         return
     var row := _bandpanel.tile_strip_row(band, x, y, branch)
     if row.is_empty():
         return
     var strip := WorkStrip.build(WorkStrip.model_from_row(row),
-        _bandpanel.strip_handlers(band, row, {}, {}, tribe), true)
-    strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        _bandpanel.strip_handlers(band, row, {}, {}, tribe), fill, true)
+    if not WorkStrip.has_marks(strip):
+        strip.free()
+        return
+    # The sheet's chip fills the width; the page's keeps its natural size at the left.
+    strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL if fill else Control.SIZE_SHRINK_BEGIN
     strip.set_meta(HudTileVocab.STRIP_META, "%d,%d:%s" % [x, y, branch])
     parent.add_child(strip)
-
-## `assign_labor <f> <band> tile <branch> <x> <y> <n>` -- the crew line, which also places the improvement.
-func _send_tile_assignment(band: Dictionary, x: int, y: int, branch: String) -> void:
-    _note_applied()
-    _emit_assign_labor(band, HudConst.LABOR_KIND_TILE, _compose.tile_max(), x, y, "",
-        SourceForecast.FLOOR_UNNAMED, branch)
 
 ## `stop_labor <f> <band> <branch> <x> <y>` -- `Main.site_address` leads a tile improvement with its branch.
 func _emit_tile_stop(band: Dictionary, x: int, y: int, branch: String) -> void:
@@ -5760,7 +5987,7 @@ func _build_deposit_assign_controls(deposit: Dictionary, target: VBoxContainer) 
             HudComposeVocab.DONE_BUTTON_META, HudComposeVocab.SHOW_ON_MAP_META]
         for i in range(1, live.size()):
             BandOrdersSheets.disable_node(live[i], keep,
-                HudOrdersVocab.CHIEF_STAND_DISABLED_TIP_FORMAT % HudOrdersVocab.who(band))
+                HudOrdersVocab.CHIEF_STAND_DISABLED_TIP_FORMAT % HudOrdersVocab.who_verb(band, "sets"))
             BandOrdersSheets.hide_meta(live[i], HudWidgets.COMPOSE_COMMIT_META)
 
 func _build_deposit_assign_controls_core(deposit: Dictionary, target: VBoxContainer) -> void:

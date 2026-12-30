@@ -67,6 +67,8 @@ const POOR_AMOUNT: f32 = 2.0;
 
 fn spawn_world() -> App {
     let mut app = build_test_app();
+    // These tests count the shipment's hide to the unit across turns: idle goods must not weather.
+    core_sim::make_weatherproof(&mut app);
     let mut config = app.world.resource::<SimulationConfig>().clone();
     config.map_preset_id = "earthlike".to_string();
     config.map_seed = MAP_SEED;

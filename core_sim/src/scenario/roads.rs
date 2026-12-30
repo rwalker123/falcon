@@ -283,5 +283,24 @@ fn apply_one(
         road.take_keeper(RoadKeeper { faction, band }, remoteness, ladder);
         road.set_position(base + width, ladder);
     }
+    // A seated rung opens KEPT (`rungs::write_completion`): no shortfall turn before a turn has run.
+    let measure = {
+        let terrain = world
+            .resource::<TileRegistry>()
+            .index(tile.x, tile.y)
+            .and_then(|entity| world.get::<Tile>(entity))
+            .map(|ground| ground.terrain);
+        let road = world
+            .resource::<RoadRegistry>()
+            .road(tile)
+            .map(|road| road.keeper_remoteness);
+        terrain.zip(road).map_or(0.0, |(terrain, remoteness)| {
+            crate::routes::road_upkeep_measure(terrain, remoteness)
+        })
+    };
+    let mut roads = world.resource_mut::<RoadRegistry>();
+    if let Some(road) = roads.road_mut(tile) {
+        road.upkeep_supplied = crate::routes::road_keeping_basis(road, measure, ladder);
+    }
     Ok(())
 }

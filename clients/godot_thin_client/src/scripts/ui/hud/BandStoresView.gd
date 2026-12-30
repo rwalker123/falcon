@@ -59,12 +59,17 @@ static func _moved_by_good(band: Dictionary, callbacks: Dictionary) -> Dictionar
 			out[String((entry as Dictionary)["good"])] = entry
 	return out
 
-## The head: STORES, the summary, and (on a chiefless band with something to spare) the Send… button, all on the head's one line.
+## The head: STORES, the summary, `Build` (where a storehouse is on offer) and (on a chiefless band with something to spare) the Send… button, all on the head's one line.
 static func _head(band: Dictionary, parts: Dictionary, leader: bool, callbacks: Dictionary) -> Control:
 	var short := (parts["short"] as Array).size()
-	var summary := HudStoresVocab.summary_text(int(parts["drawn"]) - HudStoresVocab.helps_growth_count(parts), short, HudStoresVocab.below_goal_count(parts),
-		HudStoresVocab.filling_count(parts))
-	var head := HudWidgets.zone_head(HudStoresVocab.HEAD_TITLE, summary, null, HudStoresVocab.summary_color(parts))
+	var drawn := int(parts["drawn"]) - HudStoresVocab.helps_growth_count(parts)
+	var short_ink := HudStoresVocab.status_color((parts["short"] as Array)[0]) if short > 0 else HudStyle.WARN
+	var summary := _cells_box(HudStoresVocab.summary_cells(drawn, short, HudStoresVocab.below_goal_count(parts),
+		HudStoresVocab.filling_count(parts), short_ink))
+	var head := HudWidgets.zone_head(HudStoresVocab.HEAD_TITLE, "", null, HudStoresVocab.summary_color(parts), "", "", "",
+		HudStyle.INK_DIM, "", _head_icon(HudStoresVocab.ICON_STORE, HudStyle.INK_FAINT), summary)
+	if callbacks.has("build_storehouse") and HudStoresVocab.offers_storehouse(band):
+		head.add_child(_build_button(band, callbacks))
 	if not leader and callbacks.has("send") and _has_spare(band):
 		var send := Button.new()
 		send.text = HudStoresVocab.SEND_BUTTON
@@ -77,6 +82,49 @@ static func _head(band: Dictionary, parts: Dictionary, leader: bool, callbacks: 
 		head.add_child(send)
 	return head
 
+## The head's `Build` button: the storehouse mark and the word, offered where something is wearing out, the Storage lesson is known and no
+## storehouse is kept or being raised (`HudStoresVocab.offers_storehouse`). Its hover opens `Build a storehouse`, then says what it would save.
+static func _build_button(band: Dictionary, callbacks: Dictionary) -> Button:
+	var build := Button.new()
+	build.text = HudStoresVocab.WEARING_BUILD_FACE
+	build.icon = StoreCellIcons.texture(HudStoresVocab.ICON_STORE)
+	build.add_theme_constant_override("icon_max_width", int(HudStoresVocab.CELL_ICON_SIZE))
+	var saves := HudStorageVocab.goods_saves_text(band)
+	build.tooltip_text = HudStoresVocab.WEARING_BUILD_TIP_HEAD + "\n" + (saves if saves != "" else HudStoresVocab.WEARING_BUILD_TIP)
+	build.focus_mode = Control.FOCUS_NONE
+	HudStyle.apply_button(build, "ghost")
+	HudWidgets.compact(build, HudStoresVocab.SMALL_FONT_SIZE, HudStoresVocab.SEND_PADDING_V)
+	# The storehouse mark is coloured art: no tint on any state.
+	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+		build.add_theme_color_override(state, Color.WHITE)
+	build.set_meta(HudStoresVocab.WEARING_BUILD_META, true)
+	build.pressed.connect(func() -> void: (callbacks["build_storehouse"] as Callable).call(band))
+	return build
+
+## A head's icon: the group's own art, or white art in the head's ink.
+static func _head_icon(icon: String, ink: Color) -> Control:
+	return StoreCellIcons.icon_control(icon, HudStoresVocab.HEAD_ICON_SIZE, ink)
+
+static func _group_icon(title: String) -> String:
+	if title == HudStoresVocab.SHORT_TITLE:
+		return HudStoresVocab.ICON_WARN
+	if title == HudStoresVocab.GROUP_TITLES[HudStoresVocab.GROUP_FOOD]:
+		return HudStoresVocab.ICON_FOOD_GROUP
+	if title == HudStoresVocab.GROUP_TITLES[HudStoresVocab.GROUP_MATERIAL]:
+		return HudStoresVocab.ICON_MATERIAL_GROUP
+	return HudStoresVocab.ICON_KIT_GROUP
+
+## Number + icon pairs side by side, each with its own hover (the STORES head's summary).
+static func _cells_box(cells: Array) -> Control:
+	if cells.is_empty():
+		return null
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", int(HudStoresVocab.CELL_PAIR_GAP))
+	box.set_meta("stores_summary_cells", cells)
+	for cell in cells:
+		box.add_child(StoreCellIcons.control_for(cell as Dictionary, HudStoresVocab.HEAD_SUMMARY_FONT_SIZE, HudStoresVocab.HEAD_ICON_SIZE))
+	return box
+
 static func _has_spare(band: Dictionary) -> bool:
 	for row in HudStoresVocab.rows_of(band):
 		if HudStoresVocab.give_at(row as Dictionary, HudStoresVocab.URGENCY_ROUTINE) > 0:
@@ -85,7 +133,8 @@ static func _has_spare(band: Dictionary) -> bool:
 
 static func _group(col: VBoxContainer, band: Dictionary, title: String, rows: Array, names: Dictionary, leader: bool,
 		moved_by_good: Dictionary, callbacks: Dictionary, ink: Color, columns: Dictionary) -> void:
-	var head := HudWidgets.zone_head(title, str(rows.size()), null, ink)
+	var head := HudWidgets.zone_head(title, str(rows.size()), null, ink, "", "", "", HudStyle.INK_DIM, "",
+		_head_icon(_group_icon(title), ink))
 	FlowColumns.keep_with_next(head)
 	col.add_child(head)
 	for row_variant in rows:

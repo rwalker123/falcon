@@ -200,6 +200,9 @@ pub(crate) struct QueuedBuildSources {
     /// **WHAT THE VIEWER'S OWN BANDS PUT ON EACH DECLARED BUILD** - the builders staffing assigned and
     /// the tools they were issued, summed over the viewer's bands that declared the source.
     crews: std::collections::HashMap<crate::components::BuildSource, PublishedBuildCrew>,
+    /// **THE DECLARED BUILDS THAT ARE REPAIRS** - the sim declared them again for a slipped rung.
+    /// Keyed by source like the sets above; it changes how a build is drawn, never how it is staffed.
+    repairs: std::collections::HashSet<crate::components::BuildSource>,
 }
 
 /// **One declared build's crew as the wire states it** (`buildersStaffed` / `buildersKitted` /
@@ -269,6 +272,12 @@ impl QueuedBuildSources {
     /// bands declared it.
     pub(crate) fn crew_of(&self, source: &crate::components::BuildSource) -> PublishedBuildCrew {
         self.crews.get(source).cloned().unwrap_or_default()
+    }
+
+    /// **IS THE BUILD DECLARED ON THIS SOURCE A REPAIR?** - the wire's `isRepair`. Viewer-scoped
+    /// exactly like [`Self::patch_is_queued`], since it is built from the same bands.
+    pub(crate) fn is_repair(&self, source: &crate::components::BuildSource) -> bool {
+        self.repairs.contains(source)
     }
 
     /// **IS THIS TILE IMPROVEMENT IN SOME BAND'S LIVE QUEUE?** - the tile kind's twin of
@@ -347,6 +356,9 @@ pub(crate) fn resolve_queued_build_sources<'a>(
                 // A band improvement publishes on its own band's row, which only its owner ever
                 // receives, so there is no shared source table to gate a rival's scratch on.
                 crate::components::BuildSource::Band { .. } => {}
+            }
+            if allocation.is_repair(source) {
+                resolved.repairs.insert(source.clone());
             }
             resolved
                 .crews
@@ -1391,6 +1403,8 @@ pub(crate) fn herd_snapshot_entries(inputs: HerdSnapshotInputs<'_>) -> Vec<HerdT
                 builders_kitted: herd_crew.kitted,
                 builders_cap: herd_crew.cap,
                 build_toe: herd_crew.toe,
+                is_repair: build_kits
+                    .is_repair(&crate::components::BuildSource::Herd(entry.id.clone())),
                 // **And WHY the pool is stuck, when `buildTurnsRemaining` reads `-4`** — the
                 // conjunct of the rung's own gate that refused, `""` when this herd is not a blocked
                 // build. Read live off the `Herd` like every other build field, and off the same
@@ -2211,6 +2225,7 @@ pub(crate) fn snapshot_forage_patches(
             builders_kitted: patch_crew.kitted,
             builders_cap: patch_crew.cap,
             build_toe: patch_crew.toe,
+            is_repair: build_kits.is_repair(&crate::components::BuildSource::Patch(patch.tile)),
             // The plant twin — see the herd row.
             build_blocked_reason: patch.build_blocked_reason.key().to_string(),
             // The plant twin — see the herd row for why the estimate's terms ship beside the

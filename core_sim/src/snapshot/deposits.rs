@@ -320,6 +320,10 @@ fn deposit_row(
         builders_kitted: crew.kitted,
         builders_cap: crew.cap,
         build_toe: crew.toe,
+        is_repair: build_kits.is_repair(&crate::components::BuildSource::Deposit {
+            tile,
+            material: source.material.clone(),
+        }),
         // **WHAT THE WORKING'S OWN `extract` CREW SPENT KEEPING IT THIS TURN**
         // (`docs/plan_site_crews.md` §2.5) — stamped by the labour pass beside `upkeep_supplied`.
         upkeep_hands: source.upkeep_hands,

@@ -233,8 +233,15 @@ reachable stock or the player's Max cannot cover it), and the chief then offers 
 build on it by the normal proposal path.
 
 **The chief picks his food sites closest first** (`food_orders::manage_food_orders`): candidates rank by distance from
-camp, ties by richer net food per hand, then the most the source gives, then the key, and are listed until the want is
-covered or the hands run out. A source whose food rots on the walk, or that a crew cannot take anything from, is no
+camp, ties by richer net food per hand, then **the patch he already works** (`keep_on_hand::site_held`, the one
+definition the wood and stone sites use: his listed row there had hands or a party last turn), then the most the source
+gives, then the key, and are listed until the want is covered or the hands run out. The worked rank sits ahead of the
+cap because a patch's cap falls as a turn's take draws it down, so on the cap alone the chief hopped between equal
+patches. Net food per hand does not move with the stock on a patch whose cap is at least one kitted hand's take, so
+those stay put; on a thin patch net per hand really falls as it is eaten and moving to a better one is correct (no
+tolerance). Pinned by `tests/food_orders.rs::{a_chief_keeps_gathering_the_patch_he_works_among_equally_close_ones,
+a_closer_patch_still_wins_over_the_one_he_works_for_food,
+an_equally_close_patch_with_a_better_net_per_hand_still_wins_for_food}`. A source whose food rots on the walk, or that a crew cannot take anything from, is no
 candidate; one band takes a source (the nearest); a gathering site's season rule stands. A row a closer candidate
 displaces is dropped like any unlisted row (a party already out walks home by the usual return rules; `source_pinned`
 cargo rules stand).
@@ -635,7 +642,19 @@ the faction's discovered tiles holding the material (the `deposit_states` fog ga
 reachable above `DEPOSIT_EMPTY`; opened or not (`ClaimSources::working` derives the unopened one).
 Candidates are filtered to the chief's fence and to ground that can hold the branch's working rung
 ("Closest site first"), then ordered **nearest to camp first** (`DigSiteInputs::distance`); only among equally
-near sites does `SiteRank` break the tie: most **net per hand** - what one hand brings HOME a turn: `per_hand` (`yield_per_worker_turn` of the working's ladder position plus the best `deposit_take_per_worker` among kits whose items the band holds live) run through the work-party caravan forecast (`work_party::forecast_caravan`, one hand posted over `resolve_walk`'s walk from the apron, the pack `material_pack(pack, weight)` at the best live kit's pack) - then **the most the tile can give a turn** (`gives`), then tile order. Pinned by `tests/keep_on_hand.rs::{a_site_that_can_hold_a_quarry_beats_a_nearer_scatter_and_a_tie_goes_to_the_nearer, a_thin_stand_nearer_than_a_big_forest_is_never_the_stores_site, a_far_face_past_the_fence_is_never_picked_whatever_the_kit, a_scatter_too_thin_for_a_quarry_is_never_a_store_site}`.
+near sites does `SiteRank` break the tie: most **net per hand** - what one hand brings HOME a turn: `per_hand` (`yield_per_worker_turn` of the working's ladder position plus the best `deposit_take_per_worker` among kits whose items the band holds live) run through the work-party caravan forecast (`work_party::forecast_caravan`, one hand posted over `resolve_walk`'s walk from the apron, the pack `material_pack(pack, weight)` at the best live kit's pack) - then **the site he already works** (`keep_on_hand::Held`: his listed row there had hands or a
+party last turn, else is listed standing with nobody on it - a store at its target keeps its place - else none, read off
+the row's `staffing` stamp, which the last deal wrote and the managing pass reads before the labor pass clears the
+crews, so no field of its own) - then **the most the tile can give a turn** (`gives`), then tile order. **The worked
+rank sits ahead of `gives` because a renewing stand's `gives` is its cap, which falls as a turn's cutting draws the
+stock down**: without it the worked stand lost the tie to its untouched neighbours and the chief cut a different hex
+every turn. Net per hand does not move with the stock (it is the rung's take through the caravan forecast), so a
+better rung at the same distance still wins; distance stays first. Among equally close stands the chief therefore
+stays with the one he works until it cannot give the whole want, and the next is then added by the same deal. Pinned by
+`tests/keep_on_hand.rs::{a_chief_keeps_cutting_the_stand_he_works_among_equally_close_ones,
+a_second_stand_is_added_beside_the_worked_one_and_the_first_is_kept, a_closer_stand_still_wins_over_the_one_he_works,
+an_equally_close_stand_with_a_better_net_per_hand_still_wins,
+a_store_at_target_for_a_turn_keeps_its_stand_when_it_falls_below_again}`; also pinned by `tests/keep_on_hand.rs::{a_site_that_can_hold_a_quarry_beats_a_nearer_scatter_and_a_tie_goes_to_the_nearer, a_thin_stand_nearer_than_a_big_forest_is_never_the_stores_site, a_far_face_past_the_fence_is_never_picked_whatever_the_kit, a_scatter_too_thin_for_a_quarry_is_never_a_store_site}`.
 
 **As many rows as the want needs.** Walking the ranking, each site gets a share of the want: up to its
 **cap** - what it gives a turn at the order's floor without drawing it down (for a site that regrows,
@@ -940,6 +959,21 @@ The earlier check alone
 - **Crafters making only spares count as free** (`BandBench::spare_crew_total`, #1079): they open the offer as
   idle hands do, but they are not idle, so they never add to `idle_turns` or to the idle count. With nobody
   idle the words are `3 spare hands · Orrin proposes: ...`, at every escalation.
+- **An offer never outlives what it rests on** (server `recapture_and_broadcast`): the chief's and the
+  tribe leader's offers are re-derived (`refresh_proposals(.., false)`, `refresh_tribe_proposals`) in
+  the first recapture after **any command** (`OffersDirty`, set by `apply_command`; a turn's own
+  recapture does not run them again). So a tribe approval, the player's own build order, a stop, a
+  cancel or a levy change clears the stale ask on the next frame, with no turn. Neither pass moves an
+  idle streak or credits an approval.
+  - **Only the sender's people are re-derived** (`refresh_proposals_for`,
+    `refresh_tribe_proposals_for`; a command with no faction re-derives all). Another people's offer
+    the command made stale is cleared by the turn's own pass, which runs for every people.
+  - A refused `approve_proposal` is titled by the build, `Could not <phrase>`
+    (`REFUSED_APPROVAL_PREFIX`, the rung's `proposal_phrase`), not by the verb's family.
+  - A tile or band build started with `assign_labor` reports on the ground's channel (`Extraction`)
+    and names the build (`Duskmere: build a drying rack x0 (no max)`), not as a `cancel_order` row.
+  - The chief and the tribe may both offer the same store: no rule de-duplicates them, they differ in
+    whose store it is, and the refresh drops whichever stops being a candidate.
 - **Approve** (`approve_proposal <faction> <band>`): `chief_proposals::prepare_approval` re-runs the
   candidates (the offer may be stale) and refuses if the chosen build is gone. A band or tile build is then
   placed, and a forage patch's new row staged (`set_staffed_row`) and declared
@@ -994,6 +1028,15 @@ The earlier check alone
   spoiling`, escalation rung 1 (`SPOILING_ESCALATION`), trigger token `spoiling` (`TRIGGER_SPOILING`). Without
   it a busy, fed band was never told its meat was rotting. Pinned by
   `tests/city_playtest_scenario.rs::a_busy_band_whose_meat_rots_is_offered_a_drying_rack`.
+- **The storehouse rides the same trigger** (#1077): a `storageSaves` row for the goods store (`holds: goods`,
+  `keeping ""`, `foodSaved 0`) carries `goodsSaved`, the carry weight a turn a new store would stop wearing out
+  (`weathering::goods_a_new_store_would_save`, struck after this turn's shelter, so a band whose storehouse has room
+  reads 0 and is offered no second one). It is a candidate and fires the trigger at
+  `band_orders.storehouse_build_min_saved` (**0.5** weight/turn, a Workbench row), ranks behind any food build, and
+  reads `Goods wearing out · ... - hide and spears lie in the open`: the reason names up to two goods the new
+  store would shelter (`weathering::goods_a_new_store_would_shelter`, most weight saved first, lower-case display
+  names; a material has no roster label, so its id reads with spaces), and "hide, spears and more" past two. The trigger token
+  stays `spoiling`.
 - **Wire**: `ChiefProposal.trigger` (`"idle"`, `"food_falling"`, `"low_yield"` or `"spoiling"`, appended to the table), native key
   `trigger`. The client's "Food falling" attention entry reads it. A rival seat approves a plant climb even
   when short of food (it costs hands, not food).
@@ -1229,7 +1272,7 @@ in `query_seat_gate.rs`, and `sim_runtime`'s `the_staffing_preview_round_trips`.
 | `src/data/labor_config.json` (leave the kill) | `finish_forecast_horizon_turns` (**60**, validated `>= 1`): how far `fauna::forecast_finish` runs; a herd not finished by then reads "never". Published per cohort as `expeditionForecastHorizonTurns` |
 | `src/data/labor_config.json` (a band with no leader) | `food_first_window_turns` (**5**, `0` = off, playtest dial): how many turns ahead `leaderless_staffing` looks for a meal the band would miss with its builders working; a Workbench row |
 | `src/data/labor_config.json` (keep-on-hand) | `store_refill_aggressiveness` (**0.25**, validated in `[0, 1]`, playtest dial): the share of a below-target store's deficit asked of it each turn, on top of last turn's draw. `keep_on_hand_refill_turns` (**10**, validated `>= 1`, playtest dial) is the turns a site's stock above its floor is spread over for its cap, and the turns the food order's deficit is spread over |
-| `src/data/labor_config.json` (`band_orders`) | `ordered_kinds` (**`["stone", "wood", "food", "fodder"]`**, playtest lever): the kinds a chief takes orders for - `food`, `fodder` or a material id; each listed kind needs a `starting_target` above zero. `starting_target` (**stone 30, wood 30, food 20, fodder 10**, playtest levers): the target a chief opens each kind at when he arrives, and a claim falls back to - units for a material, turns for food and fodder. `learning_floor` (**0.8**, validated in `(0.5, 1.0]`, playtest dial): the floor the chief works his food and fodder rows at while the order is at or above its target; it **must equal the client's Learning preset**, `SourceForecast.FLOOR_PRESET_VALUES[FLOOR_PRESET_LEARN]` (`0.80`, `clients/godot_thin_client/src/scripts/ui/hud/SourceForecast.gd`) - pinned by `food_orders::the_shipped_learning_floor_is_the_clients_learning_preset`, which reads the client file. Below the target he works Best. The `starting_target` values are Workbench rows (`/band_orders/starting_target/*`). `storage_build_min_saved` (**0.2**) gates a storage rung as a proposal candidate. `proposal_idle_turns_notice` (**3**, `>= 1`), `proposal_idle_turns_wasted` (**8**, `>=` the notice) and `proposal_not_now_turns` (**20**, `>= 1`), and `proposal_low_yield_share` (**0.5**, finite and `> 0`: the share of one person's meal a chief food row's take head must reach not to count as low-yield) are the chief's build proposal levers ("A chief proposes a build"), all Workbench rows and playtest dials |
+| `src/data/labor_config.json` (`band_orders`) | `ordered_kinds` (**`["stone", "wood", "food", "fodder"]`**, playtest lever): the kinds a chief takes orders for - `food`, `fodder` or a material id; each listed kind needs a `starting_target` above zero. `starting_target` (**stone 30, wood 30, food 20, fodder 10**, playtest levers): the target a chief opens each kind at when he arrives, and a claim falls back to - units for a material, turns for food and fodder. `learning_floor` (**0.8**, validated in `(0.5, 1.0]`, playtest dial): the floor the chief works his food and fodder rows at while the order is at or above its target; it **must equal the client's Learning preset**, `SourceForecast.FLOOR_PRESET_VALUES[FLOOR_PRESET_LEARN]` (`0.80`, `clients/godot_thin_client/src/scripts/ui/hud/SourceForecast.gd`) - pinned by `food_orders::the_shipped_learning_floor_is_the_clients_learning_preset`, which reads the client file. Below the target he works Best. The `starting_target` values are Workbench rows (`/band_orders/starting_target/*`). `storage_build_min_saved` (**0.2**) gates a storage rung as a proposal candidate; `storehouse_build_min_saved` (**0.5**, finite and `>= 0`) gates the storehouse the same way on its `goodsSaved`. `proposal_idle_turns_notice` (**3**, `>= 1`), `proposal_idle_turns_wasted` (**8**, `>=` the notice) and `proposal_not_now_turns` (**20**, `>= 1`), and `proposal_low_yield_share` (**0.5**, finite and `> 0`: the share of one person's meal a chief food row's take head must reach not to count as low-yield) are the chief's build proposal levers ("A chief proposes a build"), all Workbench rows and playtest dials |
 | `src/data/supply_network_config.json` | Read, not written: `reach_tiles` is the chief's site fence. No walk reads it |
 | `src/data/movement_config.json` | Read, not written: `pace` for the walk (`travel.md`) |
 | `src/data/materials.json` | Read, not written: every material's required **`weight`** — biomass-equivalent mass per unit, validated positive and finite — is what a deposit's pack is divided by (wood **2.4**, stone **3.0**; every value PROVISIONAL, stated in the file's `_comment_weight`) |

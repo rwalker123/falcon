@@ -109,6 +109,8 @@ const KIND_FOOD_FALLING := "food_falling"
 const KIND_LOW_YIELD := "low_yield"
 # A storage proposal (food rotting; no idle hands, not falling, no low-yield hands).
 const KIND_SPOILING := "spoiling"
+# A storehouse offer (#1077): goods wearing out in the open, from a chief or a tribe leader.
+const KIND_STOREHOUSE_OFFER := HudAttentionVocab.ATTENTION_KIND_STOREHOUSE
 # The chief's land warning: advice beside any offer, answered with Not now alone.
 const KIND_LAND_SHORTFALL := "land_shortfall"
 # The tribe leader's proposal (`.claude/rules/client/tribe-panel.md`): one row per tribe, answered with `tribe_proposal`.
@@ -169,6 +171,8 @@ const KIND_ICON := {
 	KIND_FOOD_FALLING: "▼",
 	KIND_LOW_YIELD: "🛠",
 	KIND_SPOILING: "🏺",
+	KIND_STOREHOUSE_OFFER: "⌂",
+	HudAttentionVocab.ATTENTION_KIND_STORE_FALLING: "⌂",
 	HudLeaderVocab.ORB_NEEDED_KIND: "★",
 	HudLeaderVocab.ORB_RISEN_KIND: "★",
 	HudLeaderVocab.ORB_OLD_KIND: "★",
@@ -212,6 +216,7 @@ const KIND_ICON_SPRITE := {
 	KIND_IDLE_WORKERS: "workers",
 	KIND_LOW_YIELD: "workers",
 	KIND_SPOILING: "storage_pit",
+	KIND_STOREHOUSE_OFFER: "storehouse",
 	KIND_CREW_HANDOFF: "workers",
 	KIND_GATHERING: "gathering",
 	# **AN EMPTY BOWL, NOT THE 🍖 IT REPLACES.** A meat cut is the state this alert does NOT
@@ -1455,7 +1460,8 @@ func _proposal_block(proposal: Dictionary) -> Control:
 		return panel
 	var approve := Button.new()
 	approve.text = HudAttentionVocab.PROPOSAL_APPROVE_LABEL
-	approve.tooltip_text = HudAttentionVocab.PROPOSAL_APPROVE_TOOLTIP
+	approve.tooltip_text = HudTribeVocab.ORB_PROPOSAL_APPROVE_TOOLTIP \
+		if bool(proposal.get(HudTribeVocab.ORB_PROPOSAL_TRIBE_FLAG, false)) else HudAttentionVocab.PROPOSAL_APPROVE_TOOLTIP
 	approve.focus_mode = Control.FOCUS_NONE
 	HudStyle.apply_button(approve, "primary")
 	approve.pressed.connect(_on_proposal_pressed.bind(HudAttentionVocab.PROPOSAL_ACTION_APPROVE, proposal))
@@ -1502,7 +1508,7 @@ func _reason_row(entry: Variant) -> Button:
 	# swapped in for the `Label`, exactly one of which is ever built (the pattern
 	# `BandCityPanel._apply_stage_visual` uses for its stage tokens).
 	var kind := String(entry.get("kind", ""))
-	var kind_sprite := HudSprites.for_mark(String(KIND_ICON_SPRITE.get(kind, "")))
+	var kind_sprite := HudSprites.for_mark(String(entry.get("mark", KIND_ICON_SPRITE.get(kind, ""))))
 	var symbol_art := _kind_symbol_rect(kind, color) if kind_sprite == null else null
 	if kind_sprite != null:
 		var icon_rect := TextureRect.new()
@@ -1582,6 +1588,9 @@ func _reason_row(entry: Variant) -> Button:
 	# A row with its own action word also carries its words whole on hover: a long place name clips.
 	if entry.has(HudAttentionVocab.ATTENTION_ACTION_TEXT):
 		button.tooltip_text = "%s\n%s" % [label.text, String(entry.get("detail", ""))]
+	# A row that lists what it names (a falling store's goods) says it whole on hover.
+	if entry.has("tip"):
+		button.tooltip_text = "%s\n%s" % [String(entry.get("detail", "")), String(entry["tip"])]
 	button.pressed.connect(_on_reason_pressed.bind(x, y, locates, String(entry.get("kind", "")),
 		int(entry.get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, PANEL_SUBJECT_NONE))))
 	return button

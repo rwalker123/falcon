@@ -53,8 +53,9 @@ top of the sections list and partitions the rows through `BandOrdersController.s
   Priority governs; the row is shorter by `WORK_ROW_PILL_LINE_COST`); a player's row keeps its chip.
   Chief rows with **0 workers** fold into one dim `+N sites in reserve` line after the staffed rows --
   itself a caret toggle (`PART_RESERVE`, remembered the same way) that brings those rows back in full,
-  since they can carry a `⌃`. A summary line, a warning line in the tone of the worst shortage, and a
-  legend close the group and stay visible folded.
+  since they can carry a `⌃`. A summary row (the `56 / 80` number with the
+  people mark, an alert mark only while an order waits or falls, and the legend) closes the group and
+  stays visible folded.
 - **A released order** (`chief_owned` false -- "Crew it yourself" on the whole kind) keeps its line in its
   usual place but is no longer drawn as the chief's: icon, name and `· 8.0 on hand` (`· 12 turns`;
   `HudOrdersVocab.released_line_text`, no `keep N`), then a dim `INK_DIM` state `You crew it — Hand it to Orrin`
@@ -62,7 +63,7 @@ top of the sections list and partitions the rows through `BandOrdersController.s
   `claim` (`BandOrdersController.send_claim(band, kind)`; meta `ORDER_HAND_BACK_META`). No caret / fold,
   Priority chip, crew number or crew bar (its rows sit under `Yours`); the name and `›` still open the sheet.
   `state_of` is never consulted for it, no kit clause, and `HudOrdersVocab.chief_orders` filters it out of
-  `summary_of` (the `take N of M workers` line and the warning names) and out of the `↳ Also` target kinds.
+  `summary_of` (the number's hover and the alert's names) and out of the `↳ Also` target kinds.
   A chief-owned order with one released ROW is unchanged (row-level release).
 - **Four doors to the order's sheet, one call** (`controller.open_sheet(band, kind)`): the name (an
   inline link: hover lifts the ink to `SIGNAL` and boxes it), the `· … keep N` detail (same link
@@ -102,14 +103,22 @@ top of the sections list and partitions the rows through `BandOrdersController.s
   `(N wanted)` -- `Holding — the patches near camp give 4.2 a turn at most` (`stands` for a material), or
   `… give too little` when `land_gives` is 0; `""` names no shortfall (`Holding` / `Refilling slowly`),
   except that a short hold crew still reads as hands. The state's tooltip carries one sentence per limit.
-- **The summary warning names the orders**, joined `Food`, `Food and Wood`, `Food, Stone and Wood`: red
-  `Not enough hands to keep up — Food is running down.` (`are` for several) when any order is in state 2;
-  else amber `Not enough hands for every order — Food and Wood wait.` when any is hold / refill short or
-  held by a kit limit. **The summary says "hands" only where the held-up orders' limit is hands (or
-  none)** (`summary_of(band, orders, item_names)`): when every held-up order has a limit phrase, one order
-  gives its reason exactly as its line words it (`Food is running down — short 7 baskets.`,
-  `Food waits — short 7 baskets.`) and several give the bare `Food and Stone are running down.` /
-  `Food and Stone wait.`; a mix of hands and limit orders also takes the bare form.
+- **The summary is icons, not sentences** (`summary_of(band, orders, item_names, idle, named)`, drawn by
+  `BandOrdersView._summary_row` with `StoreCellIcons`). The number is `takes / working_age` beside the
+  `hud:workers` mark. Its hover splits the working-age hands: `56 on the elders' orders, 24 on yours,
+  3 idle`, a part of 0 dropped. **The parts partition `working_age`**: `idle` (the panel's own
+  `people_idle`) and the parts the panel names itself (`2 in roles`, `2 walking home`) keep their hands first,
+  then the orders' declared crew (`hold_heads + refill_heads`, clamped to what is left), and `yours` is the
+  remainder, so a hover never adds up to more people than the band has. Only the player's own work is
+  called `yours`.
+- **The alert mark** (`symbol:warn`) shows only when an order is waiting or falling: red when any is in
+  state 2, else amber when any is hold / refill short or held by a limit. Its hover names the orders,
+  joined `Food`, `Food and Wood`, `Food, Stone and Wood`: `Stone waits for free hands` /
+  `Stone and Wood wait for free hands`, `Food is running down: not enough hands`. **The hover says
+  "hands" only where the held-up orders' limit is hands (or none)**: when every held-up order has a limit
+  phrase, one order gives its reason as its line words it (`Food waits — short 7 baskets`) and several
+  give the bare `Food and Stone are running down` / `Food and Stone wait`; a mix of hands and limit
+  orders also takes the bare form.
 - **A mixed patch is listed once**, under the row's `order_kind`; its row names every store it fills
   with its own order's first and `/turn` once at the end (`SourceForecast.yield_components_labelled`:
   `+2.40 food · +0.25 fodder · +0.05 fibre /turn`; a row that fills one store keeps today's text), and every other shown

@@ -19,7 +19,7 @@ use crate::components::{
 };
 use crate::demographics_config::KeepingConfig;
 use crate::fauna_config::FaunaConfig;
-use crate::intensification::{LadderConfig, SourceKind};
+use crate::intensification::{LadderConfig, SourceKind, RUNG_COST_UNSCALED};
 use crate::spoilage::{self, HeldPreservation, IncomeByClass};
 use crate::tile_improvement::TileImprovementRegistry;
 
@@ -111,6 +111,12 @@ pub struct SpoilScene<'a> {
     pub need: f32,
     /// `band_orders.storage_build_min_saved`.
     pub build_min_saved: f32,
+    /// `band_orders.storehouse_build_min_saved`.
+    pub storehouse_min_saved: f32,
+    /// What the weather did to the band's goods this turn, by good (`GoodsWeather::lines_of`).
+    pub weather: &'a BTreeMap<String, crate::weathering::WeatherLine>,
+    /// What the shelter order reads to price one good.
+    pub shelter: &'a crate::weathering::ShelterTerms<'a>,
     /// `labor_config.yield_average_horizon_turns`.
     pub horizon: u32,
     /// Does the band's faction know the discovery with this id?
@@ -125,6 +131,8 @@ pub struct BandSpoilage {
     pub storage_saves: Vec<sim_schema::StorageSaveState>,
     /// `band_orders.storage_build_min_saved`, echoed so a rival reads the chief's own threshold.
     pub storage_build_min_saved: f32,
+    /// `band_orders.storehouse_build_min_saved`, echoed likewise.
+    pub storehouse_build_min_saved: f32,
     /// Every preservation rung the band holds now.
     pub held_stores: Vec<sim_schema::HeldStoreState>,
     /// **What each store RUNG would save, every class it preserves held at once** (wire key -> food a
@@ -132,6 +140,13 @@ pub struct BandSpoilage {
     /// `storage_saves` row per class, each priced alone; this is the joint figure, the one a build
     /// proposal is ranked and gated on. Not published: the rows are.
     pub rung_food_saved: BTreeMap<String, f32>,
+    /// **The goods a new storehouse would shelter**, lower-case display names, most weight lost
+    /// first (the walk behind the storehouse row's `goodsSaved`). Not published.
+    pub storehouse_goods: Vec<String>,
+    /// **The storehouse row as if the band's tile held none** (#1077): what one more goods store
+    /// would stop wearing out of the goods still lying in the open after every shelter. A tribe's
+    /// leader reads it for a member whose camp already holds a full store. Not published.
+    pub storehouse_anywhere: Option<sim_schema::StorageSaveState>,
 }
 
 impl BandSpoilage {
@@ -141,9 +156,23 @@ impl BandSpoilage {
         &self,
         min_saved: f32,
     ) -> impl Iterator<Item = &sim_schema::StorageSaveState> {
-        self.storage_saves
-            .iter()
-            .filter(move |save| save.lesson_known && !save.declared && save.food_saved >= min_saved)
+        self.storage_saves.iter().filter(move |save| {
+            save.goods_saved <= 0.0
+                && save.lesson_known
+                && !save.declared
+                && save.food_saved >= min_saved
+        })
+    }
+
+    /// The goods-store row a chief or an AI may act on: lesson known, nothing declared, stopping at
+    /// least `min_saved` carry weight of wear a turn.
+    pub fn actionable_goods(&self, min_saved: f32) -> Option<&sim_schema::StorageSaveState> {
+        self.storage_saves.iter().find(|save| {
+            save.goods_saved > 0.0
+                && save.lesson_known
+                && !save.declared
+                && save.goods_saved >= min_saved
+        })
     }
 }
 
@@ -275,7 +304,19 @@ pub fn band_spoilage(scene: &SpoilScene<'_>) -> BandSpoilage {
             material_needed,
             material_on_hand,
             tile_kept: scene.ladder.source_kind(entry.rung.branch) == Some(SourceKind::Tile),
+            goods_saved: 0.0,
+            build_work: rung.build_cost(RUNG_COST_UNSCALED).unwrap_or_default(),
+            upkeep_work: rung.upkeep_demand(crate::band_improvement::BAND_KEEPING_LOAD),
         });
+    }
+    let mut storehouse_goods = Vec::new();
+    let mut storehouse_anywhere = None;
+    if let Some((row, goods, held_here)) = storehouse_save(scene) {
+        if !held_here {
+            storage_saves.push(row.clone());
+            storehouse_goods = goods;
+        }
+        storehouse_anywhere = Some(row);
     }
     let rung_food_saved = rung_held
         .into_iter()
@@ -285,8 +326,85 @@ pub fn band_spoilage(scene: &SpoilScene<'_>) -> BandSpoilage {
         spoil_ahead,
         storage_saves,
         storage_build_min_saved: scene.build_min_saved,
+        storehouse_build_min_saved: scene.storehouse_min_saved,
         held_stores,
         rung_food_saved,
+        storehouse_goods,
+        storehouse_anywhere,
+    }
+}
+
+/// **THE STOREHOUSE ROW** (#1077): the goods store the band does not yet hold on its tile, priced in
+/// the carry weight a turn one of its own would stop the weather wearing out of the band's spare goods
+/// (`goodsSaved`), after the shelter it already has. `None` for a band with nothing wearing or one that
+/// stands nowhere; the flag is `true` when the tile already holds the rung (no row is published then).
+fn storehouse_save(
+    scene: &SpoilScene<'_>,
+) -> Option<(sim_schema::StorageSaveState, Vec<String>, bool)> {
+    let store = scene
+        .keeping
+        .fixed_stores
+        .iter()
+        .find(|store| store.holds == crate::demographics_config::StoreHolds::Goods)?;
+    let rung = scene.ladder.rung(store.rung);
+    let tile = scene.at?;
+    let held_here = scene
+        .improvements
+        .get(tile, store.rung.branch)
+        .is_some_and(|held| scene.ladder.at_or_above(held.held_rung(), store.rung));
+    let sheltered = crate::weathering::goods_a_new_store_would_shelter(
+        scene.weather,
+        store.capacity,
+        scene.shelter,
+    );
+    let goods_saved: f32 = sheltered.iter().map(|(_, saved)| saved).sum();
+    if goods_saved <= 0.0 {
+        return None;
+    }
+    let (material_id, material_needed) = rung
+        .build_materials()
+        .next()
+        .map(|(id, amount)| (id.to_string(), amount))
+        .unwrap_or_default();
+    let material_on_hand = if material_id.is_empty() {
+        0.0
+    } else {
+        scene
+            .ladder
+            .on_hand_for_want(&scene.cohort.stores, &material_id, true)
+    };
+    let names = sheltered
+        .iter()
+        .map(|(good, _)| good_display_name(scene.shelter.equipment, good))
+        .collect();
+    let row = sim_schema::StorageSaveState {
+        rung: rung.wire_key(),
+        keeping: String::new(),
+        food_saved: 0.0,
+        lesson_known: rung
+            .unlock_discovery_id()
+            .is_none_or(|id| (scene.knows)(id)),
+        declared: scene.allocation.has_build(&BuildSource::Tile {
+            tile,
+            branch: store.rung.branch,
+        }),
+        material_id,
+        material_needed,
+        material_on_hand,
+        tile_kept: true,
+        goods_saved,
+        build_work: rung.build_cost(RUNG_COST_UNSCALED).unwrap_or_default(),
+        upkeep_work: rung.upkeep_demand(crate::tile_improvement::TILE_KEEPING_LOAD),
+    };
+    Some((row, names, held_here))
+}
+
+/// **WHAT A READOUT CALLS A GOOD**, lower case: an equipment item's own display name, else the
+/// material id with its underscores read as spaces (the materials roster carries no display label).
+fn good_display_name(equipment: &crate::equipment_config::EquipmentConfig, good: &str) -> String {
+    match equipment.item(good) {
+        Some(item) => item.display_name.to_lowercase(),
+        None => good.replace('_', " "),
     }
 }
 
@@ -311,6 +429,10 @@ pub struct BandSpoilInputs<'a> {
     pub stores: &'a crate::fixed_store::ReachableStores,
     /// Whether the band has a leader (a chief-owned order is run only by a band that does).
     pub has_leader: bool,
+    /// What the weather did to the band's goods this turn, by good.
+    pub weather: &'a BTreeMap<String, crate::weathering::WeatherLine>,
+    /// What the shelter order reads to price one good.
+    pub shelter: &'a crate::weathering::ShelterTerms<'a>,
     pub knows: &'a dyn Fn(u32) -> bool,
 }
 
@@ -378,6 +500,9 @@ pub fn band_spoilage_of(inputs: &BandSpoilInputs<'_>) -> BandSpoilage {
         .map(|order| order.target as f32 * need),
         need,
         build_min_saved: inputs.labor.band_orders.storage_build_min_saved,
+        storehouse_min_saved: inputs.labor.band_orders.storehouse_build_min_saved,
+        weather: inputs.weather,
+        shelter: inputs.shelter,
         horizon: inputs.labor.yield_average_horizon_turns,
         knows: inputs.knows,
     })

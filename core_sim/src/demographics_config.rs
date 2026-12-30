@@ -253,8 +253,23 @@ pub struct FixedStore {
     /// The tile-kind rung that is a store, `branch:id`. A holder of this rung or any above it is a
     /// store; the highest such entry a holder reaches sets its capacity.
     pub rung: crate::ladder_ids::RungId,
-    /// Food units the store holds, finite and above zero.
+    /// **WHAT THE STORE HOLDS** (#1077): food or goods. Required.
+    pub holds: StoreHolds,
+    /// What the store holds, finite and above zero: food units for a food store, carry weight
+    /// ([`crate::carry::material_weight`], `item_carry_weight`) for a goods store.
     pub capacity: f32,
+}
+
+/// **WHAT KIND OF THING A FIXED STORE HOLDS** (#1077).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StoreHolds {
+    /// Food, by keeping class, as aged lots; capacity is in food units, and the rung's
+    /// [`Preservation`] entries say which classes and how long each keeps inside.
+    Food,
+    /// Goods: every material and every equipment item, never food or fodder; capacity is in carry
+    /// weight. Nothing wears out under its roof (`logistics_config.json` -> `weathering`).
+    Goods,
 }
 
 /// **ONE PRESERVATION - the VALUE a class's shelf life takes while a rung is held** (#708,
@@ -289,9 +304,11 @@ pub struct Preservation {
 pub struct StoreSpec {
     /// The store rung that set this spec.
     pub rung: crate::ladder_ids::RungId,
-    /// Food units it holds.
+    /// What it holds.
+    pub holds: StoreHolds,
+    /// What it holds, in food units ([`StoreHolds::Food`]) or carry weight ([`StoreHolds::Goods`]).
     pub capacity: f32,
-    /// `class -> shelf life inside the store`.
+    /// `class -> shelf life inside the store`; empty for a goods store.
     pub lives: Vec<(String, f32)>,
 }
 
@@ -422,17 +439,33 @@ impl KeepingConfig {
                     store.rung
                 ));
             }
-            if !self.preservation.iter().any(|p| p.rung == store.rung) {
-                return Err(format!(
-                    "keeping.fixed_stores names '{}' but no keeping.preservation entry states what \
-                     it holds",
-                    store.rung
-                ));
+            let preserves = self.preservation.iter().any(|p| p.rung == store.rung);
+            match store.holds {
+                StoreHolds::Food if !preserves => {
+                    return Err(format!(
+                        "keeping.fixed_stores names '{}' but no keeping.preservation entry states \
+                         what it holds",
+                        store.rung
+                    ));
+                }
+                StoreHolds::Goods if preserves => {
+                    return Err(format!(
+                        "keeping.fixed_stores names '{}' as a goods store, and a goods store keeps \
+                         no food: drop its keeping.preservation entries",
+                        store.rung
+                    ));
+                }
+                _ => {}
             }
         }
         for entry in &self.preservation {
             let on_tile = ladder.source_kind(entry.rung.branch) == Some(SourceKind::Tile);
-            if on_tile && !self.fixed_stores.iter().any(|s| s.rung == entry.rung) {
+            if on_tile
+                && !self
+                    .fixed_stores
+                    .iter()
+                    .any(|s| s.rung == entry.rung && s.holds == StoreHolds::Food)
+            {
                 return Err(format!(
                     "keeping.preservation names tile rung '{}' with no keeping.fixed_stores entry - \
                      it would preserve nothing",
@@ -465,9 +498,21 @@ impl KeepingConfig {
             .collect();
         Some(StoreSpec {
             rung: top.rung,
+            holds: top.holds,
             capacity: top.capacity,
             lives,
         })
+    }
+
+    /// **[`Self::store_spec`] for a FOOD store only** - what the settlement stages and the chief's pit
+    /// proposal read, which a goods store (a storehouse) must not satisfy.
+    pub fn food_store_spec(
+        &self,
+        ladder: &crate::intensification::LadderConfig,
+        held: crate::ladder_ids::RungId,
+    ) -> Option<StoreSpec> {
+        self.store_spec(ladder, held)
+            .filter(|spec| spec.holds == StoreHolds::Food)
     }
 
     /// **THE PRESERVATION TABLE IS COHERENT ON ITS OWN**: every entry names a configured class, a

@@ -8,6 +8,8 @@ extends RefCounted
 const ID_KNOWLEDGE := "knowledge"
 const ID_ARMY := "army"
 const ID_PRODUCTION := "production"
+## The store page (a tile store or monument of ours): one id, one tab, whose title is the kind word of the store shown.
+const ID_STORE := "store"
 ## The "Shared sites" work screen: another people's places, and what you can do about each.
 const ID_WARN_PLACES := "warn_places"
 ## The name prefix of a surface's slot under the stage root (`StageController._attach`).

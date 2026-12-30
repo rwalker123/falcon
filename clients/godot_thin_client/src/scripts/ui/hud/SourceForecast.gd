@@ -993,6 +993,9 @@ const FORECAST_BUILDERS_CAP_KEY := "builders_cap"
 const FORECAST_BUILD_TOE_KEY := "build_toe"
 # A deposit / tile row also publishes membership directly: a build is declared on it.
 const FORECAST_IS_QUEUED_KEY := "is_queued"
+# The declared build is a REPAIR of a finished rung that slipped, not a first build (published beside `is_queued`; spare hands
+# repair it without an order).
+const FORECAST_IS_REPAIR_KEY := "is_repair"
 # **WHY THE BUILD IS BLOCKED HERE** — `""` on any source that is not a blocked build, else the sim's
 # own short cause key for the conjunct of the rung's gate that refused
 # (`docs/plan_standing_upkeep.md` §4.6b). It is READ BESIDE `FORECAST_BUILD_TURNS_KEY`'s `-4`, never
@@ -4229,6 +4232,11 @@ static func build_turns_remaining(src: Dictionary, prefix: String) -> int:
 static func build_is_declared(src: Dictionary, prefix: String) -> bool:
     return build_crew_cap(src, prefix) > BUILD_CREW_NONE \
         or bool(src.get(prefix + FORECAST_IS_QUEUED_KEY, false))
+
+## **IS THE DECLARED BUILD A REPAIR?** — the one test every surface that prints a build's percent asks, so a finished farm that fell to
+## 95% never reads as a farm being built for the first time.
+static func build_is_repair(src: Dictionary, prefix: String) -> bool:
+    return bool(src.get(prefix + FORECAST_IS_REPAIR_KEY, false))
 
 ## The builders the sim staffed on this source's build this turn, kitted and bare together.
 static func build_crew_staffed(src: Dictionary, prefix: String) -> int:

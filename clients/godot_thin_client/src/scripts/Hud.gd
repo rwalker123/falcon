@@ -647,7 +647,7 @@ func is_supply_sheet_open() -> bool:
 
 func close_supply_sheet() -> void:
     if _supply != null:
-        _supply.close_sheet()
+        _supply.close_supply_sheet()
 
 ## The leader sheet, for the same Esc claimant chain.
 func is_leader_sheet_open() -> bool:
@@ -842,6 +842,9 @@ func _ready() -> void:
     _drawercompose.work_priority_requested.connect(
         func(payload: Dictionary) -> void: work_priority_requested.emit(payload))
     _drawercompose.stop_labor_requested.connect(_on_stop_labor_requested)
+    # **A TILE IMPROVEMENT'S FIRST BUILD goes straight out** after its no-limit crew line, like the road ladder's declaration below.
+    _drawercompose.tile_improvement_requested.connect(
+        func(payload: Dictionary) -> void: improvement_requested.emit(payload))
     # **STOP BUILDING, FROM A SITE'S OWN SHEET** rides the work row chip's relay, so the optimistic half
     # (`record_pending_unqueue`) is written once whichever control ended the build.
     _drawercompose.unqueue_requested.connect(_on_queue_row_unqueue_requested)
@@ -908,7 +911,9 @@ func _ready() -> void:
     # LOGISTICS (L1): the supply sheet, the Stores rows' actions and the orb's supply rows are one cluster.
     _supply = SupplyController.new()
     _supply.setup(compose_host, _turnorb)
+    _supply.set_stage(_stage)
     _supply.command_requested.connect(func(payload: Dictionary) -> void: supply_command_requested.emit(payload))
+    _supply.set_store_reader(_open_store_info)
     _bandpanel.set_supply(_supply)
     # THE LEADER SCREENS (#956): the picker and assign panel, the leader blocks, the Leaders tab and the orb's rows.
     _leaders = LeaderController.new()
@@ -920,6 +925,7 @@ func _ready() -> void:
     # A click on a Work-tab row opens that source's sheet (issue #877): the row has already selected
     # the source, and the compose controller resolves the selection and opens the right sheet.
     _bandpanel.source_sheet_requested.connect(_drawercompose.open_source_sheet)
+    _bandpanel.tribe_work_sheet_requested.connect(_drawercompose.open_tribe_tile_sheet)
     _bandpanel.cancel_order_requested.connect(
         func(band: Dictionary, scope: String) -> void: cancel_order_requested.emit(band, scope))
     _bandpanel.upkeep_mode_requested.connect(
@@ -1204,6 +1210,8 @@ func _ready() -> void:
     # (a second relayer into that one signal alongside `_bandpanel`'s is fine — Main connects to it once).
     # The orb's focus signal is wired here, now that `_attention` exists (see the deferred connect above).
     _attention = AttentionController.new(_band_labor, _bandpanel, _herd_label_for_id)
+    _attention.good_namer = func(good: String, amount: int) -> String:
+        return HudStoresVocab.count_label(good, amount, _supply.item_names(), _supply.count_names())
     _attention.set_risen_rows_provider(_leaders.risen_rows)
     _attention.set_life_rows_provider(_leaders.life_rows)
     _attention.alert_focus_requested.connect(
@@ -1255,6 +1263,8 @@ func _ready() -> void:
     _drawer.army_attack_requested.connect(
         func(enemy: int) -> void: _order_of_battle.open_attack(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
     _drawer.set_camp_story(_camp_story)
+    _drawercompose.set_supply(_supply)
+    _supply.page_reader = _drawercompose.store_page_extras
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
     # hence its minimum size — and this controller's fit gate + declared rail widths are measurements
@@ -1840,6 +1850,7 @@ func update_kit_roster(kits_variant: Variant, default_hunt: Variant, default_for
 func update_crafting_catalogues(materials: Variant, characteristic_bands: Variant,
         recipes: Variant, craft_knowledge: Variant) -> void:
     _production.set_catalogues(materials, characteristic_bands, recipes, craft_knowledge)
+    _supply.set_bench_tools(materials)
     # …and the diplomacy sheets' ask lists name goods the band may not hold, so they need the catalogue.
     _band_labor.set_material_catalog(materials)
     # …and every load computation weighs a material by the catalogue's own `carry_weight`.
@@ -2043,6 +2054,7 @@ func update_equipment_config(config_json: Variant) -> void:
     _aftermath.set_item_names(_loadout.item_display_names())
     # The item NAMES ride to the Band panel, whose kit and tool lines name the short items.
     _bandpanel.set_item_display_names(_loadout.item_display_names())
+    _drawer.set_item_display_names(_loadout.item_display_names())
     _supply.set_item_names(_loadout.item_display_names())
     _supply.set_item_count_names(_loadout.item_count_names())
     TradeLedger.set_item_names(_loadout.item_display_names())
@@ -2178,6 +2190,17 @@ func get_player_band_tile() -> Vector2i:
 func _hex_distance_wrapped(a_col: int, a_row: int, b_col: int, b_row: int) -> int:
     return SourceForecast.hex_distance_wrapped(
         a_col, a_row, b_col, b_row, _band_labor.grid_width(), _band_labor.wrap_horizontal())
+
+## **HOW THE SUPPLY SHEET READS A STORE** (#1077): the tile's improvement row from the frame, the store's kind word (`Storehouse`,
+## `Storage pit`, `Granary`) and its distance in hexes from `subject`'s camp (`-1` for no subject). `ref` is an `open_stores` entry.
+func _open_store_info(subject: Dictionary, ref: Dictionary) -> Dictionary:
+    var x := int(ref.get("x", -1))
+    var y := int(ref.get("y", -1))
+    var improvement := _band_labor.tile_improvement_at(x, y, String(ref.get("branch", "")))
+    var distance := -1
+    if not subject.is_empty():
+        distance = _hex_distance_wrapped(int(subject.get("current_x", -1)), int(subject.get("current_y", -1)), x, y)
+    return {"improvement": improvement, "distance": distance, "kind": HudStorageVocab.store_kind_name(improvement)}
 
 ## A friendlier label for a herd id — the roster/selected herd's label when known, else the
 ## snapshot-wide herd list (a hunted herd usually sits on a DIFFERENT hex than the one selected,
@@ -2483,6 +2506,9 @@ func _on_stop_labor_requested(payload: Dictionary) -> void:
                 String(payload.get("herd_id", "")), material)):
             _after_pending_change()
     stop_labor_requested.emit(payload)
+    # A Stop from the tile card or the tribe's Work tab changes what the open store page says (its footer): re-read it.
+    if _supply != null:
+        _supply.refresh_store_page()
 
 ## The move twin. The move overlay is one slot per band, so the payload's rollback handle is the whole
 ## identity — see `HudBandLaborState.drop_pending_move`.
@@ -3123,6 +3149,8 @@ func ingest_command_events(events_variant: Variant) -> void:
     # ingested — `Main` runs `update_band_alerts` first, so the band build cannot carry them.
     _attention.ingest_command_events(events_variant, _band_labor.current_turn())
     _turnorb.set_event_attention(_attention.event_attention())
+    # …and the losing-population rows, whose reasons are in this same array (the populations came a step earlier).
+    _turnorb.set_band_attention(_attention.refresh_losing_rows(_turnorb.band_attention(), _band_labor.player_bands()))
     # …and the outfitting card takes its REFUSALS off it: a refused `set_starting_loadout` moves no
     # band row, so this row is the only word the card gets that its optimistic picks were turned down.
     _loadout.ingest_command_events(events_variant, _band_labor.current_turn())

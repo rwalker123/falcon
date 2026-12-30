@@ -189,6 +189,7 @@ pub(crate) fn deposits_to_array(
             deposit.buildBlockedReason().unwrap_or_default(),
         );
         let _ = dict.insert("is_queued", deposit.isQueued());
+        let _ = dict.insert("is_repair", deposit.isRepair());
         crate::dict::population::insert_build_crew(
             &mut dict,
             deposit.buildersStaffed(),

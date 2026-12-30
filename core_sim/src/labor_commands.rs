@@ -745,12 +745,18 @@ pub fn off_site_placing_rung(world: &World, faction: FactionId, tile: UVec2) -> 
 
 /// **A MATERIAL A LEADER KEEPS ON HAND IS NOT CREWED BY HAND** (#874): the refusal `assign_labor
 /// extract`, `stop_labor` and `work_priority` give for a row on a material whose rows belong to the
-/// band's keep-on-hand order. `None` for every other target and for a band that crews by hand.
+/// band's keep-on-hand order. `None` for every other target, for a store's keeping row (a `Tile` or
+/// `Band` improvement row holds no food) and for a band that crews by hand.
 pub fn kept_on_hand_refusal(
     world: &World,
     band: &SelectedBand,
     target: &LaborTarget,
 ) -> Option<String> {
+    // A store's keeping row (a pit, a rack) holds no food: it is not the order's to keep, so the
+    // player or a rival seat may stop it (a seat drops a store that has become a loss).
+    if matches!(target, LaborTarget::Tile { .. } | LaborTarget::Band { .. }) {
+        return None;
+    }
     let allocation = world.get::<LaborAllocation>(band.entity)?;
     let keeper = band_keeper(world, band);
     // A forage, hunt or dig row the chief lists under an order is his; any other row is the player's.
@@ -1013,9 +1019,10 @@ pub fn apply_assign_labor(
         // the warriors do.
         LaborTarget::Roadwork => CommandEventKind::CancelOrder,
         LaborTarget::Extract { .. } => CommandEventKind::Extraction,
-        // A tile or band improvement has no web's channel; it reports on the generic one, as the
-        // pools do.
-        LaborTarget::Tile { .. } | LaborTarget::Band { .. } => CommandEventKind::CancelOrder,
+        // A tile or band improvement (a store) is work on the ground, the channel the chief's
+        // approval of the same build reports on. It rode the cancel-order channel, so a build
+        // started with no Max read "cancel_order ... band x0 (no max)".
+        LaborTarget::Tile { .. } | LaborTarget::Band { .. } => CommandEventKind::Extraction,
     };
 
     // **THE SCOUT ROW IS A RANGE, NOT A HEAD COUNT** (#875): the count slot names the tiles past the
@@ -1407,13 +1414,32 @@ pub fn apply_assign_labor(
     } else {
         String::new()
     };
+    // A store's line names the build, as the approval's does ("build a drying rack"), not the
+    // row's kind ("band x0").
+    let line = match &target {
+        LaborTarget::Tile { branch, .. } | LaborTarget::Band { branch, .. } => {
+            let ladder = world.resource::<LadderConfigHandle>().get();
+            let phrase = ladder
+                .rungs_of(*branch)
+                .into_iter()
+                .find(|rung| rung.order > crate::intensification::FIRST_RUNG_ORDER)
+                .map(crate::chief_proposals::proposal_phrase)
+                .unwrap_or_else(|| kind_label.to_string());
+            if applied == 0 && !target.is_staffed() {
+                format!("{}: hands taken off work to {phrase}", band.label)
+            } else {
+                format!("{}: {phrase} x{}{}", band.label, applied, clamp_note)
+            }
+        }
+        _ => format!("{} {} x{}{}", band.label, kind_label, applied, clamp_note),
+    };
     push_band_event(
         world,
         tick,
         event_kind,
         faction,
         band.id,
-        format!("{} {} x{}{}", band.label, kind_label, applied, clamp_note),
+        line,
         Some(format!(
             "status=applied role={} workers={} assigned_total={} available={}",
             kind_label, applied, assigned_total, available

@@ -33,12 +33,20 @@
       {
         "_comment": "Capacity in food units: about 150 people x 20 turns at the shipped draw. OPENING VALUE / PLAYTEST DIAL. The classes it holds and their shelf life inside it are this rung's keeping.preservation entries.",
         "rung": "food_stores:storage_pit",
+        "holds": "food",
         "capacity": 400.0
       },
       {
         "_comment": "THE GRANARY (#176): five times the pit's room, the store a city stage reads. OPENING VALUE / PLAYTEST DIAL.",
         "rung": "food_stores:granary",
+        "holds": "food",
         "capacity": 2000.0
+      },
+      {
+        "_comment": "THE STOREHOUSE (#1077): a roofed room for spare gear and materials, capacity in CARRY WEIGHT (an item weighs item_carry_weight, a material its materials.json weight): two hundred spare items at the opening weight of 1.0, fewer of anything heavier. Holds goods, never food; nothing wears out under its roof (logistics_config.json weathering). OPENING VALUE / PLAYTEST DIAL.",
+        "rung": "goods_stores:storehouse",
+        "holds": "goods",
+        "capacity": 200.0
       }
     ]
   },

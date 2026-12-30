@@ -6278,7 +6278,7 @@ pub fn unqueue_build_and_cancel_ring(
         return false;
     };
     let entry = allocation.build_declaration(source).cloned();
-    if !allocation.stop_build(source) {
+    if !allocation.stop_build_by_order(source) {
         return false;
     }
     cancel_dropped_rings(&mut world.resource_mut::<HerdRegistry>(), entry.as_slice());

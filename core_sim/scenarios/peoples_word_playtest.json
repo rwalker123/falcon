@@ -96,7 +96,7 @@
           "stock": {
             "kits": {
               "gathering": 80,
-              "big_game": 20,
+              "big_game": 30,
               "trapping": 6,
               "tillage": 30,
               "roadbuilding": 10

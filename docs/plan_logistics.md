@@ -307,7 +307,8 @@ reserve and a theatre's ammunition reserve are the same thing.
 **Decision: inside reach, goods land the same turn; beyond it they travel in a lane.**
 
 - **Local delivery.** Between holders within each other's reach (the existing
-  `reach_tiles` 3/4/5, and what a road holds open; *the distance is recommended, open in #1094*),
+  `reach_tiles` 3/4/5, and what a road holds open; a tribe's own store serves its members at the tribe's
+  5 (`reach_tiles_in_tribe`); *the distance is recommended, open in #1094*),
   goods land the turn they are allocated. This is
   today's pooling distance, so a band on turn 1 behaves as it does now. **It is no longer free**: it
   is carried by the sender's carriers (§3.7), so a band of 5 cannot send 500 grain in a turn.
@@ -538,18 +539,17 @@ need). A long move that cannot carry everything **destroys** what is left behind
 **Decision: goods lost on a move teach storage the way rotting food does, and the store you learn
 to build is also the cache you leave behind.** No separate caching lesson.
 
-- **One loss input.** The storage practice reads *lost* as food rotted **plus goods shed on a
-  move**, through the one `storage_practice` function. Leaving behind what you cannot carry is the
-  same lesson as watching food spoil.
+- **One loss input.** The storage practice reads *lost* as food rotted, **plus spare goods worn out
+  in the open (§5.1), plus goods shed on a move**, through the one `storage_practice` function. All
+  three are the same lesson: what you cannot keep, you lose. Goods count by weight, times a lever.
 - **Food storage and goods storage are the two branches the design document already names**:
-  pit → granary → silo for dry food, storehouse → warehouse for everything else. Rot teaches the
-  food branch (as today); **materials and equipment shed on a move teach the goods branch**, whose
-  first rung is the **storehouse**, gated on `storage` like the pit.
+  pit → granary → silo for dry food, storehouse → warehouse for everything else. **One lesson,
+  `storage`, opens both first rungs**, the pit and the **storehouse**, whichever loss taught it: a
+  people with plenty of food still learns it from gear left out in the weather.
 - **A store left behind is a cache.** A pit or storehouse stays a holder its people owns when the
-  band that built it moves away. The network can send goods into it and draw on it later, and an
-  unkept store decays under its own upkeep as today. So a moving people's caches along its
-  migration route are its first depots, and a long move with a store to fill no longer destroys
-  anything.
+  band that built it moves away: what it holds can be drawn on by any band of its people in reach
+  (§5.2). So a moving people's caches along its migration route are its first depots, and a long move
+  with a store to fill destroys only what the store has no room for or does not hold.
 - **Goods kept and later used teach too**, as kept food does, so a people that uses its caches
   learns storage even if it never loses a thing.
 
@@ -661,15 +661,68 @@ standing one-way agreement; a blockade is cutting the interface or the lanes to 
   classes, owned by a government (the band that built it, or the tribe, city or nation that has
   taken it over), with a goal per class. Its owner's chain decides what
   goes in and out. This removes the one-owner, food-only limit: a city's granary serves every ward
-  by the network, not by a special reach rule.
+  by the network, not by a special reach rule. A band's own goals are its stores' goals; a tribe's
+  store has goals of its own.
 - **Storage ladders are the design doc's**: food storage (pit → granary → silo) and goods storage
   (storehouse → warehouse), with depots and dumps as military variants, ports and railheads as
   interfaces between modes. Each is a tile improvement with a standing upkeep (its keepers), the
   same shape as a road.
 - **A depot need not be a settlement.** It can stand anywhere on a route; its keepers are people
   posted there, fed by the network. That is how an army's reach is extended forward.
+- **Depots are their own slice** (#1207), after goods can travel beyond reach (#1076): until then a
+  store on a route could serve only the bands a few tiles from it.
 - **Long moves stop destroying goods.** A band that cannot carry everything on a long move leaves
-  it in its store or a cache holder; the network can send it on later.
+  it in the stores it can use within reach, each good only in a store that holds its kind and has
+  room. The rest is lost, and teaches storage.
+
+### 5.1 Goods left in the open wear out
+
+**Decision: a camp has no storage limit, and what it leaves lying in the open wears out.** This is
+food's rule (a larder rots, a pit keeps longer) applied to goods, and it is what a storehouse is for
+in a camp that never moves.
+
+- **Gear in use** wears by its work and nothing else. In use means in someone's hands this turn: a
+  worker's, a crafter's, a soldier's. Weapons kept for the militia, who take one up only in a fight,
+  are spare.
+- **Spare gear**, the units beyond what the band's workers, crafters and soldiers hold this turn,
+  loses condition every turn it lies in the open. At the opening rate ten spare spears lose about one
+  every six turns.
+- **Materials** wear out too, each at its own speed: hide, fibre, cordage, leather and the luxury
+  crops fastest, wood, timber, hurdles and bone slowly, stone never.
+- **Under a storehouse's roof nothing wears.** A storehouse has a capacity in weight. The band that
+  owns it puts its spare goods in, what wears fastest first; what does not fit lies in the open.
+- The loss shows on the good's row as its own source, `weather`. It is never a shortage: nobody asks
+  a neighbour for goods to replace what the weather takes.
+- **The chief proposes a storehouse** when the open is costing the band enough, as he proposes a pit
+  when food rots.
+
+### 5.2 Who a store serves
+
+| The store | Who may use it | How |
+|---|---|---|
+| A band's, with its owner in reach | the owner (and its city's wards) | the owner's food and goods are simply kept there |
+| A band's, with its owner out of reach or gone | any band of the people in reach | it is a giver on the network. No chief counts it as his own stock, and no band it serves needs its owner's leave |
+| A tribe's (a store built as, or taken over as, a tribe work) | every member band in reach | members' chiefs put in what they have above their goals, up to the store's goal for that good, and draw on it before asking a neighbour |
+
+- **A store gives before a neighbour does**: nobody goes without for it.
+- **The people who fetch are the carriers.** A store has no porters, so what a band takes from one
+  comes off that band's own pack for the turn.
+- **A short militia takes any weapon it may hold.** A band whose militia has fewer weapons than
+  militiamen fetches up to the shortfall of any weapon a militiaman may hold from the open stores
+  in its reach, the best for the militia first and the nearest store first, before it asks a
+  neighbour or its bench for clubs. What it fetches comes off its club shortage, and the units stay
+  with the band that turn (they are not given away or put back).
+- **An owner that comes back into reach has its store back**, with whatever is still in it.
+- **A tribe's goods store roofs its members' own idle goods.** They stay in the band's stock and stay the
+  band's; what was put in has the room first; members share the room shortest open life first, then nearest
+  the store, then band id. A band uses its own store first. A member proposes no tile store of its own: the
+  tribe proposes the next one when the first is full.
+- **A tribe's store with no goal set** takes whatever its members can spare, until it is full. A goal
+  set for a good is the most of it the store takes. No member is taken below what it keeps for
+  itself, and what a member puts in counts as the tribe's from then on.
+- **An unkept store keeps what it holds until it has fully fallen in** (its rung's grace, then its
+  whole meter bled away: about 23 turns for a pit at the opening rates), and then all of it is lost.
+  While it is falling in it takes nothing new and shelters nobody's goods.
 
 ## 6. Who uses the network
 
@@ -951,6 +1004,8 @@ agreements and border crossings stop, and transit rights and tolls lapse with th
 12. **Word travels at a medium's speed**; a supplier acts on its last report; leader reach makes
     allocation lossy, never refused.
 13. **Fixed stores become government-owned holders** for any class; depots can stand anywhere.
+    **Spare goods in the open wear out and a storehouse stops it** (§5.1); a store whose owner has
+    gone serves any band of its people in reach until it has fallen in (§5.2).
 14. **Units are holders**, supplied by lanes; they can forage.
 15. **People are a supply class** (levy, recruits, replacements).
 16. **City traders are full-time carriers**, sized by Auto to the city's lane load (#866).
@@ -969,7 +1024,7 @@ agreements and border crossings stop, and transit rights and tolls lapse with th
     comes from running it (§3.9).
 22. **Logistics knowledge** (§3.10): a Logistics row of lessons. **The books become the chain's
     records**, kept per level, counting every store, lane and delivery; writing gives foresight; no
-    separate tallying lesson. **Goods shed on a move teach storage as rot does**; the goods branch
+    separate tallying lesson. **Goods shed on a move or worn out in the open teach storage as rot does**; the goods branch
     starts at the storehouse; a store left behind is a cache. New lessons: pack animals,
     provisioning, relay posts.
 23. **A bench is a supplier as well as an asker**: an equipment request no stock fills becomes a
@@ -988,7 +1043,7 @@ them.
 | L0 | #1074 | **One weight table and one carrier model**: `materials.json` weights everywhere; raid and work-party packs onto `carry.rs`; carrier table with porter and sled rows (`carry::worker_lift` resolves a worker's row; the gather pack stays a hold) | — | L1, L6 |
 | L1 | #1075 | **Holders, requests, offers and the priority pass**, local delivery only; the band's **Stores** tab with chief goals set on it and the **Supply** sheet (§9); replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause. Then **#868 rations** lands on it (§6.7) | — | L0, L6 |
 | L2 | #1076 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L1, L6 | L3, L4 |
-| L3 | #1077 | **Stores as holders**: pits and granaries owned by a government, the storehouse, caches left behind, shed goods teaching storage, depots | L1 | L2, L4 |
+| L3 | #1077 | **Stores as holders**: pits and granaries owned by a government, the storehouse, spare goods wearing out in the open, caches left behind, lost goods teaching storage. Depots are #1207, after L2 | L1 | L2, L4 |
 | L4 | #1078 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging; the unit's own weapon request replaces `army_weapon_line` | L1, L5 (L2 for supply beyond reach) | L2, L3 |
 | L5 | #1079 | **Production on the network**: bench and build inputs ask the network, and an equipment request no stock fills becomes a make order; craft suggestions and auto-craft read the requests that reached the bench (§6.2); today's forecast lines stay until L7 | L1 | L2, L3, L7 |
 | L6 | #1060 | **Terrain-aware movement** (a prerequisite owned outside #955: the terrain movement arc #1060 — #660, #282, #1059, #601, #756, #217, #599): one traversability rule and step cost per mode, one path search for every mover, roads give speed (§3.6, the contract) | — | L0, L1 |
@@ -1037,7 +1092,7 @@ Each is its own issue, with a recommendation, and blocks the slice that needs it
 | §3.10 knowledge | #1075 (books per level), #1080 (writing's foresight, relay posts), #1077 (storehouse, caches, loss teaches storage), #1078 (provisioning), #1084 (pack animals, later records and storage rungs), #1100 (the row), #995 (books wording) |
 | §3.11 the turn pass | #1075, #1076 |
 | §4 eras | #1084 |
-| §5 storage | #1077, #1084 (silo, warehouse, dumps) |
+| §5 storage | #1077, #1207 (depots), #1084 (silo, warehouse, dumps) |
 | §6.1 bands | #1075 |
 | §6.2 production, the bench as supplier | #1079 (make orders, suggestions, auto-craft), #1080 (forecast as foresight), #1078 (the army's weapon line) |
 | §6.3 military | #1078, #1095 |

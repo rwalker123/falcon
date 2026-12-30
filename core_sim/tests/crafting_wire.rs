@@ -96,6 +96,8 @@ const SCALAR_TOLERANCE: f32 = 1e-4;
 /// A world with a resident band, captured once so the fixtures have a frame to read.
 fn world() -> (App, Entity) {
     let mut app = build_test_app();
+    // Idle stock weathers (#1077); these fixtures read an untouched item's life, not the weather.
+    core_sim::make_weatherproof(&mut app);
     app.update();
     let band = app
         .world

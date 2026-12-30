@@ -27,6 +27,12 @@ pub struct Instance {
 }
 
 impl Instance {
+    /// Which painting of the atlas this draws.
+    #[cfg(test)]
+    pub fn painting(&self) -> f32 {
+        self.custom[0]
+    }
+
     pub fn write(&self, dx: f32, out: &mut Vec<f32>) {
         let (sin, cos) = self.spin.sin_cos();
         let (ax, ay) = (self.w * cos, self.w * sin);

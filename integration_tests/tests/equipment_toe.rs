@@ -258,6 +258,9 @@ fn scouting_world(kit: BandEquipment) -> (bevy::prelude::App, Entity) {
 fn booted_band() -> (bevy::prelude::App, Entity, u32, UVec2) {
     let mut app = build_test_app();
     app.world.resource_mut::<SimulationConfig>().map_seed = SEED;
+    // **Idle gear does not weather here**: this suite asserts that wear tracks USE, and spare units
+    // wearing out in the open (#1077, `weathering.rs`) would read as wear no work caused.
+    core_sim::make_weatherproof(&mut app);
     // **This suite pins the KIT, so the retreat stage is held at its identity.** Its hunt cases
     // compare two worlds that differ only in equipment; slice 7's authored `combat.wariness`
     // (`docs/plan_hunt_through_combat.md` §3.1) makes each world draw its own retreat, and a

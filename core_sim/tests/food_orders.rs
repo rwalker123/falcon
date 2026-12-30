@@ -1797,7 +1797,13 @@ fn pit_holding_turns(app: &mut App, band: Entity, tile: bevy::prelude::UVec2, tu
     let mut registry = app
         .world
         .resource_mut::<core_sim::TileImprovementRegistry>();
-    let pit = registry.place_owned(tile, pit_branch(), faction, Some(owner), &ladder);
+    let pit = registry.place_owned(
+        tile,
+        pit_branch(),
+        faction,
+        Some(core_sim::tile_improvement::StoreOwner::Band(owner)),
+        &ladder,
+    );
     pit.set_position(base + width, &ladder);
     registry
         .get_mut(tile, pit_branch())
@@ -2617,4 +2623,304 @@ fn a_released_food_order_still_reads_short_and_its_rows_are_crewed_before_stone(
         food_heads > 0,
         "the released food rows are crewed before stone takes the hands (got {food_heads} of {released_crew})"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The chief stays with the patch he is already working among equally close ones.
+// ---------------------------------------------------------------------------------------------
+
+/// Equally near, equally rich patches the stickiness fixture lays down.
+const EQUAL_PATCHES: usize = 4;
+/// Real turns a steady food order is run for.
+const STEADY_TURNS: usize = 8;
+/// The biomass and capacity of each fixture patch: rich enough that one patch's cap covers a want.
+const RICH_PATCH_STOCK: f32 = 100_000.0;
+/// Working-age hands of the fixture band: few enough that its need is a want one patch covers.
+const A_SMALL_BAND: f32 = 4.0;
+/// The food order's target, in turns of the band's need: a want one rich patch covers.
+const A_SMALL_FOOD_TARGET: u32 = 3;
+
+/// The tiles the chief's food order has shares on this turn, in rank order.
+fn food_share_tiles(app: &App, band: Entity) -> Vec<bevy::prelude::UVec2> {
+    app.world
+        .get::<LaborAllocation>(band)
+        .unwrap()
+        .keep_shares
+        .iter()
+        .filter(|(kind, _)| kind == FOOD)
+        .map(|(_, share)| share.tile)
+        .collect()
+}
+
+/// A world whose only food is [`EQUAL_PATCHES`] clones of one rich patch, all at one distance from
+/// camp, with a small food order set.
+fn equal_patch_world() -> (App, Entity, Vec<bevy::prelude::UVec2>, Vec<Vec<String>>) {
+    use bevy::prelude::UVec2;
+    let (mut app, band) = world();
+    let (distance, _) = distance_and_range(&app, band);
+    app.world
+        .resource_mut::<core_sim::HerdRegistry>()
+        .herds
+        .clear();
+    let tiles: Vec<UVec2> = {
+        let mut forage = app.world.resource_mut::<core_sim::ForageRegistry>();
+        let mut by_distance: std::collections::BTreeMap<u32, Vec<UVec2>> = Default::default();
+        for tile in forage.patches.keys() {
+            by_distance.entry(distance(*tile)).or_default().push(*tile);
+        }
+        let mut ring = by_distance
+            .into_values()
+            .find(|tiles| tiles.len() >= EQUAL_PATCHES)
+            .expect("**LIVENESS**: the world has equally near patches");
+        ring.sort_by_key(|tile| (tile.y, tile.x));
+        ring.truncate(EQUAL_PATCHES);
+        let mut template = forage.patches.get(&ring[0]).unwrap().clone();
+        template.biomass = RICH_PATCH_STOCK;
+        template.carrying_capacity = RICH_PATCH_STOCK;
+        for tile in &ring {
+            forage.patches.insert(*tile, template.clone());
+        }
+        forage.patches.retain(|tile, _| ring.contains(tile));
+        ring
+    };
+    {
+        let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
+        cohort.children = scalar_from_f32(0.0);
+        cohort.elders = scalar_from_f32(0.0);
+    }
+    // The same ground and the same flora under every patch, so what one hand brings home is the same.
+    let entities: Vec<Entity> = tiles
+        .iter()
+        .map(|at| {
+            app.world
+                .resource::<core_sim::TileRegistry>()
+                .index(at.x, at.y)
+                .expect("on the map")
+        })
+        .collect();
+    let flora_of = |app: &App, entity: Entity| -> Vec<String> {
+        let tile = app.world.get::<core_sim::Tile>(entity).unwrap();
+        let flora = app.world.resource::<core_sim::FloraConfigHandle>().get();
+        let labor = app.world.resource::<LaborConfigHandle>().get();
+        let seed = app.world.resource::<SimulationConfig>().map_seed;
+        core_sim::tile_flora_composition(&flora, &labor.forage, tile, seed)
+            .iter()
+            .map(|share| share.species.clone())
+            .collect()
+    };
+    let originals: Vec<Vec<String>> = entities.iter().map(|e| flora_of(&app, *e)).collect();
+    let (terrain, species): (_, Vec<String>) = {
+        let tile = app.world.get::<core_sim::Tile>(entities[0]).unwrap();
+        let flora = app.world.resource::<core_sim::FloraConfigHandle>().get();
+        let labor = app.world.resource::<LaborConfigHandle>().get();
+        let seed = app.world.resource::<SimulationConfig>().map_seed;
+        (
+            tile.terrain,
+            core_sim::tile_flora_composition(&flora, &labor.forage, tile, seed)
+                .iter()
+                .map(|share| share.species.clone())
+                .collect(),
+        )
+    };
+    for entity in entities {
+        let mut ground = app.world.get_mut::<core_sim::Tile>(entity).unwrap();
+        ground.terrain = terrain;
+        ground.flora_override = Some(species.clone());
+    }
+    // One gathering site, cloned under every patch.
+    let template = app
+        .world
+        .resource::<core_sim::FoodSiteRegistry>()
+        .sites()
+        .iter()
+        .find(|site| site.position == tiles[0])
+        .cloned()
+        .expect("**LIVENESS**: the first patch is a gathering site");
+    let sites = tiles
+        .iter()
+        .map(|tile| {
+            let mut site = template.clone();
+            site.position = *tile;
+            site
+        })
+        .collect();
+    app.world
+        .resource_mut::<core_sim::FoodSiteRegistry>()
+        .set_sites(sites);
+    set_target(&mut app, band, FOOD, A_SMALL_FOOD_TARGET);
+    set_larder_with_hands(
+        &mut app,
+        band,
+        NEED * A_SMALL_FOOD_TARGET as f32,
+        A_SMALL_BAND,
+    );
+    (app, band, tiles, originals)
+}
+
+/// **EQUAL, RICH PATCHES AT ONE DISTANCE, A WANT ONE COVERS: THE SAME PATCH EVERY TURN.** A patch's
+/// cap falls as a turn's take draws it down, so on the cap alone the chief hopped between patches.
+#[test]
+fn a_chief_keeps_gathering_the_patch_he_works_among_equally_close_ones() {
+    let (mut app, band, _tiles, _) = equal_patch_world();
+    let mut seen = Vec::new();
+    for _ in 0..STEADY_TURNS {
+        core_sim::run_turn(&mut app);
+        let shares = food_share_tiles(&app, band);
+        assert_eq!(shares.len(), 1, "one patch covers the want: {shares:?}");
+        seen.push(shares[0]);
+    }
+    assert!(
+        seen.iter().all(|tile| *tile == seen[0]),
+        "the chief hopped between patches: {seen:?}"
+    );
+}
+
+/// **A CLOSER PATCH STILL WINS OVER THE ONE HE WORKS.**
+#[test]
+fn a_closer_patch_still_wins_over_the_one_he_works_for_food() {
+    let (mut app, band, tiles, _) = equal_patch_world();
+    for _ in 0..3 {
+        core_sim::run_turn(&mut app);
+    }
+    let worked = food_share_tiles(&app, band)[0];
+    let (distance, _) = distance_and_range(&app, band);
+    let closer = {
+        let mut forage = app.world.resource_mut::<core_sim::ForageRegistry>();
+        let template = forage.patches.get(&worked).unwrap().clone();
+        let candidates: Vec<bevy::prelude::UVec2> = (0..64u32)
+            .flat_map(|y| (0..64u32).map(move |x| bevy::prelude::UVec2::new(x, y)))
+            .filter(|tile| distance(*tile) < distance(worked) && !tiles.contains(tile))
+            .collect();
+        let near = *candidates
+            .iter()
+            .min_by_key(|tile| (distance(**tile), tile.y, tile.x))
+            .expect("**LIVENESS**: a nearer tile");
+        forage.patches.insert(near, template);
+        near
+    };
+    let mut sites: Vec<core_sim::FoodSiteEntry> = app
+        .world
+        .resource::<core_sim::FoodSiteRegistry>()
+        .sites()
+        .to_vec();
+    let mut site = sites[0].clone();
+    site.position = closer;
+    sites.push(site);
+    app.world
+        .resource_mut::<core_sim::FoodSiteRegistry>()
+        .set_sites(sites);
+    core_sim::run_turn(&mut app);
+    assert_eq!(
+        food_share_tiles(&app, band).first(),
+        Some(&closer),
+        "the nearer patch is ranked ahead of the worked one"
+    );
+}
+
+/// **AN EQUALLY CLOSE PATCH WITH A BETTER NET PER HAND STILL WINS.** Net per hand stays ahead of the
+/// worked rank: some other patch's own flora, given to a patch he is not working, is taken up.
+#[test]
+fn an_equally_close_patch_with_a_better_net_per_hand_still_wins_for_food() {
+    let (_, _, _, originals) = equal_patch_world();
+    let mut every_species: Vec<String> = originals.concat();
+    every_species.sort();
+    every_species.dedup();
+    let singles: Vec<Vec<String>> = every_species.iter().map(|one| vec![one.clone()]).collect();
+    let mut moved = 0;
+    for flora in originals.iter().chain(singles.iter()) {
+        let (mut app, band, tiles, _) = equal_patch_world();
+        for _ in 0..3 {
+            core_sim::run_turn(&mut app);
+        }
+        let worked = food_share_tiles(&app, band)[0];
+        let other = *tiles.iter().find(|tile| **tile != worked).unwrap();
+        let entity = app
+            .world
+            .resource::<core_sim::TileRegistry>()
+            .index(other.x, other.y)
+            .unwrap();
+        app.world
+            .get_mut::<core_sim::Tile>(entity)
+            .unwrap()
+            .flora_override = Some(flora.clone());
+        core_sim::run_turn(&mut app);
+        moved += usize::from(food_share_tiles(&app, band).first() == Some(&other));
+    }
+    assert!(
+        moved > 0,
+        "**LIVENESS**: a patch with a better basket is taken up over the worked one"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// A store's keeping row is no food row
+// ---------------------------------------------------------------------------------------------
+
+/// **A STORE ROW THE CHIEF LISTS UNDER HIS FOOD ORDER MAY BE STOPPED; A FOOD ROW MAY NOT.** A rival
+/// seat's `drop_store` sends `stop_labor` on the pit's row; it was refused every turn as "the chief
+/// keeps food on hand". The stop is accepted, and the chief's managing pass does not bring the row back.
+#[test]
+fn a_store_row_listed_under_the_food_order_can_be_stopped_and_stays_stopped() {
+    let (mut app, band) = world();
+    app.update();
+    set_target(&mut app, band, FOOD, 1000);
+    set_larder(&mut app, band, NEED);
+    let at = band_tile(&app, band);
+    pit_holding_turns(&mut app, band, at, PIT_TURNS);
+    let store = LaborTarget::Tile {
+        tile: at,
+        branch: pit_branch(),
+    };
+    let store_key = source_key(&store).expect("a store row has a key");
+    {
+        let mut allocation = app.world.get_mut::<LaborAllocation>(band).unwrap();
+        assert!(allocation.set_staffed_row(store.clone(), None, None));
+        allocation
+            .order_rows
+            .insert(store_key.clone(), FOOD.to_string());
+    }
+    core_sim::staffing::restaff_band(&mut app.world, band);
+    let selected = core_sim::labor_commands::selected_band(&app.world, band);
+
+    // A listed food row is still refused: the chief keeps food on hand.
+    let food_row = {
+        let allocation = app.world.get::<LaborAllocation>(band).unwrap();
+        allocation
+            .assignments
+            .iter()
+            .map(|row| row.target.clone())
+            .find(|target| {
+                source_key(target).is_some_and(|key| {
+                    key.starts_with("f:") && allocation.order_rows.contains_key(&key)
+                })
+            })
+            .expect("**LIVENESS**: the chief lists a forage row")
+    };
+    assert!(
+        core_sim::labor_commands::kept_on_hand_refusal(&app.world, &selected, &food_row).is_some(),
+        "a listed food row is still refused"
+    );
+    // The store row is not.
+    assert!(
+        core_sim::labor_commands::kept_on_hand_refusal(&app.world, &selected, &store).is_none(),
+        "a store's keeping row is no food row"
+    );
+    assert!(core_sim::drop_holding_and_cancel_ring(
+        &mut app.world,
+        band,
+        &store
+    ));
+    core_sim::staffing::restaff_band(&mut app.world, band);
+    for _ in 0..3 {
+        app.update();
+        let allocation = app.world.get::<LaborAllocation>(band).unwrap();
+        assert!(
+            !allocation
+                .assignments
+                .iter()
+                .any(|row| row.target.same_source(&store)),
+            "the chief's managing pass does not bring the store row back"
+        );
+        assert!(!allocation.order_rows.contains_key(&store_key));
+    }
 }

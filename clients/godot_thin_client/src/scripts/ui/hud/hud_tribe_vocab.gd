@@ -41,6 +41,9 @@ const WORK_WORKERS := "workers"
 const PROPOSAL_KEY := "key"
 const PROPOSAL_KIND := "kind"
 const PROPOSAL_TEXT := "text"
+## What is proposed (`Storehouse`, `Road`) and for whom (`For Duskmere's goods`): the orb row's label and detail.
+const PROPOSAL_TITLE := "title"
+const PROPOSAL_PURPOSE := "purpose"
 const PROPOSAL_TILE_X := "tile_x"
 const PROPOSAL_TILE_Y := "tile_y"
 const PROPOSAL_FOR_BAND := "for_band"
@@ -109,10 +112,16 @@ const FOLD_OPEN_TIP := "Show this band's work"
 const FOLD_CLOSED_TIP := "Hide this band's work"
 const OPEN_BAND_TIP := "Open %s's own panel"
 const WORK_NAME_FORMAT := "%s (%d, %d)"
-const HANDED_ONE_FORMAT := "handed to %s"
-const HANDED_MANY_SEPARATOR := ", then "
+## A shared work belongs to the tribe, not to a band: its row says only the workers on it, over what it wants now
+## where the wire says (`WORKERS_OF_FORMAT`), else the bare count. The hover names who sends them.
 const WORKERS_FORMAT := "%d workers"
 const WORKERS_ONE := "1 worker"
+const WORKERS_OF_FORMAT := "%d of %d workers"
+const WORK_SENDERS_FORMAT := "%s %d"
+const WORK_SENDERS_SEPARATOR := "\n"
+## The hover on a shared work's row: pressing it goes to the tile, nothing more.
+const WORK_ROW_TIP := "Go to this tile."
+const WORK_OPEN_SHEET_TIP := "Open this work's crew sheet."
 const STOP_LABEL := "✕ Stop"
 const STOP_TIP := "Stop this shared work"
 ## `stop` rows address the work by its tile and branch.
@@ -150,13 +159,11 @@ const ROAD_VERB_RUNGS := {
 }
 
 # ---- the `Band:` picker ----------------------------------------------------------------------------
-const PICKER_FOLD_OPEN_TIP := "Hide the tribe's bands"
-const PICKER_FOLD_CLOSED_TIP := "Pick one of the tribe's bands"
+## The fold is the LAST ENTRY of the pulldown, in these words, on the `Band:` row and the Production strip alike.
+const PICKER_FOLD_SHOW_ENTRY := "Show bands under their tribes"
+const PICKER_FOLD_HIDE_ENTRY := "Fold bands into their tribes"
 const PICKER_MEMBER_INDENT := 1
-const PICKER_FOLD_WIDTH := 24.0
 const PICKER_TRIBE_LABEL_FORMAT := "%s"
-const PICKER_ASIDE := "Joins the tribe's shared works."
-const PICKER_FOLD_META := "tribe_picker_fold"
 const PICKER_META := "tribe_band_picker"
 
 ## Set on the band handed to `ProductionController.launch` when the `\u2692` was pressed on the tribe's page.
@@ -164,11 +171,13 @@ const OPEN_TRIBE_KEY := "open_tribe_entry"
 
 # ---- the orb row -----------------------------------------------------------------------------------
 const ORB_KIND := "tribe_proposal"
-const ORB_LABEL_FORMAT := "%s — %s"
-const ORB_DETAIL := "The tribe's leader proposes"
+## The orb row's label for every kind: `Storehouse · Sovrak tribe`.
+const ORB_LABEL_FORMAT := "%s · %s"
 const ORB_PROPOSAL_TRIBE_FLAG := "tribe"
 const ORB_PROPOSAL_TRIBE_ID := "tribe_id"
-const ORB_PROPOSAL_APPROVE_TOOLTIP := "The tribe's leader raises this at once."
+const ORB_PROPOSAL_APPROVE_TOOLTIP := "Work starts at once."
+## The dock line when the player approves.
+const ORB_APPROVED_MESSAGE := "The tribe will build it."
 const ORB_PROPOSAL_NOT_NOW_TOOLTIP := "Hide this proposal for a while."
 const ORB_APPROVE := "approve"
 const ORB_DEFER := "defer"
@@ -292,8 +301,6 @@ const WARD_NAME_FORMAT := "%s ward"
 const CITY_FAILING_FORMAT := "Failing: short of %s · %d turns left"
 const CITY_FAILING_ONE_TURN := "Failing: short of %s · 1 turn left"
 const CITY_FAILING_TOOLTIP := "The wards together miss what a city needs.\nMeet it again before the turns run out, or the city falls."
-const CITY_PICKER_FOLD_OPEN_TIP := "Hide the city's wards"
-const CITY_PICKER_FOLD_CLOSED_TIP := "Pick one of the city's wards"
 const CITY_PAGE_META := "city_page"
 const CITY_FAILING_META := "city_failing_line"
 const WARD_FOCUS_PICKER_META := "ward_focus_picker"

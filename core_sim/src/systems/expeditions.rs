@@ -925,6 +925,15 @@ pub struct BandMovementParams<'w> {
     pub turn_walks: ResMut<'w, crate::movement::TurnWalks>,
     pub movement: Res<'w, crate::movement_config::MovementConfigHandle>,
     pub equipment_config: Res<'w, crate::equipment_config::EquipmentConfigHandle>,
+    /// **The stores a long move puts its shed into** before it loses the rest (#1077,
+    /// `crate::goods_cache`): the keeping table, the improvements and the cities that decide which
+    /// stores a band may use.
+    pub demographics: Res<'w, crate::demographics_config::DemographicsConfigHandle>,
+    pub logistics: Res<'w, crate::LogisticsConfigHandle>,
+    /// Where a long move's real losses are written for the storage lesson.
+    pub goods_weather: Option<ResMut<'w, crate::weathering::GoodsWeather>>,
+    pub improvements: Option<ResMut<'w, crate::tile_improvement::TileImprovementRegistry>>,
+    pub cities: Option<Res<'w, crate::city::CityRegistry>>,
 }
 
 /// One band on the move, with what a departure's long-move shed touches.
@@ -1057,6 +1066,26 @@ pub fn advance_band_movement(
                             crate::roaming_skills::TRAVOIS_DISCOVERY_ID,
                         )
                     }));
+                // **The stores in reach of the tile it LEAVES**, own nearest first.
+                let cache_sites = band_id
+                    .zip(params.improvements.as_deref())
+                    .map(|(band, improvements)| {
+                        let demographics = params.demographics.get();
+                        crate::fixed_store::owned_stores_in_reach(
+                            &crate::spoilage::PreservationScene {
+                                keeping: &demographics.keeping,
+                                ladder: &ladder,
+                                improvements,
+                                reach_tiles: params.supply.get().reach_tiles,
+                                grid: (width, wrap_horizontal),
+                                cities: params.cities.as_deref(),
+                            },
+                            *band,
+                            cohort.faction,
+                            current,
+                        )
+                    })
+                    .unwrap_or_default();
                 if let Some((entry, shed_share)) = shed_at_departure(
                     &mut cohort,
                     equipment.as_mut().map(Mut::reborrow),
@@ -1064,6 +1093,10 @@ pub fn advance_band_movement(
                     band_id,
                     &carry,
                     &params.materials.get(),
+                    params.improvements.as_deref_mut(),
+                    &cache_sites,
+                    &params.logistics.get().weathering,
+                    params.goods_weather.as_deref_mut(),
                     tick,
                 ) {
                     params.event_log.push(entry);
@@ -1305,6 +1338,7 @@ pub fn follow_hunted_herds(
 /// is left behind is **lost**. The dropped food is booked on the food ledger's `left_behind` term so
 /// the identity still closes. Returns the feed line naming roughly what was left, or `None` when
 /// nothing is shed.
+#[allow(clippy::too_many_arguments)] // the long move's shed reads the band, its kit, the carry and the stores
 fn shed_at_departure(
     cohort: &mut PopulationCohort,
     mut equipment: Option<Mut<BandEquipment>>,
@@ -1312,6 +1346,10 @@ fn shed_at_departure(
     band_id: Option<&BandId>,
     carry: &crate::carry::CarryConfig,
     materials_cfg: &crate::materials_config::MaterialsConfig,
+    improvements: Option<&mut crate::tile_improvement::TileImprovementRegistry>,
+    cache_sites: &[crate::fixed_store::StoreSite],
+    weathering: &crate::logistics_config::WeatheringConfig,
+    goods_weather: Option<&mut crate::weathering::GoodsWeather>,
     tick: u64,
 ) -> Option<(CommandEventEntry, f32)> {
     let plan = crate::carry::plan_long_move_shed(
@@ -1333,16 +1371,61 @@ fn shed_at_departure(
         carry,
         materials_cfg,
     );
-    let food_left =
-        crate::carry::shed_for_long_move(&mut cohort.stores, equipment.as_deref_mut(), &plan);
+    // **THE SHED GOES INTO THE STORES IN REACH FIRST** (#1077): what fits is put away - food by
+    // keeping class into a food store, gear and materials into a storehouse - and only the rest is
+    // lost. The plan is the pure `goods_cache::plan_cache` the snapshot forecast reads too.
+    let rooms = improvements
+        .as_deref()
+        .map(|registry| crate::goods_cache::rooms_of(cache_sites, registry, carry, materials_cfg))
+        .unwrap_or_default();
+    let cache = crate::goods_cache::plan_cache(
+        &plan,
+        &cohort.stores,
+        &rooms,
+        carry,
+        materials_cfg,
+        weathering,
+    );
+    let mut taken =
+        crate::goods_cache::take_shed(&mut cohort.stores, equipment.as_deref_mut(), &plan);
+    let food_taken = taken.food.total();
+    let (food_put, crossings) = match improvements {
+        Some(registry) => crate::goods_cache::apply_cache(&cache, &rooms, &mut taken, registry),
+        None => (scalar_zero(), Vec::new()),
+    };
+    let food_left = food_taken - food_put;
     // **Booked on the food ledger, or the identity is false on the turn a band walks away** — the
-    // larder fell by food that passed through no income, meal, rot or transfer.
+    // larder fell by food that passed through no income, meal, rot or transfer: the part put away
+    // is `foodIntoStore`, the part lost is `foodLeftBehind`.
+    cohort.last_food_into_store += food_put.to_f32();
     if let Some(allocation) = allocation {
         allocation.last_food_left_behind += food_left.to_f32();
+        for crossing in crossings {
+            allocation.book_crossing(crossing);
+        }
     }
     let food = food_left.to_f32();
-    let items = plan.item_units();
-    let materials = plan.material_units().to_f32();
+    let items = plan.item_units().saturating_sub(cache.item_units());
+    let materials = (plan.material_units().to_f32() - cache.material_units()).max(0.0);
+    if let (Some(weather), Some(band)) = (goods_weather, band_id) {
+        let lost_items = plan.item_units().saturating_sub(cache.item_units());
+        let lost_materials: f32 = plan
+            .materials
+            .iter()
+            .map(|(id, amount)| {
+                (amount.to_f32() - cache.material_of(id)).max(0.0)
+                    * crate::carry::material_weight(materials_cfg, id).to_f32()
+            })
+            .sum();
+        let entry = weather.moved.entry(*band).or_default();
+        entry.food += food_left.to_f32();
+        entry.goods_weight += lost_items as f32 * carry.item_carry_weight + lost_materials;
+    }
+    let (stored_food, stored_items, stored_materials) = (
+        food_put.to_f32(),
+        cache.item_units(),
+        cache.material_units(),
+    );
     // `band=` is the durable `BandId`, never the entity — the token the client joins on.
     let (label, band_token) = band_id.map_or_else(
         || ("A band".to_string(), String::new()),
@@ -1359,11 +1442,20 @@ fn shed_at_departure(
         cohort.faction,
         format!(
             "{label} left behind {food:.0} food, {items} gear, {materials:.0} material - too far \
-             to carry"
+             to carry{stored}",
+            stored = if stored_food > 0.0 || stored_items > 0 || stored_materials > 0.0 {
+                format!(
+                    "; put away in a store: {stored_food:.0} food, {stored_items} gear, \
+                     {stored_materials:.0} material"
+                )
+            } else {
+                String::new()
+            }
         ),
         Some(format!(
             "status=left_behind action=move_band food={food:.2} items={items} \
-             materials={materials:.2}{band_token}"
+             materials={materials:.2} stored_food={stored_food:.2} stored_items={stored_items} \
+             stored_materials={stored_materials:.2}{band_token}"
         )),
     );
     let entry = match band_id {

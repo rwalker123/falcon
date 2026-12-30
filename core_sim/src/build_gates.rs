@@ -878,6 +878,12 @@ pub fn place_tile_improvement_root(
             tile.x, tile.y
         ));
     }
-    improvements.place_owned(tile, branch, faction, placing_band, &ladder);
+    improvements.place_owned(
+        tile,
+        branch,
+        faction,
+        placing_band.map(crate::tile_improvement::StoreOwner::Band),
+        &ladder,
+    );
     Ok(())
 }

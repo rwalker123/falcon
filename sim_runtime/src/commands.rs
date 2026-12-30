@@ -230,6 +230,15 @@ pub enum BenchMoveTarget {
     KitOrder(u32),
 }
 
+/// **A fixed store named by its tile and branch** - the source of a `supply_move` that fetches from an
+/// open store (#1077).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupplyStoreSource {
+    pub x: u32,
+    pub y: u32,
+    pub branch: String,
+}
+
 /// Supported command payloads.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
@@ -591,6 +600,9 @@ pub enum CommandPayload {
         to_band: u64,
         good: String,
         amount: u32,
+        /// Set when the goods come out of an open store rather than a band; `from_band` then repeats
+        /// `to_band` (#1077).
+        store: Option<SupplyStoreSource>,
     },
     /// **Queue moves covering a band's short goods** (`supply_fill <faction> <to> [<good>]`).
     SupplyFill {
@@ -610,6 +622,16 @@ pub enum CommandPayload {
         band_id: u64,
         good: String,
         value: u32,
+    },
+    /// **A tribe store's goal for one good** (`store_goal <faction> <x> <y> <branch> <good> <n|clear>`):
+    /// `value` `None` clears it.
+    StoreGoal {
+        faction_id: u32,
+        x: u32,
+        y: u32,
+        branch: String,
+        good: String,
+        value: Option<u32>,
     },
     /// **"Not now" on a proposed build** (`defer_proposal <faction> <band> <build-key>`).
     DeferProposal {
@@ -2783,12 +2805,18 @@ impl CommandEnvelope {
                 to_band,
                 good,
                 amount,
+                store,
             } => pb::command_envelope::Command::SupplyMove(pb::SupplyMoveCommand {
                 faction_id: *faction_id,
                 from_band: *from_band,
                 to_band: *to_band,
                 good: good.clone(),
                 amount: *amount,
+                store: store.as_ref().map(|store| pb::SupplyStoreSource {
+                    x: store.x,
+                    y: store.y,
+                    branch: store.branch.clone(),
+                }),
             }),
             CommandPayload::SupplyFill {
                 faction_id,
@@ -2818,6 +2846,22 @@ impl CommandEnvelope {
                 band_id: *band_id,
                 good: good.clone(),
                 value: *value,
+            }),
+            CommandPayload::StoreGoal {
+                faction_id,
+                x,
+                y,
+                branch,
+                good,
+                value,
+            } => pb::command_envelope::Command::StoreGoal(pb::StoreGoalCommand {
+                faction_id: *faction_id,
+                x: *x,
+                y: *y,
+                branch: branch.clone(),
+                good: good.clone(),
+                value: value.unwrap_or_default(),
+                clear: value.is_none(),
             }),
             CommandPayload::DeferProposal {
                 faction_id,
@@ -4021,6 +4065,11 @@ impl CommandEnvelope {
                 to_band: cmd.to_band,
                 good: cmd.good,
                 amount: cmd.amount,
+                store: cmd.store.map(|store| SupplyStoreSource {
+                    x: store.x,
+                    y: store.y,
+                    branch: store.branch,
+                }),
             },
             pb::command_envelope::Command::SupplyFill(cmd) => CommandPayload::SupplyFill {
                 faction_id: cmd.faction_id,
@@ -4037,6 +4086,14 @@ impl CommandEnvelope {
                 band_id: cmd.band_id,
                 good: cmd.good,
                 value: cmd.value,
+            },
+            pb::command_envelope::Command::StoreGoal(cmd) => CommandPayload::StoreGoal {
+                faction_id: cmd.faction_id,
+                x: cmd.x,
+                y: cmd.y,
+                branch: cmd.branch,
+                good: cmd.good,
+                value: (!cmd.clear).then_some(cmd.value),
             },
             pb::command_envelope::Command::DeferProposal(cmd) => CommandPayload::DeferProposal {
                 faction_id: cmd.faction_id,

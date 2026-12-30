@@ -68,6 +68,22 @@ use crate::profile::FoodFloors;
 use crate::view::{band_tile, row_key, SeatMemory, SeatView, WORKED_DEAD_AT_ONCE};
 use ledger::{Book, Reassignment, BEST_FLOOR};
 
+/// **THE BAND'S STEADY FOOD INCOME** - every row's [`eaten_realized`] summed: the long-run average
+/// of what its rows take and the band can eat. `food_income` is what landed THIS turn, and a hunt
+/// row lands in lumps (nothing on a wait turn, a whole animal on a kill turn), so a reading of the
+/// band's earning that rests on it flickers from turn to turn. The one place the sum is stated.
+pub(crate) fn steady_income(band: &PopulationCohortState) -> f32 {
+    band.labor_assignments.iter().map(eaten_realized).sum()
+}
+
+/// **Is the band's food income below its need?** The trigger of the income search (*negative
+/// income*), and the reading a store order must not pass: the one place it is stated. It compares
+/// the band's [`steady_income`] with `food_need`, never the turn's landing, so one lean hunt turn
+/// is not a band earning less than it eats.
+pub(crate) fn income_below_need(band: &PopulationCohortState) -> bool {
+    steady_income(band) < band.food_need
+}
+
 /// The food in `band`'s larder: `stores[FOOD_CARGO_KEY]`, the wire's fixed-point divided out as
 /// the scoreboard does.
 pub(crate) fn food_on_hand(band: &PopulationCohortState) -> f32 {
@@ -112,8 +128,12 @@ pub const INTENT_SPLIT: &str = "split";
 pub const INTENT_SETTLE: &str = "settle";
 /// The intent of ordering a storage build (a drying rack, a pit) that saves spoiling food.
 pub const INTENT_STORAGE: &str = "storage";
+/// The intent of stopping the keeping of a store that has become a loss.
+pub const INTENT_DROP_STORE: &str = "drop_store";
 /// The intent of answering a chief's build proposal (approve or "Not now").
 pub const INTENT_PROPOSAL: &str = "proposal";
+/// The intent of approving the tribe leader's storage proposal for this band.
+pub const INTENT_TRIBE_STORE: &str = "tribe_store";
 pub const INTENT_HUNT: &str = "hunt";
 pub const INTENT_UPGRADE: &str = "upgrade";
 pub const INTENT_DRAWDOWN: &str = "drawdown";
@@ -633,8 +653,12 @@ impl Specialist for Food {
             }
             out.proposals
                 .extend(self.draw_down_to_survive(view, plan, memory, band, &in_force));
-            out.proposals.extend(self.build_storage(band));
-            out.proposals.extend(self.answer_proposal(band));
+            out.proposals.extend(self.build_storage(memory, band));
+            out.proposals.extend(self.answer_proposal(memory, band));
+            out.proposals
+                .extend(self.answer_tribe_proposal(memory, band));
+            out.proposals
+                .extend(self.drop_lossy_store(band, &view.snapshot));
         }
         // **No rule opens, restaffs or builds on a source this people promised to leave or that is
         // held against it** (`docs/plan_warn_off.md` §2, §3). The source lists already leave one
@@ -943,6 +967,30 @@ pub(crate) mod tests {
         Food::new(FACTION, profile.food)
     }
 
+    /// A store's build and keeping work small enough that the fixture band's saves pay it back.
+    const CHEAP_BUILD_WORK: f32 = 10.0;
+    const CHEAP_UPKEEP_WORK: f32 = 0.1;
+
+    /// The fixture band, fed: its income twice its need, so no store order is held back by income.
+    /// A band fed twice over: this turn's landing and its rows' steady income both read twice the
+    /// need. The steady figure is a row of no kind that only states its `realized_yield`
+    /// ([`with_steady_income`]).
+    fn fed(mut band: PopulationCohortState) -> PopulationCohortState {
+        let fed_twice = band.food_need * 2.0;
+        band.food_income = fed_twice;
+        with_steady_income(band, fed_twice)
+    }
+
+    /// `band` with its rows' steady income ([`steady_income`]) read as `income`: one row of no
+    /// kind, so no rule works it, stating the `realized_yield` alone.
+    fn with_steady_income(mut band: PopulationCohortState, income: f32) -> PopulationCohortState {
+        band.labor_assignments.push(LaborAssignmentState {
+            realized_yield: income,
+            ..Default::default()
+        });
+        band
+    }
+
     pub fn own_band(view: &SeatView) -> &PopulationCohortState {
         view.own_bands(FACTION).next().unwrap()
     }
@@ -1005,9 +1053,12 @@ pub(crate) mod tests {
             material_needed: 4.0,
             material_on_hand: 4.0,
             tile_kept: false,
+            goods_saved: 0.0,
+            build_work: CHEAP_BUILD_WORK,
+            upkeep_work: CHEAP_UPKEEP_WORK,
         };
         let band = |save: StorageSaveState, chief: bool| {
-            let mut band = own_band(&a_view()).clone();
+            let mut band = fed(own_band(&a_view()).clone());
             band.storage_build_min_saved = THRESHOLD;
             band.storage_saves = vec![save];
             if chief {
@@ -1016,7 +1067,7 @@ pub(crate) mod tests {
             band
         };
         let proposal = food()
-            .build_storage(&band(ready.clone(), false))
+            .build_storage(&memory(), &band(ready.clone(), false))
             .expect("liveness: the ready save is ordered");
         assert!(matches!(
             &proposal.commands[0],
@@ -1026,20 +1077,86 @@ pub(crate) mod tests {
         let withheld = |change: fn(&mut StorageSaveState)| {
             let mut save = ready.clone();
             change(&mut save);
-            food().build_storage(&band(save, false)).is_none()
+            food()
+                .build_storage(&memory(), &band(save, false))
+                .is_none()
         };
         assert!(withheld(|s| s.lesson_known = false));
         assert!(withheld(|s| s.declared = true));
         assert!(withheld(|s| s.food_saved = THRESHOLD / 2.0));
         assert!(withheld(|s| s.material_on_hand = 0.0));
         assert!(
-            food().build_storage(&band(ready.clone(), true)).is_none(),
+            food()
+                .build_storage(&memory(), &band(ready.clone(), true))
+                .is_none(),
             "a band with a chief is offered the build as a proposal, not declared for"
         );
         // A band short of food builds no storage.
         let mut short = band(ready, false);
         short.turns_of_food = 0.0;
-        assert!(food().build_storage(&short).is_none());
+        assert!(food().build_storage(&memory(), &short).is_none());
+    }
+
+    /// **A tribe member leaves its tile stores to its tribe** (#1077): a leaderless member orders no
+    /// pit or storehouse itself (its drying rack stays its own), and approves the tribe leader's
+    /// storage proposal when it names that band.
+    #[test]
+    fn a_tribe_member_leaves_tile_stores_to_the_tribe_and_approves_its_proposal() {
+        use sim_runtime::StorageSaveState;
+        const THRESHOLD: f32 = 0.2;
+        let save = |rung: &str, tile_kept: bool| StorageSaveState {
+            rung: rung.to_string(),
+            keeping: "grain".to_string(),
+            food_saved: THRESHOLD * 2.0,
+            lesson_known: true,
+            declared: false,
+            material_id: "wood".to_string(),
+            material_needed: 4.0,
+            material_on_hand: 4.0,
+            tile_kept,
+            goods_saved: 0.0,
+            build_work: CHEAP_BUILD_WORK,
+            upkeep_work: CHEAP_UPKEEP_WORK,
+        };
+        let member = |save: StorageSaveState, tribe: &str| {
+            let mut band = fed(own_band(&a_view()).clone());
+            band.storage_build_min_saved = THRESHOLD;
+            band.storage_saves = vec![save];
+            band.tribe_name = tribe.to_string();
+            band
+        };
+        let pit = save("food_stores:storage_pit", true);
+        assert!(food()
+            .build_storage(&memory(), &member(pit.clone(), ""))
+            .is_some());
+        assert!(food()
+            .build_storage(&memory(), &member(pit.clone(), "Reed tribe"))
+            .is_none());
+        assert!(food()
+            .build_storage(
+                &memory(),
+                &member(save("camp_stores:drying_rack", false), "Reed tribe")
+            )
+            .is_some());
+        let mut band = member(pit, "Reed tribe");
+        band.tribe_proposal = sim_runtime::TribeProposalState {
+            key: "storage:food_stores:storage_pit@3,4".to_string(),
+            kind: "storage".to_string(),
+            for_band: band.band_id,
+            ..sim_runtime::TribeProposalState::default()
+        };
+        let answer = food()
+            .answer_tribe_proposal(&memory(), &band)
+            .expect("the proposal names this band");
+        assert!(matches!(
+            &answer.commands[0],
+            CommandPayload::TribeOrder {
+                action: sim_runtime::TribeOrderAction::ApproveProposal { key },
+                ..
+            } if key == "storage:food_stores:storage_pit@3,4"
+        ));
+        band.tribe_proposal.for_band += 1;
+        assert!(food().answer_tribe_proposal(&memory(), &band).is_none());
     }
 
     /// **The seat answers a chief's proposal as a player would**: approve a storage build that saves
@@ -1053,10 +1170,12 @@ pub(crate) mod tests {
             keeping: "flesh".to_string(),
             food_saved: THRESHOLD * 2.0,
             lesson_known: true,
+            build_work: CHEAP_BUILD_WORK,
+            upkeep_work: CHEAP_UPKEEP_WORK,
             ..Default::default()
         };
         let band = |saved: f32, turns_of_food: f32| {
-            let mut band = own_band(&a_view()).clone();
+            let mut band = fed(own_band(&a_view()).clone());
             band.storage_build_min_saved = THRESHOLD;
             band.leader_kind = 1;
             band.turns_of_food = turns_of_food;
@@ -1071,7 +1190,7 @@ pub(crate) mod tests {
         };
         let answer = |band: &PopulationCohortState| {
             food()
-                .answer_proposal(band)
+                .answer_proposal(&memory(), band)
                 .expect("a proposal is answered")
                 .commands
                 .remove(0)
@@ -1106,6 +1225,298 @@ pub(crate) mod tests {
         ));
         let mut none = band(THRESHOLD, 40.0);
         none.chief_proposals.clear();
-        assert!(food().answer_proposal(&none).is_none());
+        assert!(food().answer_proposal(&memory(), &none).is_none());
+    }
+
+    /// **A storehouse is ordered (leaderless) or approved (led) on its own lever, after food storage**:
+    /// at `storehouseBuildMinSaved` it goes, a hair under it it does not, a food build that qualifies
+    /// goes first, a declared one is never ordered twice, and a band short of food builds neither.
+    #[test]
+    fn a_storehouse_is_built_on_its_own_lever_and_after_food_storage() {
+        use sim_runtime::{ChiefProposalState, StorageSaveState};
+        const GOODS_MIN: f32 = 0.5;
+        const FOOD_MIN: f32 = 0.2;
+        let house = |goods_saved: f32| StorageSaveState {
+            rung: "goods_stores:storehouse".to_string(),
+            goods_saved,
+            lesson_known: true,
+            tile_kept: true,
+            build_work: CHEAP_BUILD_WORK,
+            upkeep_work: CHEAP_UPKEEP_WORK,
+            ..Default::default()
+        };
+        let rack = StorageSaveState {
+            rung: "camp_stores:drying_rack".to_string(),
+            keeping: "flesh".to_string(),
+            food_saved: FOOD_MIN * 2.0,
+            lesson_known: true,
+            build_work: CHEAP_BUILD_WORK,
+            upkeep_work: CHEAP_UPKEEP_WORK,
+            ..Default::default()
+        };
+        let band = |saves: Vec<StorageSaveState>| {
+            let mut band = fed(own_band(&a_view()).clone());
+            band.storage_build_min_saved = FOOD_MIN;
+            band.storehouse_build_min_saved = GOODS_MIN;
+            band.storage_saves = saves;
+            band
+        };
+        let branch_of = |proposal: Proposal| match &proposal.commands[0] {
+            CommandPayload::AssignLabor { species, .. } => species.clone().unwrap(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            branch_of(
+                food()
+                    .build_storage(&memory(), &band(vec![house(GOODS_MIN)]))
+                    .expect("at the lever")
+            ),
+            "goods_stores"
+        );
+        assert!(food()
+            .build_storage(&memory(), &band(vec![house(GOODS_MIN - 0.01)]))
+            .is_none());
+        assert_eq!(
+            branch_of(
+                food()
+                    .build_storage(&memory(), &band(vec![house(GOODS_MIN * 2.0), rack]))
+                    .expect("both qualify")
+            ),
+            "camp_stores",
+            "food storage first"
+        );
+        let mut declared = house(GOODS_MIN * 2.0);
+        declared.declared = true;
+        assert!(food()
+            .build_storage(&memory(), &band(vec![declared]))
+            .is_none());
+        let mut short = band(vec![house(GOODS_MIN)]);
+        short.turns_of_food = 0.0;
+        assert!(food().build_storage(&memory(), &short).is_none());
+        // Once a storehouse stands with room, `goodsSaved` publishes no row: nothing is ordered.
+        assert!(food().build_storage(&memory(), &band(Vec::new())).is_none());
+        // A led band's proposal is judged on the same lever.
+        let led = |goods_saved: f32| {
+            let mut band = band(vec![house(goods_saved)]);
+            band.leader_kind = 1;
+            band.chief_proposals = vec![ChiefProposalState {
+                build_key: "goods_stores:storehouse@1,1".to_string(),
+                rung: "goods_stores:storehouse".to_string(),
+                ..Default::default()
+            }];
+            band
+        };
+        assert!(matches!(
+            food()
+                .answer_proposal(&memory(), &led(GOODS_MIN))
+                .unwrap()
+                .commands[0],
+            CommandPayload::ApproveProposal { .. }
+        ));
+        assert!(matches!(
+            food()
+                .answer_proposal(&memory(), &led(GOODS_MIN - 0.01))
+                .unwrap()
+                .commands[0],
+            CommandPayload::DeferProposal { .. }
+        ));
+    }
+
+    /// The storehouse row of a band, priced so that it pays back at the fixture's cost.
+    fn paying_house(goods_saved: f32) -> sim_runtime::StorageSaveState {
+        sim_runtime::StorageSaveState {
+            rung: "goods_stores:storehouse".to_string(),
+            goods_saved,
+            lesson_known: true,
+            tile_kept: true,
+            build_work: CHEAP_BUILD_WORK,
+            upkeep_work: CHEAP_UPKEEP_WORK,
+            ..Default::default()
+        }
+    }
+
+    fn band_with(save: sim_runtime::StorageSaveState) -> PopulationCohortState {
+        let mut band = fed(own_band(&a_view()).clone());
+        band.storage_build_min_saved = 0.0;
+        band.storehouse_build_min_saved = 0.0;
+        band.storage_saves = vec![save];
+        band
+    }
+
+    /// **A store is not ordered by a band whose food income is below its need**, by the reading the
+    /// income search fires on.
+    #[test]
+    fn no_store_is_ordered_while_food_income_is_below_need() {
+        let mut band = band_with(paying_house(1.0));
+        assert!(food().build_storage(&memory(), &band).is_some(), "liveness");
+        band.labor_assignments.last_mut().unwrap().realized_yield = band.food_need - 0.01;
+        assert!(food().build_storage(&memory(), &band).is_none());
+        // A led band's proposal is put off on the same reading.
+        let mut led = band_with(paying_house(1.0));
+        led.leader_kind = 1;
+        led.chief_proposals = vec![sim_runtime::ChiefProposalState {
+            build_key: "goods_stores:storehouse@1,1".to_string(),
+            rung: "goods_stores:storehouse".to_string(),
+            ..Default::default()
+        }];
+        assert!(matches!(
+            food().answer_proposal(&memory(), &led).unwrap().commands[0],
+            CommandPayload::ApproveProposal { .. }
+        ));
+        led.labor_assignments.last_mut().unwrap().realized_yield = led.food_need - 0.01;
+        assert!(matches!(
+            food().answer_proposal(&memory(), &led).unwrap().commands[0],
+            CommandPayload::DeferProposal { .. }
+        ));
+    }
+
+    /// **One lean hunt turn is not a band earning less than it eats.** The reading is the rows'
+    /// steady income: a band whose rows cover its need but whose turn landed little is not under
+    /// its need by the income search's own reading and still orders a paying store, and a band
+    /// whose rows
+    /// fall short fires on a turn a kill landed.
+    #[test]
+    fn a_lean_turn_is_not_a_shortfall_and_a_fat_one_does_not_hide_one() {
+        let lean_turn = |band: &mut PopulationCohortState| band.food_income = 0.1;
+        let mut covered = band_with(paying_house(1.0));
+        lean_turn(&mut covered);
+        covered.idle_workers = 0;
+        assert!(!income_below_need(&covered));
+        assert!(food().build_storage(&memory(), &covered).is_some());
+        // The same band whose rows fall short fires, even on a turn a kill landed.
+        let mut short = band_with(paying_house(1.0));
+        short.food_income = short.food_need * 3.0;
+        short.idle_workers = 0;
+        short.labor_assignments.last_mut().unwrap().realized_yield = short.food_need - 0.01;
+        assert!(income_below_need(&short));
+        assert!(food().build_storage(&memory(), &short).is_none());
+    }
+
+    /// **No store is ordered while a camp move is planned or under way.**
+    #[test]
+    fn no_store_is_ordered_while_a_move_is_planned() {
+        use crate::specialists::Memo;
+        let band = band_with(paying_house(1.0));
+        assert!(food().build_storage(&memory(), &band).is_some(), "liveness");
+        let mut moving = memory();
+        moving.record_choices(
+            TICK,
+            [(
+                "land:move".to_string(),
+                Some(Memo::Move {
+                    band: band.band_id,
+                    target: FAR_PATCH,
+                    from: HERE,
+                }),
+            )]
+            .into_iter(),
+        );
+        assert!(food().build_storage(&moving, &band).is_none());
+        let mut travelling = band.clone();
+        travelling.is_traveling = true;
+        assert!(food().build_storage(&memory(), &travelling).is_none());
+    }
+
+    /// **A store is ordered only when it pays back**: over the horizon what it saves must exceed the
+    /// build work plus the keeping work, priced in the band's own food per hand.
+    #[test]
+    fn a_store_is_ordered_only_when_it_pays_back() {
+        let floors = &food().floors;
+        let horizon = floors.storage_payback_turns as f32;
+        // A storehouse: break-even goods weight a turn is (build + upkeep x horizon) / (weight work x horizon).
+        let even =
+            (CHEAP_BUILD_WORK + CHEAP_UPKEEP_WORK * horizon) / (floors.goods_weight_work * horizon);
+        assert!(food()
+            .build_storage(&memory(), &band_with(paying_house(even * 1.1)))
+            .is_some());
+        assert!(food()
+            .build_storage(&memory(), &band_with(paying_house(even * 0.9)))
+            .is_none());
+        // A costlier build (the ladder's numbers ride the row) moves the break-even.
+        let mut dear = paying_house(even * 1.1);
+        dear.build_work *= 2.0;
+        assert!(food().build_storage(&memory(), &band_with(dear)).is_none());
+        // Food storage: the same test, in food a turn.
+        let rack = |food_saved: f32| sim_runtime::StorageSaveState {
+            rung: "food_stores:storage_pit".to_string(),
+            keeping: "dry".to_string(),
+            food_saved,
+            lesson_known: true,
+            tile_kept: true,
+            build_work: CHEAP_BUILD_WORK,
+            upkeep_work: CHEAP_UPKEEP_WORK,
+            ..Default::default()
+        };
+        let band = band_with(rack(0.0));
+        let per_hand = steady_income(&band) / band.working_age as f32;
+        let even_food = (CHEAP_BUILD_WORK + CHEAP_UPKEEP_WORK * horizon) * per_hand / horizon;
+        assert!(food()
+            .build_storage(&memory(), &band_with(rack(even_food * 1.1)))
+            .is_some());
+        assert!(food()
+            .build_storage(&memory(), &band_with(rack(even_food * 0.9)))
+            .is_none());
+        // A band with no income prices nothing as worth the work.
+        let mut broke = band_with(paying_house(100.0));
+        broke.food_income = 0.0;
+        broke.labor_assignments.clear();
+        broke.food_need = 0.0;
+        assert!(food().build_storage(&memory(), &broke).is_none());
+    }
+
+    fn keeping_band(
+        in_reach: bool,
+        turns_of_food: f32,
+    ) -> (PopulationCohortState, sim_runtime::WorldSnapshot) {
+        use sim_runtime::{LaborAssignmentState, TileImprovementState};
+        let mut view = a_view();
+        let mut band = fed(own_band(&view).clone());
+        band.turns_of_food = turns_of_food;
+        band.labor_assignments.push(LaborAssignmentState {
+            kind: "tile".to_string(),
+            workers: 1,
+            target_x: 9,
+            target_y: 9,
+            branch: "goods_stores".to_string(),
+            ..Default::default()
+        });
+        view.snapshot.tile_improvements = vec![TileImprovementState {
+            tile_x: 9,
+            tile_y: 9,
+            branch: "goods_stores".to_string(),
+            store_capacity: 200.0,
+            has_store_owner: true,
+            store_owner_band: band.band_id,
+            store_in_reach: in_reach,
+            ..Default::default()
+        }];
+        (band, view.snapshot)
+    }
+
+    /// **A store that has become a loss is dropped**: the keeping row is stopped when the band is
+    /// short of food or its camp is out of reach of the store, and never otherwise.
+    #[test]
+    fn a_store_that_has_become_a_loss_is_dropped() {
+        let (kept, snapshot) = keeping_band(true, 40.0);
+        assert!(food().drop_lossy_store(&kept, &snapshot).is_none());
+        let (short, snapshot) = keeping_band(true, 0.0);
+        let stop = food()
+            .drop_lossy_store(&short, &snapshot)
+            .expect("short of food");
+        assert!(matches!(
+            &stop.commands[0],
+            CommandPayload::StopLabor { target_x: Some(9), target_y: Some(9), branch: Some(b), .. }
+                if b == "goods_stores"
+        ));
+        let (away, snapshot) = keeping_band(false, 40.0);
+        assert!(food().drop_lossy_store(&away, &snapshot).is_some());
+        // Another band's store is not this band's to drop.
+        let (mut other, mut snapshot) = keeping_band(false, 0.0);
+        snapshot.tile_improvements[0].store_owner_band = other.band_id + 1;
+        assert!(food().drop_lossy_store(&other, &snapshot).is_none());
+        // Once the row is stopped there is nothing left to drop: no drop-and-take-up loop.
+        other.labor_assignments.retain(|row| row.kind != "tile");
+        snapshot.tile_improvements[0].store_owner_band = other.band_id;
+        assert!(food().drop_lossy_store(&other, &snapshot).is_none());
     }
 }

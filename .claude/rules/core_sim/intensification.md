@@ -188,15 +188,30 @@ live in two slots:
 > stalled, and a slipping Field can never re-imply a Cultivate.
 >
 > `RungDef::build_accrual` banks nothing unless the rung's verb is in flight, and completion ends the
-> declaration — so a completed rung that erodes back below its cost has nothing declared, and the
-> derivation is what lets the player see **which** job a repair is without working it out.
+> declaration — so a completed rung that erodes back below its cost has nothing declared until the
+> sim declares the repair (below); the derivation is what names **which** job the repair is.
 >
-> ⛔ **AN ERODED RUNG IS NOT RE-ADOPTED** (`docs/plan_standing_upkeep.md` §2.4). Deriving the verb
-> says *what* a repair would be; it does not declare the build. Repairing is a fresh decision the
-> player makes by declaring it again — which keeps a one-percent-eroded Field from drawing builders
-> away from the build they actually ordered.
-> `forage_cultivation::an_eroded_rung_is_still_funded_by_the_keeping_pool` and its repair twin pin
-> both halves.
+> ⛔ **A SLIPPED RUNG IS DECLARED AGAIN BY THE SIM** (`docs/plan_standing_upkeep.md` §2.4). Deriving
+> the verb says *what* the repair is; `repair::declare_repairs` declares it, and it is a build like any
+> other. A finished rung that falls below its top (`peak_rung` names the highest rung ever completed, raised on completion and
+> lowered by a loss) is declared as a climb back by `repair::declare_repairs`, every turn while it
+> stays slipped, and staffing treats the entry as any declared build: the same site priority, the same
+> one-builder step, the rung's `max_builders`, tools, materials, blocked reasons and countdown. The
+> declaration carries a mark, `LaborAllocation::repairs`, that changes only how the build is drawn
+> (`isRepair` on the six source rows, viewer-scoped like `isQueued`) and denies a repair the
+> directed-work leader credit a player's build earns. A player's own order on the source clears the
+> mark. `unqueue` stops the repair and holds it (`repairs_stopped`) until the rung is finished and slips
+> again. A rung that was never finished (no `peak_rung`) is never adopted, a store whose owner left is
+> repaired by nobody, and a repair may ask a bench or a neighbour for inputs like any build. The
+> repair ends on its own: the slipped rung's `standing.held` has dropped and `raising` names it, so the
+> climb to the peak rung brings it back, and completion retires the declaration.
+> A repair is declared only on a turn the site's keeping was met in full (the decay pass's own
+> `keeping_is_short` verdict, work and materials alike); while the keeping is short none is declared and
+> a standing one is withdrawn, so upkeep stays the price of holding and an unkept rung rots as it would
+> without the pass
+> (`forage_cultivation::an_unkept_rung_is_lost_on_the_same_turn_with_or_without_the_repair_rule`).
+> `forage_cultivation::a_rung_completes_erodes_and_is_repaired_by_the_sim_with_no_order` and
+> `an_unqueued_repair_stays_stopped_until_the_rung_is_finished_and_slips_again` pin it.
 >
 > There is no `abandon_improvement` (proto field 46 is reserved, never reused): a command that
 > cleared a *derived* value would either do nothing or fight the derivation, and the commitment is
@@ -2508,7 +2523,8 @@ source row takes (`party_source_position` names the tile; the party carries no c
 forks it.
 
 **A tile crew row on a bare tile IS the order for the branch's first build.** When
-`assign_labor ... tile <branch> <x> <y> <n>` creates or raises a row (n > 0) and the tile stands at
+`assign_labor ... tile <branch> <x> <y> <n>` creates or raises a row (any n, **including 0**: a
+player builds without naming a crew, and the 0 row carries no Max) and the tile stands at
 the branch's root rung with no build declared on it by any band of the faction, the sim declares the
 rung above the root - `food_stores` -> `storage_pit` (`dig`), `belief` -> `monument` (`raise`) - read
 off the catalog (`LadderConfig::root_of` / `above_rung`), never a branch name
@@ -2518,7 +2534,7 @@ off the catalog (`LadderConfig::root_of` / `above_rung`), never a branch name
 declares nothing, with no error. A tile already holding the improvement declares nothing and the
 crew keeps it, and the climb never passes the first rung above the root. An explicit `build` verb
 afterwards replaces the declaration in place, so it is a harmless repeat. Pinned by the
-`a_tile_crew_row_*` / `an_explicit_dig_*` tests in `server.rs`.
+`a_tile_crew_row_*` (the zero-crew line among them) / `an_explicit_dig_*` tests in `server.rs`.
 
 **Building**: `build <verb> <faction> <x> <y>` with a tile-kind verb - no band token, the deposit
 grammar. It resolves to `LaborTarget::Tile`, gates on the knowledge and on the rung beneath being held
@@ -2843,6 +2859,7 @@ its crew like any other: with no labor row on it, it rots after its grace.
 | `held.herd` | The herd's scenario id (the `herds` section's `id`) | absent for a herd; given for a patch or working; an id the file's `herds` section does not declare |
 | `held.material` | The deposit material of a working | absent for a working; given for anything else; not a deposit on this rung's branch |
 | `held.species` | Optional: the crop a `requires_crop` rung commits to; absent takes the rung's default pick | not a flora species; given for a herd or a working |
+| `held.store` | Optional, on a tile store rung only (`food_stores` / `goods_stores`): `left_behind` (bool, default false; true leaves the store with no owner, so it is open to every band of its people in reach), `food` (`{ class, amount }`, the band `larder` shape, on a food store), `materials` and `items` (the band `stock.materials` / `stock.items` shapes, on a goods store). Written after the build turn, so nothing is aged, worn or spoiled; a `tribes[].works` entry with no `target_rung` on the held store makes it that tribe's | `store` on a rung that is not a tile store; food in a goods store, goods in a food store; an unknown class, material or item (the stock section's own checks); a class the store does not keep; contents over the room (food capacity, or carry weight for goods) |
 | (the entry) | | the same source held twice in one faction; any rung of the climb refused by its gate (the gate's own text, prefixed with the rung id) |
 
 **`build_rung`: a declared build, a command entry.** `CommandPayload::BuildRung` in snake_case, with no
@@ -2857,3 +2874,14 @@ the file's `herds` section declares.
 `progress` is optional: the work already done on the rung the build raises, **in work units of that rung** (the unit its `build.work_cost` is quoted in; the improvement's one position is the rung's base plus it), applied right after the build is declared (`rungs::bank_progress`, through `TileImprovement::set_position`). **A tile build (a store) only.** Refused when it is not finite and zero or more, when the verb is not a tile build, and at or above the rung's whole work (a finished rung is a `held` rung, so hold it instead). The held-rung climb applies first, so a granary build opens on a held pit. Export does not write progress (build progress toward the next rung is not exported).
 
 **Export** writes `held` rungs for the patches and herds the faction owns above their branch's root (a patch with its committed crop) and the workings it has an `extract` row on, and a `build_rung` for each declared climb (deduplicated across the bands it is queued on; a road or band improvement names the declaring band, and one whose band has no scenario id is noted). Build progress toward the next rung is not written.
+
+## The goods_stores branch (#1077)
+
+`goods_stores` is a tile branch beside `food_stores`: root `unhoused` ("No roof") and `storehouse`
+(verb `stow`, unlocked by `storage`, `on_completion`, build work 60, upkeep 0.5 work a turn, decay 2
+a turn after 3 grace turns). Its capacity and `holds: goods` live in `demographics_config.json` ->
+`keeping.fixed_stores`; what shelters under it and how an unkept one falls is
+`logistics.md` -> "Goods left in the open wear out". `knowledge.storage_lesson_goods_weight`
+(**5.0**) is the food-equivalent of one unit of carry weight of goods lost to the weather or a long
+move, fed to the `storage` lesson beside rot. Workbench rows address the storehouse rung by array
+index (`/rungs/21/...`).

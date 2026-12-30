@@ -94,6 +94,15 @@ pub struct FoodFloors {
     /// stays Best; this is how far a starving band may spend the future for calories now — `0`
     /// lets it strip the patch (*"survival outranks the peak"*).
     pub survival_floor: f32,
+    /// *Storage that pays back*: the horizon, in turns, over which what a store saves is weighed
+    /// against its build work plus its keeping work. A store that does not earn its work back inside
+    /// this many turns is not ordered (and a chief's proposal for it is put off).
+    pub storage_payback_turns: u32,
+    /// *Storage that pays back*: the work, in worker-turns, one unit of goods carry weight costs to
+    /// make again - what a storehouse saves is priced in this. Derived from the shipped data
+    /// (`.claude/rules/core_sim/ai-driver.md` -> "Storage that pays back"): between a gathered
+    /// organic material (fibre ~15, hide ~14 work per weight) and a made kit item (median ~24).
+    pub goods_weight_work: f32,
 }
 
 /// **What `Food` is for under one stance** (`docs/plan_ai_opponents.md` §4): the targets in the
@@ -587,6 +596,15 @@ impl AiProfiles {
             if !near.is_finite() || !(0.0..=1.0).contains(&near) {
                 return invalid(format!(
                     "profile `{id}`: food.near_positive_fraction = {near} is not a share"
+                ));
+            }
+            if profile.food.storage_payback_turns == 0 {
+                return invalid(format!("profile `{id}`: food.storage_payback_turns is 0"));
+            }
+            let weight_work = profile.food.goods_weight_work;
+            if !weight_work.is_finite() || weight_work < 0.0 {
+                return invalid(format!(
+                    "profile `{id}`: food.goods_weight_work = {weight_work} is not a work cost"
                 ));
             }
             let survival = profile.food.survival_floor;

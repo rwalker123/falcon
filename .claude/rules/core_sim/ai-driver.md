@@ -385,6 +385,33 @@ command the player's Build button sends: `assign_labor <f> <b> band <branch>` (a
 for a traveling band and for a band **short of food** (`Food::short_of_food`: `turnsOfFood` below the profile's
 `food.runway_floor_turns`, the `FoodShort` alarm's own reading).
 
+A **storehouse** row (`goodsSaved > 0`) is ordered on its own lever, `goodsSaved >= storehouseBuildMinSaved`, with the same
+guards, only when no food storage row qualifies; a led band approves a goods proposal on the same echoed lever.
+`goodsSaved` reads 0 once the first storehouse has room, so no second one is ordered.
+
+**A store is ordered only when it pays** (a leaderless band's `build_storage` and a led band's
+`answer_proposal` both ask `storage_may_be_ordered` and `storage_pays_back`; the food rung and the
+storehouse take the same test). It is silent unless all of these hold: the band is not traveling, not
+short of food, its steady income is not below its need (`food::income_below_need`, the same reading the
+income search fires on) and `SeatMemory::move_target` names no planned or running camp move; and
+the store pays back over `food.storage_payback_turns` (**60**): with `fph = steady_income /
+working_age` (food per working hand), `saved = (foodSaved + goodsSaved x food.goods_weight_work) x
+horizon` and `cost = (buildWork + upkeepWork x horizon) x fph`, it is ordered when `saved > cost`. A
+band with no income or no hands prices nothing as worth it. Work is priced in food at the band's own
+food per working hand; goods weight is priced in work by `food.goods_weight_work` (**20.0** work per
+unit of carry weight): gathered organic materials cost about 14-15 work per unit of weight (fibre
+about 15, hide about 14; wood about 1.4 and stone about 0.8 are cheap), shipped gear recipes about 24
+work per item at weight 1.0 (median; range 7 to 56), so 20 sits between the two. `buildWork` and
+`upkeepWork` ride each `storageSaves` row (`StorageSaveState.build_work` / `upkeep_work`, appended
+after `goodsSaved`, native keys `build_work` / `upkeep_work`): the rung's `build_cost(RUNG_COST_UNSCALED)`
+(pit 40, storehouse 60, granary 120) and its `upkeep_demand` a turn (the band or tile keeping load).
+
+**A store that has become a loss is dropped** (`Food::drop_lossy_store`, `food:drop_store:<band>`): a
+band that owns a store with a keeping row (`kind == tile`, same tile and branch, `storeCapacity > 0`,
+`storeOwnerBand` its own) and is short of food, or whose camp has left the store's reach
+(`storeInReach` false), sends `stop_labor` on that row, the command the player's Stop sends. The rule
+never re-orders; the store is taken up again only if `build_storage` passes its tests afresh.
+
 `Food::answer_proposal` (`food:proposal:<band>`) reads the band's `chiefProposals` row off the wire as any
 player would (`.claude/rules/core_sim/work-party.md` -> "A chief proposes a build") and answers it with
 `approve_proposal <f> <b>` or `defer_proposal <f> <b> <build_key>`: a band short of food puts every build off except a plant climb (`plant:` key, it costs hands not food);
@@ -751,8 +778,9 @@ fired and what the ledger said. The rules, in `propose` order:
 > `ceil(body_food / landing)`; no safety margin is added. What the new source lands (`Source::landing`) is the curve's home take, not cut by the stream
 > keep. The guard changes no source's price.
 
-- **negative income** (`food:assign:<band>`) — fires on `food_income < food_need` **or**
-  `idle_workers > 0` **or** a row with surplus (idle and surplus hands alike are negative income
+- **negative income** (`food:assign:<band>`) — fires on the band's steady income
+  (`food::steady_income`: `eaten_realized` summed over its rows) under `food_need`
+  **or** `idle_workers > 0` **or** a row with surplus (idle and surplus hands alike are negative income
   against what they could earn). Weighs three reassignments within budget — (a) the free hands,
   idle plus every row's surplus with each donor row cut to its `workers_needed`, **dealt across
   the sites in reach in two passes** (`deal_free_hands`, above: each site's sustained crew
@@ -950,7 +978,8 @@ fired and what the ledger said. The rules, in `propose` order:
   nobody. **Room is wanted** (`Food::room_wanted`) when the band has a climb in flight (a patch
   one of its forage rows works, with a build declared and `builders_cap > 0`) and it **holds its
   reserve** (`Food::holds_the_reserve`): the band's book at its **steady** income
-  (`Food::steady_book`: Σ `realized_yield` over its rows — `food_income` pulses with every hunt
+  (`Food::steady_book`: `food::steady_income`, `eaten_realized` over its rows — `food_income` pulses
+  with every hunt
   kill, and a reserve read on it was undone the turn after it was spent), projected over
   `food.projection_horizon_turns`, survives and ends lasting at least `goals.runway_turns`, the
   personality's reserve. ⛔ One test for both halves: a larder-only runway (stock ÷ drain) kept a
@@ -1178,7 +1207,8 @@ disprove.
   under way is not re-checked, and the `land_short` alarm does not read the larder.
 - *rejoin* (`Land::rejoin`) — an own resident band walks back within logistics reach of help. **A new walk starts only
   when all four hold**: (1) the band is short of food (`specialists::food::short_of_food`, the `FoodShort` alarm's own
-  predicate) and has no `pooling_links`; (2) `food_income < food_need` (a positive net is recovering); (3)
+  predicate) and has no `pooling_links`; (2) `food::income_below_need` (steady income under
+  `food_need`; a positive net is recovering, and one lean or fat hunt turn does not decide it); (3)
   `cluster_take_sustained(here, working_age).total < food_need` (the ground it stands on cannot feed it at the
   sustained take - the observation's `ground.sustained_take_here`); (4) the walk, `ceil(hex distance / the band's published pace)` (`view::turns_to_walk`),
   is at most `turns_of_food` (a walking band earns nothing). The helper is the nearest other own resident band that is
@@ -2398,7 +2428,9 @@ decision path.
     **Your force** (per own band its militia and `warPartyMax`, and every own unit away with kind,
     warriors, status and target), the **planned attack in force** (or none) and the **rest timer**
     while it runs;
-  - the food book (from `food_need`, not `food_consumption`);
+  - the food book (from `food_need`, not `food_consumption`; its income is `food::steady_income`,
+    the rows' steady take, never `food_income`, which a hunt lands in lumps), and each band's
+    `income … vs need …` line reads the same way;
   - a `BANDS` block for each resident band (`band_reports`). It gives the band's book, then
     `Ground here` (the sustained take of the food sites in reach, from `cluster_take_sustained`,
     patches only), then `Split`. The `Split` line is the option `Food::split_option` finds, or
@@ -2781,8 +2813,8 @@ alone. The span assertion and `specialist.food.accepted > 0` stand as before.
 
 **The `income_search` row** (`decisions.jsonl`, `kind: income_search`, `IncomeSearchRecord`):
 one per own band per tick, written by the brain from `Proposals.searches` (Food fills it:
-`Food::assess_income_searched`). `fired` is rule 1's trigger - the band's `food_income <
-food_need`, idle hands, or surplus/dead rows in the seat's memory; `ended` is `not_fired` |
+`Food::assess_income_searched`). `fired` is rule 1's trigger - the band's steady income under
+`food_need`, idle hands, or surplus/dead rows in the seat's memory; `ended` is `not_fired` |
 `proposed` | `no_improving_candidate` (the candidate search priced everything and none closes the
 goal gap) | `blocked`, and a blocked row's `gate` names what stopped it before pricing: `no_goals`,
 `traveling` (a band under way), `born_by_split` (a freshly split band), `room_wanted` (a build
@@ -2801,3 +2833,10 @@ advanced by at least three,
 the server binary's sibling; if a narrower `cargo test` invocation left it unbuilt, the test builds
 it into a private target directory (`FALLBACK_TARGET_DIR` = `ai_process_fallback`, as above),
 because the outer `cargo test` holds the shared target directory's lock for the whole run.
+
+- **An answer to a chief's offer collides with a labor command on its band** (`Cost::answers` /
+  `Cost::labors`, `arbiter.rs`): the sim re-derives the offer after each `assign_labor` /
+  `stop_labor`, so an `approve_proposal` / `defer_proposal` sent after one finds it gone ("Nobody is
+  proposing a build for that band", bench seed 18, t52, with the answer sent last by `restaffs_last`).
+  Whichever scores higher is kept, the other is `conflict`. A labor command on another band is no
+  conflict.

@@ -67,6 +67,33 @@ pub const NO_FOOD_SPOILED: f32 = 0.0;
 /// its bill is not judged short by a rounding - [`crate::routes`]' reason, restated for this kind.
 const KEEPING_EPSILON: f32 = 1.0e-4;
 
+/// **WHO A STORE BELONGS TO** (#1077, `docs/plan_logistics.md` §5.2): the band whose crew placed it,
+/// or the tribe that took it up as a work. A tribe's store is nobody's second larder: it is in no
+/// band's runway, deposit or shelter, and its members put into it and draw from it by the network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum StoreOwner {
+    Band(BandId),
+    Tribe(crate::tribe::TribeId),
+}
+
+impl StoreOwner {
+    /// The owning band, `None` for a tribe.
+    pub fn band(self) -> Option<BandId> {
+        match self {
+            Self::Band(band) => Some(band),
+            Self::Tribe(_) => None,
+        }
+    }
+
+    /// The owning tribe, `None` for a band.
+    pub fn tribe(self) -> Option<crate::tribe::TribeId> {
+        match self {
+            Self::Tribe(tribe) => Some(tribe),
+            Self::Band(_) => None,
+        }
+    }
+}
+
 /// **THE KEY OF ONE IMPROVEMENT** - the tile and the branch, `(y, x, branch)` so iteration is
 /// row-major like every other tile sweep, with the branch's string order breaking the tie.
 pub type TileImprovementKey = (u32, u32, BranchId);
@@ -118,6 +145,11 @@ pub struct TileImprovement {
     pub neglect_turns: u16,
     /// The highest rung ever held, so an *achieved* loss is told once ([`crate::intensification::raise_peak`]).
     pub peak_rung: Option<RungId>,
+    /// **The rung the current fall began from** (#1077): `peak_rung` as it stood when the improvement
+    /// first slipped below its top, kept while rungs are lost (which lower the peak), and cleared when
+    /// it stands whole at its peak again (a repair or a build finishing). The whole life a falling
+    /// store's `storeLifeLeft` is measured against; `None` while it has not fallen.
+    pub fell_from: Option<RungId>,
     /// Why the head build is stuck, scratch cleared every turn.
     pub build_blocked_reason: BuildGate,
     /// The head build's countdown, scratch cleared every turn.
@@ -128,10 +160,22 @@ pub struct TileImprovement {
     /// that adopted it once its owner was gone. Only the owner deposits into or draws from the
     /// store (`crate::fixed_store`). `None` is unowned: nothing goes in or comes out. Meaningless
     /// (and `None`) on an improvement that is not a store.
-    pub owner: Option<BandId>,
+    pub owner: Option<StoreOwner>,
+    /// **THE TRIBE STORE'S GOAL PER GOOD** (#1077): the most of a good the store takes in. A good
+    /// with no entry takes as much as members can spare up to the capacity; `0` takes none. Food is
+    /// in units. Empty on a store that is not a tribe's.
+    pub store_goals: BTreeMap<String, u32>,
     /// **THE FOOD THIS IMPROVEMENT HOLDS** (#709), as the aged lots a larder holds. Empty on every
     /// improvement that is not a store, and on a store nothing has been put in.
     pub contents: crate::components::FoodMix,
+    /// **THE MATERIALS THIS IMPROVEMENT HOLDS AS A GOODS STORE** (#1077), batch by batch at the
+    /// readings they were put in at (a `LocalStore` keeps them apart exactly as a band's own does;
+    /// nothing is averaged that the band's store would keep). Only materials are ever put here;
+    /// empty on every improvement that is not a goods store.
+    pub goods_materials: crate::components::LocalStore,
+    /// **THE EQUIPMENT THIS IMPROVEMENT HOLDS AS A GOODS STORE** (#1077): the band ledger's own
+    /// batches - tier, grade and the wear on the unit in hand - so a unit comes back as it went in.
+    pub goods_items: crate::components::BandEquipment,
     /// **The food that rotted or was lost in this store this turn** (#709), scratch cleared at the
     /// head of the store rot pass. Not on any band's Food line.
     pub spoiled_this_turn: f32,
@@ -156,7 +200,10 @@ impl TileImprovement {
             position: RUNG_UNSTARTED,
             standing: tile_standing_at(ladder, branch, RUNG_UNSTARTED),
             owner: None,
+            store_goals: BTreeMap::new(),
             contents: crate::components::FoodMix::default(),
+            goods_materials: crate::components::LocalStore::new(),
+            goods_items: crate::components::BandEquipment::default(),
             spoiled_this_turn: NO_FOOD_SPOILED,
             upkeep_demanded: None,
             keeper_help: 0.0,
@@ -165,6 +212,7 @@ impl TileImprovement {
             upkeep_toe: Vec::new(),
             neglect_turns: NEGLECT_NONE,
             peak_rung: None,
+            fell_from: None,
             build_blocked_reason: BuildGate::Open,
             build_turns_remaining: None,
             build_queue_position: sim_schema::NOT_IN_ANY_BUILD_QUEUE,
@@ -193,20 +241,93 @@ impl TileImprovement {
     /// ([`crate::intensification::rung_rose`]).
     pub fn set_position(&mut self, position: f32, ladder: &LadderConfig) {
         let was = self.standing.held;
+        let before = self.position;
         self.position = position.max(RUNG_UNSTARTED);
         self.standing = tile_standing_at(ladder, self.branch, self.position);
         if crate::intensification::rung_rose(ladder, was, self.standing.held) {
             self.neglect_turns = NEGLECT_NONE;
             crate::intensification::raise_peak(ladder, &mut self.peak_rung, self.standing.held);
         }
+        self.track_fall(before, ladder);
+    }
+
+    /// **KEEP `fell_from` TRUE TO THE POSITION**: below the top of the peak rung with no origin yet, the
+    /// fall begins from that peak (read before a decay's lost rungs lower it); raised back to the top of
+    /// the peak, the improvement is whole and the origin is cleared.
+    fn track_fall(&mut self, before: f32, ladder: &LadderConfig) {
+        let Some(peak) = self.peak_rung else {
+            self.fell_from = None;
+            return;
+        };
+        let (base, width) = tile_rung_span(peak, ladder);
+        if self.position < base + width {
+            if self.fell_from.is_none() {
+                self.fell_from = Some(peak);
+            }
+        } else if self.position > before {
+            self.fell_from = None;
+        }
+    }
+
+    /// **THE GOODS THIS IMPROVEMENT HOLDS, as carry weight** ([`crate::carry::goods_weight`]).
+    pub fn goods_weight(
+        &self,
+        carry: &crate::carry::CarryConfig,
+        materials: &crate::materials_config::MaterialsConfig,
+    ) -> crate::scalar::Scalar {
+        crate::carry::goods_weight(&self.goods_materials, &self.goods_items, carry, materials)
+    }
+
+    /// **THE ONE PLACE A STORE CHANGES OWNER**: the goals are the owning tribe's, so they go with
+    /// it - whenever the owning tribe changes or goes (a new tribe, a band's, none), the store
+    /// starts with no goals. The same owner keeps them.
+    pub fn set_owner(&mut self, owner: Option<StoreOwner>) {
+        if self.owner_tribe() != owner.and_then(StoreOwner::tribe) {
+            self.store_goals.clear();
+        }
+        self.owner = owner;
+    }
+
+    /// The owning band, `None` for no owner or a tribe's store.
+    pub fn owner_band(&self) -> Option<BandId> {
+        self.owner.and_then(StoreOwner::band)
+    }
+
+    /// The owning tribe, `None` for no owner or a band's store.
+    pub fn owner_tribe(&self) -> Option<crate::tribe::TribeId> {
+        self.owner.and_then(StoreOwner::tribe)
+    }
+
+    /// Does the improvement hold any goods at all?
+    pub fn holds_goods(&self) -> bool {
+        self.goods_items.total_units() > 0 || !self.goods_materials.is_empty_of_goods()
     }
 
     /// **THE BILL THIS IMPROVEMENT OWES AT ITS STANDING**, interpolated across the rung it is
     /// climbing - the working's `deposit_upkeep_demand` with the tile's constant load.
+    ///
+    /// **By the job BUILT, not the credit earned, for a rung that once stood**
+    /// ([`crate::intensification::interpolate_built`]): an `on_completion` rung (a pit, a granary, a
+    /// storehouse, a monument) pins its credit to zero until whole, so read by credit a rung that has
+    /// slipped even a point below its top owes nothing, the neglect stops and the half-fallen store
+    /// stands for ever. A rung that stood once (the rung being raised is at or below `peak_rung`) is
+    /// falling or being repaired, and its keeping is owed while the work is standing. **A first-time
+    /// build is billed as before** (by credit, which an `on_completion` rung holds at zero), so a
+    /// half-dug pit paused by its builders does not decay.
     pub fn upkeep_demand(&self, ladder: &LadderConfig) -> f32 {
-        interpolate(&self.standing, |rung| {
+        let once_stood = self
+            .standing
+            .raising_mark()
+            .zip(self.peak_rung)
+            .is_some_and(|(raising, peak)| ladder.at_or_above(peak, raising.id));
+        let value = |rung: crate::intensification::RungMark| {
             ladder.rung(rung.id).upkeep_demand(TILE_KEEPING_LOAD)
-        })
+        };
+        if once_stood {
+            crate::intensification::interpolate_built(&self.standing, value)
+        } else {
+            interpolate(&self.standing, value)
+        }
     }
 
     /// **The stamped bill where this turn's pass has struck one, the live demand where it has not** -
@@ -344,7 +465,7 @@ impl TileImprovementRegistry {
         tile: UVec2,
         branch: BranchId,
         faction: FactionId,
-        owner: Option<BandId>,
+        owner: Option<StoreOwner>,
         ladder: &LadderConfig,
     ) -> &mut TileImprovement {
         self.improvements

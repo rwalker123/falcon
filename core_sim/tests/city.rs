@@ -519,7 +519,7 @@ fn a_ward_uses_a_stores_of_another_ward_and_reads_a_headcount_share() {
             .resource::<TileImprovementRegistry>()
             .get(tile, branch)
             .unwrap()
-            .owner
+            .owner_band()
             .unwrap();
         let mut query = app.world.query::<(Entity, &BandId)>();
         let owner_entity = query

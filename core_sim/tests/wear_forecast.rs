@@ -67,6 +67,12 @@ fn bare_bench(app: &mut App, band: Entity, crew: u32) {
         .expect("the band has a cohort")
         .stores
         .clear_materials();
+    // The fixture's band is bare of tools, and a militia would want clubs (#1077): these suggestions
+    // are about worn kit, so no militia is called.
+    app.world
+        .get_mut::<LaborAllocation>(band)
+        .expect("a spawned band carries an allocation")
+        .militia = 0;
     let mut bench = app
         .world
         .get_mut::<BandBench>(band)

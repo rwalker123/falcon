@@ -13,6 +13,8 @@
     "learning_floor": 0.8,
     "_comment_storage_build_min_saved": "THE LEAST FOOD A TURN A STORAGE BUILD MUST SAVE BEFORE IT IS PROPOSED: a chief proposes (the player approves) a drying rack or storage pit once it would save at least this much spoilage a turn (the band's storageSaves rows), and a rival's food specialist reads the same number off the cohort (storageBuildMinSaved), so both act on one threshold. Finite, >= 0. OPENING VALUE, PLAYTEST DIAL.",
     "storage_build_min_saved": 0.2,
+    "_comment_storehouse_build_min_saved": "THE LEAST CARRY WEIGHT A TURN A STOREHOUSE MUST SAVE BEFORE IT IS PROPOSED: a chief proposes (the player approves) a storehouse once one on the band's tile would stop at least this much of the spare goods the weather is wearing out of the band a turn (the band's storageSaves goods row), and a rival's food specialist reads the same number off the cohort (storehouseBuildMinSaved). A build that saves food is always offered ahead. Finite, >= 0. OPENING VALUE, PLAYTEST DIAL.",
+    "storehouse_build_min_saved": 0.5,
     "_comment_proposal_idle_turns_notice": "A CHIEF PROPOSES A BUILD WHEN HANDS ARE IDLE (chief_proposals.rs): idle turns in a row before the proposal reads 'N hands idle M turns' (escalation rung 1). At least 1. OPENING VALUE, PLAYTEST DIAL.",
     "proposal_idle_turns_notice": 3,
     "_comment_proposal_idle_turns_wasted": "Idle turns in a row before the proposal reads 'N hands wasted for M turns' and the client tints it amber (rung 2). At least proposal_idle_turns_notice. OPENING VALUE, PLAYTEST DIAL.",

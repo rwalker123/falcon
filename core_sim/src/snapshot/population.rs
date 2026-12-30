@@ -547,6 +547,9 @@ pub(crate) fn hunt_turn_lines(
         levied,
         take_rows,
         equipment,
+        // **The militia's line is the standing pass's** (#1077): a mustered hunt crew leaves the
+        // camp's weapons where they are, and the passes' larger reading keeps the standing one.
+        &Default::default(),
     ))
 }
 
@@ -1694,6 +1697,20 @@ pub(crate) struct PopulationStateInputs<'a> {
     pub(crate) making_for: Vec<(String, crate::components::BandId, u32)>,
     /// **What the viewer's queued moves will do to this band** per good, `(coming, leaving)` (`logistics_pass::queued_figures`); empty for a band the viewer does not own.
     pub(crate) queued_goods: BTreeMap<String, (u32, u32)>,
+    /// **What the open stores this band may fetch from hold**, per good (#1077); empty for a band the viewer does not own.
+    pub(crate) in_stores: BTreeMap<String, f32>,
+    /// **The open stores this band may fetch from**, nearest first (#1077): the list a `supply_move`
+    /// from a store accepts. Empty for a band the viewer does not own.
+    pub(crate) open_stores: Vec<sim_schema::OpenStoreRefState>,
+    /// **The load this band can still bring home this turn** after its queued moves, in carry weight.
+    pub(crate) fetch_room: f32,
+    /// **The stores a long move from the band's tile may cache into**, with the room each has left
+    /// (own bands only; empty otherwise) - what the `longMoveStores*` forecast is struck over.
+    pub(crate) cache_rooms: Vec<crate::goods_cache::CacheRoom>,
+    /// What the weather did to the band's spare goods this turn ([`crate::weathering::GoodsWeather`]).
+    pub(crate) weather: BTreeMap<String, crate::weathering::WeatherLine>,
+    /// The carry weight the weather wore out of the band's goods this turn (own bands only).
+    pub(crate) goods_weathering: f32,
     /// **What this band's stores preserve** (#708) - its drying rack and its people's nearby pit -
     /// resolved once per band at capture by [`crate::spoilage::PreservationScene::held_by`], so the
     /// runway, the rot forecast and the hunt meal all read the shelf lives the turn's rot did.
@@ -2299,6 +2316,12 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         requests,
         making_for,
         queued_goods,
+        in_stores,
+        open_stores,
+        fetch_room,
+        cache_rooms,
+        weather,
+        goods_weathering,
     } = inputs;
     let homeward: &[crate::work_party::HomewardWalk] =
         allocation.map_or(&[], |allocation| allocation.homeward.as_slice());
@@ -2319,6 +2342,16 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     } else {
         crate::carry::LongMoveShed::default()
     };
+    // **What the stores in reach of the band's tile would take of that shed** - the same pure plan
+    // the departure applies (`goods_cache::plan_cache`), so the forecast is the outcome.
+    let long_move_cache = crate::goods_cache::plan_cache(
+        &long_move,
+        &cohort.stores,
+        &cache_rooms,
+        expedition_levers.carry,
+        expedition_levers.materials,
+        &logistics.weathering,
+    );
     // **The minimal TOE, resolved for the wire.** An absent component means the ledger was never
     // built, which reads as **start-stocked** — the same fallback `advance_labor_allocation`,
     // `advance_expeditions` and the party-wear site in `capture.rs` take, and it has to be, or this
@@ -2603,6 +2636,19 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             )),
         )),
         _ => None,
+    };
+    // **THE MILITIA'S WEAPON NEED** (#1077): the muster's own draw over the camp's shelf, the one
+    // figure the suggestions, the hands and the stores rows read.
+    let militia_need = match (allocation, expedition) {
+        (Some(alloc), None) => crate::battle::militia_weapon_need(
+            kit_levers.config,
+            kit_levers.battle,
+            cohort,
+            alloc,
+            &kit,
+            hq,
+        ),
+        _ => Default::default(),
     };
     // **THE LAST CAMP BATTLE** rides the same own-resident-band gate as the card.
     let own_battle = warrior_card.as_ref().and(cohort.last_camp_battle);
@@ -3257,6 +3303,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             row.hands_to_bench = hands_to_bench_text(bench, &assignment.target, &bench_state);
         }
     }
+    // The materials one item of what Auto waits for would draw (a need, `committed`), filled below.
+    let mut auto_wait = std::collections::BTreeMap::new();
     // **WHAT TO MAKE NEXT** (`docs/plan_crafting_and_materials.md` §7 "Suggestions") — scored off the
     // same settled lines the wire publishes: the pools' and site crews' off the allocation, the take
     // rows' off `row_gear`, which is what each row's `kitToe` is copied from. **A detached party
@@ -3302,6 +3350,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     tiers: &logistics.purpose_tiers,
                     spares: &spares,
                     asked: &asked,
+                    militia: &militia_need,
                 },
                 &kit,
                 Some(crate::craft_suggestions::ForecastInputs {
@@ -3359,18 +3408,19 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     craft_inputs.equipment,
                     &kit,
                 );
-                bench_state.auto_wait_reason =
-                    crate::auto_craft::auto_wait_reason(&crate::auto_craft::AutoWaitInputs {
-                        bench,
-                        plan: &plan,
-                        suggestions: &suggestions,
-                        offers: &craft_offers,
-                        store: &cohort.stores,
-                        wear: &kit,
-                        recipes: craft_inputs.recipes,
-                        materials: craft_inputs.materials,
-                        equipment: craft_inputs.equipment,
-                    });
+                let waiting = crate::auto_craft::AutoWaitInputs {
+                    bench,
+                    plan: &plan,
+                    suggestions: &suggestions,
+                    offers: &craft_offers,
+                    store: &cohort.stores,
+                    wear: &kit,
+                    recipes: craft_inputs.recipes,
+                    materials: craft_inputs.materials,
+                    equipment: craft_inputs.equipment,
+                };
+                bench_state.auto_wait_reason = crate::auto_craft::auto_wait_reason(&waiting);
+                auto_wait = crate::auto_craft::auto_wait_materials(&waiting);
             }
             // **WHICH OF EACH ORDER'S ITEMS ARE FOR THE TRIBE** - the same lines and the same winning
             // pass Make next ranks by, split band-first then tribe (`bench_orders_for_tribe`).
@@ -3388,6 +3438,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     &levied,
                     tribe_rows,
                     craft_inputs.equipment,
+                    &militia_need,
                 );
                 let passes: Vec<&[crate::craft_suggestions::ToolShortfallLine]> =
                     std::iter::once(lines.as_slice())
@@ -3453,6 +3504,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 &levied,
                 take_rows,
                 craft_inputs.equipment,
+                &militia_need,
             );
             crate::snapshot::crafting::kit_need_states(
                 crate::craft_suggestions::band_kit_needs(
@@ -3485,12 +3537,15 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 })
                 .collect();
             let army = crate::logistics_pass::army_hands(alloc, take_rows.iter().copied());
+            let militia_units =
+                crate::logistics_pass::militia_hands(craft_inputs.equipment, &militia_need);
             let hands = crate::logistics_pass::kit_hands(
                 alloc,
                 &levied,
                 take_rows.iter().copied(),
                 craft_inputs.equipment,
                 &work_kit_units,
+                &militia_need,
             );
             let needed = crate::logistics_pass::kit_needed_now(
                 alloc,
@@ -3499,6 +3554,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 craft_inputs.equipment,
                 &hands,
                 idle_hands,
+                &militia_need,
             );
             let build_piles = crate::craft_suggestions::declared_build_piles(
                 alloc,
@@ -3520,6 +3576,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             let for_others = requests.made_for_others_by_item();
             let mut rows = crate::logistics_pass::band_goods(
                 &crate::logistics_pass::BandFacts {
+                    auto_wait: &auto_wait,
+                    weather: &weather,
                     build_piles: &build_piles,
                     cohort,
                     allocation: Some(alloc),
@@ -3528,6 +3586,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     hands: &hands,
                     bench,
                     army_hands: &army,
+                    militia_hands: &militia_units,
                     needed: &needed,
                     for_others: &for_others,
                     bench_lent: &bench_lent_orders,
@@ -3548,6 +3607,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     row.coming = *coming;
                     row.leaving = *leaving;
                 }
+                row.in_stores = in_stores.get(&figures.inputs.good).copied().unwrap_or(0.0);
                 row
             })
             .collect::<Vec<_>>();
@@ -3984,6 +4044,9 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         spoil_ahead: spoilage.spoil_ahead,
         storage_saves: spoilage.storage_saves,
         storage_build_min_saved: spoilage.storage_build_min_saved,
+        storehouse_build_min_saved: spoilage.storehouse_build_min_saved,
+        open_stores,
+        fetch_room,
         held_stores: spoilage.held_stores,
         chief_proposals,
         tribe_settlement_stage,
@@ -4052,9 +4115,17 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         },
         // **The long-move forecast is the shed the move would run**, from the same function — no
         // client mirror. A detached party keeps its own rules, so it forecasts nothing.
-        long_move_leaves_food: long_move.food.to_f32(),
-        long_move_leaves_items: long_move.item_units(),
-        long_move_leaves_materials: long_move.material_units().to_f32(),
+        long_move_leaves_food: (long_move.food.to_f32() - long_move_cache.food()).max(0.0),
+        long_move_leaves_items: long_move
+            .item_units()
+            .saturating_sub(long_move_cache.item_units()),
+        long_move_leaves_materials: (long_move.material_units().to_f32()
+            - long_move_cache.material_units())
+        .max(0.0),
+        goods_weathering,
+        long_move_stores_food: long_move_cache.food(),
+        long_move_stores_items: long_move_cache.item_units(),
+        long_move_stores_materials: long_move_cache.material_units(),
         food_left_behind: allocation.map_or(0.0, |allocation| allocation.last_food_left_behind),
         // **THE BAND'S STANDING TOWARD ITS PEOPLE'S HEART** (#284) — read off the checkpointed
         // ledger the independence pass rebuilt, never re-derived here: the heart is a computation
@@ -4288,6 +4359,9 @@ fn transfer_crossing_state(
             .unwrap_or_default(),
         party_id: crossing.party.map(|party| party.0).unwrap_or_default(),
         amount: crossing.amount,
+        has_store: crossing.store.is_some(),
+        store_x: crossing.store.map_or(0, |(x, _)| x),
+        store_y: crossing.store.map_or(0, |(_, y)| y),
     }
 }
 
@@ -4903,6 +4977,12 @@ mod tests {
             requests: Default::default(),
             making_for: Vec::new(),
             queued_goods: Default::default(),
+            in_stores: Default::default(),
+            open_stores: Default::default(),
+            fetch_room: 0.0,
+            cache_rooms: Vec::new(),
+            weather: Default::default(),
+            goods_weathering: 0.0,
             held_preservation: crate::spoilage::HeldPreservation::none(),
             reachable_stores: crate::fixed_store::ReachableStores::none(),
             cohort,
@@ -5415,6 +5495,7 @@ pub(crate) fn band_improvement_rows(
                 builders_cap: crew.cap,
                 build_toe: crew.toe,
                 is_queued: queued,
+                is_repair: allocation.is_some_and(|allocation| allocation.is_repair(&source)),
                 build_fraction: improvement.build_fraction(ladder),
             }
         })

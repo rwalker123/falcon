@@ -145,6 +145,12 @@ struct Candidate {
     /// Where it stands in the ladder file: branch index then rung order.
     ladder_order: (usize, u32),
     food_saved: Option<f32>,
+    /// The carry weight a turn of spare goods a goods store would stop wearing out (the storehouse's
+    /// `storageSaves` row); `None` on every other candidate. A goods build has no food figure, so food
+    /// builds rank ahead of it.
+    goods_saved: Option<f32>,
+    /// The goods that figure is made of: lower-case names, most weight lost first.
+    goods_names: Vec<String>,
     /// **What the site would bring home AFTER THE WALK**: [`Self::food_saved`] times the share of a
     /// hand's cut that lands at the camp (`food_orders::patch_landed_share`, the food order's own
     /// caravan forecast, transit rot included). The ranking's key; equal to `food_saved` inside the
@@ -328,6 +334,28 @@ pub(crate) fn band_spoilage_for(
     };
     let held = scene.held_by(Some(view.id));
     let stores = crate::fixed_store::reachable_stores(&scene, Some(view.id), cohort.faction, at);
+    let equipment = world
+        .resource::<crate::equipment_config::EquipmentConfigHandle>()
+        .get();
+    let materials = world
+        .resource::<crate::materials_config::MaterialsConfigHandle>()
+        .get();
+    let logistics = world.resource::<crate::LogisticsConfigHandle>().get();
+    let item_weight = world
+        .resource::<crate::expedition_config::ExpeditionConfigHandle>()
+        .get()
+        .carry
+        .item_carry_weight;
+    let shelter = crate::weathering::ShelterTerms {
+        equipment: &equipment,
+        materials: &materials,
+        weathering: &logistics.weathering,
+        item_weight,
+    };
+    let weather = world
+        .get_resource::<crate::weathering::GoodsWeather>()
+        .map(|weather| weather.lines_of(view.id).clone())
+        .unwrap_or_default();
     Some(band_spoilage_of(&BandSpoilInputs {
         cohort,
         allocation,
@@ -347,6 +375,8 @@ pub(crate) fn band_spoilage_for(
         has_leader: world
             .get::<crate::leadership::BandLeadership>(view.entity)
             .is_some_and(|leadership| leadership.leader.is_some()),
+        weather: &weather,
+        shelter: &shelter,
         knows: &|discovery_id| {
             crate::intensification::knows(
                 discovery,
@@ -428,6 +458,10 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
         return Vec::new();
     };
     let threshold = labor.band_orders.storage_build_min_saved;
+    let goods_threshold = labor.band_orders.storehouse_build_min_saved;
+    let tribe_member = world
+        .get_resource::<crate::tribe::TribeRegistry>()
+        .is_some_and(|tribes| tribes.tribe_of(view.id).is_some());
     let mut found = Vec::new();
     crate::build_gates::with_scene(world, |gates| {
         for (branch_index, branch) in ladder.branches_in_config_order().into_iter().enumerate() {
@@ -476,6 +510,18 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
             if eligible.is_err() {
                 continue;
             }
+            // **A member of a standing tribe leaves its tile stores to the tribe**: the tribe leader
+            // proposes the storage pit, granary or storehouse for it (`tribe_proposals`), so its own
+            // chief never does. The drying rack is no fixed store and stays.
+            if tribe_member
+                && matches!(target, LaborTarget::Tile { .. })
+                && demographics
+                    .keeping
+                    .store_spec(&ladder, rung.rung_id())
+                    .is_some()
+            {
+                continue;
+            }
             // **A storage rung's figure is the band's own `storageSaves` row**, and it is gated by the
             // lever: a rack that would save next to nothing is not proposed.
             // A rung that keeps several classes (the rack: meat and greens) has a row per class; its
@@ -486,11 +532,23 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 .iter()
                 .find(|row| row.rung == rung_key);
             let joint = spoilage.rung_food_saved.get(&rung_key).copied();
+            let mut goods_saved = None;
+            let mut goods_names = Vec::new();
             let food_saved = match (save, joint) {
                 (Some(row), Some(saved))
                     if row.lesson_known && !row.declared && saved >= threshold =>
                 {
                     Some(saved)
+                }
+                (Some(row), None)
+                    if row.goods_saved > 0.0
+                        && row.lesson_known
+                        && !row.declared
+                        && row.goods_saved >= goods_threshold =>
+                {
+                    goods_saved = Some(row.goods_saved);
+                    goods_names = spoilage.storehouse_goods.clone();
+                    None
                 }
                 (Some(_), _) => continue,
                 (None, _) => None,
@@ -507,6 +565,8 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 target,
                 ladder_order: (branch_index, rung.order),
                 food_saved,
+                goods_saved,
+                goods_names,
                 landed: None,
                 raises,
                 phrase: proposal_phrase(rung),
@@ -612,6 +672,8 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                     target: row.target.clone(),
                     ladder_order: (branch_index, rung.order),
                     food_saved,
+                    goods_saved: None,
+                    goods_names: Vec::new(),
                     landed: None,
                     raises,
                     phrase: proposal_phrase(rung),
@@ -740,6 +802,8 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                     target,
                     ladder_order: (branch_index, tended.order),
                     food_saved: Some(food),
+                    goods_saved: None,
+                    goods_names: Vec::new(),
                     landed: None,
                     raises,
                     phrase,
@@ -912,20 +976,49 @@ fn hands_phrase(escalation: u32, idle: u32, idle_turns: u32, spare_crafters: u32
 /// The lead of a proposal raised by spoiling food.
 const SPOILING_LEAD: &str = "Food spoiling";
 
+/// How many goods a storehouse reason names before it says "and more".
+const REASON_GOODS_NAMED: usize = 2;
+
+/// **WHY A STOREHOUSE**: the goods it would shelter, most weight lost first - "hide lies in the
+/// open", "hide and spears lie in the open", "hide, spears and more lie in the open".
+fn wearing_reason(names: &[String]) -> String {
+    match names {
+        [] => "goods lie in the open".to_string(),
+        [one] => format!("{one} lies in the open"),
+        [a, b] if names.len() == REASON_GOODS_NAMED => format!("{a} and {b} lie in the open"),
+        [a, b, ..] => format!("{a}, {b} and more lie in the open"),
+    }
+}
+
+/// The lead of a proposal raised by spare goods wearing out in the open (the `spoiling` trigger's
+/// goods half).
+const WEARING_LEAD: &str = "Goods wearing out";
+
 /// **WHETHER THE BAND'S FOOD IS ROTTING IN A WAY A STORAGE BUILD WOULD SAVE**: a row of its own
 /// `storageSaves` (the reading the storage candidates are priced from) whose lesson is known, that
 /// nothing declares yet, and that saves at least `storage_build_min_saved`. The fourth trigger's
 /// test; checked before the candidate list is built, so a quiet band builds none.
-fn storage_would_save(world: &World, view: &BandView, threshold: f32) -> bool {
+fn storage_would_save(
+    world: &World,
+    view: &BandView,
+    threshold: f32,
+    goods_threshold: f32,
+) -> bool {
+    // A tribe member's tile stores are its tribe's to propose: only its drying rack can trigger.
+    let tribe_member = world
+        .get_resource::<crate::tribe::TribeRegistry>()
+        .is_some_and(|tribes| tribes.tribe_of(view.id).is_some());
     band_spoilage_for(world, view).is_some_and(|spoilage| {
-        spoilage.storage_saves.iter().any(|row| {
-            row.lesson_known
-                && !row.declared
-                && spoilage
-                    .rung_food_saved
-                    .get(&row.rung)
-                    .is_some_and(|saved| *saved >= threshold)
-        })
+        (!tribe_member && spoilage.actionable_goods(goods_threshold).is_some())
+            || spoilage.storage_saves.iter().any(|row| {
+                row.lesson_known
+                    && !(tribe_member && row.tile_kept)
+                    && !row.declared
+                    && spoilage
+                        .rung_food_saved
+                        .get(&row.rung)
+                        .is_some_and(|saved| *saved >= threshold)
+            })
     })
 }
 
@@ -1001,8 +1094,9 @@ fn resolve(
     retires: &[String],
 ) -> ChiefProposalState {
     let mut reason = candidate
-        .food_saved
-        .map(|saved| {
+        .goods_saved
+        .map(|_| wearing_reason(&candidate.goods_names))
+        .or(candidate.food_saved.map(|saved| {
             if candidate.new_ground {
                 format!("+{saved:.1} food a turn once tended")
             } else if matches!(
@@ -1013,7 +1107,7 @@ fn resolve(
             } else {
                 format!("{saved:.1} more food a turn")
             }
-        })
+        }))
         .unwrap_or_default();
     if let Some(replaced) = replaces_phrase(retires) {
         if !reason.is_empty() {
@@ -1026,6 +1120,8 @@ fn resolve(
         "Food falling".to_string()
     } else if trigger == TRIGGER_LOW_YIELD {
         low_yield_phrase(low_yield)
+    } else if trigger == TRIGGER_SPOILING && candidate.goods_saved.is_some() {
+        WEARING_LEAD.to_string()
     } else if trigger == TRIGGER_SPOILING {
         SPOILING_LEAD.to_string()
     } else {
@@ -1136,6 +1232,17 @@ fn approved_declared(world: &World, view: &BandView, approved: &ApprovedBuild) -
 /// that changes what a proposal rests on. `advance` is true only for the turn's own pass: it moves the
 /// idle streaks and credits completed approvals; a command's refresh leaves both alone.
 pub fn refresh_proposals(world: &mut World, advance: bool) {
+    refresh_proposals_for(world, advance, None);
+}
+
+/// [`refresh_proposals`] for the bands of the named peoples alone (`None` is every people). A
+/// command re-derives only the offers of the people that sent it; the turn's own pass runs for
+/// all, so another people's offer a command made stale is cleared by the next turn.
+pub fn refresh_proposals_for(
+    world: &mut World,
+    advance: bool,
+    only: Option<&std::collections::BTreeSet<crate::orders::FactionId>>,
+) {
     let bands = resident_bands(world);
     let tick = world.resource::<SimulationTick>().0;
     let labor = world.resource::<LaborConfigHandle>().get();
@@ -1144,6 +1251,9 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
         book.bands
             .retain(|id, _| bands.iter().any(|band| band.id == *id));
         for view in &bands {
+            if only.is_some_and(|peoples| !peoples.contains(&view.faction)) {
+                continue;
+            }
             let (idle, spare_crafters, led, keeper, falling, low_yield) = {
                 let (Some(cohort), Some(allocation)) = (
                     world.get::<PopulationCohort>(view.entity),
@@ -1228,7 +1338,12 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
                 && !idle_trigger
                 && !falling
                 && !low_yield_trigger
-                && storage_would_save(world, view, orders.storage_build_min_saved);
+                && storage_would_save(
+                    world,
+                    view,
+                    orders.storage_build_min_saved,
+                    orders.storehouse_build_min_saved,
+                );
             let (true, Some(keeper)) = (
                 led && (idle_trigger || falling || low_yield_trigger || spoiling_trigger),
                 keeper,
@@ -1246,7 +1361,7 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
                 found.retain(|candidate| candidate.new_ground);
             } else if spoiling_trigger {
                 found.retain(|candidate| {
-                    candidate.food_saved.is_some()
+                    (candidate.food_saved.is_some() || candidate.goods_saved.is_some())
                         && matches!(
                             candidate.target,
                             LaborTarget::Band { .. } | LaborTarget::Tile { .. }
@@ -1593,7 +1708,13 @@ pub fn commit_approval(
                     improvements.bands_mut().place(*band, *branch, &ladder);
                 }
                 LaborTarget::Tile { tile, branch } => {
-                    improvements.place_owned(*tile, *branch, faction, Some(band), &ladder);
+                    improvements.place_owned(
+                        *tile,
+                        *branch,
+                        faction,
+                        Some(crate::tile_improvement::StoreOwner::Band(band)),
+                        &ladder,
+                    );
                 }
                 // A patch the band holds no row on: the row is staged below as a player's row.
                 LaborTarget::Forage { .. } if candidate.new_ground => {}
@@ -1804,6 +1925,21 @@ mod order_kind_tests {
         }
     }
 
+    /// The storehouse's reason names up to two goods, most weight lost first, then "and more".
+    #[test]
+    fn a_storehouse_reason_names_up_to_two_goods() {
+        let names = |list: &[&str]| list.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert_eq!(wearing_reason(&names(&["hide"])), "hide lies in the open");
+        assert_eq!(
+            wearing_reason(&names(&["hide", "spears"])),
+            "hide and spears lie in the open"
+        );
+        assert_eq!(
+            wearing_reason(&names(&["hide", "spears", "wood"])),
+            "hide, spears and more lie in the open"
+        );
+    }
+
     #[test]
     fn a_fodder_dominant_off_site_patch_classifies_as_fodder() {
         assert_eq!(order_kind_of_probe(&off_site_probe(0.2, 1.0)), FODDER_KIND);
@@ -1826,6 +1962,8 @@ mod order_kind_tests {
             },
             ladder_order: (0, 0),
             food_saved: Some(food),
+            goods_saved: None,
+            goods_names: Vec::new(),
             landed,
             raises: Vec::new(),
             phrase: String::new(),

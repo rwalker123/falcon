@@ -125,7 +125,7 @@ const KNOWLEDGE_UNLOCK_NOTES := {
 	"travois": "Each worker carries more on the move.",
 	"drives": "Hunters take more from a big herd.",
 	# Storage (#707/#708): taught by rot, unlocks both stores.
-	"storage": "Build a drying rack at camp and dig storage pits, so food keeps longer.",
+	"storage": "Build a drying rack and storage pits to make food last, and a storehouse to stop goods wearing out.",
 	# Ritual (#692): taught by gatherings, unlocks the monument.
 	"ritual": "Raise a monument at a gathering ground, a place where your dead lie or bands have met.",
 	"messengers": "Bands share food up to 4 tiles apart instead of 3, news passes through one more band, and kin stay in touch about twice as long.",

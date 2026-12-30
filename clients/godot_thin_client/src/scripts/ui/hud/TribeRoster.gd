@@ -228,6 +228,13 @@ static func levy_ceiling(member_list: Array) -> int:
 		return HudTribeVocab.LEVY_NOT_IN_TRIBE
 	return int((member_list[0] as Dictionary).get(HudTribeVocab.KEY_LEVY_CEILING, 0))
 
+## A tribe's name, read off a member band of `bands` (`tribe_name`); `fallback` when none carries it.
+static func tribe_name_of(bands: Array, tribe_id: int, fallback: String) -> String:
+	for band in bands:
+		if band is Dictionary and tribe_id_of(band) == tribe_id and String((band as Dictionary).get(HudTribeVocab.KEY_TRIBE_NAME, "")) != "":
+			return String((band as Dictionary).get(HudTribeVocab.KEY_TRIBE_NAME, ""))
+	return fallback
+
 ## The tribe's shared works, as published on the first member.
 static func works(member_list: Array) -> Array:
 	if member_list.is_empty():

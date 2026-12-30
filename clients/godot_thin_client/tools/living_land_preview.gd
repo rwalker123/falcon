@@ -73,6 +73,12 @@ func _shoot(title: String, folder: String = OUT_DIR) -> void:
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [folder, title])
 	print("living_land_preview: saved ", title, ".png  hex ", snappedf(_map.last_hex_radius, 0.1), " px")
 
+## A frame once the land has come up: a camp and its stores grow in over a second or so after the view moves.
+func _shoot_grown(title: String) -> void:
+	for i in COST_FRAMES:
+		await get_tree().process_frame
+	await _shoot(title)
+
 func _check(what: String, ok: bool) -> void:
 	print("living_land_preview: ", "ok   " if ok else "FAIL ", what)
 	if not ok:
@@ -182,6 +188,41 @@ const BOARD := [
 	[12, 9, {"wonder": "great_peak", "stone": 2200.0, "crew": 4}],
 ]
 
+## The wire rung each store flag holds when finished, and the one a build towards it names.
+## How far each store going up has come, and how many hands raise it: the storehouse has none, so it reads stalled.
+const STORE_BUILD_FRACTION := 0.3
+const STORE_BUILDERS := 4
+const STORE_HELD := {"pit": "food_stores:storage_pit", "storehouse": "goods_stores:storehouse"}
+const STORE_RUNG := {"pit": "food_stores:storage_pit", "storehouse": "goods_stores:storehouse", "granary_going": "food_stores:granary"}
+
+## The stores: one of each, going up and finished, beside a camp of every size, on a farm, and on a hex with more icons than it shows.
+## `"pit"` / `"storehouse"` are `"standing"` or `"going"`; `"granary_going"` is a granary going up over a finished pit.
+const STORES := [
+	[1, 21, {"pit": "standing"}],
+	[3, 21, {"pit": "going"}],
+	[5, 21, {"storehouse": "standing"}],
+	[7, 21, {"storehouse": "going"}],
+	[9, 21, {"pit": "standing", "storehouse": "standing"}],
+	[11, 21, {"pit": "going", "storehouse": "going"}],
+	[13, 21, {"granary_going": true, "storehouse": "standing"}],
+	[1, 23, {"camp": "nomadic", "rack": true, "pit": "standing", "storehouse": "standing"}],
+	[3, 23, {"camp": "camp", "rack": true, "pit": "standing", "storehouse": "going"}],
+	[5, 23, {"camp": "village", "rack": true, "pit": "going", "storehouse": "standing"}],
+	[7, 23, {"camp": "town", "rack": true, "pit": "standing", "storehouse": "standing", "sacred": true}],
+	[9, 23, {"camp": "city", "pit": "standing", "storehouse": "standing"}],
+	[11, 23, {"camp": "nomadic", "with": ["nomadic"], "rack": true, "pit": "standing", "storehouse": "standing"}],
+	[1, 25, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 2, "pit": "standing", "storehouse": "standing"}],
+	[3, 25, {"grow": "berry_scrub", "site": true, "sacred": true, "herds": ["Wild Boar", "Red Deer"], "pit": "standing",
+		"storehouse": "standing"}],
+	# Beside rock and trees, which must not stand in front of a store.
+	[8, 25, {"stone": 2500.0, "crew": 4, "storehouse": "standing"}],
+	[10, 25, {"stone": 900.0, "pit": "standing", "storehouse": "standing"}],
+	[12, 25, {"wood": 600.0, "crew": 4, "pit": "standing", "storehouse": "going"}],
+	[14, 25, {"wood": 600.0, "stone": 2500.0, "stone_rung": "extraction:quarry", "storehouse": "standing"}],
+	[16, 25, {"camp": "camp", "rack": true, "stone": 900.0, "pit": "standing", "storehouse": "standing"}],
+	[18, 25, {"camp": "village", "rack": true, "stone": 900.0, "wood": 600.0, "pit": "standing", "storehouse": "standing"}],
+]
+
 ## Hexes that bands share, on a map of their own.
 const SHARED := [
 	[15, 3, {"camp": "nomadic", "with": ["nomadic"]}],
@@ -195,6 +236,31 @@ const SHARED := [
 		"site": true, "crew": 3}],
 	[22, 5, {"camp": "nomadic", "with": ["nomadic", "camp"], "wonder": "great_peak"}],
 ]
+
+## Camps of every size with their crews at work, on a map of their own: the stone and the hands must stand in plain
+## sight beside the longhouse, the storehouse, the name and the food dot. The last two hexes lie in front of a basin,
+## whose birds circle over their roofs and workers.
+const AT_WORK := [
+	[26, 3, {"camp": "village"}],
+	[28, 3, {"camp": "town"}],
+	[30, 3, {"camp": "city"}],
+	[26, 5, {"camp": "village", "stone": 900.0, "crew": 4, "granary": true, "storehouse": "standing"}],
+	[28, 5, {"camp": "town", "stone": 900.0, "crew": 4, "granary": true, "storehouse": "standing"}],
+	[30, 5, {"camp": "city", "stone": 900.0, "crew": 4, "granary": true, "storehouse": "standing"}],
+	[26, 7, {"camp": "village", "wood": 600.0, "rung": "forestry:felling", "stone": 900.0, "crew": 4, "rack": true}],
+	[28, 7, {"camp": "town", "wood": 600.0, "rung": "forestry:felling", "stone": 900.0, "crew": 4, "rack": true}],
+	[30, 7, {"camp": "city", "wood": 600.0, "rung": "forestry:felling", "stone": 900.0, "crew": 4, "rack": true}],
+	[34, 3, {"camp": "city", "with": ["town"]}],
+	[36, 3, {"camp": "city", "with": ["village", "nomadic"]}],
+	[32, 3, {"camp": "city", "with": ["town", "village"]}],
+	[30, 9, {"wonder": "verdant_basin"}],
+	[29, 9, {"camp": "village", "stone": 900.0, "crew": 4}],
+	[31, 9, {"camp": "town", "stone": 900.0, "crew": 4}],
+	[30, 8, {"camp": "city", "rack": true}],
+]
+const AT_WORK_ZOOMS := {"at_work_close": 150.0, "at_work_play": 100.0}
+const BIRD_FRAMES := 6
+const BIRD_FRAME_GAP := 17
 
 ## The bands that share a hex with its first one, by their place in `with`: name, and whose they are.
 const OTHERS := [["Tanglebrook", RIVAL], ["Ashby", HudConst.PLAYER_FACTION_ID], ["Thornhollow", HudConst.PLAYER_FACTION_ID]]
@@ -240,6 +306,7 @@ func _board() -> void:
 	_look_at(Vector2(8.5, 2.0), 150.0)
 	await _shoot("living_board_close_top_right")
 	await _check_shared()
+	await _shoot_at_work()
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	_check("no label is drawn with both layers off", _map._living_marks.labels_drawn.is_empty())
 	_check("and no badge", _map.source_badge_rects().is_empty())
@@ -270,6 +337,7 @@ func _board() -> void:
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	await _check_fog()
 	await _check_hidden_chip()
+	await _check_stores()
 	await _check_parties()
 	await _check_icons_return()
 
@@ -323,6 +391,28 @@ func _check_shared() -> void:
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	for i in COST_FRAMES:
 		await get_tree().process_frame   # and the board comes up again
+
+func _shoot_at_work() -> void:
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot(AT_WORK)))
+	for i in COST_FRAMES:
+		await get_tree().process_frame   # the camps come up over a second or so
+	for title in AT_WORK_ZOOMS:
+		for row in [Vector2(28.0, 3.0), Vector2(28.0, 5.0), Vector2(28.0, 7.0)]:
+			_look_at(row, AT_WORK_ZOOMS[title])
+			await _shoot("living_%s_row%d" % [title, int(row.y)])
+	_look_at(Vector2(35.0, 3.0), AT_WORK_ZOOMS["at_work_close"])
+	await _shoot("living_at_work_shared")
+	_look_at(Vector2(33.0, 3.0), AT_WORK_ZOOMS["at_work_close"])
+	await _shoot("living_at_work_shared_mixed")
+	# A basin's birds over the roofs and workers of the hexes in front of it, a few frames round one circle.
+	_look_at(Vector2(30.5, 9.0), AT_WORK_ZOOMS["at_work_close"])
+	for n in BIRD_FRAMES:
+		for i in BIRD_FRAME_GAP:
+			await get_tree().process_frame
+		await _shoot("living_birds_%d" % n)
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+	for i in COST_FRAMES:
+		await get_tree().process_frame
 
 func _other_at(tile: Vector2i, place: int) -> int:
 	return OTHERS_ENTITY + tile.x * 10 + place
@@ -500,6 +590,92 @@ func _check_hidden_chip() -> void:
 	_check("so the chip does not report it, %s" % [hidden], hidden.is_empty())
 	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
 
+const STORE_FAR_TILE := Vector2i(13, 21)
+const STORE_OVER_CAP := Vector2i(3, 25)
+const STORE_FIRST_REMEMBERED := 2
+const STORE_FIRST_UNKNOWN := 8
+const STORE_ZOOM := 120.0
+
+func _store_branch(store: String) -> String:
+	return "goods_stores" if store == "storehouse" else "food_stores"
+
+## Where the land draws each store, what its icon does when the land is off, and what happens in the mist.
+func _check_stores() -> void:
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot(STORES)))
+	for i in COST_FRAMES:
+		await get_tree().process_frame
+	_look_at(Vector2(7.0, 21.0), STORE_ZOOM)
+	await _shoot_grown("living_stores_bare")
+	_look_at(Vector2(6.0, 23.0), STORE_ZOOM)
+	await _shoot_grown("living_stores_camps")
+	_look_at(Vector2(2.0, 25.0), STORE_ZOOM)
+	await _shoot_grown("living_stores_farm")
+	_look_at(Vector2(14.0, 24.0), STORE_ZOOM)
+	await _shoot_grown("living_stores_rock")
+	var drawn_on_land := true
+	var drawn_names := []
+	for entry in STORES:
+		for store in ["pit", "storehouse"]:
+			if (entry[2] as Dictionary).has(store):
+				var key := _map.secondary_store_key(entry[0], entry[1], _store_branch(store))
+				drawn_on_land = drawn_on_land and _on_land(key)
+				drawn_names.append("%s@%d,%d" % [store, entry[0], entry[1]])
+	_check("the land draws every pit and storehouse, standing or going up (%d)" % drawn_names.size(), drawn_on_land)
+	_check("a granary going up on a pit is one store on the land", _on_land(_map.secondary_store_key(13, 21, "food_stores")))
+	_check("…and its frame is the only thing the food branch draws there",
+		_map._living_land.store_places().filter(func(p): return p["tile"] == STORE_FAR_TILE and p["branch"] == "food_stores").size() == 1)
+	var names := _map._living_land._marks.filter(func(m): return String(m["kind"]) == LivingLandLayer.KIND_STORE).map(
+		func(m): return HudStorageVocab.store_name_of(String(m["store"])))
+	_check("each store is named `Storage pit`, `Granary` or `Storehouse` (%s)" % [names],
+		names.has("Storage pit") and names.has("Granary") and names.has("Storehouse"))
+	# THE ICONS, with the land off: every store has its place in the ring, standing or going up, last in order.
+	_toggle(MapToggles.LIVING_LAND, false)
+	_look_at(Vector2(7.0, 21.0), STORE_ZOOM)
+	await _shoot_grown("icons_stores_bare")
+	_look_at(Vector2(6.0, 23.0), STORE_ZOOM)
+	await _shoot_grown("icons_stores_camps")
+	_look_at(Vector2(2.0, 25.0), STORE_ZOOM)
+	await _shoot_grown("icons_stores_farm")
+	var iconed := true
+	for entry in STORES:
+		for store in ["pit", "storehouse"]:
+			if (entry[2] as Dictionary).has(store) and Vector2i(entry[0], entry[1]) != STORE_OVER_CAP:
+				iconed = iconed and _map.secondary_slot_of(_map.secondary_store_key(entry[0], entry[1], _store_branch(store))) >= 0
+	_check("with the land off every store has an icon slot, standing or going up", iconed)
+	_check("a hex's pit and storehouse take two different slots",
+		_map.secondary_slot_of(_map.secondary_store_key(9, 21, "food_stores")) != _map.secondary_slot_of(_map.secondary_store_key(9, 21, "goods_stores")))
+	_check("the sacred site on a hex keeps slot 0, the stores come after it",
+		_map.secondary_slot_of(_map.secondary_belief_key(7, 23)) == 0
+		and _map.secondary_slot_of(_map.secondary_store_key(7, 23, "food_stores")) > 0)
+	_look_at(Vector2(3.0, 25.0), STORE_ZOOM)
+	await _shoot_grown("icons_stores_over_the_cap")
+	_check("on a hex over the cap the stores fall into the chip",
+		_map._secondary_markers.overflow_at(STORE_OVER_CAP) > 0)
+	_toggle(MapToggles.LIVING_LAND, true)
+	# THE MIST: a store stays on remembered ground, in both views, and never shows on ground nobody has seen.
+	var raster := PackedFloat32Array()
+	for row in ROWS:
+		for col in COLS:
+			raster.append(1.0 if col < STORE_FIRST_REMEMBERED else 0.5 if col < STORE_FIRST_UNKNOWN else 0.0)
+	var snap := _board_snapshot(STORES)
+	snap["overlays"]["channels"]["visibility"] = {"raw": raster, "normalized": raster, "label": "Visibility"}
+	_map.set_fow_enabled(true)
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(snap))
+	_look_at(Vector2(7.0, 21.0), STORE_ZOOM)
+	await _shoot_grown("living_stores_fog")
+	_check("a store on remembered ground stays, in the mist", _on_land(_map.secondary_store_key(3, 21, "food_stores"))
+		and _on_land(_map.secondary_store_key(5, 21, "goods_stores")))
+	_check("one on ground nobody has seen does not show", not _on_land(_map.secondary_store_key(9, 21, "food_stores"))
+		and not _on_land(_map.secondary_store_key(9, 21, "goods_stores")))
+	_toggle(MapToggles.LIVING_LAND, false)
+	await _settle()
+	_check("with the land off, remembered ground keeps its icon and unseen ground has none",
+		_map.secondary_slot_of(_map.secondary_store_key(5, 21, "goods_stores")) >= 0
+		and _map.secondary_slot_of(_map.secondary_store_key(9, 21, "goods_stores")) < 0)
+	_toggle(MapToggles.LIVING_LAND, true)
+	_map.set_fow_enabled(false)
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+
 ## A travelling party is people on the land, and its disc comes back where the people cannot be told apart.
 const PARTY_ID := 9000
 const PARTY_OPEN := Vector2i(6, 19)           # plain open ground
@@ -673,6 +849,23 @@ func _board_snapshot(board: Array = BOARD) -> Dictionary:
 		if here.has("granary"):
 			improvements.append({"tile_x": at["x"], "tile_y": at["y"], "branch": "food_stores",
 				"current_rung": "food_stores:granary"})
+		# THE OTHER STORES, in the shape the sim publishes them: a held rung, or the branch's root with a build declared towards a rung.
+		for store in ["pit", "storehouse", "granary_going"]:
+			if not here.has(store):
+				continue
+			var food: bool = store != "storehouse"
+			var state: Variant = here[store]
+			var held: String = STORE_HELD.get(store, "") if state is String and state == "standing" else ""
+			var going_to: String = STORE_RUNG[store]
+			var row := {"tile_x": at["x"], "tile_y": at["y"], "branch": "food_stores" if food else "goods_stores",
+				"current_rung": held if held != "" else ("food_stores:unstored" if food else "goods_stores:unhoused"),
+				"is_queued": held == "", "build_destination_rung": going_to if held == "" else "", "build_fraction": 0.0 if held != "" else STORE_BUILD_FRACTION,
+				"builders_staffed": STORE_BUILDERS if store != "storehouse" else 0}
+			if store == "granary_going":
+				row["current_rung"] = "food_stores:storage_pit"   # a granary going up over a finished pit
+				row["is_queued"] = true
+				row["build_destination_rung"] = going_to
+			improvements.append(row)
 		if here.has("site"):
 			sites.append(at.merged({"module": "berry_patch", "kind": "forage", "terrain_id": PLAINS}))
 		for material in ["wood", "stone"]:

@@ -216,7 +216,7 @@ impl ScoreRow {
 
 /// The value of `key=` on a space-delimited `key=value` detail string — the parse
 /// `core_sim/tests/demographic_events.rs` and the client's feed both use.
-fn detail_token<'a>(detail: &'a str, key: &str) -> Option<&'a str> {
+pub(crate) fn detail_token<'a>(detail: &'a str, key: &str) -> Option<&'a str> {
     detail
         .split_whitespace()
         .filter_map(|token| token.split_once(DETAIL_KEY_VALUE_SEPARATOR))

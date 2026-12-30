@@ -154,6 +154,8 @@ func _name_of(mark: Dictionary) -> String:
 			return OverlayChannels.SACRED_GROUND_LABEL
 		LivingLandLayer.KIND_MONUMENT:
 			return MONUMENT_NAME
+		LivingLandLayer.KIND_STORE:
+			return HudStorageVocab.store_name_of(String(mark["store"]))
 		LivingLandLayer.KIND_WONDER:
 			var found: Dictionary = _view.discovered_site_lookup.get(mark["tile"], {})
 			return String(found.get("display_name", ""))

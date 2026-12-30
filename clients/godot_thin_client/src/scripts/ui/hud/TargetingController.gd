@@ -71,6 +71,7 @@ const BANNER_INSTRUCTIONS := {
 	HudMusterVocab.PICK_COMMAND: HudMusterVocab.PICK_INSTRUCTION,
 	MOVE_COMMAND: "click a destination tile",
 	VERB_PICK_COMMAND_SCOUT: "click a tile to scout toward",
+	HudStoresVocab.STOREHOUSE_PICK_COMMAND: HudStoresVocab.STOREHOUSE_PICK_INSTRUCTION,
 	VERB_PICK_COMMAND_TRADE: "click a band to trade with",
 }
 ## A verb pick's pending-dict keys.
@@ -93,6 +94,8 @@ const NO_HINT_TILE := Vector2i(-1, -1)
 ## The target dictionary a commit is handed: the clicked tile (Scout), the tied band standing there
 ## (Trade).
 const PICK_TILE_KEY := "tile"
+## The clicked tile's whole info dict, beside its coordinates.
+const PICK_TILE_INFO_KEY := "tile_info"
 const PICK_DESTINATION_KEY := "destination"
 ## The targeting descriptor's PASSIVE flag: the highlight an open Trade sheet draws while NO
 ## pick is armed. MapView glows the sheet's eligible targets exactly as it does for the armed pick, but
@@ -415,7 +418,7 @@ func _current_targeting_info() -> Dictionary:
 		# same pick under their own command word (`HudArmyVocab.PICK_COMMANDS`).
 		var info := {
 			"active": true,
-			"command": String(HudArmyVocab.PICK_COMMANDS.get(
+			"command": String(_pick_commands().get(
 				String(_pending_verb_pick.get(VERB_PICK_MISSION_KEY, "")), VERB_PICK_COMMAND_SCOUT)),
 			"need": "tile",
 			"origin_x": ox,
@@ -441,6 +444,12 @@ func _current_targeting_info() -> Dictionary:
 		}
 	return {}
 
+## The army picks' mission -> command words, plus the storehouse pick's (#1077).
+func _pick_commands() -> Dictionary:
+	var commands: Dictionary = HudArmyVocab.PICK_COMMANDS.duplicate()
+	commands[HudStoresVocab.STOREHOUSE_PICK_MISSION] = HudStoresVocab.STOREHOUSE_PICK_COMMAND
+	return commands
+
 func _targeting_banner_bbcode(info: Dictionary) -> String:
 	if info.has(HudArmyVocab.PICK_TITLE_KEY):
 		return _titled_banner_bbcode(info)
@@ -461,11 +470,18 @@ func _targeting_banner_bbcode(info: Dictionary) -> String:
 	# ⛔ **A LONG MOVE THAT LEAVES THINGS BEHIND SAYS SO, IN AMBER, BEFORE THE CLICK** (#732). Only on
 	# an armed Move, and only over a hex past the band's ferry reach when the sim's own forecast says
 	# something would be dropped — the base prompt is untouched everywhere else.
-	var move_warning := move_hover_warning()
-	if move_warning != "":
-		return "[color=#%s]%s[/color]  [color=#%s]%s[/color] [color=#%s]%s[/color] [color=#%s]%s[/color]" % [
+	var move_parts := move_hover_parts()
+	if not move_parts.is_empty():
+		var shed := ""
+		if move_parts.has("stores"):
+			shed = "[color=#%s]%s[/color]" % [HudStyle.INK_HEX, String(move_parts["stores"])]
+		if move_parts.has("left"):
+			if shed != "":
+				shed += " [color=#%s]%s[/color] " % [HudStyle.INK_DIM_HEX, HudComposeVocab.MOVE_PARTS_JOIN.strip_edges()]
+			shed += "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX, String(move_parts["left"])]
+		return "[color=#%s]%s[/color]  [color=#%s]%s[/color] [color=#%s]%s[/color] %s" % [
 			HudStyle.SIGNAL_HEX, cmd, HudStyle.INK_HEX, ctx, HudStyle.INK_DIM_HEX,
-			HudComposeVocab.VERB_HOVER_ARROW, HudStyle.WARN_HEX, move_warning,
+			HudComposeVocab.VERB_HOVER_ARROW, shed,
 		]
 	var detail := _hover_detail()
 	if detail != "":
@@ -490,35 +506,51 @@ func _titled_banner_bbcode(info: Dictionary) -> String:
 		line += "   [color=#%s]%s[/color]" % [HudStyle.WARN_HEX, String(answer[HudArmyVocab.PICK_HOVER_WARN])]
 	return line
 
-## **WHAT AN ARMED MOVE WOULD LEAVE BEHIND AT THE HOVERED HEX**, `""` when nothing would be (#732).
+## **WHAT AN ARMED MOVE WOULD DO WITH WHAT THE BAND CANNOT CARRY, AT THE HOVERED HEX** (#732, #1077):
+## `{"stores": "Goes into stores: 40 food, 6 gear", "left": "Left behind: 120 food"}`, each key present only
+## when non-empty; `{}` when the hex is within the band's reach or nothing would be shed.
 ##
 ## ⛔ **NO CLIENT MIRROR OF THE SHEDDING RULE.** The sim publishes its own forecast of a long move on the
-## cohort (`long_move_leaves_*`, computed by the very function the move runs); the client decides only
-## WHETHER the hovered hex is a long move — hex distance past `move_ferry_reach_tiles`, wrap-aware —
-## and then quotes the published numbers. Within the reach nothing is dropped, so nothing is said.
-##
-## A detached party is not a resident band and keeps its own rules (its forecast is always 0), so an
-## armed Move on one says nothing here either. Whole numbers: food and materials are rounded for
-## display, the item count already is.
-func move_hover_warning() -> String:
+## cohort (`long_move_stores_*` = what stores in reach take, `long_move_leaves_*` = what is lost, both
+## computed by the very function the move runs); the client decides only WHETHER the hovered hex is a long
+## move -- hex distance past `move_ferry_reach_tiles`, wrap-aware -- and then quotes the published numbers.
+## A detached party keeps its own rules (its forecast is always 0). Whole numbers: food and materials are
+## rounded for display, the item count already is.
+func move_hover_parts() -> Dictionary:
 	if _pending_move_band.is_empty() or _hovered_tile_info.is_empty():
-		return ""
+		return {}
 	var band := _pending_move_band
 	if bool(band.get("is_expedition", false)):
-		return ""
-	var food := roundi(float(band.get(HudComposeVocab.MOVE_LEAVES_FOOD_KEY, 0.0)))
-	var items := int(band.get(HudComposeVocab.MOVE_LEAVES_ITEMS_KEY, 0))
-	var materials := roundi(float(band.get(HudComposeVocab.MOVE_LEAVES_MATERIALS_KEY, 0.0)))
-	if food <= 0 and items <= 0 and materials <= 0:
-		return ""
+		return {}
+	var stores := _move_shed_text(band, HudComposeVocab.MOVE_STORES_FOOD_KEY,
+		HudComposeVocab.MOVE_STORES_ITEMS_KEY, HudComposeVocab.MOVE_STORES_MATERIALS_KEY,
+		HudComposeVocab.MOVE_STORES_FORMAT)
+	var left := _move_shed_text(band, HudComposeVocab.MOVE_LEAVES_FOOD_KEY,
+		HudComposeVocab.MOVE_LEAVES_ITEMS_KEY, HudComposeVocab.MOVE_LEAVES_MATERIALS_KEY,
+		HudComposeVocab.MOVE_LEFT_BEHIND_FORMAT)
+	if stores == "" and left == "":
+		return {}
 	var origin := SourceForecast.band_tile(band)
 	var x := int(_hovered_tile_info.get("x", -1))
 	var y := int(_hovered_tile_info.get("y", -1))
 	if x < 0 or y < 0 or origin.x < 0 or origin.y < 0:
-		return ""
+		return {}
 	var reach := int(band.get(HudComposeVocab.MOVE_FERRY_REACH_KEY, 0))
 	if _hex_distance_wrapped(origin.x, origin.y, x, y) <= reach:
-		return ""
+		return {}
+	var parts := {}
+	if stores != "":
+		parts["stores"] = stores
+	if left != "":
+		parts["left"] = left
+	return parts
+
+## One part of the long-move banner (`""` when its three cohort figures are all nothing).
+func _move_shed_text(band: Dictionary, food_key: String, items_key: String, materials_key: String,
+		format: String) -> String:
+	var food := roundi(float(band.get(food_key, 0.0)))
+	var items := int(band.get(items_key, 0))
+	var materials := roundi(float(band.get(materials_key, 0.0)))
 	var parts: Array[String] = []
 	if food > 0:
 		parts.append(HudComposeVocab.MOVE_LEAVES_FOOD_FORMAT % food)
@@ -526,7 +558,7 @@ func move_hover_warning() -> String:
 		parts.append(HudComposeVocab.MOVE_LEAVES_GEAR_FORMAT % items)
 	if materials > 0:
 		parts.append(HudComposeVocab.MOVE_LEAVES_MATERIALS_FORMAT % materials)
-	return HudComposeVocab.MOVE_LEAVES_FORMAT % HudComposeVocab.MOVE_LEAVES_JOIN.join(parts)
+	return format % HudComposeVocab.MOVE_LEAVES_JOIN.join(parts) if not parts.is_empty() else ""
 
 ## **WHAT THE ARMED PICK SAYS OVER THE HOVERED HEX**, `""` when it has nothing to say.
 func _hover_detail() -> String:
@@ -676,7 +708,7 @@ func _try_verb_pick(tile_info: Dictionary) -> void:
 	var y := int(tile_info.get("y", -1))
 	if x < 0 or y < 0:
 		return
-	var target := {PICK_TILE_KEY: Vector2i(x, y)}
+	var target := {PICK_TILE_KEY: Vector2i(x, y), PICK_TILE_INFO_KEY: tile_info}
 	_commit_pick(_pending_verb_pick, target)
 
 ## **THE CLICK COMMITS.** Hands `target` to the armed pick's `commit`; an empty answer means the order

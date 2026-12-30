@@ -14576,11 +14576,9 @@ func _assert_hand_to_mouth_band() -> void:
 				and String(starving[0].get("severity", "")) == HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL
 				and detail == HudAttentionVocab.STARVING_SHORTFALL_DETAIL_FORMAT
 					% SourceForecast.format_magnitude(HAND_TO_MOUTH_SHORTFALL))
-			# A shrinking hand-to-mouth band is shrinking of hunger, whatever its runway reads.
-			_assert_band_panel("hand-to-mouth: a population loss reads `starving`",
-				_hud._attention._decline_reason(BandFoodStatus.UNLIMITED_TURNS, 1.0,
-					DetailFormat.MORALE_CAUSE_NONE, 0, -1, -1, true)
-					== HudAttentionVocab.DECLINE_REASON_STARVING)
+			# The starving row already says so: a drop with no death event of the turn adds no second row.
+			_assert_band_panel("hand-to-mouth: a population loss with no cause of the turn adds no row",
+				_hud._attention._decline_reason(band) == "")
 
 func _arrivals_starving_band_fixture() -> Dictionary:
 	var band := _band_fixture()
@@ -15941,7 +15939,7 @@ func _assert_a_far_working_states_its_party() -> void:
 	var crew_line := HudWorkVocab.WORK_ROW_PARTY_CREW_FORMAT % [HudWorkVocab.site_crew_words(
 		FAR_WORKING_PARTY_WORKERS, 0, HudDepositVocab.EXTRACTION_CREW_NOUN), ROSTER_FAR_TILE.x, ROSTER_FAR_TILE.y,
 		FAR_WORKING_WALK_TILES] + HudWorkVocab.WORK_ROW_PARTY_ON_ROAD_FORMAT % FAR_WORKING_ON_ROAD
-	var next_line := HudWorkVocab.WORK_ROW_PARTY_NEXT_LOAD_FORMAT % FAR_WORKING_NEXT_LOAD
+	var next_line := HudWorkVocab.ROW_LOAD_FORMAT % (HudWorkVocab.ROW_LOAD_IN_FORMAT % FAR_WORKING_NEXT_LOAD)
 	var rate_line := HudWorkVocab.WORK_ROW_PARTY_RATE_HOME_FORMAT % [
 		SourceForecast.format_signed(FAR_WORKING_RATE_HOME), WORKINGS_STONE]
 	print("band_panel_preview: far working hover -> %s" % hover.replace("\n", " | "))
@@ -15964,7 +15962,7 @@ func _assert_a_far_working_states_its_party() -> void:
 		_find_meta_control(near_row, HudWorkVocab.DIG_LOAD_LINE_META) == null)
 	var near_hover := _workings_row_tooltip(near_row)
 	_assert_band_panel("a working with NO party carries no party block on its hover",
-		not near_hover.contains(HudWorkVocab.WORK_ROW_PARTY_NEXT_LOAD_FORMAT.get_slice("%", 0))
+		not near_hover.contains(HudWorkVocab.ROW_LOAD_FORMAT.get_slice("%", 0))
 			and not near_hover.contains("Arriving home"))
 	await _put_the_workings_roster_back()
 
@@ -17973,7 +17971,7 @@ func _assert_work_party_block() -> void:
 		near.size() > 1 and near[1] == HudWorkVocab.WORK_ROW_PARTY_WALKING_OUT_FORMAT % [
 			HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_HERD, PARTY_NEAR_WALK_OUT])
 	_assert_band_panel("…and NO next-load line while nobody has reached the herd",
-		not _party_lines_carry(near, HudWorkVocab.WORK_ROW_PARTY_NEXT_LOAD_FORMAT))
+		not _party_lines_carry(near, HudWorkVocab.ROW_LOAD_FORMAT.get_slice("%", 0)))
 	# **THE RATE LINE IS THE ROW'S OWN, AND IT STATES WHAT ARRIVES.** A far posting prints the
 	# amortized steady rate, never `0.0` and never an *in transit* clause.
 	_assert_band_panel("…and the row's rate line states what ARRIVES HOME, not what is taken (%s)"
@@ -17989,8 +17987,8 @@ func _assert_work_party_block() -> void:
 			+ HudWorkVocab.WORK_ROW_PARTY_ON_ROAD_FORMAT % PARTY_FAR_ON_ROAD)
 	_assert_band_panel("…says when the next load lands home, and that is the whole block (%s)"
 			% str(far),
-		far.size() == 2 and far[1] == HudWorkVocab.WORK_ROW_PARTY_NEXT_LOAD_FORMAT
-			% PARTY_FAR_NEXT_LOAD)
+		far.size() == 2 and far[1] == HudWorkVocab.ROW_LOAD_FORMAT
+			% (HudWorkVocab.ROW_LOAD_IN_FORMAT % PARTY_FAR_NEXT_LOAD))
 	# ⛔ **AND ITS WALK OUT IS OVER, SO THAT LINE IS GONE** — the claim that keeps a posting from
 	# re-promising an arrival every turn after it arrived.
 	_assert_band_panel("…while its walk-out line is gone for good (%s)" % str(far),
@@ -17998,7 +17996,7 @@ func _assert_work_party_block() -> void:
 	# ⛔ **AND THE LAST TURN READS AS ENGLISH.** Every pack passes through `1` on its way home.
 	_assert_band_panel("…and a load one turn out reads as English, not `in 1 turns` (%s)"
 			% [pelt[1] if pelt.size() > 1 else "<none>"],
-		pelt.size() > 1 and pelt[1] == HudWorkVocab.WORK_ROW_PARTY_NEXT_LOAD_ONE_FORMAT)
+		pelt.size() > 1 and pelt[1] == HudWorkVocab.ROW_LOAD_FORMAT % HudWorkVocab.ROW_LOAD_NEXT_TURN)
 	# **AN INEDIBLE TAKE IS AN ORDINARY POSTING** — the crew line and the next load, nothing about
 	# feeding the party, because the band feeds it through its ordinary consumption.
 	_assert_band_panel("an INEDIBLE posting draws the same two lines any running posting does (%s)"
@@ -19512,9 +19510,8 @@ func _render_work_row_homeward_state() -> void:
 	_assert_zone_content_fits()
 	var pelt_row := _work_row_for_herd(PARTY_PELT_HERD_ID)
 	var pelt := _work_party_lines(pelt_row)
-	var want_pelt := HudWorkVocab.ROW_HOMEWARD_LINE_FORMAT % [ROW_HOMEWARD_PELT_WORKERS,
-		HudWorkVocab.HOMEWARD_FOOD_CLAUSE_FORMAT % SourceForecast.format_magnitude(
-			ROW_HOMEWARD_PELT_FOOD), HudWorkVocab.ROW_HOMEWARD_FREE_NEXT_TURN]
+	# ONE line of load/free; this crew-0 row has no pack on the road, so it is the walkers' half alone (the food they carry is the hover's).
+	var want_pelt := HudWorkVocab.ROW_FREE_FORMAT % [ROW_HOMEWARD_PELT_WORKERS, HudWorkVocab.ROW_FREE_NEXT_TURN]
 	_assert_band_panel("band_panel_work_row_homeward: a crew-0 row with hands walking home stays on the board and says so — want [%s], got %s"
 			% [want_pelt, str(pelt)], pelt_row != null and pelt == [want_pelt])
 	var ink_ok := false
@@ -19524,15 +19521,25 @@ func _render_work_row_homeward_state() -> void:
 				.is_equal_approx(HudStyle.INK_DIM)
 	_assert_band_panel("…in the Workforce zone's quiet ink", ink_ok)
 	var near := _work_party_lines(_work_row_for_herd(PARTY_NEAR_HERD_ID))
-	var want_near := HudWorkVocab.ROW_HOMEWARD_LINE_FORMAT % [ROW_HOMEWARD_NEAR_WORKERS, "",
-		HudWorkVocab.ROW_HOMEWARD_FREE_IN_FORMAT % ROW_HOMEWARD_NEAR_ALL_HOME_IN]
+	var want_near := HudWorkVocab.ROW_FREE_FORMAT % [ROW_HOMEWARD_NEAR_WORKERS,
+		HudWorkVocab.ROW_FREE_IN_FORMAT % ROW_HOMEWARD_NEAR_ALL_HOME_IN]
 	_assert_band_panel("…and closes a posted row's party block, food-less and plural — want %s last, got %s"
 			% [want_near, str(near)], near.size() > 1 and near[near.size() - 1] == want_near)
 	# The format leads with its count, so the needle is its words up to the food clause.
 	var far := _work_party_lines(_work_row_for_herd(PARTY_FAR_HERD_ID))
 	_assert_band_panel("…while a row nobody walks home from grows no walker line (%s)" % str(far),
 		not far.any(func(line: String) -> bool: return line.contains(
-			HudWorkVocab.ROW_HOMEWARD_LINE_FORMAT.get_slice("%s", 0).trim_prefix("%d"))))
+			" free ")))
+	var drawn_tip := ""
+	if pelt_row != null:
+		for control in _collect_meta_controls(pelt_row, HudWorkVocab.WORK_ROW_PARTY_META, []):
+			if (control as Label).text == want_pelt:
+				drawn_tip = (control as Label).tooltip_text
+	_assert_band_panel("…and the DRAWN walker line carries that hover on a real row (%s)" % drawn_tip,
+		drawn_tip != "" and drawn_tip.contains(str(ROW_HOMEWARD_PELT_WORKERS)))
+	var carried := {HudWorkVocab.HOMEWARD_WORKERS_KEY: ROW_HOMEWARD_PELT_WORKERS, HudWorkVocab.HOMEWARD_FOOD_KEY: ROW_HOMEWARD_PELT_FOOD}
+	_assert_band_panel("…and what the walkers carry is the line's hover, not the line (%s)" % HudWorkVocab.row_homeward_tip(carried),
+		HudWorkVocab.row_homeward_tip(carried).contains(SourceForecast.format_magnitude(ROW_HOMEWARD_PELT_FOOD)))
 
 ## **THE TWO #706 READOUTS ON THE BAND PANEL**: the work row's amber spoil line under its party block
 ## (`band_panel_work_party_spoils`), and the WORKFORCE zone's walking-home lines over a bar that counts
@@ -19552,9 +19559,9 @@ func _render_work_party_spoil_states() -> void:
 	var far := _work_party_lines(far_row)
 	var want_spoil := HudWorkVocab.WORK_ROW_PARTY_SPOILS_LEAD \
 		+ HudWorkVocab.ROT_RATE_FORMAT % SourceForecast.format_magnitude(SPOIL_RATE_HOME)
-	_assert_band_panel("band_panel_work_party_spoils: a far row whose walk rots states the loss last (%s)"
+	_assert_band_panel("band_panel_work_party_spoils: a far row whose walk rots states the loss after its crew line, ahead of the load line (%s)"
 			% str(far),
-		far.size() == 3 and far[2] == want_spoil)
+		far.size() == 3 and far[1] == want_spoil)
 	var spoil_ink_ok := false
 	if far_row != null:
 		for control in _collect_meta_controls(far_row, HudWorkVocab.WORK_ROW_PARTY_META, []):

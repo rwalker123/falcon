@@ -111,6 +111,7 @@ pub struct SnapshotContext<'w, 's> {
     pub sedentarization: Res<'w, SedentarizationScore>,
     /// What each people keeps on its books (#712). `Option` on `faction_names' rule.
     pub books: Option<Res<'w, crate::writing::FactionBooks>>,
+    pub goods_weather: Option<Res<'w, crate::weathering::GoodsWeather>>,
     /// What practice credited each people last turn - the pace on the knowledge rows and the craft
     /// rows. `Option` on `faction_names' rule: a hand-rolled world reads as nobody practicing.
     pub knowledge_practice: Option<Res<'w, crate::knowledge_practice::KnowledgePracticeThisTurn>>,
@@ -3023,6 +3024,7 @@ pub fn capture_snapshot(
         faction_inventory,
         sedentarization,
         books,
+        goods_weather,
         knowledge_practice,
         mobility,
         discovered_sites,
@@ -3409,6 +3411,23 @@ pub fn capture_snapshot(
             grid: (tile_registry.width, config.map_topology.wrap_horizontal),
             cities: cities.as_deref(),
         };
+        // **The stores open to people this turn** (#1077): the residents' camps decide which a band
+        // owns or is near, and what a short band may fetch from them (`inStores`).
+        let resident_camps: Vec<(BandId, FactionId, UVec2)> = populations
+            .iter()
+            .filter_map(|(_, cohort, _, _, expedition, band_id, ..)| {
+                let band = band_id.copied()?;
+                let at = tile_positions
+                    .get(&cohort.current_tile.to_bits())
+                    .copied()?;
+                expedition.is_none().then_some((band, cohort.faction, at))
+            })
+            .collect();
+        let open_stores = crate::fixed_store::open_stores_over(
+            &preservation_scene,
+            tribes.as_deref(),
+            &resident_camps,
+        );
         // **The baskets of the tiles that hold a patch**, for splitting a forage row's income by keeping
         // class (`band_spoilage::income_by_class`): the flora realisation off the tile, as the labor
         // arm reads it.
@@ -3903,6 +3922,16 @@ pub fn capture_snapshot(
                     };
                     // **The band's spoilage forecast and what storage would save** — own resident
                     // bands only; a party's pack is not a larder.
+                    let band_weather = band_id
+                        .zip(goods_weather.as_deref())
+                        .map(|(band, weather)| weather.lines_of(*band).clone())
+                        .unwrap_or_default();
+                    let shelter_terms = crate::weathering::ShelterTerms {
+                        equipment: &equipment_config,
+                        materials: &materials_config,
+                        weathering: &logistics_cfg.weathering,
+                        item_weight: expedition_cfg.carry.item_carry_weight,
+                    };
                     let spoilage = match (expedition.is_none(), allocation) {
                         (true, Some(allocation)) => crate::band_spoilage::band_spoilage_of(
                             &crate::band_spoilage::BandSpoilInputs {
@@ -3922,6 +3951,8 @@ pub fn capture_snapshot(
                                 held: &held_now,
                                 stores: &reachable_now,
                                 has_leader: leadership.is_some_and(|l| l.leader.is_some()),
+                                weather: &band_weather,
+                                shelter: &shelter_terms,
                                 knows: &|id| {
                                     crate::intensification::knows(
                                         &discovery_progress,
@@ -4132,6 +4163,97 @@ pub fn capture_snapshot(
                                 crate::logistics_pass::making_for(&state.benches, *band)
                             })
                             .unwrap_or_default(),
+                        weather: band_id
+                            .zip(goods_weather.as_deref())
+                            .filter(|_| cohort.faction == viewer)
+                            .map(|(band, weather)| weather.lines_of(*band).clone())
+                            .unwrap_or_default(),
+                        goods_weathering: band_id
+                            .zip(goods_weather.as_deref())
+                            .filter(|_| cohort.faction == viewer)
+                            .map_or(0.0, |(band, weather)| weather.lost_weight_of(*band)),
+                        cache_rooms: match (
+                            expedition.is_none() && cohort.faction == viewer,
+                            band_id,
+                            tile_positions.get(&cohort.current_tile.to_bits()),
+                        ) {
+                            (true, Some(band), Some(at)) => crate::goods_cache::rooms_of(
+                                &crate::fixed_store::owned_stores_in_reach(
+                                    &preservation_scene,
+                                    *band,
+                                    cohort.faction,
+                                    *at,
+                                ),
+                                preservation_scene.improvements,
+                                &viewer_carry,
+                                &materials_config,
+                            ),
+                            _ => Vec::new(),
+                        },
+                        in_stores: match (
+                            expedition.is_none() && cohort.faction == viewer,
+                            band_id,
+                            tile_positions.get(&cohort.current_tile.to_bits()),
+                        ) {
+                            (true, Some(band), Some(at)) => {
+                                let mut held: BTreeMap<String, f32> = BTreeMap::new();
+                                for store in open_stores.iter().filter(|store| {
+                                    crate::fixed_store::may_fetch_over(
+                                        tribes.as_deref(),
+                                        crate::fixed_store::StoreReach::of(&supply_network_cfg),
+                                        preservation_scene.grid,
+                                        store,
+                                        *band,
+                                        cohort.faction,
+                                        *at,
+                                    )
+                                    .is_some()
+                                }) {
+                                    for (good, amount) in &store.held {
+                                        *held.entry(good.clone()).or_default() += amount;
+                                    }
+                                }
+                                held
+                            }
+                            _ => Default::default(),
+                        },
+                        open_stores: match (
+                            expedition.is_none() && cohort.faction == viewer,
+                            band_id,
+                            tile_positions.get(&cohort.current_tile.to_bits()),
+                        ) {
+                            (true, Some(band), Some(at)) => crate::fixed_store::fetchable_over(
+                                &open_stores,
+                                tribes.as_deref(),
+                                crate::fixed_store::StoreReach::of(&supply_network_cfg),
+                                preservation_scene.grid,
+                                *band,
+                                cohort.faction,
+                                *at,
+                            )
+                            .into_iter()
+                            .map(|(_, store)| sim_schema::OpenStoreRefState {
+                                x: store.tile.x,
+                                y: store.tile.y,
+                                branch: store.branch.as_str().to_string(),
+                            })
+                            .collect(),
+                            _ => Vec::new(),
+                        },
+                        fetch_room: match (
+                            expedition.is_none() && cohort.faction == viewer,
+                            band_id.zip(logistics_state.as_deref()),
+                        ) {
+                            (true, Some((band, state))) => crate::logistics_pass::fetch_room(
+                                cohort,
+                                &state.queued,
+                                *band,
+                                &equipment_config,
+                                &viewer_carry,
+                                &materials_config,
+                            ),
+                            _ => 0.0,
+                        },
                         queued_goods: if cohort.faction == viewer {
                             band_id
                                 .zip(logistics_state.as_deref())
@@ -5637,6 +5759,7 @@ pub fn capture_snapshot(
                     expedition.is_none().then_some((band, cohort.faction, at))
                 }),
         );
+        let default_weather = crate::weathering::GoodsWeather::default();
         let tile_improvement_states = crate::snapshot::routes::tile_improvement_states(
             &tile_improvements,
             &visibility_ledger,
@@ -5646,6 +5769,12 @@ pub fn capture_snapshot(
             &demographics_config.keeping,
             &build_kit_ids,
             &stores_in_reach,
+            &crate::snapshot::routes::StoreGoodsContext {
+                weather: goods_weather.as_deref().unwrap_or(&default_weather),
+                carry: &expedition_cfg.carry,
+                materials: &materials_config,
+                open_stores: &open_stores,
+            },
         );
         // **THE DEPOSITS THE VIEWER HAS EXPLORED** — the road list's `Discovered` gate, because a
         // quarry does not wander off either, over the deposit-bearing ground sweep 1 picked out. See

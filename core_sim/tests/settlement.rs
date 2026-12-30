@@ -182,7 +182,13 @@ fn keep_store(app: &mut App, owner: BandId, faction: FactionId, rung: &str, food
     let ladder = app.world.resource::<LadderConfigHandle>().get();
     let (base, width) = tile_rung_span(RungId::new(food_stores(), rung), &ladder);
     let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
-    let store = registry.place_owned(STORE_TILE, food_stores(), faction, Some(owner), &ladder);
+    let store = registry.place_owned(
+        STORE_TILE,
+        food_stores(),
+        faction,
+        Some(core_sim::tile_improvement::StoreOwner::Band(owner)),
+        &ladder,
+    );
     store.set_position(base + width, &ladder);
     store.contents = Default::default();
     store.contents.add_aged("dry", scalar_from_f32(food), 0);
@@ -527,6 +533,97 @@ fn a_new_tribe_above_its_members_stage_announces_the_climb() {
     let events = reached(&app);
     assert_eq!(events.len(), 1, "{events:?}");
     assert!(events[0].detail.as_deref().unwrap().contains("tribe="));
+}
+
+// ---------------------------------------------------------------------------------------------
+// A tribe's store counts for the ONE member band whose camp is nearest to it (#1077 stage 2)
+// ---------------------------------------------------------------------------------------------
+
+/// People enough for a town on their own; what separates the two bands is the store.
+const TOWN_PEOPLE: u32 = 300;
+
+/// A tribe of bands 1 and 2 (each [`TOWN_PEOPLE`]) camped at `one_at` / `two_at`, with a tribe-owned
+/// storage pit on [`STORE_TILE`]. Returns the world after one settlement turn.
+fn tribe_with_a_tribe_pit(one_at: UVec2, two_at: UVec2) -> App {
+    let mut app = spawn_world();
+    let one = band(&mut app, 1, TOWN_PEOPLE, 1);
+    let two = band(&mut app, 2, TOWN_PEOPLE, 1);
+    form_a_tribe(&mut app, one);
+    for (entity, at) in [(one, one_at), (two, two_at)] {
+        let tile = app
+            .world
+            .resource::<core_sim::TileRegistry>()
+            .index(at.x, at.y)
+            .expect("the harness map carries the tile");
+        app.world
+            .get_mut::<PopulationCohort>(entity)
+            .unwrap()
+            .current_tile = tile;
+    }
+    let faction = faction_of(&app, one);
+    let tribe = app
+        .world
+        .resource::<TribeRegistry>()
+        .iter()
+        .next()
+        .unwrap()
+        .id;
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let (base, width) = tile_rung_span(RungId::new(food_stores(), "storage_pit"), &ladder);
+    let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
+    let pit = registry.place_owned(
+        STORE_TILE,
+        food_stores(),
+        faction,
+        Some(core_sim::tile_improvement::StoreOwner::Tribe(tribe)),
+        &ladder,
+    );
+    pit.set_position(base + width, &ladder);
+    settle(&mut app);
+    app
+}
+
+#[test]
+fn a_tribe_store_lifts_only_the_member_whose_camp_is_nearest_to_it() {
+    // Band 2 sits on the pit and band 1 two hexes off: both are within reach, band 2 is nearer.
+    let app = tribe_with_a_tribe_pit(UVec2::new(STORE_TILE.x + 2, STORE_TILE.y), STORE_TILE);
+    assert_eq!(
+        band_stage(&app, 2),
+        "town",
+        "the nearest member holds the pit"
+    );
+    assert_eq!(
+        band_stage(&app, 1),
+        "village",
+        "the other member is within reach of it too, and it is not counted for him"
+    );
+}
+
+#[test]
+fn a_tied_distance_goes_to_the_lower_band_id() {
+    let app = tribe_with_a_tribe_pit(
+        UVec2::new(STORE_TILE.x - 2, STORE_TILE.y),
+        UVec2::new(STORE_TILE.x + 2, STORE_TILE.y),
+    );
+    assert_eq!(band_stage(&app, 1), "town", "equal distance: the lower id");
+    assert_eq!(band_stage(&app, 2), "village");
+}
+
+#[test]
+fn a_member_out_of_reach_of_a_tribe_store_gets_no_credit_from_it() {
+    let reach = {
+        let app = spawn_world();
+        app.world
+            .resource::<core_sim::SupplyNetworkConfigHandle>()
+            .get()
+            .reach_tiles
+    };
+    let app = tribe_with_a_tribe_pit(
+        UVec2::new(STORE_TILE.x + reach + 1, STORE_TILE.y),
+        UVec2::new(STORE_TILE.x + reach + 2, STORE_TILE.y),
+    );
+    assert_eq!(band_stage(&app, 1), "village", "nobody is within reach");
+    assert_eq!(band_stage(&app, 2), "village");
 }
 
 #[test]
