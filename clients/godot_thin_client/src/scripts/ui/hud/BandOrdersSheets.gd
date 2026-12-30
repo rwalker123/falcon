@@ -399,7 +399,6 @@ static func build_order_sheet(target: VBoxContainer, ctx: Dictionary, order: Dic
     var orders: BandOrdersController = ctx["orders"]
     var kind := String(order.get("kind", ""))
     var is_food := kind == HudOrdersVocab.KIND_FOOD
-    var who := HudOrdersVocab.who(band)
     target.add_child(chief_box(band, (HudOrdersVocab.CHIEF_KEEPS_FOOD_FORMAT if is_food \
         else HudOrdersVocab.CHIEF_KEEPS_FODDER_FORMAT) % HudOrdersVocab.who_verb(band, "keeps")))
     add_state_line(target, ctx, order)
@@ -470,7 +469,7 @@ static func build_order_sheet(target: VBoxContainer, ctx: Dictionary, order: Dic
             HudOrdersVocab.LINE_FONT_SIZE, HudStyle.INK_DIM))
         box.add_child(line)
     if kind == HudOrdersVocab.KIND_FODDER:
-        box.add_child(BandOrdersView.text(HudOrdersVocab.CUT_BEST_FORMAT % who, HudOrdersVocab.LINE_FONT_SIZE,
+        box.add_child(BandOrdersView.text(HudOrdersVocab.CUT_BEST_FORMAT % HudOrdersVocab.who_verb(band, "cuts"), HudOrdersVocab.LINE_FONT_SIZE,
             HudStyle.INK_DIM, true))
     else:
         # The line states what the chief (or the elders) does, so it is shown only while the chief owns the order.

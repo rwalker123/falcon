@@ -6203,9 +6203,20 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
   with `N of M workers` (stage-2 wording: `M` is `BandPanelController.work_wants`, absent where the wire states no want); the
   state line (`building, 40%`, `Falls in, 12 turns left`) in the card's words; who may use it; the work strip's ladder chip
   (`_mount_tile_strip`, at its natural size at the left; none while a store's first build is in flight, since the state line says it); what it holds, one row per good with its goal; `Add a good`; and the footer. **Only the goods list
-  scrolls**: the head and footer stay put, `Add a good` stays under the list, and the page grows with its content up to the window's
-  height less `STORE_PAGE_WINDOW_MARGIN` (`StorePage._fit`, run a frame after the build, sets the list's minimum height to its
-  content or what room is left, so a short list leaves no empty scroll area). The page holds no commands of its own but
+  scrolls**: the head and footer stay put, and the page grows with its content up to the stage
+  region's height less `STORE_PAGE_REGION_MARGIN` top and bottom (`StorePage.refit`, run by the stage and again a frame after each
+  rebuild, sets the list's minimum height to its content or what room is left, so a short list leaves no empty scroll area).
+  **It is a work surface on the stage** (`HudStageVocab.ID_STORE`, `show_work` from `SupplyController.open_store_page`, the one open
+  path): the node is the card itself, with no scrim and no full-window catcher, so the map and docked panels beside it stay live. The
+  tab is titled with the store's kind word (`Storehouse`, `Storage pit`, the monument's); opening another store shows it in the same
+  tab, brought forward, and `StageController._adopt_entry` renames the tab. ✕, the strip's Back/Close and Esc (`ESC_STAGE_BACK`)
+  all close the stage entry, whose closer (`StorePage.put_away`) clears the page's pending goals and row order. The page belongs to
+  the store it was opened on: a snapshot refreshes it in front or held behind another tab (and renames the tab), and it leaves when
+  `store_view` is empty (gone or another people's) or on `StageController.reset`; selecting another tile, changing band or ending a
+  turn does not touch it. A Stop from the tile card or the tribe's Work tab re-reads it (`Hud._on_stop_labor_requested`). `Fetch` opens
+  the Supply sheet as a small modal on the popover layer above the stage and leaves the page up (Esc closes the sheet first,
+  `ESC_SUPPLY_SHEET`). Pinned by `logistics_fetch.gd` `_store_page_on_stage` / `_store_page_event_bar` (frames `store_page_on_stage`,
+  `store_page_two_tabs`, `store_page_long_stage_3840x1050`, `store_page_event_bar_top_3840x1050`). The page holds no commands of its own but
   `store_goal`: the lines, chip, who-for picker and the footer's callables come in on the view
   (`DrawerComposeController.store_page_extras` through `SupplyController.page_reader`).
 - **What is ours, what is sheltered, bench tools.** A store or monument is shown only where the sim says `own_people` (a foreign one reads
@@ -6217,7 +6228,7 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
   it has a goal, then `0 held`), `SupplyPlan.held_of` / `held_goods` (what Fetch and the Supply sheet can take and offer) and
   `HudWorkVocab.stored_goods_lines` (the card's `Holds` text and the Work row's hover). The title and the capacity bar still count the
   whole `stored_weight`, the roof's real load.
-  No bench tool is offered in `Add a good`, and one lying in the store is a row without a stepper (still fetchable): the set is the published
+  A bench tool is listed only where one really lies in the store, as a row without a stepper (still fetchable): the set is the published
   `tool_item_id` of every material (`SupplyController.set_bench_tools`, off `update_crafting_catalogues`), never a list of names.
 - **Footer.** `Fetch` where the card used to show it (the open band lists the store and it holds something; opens the Supply
   sheet) and `Stop` while someone looks after it: a tribe's store sends `tribe_work <f> <b> stop <branch> <x> <y>`, a band's own
@@ -6234,13 +6245,16 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
   unset face reads `Any`, `None` for 0, else the number; `Any` returns a set goal to unset. Steppers exist only when the tribe has a
   leader, acting or settled (`SupplyController.store_view` takes `led` as: some member band publishes a non-zero
   `tribe_leader_id`, the sim's own test for `store_goal`); a leaderless tribe shows `Goals need a leader, and the tribe has none
-  yet.` and no steppers. Esc closes the page through the Supply sheet's claimant (`is_sheet_open` / `close_sheet` cover both). The
-  list keeps its scroll position across a press. From Any, `-` sets None (0) in one press (a held good too) and `+` sets held plus one step (1 at 0 held).
-  A food store has the single row Food, held or not. A goods store carries `Add a good` under the list (an `OptionButton` from
-  `HudWidgets.build_option_picker`, its list capped at `STORE_SHEET_PICKER_HEIGHT_SHARE` of the window and scrolling past it):
-  every catalogue material (`MaterialCarry.ids`) and equipment item name with no row yet, minus fodder, by name with its icon,
-  sorted. A pick adds the row at `0 held` on Any, scrolled into view, and sends nothing until a step; the sim accepts a goal for any
-  good this kind of store can hold.
+  yet.` and no steppers. The list keeps its scroll position across a press. From Any, `-` sets None (0) in one press (a held good too) and `+` sets held plus one step (1 at 0 held).
+  A food store has the single row Food, held or not. **A tribe's goods store lists EVERY good it can take** (a store takes any good by
+  default, so a row added at Any changed nothing): every catalogue material (`MaterialCarry.ids`) and equipment item name, minus fodder
+  and bench tools not in the store. The order is fixed when the page opens (`StorePage._opening_order`, also when another store is
+  opened in the tab): held goods most first, then goods with a goal and none held by name, then the rest by name. It is NOT re-sorted
+  while open (`_order`; a goal set or cleared, or a snapshot, never moves a row from under the pointer; a good that first appears is
+  appended), so a good with a limit set sits in the second group only the next time the page opens. A third-group row (none held, no
+  limit) has its mark, name and count dimmed (`STORE_SHEET_DIM_ALPHA`, meta `store_goal_dim`), never its buttons: `-` from Any is None,
+  `+` a number. Leaderless the same full list reads goals as text; a band's own store and a food store list what they hold. Fetch
+  offers only what is held.
 - **The first build (a hex with no store)** is the tile build sheet, not the page: `Band:` picker (the tribe, its bands once shown,
   bands outside it), the ladder chip and ONE button named `Build ` and the catalog's rung name in lower case (`Build storage pit`, `Build monument`: never the verb). The
   strip on the sheet and the page is the ladder chip alone (`WorkStrip.build(..., chip_only)`): no crew number or bar, since the workers

@@ -2009,7 +2009,8 @@ fn put_into_tribe_stores(
         return;
     };
     let (width, wrap) = (registry.width, sim.map_topology.wrap_horizontal);
-    let reach = supply.get().reach_tiles;
+    // A tribe's store serves its members at the tribe's own reach (`fixed_store::StoreReach`).
+    let reach = crate::fixed_store::StoreReach::of(&supply.get()).serving(true);
     let cfg = cfgs.logistics;
     let default_food_turns = cfgs
         .labor

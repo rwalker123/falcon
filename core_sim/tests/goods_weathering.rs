@@ -1797,14 +1797,22 @@ fn an_improvements_unkept_lifetime_is_published_for_its_own_people_only() {
                         && row.tileY() == CAMP.1
                         && row.branch().unwrap_or_default() == goods_stores().as_str()
                 })
-                .map(|row| (row.turnsIfUnkept(), row.ownPeople()))
+                .map(|row| (row.turnsIfUnkept(), row.ownPeople(), row.storeLifeLeft()))
                 .expect("the row")
         })
     };
-    assert_eq!(read(&mut app), (STOREHOUSE_UNKEPT as i32, true));
+    // Unkept from its first turn, the store has all its life left.
+    assert_eq!(
+        read(&mut app),
+        (STOREHOUSE_UNKEPT as i32, true, WHOLE_LIFE_LEFT)
+    );
     app.world
         .insert_resource(ViewerFaction(FactionId(FACTION.0 + 1)));
-    assert_eq!(read(&mut app), (-1, false), "another people's is not ours");
+    assert_eq!(
+        read(&mut app),
+        (-1, false, NO_LIFE_LEFT_READING),
+        "another people's is not ours"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1856,3 +1864,146 @@ fn a_tribe_storehouse_roofs_no_bench_tool() {
     assert_eq!(sheltered_in(&app, camp(), BONE_AWL), 0.0);
     assert_eq!(line(&app, OWNER, SPEARS).sheltered, TEN as f32, "liveness");
 }
+
+/// A hex `steps` east of the camp.
+fn east_of_camp(steps: u32) -> UVec2 {
+    UVec2::new(CAMP.0 + steps, CAMP.1)
+}
+
+/// **A TRIBE'S STOREHOUSE ROOFS A MEMBER AT THE TRIBE'S REACH, NOT PAST IT**: a member 5 tiles out
+/// (`reach_tiles_in_tribe`) is roofed, past a band's own 3; one tile further is not.
+#[test]
+fn a_tribe_storehouse_roofs_a_member_at_the_tribes_reach_and_not_past_it() {
+    let supply = {
+        let (app, _) = world();
+        app.world
+            .resource::<core_sim::SupplyNetworkConfigHandle>()
+            .get()
+    };
+    let (band_reach, tribe_reach) = (supply.reach_tiles, supply.tribe_store_reach());
+    assert!(tribe_reach > band_reach, "liveness: the tribe's is wider");
+    for (steps, roofed) in [
+        (band_reach + 1, true),
+        (tribe_reach, true),
+        (tribe_reach + 1, false),
+    ] {
+        let (mut app, one) = world();
+        let two = spear_band(&mut app, NEIGHBOUR, camp());
+        let tribe = found_tribe(&mut app, one, &[OWNER, NEIGHBOUR]);
+        raise_tribe_storehouse(&mut app, camp(), tribe);
+        stand_on(&mut app, two, east_of_camp(steps));
+        weather(&mut app);
+        let sheltered = line(&app, NEIGHBOUR, SPEARS).sheltered;
+        if roofed {
+            assert_eq!(sheltered, TEN as f32, "{steps} tiles out is roofed");
+        } else {
+            assert_eq!(
+                sheltered, 0.0,
+                "{steps} tiles out is past the tribe's reach"
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// How much of its life a falling-in store has left (`storeLifeLeft`)
+// ---------------------------------------------------------------------------------------------
+
+/// The shares of the keeping bill paid in the claim below: none (the whole bill unpaid) and half.
+const PAID_SHARES: [f32; 2] = [0.0, 0.5];
+/// What `storeLifeLeft` reads for the claim's half-way mark.
+const HALF_LIFE: f32 = 0.5;
+
+/// **A STORE'S LIFE LEFT FALLS MONOTONICALLY TO NOTHING OVER ITS WHOLE FALL**, a pit, a granary (through
+/// its own rung and then the pit's) and a storehouse alike, at the whole bill unpaid and half paid. The
+/// build fraction at the half-way mark is printed for the record.
+#[test]
+fn a_stores_life_left_falls_monotonically_over_its_whole_fall() {
+    let cases: [(BranchId, &str); 3] = [
+        (food_stores(), "storage_pit"),
+        (food_stores(), "granary"),
+        (goods_stores(), "storehouse"),
+    ];
+    for (branch, rung_name) in cases {
+        for paid in PAID_SHARES {
+            let (mut app, _band) = world();
+            let ladder = app.world.resource::<LadderConfigHandle>().get();
+            let keeping = app
+                .world
+                .resource::<DemographicsConfigHandle>()
+                .get()
+                .keeping
+                .clone();
+            let rung = RungId::new(branch, rung_name);
+            let (base, width) = tile_rung_span(rung, &ladder);
+            {
+                let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
+                let store = registry.place_owned(
+                    camp(),
+                    branch,
+                    FACTION,
+                    Some(core_sim::tile_improvement::StoreOwner::Band(BandId(OWNER))),
+                    &ladder,
+                );
+                store.set_position(base + width, &ladder);
+                let basis = store.keeping_basis(&ladder);
+                store.upkeep_demanded = Some(basis);
+                store.upkeep_supplied = basis * paid;
+                if branch == goods_stores() {
+                    store.goods_materials.deposit_material(
+                        WOOD,
+                        core_sim::BandKey(vec![0, 0]),
+                        scalar_from_f32(1.0),
+                        &Default::default(),
+                    );
+                } else {
+                    store.contents.add_aged("dry", scalar_from_f32(1.0), 0);
+                }
+            }
+            let mut reads = Vec::new();
+            let mut half_at = None;
+            for _ in 0..MAX_FALL_TURNS {
+                let store = app
+                    .world
+                    .resource::<TileImprovementRegistry>()
+                    .get(camp(), branch)
+                    .unwrap();
+                let Some(life) = core_sim::fixed_store::store_life_left(&keeping, &ladder, store)
+                else {
+                    break;
+                };
+                if half_at.is_none() && life <= HALF_LIFE {
+                    half_at = Some(store.build_fraction(&ladder));
+                }
+                reads.push(life);
+                app.world
+                    .run_system_once(core_sim::tile_improvement::advance_tile_improvements);
+            }
+            assert!(reads.len() > 2, "{rung_name}: liveness: a fall takes turns");
+            assert!(
+                reads.windows(2).all(|pair| pair[1] <= pair[0]),
+                "{rung_name} at {paid} paid: never rises: {reads:?}"
+            );
+            assert!(
+                reads.iter().all(|life| (0.0..=1.0).contains(life)),
+                "{rung_name}: inside 0..1: {reads:?}"
+            );
+            assert!(
+                reads.last().copied().unwrap() < HALF_LIFE / 2.0,
+                "{rung_name} at {paid} paid: the last read is near nothing: {reads:?}"
+            );
+            assert!(
+                reads.first().copied().unwrap() > reads.last().copied().unwrap(),
+                "{rung_name}: it falls"
+            );
+            println!("HALF {rung_name} paid={paid}: build_fraction at life 0.5 = {half_at:?}");
+        }
+    }
+}
+
+/// More turns than any shipped store takes to fall in.
+const MAX_FALL_TURNS: usize = 400;
+
+/// `storeLifeLeft` of a store unkept from its first turn, and of one with no countdown.
+const WHOLE_LIFE_LEFT: f32 = 1.0;
+const NO_LIFE_LEFT_READING: f32 = -1.0;

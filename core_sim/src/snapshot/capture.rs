@@ -4200,7 +4200,7 @@ pub fn capture_snapshot(
                                 for store in open_stores.iter().filter(|store| {
                                     crate::fixed_store::may_fetch_over(
                                         tribes.as_deref(),
-                                        preservation_scene.reach_tiles,
+                                        crate::fixed_store::StoreReach::of(&supply_network_cfg),
                                         preservation_scene.grid,
                                         store,
                                         *band,
@@ -4225,7 +4225,7 @@ pub fn capture_snapshot(
                             (true, Some(band), Some(at)) => crate::fixed_store::fetchable_over(
                                 &open_stores,
                                 tribes.as_deref(),
-                                preservation_scene.reach_tiles,
+                                crate::fixed_store::StoreReach::of(&supply_network_cfg),
                                 preservation_scene.grid,
                                 *band,
                                 cohort.faction,

@@ -174,8 +174,11 @@ members. The header ⚒ pressed on the tribe page launches the overlay on the tr
 ## The orb row
 
 `AttentionController.tribe_proposal_attention` raises ONE row per `tribe_id` whose first member carries a
-`tribe_proposal` with a non-empty key, locating at its `tile_x, tile_y`. The block's text is `<tribe_name> — <sim text>`
-and carries the tribe flag; `TurnOrb._on_proposal_pressed` passes it through `proposal_action_requested` and
+`tribe_proposal` with a non-empty key, locating at its `tile_x, tile_y`. The sim publishes `title`, `purpose` and `text` on it
+(`Storehouse` / `For Duskmere's goods` / `Build it at (17, 11)?`; a road reads `Road` / `From Pinewold to Greyfen` / `Build it?`); no
+key has a fallback. The row's label is `<title> · <tribe name>` for every kind (`HudTribeVocab.ORB_LABEL_FORMAT`), its detail the
+`purpose`, and the block's sentence the `text` as published, with no tribe name in front. Approve's tooltip is `Work starts at once.`
+and the dock line on approving is `The tribe will build it.` (`HudTribeVocab.ORB_APPROVED_MESSAGE`). The block carries the tribe flag; `TurnOrb._on_proposal_pressed` passes it through `proposal_action_requested` and
 `Main.format_chief_proposal` answers it `tribe_proposal <f> <b> approve|defer <key>`, never `approve_proposal`.
 
 ## A city on screen (#865, `docs/plan_city_from_tribe.md` §9)
@@ -254,15 +257,18 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 road row is unchanged. `Open` opens the same page the tile card's line opens (`band-city-panel.md`, "Fetching from a store"), and
 `Stop` wears the page's hover (what is lost when nobody looks after it).
 
-## Shared works: a press on the row goes to its hex
+## Shared works: a press on the row only goes to its hex; `Open` opens
 
-A press on a works row outside its buttons goes to the hex (`focus_labor_source`) through `TribePage.on_open_work`,
-wired in `BandPanelController._group_work_page` (so the tribe, city and faction pages all do it). A road goes to
-the hex alone: its inspector is the band's. Every other branch also emits `tribe_work_sheet_requested`, which `Hud`
-relays to `DrawerComposeController.open_tribe_tile_sheet`. That opens the store page where something stands or is being built, else the tile build sheet with the tribe pinned
-(`_tile_tribe_pin`), so `Band:` reads the tribe and not the member band that crews the work (which
-`_seed_tile_tribe` would otherwise pick). The row's labels ignore the mouse, so the press reaches the row; Open
-and Stop stop their own press.
+A press on a works row outside its buttons ONLY goes to the hex (centre and select, so its tile card shows:
+`focus_labor_source`) through `TribePage.on_go_to_work`, wired in `BandPanelController._group_work_page` (so the tribe, city and
+faction pages all do it). It opens nothing, and an open store page stays as it is. The row's hover is `Go to this tile.`
+(`HudTribeVocab.WORK_ROW_TIP`). **`Open` is the only thing that opens**: a work with a store page wears `Open` for the page
+(`on_open_page`, on the stage); any other non-road work wears `Open` for its crew sheet (`on_open_work`, meta
+`tribe_work_open_sheet`), which goes to the hex and emits `tribe_work_sheet_requested`, relayed by `Hud` to
+`DrawerComposeController.open_tribe_tile_sheet`. That opens the store page where something stands or is being built, else the tile
+build sheet with the tribe pinned (`_tile_tribe_pin`), so `Band:` reads the tribe and not the member band that crews the work (which
+`_seed_tile_tribe` would otherwise pick). A road has neither button. The row's labels ignore the mouse, so the press reaches the row;
+Open and Stop stop their own press.
 
 A work that is a store names the thing, `Storehouse (13, 12)` or `Storage pit (x, y)`, with its state under it
 (`62 / 200 stored`, `building, 30%`) from `_tribe_store_lines`; any other work keeps the branch name and rung line.

@@ -41,6 +41,9 @@ const WORK_WORKERS := "workers"
 const PROPOSAL_KEY := "key"
 const PROPOSAL_KIND := "kind"
 const PROPOSAL_TEXT := "text"
+## What is proposed (`Storehouse`, `Road`) and for whom (`For Duskmere's goods`): the orb row's label and detail.
+const PROPOSAL_TITLE := "title"
+const PROPOSAL_PURPOSE := "purpose"
 const PROPOSAL_TILE_X := "tile_x"
 const PROPOSAL_TILE_Y := "tile_y"
 const PROPOSAL_FOR_BAND := "for_band"
@@ -116,6 +119,9 @@ const WORKERS_ONE := "1 worker"
 const WORKERS_OF_FORMAT := "%d of %d workers"
 const WORK_SENDERS_FORMAT := "%s %d"
 const WORK_SENDERS_SEPARATOR := "\n"
+## The hover on a shared work's row: pressing it goes to the tile, nothing more.
+const WORK_ROW_TIP := "Go to this tile."
+const WORK_OPEN_SHEET_TIP := "Open this work's crew sheet."
 const STOP_LABEL := "✕ Stop"
 const STOP_TIP := "Stop this shared work"
 ## `stop` rows address the work by its tile and branch.
@@ -165,11 +171,13 @@ const OPEN_TRIBE_KEY := "open_tribe_entry"
 
 # ---- the orb row -----------------------------------------------------------------------------------
 const ORB_KIND := "tribe_proposal"
-const ORB_LABEL_FORMAT := "%s — %s"
-const ORB_DETAIL := "The tribe's leader proposes"
+## The orb row's label for every kind: `Storehouse · Sovrak tribe`.
+const ORB_LABEL_FORMAT := "%s · %s"
 const ORB_PROPOSAL_TRIBE_FLAG := "tribe"
 const ORB_PROPOSAL_TRIBE_ID := "tribe_id"
-const ORB_PROPOSAL_APPROVE_TOOLTIP := "The tribe's leader raises this at once."
+const ORB_PROPOSAL_APPROVE_TOOLTIP := "Work starts at once."
+## The dock line when the player approves.
+const ORB_APPROVED_MESSAGE := "The tribe will build it."
 const ORB_PROPOSAL_NOT_NOW_TOOLTIP := "Hide this proposal for a while."
 const ORB_APPROVE := "approve"
 const ORB_DEFER := "defer"

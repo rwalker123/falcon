@@ -660,12 +660,11 @@ func tribe_proposal_attention(player_bands: Array) -> Array:
             "kind": HudAttentionVocab.ATTENTION_KIND_STOREHOUSE if storehouse else HudTribeVocab.ORB_KIND,
             "owner": int(first.get("entity", -1)),
             "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-            "label": (HudAttentionVocab.ATTENTION_STOREHOUSE_TRIBE_LABEL_FORMAT % tribe_name) if storehouse else tribe_name,
-            "detail": HudTribeVocab.ORB_DETAIL,
+            "label": HudTribeVocab.ORB_LABEL_FORMAT % [String((proposal as Dictionary)[HudTribeVocab.PROPOSAL_TITLE]), tribe_name],
+            "detail": String((proposal as Dictionary)[HudTribeVocab.PROPOSAL_PURPOSE]),
             "x": tile_x, "y": tile_y,
             HudAttentionVocab.ATTENTION_PROPOSAL: {
-                HudAttentionVocab.PROPOSAL_TEXT_KEY: HudTribeVocab.ORB_LABEL_FORMAT % [tribe_name,
-                    String((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_TEXT, ""))],
+                HudAttentionVocab.PROPOSAL_TEXT_KEY: String((proposal as Dictionary)[HudTribeVocab.PROPOSAL_TEXT]),
                 HudAttentionVocab.PROPOSAL_BUILD_KEY: String((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_KEY, "")),
                 HudAttentionVocab.PROPOSAL_ESCALATION_KEY: 0,
                 HudAttentionVocab.PROPOSAL_TRIGGER_KEY: "",
@@ -907,6 +906,7 @@ func build_band_attention(player_bands: Array, player_expeditions: Array) -> Arr
     # through. Patches carry an owner on the wire (herds do not), which is what makes an
     # assignment-free scan attributable here.
     attention.append_array(_under_kept_rung_attention())
+    attention.append_array(_falling_store_attention(player_bands))
     # Producer 8 — a finished build's crew moved (§2.3). Outside the band loop and fed by the command
     # stream rather than by the roster: a hand-off is an EVENT, and no band field records that it
     # happened.
@@ -1047,7 +1047,7 @@ func on_turn_orb_focus(x: int, y: int, kind: String = "", subject: int = TurnOrb
     # An under-kept-rung row names the LAND, the forage twin of the herd branch above: the patch's rung
     # rows and its improvement control live on the land card, so a bare recentre would land on the hex
     # and then let its auto-pick open whichever band or herd happens to stand there.
-    if _under_kept_rung_at(x, y):
+    if _under_kept_rung_at(x, y) or kind == HudAttentionVocab.ATTENTION_KIND_STORE_FALLING:
         _bandpanel.focus_labor_source(x, y)
         return
     alert_focus_requested.emit(x, y)
@@ -1289,6 +1289,86 @@ func _under_kept_rung_attention() -> Array:
             "x": int(c["x"]), "y": int(c["y"]),
         })
     return items
+
+## `Callable(good, amount) -> String`: the counted noun a good is spoken in (`hide`, `spears`), for the falling-store row's contents.
+var good_namer: Callable = Callable()
+
+## **A STORE FALLING IN GETS A ROW** (#1077): an improvement of our own people that is a store, holds something of its own (goods merely
+## sheltered under its roof do not count), is falling in THIS turn (`turns_until_lost` >= 0, a queued repair nobody works included), has
+## `store_life_left` (the sim's share of its whole life, over every rung) at or under `STORE_FALLING_MAX_LIFE_LEFT`, and that one of our
+## bands can still save (some band lists it in `open_stores`, or its owner is in reach: `store_in_reach`). Whoever owns it or nobody. One row per store, soonest lost first, capped with an overflow row.
+func _falling_store_attention(player_bands: Array) -> Array:
+    var reachable := {}
+    for band in player_bands:
+        if band is Dictionary:
+            for ref in (band as Dictionary).get("open_stores", []):
+                if ref is Dictionary:
+                    reachable[SupplyPlan.store_key(ref)] = true
+    var candidates: Array = []
+    for row in _band_labor.tile_improvements():
+        if not (row is Dictionary) or not bool((row as Dictionary).get("own_people", false)):
+            continue
+        var improvement: Dictionary = row
+        var turns := HudWorkVocab.turns_until_lost(improvement)
+        var name := HudStorageVocab.store_kind_name(improvement)
+        if name == "" or turns < 0:
+            continue
+        var life_left := float(improvement[HudAttentionVocab.STORE_LIFE_LEFT_KEY])
+        if life_left < 0.0 or life_left > HudAttentionVocab.STORE_FALLING_MAX_LIFE_LEFT:
+            continue
+        var goods := SupplyPlan.held_goods(improvement)
+        var x := int(improvement.get("tile_x", -1))
+        var y := int(improvement.get("tile_y", -1))
+        var can_save := bool(improvement.get("store_in_reach", false)) \
+            or reachable.has(SupplyPlan.store_key({"x": x, "y": y, "branch": improvement.get("branch", "")}))
+        if goods.is_empty() or not can_save:
+            continue
+        candidates.append({"x": x, "y": y, "name": name, "turns": turns, "improvement": improvement, "goods": goods,
+            "branch": String(improvement.get("branch", ""))})
+    candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        if int(a["turns"]) != int(b["turns"]):
+            return int(a["turns"]) < int(b["turns"])
+        return String(a["name"]) < String(b["name"]))
+    var items: Array = []
+    for i in candidates.size():
+        var c: Dictionary = candidates[i]
+        if i >= HudAttentionVocab.STORE_FALLING_MAX_ROWS:
+            items.append({
+                "kind": HudAttentionVocab.ATTENTION_KIND_STORE_FALLING,
+                "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+                "label": HudAttentionVocab.STORE_FALLING_OVERFLOW_LABEL_FORMAT % (candidates.size() - i),
+                "detail": HudAttentionVocab.STORE_FALLING_OVERFLOW_DETAIL,
+                "x": int(c["x"]), "y": int(c["y"]),
+            })
+            break
+        var inside := _inside_words(c["improvement"], c["goods"])
+        var item := {
+            "kind": HudAttentionVocab.ATTENTION_KIND_STORE_FALLING,
+            "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+            "label": HudAttentionVocab.STORE_FALLING_LABEL_FORMAT % String(c["name"]),
+            "detail": HudAttentionVocab.STORE_FALLING_DETAIL_FORMAT % [inside["words"], _lost_words(int(c["turns"]))],
+            "mark": HudStorageVocab.store_mark_of(String(c["name"])),
+            "x": int(c["x"]), "y": int(c["y"]),
+        }
+        if String(inside["tip"]) != "":
+            item["tip"] = inside["tip"]
+        items.append(item)
+    return items
+
+## `{words, tip}`: what is inside a falling store. One good reads `15 hide inside`; several read `N goods inside`, the list (most first) the hover.
+func _inside_words(improvement: Dictionary, goods: Array) -> Dictionary:
+    var parts: PackedStringArray = []
+    for good in goods:
+        var amount := SupplyPlan.held_of(improvement, String(good))
+        parts.append(HudAttentionVocab.STORE_FALLING_GOOD_FORMAT % [amount, String(good_namer.call(String(good), amount)) \
+            if good_namer.is_valid() else String(good)])
+    if parts.size() == 1:
+        return {"words": HudAttentionVocab.STORE_FALLING_INSIDE_FORMAT % parts[0], "tip": ""}
+    return {"words": HudAttentionVocab.STORE_FALLING_MANY_FORMAT % parts.size(),
+        "tip": HudAttentionVocab.STORE_FALLING_GOODS_SEPARATOR.join(parts)}
+
+static func _lost_words(turns: int) -> String:
+    return HudAttentionVocab.STORE_FALLING_LOST_NEXT if turns <= 1 else HudAttentionVocab.STORE_FALLING_LOST_FORMAT % turns
 
 ## **THE ONE UNDER-KEPT DETAIL LINE, for both webs** — *"Crew short 1 work — sheds in 3 turns"*. A
 ## site is kept by the crew on its own work row (`docs/plan_site_crews.md`), so that crew is the

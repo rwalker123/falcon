@@ -167,6 +167,7 @@ fn create_tile_improvements<'a>(
                     shelteredWeight: improvement.sheltered_weight,
                     turnsIfUnkept: improvement.turns_if_unkept,
                     ownPeople: improvement.own_people,
+                    storeLifeLeft: improvement.store_life_left,
                 },
             )
         })
@@ -306,6 +307,7 @@ fn decode_tile_improvement(improvement: fb::TileImprovementState<'_>) -> TileImp
         sheltered_weight: improvement.shelteredWeight(),
         turns_if_unkept: improvement.turnsIfUnkept(),
         own_people: improvement.ownPeople(),
+        store_life_left: improvement.storeLifeLeft(),
     }
 }
 

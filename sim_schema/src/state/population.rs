@@ -2304,6 +2304,10 @@ pub struct TribeProposalState {
     pub tile_x: u32,
     pub tile_y: u32,
     pub for_band: u64,
+    /// What is offered (the rung's name, or "Road"). Appended last.
+    pub title: String,
+    /// What it is for. Appended last.
+    pub purpose: String,
 }
 
 /// **ONE WORK THE TRIBE OWNS** - a row of [`PopulationCohortState::tribe_works`]. See

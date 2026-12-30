@@ -439,7 +439,7 @@ func _places() -> void:
 	# A store nobody keeps and nobody repairs: it is drawn finished (the map's `going` is false), and the card says what it holds and
 	# that it falls in, never `built`. Its rung may already read the root while its meter climbs back.
 	h._hud.update_tile_improvements([_improvement("goods_stores", "goods_stores:unhoused",
-		{"build_fraction": GOING_PROGRESS, "is_queued": false, "turns_until_lost": 7, "store_capacity": 200.0, "stores_goods": true,
+		{"build_fraction": GOING_PROGRESS, "is_queued": false, "turns_until_lost": 7, "store_life_left": 0.9, "store_capacity": 200.0, "stores_goods": true,
 		"stored_weight": 56.0})])
 	var falling_info := _base("Grassland", {"visibility_state": "active",
 		V.INFO_STORES: [_store_place("storehouse", "goods_stores", false)]})

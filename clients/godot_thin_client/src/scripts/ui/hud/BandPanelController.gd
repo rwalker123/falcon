@@ -9923,6 +9923,8 @@ func _group_work_page(members: Array, group_id: int, is_city: bool) -> TribePage
     page.on_open_page = func(x: int, y: int, branch: String) -> void:
         if _supply != null:
             _supply.open_store_page(x, y, branch)
+    page.on_go_to_work = func(work: Dictionary) -> void:
+        focus_labor_source(int(work.get(HudTribeVocab.WORK_X, -1)), int(work.get(HudTribeVocab.WORK_Y, -1)))
     page.on_open_work = func(work: Dictionary) -> void: _open_tribe_work(members, work)
     page.store_lines = func(x: int, y: int, branch: String) -> Dictionary: return _tribe_store_lines(members, x, y, branch)
     page.work_wants = func(x: int, y: int, branch: String) -> int: return work_wants(x, y, branch)
@@ -10052,8 +10054,8 @@ func _item_blocks(node: Control, keep: bool) -> Array[Control]:
 func _tribe_branch_label(branch: String) -> String:
     return HudRouteVocab.branch_name(_topbar.ladder_branches() if _topbar != null else [], branch)
 
-## **A PRESS ON A SHARED WORK'S ROW**: the hex first, as every Work-tab row does. A road has no sheet of its own off the band's
-## page (its inspector is the band's), so it goes to the hex alone; every other branch opens its crew sheet for the tribe.
+## **`Open` ON A SHARED WORK WITH NO STORE PAGE**: the hex first, then its crew sheet for the tribe. (A press on the row itself only goes
+## to the hex: `on_go_to_work`.) A road has no sheet, so it never gets here.
 func _open_tribe_work(members: Array, work: Dictionary) -> void:
     var x := int(work.get(HudTribeVocab.WORK_X, -1))
     var y := int(work.get(HudTribeVocab.WORK_Y, -1))

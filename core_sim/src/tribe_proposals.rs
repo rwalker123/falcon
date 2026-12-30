@@ -54,6 +54,16 @@ pub const KIND_STORAGE: &str = "storage";
 pub const KIND_ROAD: &str = "road";
 /// What a road proposal says the tribe does (the rung's own phrase belongs to a band's one tile).
 const ROAD_PHRASE: &str = "build a road";
+/// The title and the ask of a road offer (it has no rung of its own: a road is many tiles).
+const ROAD_TITLE: &str = "Road";
+const ROAD_ASK: &str = "Build it?";
+/// What a monument is for: no band's, the tribe's.
+const PURPOSE_WHOLE_TRIBE: &str = "For the whole tribe";
+/// What a food store and a goods store hold, in the words of "For Millstone's food".
+const FOOD_WORD: &str = "food";
+const GOODS_WORD: &str = "goods";
+/// The verb of a rung with no `proposal_phrase` and no `verb`.
+const DEFAULT_ASK_VERB: &str = "build";
 /// The refusal token for a key that is no longer the tribe's proposal.
 pub const NO_SUCH_PROPOSAL: &str = "no_such_proposal";
 
@@ -92,8 +102,15 @@ struct WorkSpec {
 struct Candidate {
     key: String,
     kind: &'static str,
-    /// The sentence after "<leader> proposes: ".
+    /// What the tribe agrees to, for the feed line on approval ("build a storehouse for Duskmere at
+    /// (17, 11)"): no leader, no tribe name.
     action: String,
+    /// What is offered: the rung's own name, or "Road".
+    title: String,
+    /// What it is for ("For Duskmere's goods", "For the whole tribe", "From A to B").
+    purpose: String,
+    /// The short ask the offer reads as ("Build it at (17, 11)?").
+    text: String,
     tile: UVec2,
     for_band: u64,
     works: Vec<WorkSpec>,
@@ -152,6 +169,9 @@ fn monument_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<
             key: format!("{KIND_MONUMENT}@{},{}", anchor.x, anchor.y),
             kind: KIND_MONUMENT,
             action: format!("{} at ({}, {})", proposal_phrase(def), anchor.x, anchor.y),
+            title: def.label.clone(),
+            purpose: PURPOSE_WHOLE_TRIBE.to_string(),
+            text: ask_at(def, anchor),
             tile: anchor,
             for_band: 0,
             works: vec![WorkSpec {
@@ -186,20 +206,24 @@ fn owns_a_store(world: &World, band: BandId, faction: FactionId, holds: StoreHol
 
 /// The supply reach and the map's shape, read once: what every "within reach of the camp" test needs.
 struct Reach {
+    /// A band's own reach (`reach_tiles`): where a new store may be sited for a member.
     reach: u32,
+    /// A tribe's store's reach for a member (`fixed_store::StoreReach`).
+    tribe_reach: u32,
     width: u32,
     height: u32,
     wrap: bool,
 }
 
 fn reach_of(world: &World) -> Option<Reach> {
-    let reach = world
+    let supply = world
         .get_resource::<crate::SupplyNetworkConfigHandle>()?
-        .get()
-        .reach_tiles;
+        .get();
+    let store_reach = crate::fixed_store::StoreReach::of(&supply);
     let registry = world.resource::<crate::TileRegistry>();
     Some(Reach {
-        reach,
+        reach: store_reach.serving(false),
+        tribe_reach: store_reach.serving(true),
         width: registry.width,
         height: registry.height,
         wrap: world
@@ -228,7 +252,8 @@ fn tribe_store_with_room_in_reach(
             site.tribe == tribe.id
                 && site.spec.holds == holds
                 && site.room > 0.0
-                && hex_distance_wrapped(camp, site.tile, reach.width, reach.wrap) <= reach.reach
+                && hex_distance_wrapped(camp, site.tile, reach.width, reach.wrap)
+                    <= reach.tribe_reach
         })
 }
 
@@ -244,8 +269,9 @@ fn tribe_store_under_way(world: &World, tribe: &Tribe, camp: UVec2, holds: Store
         .resource::<crate::demographics_config::DemographicsConfigHandle>()
         .get();
     let improvements = world.resource::<crate::tile_improvement::TileImprovementRegistry>();
-    let near =
-        |tile: UVec2| hex_distance_wrapped(camp, tile, reach.width, reach.wrap) <= reach.reach;
+    let near = |tile: UVec2| {
+        hex_distance_wrapped(camp, tile, reach.width, reach.wrap) <= reach.tribe_reach
+    };
     let is_store_branch = |branch: BranchId| {
         keeping
             .keeping
@@ -433,6 +459,9 @@ fn storage_candidate(
             site.x,
             site.y
         ),
+        title: ladder.rung(rung).label.clone(),
+        purpose: format!("For {name}'s {}", store_kind_word(world, rung)),
+        text: ask_at(ladder.rung(rung), site),
         tile: site,
         for_band: member.band.0,
         works: vec![WorkSpec {
@@ -550,6 +579,9 @@ fn road_candidates(
             key: format!("{KIND_ROAD}:{}-{}", from.band.0, to.band.0),
             kind: KIND_ROAD,
             action: format!("{ROAD_PHRASE} from {from_name} to {to_name}"),
+            title: ROAD_TITLE.to_string(),
+            purpose: format!("From {from_name} to {to_name}"),
+            text: ROAD_ASK.to_string(),
             tile: tiles[0],
             for_band: 0,
             works: tiles
@@ -635,19 +667,35 @@ fn builds_are_full(world: &World, tribe: &Tribe, members: &[Member]) -> bool {
     true
 }
 
-/// The sentence a proposal reads as: "<leader> proposes: <action>" (a council: "<Band>'s elders propose").
-fn proposal_text(world: &World, tribe: &Tribe, members: &[Member], action: &str) -> String {
-    // A chiefed tribe is named by its leader; a council by the seat band's elders.
-    let seat = members.iter().find(|m| m.band == tribe.seat);
-    let (subject, plural) = match seat {
-        Some(member) if tribe.leader.kind.is_council() => {
-            let name = band_name(world, member.entity, member.band);
-            (format!("{name}'s elders"), true)
-        }
-        _ => (tribe.leader.name.clone(), false),
-    };
-    let verb = if plural { "propose" } else { "proposes" };
-    format!("{subject} {verb}: {action}")
+/// **The short ask of a tile offer**: "Dig it at (x, y)?", with the rung's own verb - the first word of its
+/// proposal phrase ("dig a storage pit", "build a granary", "raise a monument"), else its verb. The leader,
+/// the elders and the tribe are never named: the title and the purpose say what the offer is.
+fn ask_at(rung: &crate::intensification::RungDef, at: UVec2) -> String {
+    let phrase = proposal_phrase(rung);
+    let verb = phrase.split_whitespace().next().unwrap_or(DEFAULT_ASK_VERB);
+    let mut letters = verb.chars();
+    let verb: String = letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default();
+    format!("{verb} it at ({}, {})?", at.x, at.y)
+}
+
+/// "food" for a rung that is a food store, "goods" for a goods store.
+fn store_kind_word(world: &World, rung: RungId) -> &'static str {
+    let keeping = world
+        .resource::<crate::demographics_config::DemographicsConfigHandle>()
+        .get();
+    let holds = keeping
+        .keeping
+        .fixed_stores
+        .iter()
+        .find(|store| store.rung == rung)
+        .map(|store| store.holds);
+    match holds {
+        Some(StoreHolds::Goods) => GOODS_WORD,
+        _ => FOOD_WORD,
+    }
 }
 
 /// The proposal one tribe makes now: the first ranked candidate whose key is not deferred.
@@ -668,7 +716,9 @@ fn proposal_for(
         .into_iter()
         .find(|candidate| !deferred.contains_key(&candidate.key))?;
     Some(TribeProposalState {
-        text: proposal_text(world, &tribe, &members, &candidate.action),
+        text: candidate.text,
+        title: candidate.title,
+        purpose: candidate.purpose,
         key: candidate.key,
         kind: candidate.kind.to_string(),
         tile_x: candidate.tile.x,

@@ -35,7 +35,9 @@ const SCOUT_RANGE := 2
 const FRACTIONAL_STRETCH := 0.44
 const LEVY_NORMAL := 3
 const PROPOSAL_KEY := "monument@44,28"
-const PROPOSAL_TEXT := "Zeke proposes: raise a monument at (44, 28)"
+const PROPOSAL_TEXT := "Raise it at (44, 28)?"
+const PROPOSAL_TITLE := "Monument"
+const PROPOSAL_PURPOSE := "For the whole tribe"
 const FACTION := 0
 ## The tribe is the second entry of the walk (the faction page leads) and Ashfell the third.
 const EXPECTED_SWITCHER_COUNT := 3
@@ -415,7 +417,7 @@ func _member(spec: Dictionary, in_tribe: bool, short_stretch: bool) -> Dictionar
 			"tribe_levy_ceiling": LEVY_NORMAL, "tribe_scouting_range": SCOUT_RANGE,
 			"has_belief_anchor": true, "belief_anchor_x": ANCHOR.x, "belief_anchor_y": ANCHOR.y,
 			"tribe_works": _works(),
-			"tribe_proposal": {"key": PROPOSAL_KEY, "kind": "monument", "text": PROPOSAL_TEXT,
+			"tribe_proposal": {"key": PROPOSAL_KEY, "kind": "monument", "title": PROPOSAL_TITLE, "purpose": PROPOSAL_PURPOSE, "text": PROPOSAL_TEXT,
 				"tile_x": ANCHOR.x, "tile_y": ANCHOR.y, "for_band": 12},
 		}, true)
 	else:
@@ -944,10 +946,11 @@ func run(harness) -> void:
 	h._hud.update_band_alerts(roster)
 	h._hud.turn_orb.open_popover()
 	await h._settle()
-	var proposal_text := "%s — %s" % [TRIBE_NAME, PROPOSAL_TEXT]
-	h._assert_hud("the orb carries ONE row for the tribe's proposal, in the tribe's name and the sim's words",
-		NodeQuery.has_label_containing(h._hud.turn_orb._popover, proposal_text)
-			and _orb_texts(proposal_text) == 1)
+	var proposal_label := "%s · %s" % [PROPOSAL_TITLE, TRIBE_NAME]
+	h._assert_hud("the orb carries ONE row for the tribe's proposal: `Monument · <tribe>`, its purpose and the sim's sentence",
+		NodeQuery.has_label_containing(h._hud.turn_orb._popover, proposal_label)
+			and _orb_texts(proposal_label) == 1 and NodeQuery.has_label_containing(h._hud.turn_orb._popover, PROPOSAL_PURPOSE)
+			and NodeQuery.has_label_containing(h._hud.turn_orb._popover, PROPOSAL_TEXT))
 	h._assert_hud("…with Approve and Not now",
 		_orb_buttons("Approve").size() == 1 and _orb_buttons("Not now").size() == 1)
 	await h._save("tribe_orb_proposal")

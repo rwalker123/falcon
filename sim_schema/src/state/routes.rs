@@ -254,6 +254,8 @@ pub struct TileImprovementState {
     pub turns_if_unkept: i32,
     /// The improvement is the viewer's own people's (appended last).
     pub own_people: bool,
+    /// How much of its life a falling-in store has left, `0..=1`; `-1` wherever `turns_until_lost` is `-1` (appended last).
+    pub store_life_left: f32,
 }
 
 /// **ONE GOAL OF A TRIBE'S STORE** (`snapshot.fbs` `StoreGoalState`).
@@ -323,6 +325,7 @@ impl Default for TileImprovementState {
             sheltered_weight: 0.0,
             turns_if_unkept: -1,
             own_people: false,
+            store_life_left: -1.0,
         }
     }
 }

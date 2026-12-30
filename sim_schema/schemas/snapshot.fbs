@@ -2519,13 +2519,19 @@ table TribeProposalState {
   key:string;
   // `monument`, `storage` or `road`.
   kind:string;
-  // The whole line, e.g. "Zeke proposes: raise a monument at (44, 28)".
+  // The short ask, e.g. "Raise it at (44, 28)?" - the leader and the tribe are never named; `title` and
+  // `purpose` carry what it is and what it is for.
   text:string;
   // The monument or pit tile, or the first road tile.
   tileX:uint = 0;
   tileY:uint = 0;
   // The pit's band id; 0 otherwise.
   forBand:ulong = 0;
+  // What is offered: the rung's own name ("Storehouse", "Storage pit", "Monument") or "Road". Appended last.
+  title:string;
+  // What it is for: "For Duskmere's goods", "For Millstone's food", "For the whole tribe",
+  // "From Pinewold to Greyfen". Appended last.
+  purpose:string;
 }
 
 // ONE WORK THE TRIBE OWNS - a row of `PopulationCohortState.tribeWorks`. Appended last.
@@ -7394,6 +7400,11 @@ table TileImprovementState {
   turnsIfUnkept:int = -1;
   // WHETHER THE IMPROVEMENT IS THE VIEWER'S OWN PEOPLE'S (appended last, #1077): a foreign monument or store reads false.
   ownPeople:bool = false;
+  // HOW MUCH OF ITS LIFE A FALLING-IN STORE HAS LEFT (appended last, #1077): `turnsUntilLost` over the turns the same store
+  // lasts whole (the same unkept walk from the top of its peak rung, just out of its neglect grace, at the same shortfall),
+  // clamped 0..1. One measure where `buildFraction` runs down twice (a granary falls through its own rung, then the pit's).
+  // -1 wherever `turnsUntilLost` is -1 (kept, empty, foreign).
+  storeLifeLeft:float = -1;
 }
 
 // ONE GOAL OF A TRIBE'S STORE (`TileImprovementState.storeGoals`): the good (`provisions` for food,

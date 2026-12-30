@@ -14,7 +14,7 @@ the opening card's `move_to_front`); this spec replaces them with one rule.
 1. **Docked panels**: Band/City panel, tile card, event dock, At the fire, minimap, turn orb. Each
    reserves an edge or overlays by design. **Out of scope** — they do not pile up.
 2. **Work screens the player opens**: Materials & Crafting, Knowledge, the outfitting card, the
-   attack picker.
+   attack picker, a store's page (one tab, titled for the store, renamed when another store is opened).
 3. **The game asking for an answer**: the opening card, the narrative fork (the settle question),
    the camp warning, *At the gates*, the battle panel, the after-battle card.
 

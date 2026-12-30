@@ -242,7 +242,7 @@ static func unit_size_nodes(model: Dictionary) -> Array[Dictionary]:
 			HudKnowledgeVocab.NODE_NOTE: note,
 			HudKnowledgeVocab.NODE_REQS: _requirements(HudKnowledgeVocab.UNIT_SIZE_START_NOTE if level == 0 \
 				else HudKnowledgeVocab.UNIT_SIZE_PRACTISE_NOTE, state, progress),
-			HudKnowledgeVocab.NODE_VERB: "",
+			HudKnowledgeVocab.NODE_VERB: [],
 			HudKnowledgeVocab.NODE_HINT: "",
 			# A size is learned by fighting, which has no per-turn rate: no pace line.
 			HudKnowledgeVocab.NODE_PACE_KIND: HudKnowledgeVocab.PACE_KIND_NONE,
@@ -560,7 +560,8 @@ static func _ladder_node(entry: Dictionary, domain: StringName, model: Dictionar
 	var capability := String(HudKnowledgeVocab.CAPABILITY_TESTS.get(track, ""))
 	if capability != "":
 		testable = true
-		in_use = capability_in_use_count(capability, model)
+		# A capability that adds to the catalog's own count (a rack, for Storage) keeps it.
+		in_use = capability_in_use_count(capability, model) + (in_use if capability == HudKnowledgeVocab.CAPABILITY_STORES else 0)
 	# The player-facing name is the SIM's (`display_name`), so no client surface authors a second
 	# spelling of a discovery. The raw id is the honest fallback for a row that carried none.
 	var label := String(entry.get(HudKnowledgeVocab.ROSTER_DISPLAY_NAME, "")).strip_edges()
@@ -592,7 +593,7 @@ static func _ladder_node(entry: Dictionary, domain: StringName, model: Dictionar
 			catalog_lesson_note(track, catalog))),
 		HudKnowledgeVocab.NODE_REQS: _requirements(
 			String(HudKnowledgeVocab.PRACTISE_NOTES.get(track, "")), state, progress),
-		HudKnowledgeVocab.NODE_VERB: verb_chip(track, unlocks),
+		HudKnowledgeVocab.NODE_VERB: verb_chips(track, unlocks),
 		HudKnowledgeVocab.NODE_HINT: String(HudKnowledgeVocab.READY_HINTS.get(track, "")),
 		HudKnowledgeVocab.NODE_PACE_KIND: HudKnowledgeVocab.PACE_KIND_LADDER,
 		HudKnowledgeVocab.NODE_PRACTICE_PER_TURN: float(practice.get(HudKnowledgeVocab.PRACTICE_PER_TURN_KEY, 0.0)),
@@ -650,7 +651,7 @@ static func _craft_node(row: Dictionary, model: Dictionary) -> Dictionary:
 		HudKnowledgeVocab.NODE_NOTE: craft_unlock_note(craft_id, display, model.get(MODEL_RECIPES, [])),
 		HudKnowledgeVocab.NODE_REQS: _requirements(HudKnowledgeVocab.CRAFT_PRACTISE_NOTE,
 			_state_for(craft_fraction(row), known), craft_fraction(row)),
-		HudKnowledgeVocab.NODE_VERB: HudKnowledgeVocab.CRAFT_VERB,
+		HudKnowledgeVocab.NODE_VERB: [HudKnowledgeVocab.CRAFT_VERB],
 		HudKnowledgeVocab.NODE_HINT: craft_hint(craft_id, model.get(MODEL_RECIPES, [])),
 		HudKnowledgeVocab.NODE_PACE_KIND: HudKnowledgeVocab.PACE_KIND_CRAFT,
 		HudKnowledgeVocab.NODE_ITEMS_TO_LEARN: int(row.get(HudKnowledgeVocab.CRAFT_ITEMS_TO_LEARN_KEY, 0)),
@@ -678,12 +679,16 @@ static func _requirements(label: String, state: String, progress: float) -> Arra
 		HudKnowledgeVocab.REQ_FRACTION: 1.0 if done else progress,
 	}]
 
-## **THE VERB CHIP** — the catalog verb this knowledge unlocks, capitalized, else the authored chip for
-## a knowledge whose unlock is not a catalog verb (`VERB_CHIPS`), else `""`.
-static func verb_chip(track: String, unlocks: String) -> String:
+## **THE VERB CHIPS** — one per thing the knowledge lets the people build. An authored list of several (`VERB_CHIPS`, Storage's rack, pit
+## and storehouse) wins, since the catalog's first verb names only one; else the catalog verb this knowledge unlocks, capitalized; else the
+## authored list for a knowledge whose unlock is not a catalog verb; else none.
+static func verb_chips(track: String, unlocks: String) -> Array:
+	var authored: Array = HudKnowledgeVocab.VERB_CHIPS.get(track, [])
+	if authored.size() > 1:
+		return authored.duplicate()
 	if unlocks != SourceForecast.IMPROVEMENT_NONE:
-		return unlocks.capitalize()
-	return String(HudKnowledgeVocab.VERB_CHIPS.get(track, ""))
+		return [unlocks.capitalize()]
+	return authored.duplicate()
 
 ## **WHAT A READY CRAFT SAYS TO DO** — make its first recipe at the bench, named as the unlock note names it.
 static func craft_hint(craft_id: String, recipes: Array) -> String:
@@ -857,6 +862,14 @@ static func capability_in_use_count(capability: String, model: Dictionary) -> in
 		HudKnowledgeVocab.CAPABILITY_BOOKS_GRANARIES:
 			return int((model.get(MODEL_SEDENTARIZATION, {}) as Dictionary).get(
 				HudKnowledgeVocab.BOOKS_GRANARIES_KEY, 0))
+		HudKnowledgeVocab.CAPABILITY_STORES:
+			var stores := 0
+			for row in model.get(MODEL_TILE_IMPROVEMENTS, []):
+				if row is Dictionary and bool((row as Dictionary).get("own_people", false)) \
+						and HudKnowledgeVocab.STORAGE_STORE_RUNGS.has(
+							String((row as Dictionary).get(HudTileVocab.ROW_CURRENT_RUNG, "")).split(HudStorageVocab.RUNG_ID_SEPARATOR)[-1]):
+					stores += 1
+			return stores
 	return 0
 
 ## **IS ANYTHING THE FACTION HOLDS, OR IS MAKING, MADE OF THIS CRAFT?**

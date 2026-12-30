@@ -394,7 +394,26 @@ used and not stored, wears out.
   its city) is near is closed to everyone else. One function reads it everywhere:
   `fixed_store::open_stores_over` (the pass reads it through `open_stores_in_world`, the capture through
   the scene it already built), and `may_fetch_over` is the one test of who may draw: same people, member
-  of the tribe for a tribe store, camp within `reach_tiles` of the store.
+  of the tribe for a tribe store, camp within the store's reach of it.
+- **A store's reach is `fixed_store::StoreReach::serving`, the one answer** to "how far does this store
+  serve this band". A tribe's own store serves a member of that tribe at `reach_tiles_in_tribe` (5,
+  `SupplyNetworkConfig::tribe_store_reach`, no road or messenger widening); every other store (a band's
+  own, a city ward's, one a non-member or a walked-away owner's people use) serves at `reach_tiles` (3).
+  Read for a tribe store by `may_fetch_over` / `fetchable_over` (and so `openStores`, the fetch commands
+  and `supply_move ... store`), `put_into_tribe_stores`, `weathering::shelter_in_tribe_stores` (and with
+  it the storehouse saving and the storage lesson that count that shelter), and the tribe's offers
+  (`tribe_proposals::tribe_store_with_room_in_reach` and `tribe_store_under_way`). It stays `reach_tiles`
+  for a band's own store (`owned_stores_in_reach`: pits' preservation, the long move's cache), a city's
+  ward stores, where a new store may be sited for a member (`store_site`), who may work on or keep a tribe
+  work (`tribe_levy`), and `settlement::tribe_store_credit`. A put-in or fetch carries no cost for
+  distance: it is paid in the carrier's pack load, so one at 5 tiles costs what the same move between
+  two members 5 tiles apart costs. Members share a store nearest first, whatever the reach.
+- **`storeLifeLeft`** (`TileImprovementState`, native `store_life_left`) is how much of its life a falling-in
+  store has left, `0..1`: `fixed_store::store_life_left` = `turnsUntilLost` over `turnsUntilLost` plus the
+  turns spent decaying (`neglect_turns` less the at-risk rung's grace), so it reads 1 through the grace and
+  falls monotonically to 0, at whatever shortfall the store has. It is one measure where `buildFraction` runs
+  down twice for a granary (its own rung, then the pit's). It is not read off `peak_rung`, which a lost rung
+  lowers. -1 wherever `turnsUntilLost` is -1 (kept, empty, another people's).
 - **Step 2b of the pass** (`fetch_from_open_stores`, after queued moves, before any ask): each band
   short of a good takes it from the open stores in its reach, nearest first, before a neighbour is
   asked. The draw is carried by the fetcher (the pack comes off its carry like a delivery), takes the
@@ -446,7 +465,8 @@ Design: `docs/plan_logistics.md` §5.2. The mirror image of the open-store fetch
 - **Step 6b of the pass** (`put_into_tribe_stores`, after the open asks are struck and before the books and
   deliveries): for each standing store of a standing tribe of the same people
   (`fixed_store::tribe_store_sites_in_world`, empty or not; a falling store is left out and takes
-  nothing), the members whose camp is within `reach_tiles` of it put in what they can spare. The
+  nothing), the members whose camp is within the tribe's store reach (`StoreReach`, 5) of it put in what
+  they can spare. The
   planner is a pure read of the plan's books; `PlannedMove.put` names the store and the goods move
   in step 7 (`deliver_into_store`).
 - **Order**: goods whose open life is shortest first (gear is `weathering.gear_open_life_turns`, a
@@ -490,7 +510,7 @@ Design: `docs/plan_logistics.md` §5.2. The mirror image of the open-store fetch
   inside `weather_goods`, after each band's own stores: a band uses its own store first, then its tribe's).
   The goods stay in the band's stock and stay its own (a ledger line). The room for them is the store's
   capacity less its real contents (`TribeStoreSite.room`), so **what was put in has the room first** and
-  sheltered goods never stop a put-in. Members of the owning tribe with a camp within `reach_tiles` of a
+  sheltered goods never stop a put-in. Members of the owning tribe with a camp within the tribe's store reach (5) of a
   standing store share it in one order: the shortest open life first, then the member nearest the store,
   then band id, then good id; whole units of gear; a good that never wears takes no room. A store falling
   in shelters nothing. The result is `GoodsWeather.stores` for the tribe store's key.

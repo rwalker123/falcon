@@ -717,7 +717,7 @@ func _store_row(extra: Dictionary) -> Dictionary:
 		"stored_goods": [{"good": "hide", "group": "material", "amount": 12.0}, {"good": "spears", "group": "kit", "amount": 30.0},
 			{"good": "wood", "group": "material", "amount": 20.0}],
 		"has_store_owner": true, "store_owner_band": BAND_ID, "store_in_reach": true, "store_spoiled": 0.0, "own_people": true,
-		"turns_until_lost": -1, "has_owner_tribe": false, "owner_tribe": 0, "open_to_people": false, "store_goals": []}
+		"turns_until_lost": -1, "store_life_left": 0.9, "has_owner_tribe": false, "owner_tribe": 0, "open_to_people": false, "store_goals": []}
 	row.merge(extra, true)
 	return row
 

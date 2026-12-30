@@ -34517,9 +34517,11 @@
         "for_band": 94,
         "key": "populations[0].tribe_proposal.key",
         "kind": "populations[0].tribe_proposal.kind",
+        "purpose": "For the band's goods",
         "text": "populations[0].tribe_proposal.text",
         "tile_x": 62,
-        "tile_y": 51
+        "tile_y": 51,
+        "title": "Storehouse"
       },
       "tribe_scouting_range": 35,
       "tribe_settlement_stage_icon": "populations[0].tribe_settlement_stage.icon",
@@ -42461,9 +42463,11 @@
         "for_band": 141,
         "key": "populations[1].tribe_proposal.key",
         "kind": "populations[1].tribe_proposal.kind",
+        "purpose": "For the band's goods",
         "text": "populations[1].tribe_proposal.text",
         "tile_x": 33,
-        "tile_y": 44
+        "tile_y": 44,
+        "title": "Storehouse"
       },
       "tribe_scouting_range": 90,
       "tribe_settlement_stage_icon": "populations[1].tribe_settlement_stage.icon",
@@ -50557,9 +50561,11 @@
         "for_band": 60,
         "key": "populations[2].tribe_proposal.key",
         "kind": "populations[2].tribe_proposal.kind",
+        "purpose": "For the band's goods",
         "text": "populations[2].tribe_proposal.text",
         "tile_x": 200,
-        "tile_y": 189
+        "tile_y": 189,
+        "title": "Storehouse"
       },
       "tribe_scouting_range": 133,
       "tribe_settlement_stage_icon": "populations[2].tribe_settlement_stage.icon",
@@ -58501,9 +58507,11 @@
         "for_band": 179,
         "key": "populations[3].tribe_proposal.key",
         "kind": "populations[3].tribe_proposal.kind",
+        "purpose": "For the band's goods",
         "text": "populations[3].tribe_proposal.text",
         "tile_x": 139,
-        "tile_y": 150
+        "tile_y": 150,
+        "title": "Storehouse"
       },
       "tribe_scouting_range": 164,
       "tribe_settlement_stage_icon": "populations[3].tribe_settlement_stage.icon",
@@ -66597,9 +66605,11 @@
         "for_band": 122,
         "key": "populations[4].tribe_proposal.key",
         "kind": "populations[4].tribe_proposal.kind",
+        "purpose": "For the band's goods",
         "text": "populations[4].tribe_proposal.text",
         "tile_x": 114,
-        "tile_y": 103
+        "tile_y": 103,
+        "title": "Storehouse"
       },
       "tribe_scouting_range": 23,
       "tribe_settlement_stage_icon": "populations[4].tribe_settlement_stage.icon",
@@ -68156,6 +68166,7 @@
         }
       ],
       "store_in_reach": false,
+      "store_life_left": 62.799999,
       "store_owner_band": 31,
       "store_spoiled": 79.93,
       "stored_food": 28.75,
@@ -68238,6 +68249,7 @@
         }
       ],
       "store_in_reach": false,
+      "store_life_left": 110.510002,
       "store_owner_band": 154,
       "store_spoiled": 32.43,
       "stored_food": 21.709999,
@@ -68320,6 +68332,7 @@
         }
       ],
       "store_in_reach": false,
+      "store_life_left": 56.529999,
       "store_owner_band": 21,
       "store_spoiled": 18.16,
       "stored_food": 25.450001,
@@ -68402,6 +68415,7 @@
         }
       ],
       "store_in_reach": false,
+      "store_life_left": 24.34,
       "store_owner_band": 128,
       "store_spoiled": 57.040001,
       "stored_food": 32.369999,
@@ -68484,6 +68498,7 @@
         }
       ],
       "store_in_reach": true,
+      "store_life_left": 91.019997,
       "store_owner_band": 59,
       "store_spoiled": 33.720001,
       "stored_food": 109.93,

@@ -32,6 +32,8 @@ var _orb: TurnOrbController = null
 var _sheet: SupplySheet = null
 ## The store page (#1077), owned here because this controller is the one emitter of the logistics verbs.
 var _store_sheet: StorePage = null
+## The stage the store page is a work surface of (`HudStageVocab.ID_STORE`).
+var _stage: StageController = null
 var _bands: Array = []
 var _turn := 0
 var _names: Dictionary = {}
@@ -45,12 +47,19 @@ func setup(popover_host: Callable, orb: TurnOrbController) -> void:
 	if _orb != null:
 		_orb.supply_action_requested.connect(on_orb_action)
 
+func set_stage(stage: StageController) -> void:
+	_stage = stage
+
 func set_item_names(names: Dictionary) -> void:
 	_names = names
 	if _sheet != null:
 		_sheet.set_names(names)
 	if _store_sheet != null:
 		_store_sheet.set_names(names)
+
+## The display names (`{item_id: name}`) the rosters publish.
+func item_names() -> Dictionary:
+	return _names
 
 ## The counted nouns (`{item_id: {"one", "many"}}`) the Stores hovers speak in.
 func count_names() -> Dictionary:
@@ -70,9 +79,14 @@ func refresh(player_bands: Array, turn: int) -> void:
 	if _sheet != null and _sheet.is_open():
 		_sheet.refresh(_bands)
 	if _store_sheet != null and _store_sheet.is_open():
-		var view := store_view(int(_store_sheet.view().get("x", -1)), int(_store_sheet.view().get("y", -1)),
-			String(_store_sheet.view().get("branch", "")))
-		_store_sheet.refresh(view)
+		var held := _store_sheet.view()
+		var view := store_view(int(held.get("x", -1)), int(held.get("y", -1)), String(held.get("branch", "")))
+		# The page belongs to its store: it follows each snapshot (in front or held behind another tab) and leaves when the store is gone.
+		if view.is_empty():
+			close_store_page()
+		else:
+			_store_sheet.refresh(view)
+			_retitle(view)
 	if _orb != null:
 		_orb.set_supply_attention(attention_rows())
 
@@ -91,15 +105,29 @@ func band_name_of(band_id: int) -> String:
 
 # ---- The sheet -----------------------------------------------------------------------------------------------
 
-## Either sheet: Esc closes whichever is up through the one claimant (`Main.ESC_SUPPLY_SHEET`).
+## The Supply sheet (a modal over the stage): Esc closes it through the one claimant (`Main.ESC_SUPPLY_SHEET`). The store page is on
+## the stage and leaves by the stage's Back, so it is not this.
 func is_sheet_open() -> bool:
-	return (_sheet != null and _sheet.visible) or (_store_sheet != null and _store_sheet.visible)
+	return _sheet != null and _sheet.visible
 
-func close_sheet() -> void:
+## The Supply sheet only (Esc): the store page below it stays.
+func close_supply_sheet() -> void:
 	if _sheet != null:
 		_sheet.close()
-	if _store_sheet != null:
-		_store_sheet.close()
+
+## Both: the Supply sheet and the store page.
+func close_sheet() -> void:
+	close_supply_sheet()
+	close_store_page()
+
+## Take the store page off the stage; its closer puts it away. The same state whichever route closed it.
+func close_store_page() -> void:
+	if _store_sheet == null:
+		return
+	if _stage != null and _stage.is_open(HudStageVocab.ID_STORE):
+		_stage.close(HudStageVocab.ID_STORE)
+	else:
+		_store_sheet.put_away()
 
 func sheet() -> SupplySheet:
 	if _sheet == null:
@@ -140,9 +168,10 @@ func store_sheet() -> StorePage:
 		_store_sheet.set_names(_names)
 		_store_sheet.set_count_names(_count_names)
 		_store_sheet.goal_requested.connect(_on_store_goal)
-		var host: Node = _popover_host.call() if _popover_host.is_valid() else null
-		if host != null:
-			host.add_child(_store_sheet)
+		_store_sheet.close_requested.connect(close_store_page)
+		_store_sheet.rebuilt.connect(func() -> void:
+			if _stage != null:
+				_stage.refit_surface(HudStageVocab.ID_STORE))
 	return _store_sheet
 
 ## `Callable(x, y, branch) -> Dictionary`: what the page draws about a tile improvement of ours that stands, is being built or is falling
@@ -205,8 +234,21 @@ static func is_tribe_store(improvement: Dictionary) -> bool:
 
 func open_store_page(x: int, y: int, branch: String) -> void:
 	var view := store_view(x, y, branch)
-	if not view.is_empty():
-		store_sheet().open(view)
+	if view.is_empty():
+		return
+	var page := store_sheet()
+	page.open(view)
+	if _stage != null:
+		_stage.show_work(HudStageVocab.ID_STORE, page, _page_title(view), page.put_away)
+
+## The tab's title: what the page is for, the kind word its own title leads with (`Storehouse`, `Drying pit`), without the count.
+static func _page_title(view: Dictionary) -> String:
+	var kind := String(view.get("kind", ""))
+	return kind if kind != "" else HudStoresVocab.STORE_KIND_FALLBACK.capitalize()
+
+func _retitle(view: Dictionary) -> void:
+	if _stage != null:
+		_stage.set_title(HudStageVocab.ID_STORE, _page_title(view))
 
 ## Re-read the open page from the frame (a choice on the page changed what it says).
 func refresh_store_page() -> void:
@@ -493,12 +535,11 @@ func _ask_row(band: Dictionary) -> Dictionary:
 	if asks.is_empty():
 		return {}
 	var first: Dictionary = asks[0]
-	var who := HudOrdersVocab.who(band)
 	var good := String(first.get("good", ""))
 	var label := HudStoresVocab.many_label(good, _names, _count_names)
 	var want := int(first.get("want", 0))
-	var title := (HudStoresVocab.ORB_ASK_ONE_FORMAT % [who, want, HudStoresVocab.count_label(good, want, _names, _count_names)]) if asks.size() == 1 \
-		else HudStoresVocab.ORB_ASK_MANY_FORMAT % [who, asks.size()]
+	var title := (HudStoresVocab.ORB_ASK_ONE_FORMAT % [HudOrdersVocab.who_verb(band, HudStoresVocab.ORB_ASK_VERB), want, HudStoresVocab.count_label(good, want, _names, _count_names)]) if asks.size() == 1 \
+		else HudStoresVocab.ORB_ASK_MANY_FORMAT % [HudOrdersVocab.who_verb(band, HudStoresVocab.ORB_ASK_VERB), asks.size()]
 	var runout := float(first.get("runout", HudStoresVocab.NO_RUNOUT))
 	var band_name := HudFormat.band_name(band)
 	var detail := ""

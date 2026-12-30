@@ -395,7 +395,7 @@ fn band_position(world: &World, entity: Entity) -> Option<UVec2> {
 
 /// **A TRIBE'S GOODS STORE ALSO SHELTERS ITS MEMBERS' OWN IDLE GOODS** (#1077, after each band's own
 /// stores). For each standing goods store of a standing tribe (`(y, x, branch)` order), the members of
-/// that tribe with a camp within `reach_tiles` of it share what room it has left - its capacity less
+/// that tribe with a camp within the tribe-store reach (`fixed_store::StoreReach`) of it share what room it has left - its capacity less
 /// its real contents, what was put into it having the room first - in one order: the shortest open life
 /// first, then the member nearest the store, then band id, then good id. Whole units of gear; a good
 /// that never wears takes no room. The goods stay in the band's own stock (a ledger line); the store's
@@ -417,7 +417,7 @@ fn shelter_in_tribe_stores(world: &World, pending: &mut [Pending], weather: &mut
         return;
     };
     let (width, wrap) = (registry.width, sim.map_topology.wrap_horizontal);
-    let reach = supply.get().reach_tiles;
+    let reach = crate::fixed_store::StoreReach::of(&supply.get()).serving(true);
     for site in sites {
         let mut room = site.room;
         let key = (site.tile.y, site.tile.x, site.branch);

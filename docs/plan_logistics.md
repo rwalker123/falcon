@@ -307,7 +307,8 @@ reserve and a theatre's ammunition reserve are the same thing.
 **Decision: inside reach, goods land the same turn; beyond it they travel in a lane.**
 
 - **Local delivery.** Between holders within each other's reach (the existing
-  `reach_tiles` 3/4/5, and what a road holds open; *the distance is recommended, open in #1094*),
+  `reach_tiles` 3/4/5, and what a road holds open; a tribe's own store serves its members at the tribe's
+  5 (`reach_tiles_in_tribe`); *the distance is recommended, open in #1094*),
   goods land the turn they are allocated. This is
   today's pooling distance, so a band on turn 1 behaves as it does now. **It is no longer free**: it
   is carried by the sender's carriers (§3.7), so a band of 5 cannot send 500 grain in a turn.

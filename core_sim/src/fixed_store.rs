@@ -167,6 +167,32 @@ pub fn turns_until_lost(
     })
 }
 
+/// **HOW MUCH OF ITS LIFE A FALLING-IN STORE HAS LEFT**, `0..=1`: the turns [`turns_until_lost`] still
+/// counts over those and the turns the store has already spent decaying since its neglect grace ran
+/// out (`neglect_turns` less the grace) - the turns it lasts whole, since the walk is the same at the
+/// same shortfall fraction (a half-paid keeping stretches both sides alike). One measure for a granary
+/// that falls through its own rung and then the pit's, where `buildFraction` runs down twice. It reads
+/// `1` through the grace and falls monotonically to `0` as the store is lost.
+///
+/// **Not read off `peak_rung`**: a decay that loses the granary's rung lowers the peak to the pit, so a
+/// whole-life walk from the peak would restart at the pit and the reading would jump back up. The
+/// unkept turns already spent are the store's own `neglect_turns`, which no rung edge resets. `None`
+/// wherever [`turns_until_lost`] is `None` (kept, empty, not a store).
+pub fn store_life_left(
+    keeping: &KeepingConfig,
+    ladder: &LadderConfig,
+    improvement: &crate::tile_improvement::TileImprovement,
+) -> Option<f32> {
+    let left = turns_until_lost(keeping, ladder, improvement)?;
+    let grace = ladder.rung(improvement.at_risk_rung()).upkeep_grace_turns();
+    let spent = u32::from(improvement.neglect_turns).saturating_sub(grace);
+    let whole = left + spent;
+    (whole > NO_TURNS).then(|| (left as f32 / whole as f32).clamp(0.0, 1.0))
+}
+
+/// No turns: a store with nothing left to fall and nothing spent has no life to measure.
+const NO_TURNS: u32 = 0;
+
 /// **THE TURNS A KEPT IMPROVEMENT WOULD LAST IF NOBODY LOOKED AFTER IT FROM NOW** (#1077): the same
 /// walk [`turns_until_lost`] makes - the neglect grace still to run, then the decay through each rung's
 /// own span - at the whole bill unpaid, until the improvement has fully fallen in (a store: no longer
@@ -690,6 +716,38 @@ pub fn open_stores_over(
     open
 }
 
+/// **HOW FAR A STORE SERVES A BAND - the ONE answer** every reader of a store's reach asks. A tribe's
+/// own store serves a member of that tribe at `tribe` (`SupplyNetworkConfig::tribe_store_reach`, the
+/// reach two bands of a tribe link at); every other store (a band's own, a city ward's, one a
+/// non-member or a walked-away owner's people use) serves at `band` (`reach_tiles`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoreReach {
+    /// `supply_network_config.reach_tiles`.
+    pub band: u32,
+    /// The tribe-store reach for a member of the owning tribe.
+    pub tribe: u32,
+}
+
+impl StoreReach {
+    /// The two reaches off the supply config.
+    pub fn of(supply: &crate::supply_network_config::SupplyNetworkConfig) -> Self {
+        Self {
+            band: supply.reach_tiles,
+            tribe: supply.tribe_store_reach(),
+        }
+    }
+
+    /// The reach of a store: the tribe's for one a standing tribe owns (`tribe_owned`), else the band's.
+    /// Whether the band asking is a member is the caller's own check.
+    pub fn serving(&self, tribe_owned: bool) -> u32 {
+        if tribe_owned {
+            self.tribe
+        } else {
+            self.band
+        }
+    }
+}
+
 /// **MAY the band at `at` (band `band`, people `faction`) FETCH FROM `store`**: of the store's
 /// people, its camp within reach of the store, and a member of the store's tribe where a tribe owns it.
 pub fn may_fetch_from(
@@ -703,10 +761,7 @@ pub fn may_fetch_from(
     let wrap = world
         .get_resource::<SimulationConfig>()
         .is_some_and(|config| config.map_topology.wrap_horizontal);
-    let reach = world
-        .get_resource::<SupplyNetworkConfigHandle>()?
-        .get()
-        .reach_tiles;
+    let reach = StoreReach::of(&world.get_resource::<SupplyNetworkConfigHandle>()?.get());
     may_fetch_over(
         world.get_resource::<crate::tribe::TribeRegistry>(),
         reach,
@@ -722,7 +777,7 @@ pub fn may_fetch_from(
 /// may fetch from it.
 pub fn may_fetch_over(
     tribes: Option<&crate::tribe::TribeRegistry>,
-    reach: u32,
+    reach: StoreReach,
     grid: (u32, bool),
     store: &OpenStore,
     band: BandId,
@@ -741,7 +796,7 @@ pub fn may_fetch_over(
         }
     }
     let distance = crate::grid_utils::hex_distance_wrapped(at, store.tile, grid.0, grid.1);
-    (distance <= reach).then_some(distance)
+    (distance <= reach.serving(store.tribe.is_some())).then_some(distance)
 }
 
 /// **THE OPEN STORES `band` MAY FETCH FROM, NEAREST FIRST** (distance, then tile row, then column): each
@@ -750,7 +805,7 @@ pub fn may_fetch_over(
 pub fn fetchable_over<'a>(
     stores: &'a [OpenStore],
     tribes: Option<&crate::tribe::TribeRegistry>,
-    reach: u32,
+    reach: StoreReach,
     grid: (u32, bool),
     band: BandId,
     faction: FactionId,

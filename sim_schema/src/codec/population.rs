@@ -2815,6 +2815,8 @@ fn create_tribe_proposal<'a>(
     let key = builder.shared_string(&proposal.key);
     let kind = builder.shared_string(&proposal.kind);
     let text = builder.shared_string(&proposal.text);
+    let title = builder.shared_string(&proposal.title);
+    let purpose = builder.shared_string(&proposal.purpose);
     fb::TribeProposalState::create(
         builder,
         &fb::TribeProposalStateArgs {
@@ -2824,6 +2826,8 @@ fn create_tribe_proposal<'a>(
             tileX: proposal.tile_x,
             tileY: proposal.tile_y,
             forBand: proposal.for_band,
+            title: Some(title),
+            purpose: Some(purpose),
         },
     )
 }
@@ -2837,6 +2841,8 @@ fn decode_tribe_proposal(proposal: Option<fb::TribeProposalState<'_>>) -> TribeP
             tile_x: proposal.tileX(),
             tile_y: proposal.tileY(),
             for_band: proposal.forBand(),
+            title: text(proposal.title()),
+            purpose: text(proposal.purpose()),
         })
         .unwrap_or_default()
 }

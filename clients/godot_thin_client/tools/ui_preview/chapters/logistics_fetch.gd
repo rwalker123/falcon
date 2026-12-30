@@ -22,6 +22,18 @@ const BELIEF_BRANCH := "belief"
 const SACRED_BELIEF := 5.0
 const NARROW_CANVAS := Vector2i(1500, 900)
 const WIDE_CANVAS := Vector2i(3840, 1050)
+## The smallest window the page is held to.
+const SMALL_CANVAS := Vector2i(1280, 720)
+const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
+## `Main.EVENT_DOCK_OVERLAY`, restated so the harness and the client cannot publish different keys.
+const EVENT_DOCK_OVERLAY := &"event_dock"
+const BAR_ROWS_FEW := 2
+const BAR_ROWS_MANY := 6
+## Pixels of slack the rect checks allow for sub-pixel layout.
+const RECT_EPSILON := 1.0
+## The gap to the map a real press is aimed at, beside the page.
+const MAP_PROBE_GAP := 24.0
+const STRIP_TAB_PREFIX := "StageTab_"
 ## Gear the long store page holds besides every material.
 const GEAR_GOODS := ["bow", "flint_knife", "sling", "digging_stick", "basket"]
 
@@ -106,7 +118,7 @@ func _house(extra: Dictionary = {}) -> Dictionary:
 		"stores_goods": true, "store_capacity": 200.0, "stored_weight": 56.0, "stored_food": 0.0,
 		"stored_goods": [{"good": "hide", "group": "material", "amount": 15.0}, {"good": "spears", "group": "kit", "amount": 8.0}],
 		"has_store_owner": false, "store_owner_band": 0, "store_in_reach": false, "store_spoiled": 0.0,
-		"turns_until_lost": 12, "has_owner_tribe": false, "owner_tribe": 0, "open_to_people": true, "store_goals": []}
+		"turns_until_lost": 12, "store_life_left": 0.9, "has_owner_tribe": false, "owner_tribe": 0, "open_to_people": true, "store_goals": []}
 	row.merge(extra, true)
 	return row
 
@@ -217,11 +229,15 @@ func run(harness) -> void:
 	await _fetch_on_the_tile_card()
 	await _unrowed()
 	await _goal_sheet()
-	await _add_a_good()
+	await _full_list()
 	await _store_page_states()
 	await _store_page_scroll()
+	await _store_page_on_stage()
+	await _store_page_event_bar()
 	await _build_sheet_states()
 	await _offers()
+	await _tribe_offer_wording()
+	await _falling_store_rows()
 
 # ---- 1. THE SUPPLY SHEET: STORES AS GIVERS -------------------------------------------------------------------------
 
@@ -497,12 +513,13 @@ func _goal_sheet() -> void:
 		_find_all_meta(h._hud, "store_fetch").is_empty() and _find_all_meta(h._hud, "store_goals").is_empty())
 	_lines.clear()
 	var sheet: StorePage = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
-	h._assert_hud("the card's door opens the store page and Esc's claimant is the Supply sheet's",
-		sheet.is_open() and h._hud.is_supply_sheet_open()
-		and MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, h._hud.is_supply_sheet_open(), false)
-			== MAIN_SCRIPT.ESC_SUPPLY_SHEET)
+	h._assert_hud("the card's door opens the store page on the stage and Esc's claimant is the stage's Back",
+		sheet.is_open() and h._hud.stage().is_showing(HudStageVocab.ID_STORE) and not h._hud.is_supply_sheet_open()
+		and MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, h._hud.is_stage_open(), false,
+			h._hud.is_supply_sheet_open(), false) == MAIN_SCRIPT.ESC_STAGE_BACK)
 	var rows := _meta_values(sheet, "store_goal_row")
-	h._assert_hud("one row per good held or with a goal: 20 held + 1 goal-only (%d)" % rows.size(), rows.size() == 21 and rows.has("ember"))
+	h._assert_hud("every good has its row, the 20 held first and the goal-only one next (%d)" % rows.size(),
+		rows.size() >= 30 and rows.slice(0, 20).all(func(good): return _twenty_goods().has(good)) and rows[20] == "ember")
 	h._assert_hud("…titled `Storehouse · 190 / 200` (%s)" % str(_meta_values(sheet, "store_goal_title")),
 		_meta_values(sheet, "store_goal_title") == ["Storehouse · 190 / 200"])
 	var faces := {}
@@ -578,8 +595,8 @@ func _goal_sheet() -> void:
 	var chiefless := _ashfell(_refs(), true, false)
 	await _card(chiefless, [_full_store()], HOUSE_X, HOUSE_Y)
 	sheet = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
-	h._assert_hud("a tribe with no leader gets rows but no steppers and no `Add a good` at all (%s)" % _texts(sheet).substr(0, 120),
-		_find_all_meta(sheet, "store_goal_add").is_empty() and _find_all_meta(sheet, "store_goal_row").size() == 21 and _find_all_meta(sheet, "store_goal_more").is_empty()
+	h._assert_hud("a tribe with no leader gets every good as a row but no steppers (%s)" % _texts(sheet).substr(0, 120),
+		_find_all_meta(sheet, "store_goal_row").size() >= 21 and _find_all_meta(sheet, "store_goal_more").is_empty()
 		and _find_all_meta(sheet, "store_goal_less").is_empty() and _find_all_meta(sheet, "store_goal_any").is_empty()
 		and _texts(sheet).contains("Goals need a leader, and the tribe has none yet."))
 	await h._save("store_goal_sheet_no_leader")
@@ -605,11 +622,12 @@ func _goal_sheet() -> void:
 	await h._save("tribe_works_open_row")
 	_press(row_open[0] as Button)
 	await h._settle()
-	h._assert_hud("…and a REAL press opens the same store page", sheet.is_open() and _find_all_meta(sheet, "store_goal_row").size() == 21)
+	h._assert_hud("…and a REAL press opens the same store page", sheet.is_open() and _find_all_meta(sheet, "store_goal_row").size() >= 30)
 	h._hud._supply.close_sheet()
 	await _shared_work_row_click(band)
 
-## A PRESS ON A SHARED WORK'S ROW goes to its hex and opens the branch's sheet for the tribe; its buttons do only their own.
+## A PRESS ON A SHARED WORK'S ROW only goes to its hex (centre and select); `Open` is what opens, the store page or, for a work with no page,
+## its crew sheet; a road has neither. Its buttons do only their own.
 func _shared_work_row_click(band: Dictionary) -> void:
 	var road_x := CAMP_X + 1
 	band["tribe_works"] = [
@@ -641,12 +659,22 @@ func _shared_work_row_click(band: Dictionary) -> void:
 	InputProbe.press_left(h.get_viewport(), edge)
 	InputProbe.release_left(h.get_viewport(), edge)
 	await h._settle()
-	h._assert_hud("a real press on the store's row (not its buttons) goes to its hex (%s)" % [focused],
+	h._assert_hud("a real press on the name of the store's row (not its buttons) goes to its hex (%s)" % [focused],
 		focused == [Vector2i(HOUSE_X, HOUSE_Y)])
-	h._assert_hud("…and asks for the branch's sheet FOR THE TRIBE (%s)" % [sheets], sheets == [[TRIBE_ID, HOUSE_X, HOUSE_Y, GOODS_BRANCH]])
+	h._assert_hud("…and opens nothing: no tribe sheet, no store page on the stage (%s)" % [sheets],
+		sheets.is_empty() and not h._hud.stage().is_open(HudStageVocab.ID_STORE))
+	h._assert_hud("the row's hover says `Go to this tile.`", store_row.tooltip_text == "Go to this tile.")
 	focused.clear()
-	sheets.clear()
-	# The store press opened the store page over the tribe's page; put it away before the next press.
+	# An open store page stays as it is when a row is pressed.
+	h._hud._supply.open_store_page(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	await h._settle()
+	InputProbe.hover(h.get_viewport(), edge)
+	InputProbe.press_left(h.get_viewport(), edge)
+	InputProbe.release_left(h.get_viewport(), edge)
+	await h._settle()
+	h._assert_hud("a row press leaves an open store page as it is", focused == [Vector2i(HOUSE_X, HOUSE_Y)]
+		and h._hud.stage().is_showing(HudStageVocab.ID_STORE))
+	focused.clear()
 	h._hud._supply.close_sheet()
 	h._hud._drawercompose.close_compose_sheet()
 	# The road row sits below the fold when both works are listed, so it is pressed with only it listed.
@@ -665,6 +693,40 @@ func _shared_work_row_click(band: Dictionary) -> void:
 	await h._settle()
 	h._assert_hud("a road's row goes to its hex and opens no sheet (%s / %s)" % [focused, sheets],
 		focused == [Vector2i(road_x, CAMP_Y)] and sheets.is_empty())
+	h._assert_hud("…and a road has no `Open`", _find_all_meta(road_row, "tribe_work_open").is_empty()
+		and _find_all_meta(road_row, "tribe_work_open_sheet").is_empty())
+	focused.clear()
+	# A work with no page but a crew sheet: its row only goes to the hex, `Open` opens the sheet.
+	var dig_x := CAMP_X + 2
+	band["tribe_works"] = [{"x": dig_x, "y": CAMP_Y, "branch": "dig", "target_rung": "", "priority": "normal", "bands": [ASHFELL], "workers": 1}]
+	_stage([band], [_full_store()])
+	h._hud._supply.refresh([band], 1)
+	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	var dig_row: Control = _find_all_meta(_panel(), "tribe_work_row")[0]
+	var dig_edge := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(),
+		dig_row.get_global_rect().position + Vector2(24.0, dig_row.size.y / 2.0))
+	InputProbe.hover(h.get_viewport(), dig_edge)
+	InputProbe.press_left(h.get_viewport(), dig_edge)
+	InputProbe.release_left(h.get_viewport(), dig_edge)
+	await h._settle()
+	h._assert_hud("a work with no page: its row goes to the hex and opens nothing (%s / %s)" % [focused, sheets],
+		focused == [Vector2i(dig_x, CAMP_Y)] and sheets.is_empty())
+	focused.clear()
+	var dig_open := _find_all_meta(dig_row, "tribe_work_open_sheet")
+	h._assert_hud("…but it wears `Open`, and a real press opens the crew sheet for the tribe (%s)" % [sheets],
+		dig_open.size() == 1 and _find_all_meta(dig_row, "tribe_work_open").is_empty())
+	if not dig_open.is_empty():
+		await _press_real(dig_open[0] as Button)
+		h._assert_hud("…going to the hex and asking for the sheet (%s / %s)" % [focused, sheets],
+			focused == [Vector2i(dig_x, CAMP_Y)] and sheets == [[TRIBE_ID, dig_x, CAMP_Y, "dig"]])
+	focused.clear()
+	sheets.clear()
+	band["tribe_works"] = both
+	_stage([band], [_full_store()])
+	h._hud._supply.refresh([band], 1)
+	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
 	focused.clear()
 	band["tribe_works"] = both
 	_stage([band], [_full_store()])
@@ -675,7 +737,8 @@ func _shared_work_row_click(band: Dictionary) -> void:
 	for button in _find_all_meta(store_row, "tribe_work_open"):
 		_press(button as Button)
 	await h._settle()
-	h._assert_hud("`Open` does only its own thing: no hex, no tribe sheet", focused.is_empty() and sheets.is_empty())
+	h._assert_hud("`Open` on a store does only its own thing: the page on the stage, no hex, no tribe sheet",
+		focused.is_empty() and sheets.is_empty() and h._hud.stage().is_showing(HudStageVocab.ID_STORE))
 	var words := RegEx.create_from_string("\\d+ of \\d+ workers")
 	var row_match := words.search(_texts(store_row))
 	h._assert_hud("the tribe's row says `2 of %d workers` and its page says the same words for the same store (%s)" % [UPKEEP_WORKERS, _texts(store_row)],
@@ -719,78 +782,116 @@ func _find_buttons_named(root: Node, word: String, out: Array) -> void:
 	for child in root.get_children():
 		_find_buttons_named(child, word, out)
 
-# ---- 4b. A GOAL FOR A GOOD THE STORE DOES NOT HOLD YET ------------------------------------------------------------
+# ---- 4b. THE FULL LIST: EVERY GOOD A STORE TAKES ----------------------------------------------------------------------------
 
-func _pick(sheet: StorePage, label: String) -> void:
-	var picker := _find_all_meta(sheet, "store_goal_add")[0] as OptionButton
-	for index in picker.item_count:
-		if picker.get_item_text(index) == label:
-			picker.item_selected.emit(index)
-			return
-	h._assert_hud("the picker offers %s" % label, false)
+func _row_goods(page: StorePage) -> Array:
+	return _meta_values(page, "store_goal_row")
 
-func _add_a_good() -> void:
+func _row_of(page: StorePage, good: String) -> Control:
+	for row in _find_all_meta(page, "store_goal_row"):
+		if String((row as Node).get_meta("store_goal_row")) == good:
+			return row as Control
+	return null
+
+func _button_in_row(page: StorePage, meta: String, good: String) -> Button:
+	for button in _find_all_meta(page, meta):
+		if String((button as Node).get_meta(meta)) == good:
+			return button as Button
+	return null
+
+func _full_list() -> void:
 	var tribe := {"has_owner_tribe": true, "owner_tribe": TRIBE_ID, "turns_until_lost": -1}
-	var empty := _house(tribe.merged({"stored_goods": [], "stored_weight": 0.0}))
-	await _card(_ashfell(_refs(), true, true), [empty], HOUSE_X, HOUSE_Y)
+	# Hide and spears held, a goal on pitch (none held), a goal on salt: the order is held, goal with none held (by name), the rest by name.
+	var store := _house(tribe.merged({"store_goals": [{"good": "salt", "value": 4}, {"good": "pitch", "value": 2}]}))
+	await _card(_ashfell(_refs(), true, true), [store], HOUSE_X, HOUSE_Y)
 	var sheet: StorePage = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
-	var picker_nodes := _find_all_meta(sheet, "store_goal_add")
-	h._assert_hud("an empty storehouse opens with no rows and the `Add a good` control (%d rows)" % _find_all_meta(sheet, "store_goal_row").size(),
-		sheet.is_open() and _find_all_meta(sheet, "store_goal_row").is_empty() and picker_nodes.size() == 1
-		and (picker_nodes[0] as OptionButton).text == "Add a good")
-	var picker := picker_nodes[0] as OptionButton
+	var goods := _row_goods(sheet)
+	var unique := {}
+	for good in goods:
+		unique[good] = true
+	h._assert_hud("every good appears once, none of them fodder or a bench tool (%d rows)" % goods.size(),
+		goods.size() == unique.size() and goods.size() >= 30 and not goods.has("fodder") and not goods.has(BENCH_TOOL)
+		and _find_all_meta(sheet, "store_goal_add").is_empty())
+	h._assert_hud("the order is held, then a goal with none held by name, then the rest by name (%s)" % str(goods.slice(0, 6)),
+		goods.slice(0, 4) == ["hide", "spears", "pitch", "salt"])
+	var rest: Array = goods.slice(4)
+	var rest_names: Array = rest.map(func(good): return HudStoresVocab.good_title(String(good), sheet._names))
+	var rest_sorted := rest_names.duplicate()
+	rest_sorted.sort()
+	h._assert_hud("…the third group in name order", rest_names.slice(2) == rest_sorted.slice(2))
+	var dimmed := _find_all_meta(sheet, HudStoresVocab.STORE_SHEET_DIM_META).map(func(row): return String(row.get_meta("store_goal_row")))
+	h._assert_hud("only the third group is dimmed: a held good and a good with a limit are not (%d dimmed)" % dimmed.size(),
+		not dimmed.has("hide") and not dimmed.has("pitch") and not dimmed.has("salt") and dimmed.size() == goods.size() - 4)
+	var dim_row := _row_of(sheet, String(rest[0]))
+	var mark := dim_row.get_child(0).get_child(0) as CanvasItem
+	h._assert_hud("a dimmed row dims its mark but not its buttons",
+		is_equal_approx(mark.modulate.a, HudStoresVocab.STORE_SHEET_DIM_ALPHA)
+		and is_equal_approx((_button_in_row(sheet, "store_goal_more", String(rest[0]))).modulate.a, 1.0))
+	await h._save("store_goal_full_list")
+	# NO JUMPING UNDER THE POINTER: a real press on - then + on a third-group row leaves it where it is.
+	var target := String(rest[0])
+	var before := _row_goods(sheet)
 	var scroll := _find_all_meta(sheet, "store_goal_scroll")[0] as ScrollContainer
-	h._assert_hud("…fixed below the scroll, not inside it", not scroll.is_ancestor_of(picker))
-	h._assert_hud("…offering every material and item with no row yet, %d of them, sorted by name" % picker.item_count, picker.item_count >= 30)
-	var names: Array = []
-	for index in picker.item_count:
-		names.append(picker.get_item_text(index))
-	var sorted_names := names.duplicate()
-	sorted_names.sort()
-	h._assert_hud("…in name order", names == sorted_names)
-	await h._save("store_goal_empty")
-	picker.show_popup()
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value / 2.0)
 	await h._settle()
-	await h._settle()
-	var popup := picker.get_popup()
-	var screen: Rect2 = h.get_viewport().get_visible_rect()
-	h._assert_hud("the open picker stays on screen (%s in %s)" % [Rect2(popup.position, popup.size), screen],
-		screen.encloses(Rect2(Vector2(popup.position), Vector2(popup.size))))
-	await h._save("store_goal_picker_open")
-	popup.hide()
-	await h._settle()
+	var kept := scroll.scroll_vertical
 	_lines.clear()
-	_pick(sheet, "Pitch")
+	scroll.ensure_control_visible(_row_of(sheet, target))
 	await h._settle()
-	var rows := _meta_values(sheet, "store_goal_row")
-	h._assert_hud("picking Pitch adds its row at 0 held on Any and sends nothing (%s %s)" % [str(rows), str(_lines)],
-		rows == ["pitch"] and _lines.is_empty() and _texts(sheet).contains("0 held")
-		and _find_all_meta(sheet, "store_goal_value")[0].get_meta("store_goal_value") == "Any")
-	_press(_find_all_meta(sheet, "store_goal_more")[0])
+	kept = scroll.scroll_vertical
+	await _press_real(_button_in_row(sheet, "store_goal_less", target))
+	scroll = _find_all_meta(sheet, "store_goal_scroll")[0] as ScrollContainer
+	h._assert_hud("a real press on - from Any sends None and the row stays where it was, undimmed (%s)" % str(_lines),
+		_lines == ["store_goal %d %d %d %s %s 0" % [FACTION, HOUSE_X, HOUSE_Y, GOODS_BRANCH, target]]
+		and _row_goods(sheet) == before and not _row_of(sheet, target).has_meta(HudStoresVocab.STORE_SHEET_DIM_META)
+		and scroll.scroll_vertical == kept)
+	await _press_real(_button_in_row(sheet, "store_goal_more", target))
+	scroll = _find_all_meta(sheet, "store_goal_scroll")[0] as ScrollContainer
+	h._assert_hud("…and a real press on + on the same row steps it up, the order and the scroll still held (%s)" % str(_lines),
+		_row_goods(sheet) == before and scroll.scroll_vertical == kept and _lines.size() == 2)
+	# A snapshot re-reads the rows without re-sorting them.
+	var with_goal := _house(tribe.merged({"store_goals": [{"good": "salt", "value": 4}, {"good": "pitch", "value": 2},
+		{"good": target, "value": 1}]}))
+	_stage([_ashfell(_refs(), true, true), _neighbour()], [with_goal])
+	h._hud._supply.refresh([_ashfell(_refs(), true, true), _neighbour()], 2)
 	await h._settle()
-	h._assert_hud("+ from Any with 0 held sets 1 (%s)" % str(_lines), _lines == ["store_goal 0 %d %d %s pitch 1" % [HOUSE_X, HOUSE_Y, GOODS_BRANCH]])
-	_lines.clear()
-	_pick(sheet, "Salt")
+	h._assert_hud("a snapshot does not re-sort the open page", _row_goods(sheet) == before)
+	# The limit survives closing and reopening, and then sits in the second group.
+	h._hud._supply.close_store_page()
 	await h._settle()
-	_press(_find_all_meta(sheet, "store_goal_less").filter(func(n): return n.get_meta("store_goal_less") == "salt")[0])
-	await h._settle()
-	h._assert_hud("− from Any on a new good sets None (0) in one press (%s)" % str(_lines),
-		_lines == ["store_goal 0 %d %d %s salt 0" % [HOUSE_X, HOUSE_Y, GOODS_BRANCH]])
-	h._assert_hud("…and the two goods are listed without repeating in the picker",
-		_meta_values(sheet, "store_goal_row").size() == 2 and (_find_all_meta(sheet, "store_goal_add")[0] as OptionButton).item_count == names.size() - 2)
-	await h._save("store_goal_added_goods")
+	await _card(_ashfell(_refs(), true, true), [with_goal], HOUSE_X, HOUSE_Y)
+	sheet = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	var reopened := _row_goods(sheet)
+	h._assert_hud("a limit set on a 0-held good survives reopening and then sits in the second group (%s)" % str(reopened.slice(0, 6)),
+		reopened.slice(0, 5) == ["hide", "spears"] + _second_group(sheet, ["pitch", "salt", target]))
 	h._hud._supply.close_sheet()
-	# A FOOD STORE has the single row Food, empty or not, and no picker.
+	# A band's own store (no goals) and a food store list what they hold.
 	await _card(_ashfell(_refs(), true, true), [_pit(tribe.merged({"stored_food": 0.0}))], PIT_X, PIT_Y)
 	sheet = await _page_at(PIT_X, PIT_Y, FOOD_BRANCH)
-	h._assert_hud("an empty granary has the one row, Food, and no `Add a good` (%s)" % str(_meta_values(sheet, "store_goal_row")),
-		_meta_values(sheet, "store_goal_row") == ["provisions"] and _find_all_meta(sheet, "store_goal_add").is_empty())
+	h._assert_hud("an empty granary has the one row, Food (%s)" % str(_row_goods(sheet)), _row_goods(sheet) == ["provisions"])
 	h._hud._supply.close_sheet()
+
+## The goods named in `goods`, in the by-name order the second group sits in.
+func _second_group(sheet: StorePage, goods: Array) -> Array:
+	var sorted_goods := goods.duplicate()
+	sorted_goods.sort_custom(func(a: String, b: String) -> bool:
+		return HudStoresVocab.good_title(a, sheet._names) < HudStoresVocab.good_title(b, sheet._names))
+	return sorted_goods
+
+func _press_real(control: Control) -> void:
+	var at := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(), control.get_global_rect().get_center())
+	InputProbe.hover(h.get_viewport(), at)
+	await h.get_tree().process_frame
+	InputProbe.press_left(h.get_viewport(), at)
+	await h.get_tree().process_frame
+	InputProbe.release_left(h.get_viewport(), at)
+	await h._settle()
 
 # ---- 5. THE STOREHOUSE OFFERS -----------------------------------------------------------------------------------------
 
 const CHIEF_TEXT := "Goods wearing out · Mara proposes: Build a storehouse — hide and spears lie in the open"
-const TRIBE_TEXT := "Mara proposes: Build a storehouse for Ashfell at (33, 9)"
+const TRIBE_TEXT := "Build it at (33, 9)?"
+const TRIBE_PURPOSE := "For Ashfell's goods"
 const TRIBE_KEY := "storage:goods_stores:storehouse@33,9"
 
 func _popover_buttons(face: String) -> Array:
@@ -869,21 +970,23 @@ func _offers() -> void:
 	h._hud.turn_orb.close_popover() if h._hud.turn_orb.has_method("close_popover") else h._hud.turn_orb.toggle_popover()
 	# THE TRIBE LEADER'S.
 	var member := _ashfell([], true, true)
-	member["tribe_proposal"] = {"key": TRIBE_KEY, "kind": "storage", "text": TRIBE_TEXT, "tile_x": CAMP_X, "tile_y": CAMP_Y, "for_band": ASHFELL}
+	member["tribe_proposal"] = {"key": TRIBE_KEY, "kind": "storage", "title": "Storehouse", "purpose": TRIBE_PURPOSE, "text": TRIBE_TEXT, "tile_x": CAMP_X, "tile_y": CAMP_Y, "for_band": ASHFELL}
 	h._hud.update_band_alerts([member])
 	h._hud.turn_orb.open_popover()
 	for _wait in range(8):
 		await h._settle()
-	var tribe_text := _texts(_entry_of(h._hud.turn_orb._popover, "The tribe's leader proposes"))
-	h._assert_hud("a tribe leader's storehouse offer is named Storehouse and carries the sim's sentence (%s)" % tribe_text,
-		tribe_text.contains("Storehouse · " + TRIBE_NAME) and tribe_text.contains(TRIBE_TEXT))
+	var tribe_text := _texts(_entry_of(h._hud.turn_orb._popover, "Storehouse · " + TRIBE_NAME))
+	h._assert_hud("a tribe's storehouse offer is `Storehouse · <tribe>`, the purpose as its detail and the sim's sentence unprefixed (%s)" % tribe_text,
+		tribe_text.contains("Storehouse · " + TRIBE_NAME) and tribe_text.contains(TRIBE_PURPOSE) and tribe_text.contains(TRIBE_TEXT)
+		and not tribe_text.contains("proposes") and not tribe_text.contains(TRIBE_NAME + " —")
+		and _popover_buttons("Approve")[0].tooltip_text == "Work starts at once.")
 	await h._save("offer_storehouse_tribe")
 	# A STAFFING PRESS rebuilds the idle rows only: the tribe's offer is none of them and stays.
 	h._hud._after_pending_change()
 	for _wait in range(4):
 		await h._settle()
 	h._assert_hud("a staffing press keeps the tribe leader's storehouse offer on the orb",
-		_texts(_entry_of(h._hud.turn_orb._popover, "The tribe's leader proposes")).contains(TRIBE_TEXT))
+		_texts(_entry_of(h._hud.turn_orb._popover, "Storehouse · " + TRIBE_NAME)).contains(TRIBE_TEXT))
 	var tribe_sent: Array = []
 	var tribe_record := func(p: Dictionary) -> void: tribe_sent.append(String(MAIN_SCRIPT.format_chief_proposal(p).get("line", "")))
 	h._hud.chief_proposal_requested.connect(tribe_record)
@@ -892,6 +995,127 @@ func _offers() -> void:
 	h._hud.chief_proposal_requested.disconnect(tribe_record)
 	h._assert_hud("…a REAL press on Approve answers as a tribe proposal (%s)" % str(tribe_sent),
 		tribe_sent == ["tribe_proposal 0 %d approve %s" % [ASHFELL, TRIBE_KEY]])
+	h._hud.turn_orb.toggle_popover()
+	_stage([], [])
+
+## The four kinds of the tribe's offer, as the orb row reads them: label `<title> · <tribe>`, the purpose as its detail and the
+## sim's sentence as published, with no leader's name in front.
+const OFFER_KINDS := [
+	{"title": "Storehouse", "purpose": "For Ashfell's goods", "text": "Build it at (17, 11)?", "kind": "storage", "key": "storage:goods_stores:storehouse@17,11"},
+	{"title": "Storage pit", "purpose": "For Ashfell's food", "text": "Dig it at (12, 10)?", "kind": "storage", "key": "storage:food_stores:storage_pit@12,10"},
+	{"title": "Monument", "purpose": "For the whole tribe", "text": "Raise it at (13, 11)?", "kind": "monument", "key": "monument@13,11"},
+	{"title": "Road", "purpose": "From Pinewold to Greyfen", "text": "Build it?", "kind": "road", "key": "road@14,12"},
+]
+
+func _tribe_offer_wording() -> void:
+	for offer in OFFER_KINDS:
+		var member := _ashfell([], true, true)
+		member["tribe_proposal"] = {"key": offer["key"], "kind": offer["kind"], "title": offer["title"], "purpose": offer["purpose"],
+			"text": offer["text"], "tile_x": CAMP_X, "tile_y": CAMP_Y, "for_band": ASHFELL}
+		var rows: Array = h._hud._attention.tribe_proposal_attention([member])
+		var row: Dictionary = rows[0] if not rows.is_empty() else {}
+		var block: Dictionary = row.get(HudAttentionVocab.ATTENTION_PROPOSAL, {})
+		h._assert_hud("the %s offer reads `%s · %s` / `%s` / `%s` (got %s)" % [offer["title"], offer["title"], TRIBE_NAME, offer["purpose"], offer["text"],
+			str([row.get("label"), row.get("detail"), block.get("text")])],
+			row.get("label") == "%s · %s" % [offer["title"], TRIBE_NAME] and row.get("detail") == offer["purpose"]
+			and block.get("text") == offer["text"])
+	h._assert_hud("approving says `The tribe will build it.`",
+		MAIN_SCRIPT.format_chief_proposal({"action": "approve", "tribe": true, "band_id": ASHFELL, "faction": FACTION,
+			"build_key": "monument@13,11"}).get("message") == "The tribe will build it.")
+	# One frame: a tribe's storehouse offer beside an elders' ask on the orb.
+	var member := _ashfell([], true, true)
+	var offer: Dictionary = OFFER_KINDS[0]
+	member["tribe_proposal"] = {"key": offer["key"], "kind": "storage", "title": offer["title"], "purpose": offer["purpose"],
+		"text": offer["text"], "tile_x": CAMP_X, "tile_y": CAMP_Y, "for_band": ASHFELL}
+	var council := _neighbour()
+	council["leader_kind"] = HudOrdersVocab.LEADER_KIND_COUNCIL
+	council["leader_name"] = "The council"
+	council["open_asks"] = [{"good": "hide", "want": 3, "urgency": 1, "runout": -1.0, "snoozed_until": -1}]
+	h._hud.update_band_alerts([member, council])
+	h._hud._supply.refresh([member, council], 1)
+	h._hud.turn_orb.open_popover()
+	for _wait in range(8):
+		await h._settle()
+	await h._save("orb_tribe_offer_and_elders_ask")
+	h._hud.turn_orb.toggle_popover()
+	_stage([], [])
+
+# ---- 5b. A STORE FALLING IN GETS A ROW ON THE ORB -------------------------------------------------------------------
+
+const FALLING := "store_falling"
+
+func _falling_pit(extra: Dictionary = {}) -> Dictionary:
+	return _pit({"turns_until_lost": 11, "store_life_left": 0.5, "build_fraction": 0.9, "stored_food": 200.0, "stored_weight": 0.0}.merged(extra, true))
+
+func _falling_house(extra: Dictionary = {}) -> Dictionary:
+	return _house({"turns_until_lost": 5, "store_life_left": 0.4, "build_fraction": 0.9, "stored_goods": [{"good": "hide", "group": "material", "amount": 15.0}]}
+		.merged(extra, true))
+
+func _falling_rows(band: Dictionary, stores: Array) -> Array:
+	_stage([band], stores)
+	return h._hud._attention.build_band_attention([band], []).filter(func(row): return String(row.get("kind", "")) == FALLING)
+
+func _falling_store_rows() -> void:
+	var band := _ashfell(_refs())
+	h._hud._supply.set_item_names({"hide": "Hide", "spears": "Spears"})
+	h._hud._supply.set_item_count_names({"hide": {HudStoresVocab.COUNT_NAME_ONE: "hide", HudStoresVocab.COUNT_NAME_MANY: "hide"},
+		"spears": {HudStoresVocab.COUNT_NAME_ONE: "spear", HudStoresVocab.COUNT_NAME_MANY: "spears"}})
+	var rows := _falling_rows(band, [_falling_pit()])
+	h._assert_hud("a pit at 50%% holding food, falling in, in reach: one row (%s)" % str(rows.map(func(r): return r.get("label"))), rows.size() == 1)
+	h._assert_hud("…the words: `Storage pit falling in` / `200 food inside · lost in 11 turns` (%s)" % str(rows[0]),
+		rows[0]["label"] == "Storage pit falling in" and String(rows[0]["detail"]).ends_with(" inside · lost in 11 turns")
+		and String(rows[0]["detail"]).begins_with("200 ") and rows[0]["severity"] == HudAttentionVocab.ATTENTION_SEVERITY_WARN
+		and rows[0]["mark"] == "storage_pit" and rows[0]["x"] == PIT_X and rows[0]["y"] == PIT_Y)
+	h._assert_hud("a life left over half holds no row", _falling_rows(band, [_falling_pit({"store_life_left": 0.51})]).is_empty())
+	h._assert_hud("no life-left figure (-1: not falling, empty or foreign) holds no row", _falling_rows(band, [_falling_pit({"store_life_left": -1.0})]).is_empty())
+	h._assert_hud("a life left of 0 still holds its row", _falling_rows(band, [_falling_pit({"store_life_left": 0.0})]).size() == 1)
+	h._assert_hud("a granary at its pit stage with a low life left keeps its row, whatever `build_fraction` says",
+		_falling_rows(band, [_falling_pit({"current_rung": "food_stores:storage_pit", "store_life_left": 0.2, "build_fraction": 0.95})]).size() == 1
+		and _falling_rows(band, [_falling_pit({"current_rung": "food_stores:granary", "store_life_left": 0.2, "build_fraction": 0.05})]).size() == 1)
+	h._assert_hud("an owner in reach with no workers gets a row though no band lists the store",
+		_falling_rows(_ashfell([]), [_falling_pit({"store_in_reach": true})]).size() == 1)
+	h._assert_hud("an empty store holds no row", _falling_rows(band, [_falling_pit({"stored_food": 0.0})]).is_empty())
+	h._assert_hud("goods only sheltered under its roof hold no row", _falling_rows(band, [_falling_house({"stored_goods":
+		[{"good": "hide", "group": "material", "amount": 10.0, "sheltered": 10.0}]})]).is_empty())
+	h._assert_hud("a store no band lists in `open_stores` holds no row", _falling_rows(_ashfell([]), [_falling_pit()]).is_empty())
+	h._assert_hud("a kept store (no countdown) holds no row", _falling_rows(band, [_falling_pit({"turns_until_lost": -1})]).is_empty())
+	h._assert_hud("a repair queued but unworked is still falling: it holds its row", _falling_rows(band, [_falling_pit({"is_queued": true})]).size() == 1)
+	h._assert_hud("another people's store holds no row", _falling_rows(band, [_falling_pit({"own_people": false})]).is_empty())
+	# The three kinds' words, and a countdown of 1.
+	var granary := _falling_rows(band, [_falling_pit({"current_rung": "food_stores:granary", "turns_until_lost": 1})])
+	h._assert_hud("a granary reads `Granary falling in` and `lost next turn` at 1 (%s)" % str(granary),
+		granary.size() == 1 and granary[0]["label"] == "Granary falling in" and String(granary[0]["detail"]).ends_with("lost next turn")
+		and granary[0]["mark"] == "granary")
+	var one_good := _falling_rows(band, [_falling_house()])
+	h._assert_hud("a storehouse with one good reads `Storehouse falling in` / `15 hide inside · lost in 5 turns` (%s)" % str(one_good),
+		one_good.size() == 1 and one_good[0]["label"] == "Storehouse falling in"
+		and one_good[0]["detail"] == "15 hide inside · lost in 5 turns" and one_good[0]["mark"] == "storehouse" and not one_good[0].has("tip"))
+	var two_goods := _falling_rows(band, [_falling_house({"stored_goods": [{"good": "hide", "group": "material", "amount": 15.0},
+		{"good": "spears", "group": "kit", "amount": 8.0}]})])
+	h._assert_hud("several goods read `2 goods inside`, the list most first as the hover (%s)" % str(two_goods),
+		two_goods.size() == 1 and String(two_goods[0]["detail"]).begins_with("2 goods inside · ")
+		and two_goods[0]["tip"] == "15 hide, 8 spears")
+	# Soonest lost first; Jump goes to the tile and selects it.
+	var both := _falling_rows(band, [_falling_pit(), _falling_house()])
+	h._assert_hud("two falling stores: the soonest lost first (%s)" % str(both.map(func(r): return r.get("label"))),
+		both.size() == 2 and both[0]["label"] == "Storehouse falling in" and both[1]["label"] == "Storage pit falling in")
+	var focused: Array = []
+	var focus_record := func(x: int, y: int) -> void: focused.append(Vector2i(x, y))
+	h._hud._bandpanel.alert_focus_requested.connect(focus_record)
+	h._hud._attention.on_turn_orb_focus(PIT_X, PIT_Y, FALLING)
+	await h._settle()
+	h._hud._bandpanel.alert_focus_requested.disconnect(focus_record)
+	h._assert_hud("Jump goes to the tile (%s)" % str(focused), focused == [Vector2i(PIT_X, PIT_Y)])
+	# The orb list, with both rows.
+	h._hud.update_band_alerts([band])
+	h._hud._supply.refresh([band], 1)
+	h._hud.turn_orb.open_popover()
+	for _wait in range(8):
+		await h._settle()
+	var popover_text := _texts(h._hud.turn_orb._popover)
+	h._assert_hud("the orb list shows both falling stores (%s)" % popover_text,
+		popover_text.contains("Storehouse falling in") and popover_text.contains("Storage pit falling in"))
+	await h._save("orb_stores_falling_in")
 	h._hud.turn_orb.toggle_popover()
 	_stage([], [])
 
@@ -1000,8 +1224,8 @@ func _store_page_states() -> void:
 	h._assert_hud("a mixed good's `N held` is amount less sheltered (hide 30 - 6 = 24, spears 29 - 10 = 19) (%s / %s)"
 			% [held_of.call("hide"), held_of.call("spears")],
 		String(held_of.call("hide")).contains("24 held") and String(held_of.call("spears")).contains("19 held"))
-	h._assert_hud("an only-sheltered good with no goal has no row; with a goal it keeps its row at `0 held`",
-		held_of.call("salt") == null and String(held_of.call("ember")).contains("0 held"))
+	h._assert_hud("an only-sheltered good has its row at `0 held`, with a goal or none",
+		String(held_of.call("salt")).contains("0 held") and String(held_of.call("ember")).contains("0 held"))
 	var tribe_improvement: Dictionary = page._view.get("improvement", {})
 	h._assert_hud("what Fetch can take reads the same: held_of/held_goods leave out the bands' own part (%s)" % str(SupplyPlan.held_goods(tribe_improvement)),
 		SupplyPlan.held_of(tribe_improvement, "hide") == 24 and SupplyPlan.held_of(tribe_improvement, "spears") == 19
@@ -1018,9 +1242,6 @@ func _store_page_states() -> void:
 		and kept_line.tooltip_text.begins_with("Spears 10, Hide 6"))
 	page._names[BENCH_TOOL] = "Loom"
 	page._names["bow"] = "Bow"
-	var addable := (page.addable_goods(page._view.get("improvement", {})) as Array).map(func(entry): return String(entry["good"]))
-	h._assert_hud("a bench tool is never offered in `Add a good`, other gear is (%s)" % str(addable.size()),
-		not addable.has(BENCH_TOOL) and addable.has("bow"))
 	var loom_rows := _find_all_meta(page, "store_goal_row").filter(func(row: Node) -> bool: return String(row.get_meta("store_goal_row")) == BENCH_TOOL)
 	h._assert_hud("…and one lying in the store is a row with no stepper",
 		loom_rows.size() == 1 and _find_all_meta(loom_rows[0], "store_goal_more").is_empty()
@@ -1186,20 +1407,17 @@ func _store_page_scroll() -> void:
 		await h._settle()
 		await h._settle()
 		var tag := "%dx%d" % [size.x, size.y]
-		var window := Rect2(Vector2.ZERO, h.get_viewport().get_visible_rect().size)
+		var window: Rect2 = h._hud.stage().region().get_global_rect()
 		var scroll := _find_all_meta(page, HudStoresVocab.STORE_PAGE_LIST_SCROLL_META)[0] as ScrollContainer
-		var card := page.find_child("Card", true, false) as Control
+		var card := page as Control
 		var title := _find_all_meta(page, "store_goal_title")[0] as Control
 		var footer := _find_all_meta(page, HudStoresVocab.STORE_PAGE_FOOTER_META)[0] as Control
-		var add := _find_all_meta(page, "store_goal_add")[0] as Control
-		h._assert_hud("%s: the title and footer are inside the card and the window, outside the scroll (%s)" % [tag, card.get_global_rect()],
+		h._assert_hud("%s: the title and footer are inside the card and the stage region, outside the scroll (%s)" % [tag, card.get_global_rect()],
 			card.get_global_rect().encloses(title.get_global_rect()) and card.get_global_rect().encloses(footer.get_global_rect())
 			and window.encloses(card.get_global_rect()) and not scroll.is_ancestor_of(title) and not scroll.is_ancestor_of(footer))
-		h._assert_hud("%s: `Add a good` stays under the list and above the footer, outside the scroll" % tag,
-			not scroll.is_ancestor_of(add) and add.get_global_rect().position.y >= scroll.get_global_rect().end.y - 1.0
-			and add.get_global_rect().end.y <= footer.get_global_rect().position.y + 1.0)
-		h._assert_hud("%s: the page stops short of the window by the margin (%s)" % [tag, card.get_global_rect()],
-			card.get_global_rect().end.y <= window.size.y - HudStoresVocab.STORE_PAGE_WINDOW_MARGIN / 2.0 + 1.0)
+		h._assert_hud("%s: the page stops short of the region's foot by the margin (%s in %s)" % [tag, card.get_global_rect(), window],
+			card.get_global_rect().end.y <= window.end.y - HudStoresVocab.STORE_PAGE_REGION_MARGIN + 1.0
+			and card.get_global_rect().position.y >= window.position.y + HudStoresVocab.STORE_PAGE_REGION_MARGIN - 1.0)
 		h._assert_hud("%s: the list is longer than its window, so it scrolls" % tag,
 			scroll.get_v_scroll_bar().max_value > scroll.size.y)
 		var rows := _find_all_meta(page, "store_goal_row")
@@ -1263,3 +1481,237 @@ func _build_sheet_states() -> void:
 	capture["sent"].clear()
 	_release_commands(capture)
 	h._hud._supply.close_sheet()
+
+# ---- 6d. THE PAGE ON THE STAGE ---------------------------------------------------------------------------------------------
+
+func _tribe_house(goods: Array = []) -> Dictionary:
+	var held: Array = []
+	for good in goods:
+		held.append({"good": good, "group": "material", "amount": 5.0})
+	return _house({"stored_goods": held, "stored_weight": 5.0 * goods.size(), "has_owner_tribe": true, "owner_tribe": TRIBE_ID,
+		"turns_until_lost": -1, "store_goals": []})
+
+func _tribe_band() -> Dictionary:
+	var band := _ashfell(_refs(), true, true)
+	band["tribe_works"] = [{"x": HOUSE_X, "y": HOUSE_Y, "branch": GOODS_BRANCH, "target_rung": "", "priority": "normal",
+		"bands": [ASHFELL], "workers": 1}]
+	return band
+
+func _tab_titles() -> Array:
+	var stage: StageController = h._hud.stage()
+	var out: Array = []
+	for button in stage.strip().find_children("%s*" % STRIP_TAB_PREFIX, "Button", true, false):
+		out.append((button as Button).text)
+	return out
+
+func _tab_button(id: String) -> Button:
+	return h._hud.stage().strip().find_child(STRIP_TAB_PREFIX + id, true, false) as Button
+
+func _press_reaches_map(canvas_point: Vector2) -> bool:
+	h._unhandled_press_seen = false
+	var at := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(), canvas_point)
+	InputProbe.hover(h.get_viewport(), at)
+	InputProbe.press_left(h.get_viewport(), at)
+	await h.get_tree().process_frame
+	InputProbe.release_left(h.get_viewport(), at)
+	await h._settle()
+	return h._unhandled_press_seen
+
+## Open the page on the house with `goods` held, and settle.
+func _open_house_page(goods: Array) -> StorePage:
+	await _card(_tribe_band(), [_tribe_house(goods), _pit({"has_owner_tribe": true, "owner_tribe": TRIBE_ID})], HOUSE_X, HOUSE_Y)
+	return await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+
+func _store_page_on_stage() -> void:
+	var stage: StageController = h._hud.stage()
+	var page: StorePage = await _open_house_page(["hide", "spears"])
+	h._assert_hud("the page is a work surface on the stage: held, showing, one tab titled for what it is (%s)" % str(_tab_titles()),
+		stage.is_showing(HudStageVocab.ID_STORE) and stage.history_ids() == [HudStageVocab.ID_STORE] and _tab_titles() == ["Storehouse"])
+	h._assert_hud("the page is a card, not a full-window catcher: its rect is smaller than the window (%s)" % page.get_global_rect(),
+		page.get_global_rect().size.x < h.get_viewport().get_visible_rect().size.x * 0.75)
+	await h._save("store_page_on_stage")
+	# A second store is the SAME tab, brought forward, and the tab is renamed.
+	h._show_tile({"x": PIT_X, "y": PIT_Y, "terrain_label": "Alluvial Plain", "tags_text": "none",
+		"visibility_state": "active", "habitability": 0.5, "temperature": 12.0, "relative_height": 6})
+	await h._settle()
+	h._hud._drawercompose.open_tile_compose(h._hud._selection.tile_info(), FOOD_BRANCH)
+	await h._settle()
+	h._assert_hud("a second store shows in the same tab, renamed (%s, %s)" % [str(_tab_titles()), str(stage.history_ids())],
+		stage.history_ids() == [HudStageVocab.ID_STORE] and _tab_titles() == ["Storage pit"] and page.view().get("y", -1) == PIT_Y)
+	h._hud._supply.open_store_page(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	await h._settle()
+	# Page + Production: two tabs, Back returns to the page.
+	var opener := func() -> void: h._hud.note_overlay_channel(OverlayChannels.PRODUCTION_KEY)
+	h._hud.production_open_requested.connect(opener)
+	var production_bands: Array = h._hud._production._bands()
+	h._hud._production.launch(production_bands[0] if not production_bands.is_empty() else _tribe_band())
+	await h._settle()
+	await h._settle()
+	h._assert_hud("the page and Production are two tabs, Production in front (%s)" % str(stage.history_ids()),
+		stage.history_ids() == [HudStageVocab.ID_STORE, HudStageVocab.ID_PRODUCTION] and stage.showing_id() == HudStageVocab.ID_PRODUCTION)
+	await h._save("store_page_two_tabs")
+	# Held behind: a snapshot updates it and leaves it behind.
+	_stage([_tribe_band(), _neighbour()], [_tribe_house(["hide", "spears", "wood"]), _pit({"has_owner_tribe": true, "owner_tribe": TRIBE_ID})])
+	h._hud._supply.refresh([_tribe_band(), _neighbour()], 2)
+	await h._settle()
+	var bow_row := _row_of(page, "wood")
+	var bow_held := _texts(bow_row) if bow_row != null else "no row"
+	h._assert_hud("a snapshot while the page is held behind updates it and does not bring it forward (%s, bow: %s)" % [stage.showing_id(), bow_held],
+		stage.showing_id() == HudStageVocab.ID_PRODUCTION and stage.is_open(HudStageVocab.ID_STORE) and bow_held.contains("5 held"))
+	var back := stage.strip().find_child("StageBack", true, false) as Button
+	_press(back)
+	await h._settle()
+	h._assert_hud("Back from Production returns to the page", stage.showing_id() == HudStageVocab.ID_STORE and page.is_open())
+	h._hud.production_open_requested.disconnect(opener)
+	stage.reset()
+	await h._settle()
+	# Every way out leaves the same state.
+	for route in ["esc", "x", "back", "close"]:
+		page = await _open_house_page(["hide"])
+		match route:
+			"esc":
+				h._hud.stage_back()
+			"x":
+				_press(_find_all_meta(page, HudStoresVocab.STORE_SHEET_CLOSE_META)[0] as Button)
+			"back":
+				_press(stage.strip().find_child("StageBack", true, false) as Button)
+			"close":
+				h._hud._supply.close_store_page()
+		await h._settle()
+		h._assert_hud("%s closes the page the one way: not open, no tab, nothing pending (%s)" % [route, str(stage.history_ids())],
+			not stage.is_open(HudStageVocab.ID_STORE) and not page.is_open() and _tab_titles().is_empty()
+			and page.get_child_count() == 0 and page._order.is_empty() and page._pending.is_empty())
+	# A real press on the map beside the page reaches the map and leaves the page open.
+	h._canvas_size = WIDE_CANVAS
+	page = await _open_house_page(["hide"])
+	await h._settle()
+	var room: Rect2 = stage.region().get_global_rect()
+	var probe := Vector2(page.get_global_rect().position.x - MAP_PROBE_GAP, room.get_center().y)
+	var reached: bool = await _press_reaches_map(probe)
+	h._assert_hud("a press on the map beside the page reaches the map and leaves the page open (%s)" % probe,
+		reached and stage.is_open(HudStageVocab.ID_STORE) and page.is_open())
+	# Clicking another tile does not close or change it.
+	h._show_tile({"x": CAMP_X, "y": CAMP_Y, "terrain_label": "Alluvial Plain", "tags_text": "none",
+		"visibility_state": "active", "habitability": 0.5, "temperature": 12.0, "relative_height": 6})
+	await h._settle()
+	h._assert_hud("selecting another tile leaves the page on its own store",
+		page.is_open() and int(page.view().get("x", -1)) == HOUSE_X and stage.is_showing(HudStageVocab.ID_STORE))
+	# The page leaves with its store, and with another people's.
+	h._hud.update_tile_improvements([])
+	h._hud._supply.refresh([_tribe_band(), _neighbour()], 3)
+	await h._settle()
+	h._assert_hud("the page leaves the stage when its store is gone", not page.is_open() and not stage.is_open(HudStageVocab.ID_STORE))
+	# A map pick hides the page and brings it back.
+	page = await _open_house_page(["hide"])
+	stage.set_suspended(true)
+	await h._settle()
+	var hidden := not stage.root().visible
+	stage.set_suspended(false)
+	await h._settle()
+	h._assert_hud("a map pick hides the page and brings it back as it was", hidden and stage.root().visible
+		and page.is_open() and stage.is_showing(HudStageVocab.ID_STORE))
+	# Fetch opens the Supply sheet above the stage; closing it returns to the page.
+	var fetches := _find_all_meta(page, "store_fetch")
+	if not fetches.is_empty():
+		_press(fetches[0] as Button)
+		await h._settle()
+		var sheet: SupplySheet = h._hud._supply.sheet()
+		var host := sheet.get_parent() as CanvasLayer
+		h._assert_hud("Fetch opens the Supply sheet over the stage (its layer %s over the HUD's %s) and the page stays up"
+			% [host.layer if host != null else -1, h._hud.layer],
+			h._hud._supply.is_sheet_open() and page.is_open() and host != null and host.layer > h._hud.layer)
+		await h._save("store_page_fetch_over_stage")
+		h._hud._supply.close_supply_sheet()
+		await h._settle()
+		h._assert_hud("closing the sheet returns to the page", page.is_open() and stage.is_showing(HudStageVocab.ID_STORE))
+	stage.reset()
+	await h._settle()
+	# Fits the stage region at the window sizes, with a long list.
+	for size in [h.PREVIEW_CANVAS_SIZE, SMALL_CANVAS, NARROW_CANVAS, WIDE_CANVAS]:
+		h._canvas_size = size
+		await _card(_tribe_band(), [_long_store()], HOUSE_X, HOUSE_Y)
+		page = await _page_at(HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+		await h._settle()
+		await h._settle()
+		var tag := "%dx%d" % [size.x, size.y]
+		var region: Rect2 = stage.region().get_global_rect()
+		var strip: Rect2 = stage.strip().get_global_rect()
+		var footer := _find_all_meta(page, HudStoresVocab.STORE_PAGE_FOOTER_META)[0] as Control
+		var scroll := _find_all_meta(page, HudStoresVocab.STORE_PAGE_LIST_SCROLL_META)[0] as ScrollContainer
+		h._assert_hud("%s: the page lies inside the stage region, below the strip (%s in %s)" % [tag, page.get_global_rect(), region],
+			region.grow(RECT_EPSILON).encloses(page.get_global_rect()) and page.get_global_rect().position.y >= strip.end.y - RECT_EPSILON)
+		h._assert_hud("%s: the footer is on screen and whole, and the list scrolls" % tag,
+			page.get_global_rect().encloses(footer.get_global_rect()) and scroll.get_v_scroll_bar().max_value > scroll.size.y)
+		if size == WIDE_CANVAS:
+			await h._save("store_page_long_stage_%s" % tag)
+		stage.reset()
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._settle()
+
+# ---- 6e. THE EVENT BAR AT THE TOP ----------------------------------------------------------------------------------------
+
+func _store_page_event_bar() -> void:
+	var stage: StageController = h._hud.stage()
+	h._canvas_size = WIDE_CANVAS
+	var bar: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
+	h.add_child(bar)
+	await h.get_tree().process_frame
+	bar.occupancy_changed.connect(
+		func(edge: int, extent: float) -> void: h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, edge, extent))
+	bar.set_dock(SIDE_TOP)
+	bar.set_recent_count(BAR_ROWS_FEW)
+	bar.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
+	for channel in HudEventVocab.CHANNEL_ORDER:
+		bar.set_channel_enabled(String(channel), true)
+	bar.set_perpendicular_insets(h._hud.left_column_width(), h._hud.right_column_width())
+	var events: Array = []
+	for i in BAR_ROWS_MANY:
+		events.append({"tick": 1, "kind": "tame", "faction": 0, "label": "Event number %d" % i, "detail": "", "seq": 9900 + i})
+	bar.ingest_events(events)
+	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), bar.occupied_extent())
+	await h._settle()
+	# The full list of a goods store is long by nature (every good it can take), 13 of them held here.
+	var page: StorePage = await _open_house_page(_twenty_goods().slice(0, 13))
+	await h._settle()
+	_assert_page_clear_of_bar(page, bar, "a full list under the bar")
+	var scroll := _find_all_meta(page, HudStoresVocab.STORE_PAGE_LIST_SCROLL_META)[0] as ScrollContainer
+	h._assert_hud("the list scrolls, only it (%s)" % scroll.get_v_scroll_bar().max_value,
+		scroll.get_v_scroll_bar().max_value > scroll.size.y)
+	await h._save("store_page_event_bar_top_3840x1050")
+	# The bar grows while the page is open: the page gives way.
+	bar.set_recent_count(BAR_ROWS_MANY)
+	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), bar.occupied_extent())
+	await h._settle()
+	await h._settle()
+	_assert_page_clear_of_bar(page, bar, "the bar grew")
+	h._assert_hud("with the taller bar the list still scrolls", scroll.get_v_scroll_bar().max_value > scroll.size.y)
+	await h._save("store_page_event_bar_grown")
+	bar.set_dock(SIDE_BOTTOM)
+	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), bar.occupied_extent())
+	await h._settle()
+	await h._settle()
+	var window := Rect2(Vector2.ZERO, h.get_viewport().get_visible_rect().size)
+	var bottom_bar := Rect2(0.0, window.size.y - bar.occupied_extent(), window.size.x, bar.occupied_extent())
+	h._assert_hud("the bar moved to the bottom: the page ends above it (%s vs %s)" % [page.get_global_rect(), bottom_bar],
+		page.get_global_rect().end.y <= bottom_bar.position.y + RECT_EPSILON)
+	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), 0.0)
+	bar.queue_free()
+	stage.reset()
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._settle()
+
+## The page starts below the bar and the stage strip, ends above the window's foot, with its head and footer whole.
+func _assert_page_clear_of_bar(page: StorePage, bar: EventDockPanel, what: String) -> void:
+	var stage: StageController = h._hud.stage()
+	var rect := page.get_global_rect()
+	var window := Rect2(Vector2.ZERO, h.get_viewport().get_visible_rect().size)
+	var strip: Rect2 = stage.strip().get_global_rect()
+	var title := _find_all_meta(page, "store_goal_title")[0] as Control
+	var footer := _find_all_meta(page, HudStoresVocab.STORE_PAGE_FOOTER_META)[0] as Control
+	h._assert_hud("%s: the page starts below the event bar and the strip, ends above the window's foot (%s; bar %.0f, strip %s)"
+		% [what, rect, bar.occupied_extent(), strip],
+		rect.position.y >= bar.occupied_extent() - RECT_EPSILON and rect.position.y >= strip.end.y - RECT_EPSILON
+		and rect.end.y <= window.end.y + RECT_EPSILON)
+	h._assert_hud("%s: head and footer are whole inside the page" % what,
+		rect.encloses(title.get_global_rect()) and rect.encloses(footer.get_global_rect()))
+

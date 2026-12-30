@@ -17151,8 +17151,10 @@ mod tests {
         (app, applied)
     }
 
-    /// The tribe's offer key for Duskmere's storehouse, and the chief's for the same tile.
-    const TRIBE_STOREHOUSE_KEY: &str = "storage:goods_stores:storehouse@17,11";
+    /// The tribe's offer key for Rushford's storehouse (the tribe's store stands 5 tiles from Duskmere,
+    /// which it serves, so it is full and the next one is for the band whose goods still lie in the
+    /// open), and the chief's key for Duskmere's own tile.
+    const TRIBE_STOREHOUSE_KEY: &str = "storage:goods_stores:storehouse@13,11";
     const CHIEF_STOREHOUSE_KEY: &str = "goods_stores:storehouse@17,11";
 
     fn tribe_offer_key(app: &bevy::prelude::App) -> Option<String> {
@@ -17163,8 +17165,8 @@ mod tests {
     }
 
     /// **A TRIBE MEMBER'S CHIEF OFFERS NO STORE; THE TRIBE LEADER DOES** (#1077): the playtest with the
-    /// tribe's monument put off. The tribe leader offers the storehouse for Duskmere (band 3), and
-    /// Duskmere's own chief offers none; approving the tribe's puts the work on the tribe's list.
+    /// tribe's monument put off. The tribe leader offers the next storehouse (the tribe's store is
+    /// full), and Duskmere's own chief offers none; approving the tribe's puts the work on the tribe's list.
     #[test]
     fn a_tribe_member_leaves_its_storehouse_to_the_tribe_leader() {
         let (mut app, applied) = storehouses_world();

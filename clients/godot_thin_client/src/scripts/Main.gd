@@ -2609,7 +2609,7 @@ static func format_chief_proposal(payload: Dictionary) -> Dictionary:
         if key == "" or (action != HudTribeVocab.ORB_APPROVE and action != HudTribeVocab.ORB_DEFER):
             return {}
         return {"line": "tribe_proposal %d %d %s %s" % [faction, band_id, action, key],
-            "message": "Approved the tribe leader's proposal." if action == HudTribeVocab.ORB_APPROVE \
+            "message": HudTribeVocab.ORB_APPROVED_MESSAGE if action == HudTribeVocab.ORB_APPROVE \
                 else "Not now."}
     match String(payload.get("action", "")):
         "approve":

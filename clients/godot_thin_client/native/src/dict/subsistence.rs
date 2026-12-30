@@ -1567,6 +1567,8 @@ pub(crate) fn tile_improvements_to_array(
         let _ = dict.insert("turns_if_unkept", i64::from(row.turnsIfUnkept()));
         // Whether the improvement is the viewer's own people's.
         let _ = dict.insert("own_people", row.ownPeople());
+        // How much of its life a falling-in store has left, 0..1 (-1 kept, empty or not ours).
+        let _ = dict.insert("store_life_left", f64::from(row.storeLifeLeft()));
         let _ = dict.insert("turns_until_lost", i64::from(row.turnsUntilLost()));
         // The improvement was finished at a rung once and holds less now: an EMPTY falling-in store reads
         // `turns_until_lost == -1` and is told from one being built by this.

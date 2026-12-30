@@ -4401,7 +4401,7 @@ func _apply_chief_row_strip(target: VBoxContainer, band: Dictionary, source_kind
             HudComposeVocab.DONE_BUTTON_META, HudComposeVocab.SHOW_ON_MAP_META]
         for i in range(1, live.size()):
             BandOrdersSheets.disable_node(live[i], keep,
-                HudOrdersVocab.CHIEF_ROW_DISABLED_TIP_FORMAT % HudOrdersVocab.who(band))
+                HudOrdersVocab.CHIEF_ROW_DISABLED_TIP_FORMAT % HudOrdersVocab.who_verb(band, "sets"))
             # `Stop working here` is a hand command the sim refuses on his row.
             BandOrdersSheets.hide_meta(live[i], HudWidgets.COMPOSE_COMMIT_META)
 
@@ -5987,7 +5987,7 @@ func _build_deposit_assign_controls(deposit: Dictionary, target: VBoxContainer) 
             HudComposeVocab.DONE_BUTTON_META, HudComposeVocab.SHOW_ON_MAP_META]
         for i in range(1, live.size()):
             BandOrdersSheets.disable_node(live[i], keep,
-                HudOrdersVocab.CHIEF_STAND_DISABLED_TIP_FORMAT % HudOrdersVocab.who(band))
+                HudOrdersVocab.CHIEF_STAND_DISABLED_TIP_FORMAT % HudOrdersVocab.who_verb(band, "sets"))
             BandOrdersSheets.hide_meta(live[i], HudWidgets.COMPOSE_COMMIT_META)
 
 func _build_deposit_assign_controls_core(deposit: Dictionary, target: VBoxContainer) -> void:

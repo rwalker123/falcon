@@ -354,6 +354,27 @@ const ATTENTION_UNDER_KEPT_MAX_ROWS := ATTENTION_AWAITING_MAX_ROWS
 
 const ATTENTION_UNDER_KEPT_OVERFLOW_LABEL_FORMAT := "+%d more under-kept"
 
+## **A STORE FALLING IN** with something of its own inside, which one of our bands in reach can still save. One row per store, soonest
+## lost first, capped like the under-kept rows (the same off-screen-popover reason).
+const ATTENTION_KIND_STORE_FALLING := "store_falling"
+## A store whose `store_life_left` (0..1 of its whole life, across every rung it falls through; -1 when not falling, empty or foreign) is at
+## or under this is raised on the orb.
+const STORE_FALLING_MAX_LIFE_LEFT := 0.5
+const STORE_LIFE_LEFT_KEY := "store_life_left"
+const STORE_FALLING_MAX_ROWS := ATTENTION_AWAITING_MAX_ROWS
+## `Storage pit falling in`.
+const STORE_FALLING_LABEL_FORMAT := "%s falling in"
+## `200 food inside · lost in 11 turns`. The countdown's lowest value is 1: the store is lost when the coming turn resolves.
+const STORE_FALLING_DETAIL_FORMAT := "%s · %s"
+const STORE_FALLING_INSIDE_FORMAT := "%s inside"
+const STORE_FALLING_LOST_NEXT := "lost next turn"
+const STORE_FALLING_LOST_FORMAT := "lost in %d turns"
+const STORE_FALLING_MANY_FORMAT := "%d goods inside"
+const STORE_FALLING_GOOD_FORMAT := "%d %s"
+const STORE_FALLING_GOODS_SEPARATOR := ", "
+const STORE_FALLING_OVERFLOW_LABEL_FORMAT := "+%d more falling in"
+const STORE_FALLING_OVERFLOW_DETAIL := "Jump to the next one"
+
 const ATTENTION_UNDER_KEPT_OVERFLOW_DETAIL := "Jump to the next one going feral"
 
 const ATTENTION_AWAITING_OVERFLOW_LABEL_FORMAT := "+%d more awaiting orders"
@@ -441,7 +462,6 @@ const ATTENTION_KIND_STOREHOUSE := "storehouse_offer"
 const STOREHOUSE_RUNG_KEY := "goods_stores:storehouse"
 const ATTENTION_STOREHOUSE_LABEL_FORMAT := "%s goods wearing out"
 const ATTENTION_STOREHOUSE_DETAIL := "Chief proposes a storehouse"
-const ATTENTION_STOREHOUSE_TRIBE_LABEL_FORMAT := "Storehouse · %s"
 ## Does this proposal's build key name the storehouse rung? A band's key is `goods_stores:storehouse@3,4`, a tribe's
 ## `storage:goods_stores:storehouse@3,4`.
 static func is_storehouse_key(build_key: String) -> bool:

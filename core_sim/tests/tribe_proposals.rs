@@ -252,10 +252,10 @@ fn a_monument_is_proposed_once_ritual_is_known_and_the_place_holds_belief_and_no
     let proposal = offer(&app, tribe).expect("liveness: the monument is on offer");
     assert_eq!(proposal.kind, "monument");
     assert_eq!(proposal.key, "monument@10,10");
-    assert_eq!(
-        proposal.text,
-        "Chief1 proposes: raise a monument at (10, 10)"
-    );
+    // The offer says what it is for, never who proposes it.
+    assert_eq!(proposal.text, "Raise it at (10, 10)?");
+    assert_eq!(proposal.title, "Monument");
+    assert_eq!(proposal.purpose, "For the whole tribe");
     assert_eq!(
         (proposal.tile_x, proposal.tile_y, proposal.for_band),
         (10, 10, 0)
@@ -473,10 +473,9 @@ fn a_pit_is_proposed_for_the_rotting_band_without_one_and_the_carrier_is_that_ba
         id(1).0,
         "band 2 owns a pit and is not offered one"
     );
-    assert_eq!(
-        proposal.text,
-        "Chief1 proposes: dig a storage pit for Test1 at (10, 10)"
-    );
+    assert_eq!(proposal.text, "Dig it at (10, 10)?");
+    assert_eq!(proposal.title, "Storage pit");
+    assert_eq!(proposal.purpose, "For Test1's food");
     approve_tribe_proposal(&mut app.world, FACTION, id(2), &proposal.key).expect("approved");
     let tribe_row = registry(&app).get(tribe).unwrap();
     assert_eq!(
@@ -648,10 +647,9 @@ fn approving_a_road_adds_one_work_per_tile_still_below_grade() {
     let proposal = offer(&app, tribe).expect("liveness: a road is on offer");
     assert_eq!(proposal.kind, "road");
     assert_eq!(proposal.key, format!("road:{}-{}", id(1).0, id(2).0));
-    assert_eq!(
-        proposal.text,
-        "Chief1 proposes: build a road from Test1 to Test2"
-    );
+    assert_eq!(proposal.text, "Build it?");
+    assert_eq!(proposal.title, "Road");
+    assert_eq!(proposal.purpose, "From Test1 to Test2");
     approve_tribe_proposal(&mut app.world, FACTION, id(1), &proposal.key).expect("approved");
     assert_eq!(
         registry(&app).get(tribe).unwrap().works.len(),
@@ -738,4 +736,120 @@ fn storage_is_offered_before_the_monument_and_the_monument_when_storage_is_put_o
         .unwrap();
     let next = offer(&app, tribe).expect("the monument is offered while storage is put off");
     assert_eq!(next.kind, "monument");
+}
+
+/// A tile `steps` hexes east of `PLACE` on the same row: where a tribe store stands at that reach.
+fn east_of_place(steps: u32) -> UVec2 {
+    UVec2::new(PLACE.x + steps, PLACE.y)
+}
+
+/// The reach a tribe's store serves a member at, in tiles: `reach_tiles_in_tribe`.
+fn tribe_store_reach(app: &App) -> u32 {
+    app.world
+        .resource::<core_sim::SupplyNetworkConfigHandle>()
+        .get()
+        .tribe_store_reach()
+}
+
+/// The shipped reach of a band's own store, in tiles: `reach_tiles`.
+fn band_store_reach(app: &App) -> u32 {
+    app.world
+        .resource::<core_sim::SupplyNetworkConfigHandle>()
+        .get()
+        .reach_tiles
+}
+
+/// Fill the tribe's pit on `tile` to its capacity.
+fn fill_pit(app: &mut App, tile: UVec2) {
+    let capacity = {
+        let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+        let keeping = app
+            .world
+            .resource::<core_sim::DemographicsConfigHandle>()
+            .get();
+        keeping
+            .keeping
+            .store_spec(&ladder, PIT.parse().unwrap())
+            .expect("the pit is a store")
+            .capacity
+    };
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .get_mut(tile, PIT_BRANCH.into())
+        .unwrap()
+        .contents
+        .add_aged("dry", scalar_from_f32(capacity), 0);
+}
+
+/// **A TRIBE'S STORE SERVES ITS MEMBERS AT THE TRIBE'S OWN REACH** (`reach_tiles_in_tribe`, 5 shipped,
+/// not `reach_tiles`, 3): a pit with room 5 tiles from a rotting member is a store in reach and the
+/// member is offered none; once the pit is full the offer comes; a pit 6 tiles out is out of reach, so
+/// the member is offered one and no other work is. A pit at 4 or 5 is past a band's own 3.
+#[test]
+fn a_tribe_pit_with_room_five_tiles_out_is_in_reach_and_six_is_not() {
+    let (mut app, tribe, one, two) = tribe_of_two();
+    let (tribe_reach, band_reach) = (tribe_store_reach(&app), band_store_reach(&app));
+    assert!(
+        tribe_reach > band_reach,
+        "liveness: the tribe's reach is the wider one ({tribe_reach} against {band_reach})"
+    );
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    make_it_rot(&mut app, two);
+    own_a_pit(&mut app, EAST, 2);
+    let near = east_of_place(tribe_reach);
+    tribe_store(&mut app, near, PIT, PIT_BRANCH, tribe);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_none(),
+        "a pit with room {tribe_reach} tiles out serves the member, past a band's own {band_reach}: {:?}",
+        offer(&app, tribe)
+    );
+    fill_pit(&mut app, near);
+    refresh_tribe_proposals(&mut app.world);
+    assert_eq!(
+        offer(&app, tribe).map(|o| o.for_band),
+        Some(id(1).0),
+        "the pit is full: the offer comes"
+    );
+
+    // One tile further, the pit is out of reach: the member is offered one at once.
+    let (mut app, tribe, one, two) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    make_it_rot(&mut app, two);
+    own_a_pit(&mut app, EAST, 2);
+    tribe_store(
+        &mut app,
+        east_of_place(tribe_reach + 1),
+        PIT,
+        PIT_BRANCH,
+        tribe,
+    );
+    refresh_tribe_proposals(&mut app.world);
+    let far =
+        offer(&app, tribe).expect("liveness: a pit one tile past the reach is no store in reach");
+    assert_eq!(far.kind, "storage");
+    assert_eq!(far.for_band, id(1).0);
+}
+
+/// **THE OFFER SAYS WHAT IT IS FOR**: the storehouse's title, purpose and ask, with no leader, elders or
+/// tribe named.
+#[test]
+fn a_storehouse_offer_reads_title_purpose_and_ask() {
+    let (mut app, tribe, _, _) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    pits_off(&mut app);
+    wear_in_the_open(&mut app, 1);
+    refresh_tribe_proposals(&mut app.world);
+    let proposal = offer(&app, tribe).expect("liveness: band 1's goods wear");
+    assert_eq!(proposal.title, "Storehouse");
+    assert_eq!(proposal.purpose, "For Test1's goods");
+    assert_eq!(proposal.text, "Build it at (10, 10)?");
+    for piece in [&proposal.title, &proposal.purpose, &proposal.text] {
+        assert!(
+            !piece.contains("Chief") && !piece.contains("propose") && !piece.contains("elders"),
+            "no one proposes: {piece}"
+        );
+    }
 }

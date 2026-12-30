@@ -261,7 +261,7 @@ const CREW_ALL_FORMAT := "Crew all %s yourself"
 const CREW_ALL_TIP_FORMAT := "Takes %s %d %s %s back to you"
 const STAND_SINGULAR := "stand"
 const STAND_PLURAL := "stands"
-const CHIEF_STAND_DISABLED_TIP_FORMAT := "%s sets this while the order runs it. Press Crew this stand yourself to take it back."
+const CHIEF_STAND_DISABLED_TIP_FORMAT := "%s this while the order runs it. Press Crew this stand yourself to take it back."
 ## What the player does on a stand of each material, in the infinitive ("what you cut here").
 const PLAYER_VERBS := {"wood": "cut", "stone": "dig"}
 ## The header portrait's tooltip: `Dara, chief of Moonhollow` / `The elders of Moonhollow`.
@@ -307,12 +307,12 @@ const ROW_HARVEST_FORMAT := "Harvest (%d, %d)"
 const SRC_TAKE_FORMAT := "+%.2f"
 const EASE_BEST_FORMAT := "Every row works at Best and never overdraws."
 const EASE_LEARNING_FORMAT := "Above %d turns, every row eases to Learning."
-const CUT_BEST_FORMAT := "%s cuts every meadow at Best and never overdraws."
+const CUT_BEST_FORMAT := "%s every meadow at Best and never overdraws."
 const NO_ROWS := "Nobody is sent while the order is met."
 const BYPRODUCT_FORMAT := "Also brings in hide +%.1f and bone +%.1f a turn."
 const FODDER_COMES_HOME_FORMAT := "+%.2f fodder comes home with the food from %s."
 
-const CHIEF_ROW_DISABLED_TIP_FORMAT := "%s sets this while the order runs it. Press Crew it yourself to take it back."
+const CHIEF_ROW_DISABLED_TIP_FORMAT := "%s this while the order runs it. Press Crew it yourself to take it back."
 
 ## The widths/heights a sheet section is drawn at.
 const PORTRAIT_SMALL := 32.0

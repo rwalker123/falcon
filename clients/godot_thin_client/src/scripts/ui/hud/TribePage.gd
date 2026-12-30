@@ -29,7 +29,9 @@ var on_stop: Callable = Callable()
 ## a road), and `Callable(x, y, branch)`: opens that page. A work with a page wears an `Open` button, and its `✕ Stop` the page's hover.
 var work_page: Callable = Callable()
 var on_open_page: Callable = Callable()
-## `Callable(work: Dictionary)` — a press on a shared work's row, outside its buttons: go to its hex, and open its sheet where it has one.
+## `Callable(work: Dictionary)` — a press on a shared work's row, outside its buttons: go to its hex and select it, nothing more.
+var on_go_to_work: Callable = Callable()
+## `Callable(work: Dictionary)` — the `Open` button of a work that has a crew sheet but no store page: go to its hex and open the sheet.
 var on_open_work: Callable = Callable()
 ## `Callable(x, y, branch) -> Dictionary`: `{name, state}` of a shared work that is a store (the thing itself and where it stands),
 ## `{}` for any other work.
@@ -1299,13 +1301,15 @@ func _build_work_row(work: Dictionary, names: Dictionary) -> PanelContainer:
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_stylebox_override("panel", HudStyle.work_row_stylebox(false))
 	row.set_meta(HudTribeVocab.WORK_ROW_META, "%d,%d:%s" % [x, y, branch])
-	# The whole row goes to its hex, as the band's tile row does; the buttons stop their own press, and the labels let it through.
+	# The whole row only GOES TO its hex (centre and select, so the tile card shows); it opens nothing, `Open` does. The buttons stop
+	# their own press, and the labels let it through.
 	row.mouse_filter = Control.MOUSE_FILTER_STOP
 	row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	row.tooltip_text = HudTribeVocab.WORK_ROW_TIP
 	row.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed \
-				and on_open_work.is_valid():
-			on_open_work.call(work))
+				and on_go_to_work.is_valid():
+			on_go_to_work.call(work))
 	var store: Dictionary = store_lines.call(x, y, branch) if store_lines.is_valid() else {}
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
@@ -1359,6 +1363,17 @@ func _build_work_row(work: Dictionary, names: Dictionary) -> PanelContainer:
 		open.set_meta("tribe_work_open", "%d,%d:%s" % [x, y, branch])
 		open.pressed.connect(func() -> void: on_open_page.call(x, y, branch))
 		line.add_child(open)
+	elif branch != HudTribeVocab.ROAD_BRANCH and on_open_work.is_valid():
+		# No page, but a crew sheet: `Open` is the one way into it. A road has neither.
+		var open_sheet := Button.new()
+		open_sheet.text = HudStoresVocab.STORE_PAGE_OPEN
+		open_sheet.tooltip_text = HudTribeVocab.WORK_OPEN_SHEET_TIP
+		open_sheet.focus_mode = Control.FOCUS_NONE
+		open_sheet.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		HudStyle.apply_button(open_sheet, "ghost")
+		open_sheet.set_meta("tribe_work_open_sheet", "%d,%d:%s" % [x, y, branch])
+		open_sheet.pressed.connect(func() -> void: on_open_work.call(work))
+		line.add_child(open_sheet)
 	var stop := Button.new()
 	stop.text = HudTribeVocab.STOP_LABEL
 	stop.tooltip_text = String(page.get("stop_tip", HudTribeVocab.STOP_TIP)) if not page.is_empty() else HudTribeVocab.STOP_TIP

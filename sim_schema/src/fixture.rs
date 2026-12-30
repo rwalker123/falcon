@@ -810,6 +810,8 @@ fn seed_snapshot() -> WorldSnapshot {
             tile_x: 5,
             tile_y: 6,
             for_band: 7,
+            title: "Storehouse".to_string(),
+            purpose: "For the band's goods".to_string(),
             ..TribeProposalState::default()
         };
         // The tribe's levy (#862): a ceiling, a range and a work whose carrying bands are a seeded

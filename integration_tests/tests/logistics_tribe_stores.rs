@@ -1098,3 +1098,109 @@ fn a_members_idle_bench_tools_are_never_put_in_a_tribe_store() {
         Err("A storehouse does not take bench tools.".to_string())
     );
 }
+
+/// The shipped reaches: a tribe's store serves a member at `reach_tiles_in_tribe`, every other store at
+/// `reach_tiles`.
+fn reaches(app: &App) -> core_sim::fixed_store::StoreReach {
+    core_sim::fixed_store::StoreReach::of(
+        &app.world
+            .resource::<core_sim::SupplyNetworkConfigHandle>()
+            .get(),
+    )
+}
+
+/// The pair's pit, dug `steps` tiles east of their camp and owned by the tribe; its tile.
+fn tribe_pit_out(steps: u32) -> (Pair, UVec2) {
+    let mut p = a_pair();
+    let camp = tile_of(&p.app, p.taker);
+    let at = UVec2::new(camp.x + steps, camp.y);
+    let id = seat_tribe(&mut p);
+    dig_pit(&mut p.app, at, p.faction, Some(StoreOwner::Tribe(id)), 0.0);
+    (p, at)
+}
+
+/// **A MEMBER PUTS INTO ITS TRIBE'S STORE AT THE TRIBE'S REACH, AND NOT PAST IT**: a pit 5 tiles out
+/// (`reach_tiles_in_tribe`) takes the chief's spare, past a band's own `reach_tiles` of 3; the same pit
+/// one tile further takes nothing.
+#[test]
+fn a_member_puts_in_at_the_tribes_reach_and_not_one_tile_past_it() {
+    let probe = a_pair();
+    let reach = reaches(&probe.app);
+    assert!(
+        reach.tribe > reach.band,
+        "liveness: the tribe's reach is wider"
+    );
+    for (steps, serves) in [(reach.tribe, true), (reach.tribe + 1, false)] {
+        let (mut p, at) = tribe_pit_out(steps);
+        set_larder(&mut p.app, p.giver, SPARING_LARDER);
+        run_turn(&mut p.app);
+        let put = crossed(
+            &p.app,
+            p.giver,
+            TransferCause::IntoStore,
+            TransferDirection::Out,
+        );
+        if serves {
+            assert!(put > 0.0, "{steps} tiles out the pit takes the spare");
+            assert!((pit_food(&p.app, at) - put).abs() < EPSILON);
+        } else {
+            assert_eq!(put, 0.0, "{steps} tiles out is past the tribe's reach");
+            assert_eq!(pit_food(&p.app, at), 0.0);
+        }
+    }
+}
+
+/// **WHO MAY FETCH AT WHAT DISTANCE**: a member fetches from its tribe's store at the tribe's reach and
+/// not past it, nearest first; a non-member of that tribe gets none at 4 or 5; a band's own store (and a
+/// store nobody's tribe owns) serves at the band's reach alone, so one at 4 does not serve.
+#[test]
+fn a_tribe_store_is_fetchable_at_the_tribes_reach_by_its_members_alone() {
+    use core_sim::fixed_store::{fetchable_over, OpenStore};
+    let (p, _) = tribe_pit_out(0);
+    let reach = reaches(&p.app);
+    let tribes = p.app.world.resource::<core_sim::TribeRegistry>();
+    let tribe = tribes.iter().next().expect("a tribe").id;
+    let width = p.app.world.resource::<core_sim::TileRegistry>().width;
+    let grid = (width, false);
+    let camp = UVec2::new(0, 0);
+    let store = |steps: u32, owner: Option<core_sim::TribeId>| OpenStore {
+        tile: UVec2::new(camp.x + steps, camp.y),
+        branch: food_stores(),
+        faction: p.faction,
+        tribe: owner,
+        held: std::collections::BTreeMap::new(),
+    };
+    let stores = [
+        store(reach.tribe + 1, Some(tribe)),
+        store(reach.tribe, Some(tribe)),
+        store(reach.band, Some(tribe)),
+    ];
+    let seen = |band: BandId, stores: &[OpenStore]| -> Vec<u32> {
+        fetchable_over(stores, Some(tribes), reach, grid, band, p.faction, camp)
+            .into_iter()
+            .map(|(distance, _)| distance)
+            .collect()
+    };
+    assert_eq!(
+        seen(p.taker_id, &stores),
+        vec![reach.band, reach.tribe],
+        "a member sees its tribe's stores within the tribe's reach, nearest first, and none past it"
+    );
+    assert!(
+        seen(BandId(u64::MAX), &stores).is_empty(),
+        "a non-member gets none of a tribe's stores at {} or {}",
+        reach.band + 1,
+        reach.tribe
+    );
+    let owned_by_nobody = [
+        store(reach.band + 1, None),
+        store(reach.tribe, None),
+        store(reach.band, None),
+    ];
+    assert_eq!(
+        seen(p.taker_id, &owned_by_nobody),
+        vec![reach.band],
+        "a store no tribe owns serves at the band's reach: one at {} does not",
+        reach.band + 1
+    );
+}

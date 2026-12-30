@@ -376,6 +376,13 @@ const STORE_ID_STOREHOUSE := "storehouse"
 const STORE_ART := {STORE_ID_PIT: "storage_pit", STORE_ID_GRANARY: "granary", STORE_ID_STOREHOUSE: "storehouse"}
 const STORE_NAMES := {STORE_ID_PIT: KIND_PIT, STORE_ID_GRANARY: KIND_GRANARY, STORE_ID_STOREHOUSE: KIND_STOREHOUSE}
 
+## The art a store of this name wears (`Storage pit` -> `storage_pit`), `""` for a name that is none.
+static func store_mark_of(store_name: String) -> String:
+	for id in STORE_NAMES:
+		if String(STORE_NAMES[id]) == store_name:
+			return String(STORE_ART.get(id, ""))
+	return ""
+
 ## `Storage pit` / `Granary` / `Storehouse` for the living land's store id, `""` for an id it does not know.
 static func store_name_of(store_id: String) -> String:
 	return String(STORE_NAMES.get(store_id, ""))

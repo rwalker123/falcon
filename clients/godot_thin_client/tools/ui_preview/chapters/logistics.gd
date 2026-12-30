@@ -1383,6 +1383,16 @@ func _before_bench_cases() -> void:
 	var ask_keep := _ask_row_of(roster_c)
 	h._assert_hud("before bench: an ask with nothing ordered keeps its want of 3 whatever the row says (got `%s`)" % ask_keep.get("label", ""),
 		String(ask_keep.get("label", "")) == "Isolde asks for 3 spears")
+	# A council asks in the plural: `The elders ask for 3 spears`, and many goods read the same way.
+	var council_roster := _isolde_roster([])
+	council_roster[0]["leader_kind"] = HudOrdersVocab.LEADER_KIND_COUNCIL
+	council_roster[0]["leader_name"] = "The council"
+	var council_ask := _ask_row_of(council_roster)
+	h._assert_hud("ask: a council's ask agrees in number (got `%s`)" % council_ask.get("label", ""),
+		String(council_ask.get("label", "")) == "The elders ask for 3 spears")
+	council_roster[0]["open_asks"].append({"good": "hide", "want": 2, "urgency": 1, "runout": -1.0, "snoozed_until": -1})
+	h._assert_hud("ask: …and for several goods (got `%s`)" % _ask_row_of(council_roster).get("label", ""),
+		String(_ask_row_of(council_roster).get("label", "")).begins_with("The elders ask for"))
 
 # ---- THE HEADLINE GOOD, `helps growth` AND `out of` (#1079 playtest 019) ----------------------------------------------
 const BASKET_RECIPE := "basket_weave"

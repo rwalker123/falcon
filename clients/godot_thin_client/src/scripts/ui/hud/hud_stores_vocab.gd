@@ -314,8 +314,10 @@ const ORB_CRAFT_BUTTON := "Craft ›"
 const ORB_CRAFT_NAMED_FORMAT := "Craft %s ›"
 const ORB_SUPPLY_NAMED_FORMAT := "Supply %s ›"
 const ORB_SUB_MORE_FORMAT := " · +%d more"
-const ORB_ASK_ONE_FORMAT := "%s asks for %d %s"
-const ORB_ASK_MANY_FORMAT := "%s asks for %d goods"
+## The subject and verb (`Mara asks`, `The elders ask`: `HudOrdersVocab.who_verb`), then what is asked.
+const ORB_ASK_VERB := "asks"
+const ORB_ASK_ONE_FORMAT := "%s for %d %s"
+const ORB_ASK_MANY_FORMAT := "%s for %d goods"
 const ORB_ASK_SUB_HUNGRY_FORMAT := "%s · %s goes hungry next turn"
 const ORB_ASK_SUB_RUNOUT_FORMAT := "%s · %s runs out in %s"
 const ORB_ASK_SUB_OUT_FORMAT := "%s · out of %s"
@@ -1082,18 +1084,16 @@ const STORE_SHEET_HINT := "The most of each good it takes from your bands. Any t
 const STORE_SHEET_NO_LEADER := "Goals need a leader, and the tribe has none yet."
 const STORE_SHEET_STOCK_FORMAT := "%d held"
 const STORE_SHEET_ANY_TIP := "Back to Any: take whatever the bands can spare."
-## The picker below the goods list of a goods store: a good the store has no row for yet.
-const STORE_SHEET_ADD_FACE := "Add a good"
-## The picker's list never grows past this share of the window's height; past it the list scrolls.
-const STORE_SHEET_PICKER_HEIGHT_SHARE := 0.6
-const STORE_SHEET_ADD_TIP := "Set a goal for a good this store does not hold yet."
+## A row for a good the store takes by default and holds none of, with no limit set: its mark, name and count are dimmed to this alpha.
+const STORE_SHEET_DIM_ALPHA := 0.45
+const STORE_SHEET_DIM_META := &"store_goal_dim"
 ## The Fetch button in the store page's footer.
 const FETCH_BUTTON := "Fetch"
 const FETCH_TIP := "Take goods from this store with the band you have open."
 
 # ---- The store page (one page for a tile store or monument of ours) -----------------------------------------------------
-## The page grows with its content up to the window's height less this margin, then ONLY the goods list scrolls.
-const STORE_PAGE_WINDOW_MARGIN := 48.0
+## The page grows with its content up to the stage region's height less this margin top and bottom, then ONLY the goods list scrolls.
+const STORE_PAGE_REGION_MARGIN := 12.0
 ## The page's id on the nodes a harness finds it by.
 const STORE_PAGE_NAME := "StorePage"
 const STORE_PAGE_TITLE_FORMAT := "%s · %d / %d"

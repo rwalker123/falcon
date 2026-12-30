@@ -782,7 +782,8 @@ staffable pools (`pool`); the reading `min(1, levied / (tribe_acting_full_share 
 
 **A wider free supply link reach inside a tribe.** `supply_network_config.json` -> `reach_tiles_in_tribe` (**5**):
 `balance_supply_networks`' link test gives a same-tribe pair `max(that pair's free reach, reach_tiles_in_tribe)`
-(roads still widen it). Read nowhere else. Validated at load `reach_tiles_with_messengers <=
+(roads still widen it). It is also how far a tribe's own store serves its members
+(`fixed_store::StoreReach`, `logistics.md` -> "Open stores give first"), with no road widening. Validated at load `reach_tiles_with_messengers <=
 reach_tiles_in_tribe` and at boot `reach_tiles_in_tribe < routes::trail_reach_tiles(ladder)`, beside
 messengers' checks; the supply bins are sized by it too.
 
@@ -835,7 +836,7 @@ pair), and **the first whose key is not deferred is the offer**:
 | Kind | What | Gate |
 |---|---|---|
 | `monument` | the rungs `belief_config.json -> improvement_belief` lists, at the leader band's `belief_anchor` (the members' shared gathering place; nothing if it has none) | `build_gates::validate_tile_verb`, the gate `tribe_work` runs (the `ritual` lesson, `min_belief`, the rung beneath, another people's improvement); skipped when the tile already holds the rung or the tribe already has a work on that tile and branch |
-| `storage` | a **food store** for each member with no food store of its own and none of the tribe's with room left within `reach_tiles`, the tile-kind row of the band's own `storageSaves` (`chief_proposals::band_spoilage_for`) with the lesson known, nothing declared and `foodSaved >= labor_config.band_orders.storage_build_min_saved` (a raise of the tribe's own full pit, the granary, comes before a second pit); then a **storehouse** for each member whose goods still lie in the open after every shelter (`BandSpoilage::storehouse_anywhere`, read off the weather's open and lost) and lose at least `storehouse_build_min_saved` a turn, **even with a tribe store in reach** (it is full). None for a kind while a tribe store of it is being built or declared as a work within that member's reach (`tribe_store_under_way`) | `validate_tile_verb`; the site is the member's camp hex, else the nearest hex within `reach_tiles` that the gate allows and is free (no work of the tribe, nothing of the branch there but the tribe's own store a raise builds on), ties by row then column (`store_site`). The work is carried by the nearest member, which is the band it is for, and the declared build places the store owned by its carrier |
+| `storage` | a **food store** for each member with no food store of its own and none of the tribe's with room left within the tribe's store reach (`reach_tiles_in_tribe`), the tile-kind row of the band's own `storageSaves` (`chief_proposals::band_spoilage_for`) with the lesson known, nothing declared and `foodSaved >= labor_config.band_orders.storage_build_min_saved` (a raise of the tribe's own full pit, the granary, comes before a second pit); then a **storehouse** for each member whose goods still lie in the open after every shelter (`BandSpoilage::storehouse_anywhere`, read off the weather's open and lost) and lose at least `storehouse_build_min_saved` a turn, **even with a tribe store in reach** (it is full). None for a kind while a tribe store of it is being built or declared as a work within that member's reach (`tribe_store_under_way`) | `validate_tile_verb`; the site is the member's camp hex, else the nearest hex within `reach_tiles` that the gate allows and is free (no work of the tribe, nothing of the branch there but the tribe's own store a raise builds on), ties by row then column (`store_site`). The work is carried by the nearest member, which is the band it is for, and the declared build places the store owned by its carrier |
 | `road` | a minimum spanning tree over the members' camps (wrap-aware hex distance, Kruskal, ties by lower `BandId` pair); each edge without `routes::standing_link` is one road: a `routes::first_built_rung` work for each `routes::trace_path` tile standing below that rung and not already a tribe work | `tribe_levy::road_work_gate` (`build_gates::validate_road_verb`, asked of each tile's carrier) must accept **every** tile or the candidate is dropped. Only member camps are considered |
 
 **When**: `tribe_proposals::advance_tribe_proposals` runs `.after(advance_tribe_levy)` so it reads the fresh levy, and
@@ -845,9 +846,13 @@ shortfall uses) holds fewer builders than its `BuildCrew::cap`, summed across th
 materials-stalled build never holds the offer back. There is no idle-hands or falling-food trigger.
 
 **Keys** are stable across turns: `monument@x,y`, `storage:<branch:rung>@x,y`, `road:<bandA>-<bandB>` (lower id first).
-**Text** is composed in the sim ("Zeke proposes: raise a monument at (44, 28)", "... dig a storage pit for Greyfen at
-(x, y)", "... build a road from Pinewold to Greyfen"; a council reads "<Band>'s elders propose"), the rung's
-`proposal_phrase` where one exists.
+**The offer says what it is for, never who proposes it.** `TribeProposalState` carries three pieces composed in
+the sim, with no leader, elders or tribe named: `title` (the rung's own name, `Storehouse`, `Storage pit`,
+`Granary`, `Monument`; `Road` for a road), `purpose` (`For Duskmere's goods` for a storehouse, `For Millstone's food`
+for a pit or granary, `For the whole tribe` for a monument, `From Pinewold to Greyfen` for a road) and `text`, the
+short ask with the rung's own verb, the first word of its `proposal_phrase` (`Build it at (17, 11)?`, `Dig it at
+(x, y)?`, `Raise it at (x, y)?`; a road reads `Build it?`). A band chief's own offers (`chief_proposals`) keep
+their wording. The feed line on approval reads "The <tribe> agrees to <the rung's phrase> ..." and is unchanged.
 
 **State**: `TribeProposalBook` (`SimState::tribe_proposals`, `SAVE_FORMAT_VERSION` 76): per `TribeId` the `deferred` map
 (key -> the tick it returns at) and `current`; entries of tribes that no longer exist are pruned each pass.

@@ -8,6 +8,8 @@ use crate::routes::{
 /// **A TILE IMPROVEMENT NOBODY IS RAISING NAMES NO DESTINATION** - the `buildDestinationRung` an
 /// improvement with nothing queued (or whose builder is not the viewer's) publishes.
 const NO_DESTINATION: &str = "";
+/// `storeLifeLeft` for a store with no countdown (kept, empty, not a store, or another people's).
+const NO_STORE_LIFE_LEFT: f32 = -1.0;
 
 /// **THE TILE IMPROVEMENTS THE VIEWER CAN SEE, ON THE WIRE - ONE ROW PER `(TILE, BRANCH)`.**
 ///
@@ -174,6 +176,12 @@ pub(crate) fn tile_improvement_states(
             } else {
                 -1
             };
+            let store_life_left = if own {
+                crate::fixed_store::store_life_left(keeping, ladder, improvement)
+                    .unwrap_or(NO_STORE_LIFE_LEFT)
+            } else {
+                NO_STORE_LIFE_LEFT
+            };
             sim_runtime::TileImprovementState {
                 stored_food: if own {
                     improvement.contents.total().to_f32()
@@ -300,6 +308,7 @@ pub(crate) fn tile_improvement_states(
                     -1
                 },
                 own_people: own,
+                store_life_left,
                 sheltered_weight: if own && stores_goods {
                     goods.sheltered_weight(improvement)
                 } else {

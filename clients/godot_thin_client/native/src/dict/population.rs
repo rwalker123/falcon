@@ -2440,7 +2440,7 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     // `tribe_levy_ceiling` 0 not in a tribe, 1 none, 2 low, 3 normal, 4 high; `tribe_works` one dict
     // `{ x, y, branch, target_rung, priority, bands, workers }` per work in the order added (`priority`
     // the lowercase word, `bands` the carrying `BandId`s nearest first, `workers` the heads on them);
-    // `tribe_proposal` the leader's offer `{ key, kind, text, tile_x, tile_y, for_band }` (an empty `key`
+    // `tribe_proposal` the leader's offer `{ key, kind, text, tile_x, tile_y, for_band, title, purpose }` (an empty `key`
     // is no proposal; the same dict on every member).
     let _ = dict.insert("tribe_id", cohort.tribeId() as i64);
     let mut tribe_member_bands = VarArray::new();
@@ -2487,6 +2487,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         let _ = tribe_proposal.insert("tile_x", i64::from(proposal.tileX()));
         let _ = tribe_proposal.insert("tile_y", i64::from(proposal.tileY()));
         let _ = tribe_proposal.insert("for_band", proposal.forBand() as i64);
+        let _ = tribe_proposal.insert("title", proposal.title().unwrap_or_default());
+        let _ = tribe_proposal.insert("purpose", proposal.purpose().unwrap_or_default());
     }
     let _ = dict.insert("tribe_proposal", &tribe_proposal);
     // A CITY GROWS OUT OF A TRIBE (#865), every own ward band: `city_id` (0 = not a ward), `city_name`,

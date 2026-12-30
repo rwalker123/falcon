@@ -235,7 +235,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 138 | Goods weather and the goods store (#1077): `SimState` gained `goods_weather`, and `TileImprovement` gained `goods_materials` / `goods_items`, the goods a long move left in a storehouse; stage 2 of the same issue: `TileImprovement.owner` became `StoreOwner` (band or tribe) with `store_goals`, `QueuedMove` gained `store` (the store a queued move draws from) and `TransferCrossing` gained `store` (the store tile of a store crossing). A version-137 blob lacks them |
 /// | 139 | A slipped rung is declared again by the sim (#1077): `LaborAllocation` gained `repairs` (the declared builds the sim declared) and `repairs_stopped` (repairs the player unqueued, held until the rung is finished and slips again). A version-138 blob lacks them |
 /// | 140 | The chief's militia weapon order (#1077): `ChiefOrderPurpose` gained `Militia`, the purpose of a bench order made for the weapons the militia draw. A version-139 blob has no such order |
-pub const SAVE_FORMAT_VERSION: u32 = 140;
+/// | 141 | A tribe's offer says what it is for (#1077): the saved `TribeProposalState` gained `title` and `purpose`, and `text` became the short ask ("Build it at (x, y)?"), not the leader's sentence. A version-140 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 141;
 
 /// gzip level for the payload document.
 ///

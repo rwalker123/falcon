@@ -112,6 +112,17 @@ paths:
     `turn_orb_starving_pen` renders exactly that pair.
   - The detail line is deliberately terse: orb rows **clip at `POPOVER_WIDTH`**, and appending the
     keeper's name ("· Band 1") pushed this row past it (rendered, seen cut, shortened).
+  - **`store_falling`** (warn; `AttentionController._falling_store_attention`) - a store of our own people (`own_people`, owner or
+    nobody) that holds something of its own (`SupplyPlan.held_goods`: goods merely sheltered do not count) and is falling in THIS turn
+    (`turns_until_lost` >= 0; a queued repair nobody works is still falling). Its `store_life_left` (the sim's share 0..1 of the store's
+    whole life across every rung it falls through, -1 when not falling, empty or foreign; never `build_fraction`, which runs down once per
+    rung) is 0 or above and at or under `STORE_FALLING_MAX_LIFE_LEFT` (0.5). Someone can still save it: some own band lists it in
+    `open_stores`, or the row's `store_in_reach` is true (its owner is in reach, which `open_stores` never lists). One row per store, soonest
+    lost first, capped at `STORE_FALLING_MAX_ROWS` with a `+N more falling in` overflow row; never `blocking`. Label `<Storage pit / Granary /
+    Storehouse> falling in`, detail `200 food inside · lost in 11 turns` (one good: `15 hide inside`; several: `N goods inside`, the list most
+    first as the row's hover, `tip`); the countdown starts at 1 (the store is lost when the coming turn resolves), read `lost next turn`. The
+    row's `mark` is the store's own art (`TurnOrb` prefers `entry.mark` over the kind's). Jump is `focus_labor_source`. Pinned by
+    `logistics_fetch.gd` `_falling_store_rows`, frame `orb_stores_falling_in`.
   - **`under_kept_rung` / `under_kept_herd`** (warn) — an improved source whose **own crew is not
     keeping it**, on the neglect clock. A site's crew keeps it before it collects
     (`docs/plan_site_crews.md`), so the remedy is that source's work-row stepper; the orb is what

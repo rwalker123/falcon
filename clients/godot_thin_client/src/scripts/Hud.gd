@@ -647,7 +647,7 @@ func is_supply_sheet_open() -> bool:
 
 func close_supply_sheet() -> void:
     if _supply != null:
-        _supply.close_sheet()
+        _supply.close_supply_sheet()
 
 ## The leader sheet, for the same Esc claimant chain.
 func is_leader_sheet_open() -> bool:
@@ -911,6 +911,7 @@ func _ready() -> void:
     # LOGISTICS (L1): the supply sheet, the Stores rows' actions and the orb's supply rows are one cluster.
     _supply = SupplyController.new()
     _supply.setup(compose_host, _turnorb)
+    _supply.set_stage(_stage)
     _supply.command_requested.connect(func(payload: Dictionary) -> void: supply_command_requested.emit(payload))
     _supply.set_store_reader(_open_store_info)
     _bandpanel.set_supply(_supply)
@@ -1209,6 +1210,8 @@ func _ready() -> void:
     # (a second relayer into that one signal alongside `_bandpanel`'s is fine — Main connects to it once).
     # The orb's focus signal is wired here, now that `_attention` exists (see the deferred connect above).
     _attention = AttentionController.new(_band_labor, _bandpanel, _herd_label_for_id)
+    _attention.good_namer = func(good: String, amount: int) -> String:
+        return HudStoresVocab.count_label(good, amount, _supply.item_names(), _supply.count_names())
     _attention.set_risen_rows_provider(_leaders.risen_rows)
     _attention.set_life_rows_provider(_leaders.life_rows)
     _attention.alert_focus_requested.connect(
@@ -2503,6 +2506,9 @@ func _on_stop_labor_requested(payload: Dictionary) -> void:
                 String(payload.get("herd_id", "")), material)):
             _after_pending_change()
     stop_labor_requested.emit(payload)
+    # A Stop from the tile card or the tribe's Work tab changes what the open store page says (its footer): re-read it.
+    if _supply != null:
+        _supply.refresh_store_page()
 
 ## The move twin. The move overlay is one slot per band, so the payload's rollback handle is the whole
 ## identity — see `HudBandLaborState.drop_pending_move`.
