@@ -1247,6 +1247,15 @@ func _build_options_pane() -> void:
 		ClientSettings.MUSIC_VOLUME_STEP,
 		ClientSettings.set_music_volume,
 		_format_percent_readout))
+	_pane_body.add_child(_make_speed_slider_row(
+		"Environment volume",
+		ClientSettings.environment_volume,
+		ClientSettings.ENVIRONMENT_VOLUME_DEFAULT,
+		ClientSettings.ENVIRONMENT_VOLUME_MIN,
+		ClientSettings.ENVIRONMENT_VOLUME_MAX,
+		ClientSettings.ENVIRONMENT_VOLUME_STEP,
+		ClientSettings.set_environment_volume,
+		_format_percent_readout))
 	# The spoken narrator (docs/plan_telling_narrator.md). Both rows write `ClientSettings` and stop:
 	# `NarratorController` reads the live values, so a toggle or drag takes effect on the next line.
 	_pane_body.add_child(_make_toggle_row(

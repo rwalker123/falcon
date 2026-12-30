@@ -461,6 +461,19 @@ static func making_entities(good_key: String, bands: Array, book: ProductionBook
 				break
 	return out
 
+## The crafts the bands' benches are working now (`recipes.json`'s `craft`), each once.
+static func crafts_worked(members: Array, book: ProductionBook) -> Array[String]:
+	var out: Array[String] = []
+	for band in members:
+		for order in ProductionStates.orders_of(band):
+			if not (order is Dictionary) or ProductionStates.state_of_order(order) != ProductionStates.WORKING:
+				continue
+			var craft := String(book.recipe(String(order.get(HudCraftingVocab.ORDER_RECIPE_ID_KEY, ""))).get(
+				HudCraftingVocab.RECIPE_CRAFT_KEY, ""))
+			if craft != "" and not out.has(craft):
+				out.append(craft)
+	return out
+
 # ---- crew ----------------------------------------------------------------------------------------
 
 ## How many crafters work the scope's benches — the sim's own per-bench crew total.

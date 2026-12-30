@@ -61,6 +61,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `workbench.md` | The designer surface replacing the Inspector: shell, page registry, config tuning | `ui/workbench/**`, `tools/workbench_*` |
 | `telling-panel.md` | The written Telling (hide, cave wall, scroll) and the narrative fork | `TellingPanel.gd`, `NarrativeForkPanel.gd` |
 | `music.md` | The music: which piece plays when, the fade across a scene swap, the volume and the dip under the narrator, and the scripts and public-domain recordings the pieces are made from | `MusicPlayer.gd`, `MusicPiece.gd`, `LandingScreen.gd`, `assets/music/**`, `scripts/music/**` |
+| `environment-sound.md` | The sounds of the selected hex and of the Production screen: the ground, people, work, animals and crafts, how zoom and fog apply, the mix, and the scripts and public-domain recordings they are cut from | `EnvironmentSound.gd`, `EnvironmentSoundTable.gd`, `MapView.sound_subject`, `assets/sound/**`, `scripts/sound/**` |
 | `narrator.md` | The spoken narrator — Kokoro voice per medium, what is spoken when, the pronunciation lexicon, harness inertness | `NarratorController.gd`, `hud_narrator_vocab.gd`, `native/src/narrator/**`, `fetch_narrator_model.sh` |
 | `sprites-widgets.md` | Sprites, icons, `HudStyle`, small widgets | `*Sprites.gd`, `HudStyle.gd`, `IconSprites.gd` |
 | `test-harnesses.md` | The shared harness contract: the exit-status verdict, the quiet window, the hang guard | `tools/**` |

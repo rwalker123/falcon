@@ -2830,6 +2830,53 @@ func _herd_by_id(herd_id: String) -> Dictionary:
 			return herd
 	return {}
 
+## What the player is looking at, for `EnvironmentSound`: the selected band, army or herd with the ground it
+## stands on, else the selected hex. With nothing selected, or the selection scrolled out of view, it is the
+## hex in the middle of the view and `chosen` is false. `stage` is the size of the
+## selected band's settlement, as the map draws it; `work` is the materials crews are taking there. {} for a hex never seen. An animal the fog hides is
+## left out, so a sound never says more than the map does.
+func sound_subject() -> Dictionary:
+	if terrain_overlay.is_empty() or grid_width <= 0:
+		return {}
+	var tile := selected_tile
+	var people := selected_army_key != ""
+	var stage := ""
+	for unit: Dictionary in units:
+		if selected_unit_id != -1 and int(unit.get("entity", -1)) == selected_unit_id and not _unit_hidden_by_fog(unit):
+			var pos := Array(unit.get("pos", []))
+			if pos.size() == 2:
+				tile = Vector2i(int(pos[0]), int(pos[1]))
+			people = true
+			# A party on the move is no settlement, however many went.
+			if not bool(unit.get("is_expedition", false)):
+				stage = String(HudFormat.settlement_stage_view(unit)["id"])
+			break
+	var herd := _herd_by_id(selected_herd_id)
+	if not herd.is_empty():
+		var at := Vector2i(int(herd.get("x", -1)), int(herd.get("y", -1)))
+		if _is_tile_visible(at.x, at.y):
+			tile = at
+		else:
+			herd = {}
+	var chosen := tile.x >= 0 and tile.y >= 0 and Rect2(Vector2.ZERO, _get_adjusted_viewport_size()).has_point(
+		_hex_center_wrapped(tile.x, tile.y, last_hex_radius, last_origin))
+	if not chosen:
+		tile = _point_to_offset(_viewport_center_pivot())
+		people = false
+		herd = {}
+	if _terrain_id_at(tile.x, tile.y) < 0 or _visibility_state_at(tile.x, tile.y) == "unexplored":
+		return {}
+	return {
+		"terrain_id": _terrain_id_at(tile.x, tile.y),
+		"zoom": zoom_factor,
+		"chosen": chosen,
+		"people": people,
+		"stage": stage,
+		"work": _band_overlays.materials_worked_at(tile),
+		"herd_id": String(herd.get("id", "")),
+		"species": FoodIcons.species_key_for(String(herd.get("label", herd.get("id", "")))) if not herd.is_empty() else "",
+	}
+
 ## Band's wrapped column: the copy of `col` nearest the viewport centre (matches
 ## `_hex_center_wrapped`), so highlights render contiguous with the band across the seam.
 func _band_effective_col(col: int, radius: float, origin: Vector2) -> int:

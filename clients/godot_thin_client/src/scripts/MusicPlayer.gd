@@ -148,6 +148,11 @@ func set_narrator_speaking(speaking: bool) -> void:
 		DUCK_DOWN_SECONDS if speaking else DUCK_UP_SECONDS)
 
 
+## What the narrator leaves of every other sound, 1 while nobody reads.
+func duck() -> float:
+	return _duck
+
+
 func _set_duck(level: float) -> void:
 	_duck = level
 	_apply_volume()
