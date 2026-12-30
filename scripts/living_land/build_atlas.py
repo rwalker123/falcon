@@ -24,7 +24,7 @@ SHEETS = {
     "fauna": "boar boar2 aurochs aurochs2 deer deer2 horse horse2 - - grouse grouse2 wolf wolf2 - -",
     "works": "hut tent longhouse - - granary - - - - - - - - rack firepit",
     "people": "gather - - - - - herder - fence fence2 fence_end sheaves apple - monument -",
-    "extra": "stalk throw haystack emmerwild ridge mossrock slabs knoll birch gnarled conifers saplings hen cock house townhouse",
+    "extra": "stalk throw haystack emmerwild ridge mossrock slabs knoll birch gnarled conifers saplings hen cock house -",
     "plants2": "cotton tea greens kelp cloudberry herbs lichen palm grape fig chestnut mesquite seakale fish gather2 hoe",
     "herd1": "mammoth mammoth2 - - reindeer reindeer2 - - elk elk2 - - runner runner2 - -",
     "herd2": "marsh marsh2 - - goat goat2 - - sheep sheep2 - - gazelle gazelle2 - -",
@@ -32,6 +32,7 @@ SHEETS = {
     "places": "offerings - - - - - - - - - - - - - - -",
     "wonder_life": "cloud cloud2 cloud3 cloud4 egret egret2 egret3 egret4 blossom daisies bigfern moss drift ice snowrock snowpine",
     "stores": "- - storage_pit - - - - pit_dug - - - storehouse storehouse_frame - granary_frame -",
+    "city": "- cityhouse - - - cityhall - - - - - - - cityhouse2 - townhouse",
 }
 WONDERS = "great_peak verdant_basin".split()              # one whole painting each, drawn larger than a hex
 WONDER_CELL, WONDER_COLS, WONDER_BASE = 768, 4, 2048      # their own grid under the walks, numbered from WONDER_BASE

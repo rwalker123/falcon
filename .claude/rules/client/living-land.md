@@ -43,10 +43,10 @@ land does not draw.
 - **A pen** is one meadow with one fence round its whole footprint, across the map's seam too.
 - **A camp** is drawn for every band in sight. Below `BAND_NAME_PILL_MIN_RADIUS` the bands on a hex keep
   their token, because a few huts cannot be found at that size.
-- **Bands that share a hex** have a small camp each: a few houses round a fire, up to `MOST_CAMPS`, and a
+- **Bands that share a hex** have a small camp each: a few houses round a place, up to `MOST_CAMPS`, with a fire there only for a Nomadic band or a Camp, and a
   `+N` on the front name for the rest. The selected band's camp stands in front (else the first in the
   snapshot), so a band past the cap is drawn once it is selected. `camp_places` in `compose.rs` is the one
-  list of where the fires stand, and `LivingLandLayer.shared_camps` hands it to `BandMarkerRenderer`, which
+  list of those places (where a fire stands), and `LivingLandLayer.shared_camps` hands it to `BandMarkerRenderer`, which
   hangs each band's own name and marks there. The front name is at its camp's foot and the others are over
   their roofs, so no name covers the camp in front. No camp makes way for animals: they take
   `YARD_AMONG_CAMPS`. Changing which camp is in front does not bring its houses up again (`Placed::born`).
@@ -66,9 +66,10 @@ land does not draw.
   on a hex at a time, and the pit (flat) and the granary (tall) each have spots of their own;
   the storehouse is the goods branch, so it can share the hex. Spots are `store_spot` (`compose.rs`, the
   `Spots` tables): **a store with the hex to itself is its subject** (near the middle, 0.75 to 0.85 of
-  a hex; two share the middle at 0.65 each), and **among buildings it is 0.45 (tents), 0.42 to 0.45 (village), 0.4 to 0.42
-  (town and city, where the granary is 0.4) or 0.4 (shared camps), and stands where
-  no building, camp name or food dot covers more than a quarter of its picture**. A store takes the place of any house
+  a hex; two share the middle at 0.65 each), and **among buildings it is 0.45 (tents), 0.42
+  (village, town and city, which share one set of spots: the pit and granary back left, the storehouse back
+  right) or 0.4 (shared camps), and stands where
+  no building, camp name or food dot covers more than a quarter of its picture**. A store takes the place of any small house
   within `STORE_TAKES_HOUSE` of it (a nomadic camp's stores stand in front, so it keeps both tents). A store going up lies on worn ground
   (`FRAME_GROUND`) at the same size as the finished one. The test
   `no_store_is_hidden_by_a_building_a_name_or_a_food_dot` holds the quarter for every camp size, shared
@@ -132,10 +133,23 @@ chooses round the people. Shared camps keep no cover, so their people stand wher
 wood and stone rung with hands, stores or none, over eight hexes' jitter, and
 `nobody_gathering_or_hunting_in_a_camp_is_hidden_either` does the same for plants and hunters.
 
-**A village** (`VILLAGE`) is a longhouse at the back left and two huts in front, each hut on a `YARD` spot (a
-herd takes the house it stands on). The back right corner is left open for the stone's outcrop and its
-digger. It has **no fire pit**: its smoke (`Act::Smoke`, `VILLAGE_SMOKE`) leaves the longhouse's roof
-(`ROOF_OPENING`, `ROOF_OPENING_ACROSS`: read off the opening the longhouse is painted with), as a town's does. `smoke()` in `world.rs` is a grey that darkens at its foot and pales as it rises, so it reads on grass and thatch. Nomadic and Camp sizes keep the open fire, and so do shared camps.
+**A village, a town and a city** share one pattern (`VILLAGE`, `TOWN`, `CITY`): the big building at the back
+left, a small house at the front of either side, each on a `YARD` spot (a herd takes the house it stands on),
+and the back right corner open for the stone's outcrop and its digger. A bigger settlement is bigger in the
+size and style of its buildings, not in their number: longhouse and huts, townhouse and houses, `cityhall`
+(the biggest building on any camp, about a third larger than the townhouse looks; its tower may reach past the
+hex's top edge no further than the old city's back row did) with `cityhouse` and `cityhouse2`. The big
+building (`LARGE`) never gives way to a store, a yard or the people's spots; only a small house (`HOUSES`) does.
+Only Nomadic and Camp keep the open fire, alone or among others. A shared village, town or city has no fire and
+smokes from `CHIMNEYS` at its own scale (the plume is a share of the building's size); its place is still where
+its name and marks hang. A shared city is `FEW_CITY` (hall and two houses at that scale).
+
+**Smoke** leaves a building where it is painted to: `CHIMNEYS` holds, per building, how far right of its middle
+and how far up from its foot (shares of its painted size; the foot is 0.95 down the picture) and the plume's
+size. The longhouse has a roof opening (a village has no fire pit), the townhouse and the two city houses have
+chimneys, the hall has none, so a town smokes too. `smoke()` in `world.rs` is a
+grey that darkens at its foot and pales as it rises, so it reads on grass and thatch. The right-hand city
+house stands at x 0.62 so its plume drifts past the stone worker and not over them.
 
 A crew is drawn as a strength (light, steady, full), never as a head count. The number is a label.
 

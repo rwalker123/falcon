@@ -638,36 +638,47 @@ const CAMP: &[Placed] = &[
     ("tent", 0.5, 0.34, 0.42),
     ("tent", -0.52, 0.38, 0.4),
 ];
-/// A village is the longhouse and two huts, all in the front and left of the hex: the back right corner is
-/// open, so the stone's outcrop and whoever digs it stand in plain sight.
+/// A village, a town and a city share one pattern: the big building at the back left, a small house at the front
+/// of either side, and the back right corner open, so the stone's outcrop and whoever digs it stand in plain sight.
+/// What a settlement grows into is the style and size of the buildings, not how many there are.
 const VILLAGE: &[Placed] = &[
     ("longhouse", -0.14, -0.12, 0.7),
     ("hut", -0.52, 0.32, 0.5),
     ("hut", 0.52, 0.32, 0.5),
 ];
-/// A village has no fire pit: its smoke leaves the dark opening the longhouse is painted with, this share of the
-/// picture's height up from its foot and this share of its width right of its middle (read off the painting: the
-/// opening is at 0.71 across and 0.34 down from the top of a picture whose foot is 0.95 down).
-const ROOF_OPENING: f32 = 0.61;
-const ROOF_OPENING_ACROSS: f32 = 0.21;
-const VILLAGE_SMOKE: f32 = 0.5;
 const TOWN: &[Placed] = &[
-    ("townhouse", 0.02, -0.26, 0.62),
-    ("house", -0.46, -0.24, 0.5),
-    ("house", 0.5, -0.2, 0.5),
-    ("townhouse", -0.52, 0.24, 0.58),
-    ("house", 0.56, 0.28, 0.5),
-    ("house", -0.1, 0.5, 0.48),
+    ("townhouse", -0.16, -0.1, 0.7),
+    ("house", -0.52, 0.32, 0.5),
+    ("house", 0.52, 0.32, 0.5),
 ];
-/// What a city adds to a town.
-const CITY_MORE: &[Placed] = &[
-    ("townhouse", -0.24, -0.56, 0.5),
-    ("townhouse", 0.3, -0.6, 0.5),
-    ("house", 0.76, 0.02, 0.44),
-    ("house", -0.76, 0.0, 0.44),
+/// The hall is the biggest building on any camp: about a third larger than the townhouse looks.
+const CITY: &[Placed] = &[
+    ("cityhall", -0.05, -0.06, 0.9),
+    ("cityhouse", -0.54, 0.34, 0.55),
+    ("cityhouse2", 0.62, 0.34, 0.55),
 ];
-const TOWN_SMOKE: [(f32, f32, f32); 3] =
-    [(0.1, -0.84, 0.35), (-0.38, -0.68, 0.3), (-0.42, -0.3, 0.35)];
+/// The big building of each camp size, which a store never takes the place of.
+const LARGE: [&str; 3] = ["longhouse", "townhouse", "cityhall"];
+/// Where a building's smoke leaves it, read off its painting: how far right of its middle (a share of its painted
+/// width), how far up from its foot (a share of its painted height), and the size of the plume. The foot stands 0.95
+/// down the picture. A village has no fire pit and the longhouse's roof opening is its hearth; a city's houses have
+/// chimneys (the hall has none). The townhouse has a stone chimney near the right end of its ridge.
+const CHIMNEYS: [(&str, f32, f32, f32); 4] = [
+    ("longhouse", 0.21, 0.61, 0.72),
+    ("townhouse", 0.23, 0.9, 0.72),
+    ("cityhouse", -0.23, 0.885, 0.73),
+    ("cityhouse2", 0.2, 0.89, 0.73),
+];
+
+/// The smoke of a building drawn at `(x, y)` (its foot) and `size`, when it has a chimney: the plume is a share of the
+/// building's size, so a house among other camps smokes in proportion.
+fn chimney_smoke(b: &mut Builder, name: &str, x: f32, y: f32, size: f32) {
+    if let Some((_, across, up, plume)) = CHIMNEYS.iter().find(|c| c.0 == name) {
+        let still = b.atlas.still(name);
+        let (sx, sy) = (x + size * still.w * across, y - size * still.h * up);
+        b.act(Act::Smoke(size * plume), sx, sy, false);
+    }
+}
 
 /// Camps drawn on one hex. Each is a few of its houses round a fire, because the hex has room for one
 /// whole camp only.
@@ -683,9 +694,14 @@ const FEW_TENTS: &[Placed] = &[("tent", -0.2, -0.05, 0.44), ("tent", 0.21, -0.08
 const FEW_HUTS: &[Placed] = &[("hut", -0.18, -0.07, 0.48), ("tent", 0.22, -0.05, 0.38)];
 const FEW_LONGHOUSES: &[Placed] = &[("longhouse", 0.05, -0.12, 0.6), ("hut", -0.26, -0.02, 0.4)];
 const FEW_HOUSES: &[Placed] = &[
-    ("townhouse", 0.02, -0.14, 0.48),
+    ("townhouse", 0.02, -0.14, 0.495),
     ("house", -0.27, -0.03, 0.4),
     ("house", 0.29, -0.04, 0.4),
+];
+const FEW_CITY: &[Placed] = &[
+    ("cityhall", 0.02, -0.08, 0.6),
+    ("cityhouse", -0.3, -0.02, 0.36),
+    ("cityhouse2", 0.3, -0.03, 0.36),
 ];
 const RACK_AMONG_FEW: (f32, f32, f32) = (0.02, -0.17, 0.3);
 
@@ -716,12 +732,11 @@ const ALONE_AMONG_WORK: Spots = [(-0.12, -0.4, 0.5), (-0.12, -0.4, 0.5), (0.34, 
 /// In front of a wandering band's tents: it has only two, so a store never takes a tent's place.
 const AMONG_NOMADS: Spots = [(-0.56, 0.4, 0.45), (-0.56, 0.4, 0.45), (0.56, 0.4, 0.45)];
 const AMONG_TENTS: Spots = [(-0.56, 0.36, 0.45), (-0.56, 0.04, 0.45), (0.56, 0.04, 0.45)];
-const AMONG_LONGHOUSES: Spots = [
+const AMONG_BIG_BUILDINGS: Spots = [
     (-0.68, -0.12, 0.42),
     (-0.68, -0.12, 0.42),
-    (0.62, -0.1, 0.42),
+    (0.64, -0.3, 0.42),
 ];
-const AMONG_TOWNHOUSES: Spots = [(0.12, 0.08, 0.42), (0.12, 0.16, 0.4), (-0.62, 0.4, 0.42)];
 const AMONG_TWO_CAMPS: Spots = [(-0.56, 0.34, 0.4), (-0.56, 0.34, 0.4), (0.42, -0.22, 0.4)];
 const AMONG_THREE_CAMPS: Spots = [(-0.64, 0.48, 0.4), (-0.6, 0.52, 0.4), (0.64, 0.2, 0.4)];
 
@@ -777,8 +792,8 @@ fn pill_under(cx: f32, cy: f32) -> Area {
     )
 }
 
-/// The houses a store may take the place of.
-const HOUSES: [&str; 5] = ["tent", "hut", "longhouse", "house", "townhouse"];
+/// The small houses a store may take the place of. The big building of a camp ([`LARGE`]) never gives way.
+const HOUSES: [&str; 5] = ["tent", "hut", "house", "cityhouse", "cityhouse2"];
 
 /// Where a store may stand on a hex with a deposit, besides the table's spot: back left, back right,
 /// back middle, front left, front right, front middle, then the front edge and the two sides.
@@ -1005,8 +1020,7 @@ fn store_spot(h: &HexInput, store: Store) -> Spot {
         (Some(_), n) if n > 1 => AMONG_THREE_CAMPS,
         (Some(CampSize::Nomadic), _) => AMONG_NOMADS,
         (Some(CampSize::Camp), _) => AMONG_TENTS,
-        (Some(CampSize::Village), _) => AMONG_LONGHOUSES,
-        (Some(CampSize::Town | CampSize::City), _) => AMONG_TOWNHOUSES,
+        (Some(CampSize::Village | CampSize::Town | CampSize::City), _) => AMONG_BIG_BUILDINGS,
     };
     table[match store {
         Store::Pit => 0,
@@ -1531,14 +1545,14 @@ fn animals_here(h: &HexInput) -> usize {
 
 fn camp(b: &mut Builder, size: CampSize, animals: usize, plots: &[Spot]) {
     b.decal("yard", 0.0, 0.02, 1.08, 1.0);
-    let (houses, more): (&[Placed], &[Placed]) = match size {
-        CampSize::Nomadic => (NOMADS, &[]),
-        CampSize::Camp => (CAMP, &[]),
-        CampSize::Village => (VILLAGE, &[]),
-        CampSize::Town => (TOWN, &[]),
-        CampSize::City => (TOWN, CITY_MORE),
+    let houses: &[Placed] = match size {
+        CampSize::Nomadic => NOMADS,
+        CampSize::Camp => CAMP,
+        CampSize::Village => VILLAGE,
+        CampSize::Town => TOWN,
+        CampSize::City => CITY,
     };
-    for (i, (name, x, y, z)) in houses.iter().chain(more).enumerate() {
+    for (i, (name, x, y, z)) in houses.iter().enumerate() {
         let in_the_yard = |spot: &(f32, f32)| (x - spot.0).hypot(y - spot.1) < YARD_REACH;
         if YARD[..animals].iter().any(in_the_yard) {
             continue;
@@ -1557,9 +1571,10 @@ fn camp(b: &mut Builder, size: CampSize, animals: usize, plots: &[Spot]) {
             Some(*y),
         ));
         // A store takes the place of the house it stands on.
-        if plots
-            .iter()
-            .any(|(px, py, _)| (x - px).hypot(y - py) < STORE_TAKES_HOUSE)
+        if !LARGE.contains(name)
+            && plots
+                .iter()
+                .any(|(px, py, _)| (x - px).hypot(y - py) < STORE_TAKES_HOUSE)
         {
             continue;
         }
@@ -1568,22 +1583,11 @@ fn camp(b: &mut Builder, size: CampSize, animals: usize, plots: &[Spot]) {
         if i == 0 {
             p.rank = Rank::Hero;
         }
+        chimney_smoke(b, name, *x, *y, *z);
     }
     b.cover
         .extend([pill_under(0.0, 0.0), dot_over(0.0, 0.0)].map(|area| (area, None)));
-    if size >= CampSize::Town {
-        for (x, y, z) in TOWN_SMOKE {
-            b.act(Act::Smoke(z), x, y, false);
-        }
-    } else if size == CampSize::Village {
-        let (name, x, y, z) = VILLAGE[0];
-        let still = b.atlas.still(name);
-        let (across, up) = (
-            x + z * still.w * ROOF_OPENING_ACROSS,
-            y - z * still.h * ROOF_OPENING,
-        );
-        b.act(Act::Smoke(VILLAGE_SMOKE), across, up, false);
-    } else {
+    if size <= CampSize::Camp {
         b.act(Act::Fire, -0.02, 0.32, false);
     }
 }
@@ -1603,7 +1607,8 @@ fn shared_camps(b: &mut Builder, front: CampSize, h: &HexInput) {
             CampSize::Nomadic => FEW_TENTS,
             CampSize::Camp => FEW_HUTS,
             CampSize::Village => FEW_LONGHOUSES,
-            CampSize::Town | CampSize::City => FEW_HOUSES,
+            CampSize::Town => FEW_HOUSES,
+            CampSize::City => FEW_CITY,
         };
         for (i, (name, x, y, z)) in houses.iter().enumerate() {
             let y = b.before_the_wonder(cx + x, cy + y);
@@ -1612,13 +1617,16 @@ fn shared_camps(b: &mut Builder, front: CampSize, h: &HexInput) {
             if i == 0 {
                 p.rank = Rank::Hero;
             }
+            chimney_smoke(b, name, cx + x, y, *z);
         }
         if camp.rack {
             let (x, y, z) = RACK_AMONG_FEW;
             let y = b.before_the_wonder(cx + x, cy + y);
             b.built("rack", cx + x, y, z);
         }
-        b.act(Act::Fire, *cx, *cy, false);
+        if camp.size <= CampSize::Camp {
+            b.act(Act::Fire, *cx, *cy, false);
+        }
     }
 }
 
@@ -2703,9 +2711,8 @@ mod tests {
                         ..hex()
                     };
                     let s = compose(&h, &atlas);
-                    let fires = s.actors.iter().filter(|a| matches!(a.act, Act::Fire));
-                    let at: Vec<_> = fires.map(|a| (a.x, a.y)).collect();
-                    assert_eq!(at, camp_places(1 + others));
+                    // Each camp stands round the place its name is hung from, fire or no fire.
+                    let at = camp_places(1 + others);
                     let rack = atlas.still("rack");
                     assert_eq!(s.props.iter().filter(|p| p.still == rack).count(), others);
                     for (x, y) in at {
@@ -3100,6 +3107,7 @@ mod tests {
     fn workers_hidden(h: &HexInput, atlas: &Atlas) -> Vec<String> {
         let s = compose(h, atlas);
         let mut buildings: Vec<&str> = HOUSES.to_vec();
+        buildings.extend(LARGE);
         buildings.extend(["rack", "granary", "storehouse"]);
         let mut stills: Vec<Still> = buildings.iter().map(|n| atlas.still(n)).collect();
         stills.extend(STORE_STILLS.map(|n| atlas.still(n)));
@@ -3226,42 +3234,135 @@ mod tests {
     }
 
     #[test]
-    fn a_village_has_smoke_from_its_roof_and_no_fire() {
+    fn only_a_nomadic_band_or_a_camp_has_a_fire_and_smoke_leaves_a_chimney_or_the_roof_opening() {
         let atlas = Atlas::bundled();
-        let acts = |size: CampSize| {
-            let s = compose(
-                &HexInput {
-                    camp: Some(size),
-                    ..hex()
-                },
-                &atlas,
-            );
-            let fires = s
-                .actors
-                .iter()
-                .filter(|a| matches!(a.act, Act::Fire))
-                .count();
-            let smoke = s
+        for size in [
+            CampSize::Nomadic,
+            CampSize::Camp,
+            CampSize::Village,
+            CampSize::Town,
+            CampSize::City,
+        ] {
+            // Alone, and sharing the hex with up to two others of every size.
+            for (other, beside) in std::iter::once((size, 0)).chain(
+                [
+                    CampSize::Nomadic,
+                    CampSize::Camp,
+                    CampSize::Village,
+                    CampSize::Town,
+                    CampSize::City,
+                ]
+                .into_iter()
+                .flat_map(|o| (1..MOST_CAMPS).map(move |n| (o, n))),
+            ) {
+                let s = compose(
+                    &HexInput {
+                        camp: Some(size),
+                        beside: vec![
+                            CampInput {
+                                size: other,
+                                rack: false
+                            };
+                            beside
+                        ],
+                        ..hex()
+                    },
+                    &atlas,
+                );
+                let fires = s
+                    .actors
+                    .iter()
+                    .filter(|a| matches!(a.act, Act::Fire))
+                    .count();
+                let burning = usize::from(size <= CampSize::Camp)
+                    + if beside > 0 {
+                        beside * usize::from(other <= CampSize::Camp)
+                    } else {
+                        0
+                    };
+                assert_eq!(fires, burning, "{size:?} beside {beside} {other:?}");
+                // Every plume stands at the chimney of a building drawn, above its foot and inside its width.
+                let plumes: Vec<&Actor> = s
+                    .actors
+                    .iter()
+                    .filter(|a| matches!(a.act, Act::Smoke(_)))
+                    .collect();
+                let chimneys = s
+                    .props
+                    .iter()
+                    .filter(|p| CHIMNEYS.iter().any(|c| atlas.still(c.0) == p.still))
+                    .count();
+                assert_eq!(plumes.len(), chimneys, "{size:?} beside {beside} {other:?}");
+                for p in s.props.iter().filter(|p| p.fixed) {
+                    let Some((_, across, up, _)) =
+                        CHIMNEYS.iter().find(|c| atlas.still(c.0) == p.still)
+                    else {
+                        continue;
+                    };
+                    let at = (
+                        p.x + p.size * p.still.w * across,
+                        p.y - p.size * p.still.h * up,
+                    );
+                    assert!(plumes.iter().any(|a| (a.x, a.y) == at), "{size:?}");
+                }
+            }
+        }
+        let village = compose(
+            &HexInput {
+                camp: Some(CampSize::Village),
+                ..hex()
+            },
+            &atlas,
+        );
+        assert_eq!(
+            village
                 .actors
                 .iter()
                 .filter(|a| matches!(a.act, Act::Smoke(_)))
-                .count();
-            let longhouse = s.props.iter().find(|p| p.still == atlas.still("longhouse"));
-            (fires, smoke, longhouse.map(|p| (p.x, p.y)), s)
-        };
-        let (fires, smoke, longhouse, s) = acts(CampSize::Village);
-        assert_eq!((fires, smoke), (0, 1));
-        let (lx, ly) = longhouse.expect("a village has its longhouse");
-        let at = s
-            .actors
-            .iter()
-            .find(|a| matches!(a.act, Act::Smoke(_)))
-            .unwrap();
-        assert!(at.x > lx, "the opening is right of the middle");
-        assert!(at.y < ly, "the smoke leaves the roof, above the foot");
-        for size in [CampSize::Nomadic, CampSize::Camp] {
-            let (fires, smoke, longhouse, _) = acts(size);
-            assert_eq!((fires, smoke, longhouse), (1, 0, None));
+                .count(),
+            1
+        );
+    }
+
+    /// The big building of each camp size is the first thing drawn and is never taken by a store, a herd's yard or a wonder
+    /// off to the side, whatever else is on the hex.
+    #[test]
+    fn the_big_building_never_gives_way_to_a_store() {
+        let atlas = Atlas::bundled();
+        for (size, big) in [
+            (CampSize::Village, "longhouse"),
+            (CampSize::Town, "townhouse"),
+            (CampSize::City, "cityhall"),
+        ] {
+            for base in every_camp_with_deposits()
+                .into_iter()
+                .filter(|h| h.camp == Some(size))
+                .chain(std::iter::once(HexInput {
+                    camp: Some(size),
+                    ..hex()
+                }))
+            {
+                for h in every_store_state(&base)
+                    .into_iter()
+                    .chain(std::iter::once(base.clone()))
+                {
+                    for herds in 0..=MOST_HERDS {
+                        let with = HexInput {
+                            herds: (0..herds)
+                                .map(|i| herd(&format!("h{i}"), "goat", Keep::Penned))
+                                .collect(),
+                            ..h.clone()
+                        };
+                        let s = compose(&with, &atlas);
+                        let drawn = s
+                            .props
+                            .iter()
+                            .filter(|p| p.still == atlas.still(big))
+                            .count();
+                        assert_eq!(drawn, 1, "{size:?} {herds} herds {with:?}");
+                    }
+                }
+            }
         }
     }
 

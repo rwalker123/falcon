@@ -241,18 +241,22 @@ const SHARED := [
 ## sight beside the longhouse, the storehouse, the name and the food dot. The last two hexes lie in front of a basin,
 ## whose birds circle over their roofs and workers.
 const AT_WORK := [
-	[26, 3, {"camp": "camp", "rack": true, "stone": 900.0, "crew": 4}],
-	[28, 3, {"camp": "village", "stone": 900.0, "crew": 4}],
-	[30, 3, {"camp": "village", "rack": true, "stone": 900.0, "crew": 4, "pit": "standing", "storehouse": "standing"}],
-	[26, 5, {"camp": "town", "stone": 900.0, "crew": 4}],
-	[28, 5, {"camp": "city", "stone": 900.0, "crew": 4}],
-	[30, 5, {"camp": "village", "wood": 600.0, "rung": "forestry:felling", "stone": 900.0, "crew": 4}],
+	[26, 3, {"camp": "village"}],
+	[28, 3, {"camp": "town"}],
+	[30, 3, {"camp": "city"}],
+	[26, 5, {"camp": "village", "stone": 900.0, "crew": 4, "granary": true, "storehouse": "standing"}],
+	[28, 5, {"camp": "town", "stone": 900.0, "crew": 4, "granary": true, "storehouse": "standing"}],
+	[30, 5, {"camp": "city", "stone": 900.0, "crew": 4, "granary": true, "storehouse": "standing"}],
+	[26, 7, {"camp": "village", "wood": 600.0, "rung": "forestry:felling", "stone": 900.0, "crew": 4, "rack": true}],
+	[28, 7, {"camp": "town", "wood": 600.0, "rung": "forestry:felling", "stone": 900.0, "crew": 4, "rack": true}],
+	[30, 7, {"camp": "city", "wood": 600.0, "rung": "forestry:felling", "stone": 900.0, "crew": 4, "rack": true}],
+	[34, 3, {"camp": "city", "with": ["town"]}],
+	[36, 3, {"camp": "city", "with": ["village", "nomadic"]}],
+	[32, 3, {"camp": "city", "with": ["town", "village"]}],
 	[30, 9, {"wonder": "verdant_basin"}],
-	[30, 10, {"camp": "village", "stone": 900.0, "crew": 4}],
-	[31, 10, {"camp": "town", "wood": 600.0, "rung": "forestry:felling", "crew": 4}],
 	[29, 9, {"camp": "village", "stone": 900.0, "crew": 4}],
 	[31, 9, {"camp": "town", "stone": 900.0, "crew": 4}],
-	[30, 8, {"camp": "village", "rack": true}],
+	[30, 8, {"camp": "city", "rack": true}],
 ]
 const AT_WORK_ZOOMS := {"at_work_close": 150.0, "at_work_play": 100.0}
 const BIRD_FRAMES := 6
@@ -393,9 +397,13 @@ func _shoot_at_work() -> void:
 	for i in COST_FRAMES:
 		await get_tree().process_frame   # the camps come up over a second or so
 	for title in AT_WORK_ZOOMS:
-		for row in [Vector2(28.0, 3.0), Vector2(28.0, 5.0)]:
+		for row in [Vector2(28.0, 3.0), Vector2(28.0, 5.0), Vector2(28.0, 7.0)]:
 			_look_at(row, AT_WORK_ZOOMS[title])
 			await _shoot("living_%s_row%d" % [title, int(row.y)])
+	_look_at(Vector2(35.0, 3.0), AT_WORK_ZOOMS["at_work_close"])
+	await _shoot("living_at_work_shared")
+	_look_at(Vector2(33.0, 3.0), AT_WORK_ZOOMS["at_work_close"])
+	await _shoot("living_at_work_shared_mixed")
 	# A basin's birds over the roofs and workers of the hexes in front of it, a few frames round one circle.
 	_look_at(Vector2(30.5, 9.0), AT_WORK_ZOOMS["at_work_close"])
 	for n in BIRD_FRAMES:
