@@ -188,7 +188,7 @@ before that.
 Each is one PR that Ray can play before the next starts. Until the last, the game shows both looks.
 
 1. (#1233) **Pictures for what the prototype does not show:** one job and its big view, an own band, a herd and
-   a rival army in the bottom panel, a store, and the foot of the list. Agreed before step 3.
+   a rival army in the bottom panel, a store, and the foot of the list. Agreed before step 2.
 2. (#1234) **The look and the Tile panel:** the layout owner, the glass, the type and the size rule, first seen
    on the bottom panel. Events go to the top; the small map and orb go bottom right as they are.
 3. (#1235) **One job:** the settings in the bottom panel and the job's big view. The compose sheets go.
