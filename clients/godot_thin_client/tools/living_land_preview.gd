@@ -237,6 +237,27 @@ const SHARED := [
 	[22, 5, {"camp": "nomadic", "with": ["nomadic", "camp"], "wonder": "great_peak"}],
 ]
 
+## Camps of every size with their crews at work, on a map of their own: the stone and the hands must stand in plain
+## sight beside the longhouse, the storehouse, the name and the food dot. The last two hexes lie in front of a basin,
+## whose birds circle over their roofs and workers.
+const AT_WORK := [
+	[26, 3, {"camp": "camp", "rack": true, "stone": 900.0, "crew": 4}],
+	[28, 3, {"camp": "village", "stone": 900.0, "crew": 4}],
+	[30, 3, {"camp": "village", "rack": true, "stone": 900.0, "crew": 4, "pit": "standing", "storehouse": "standing"}],
+	[26, 5, {"camp": "town", "stone": 900.0, "crew": 4}],
+	[28, 5, {"camp": "city", "stone": 900.0, "crew": 4}],
+	[30, 5, {"camp": "village", "wood": 600.0, "rung": "forestry:felling", "stone": 900.0, "crew": 4}],
+	[30, 9, {"wonder": "verdant_basin"}],
+	[30, 10, {"camp": "village", "stone": 900.0, "crew": 4}],
+	[31, 10, {"camp": "town", "wood": 600.0, "rung": "forestry:felling", "crew": 4}],
+	[29, 9, {"camp": "village", "stone": 900.0, "crew": 4}],
+	[31, 9, {"camp": "town", "stone": 900.0, "crew": 4}],
+	[30, 8, {"camp": "village", "rack": true}],
+]
+const AT_WORK_ZOOMS := {"at_work_close": 150.0, "at_work_play": 100.0}
+const BIRD_FRAMES := 6
+const BIRD_FRAME_GAP := 17
+
 ## The bands that share a hex with its first one, by their place in `with`: name, and whose they are.
 const OTHERS := [["Tanglebrook", RIVAL], ["Ashby", HudConst.PLAYER_FACTION_ID], ["Thornhollow", HudConst.PLAYER_FACTION_ID]]
 const OTHERS_ENTITY := 1000
@@ -281,6 +302,7 @@ func _board() -> void:
 	_look_at(Vector2(8.5, 2.0), 150.0)
 	await _shoot("living_board_close_top_right")
 	await _check_shared()
+	await _shoot_at_work()
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	_check("no label is drawn with both layers off", _map._living_marks.labels_drawn.is_empty())
 	_check("and no badge", _map.source_badge_rects().is_empty())
@@ -365,6 +387,24 @@ func _check_shared() -> void:
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	for i in COST_FRAMES:
 		await get_tree().process_frame   # and the board comes up again
+
+func _shoot_at_work() -> void:
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot(AT_WORK)))
+	for i in COST_FRAMES:
+		await get_tree().process_frame   # the camps come up over a second or so
+	for title in AT_WORK_ZOOMS:
+		for row in [Vector2(28.0, 3.0), Vector2(28.0, 5.0)]:
+			_look_at(row, AT_WORK_ZOOMS[title])
+			await _shoot("living_%s_row%d" % [title, int(row.y)])
+	# A basin's birds over the roofs and workers of the hexes in front of it, a few frames round one circle.
+	_look_at(Vector2(30.5, 9.0), AT_WORK_ZOOMS["at_work_close"])
+	for n in BIRD_FRAMES:
+		for i in BIRD_FRAME_GAP:
+			await get_tree().process_frame
+		await _shoot("living_birds_%d" % n)
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+	for i in COST_FRAMES:
+		await get_tree().process_frame
 
 func _other_at(tile: Vector2i, place: int) -> int:
 	return OTHERS_ENTITY + tile.x * 10 + place

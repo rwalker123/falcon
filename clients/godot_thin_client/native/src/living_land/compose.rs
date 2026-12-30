@@ -638,12 +638,19 @@ const CAMP: &[Placed] = &[
     ("tent", 0.5, 0.34, 0.42),
     ("tent", -0.52, 0.38, 0.4),
 ];
+/// A village is the longhouse and two huts, all in the front and left of the hex: the back right corner is
+/// open, so the stone's outcrop and whoever digs it stand in plain sight.
 const VILLAGE: &[Placed] = &[
-    ("longhouse", 0.18, -0.18, 0.8),
-    ("hut", -0.46, -0.12, 0.52),
-    ("hut", -0.52, 0.34, 0.5),
-    ("hut", 0.56, 0.3, 0.5),
+    ("longhouse", -0.14, -0.12, 0.7),
+    ("hut", -0.52, 0.32, 0.5),
+    ("hut", 0.52, 0.32, 0.5),
 ];
+/// A village has no fire pit: its smoke leaves the dark opening the longhouse is painted with, this share of the
+/// picture's height up from its foot and this share of its width right of its middle (read off the painting: the
+/// opening is at 0.71 across and 0.34 down from the top of a picture whose foot is 0.95 down).
+const ROOF_OPENING: f32 = 0.61;
+const ROOF_OPENING_ACROSS: f32 = 0.21;
+const VILLAGE_SMOKE: f32 = 0.5;
 const TOWN: &[Placed] = &[
     ("townhouse", 0.02, -0.26, 0.62),
     ("house", -0.46, -0.24, 0.5),
@@ -709,7 +716,11 @@ const ALONE_AMONG_WORK: Spots = [(-0.12, -0.4, 0.5), (-0.12, -0.4, 0.5), (0.34, 
 /// In front of a wandering band's tents: it has only two, so a store never takes a tent's place.
 const AMONG_NOMADS: Spots = [(-0.56, 0.4, 0.45), (-0.56, 0.4, 0.45), (0.56, 0.4, 0.45)];
 const AMONG_TENTS: Spots = [(-0.56, 0.36, 0.45), (-0.56, 0.04, 0.45), (0.56, 0.04, 0.45)];
-const AMONG_LONGHOUSES: Spots = [(-0.5, -0.2, 0.45), (-0.64, 0.38, 0.45), (0.4, 0.34, 0.45)];
+const AMONG_LONGHOUSES: Spots = [
+    (-0.68, -0.12, 0.42),
+    (-0.68, -0.12, 0.42),
+    (0.62, -0.1, 0.42),
+];
 const AMONG_TOWNHOUSES: Spots = [(0.12, 0.08, 0.42), (0.12, 0.16, 0.4), (-0.62, 0.4, 0.42)];
 const AMONG_TWO_CAMPS: Spots = [(-0.56, 0.34, 0.4), (-0.56, 0.34, 0.4), (0.42, -0.22, 0.4)];
 const AMONG_THREE_CAMPS: Spots = [(-0.64, 0.48, 0.4), (-0.6, 0.52, 0.4), (0.64, 0.2, 0.4)];
@@ -1071,6 +1082,10 @@ struct Builder<'a> {
     wonder: Option<(f32, f32, f32)>,
     /// Nothing else on the hex keeps it company, so it stands in the middle.
     wonder_alone: bool,
+    /// What may hide somebody at work: each camp building with its foot (it hides only whoever stands behind it),
+    /// the camps' names and food dots (no foot, they hide whoever is under them), and the people already placed.
+    /// Stores are not here, because the stores choose their places round the people.
+    cover: Vec<(Area, Option<f32>)>,
 }
 
 impl Builder<'_> {
@@ -1126,11 +1141,13 @@ impl Builder<'_> {
     }
 
     fn work(&mut self, name: &str, x: f32, y: f32, flip: bool) {
+        let (x, y) = self.spot((x, y));
         let still = self.atlas.still(name);
         self.act(Act::Work(still), x, y, flip);
     }
 
     fn chop(&mut self, x: f32, y: f32, flip: bool) {
+        let (x, y) = self.spot((x, y));
         let strip = self.atlas.strip("chop");
         self.act(Act::Chop(strip), x, y, flip);
         let ahead = if flip { -0.065 } else { 0.065 };
@@ -1138,10 +1155,63 @@ impl Builder<'_> {
     }
 
     fn dig(&mut self, x: f32, y: f32, flip: bool) {
+        let (x, y) = self.spot((x, y));
         let strip = self.atlas.strip("dig");
         self.act(Act::Dig(strip), x, y, flip);
         let ahead = if flip { -0.06 } else { 0.06 };
         self.prop("rubble", x + ahead, y + 0.03, 0.12);
+    }
+
+    /// The share of a person standing at `(x, y)` that something in front of them covers.
+    fn hidden_at(&self, (x, y): (f32, f32)) -> f32 {
+        let me = (x - PERSON_REACH, y - PERSON_HEIGHT, x + PERSON_REACH, y);
+        let in_front: Vec<Area> = self
+            .cover
+            .iter()
+            .filter(|(_, foot)| foot.is_none_or(|f| f > y))
+            .map(|(area, _)| *area)
+            .collect();
+        covered(me, &in_front)
+    }
+
+    /// Where somebody at work stands on a hex with a camp: the spot they would like if no building, name or food
+    /// dot hides more than [`WORKER_HIDDEN_AT_MOST`] of them, else the first of [`WORKER_SPOTS`] (on the side of the
+    /// hex they wanted) that does not, else whichever hides least. Whoever stands there then covers those placed
+    /// after. Without a camp nothing stands over anyone, and the spot is the one they wanted.
+    fn spot(&mut self, wanted: (f32, f32)) -> (f32, f32) {
+        if self.cover.is_empty() {
+            return wanted;
+        }
+        let side = if wanted.0 < 0.0 { -1.0 } else { 1.0 };
+        let spots: Vec<(f32, f32)> = std::iter::once(wanted)
+            .chain(WORKER_SPOTS.iter().map(|(x, y)| (x * side, *y)))
+            .filter(|(x, y)| {
+                (*x, *y) == wanted
+                    || (x.abs() <= ASIDE_EDGE
+                        && hex_distance(*x, *y) <= HEX_EDGE
+                        && !self.on_the_wonder(*x, *y))
+            })
+            .collect();
+        let mut best: Option<(f32, (f32, f32))> = None;
+        for at in spots {
+            let hidden = self.hidden_at(at);
+            if best.is_none_or(|(h, _)| hidden < h) {
+                best = Some((hidden, at));
+            }
+            if hidden <= WORKER_HIDDEN_AT_MOST {
+                best = Some((hidden, at));
+                break;
+            }
+        }
+        let (_, at) = best.unwrap_or((0.0, wanted));
+        let me = (
+            at.0 - PERSON_REACH,
+            at.1 - PERSON_HEIGHT,
+            at.0 + PERSON_REACH,
+            at.1,
+        );
+        self.cover.push((me, Some(at.1)));
+        at
     }
 
     /// Name what this section drew. A mark takes its icon off the map, so something must be left to see
@@ -1255,6 +1325,7 @@ fn compose_placed(h: &HexInput, atlas: &Atlas, placed: &Placement) -> Scene {
         begun: 0,
         wonder: None,
         wonder_alone: false,
+        cover: Vec::new(),
     };
     let with = Company::of(h);
     let spin = three_coloring(h.col, h.row) as f32 * TURN_THIRD;
@@ -1314,6 +1385,23 @@ const HUNTERS: [(&str, f32, f32); 2] = [("stalk", 0.68, 0.28), ("throw", 0.56, -
 
 /// Half the width a person takes up, tools and shifting about included.
 const PERSON_REACH: f32 = 0.15;
+/// How tall a person stands, in hex radii.
+const PERSON_HEIGHT: f32 = 0.35;
+/// How much of someone at work a building, name or food dot may hide where they are placed: well under the
+/// quarter the test allows, so a little shifting never tips it.
+const WORKER_HIDDEN_AT_MOST: f32 = 0.1;
+/// Where somebody at work may stand when the spot they would like is hidden, on the right of the hex (the wood's
+/// side mirrors them): between the buildings at the back, down the right side, then the middle lane.
+const WORKER_SPOTS: [(f32, f32); 8] = [
+    (0.52, -0.24),
+    (0.58, -0.04),
+    (0.56, 0.14),
+    (0.3, 0.02),
+    (0.0, 0.02),
+    (0.0, -0.1),
+    (0.6, 0.36),
+    (0.3, 0.3),
+];
 /// What comes no higher than this on someone is at their feet, not over them.
 const KNEE: f32 = 0.1;
 /// Anything whose foot is this close behind a hunter is a backdrop they get lost against. Everyone else
@@ -1458,6 +1546,16 @@ fn camp(b: &mut Builder, size: CampSize, animals: usize, plots: &[Spot]) {
         if b.on_the_wonder(*x, *y) {
             continue;
         }
+        let still = b.atlas.still(name);
+        b.cover.push((
+            (
+                x - z * still.w / 2.0,
+                y - z * still.h,
+                x + z * still.w / 2.0,
+                *y,
+            ),
+            Some(*y),
+        ));
         // A store takes the place of the house it stands on.
         if plots
             .iter()
@@ -1471,10 +1569,20 @@ fn camp(b: &mut Builder, size: CampSize, animals: usize, plots: &[Spot]) {
             p.rank = Rank::Hero;
         }
     }
+    b.cover
+        .extend([pill_under(0.0, 0.0), dot_over(0.0, 0.0)].map(|area| (area, None)));
     if size >= CampSize::Town {
         for (x, y, z) in TOWN_SMOKE {
             b.act(Act::Smoke(z), x, y, false);
         }
+    } else if size == CampSize::Village {
+        let (name, x, y, z) = VILLAGE[0];
+        let still = b.atlas.still(name);
+        let (across, up) = (
+            x + z * still.w * ROOF_OPENING_ACROSS,
+            y - z * still.h * ROOF_OPENING,
+        );
+        b.act(Act::Smoke(VILLAGE_SMOKE), across, up, false);
     } else {
         b.act(Act::Fire, -0.02, 0.32, false);
     }
@@ -2038,7 +2146,8 @@ fn herds(b: &mut Builder, h: &HexInput, with: &Company, clear: &mut Vec<(f32, f3
             b.worn(cx + side * 0.6, cy + 0.2, 0.55, 0.9);
             for (name, dx, dy) in HUNTERS.into_iter().take(crew(herd.workers)) {
                 let still = b.atlas.still(name);
-                b.act(Act::Hunt(still), cx + side * dx, cy + dy, side > 0.0);
+                let (x, y) = b.spot((cx + side * dx, cy + dy));
+                b.act(Act::Hunt(still), x, y, side > 0.0);
             }
         }
         if herd.keep != Keep::Wild && herd.workers > 0 {
@@ -2981,6 +3090,179 @@ mod tests {
         failures.sort();
         failures.dedup();
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// The most of anyone at work that a building, name or food dot may hide.
+    const WORKER_HIDDEN_AT_MOST_SEEN: f32 = 0.25;
+
+    /// Who is hidden, and by how much, on a hex: the people at work against every building in front of them, the camp's
+    /// name (judged at a 40 px hex) and its food dot.
+    fn workers_hidden(h: &HexInput, atlas: &Atlas) -> Vec<String> {
+        let s = compose(h, atlas);
+        let mut buildings: Vec<&str> = HOUSES.to_vec();
+        buildings.extend(["rack", "granary", "storehouse"]);
+        let mut stills: Vec<Still> = buildings.iter().map(|n| atlas.still(n)).collect();
+        stills.extend(STORE_STILLS.map(|n| atlas.still(n)));
+        let mut out = Vec::new();
+        for a in &s.actors {
+            if a.act.needs_behind().is_none() {
+                continue;
+            }
+            let me = (
+                a.x - PERSON_REACH,
+                a.y - PERSON_HEIGHT,
+                a.x + PERSON_REACH,
+                a.y,
+            );
+            let mut hiding: Vec<Area> = s
+                .props
+                .iter()
+                .filter(|p| p.fixed && stills.contains(&p.still) && p.y > a.y)
+                .map(painted)
+                .collect();
+            if h.camp.is_some() {
+                hiding.extend([pill_under(0.0, 0.0), dot_over(0.0, 0.0)]);
+            }
+            let seen = covered(me, &hiding);
+            if seen > WORKER_HIDDEN_AT_MOST_SEEN {
+                out.push(format!(
+                    "{seen:.2} of {:?} at ({:.2},{:.2}) hidden: camp {:?} wood {:?} stone {:?} store {:?}/{:?}/{:?}/{:?}",
+                    a.act, a.x, a.y, h.camp, h.wood.map(|d| (d.rung, d.capacity)),
+                    h.stone.map(|d| (d.rung, d.capacity)), h.granary, h.pit, h.storehouse, h.col
+                ));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn nobody_at_work_is_hidden_by_a_building_a_name_or_a_food_dot() {
+        let atlas = Atlas::bundled();
+        let mut failures: Vec<String> = Vec::new();
+        for size in [
+            CampSize::Nomadic,
+            CampSize::Camp,
+            CampSize::Village,
+            CampSize::Town,
+            CampSize::City,
+        ] {
+            for base in deposit_hexes(Some(size)) {
+                let worked = base.wood.is_some_and(|d| d.workers > 0)
+                    || base.stone.is_some_and(|d| d.workers > 0);
+                if !worked {
+                    continue;
+                }
+                failures.extend(workers_hidden(&base, &atlas));
+                for h in every_store_state(&base) {
+                    failures.extend(workers_hidden(&h, &atlas));
+                }
+            }
+        }
+        failures.sort();
+        failures.dedup();
+        assert!(
+            failures.is_empty(),
+            "{} hidden\n{}",
+            failures.len(),
+            failures
+                .iter()
+                .take(30)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+    }
+
+    #[test]
+    fn tmp_probe_plants() {
+        let atlas = Atlas::bundled();
+        let mut f: Vec<String> = Vec::new();
+        for size in [
+            CampSize::Nomadic,
+            CampSize::Camp,
+            CampSize::Village,
+            CampSize::Town,
+            CampSize::City,
+        ] {
+            for rung in [
+                None,
+                Some(PlantRung::Wild),
+                Some(PlantRung::Tended),
+                Some(PlantRung::Farm),
+            ] {
+                for hunters in [0, 5] {
+                    for col in 0..8 {
+                        let mut h = HexInput {
+                            col: col * 3,
+                            row: col,
+                            camp: Some(size),
+                            plants: rung.and_then(|r| plants(r, 0.9)),
+                            ..hex()
+                        };
+                        if let Some(p) = &mut h.plants {
+                            p.workers = 6;
+                        }
+                        if hunters > 0 {
+                            h.herds = vec![HerdInput {
+                                id: "boar".into(),
+                                species: "boar".into(),
+                                head: 100.0,
+                                keep: Keep::Wild,
+                                workers: hunters,
+                            }];
+                        }
+                        f.extend(
+                            workers_hidden(&h, &atlas)
+                                .into_iter()
+                                .map(|m| format!("{size:?} {rung:?} h{hunters}: {}", &m[..40])),
+                        );
+                    }
+                }
+            }
+        }
+        f.sort();
+        f.dedup();
+        assert!(f.is_empty(), "{}\n{}", f.len(), f.join("\n"));
+    }
+
+    #[test]
+    fn a_village_has_smoke_from_its_roof_and_no_fire() {
+        let atlas = Atlas::bundled();
+        let acts = |size: CampSize| {
+            let s = compose(
+                &HexInput {
+                    camp: Some(size),
+                    ..hex()
+                },
+                &atlas,
+            );
+            let fires = s
+                .actors
+                .iter()
+                .filter(|a| matches!(a.act, Act::Fire))
+                .count();
+            let smoke = s
+                .actors
+                .iter()
+                .filter(|a| matches!(a.act, Act::Smoke(_)))
+                .count();
+            let longhouse = s.props.iter().find(|p| p.still == atlas.still("longhouse"));
+            (fires, smoke, longhouse.map(|p| (p.x, p.y)), s)
+        };
+        let (fires, smoke, longhouse, s) = acts(CampSize::Village);
+        assert_eq!((fires, smoke), (0, 1));
+        let (lx, ly) = longhouse.expect("a village has its longhouse");
+        let at = s
+            .actors
+            .iter()
+            .find(|a| matches!(a.act, Act::Smoke(_)))
+            .unwrap();
+        assert!(at.x > lx, "the opening is right of the middle");
+        assert!(at.y < ly, "the smoke leaves the roof, above the foot");
+        for size in [CampSize::Nomadic, CampSize::Camp] {
+            let (fires, smoke, longhouse, _) = acts(size);
+            assert_eq!((fires, smoke, longhouse), (1, 0, None));
+        }
     }
 
     /// A wandering band has only two tents, and both stores together must leave them standing.
