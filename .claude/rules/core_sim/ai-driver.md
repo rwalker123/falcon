@@ -2833,3 +2833,10 @@ advanced by at least three,
 the server binary's sibling; if a narrower `cargo test` invocation left it unbuilt, the test builds
 it into a private target directory (`FALLBACK_TARGET_DIR` = `ai_process_fallback`, as above),
 because the outer `cargo test` holds the shared target directory's lock for the whole run.
+
+- **An answer to a chief's offer collides with a labor command on its band** (`Cost::answers` /
+  `Cost::labors`, `arbiter.rs`): the sim re-derives the offer after each `assign_labor` /
+  `stop_labor`, so an `approve_proposal` / `defer_proposal` sent after one finds it gone ("Nobody is
+  proposing a build for that band", bench seed 18, t52, with the answer sent last by `restaffs_last`).
+  Whichever scores higher is kept, the other is `conflict`. A labor command on another band is no
+  conflict.
