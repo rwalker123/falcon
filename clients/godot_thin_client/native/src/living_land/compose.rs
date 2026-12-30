@@ -3182,7 +3182,7 @@ mod tests {
     }
 
     #[test]
-    fn tmp_probe_plants() {
+    fn nobody_gathering_or_hunting_in_a_camp_is_hidden_either() {
         let atlas = Atlas::bundled();
         let mut f: Vec<String> = Vec::new();
         for size in [

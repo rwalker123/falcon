@@ -2007,3 +2007,156 @@ const MAX_FALL_TURNS: usize = 400;
 /// `storeLifeLeft` of a store unkept from its first turn, and of one with no countdown.
 const WHOLE_LIFE_LEFT: f32 = 1.0;
 const NO_LIFE_LEFT_READING: f32 = -1.0;
+
+/// A store of `rung` on the camp holding a little, owned by the band, unpaid by `1 - paid`.
+fn falling_store(app: &mut App, branch: BranchId, rung_name: &str) -> RungId {
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let rung = RungId::new(branch, rung_name);
+    let (base, width) = tile_rung_span(rung, &ladder);
+    let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
+    let store = registry.place_owned(
+        camp(),
+        branch,
+        FACTION,
+        Some(core_sim::tile_improvement::StoreOwner::Band(BandId(OWNER))),
+        &ladder,
+    );
+    store.set_position(base + width, &ladder);
+    let basis = store.keeping_basis(&ladder);
+    store.upkeep_demanded = Some(basis);
+    store.upkeep_supplied = 0.0;
+    if branch == goods_stores() {
+        store.goods_materials.deposit_material(
+            WOOD,
+            core_sim::BandKey(vec![0, 0]),
+            scalar_from_f32(1.0),
+            &Default::default(),
+        );
+    } else {
+        store.contents.add_aged("dry", scalar_from_f32(1.0), 0);
+    }
+    rung
+}
+
+/// Pay the store's whole keeping bill (`kept`) or none of it for the coming turn.
+fn pay_keeping(app: &mut App, branch: BranchId, kept: bool) {
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
+    let store = registry.get_mut(camp(), branch).unwrap();
+    let basis = store.keeping_basis(&ladder);
+    store.upkeep_demanded = Some(basis);
+    store.upkeep_supplied = if kept { basis } else { 0.0 };
+}
+
+/// What `storeLifeLeft` reads for the store on the camp now.
+fn life_left(app: &App, branch: BranchId) -> Option<f32> {
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let keeping = app.world.resource::<DemographicsConfigHandle>().get();
+    core_sim::fixed_store::store_life_left(
+        &keeping.keeping,
+        &ladder,
+        app.world
+            .resource::<TileImprovementRegistry>()
+            .get(camp(), branch)
+            .unwrap(),
+    )
+}
+
+fn decay_one_turn(app: &mut App) {
+    app.world
+        .run_system_once(core_sim::tile_improvement::advance_tile_improvements);
+}
+
+/// The life left the claim below runs a storehouse down to, and how far a kept turn may move it.
+const RUN_DOWN_TO: f32 = 0.4;
+const RUN_DOWN_SLACK: f32 = 0.05;
+
+/// **KEPT ONE TURN AND ABANDONED AGAIN, A STORE READS WHERE IT STOOD**, not as a fresh fall: a
+/// storehouse run down to about 40%, paid in full for a turn (its neglect resets, it stays half
+/// fallen), then unpaid again reads about 0.4 and never jumps up.
+#[test]
+fn a_store_kept_for_a_turn_and_abandoned_again_reads_where_it_stood() {
+    let (mut app, _band) = world();
+    falling_store(&mut app, goods_stores(), "storehouse");
+    let mut life = 1.0;
+    while life > RUN_DOWN_TO {
+        decay_one_turn(&mut app);
+        life = life_left(&app, goods_stores()).expect("a falling store reads");
+    }
+    let before = life;
+    pay_keeping(&mut app, goods_stores(), true);
+    decay_one_turn(&mut app);
+    pay_keeping(&mut app, goods_stores(), false);
+    // The turn it is kept it owes nothing: no countdown, and no reading.
+    let mut reads = Vec::new();
+    for _ in 0..MAX_FALL_TURNS {
+        let Some(read) = life_left(&app, goods_stores()) else {
+            break;
+        };
+        reads.push(read);
+        decay_one_turn(&mut app);
+    }
+    assert!(
+        (reads[0] - before).abs() < RUN_DOWN_SLACK,
+        "abandoned again it reads where it stood ({before}): {reads:?}"
+    );
+    assert!(
+        reads[0] < RUN_DOWN_TO + RUN_DOWN_SLACK,
+        "never jumps up: {reads:?}"
+    );
+    assert!(
+        reads.windows(2).all(|pair| pair[1] <= pair[0]),
+        "and keeps falling: {reads:?}"
+    );
+}
+
+/// **A PIT REPAIRED TO WHOLE AFTER FALLING FROM A GRANARY IS A WHOLE PIT**: once the granary's rung is
+/// lost and the pit is raised back to its top, the origin is cleared, so abandoned again it reads 1.
+#[test]
+fn a_pit_repaired_after_falling_from_a_granary_reads_whole_when_abandoned_again() {
+    let (mut app, _band) = world();
+    let granary = falling_store(&mut app, food_stores(), "granary");
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let pit = RungId::new(food_stores(), "storage_pit");
+    let mut fell = false;
+    for _ in 0..MAX_FALL_TURNS {
+        decay_one_turn(&mut app);
+        let store = app
+            .world
+            .resource::<TileImprovementRegistry>()
+            .get(camp(), food_stores())
+            .unwrap();
+        if store.peak_rung == Some(pit) {
+            assert_eq!(
+                store.fell_from,
+                Some(granary),
+                "the fall remembers where it began though the peak is lowered"
+            );
+            fell = true;
+            break;
+        }
+    }
+    assert!(
+        fell,
+        "liveness: the granary's rung is lost and the peak lowered to the pit"
+    );
+    let (base, width) = tile_rung_span(pit, &ladder);
+    // The pit decays a little further, then the crew raises it back to its top.
+    for _ in 0..PIT_RUN_DOWN_TURNS {
+        decay_one_turn(&mut app);
+    }
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .get_mut(camp(), food_stores())
+        .unwrap()
+        .set_position(base + width, &ladder);
+    pay_keeping(&mut app, food_stores(), false);
+    assert_eq!(
+        life_left(&app, food_stores()),
+        Some(1.0),
+        "a repaired pit abandoned again is whole"
+    );
+}
+
+/// Turns the fallen pit decays before its repair finishes.
+const PIT_RUN_DOWN_TURNS: usize = 5;

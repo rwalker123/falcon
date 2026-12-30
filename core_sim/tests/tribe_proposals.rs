@@ -27,6 +27,10 @@ use core_sim::{
 };
 
 const TEST_BAND_BASE: u64 = 9_000;
+/// The share of a store's work standing when its build is dropped.
+const HALF_BUILT: f32 = 0.5;
+/// The hands a band keeps on its own store.
+const STORE_CREW: u32 = 1;
 const FIXTURE_TURN: u64 = 20;
 const PLACE: UVec2 = UVec2::new(10, 10);
 const EAST: UVec2 = UVec2::new(14, 10);
@@ -761,6 +765,11 @@ fn band_store_reach(app: &App) -> u32 {
 
 /// Fill the tribe's pit on `tile` to its capacity.
 fn fill_pit(app: &mut App, tile: UVec2) {
+    fill_pit_leaving(app, tile, 0.0);
+}
+
+/// Fill the tribe's pit on `tile` until `room` of its capacity is left.
+fn fill_pit_leaving(app: &mut App, tile: UVec2, room: f32) {
     let capacity = {
         let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
         let keeping = app
@@ -778,7 +787,7 @@ fn fill_pit(app: &mut App, tile: UVec2) {
         .get_mut(tile, PIT_BRANCH.into())
         .unwrap()
         .contents
-        .add_aged("dry", scalar_from_f32(capacity), 0);
+        .add_aged("dry", scalar_from_f32(capacity - room), 0);
 }
 
 /// **A TRIBE'S STORE SERVES ITS MEMBERS AT THE TRIBE'S OWN REACH** (`reach_tiles_in_tribe`, 5 shipped,
@@ -852,4 +861,123 @@ fn a_storehouse_offer_reads_title_purpose_and_ask() {
             "no one proposes: {piece}"
         );
     }
+}
+
+/// The sliver of a unit a store may have left and still be full: units go in whole.
+const SLIVER_OF_ROOM: f32 = 0.3;
+
+/// **A STORE WITH LESS THAN ONE UNIT OF ROOM IS FULL**: a tribe pit at 0.3 under its capacity takes no
+/// whole unit, so it does not hold the next offer back for ever; with a unit of room it still does.
+#[test]
+fn a_pit_with_a_sliver_of_room_is_full_and_the_next_offer_comes() {
+    let (mut app, tribe, one, two) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    make_it_rot(&mut app, two);
+    own_a_pit(&mut app, EAST, 2);
+    tribe_store(&mut app, PLACE, PIT, PIT_BRANCH, tribe);
+    fill_pit_leaving(&mut app, PLACE, core_sim::fixed_store::FOOD_UNIT_ROOM);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_none(),
+        "a whole unit of room is room: {:?}",
+        offer(&app, tribe)
+    );
+    fill_pit_leaving(&mut app, PLACE, 0.0);
+    // Fill to a sliver under capacity instead: rebuild with the sliver left.
+    let (mut app, tribe, one, two) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    make_it_rot(&mut app, two);
+    own_a_pit(&mut app, EAST, 2);
+    tribe_store(&mut app, PLACE, PIT, PIT_BRANCH, tribe);
+    fill_pit_leaving(&mut app, PLACE, SLIVER_OF_ROOM);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_some(),
+        "{SLIVER_OF_ROOM} of room takes no whole unit: the pit is full and the next is offered"
+    );
+}
+
+/// **A STOREHOUSE A MEMBER BAND IS ALREADY BUILDING IS NOT OFFERED AGAIN**: band 1 has its own
+/// storehouse in progress on its camp and its goods lie in the open, so the leader offers it none (approving
+/// would take the band's build); with the build dropped the offer returns.
+#[test]
+fn no_storehouse_is_offered_while_a_member_is_building_its_own() {
+    let (mut app, tribe, one, _) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    pits_off(&mut app);
+    wear_in_the_open(&mut app, 1);
+    let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+    let (base, width) = core_sim::tile_rung_span(STOREHOUSE.parse().unwrap(), &ladder);
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .place_owned(
+            PLACE,
+            STOREHOUSE_BRANCH.into(),
+            FACTION,
+            Some(core_sim::tile_improvement::StoreOwner::Band(id(1))),
+            &ladder,
+        )
+        .set_position(base + width * HALF_BUILT, &ladder);
+    let source = core_sim::BuildSource::Tile {
+        tile: PLACE,
+        branch: STOREHOUSE_BRANCH.into(),
+    };
+    let mut labor = app.world.get_mut::<LaborAllocation>(one).unwrap();
+    // A band builds only on a source it holds, so it has a row on its store.
+    labor.set_assignment(
+        core_sim::LaborTarget::Tile {
+            tile: PLACE,
+            branch: STOREHOUSE_BRANCH.into(),
+        },
+        STORE_CREW,
+        STORE_CREW,
+        None,
+    );
+    assert!(
+        labor.declare_build(
+            source.clone(),
+            core_sim::BuildJob::Climb(STOREHOUSE.parse().unwrap()),
+        ),
+        "the band holds the store, so its build stands"
+    );
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_none(),
+        "a member's own storehouse is under way: {:?}",
+        offer(&app, tribe)
+    );
+    // The build is dropped and the half-built record stays on the ground, owned by the band.
+    app.world
+        .get_mut::<LaborAllocation>(one)
+        .unwrap()
+        .stop_build(&source);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_some(),
+        "nobody is building it, so the offer returns"
+    );
+}
+
+/// **A TRIBE STORE THAT FULLY FELL IN IS NOT UNDER WAY**: its record stays, owned by the tribe and empty,
+/// and the leader offers the next store all the same.
+#[test]
+fn a_tribe_storehouse_that_fell_in_does_not_hide_the_next_offer() {
+    let (mut app, tribe, _, _) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    pits_off(&mut app);
+    wear_in_the_open(&mut app, 1);
+    tribe_store(&mut app, PLACE, STOREHOUSE, STOREHOUSE_BRANCH, tribe);
+    let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .get_mut(PLACE, STOREHOUSE_BRANCH.into())
+        .expect("placed above")
+        .set_position(0.0, &ladder);
+    refresh_tribe_proposals(&mut app.world);
+    assert_eq!(
+        offer(&app, tribe).map(|o| o.kind),
+        Some("storage".to_string())
+    );
 }

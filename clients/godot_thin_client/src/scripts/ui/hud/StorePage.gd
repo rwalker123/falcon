@@ -7,7 +7,7 @@ extends PanelContainer
 ## its region and calls `refit()`, which sizes and centres the card in it. Top to bottom: the title (`Storehouse · 50 / 200`), who owns it and the workers
 ## on it, its state, who may use it; the ladder chip; what it holds, one row per good with its goal beside it (a tribe's store only:
 ## a band's own shows what it holds); and the footer, Fetch and Stop, or `Take over` / `Send workers` while nobody does. **ONLY THE LIST OF GOODS
-## SCROLLS**: the head and footer stay put, `Add a good` stays under the list, and the page grows with its content up to the stage
+## SCROLLS**: the head and footer stay put, and the page grows with its content up to the stage
 ## region's height less `STORE_PAGE_REGION_MARGIN`.
 ##
 ## The goals are `store_goal <f> <x> <y> <branch> <good> <n|clear>`: the most of a good the store takes from the tribe's bands; unset

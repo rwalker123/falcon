@@ -409,11 +409,15 @@ used and not stored, wears out.
   distance: it is paid in the carrier's pack load, so one at 5 tiles costs what the same move between
   two members 5 tiles apart costs. Members share a store nearest first, whatever the reach.
 - **`storeLifeLeft`** (`TileImprovementState`, native `store_life_left`) is how much of its life a falling-in
-  store has left, `0..1`: `fixed_store::store_life_left` = `turnsUntilLost` over `turnsUntilLost` plus the
-  turns spent decaying (`neglect_turns` less the at-risk rung's grace), so it reads 1 through the grace and
-  falls monotonically to 0, at whatever shortfall the store has. It is one measure where `buildFraction` runs
-  down twice for a granary (its own rung, then the pit's). It is not read off `peak_rung`, which a lost rung
-  lowers. -1 wherever `turnsUntilLost` is -1 (kept, empty, another people's).
+  store has left, `0..1`, measured by **position, not turns spent**: `fixed_store::store_life_left` = the turns the store
+  would last from where it stands, wholly unkept and past its neglect grace, over the same walk from whole at
+  the rung its fall began from. Both walks use the whole bill unpaid, so the shortfall cancels and a store kept
+  for a turn (its `neglect_turns` resets) and abandoned again reads where it stood. It reads 1 for a whole
+  store and falls monotonically to 0. One measure where `buildFraction` runs down twice for a granary. The
+  origin is `TileImprovement.fell_from`, set to `peak_rung` when the improvement first slips below its top,
+  kept while lost rungs lower the peak, and cleared when it stands whole at its peak again (a repair or a
+  build finishing); it is saved with the improvement (`SAVE_FORMAT_VERSION` 142). -1 wherever
+  `turnsUntilLost` is -1 (kept, empty, another people's).
 - **Step 2b of the pass** (`fetch_from_open_stores`, after queued moves, before any ask): each band
   short of a good takes it from the open stores in its reach, nearest first, before a neighbour is
   asked. The draw is carried by the fetcher (the pack comes off its carry like a delivery), takes the

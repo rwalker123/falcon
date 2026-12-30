@@ -2115,7 +2115,11 @@ fn put_into_tribe_stores(
                 }
                 let carry_weight = unit_load(group, &good, &book.carry, &plan.materials);
                 units = units.min(pack_fit(book.carry_left, carry_weight, u32::MAX));
-                let room_weight = if food_store { 1.0 } else { carry_weight };
+                let room_weight = if food_store {
+                    crate::fixed_store::FOOD_UNIT_ROOM
+                } else {
+                    carry_weight
+                };
                 units = units.min(pack_fit(site.room, room_weight, u32::MAX));
                 if units == 0 {
                     continue;

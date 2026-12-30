@@ -3892,9 +3892,9 @@ Appended LAST in `CHAPTERS`, after `logistics_make_for`. Frames: `stores_open_wi
 Ashfell (9401, camp 33,9; a storehouse at 35,9 and a pit at 36,9; `fetch_room` 40), a neighbour and a lone band.
 Frames: `fetch_sheet_pit_limit`, `fetch_sheet_pack_full`, `fetch_sheet_no_neighbour`, `store_page_fetch`,
 `fetch_sheet_from_card`, `store_goal_sheet_full` / `_scrolled` (twenty goods plus a goal-only one), `store_card_line`, `store_page_tribe` / `_tribe_unkept` / `_band_own` / `_falling` / `_building` / `_monument`, `store_page_long_1500x900` / `_3840x1050` (every material and several gear items: title and footer inside the card and window and outside the scroll, the last good scrolled to), `store_build_sheet`,
-`store_goal_sheet_no_leader`, `store_goal_empty`, `store_goal_picker_open`, `store_goal_added_goods`, `tribe_works_open_row`, `offer_storehouse_chief`, `offer_storehouse_tribe`. REAL
+`store_goal_sheet_no_leader`, `store_goal_full_list`, `tribe_works_open_row`, `offer_storehouse_chief`, `offer_storehouse_tribe`. REAL
 presses (`InputProbe`) assert the sent lines: `supply_move 0 store 36 9 food_stores 9401 provisions 22`,
-`store_goal 0 35 9 goods_stores hide 19` / `... clear`, `... fibre 0` (`-` from Any), `... pitch 1` and `... salt 0` (goods added from the picker), `approve_proposal 0 9401`, and the tribe proposal approve.
+`store_goal 0 35 9 goods_stores hide 19` / `... clear`, `... fibre 0` (`-` from Any), `... pitch 1` and `... salt 0` (goods it does not hold yet), `approve_proposal 0 9401`, and the tribe proposal approve.
 The orb offers need the bottom-right corner, so the chapter clears the band panel's reserved strip first.
 `command_guard.gd` drives a store fetch and both goal forms; `xtask/src/command_guard.rs` checks the parsed
 store tile and goal fields (`expected_store`, `expected_goal`).

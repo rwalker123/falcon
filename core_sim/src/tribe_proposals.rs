@@ -246,20 +246,22 @@ fn tribe_store_with_room_in_reach(
     let Some(reach) = reach_of(world) else {
         return false;
     };
+    let one_unit = crate::fixed_store::room_for_one_unit(world, tribe.faction, holds);
     crate::fixed_store::tribe_store_sites_in_world(world)
         .iter()
         .any(|site| {
             site.tribe == tribe.id
                 && site.spec.holds == holds
-                && site.room > 0.0
+                && site.room >= one_unit
                 && hex_distance_wrapped(camp, site.tile, reach.width, reach.wrap)
                     <= reach.tribe_reach
         })
 }
 
 /// **WHETHER A TRIBE STORE THAT HOLDS `holds` IS ALREADY UNDER WAY within reach of `camp`**: a tribe
-/// work toward a store rung of that kind the tile has not reached yet, or a tribe-owned improvement on
-/// such a branch that is no store yet (being built). The leader proposes no second one meanwhile.
+/// work toward a store rung of that kind the tile has not reached yet. A tribe-owned record with no work
+/// on it (stopped before it stood, or fully fallen in) is not under way: records are never removed, so
+/// it would hide the offer for ever. The leader proposes no second one meanwhile.
 fn tribe_store_under_way(world: &World, tribe: &Tribe, camp: UVec2, holds: StoreHolds) -> bool {
     let Some(reach) = reach_of(world) else {
         return false;
@@ -279,23 +281,60 @@ fn tribe_store_under_way(world: &World, tribe: &Tribe, camp: UVec2, holds: Store
             .iter()
             .any(|store| store.holds == holds && store.rung.branch == branch)
     };
-    let work_under_way = tribe.works.iter().any(|work| {
-        let Some(target) = work.target_rung else {
+    tribe.works.iter().any(|work| {
+        if !is_store_branch(work.branch) || !near(work.tile) {
             return false;
-        };
-        is_store_branch(work.branch)
-            && near(work.tile)
-            && !improvements
-                .get(work.tile, work.branch)
-                .is_some_and(|held| ladder.at_or_above(held.held_rung(), target))
-    });
-    work_under_way
-        || improvements.iter().any(|improvement| {
-            improvement.owner_tribe() == Some(tribe.id)
-                && is_store_branch(improvement.branch)
-                && near(improvement.tile)
-                && crate::fixed_store::store_view(&keeping.keeping, &ladder, improvement).is_none()
-        })
+        }
+        let held = improvements.get(work.tile, work.branch);
+        match work.target_rung {
+            Some(target) => !held.is_some_and(|held| ladder.at_or_above(held.held_rung(), target)),
+            None => held.is_some_and(|held| {
+                crate::fixed_store::store_view(&keeping.keeping, &ladder, held).is_none()
+            }),
+        }
+    })
+}
+
+/// **WHETHER A MEMBER BAND OF THE TRIBE IS ALREADY BUILDING A STORE THAT HOLDS `holds`** within reach
+/// of `member`'s camp: a build declared on a store branch of that kind by any member, so approving the
+/// tribe's offer would take that band's build. The leader offers `member` no store of that kind
+/// meanwhile. **Read off the orders, never off the improvement on the ground**: a record stays when its
+/// build is dropped or the store has fully fallen in, and would hide the offer for ever.
+fn member_store_build_under_way(
+    world: &World,
+    members: &[Member],
+    member: &Member,
+    holds: StoreHolds,
+) -> bool {
+    let Some(reach) = reach_of(world) else {
+        return false;
+    };
+    let keeping = world
+        .resource::<crate::demographics_config::DemographicsConfigHandle>()
+        .get();
+    let near = |tile: UVec2| {
+        hex_distance_wrapped(member.camp, tile, reach.width, reach.wrap) <= reach.tribe_reach
+    };
+    let is_store_branch = |branch: BranchId| {
+        keeping
+            .keeping
+            .fixed_stores
+            .iter()
+            .any(|store| store.holds == holds && store.rung.branch == branch)
+    };
+    members.iter().any(|other| {
+        world
+            .get::<crate::components::LaborAllocation>(other.entity)
+            .is_some_and(|allocation| {
+                allocation.builds.iter().any(|entry| {
+                    matches!(
+                        &entry.source,
+                        crate::components::BuildSource::Tile { tile, branch }
+                            if is_store_branch(*branch) && near(*tile)
+                    )
+                })
+            })
+    })
 }
 
 /// **WHERE THE TRIBE WOULD RAISE `rung` FOR `member`**: its camp hex, else the nearest hex within the
@@ -387,7 +426,8 @@ fn storage_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<C
         };
         let has_food_store = owns_a_store(world, member.band, tribe.faction, StoreHolds::Food)
             || tribe_store_with_room_in_reach(world, tribe, member.camp, StoreHolds::Food)
-            || tribe_store_under_way(world, tribe, member.camp, StoreHolds::Food);
+            || tribe_store_under_way(world, tribe, member.camp, StoreHolds::Food)
+            || member_store_build_under_way(world, members, member, StoreHolds::Food);
         // The food store is the tile-kind store rung the band's own `storageSaves` quotes the most for;
         // a raise of the tribe's own store comes before a second one.
         let mut best: Option<(bool, f32, RungId, UVec2)> = None;
@@ -418,7 +458,9 @@ fn storage_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<C
             .as_ref()
             .filter(|row| row.lesson_known && row.goods_saved >= orders.storehouse_build_min_saved);
         if let Some(row) = wears {
-            if !tribe_store_under_way(world, tribe, member.camp, StoreHolds::Goods) {
+            if !tribe_store_under_way(world, tribe, member.camp, StoreHolds::Goods)
+                && !member_store_build_under_way(world, members, member, StoreHolds::Goods)
+            {
                 if let Ok(rung) = row.rung.parse::<RungId>() {
                     if let Some((site, _)) = store_site(world, tribe, member, &ladder, rung) {
                         houses.extend(storage_candidate(world, tribe, member, &ladder, rung, site));

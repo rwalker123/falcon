@@ -6202,7 +6202,7 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
   a standing monument (no list of goods). Top to bottom: the title `Storehouse · 50 / 200`; the owner (tribe, band, or `Nobody's`)
   with `N of M workers` (stage-2 wording: `M` is `BandPanelController.work_wants`, absent where the wire states no want); the
   state line (`building, 40%`, `Falls in, 12 turns left`) in the card's words; who may use it; the work strip's ladder chip
-  (`_mount_tile_strip`, at its natural size at the left; none while a store's first build is in flight, since the state line says it); what it holds, one row per good with its goal; `Add a good`; and the footer. **Only the goods list
+  (`_mount_tile_strip`, at its natural size at the left; none while a store's first build is in flight, since the state line says it); one row per good it can take with its goal, the ones it holds first; and the footer. **Only the goods list
   scrolls**: the head and footer stay put, and the page grows with its content up to the stage
   region's height less `STORE_PAGE_REGION_MARGIN` top and bottom (`StorePage.refit`, run by the stage and again a frame after each
   rebuild, sets the list's minimum height to its content or what room is left, so a short list leaves no empty scroll area).
@@ -6267,4 +6267,4 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
 
 | Script | Role |
 |---|---|
-| `ui/hud/StorePage.gd` | The store page: the head, the scrolling goods list (`rows_of`, the goal steppers, `goal_requested(good, value, clear)`), `Add a good`, the footer |
+| `ui/hud/StorePage.gd` | The store page: the head, the scrolling goods list (`rows_of`, the goal steppers, `goal_requested(good, value, clear)`), the footer |

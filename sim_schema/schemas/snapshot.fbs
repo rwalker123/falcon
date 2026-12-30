@@ -7400,9 +7400,10 @@ table TileImprovementState {
   turnsIfUnkept:int = -1;
   // WHETHER THE IMPROVEMENT IS THE VIEWER'S OWN PEOPLE'S (appended last, #1077): a foreign monument or store reads false.
   ownPeople:bool = false;
-  // HOW MUCH OF ITS LIFE A FALLING-IN STORE HAS LEFT (appended last, #1077): `turnsUntilLost` over the turns the same store
-  // lasts whole (the same unkept walk from the top of its peak rung, just out of its neglect grace, at the same shortfall),
-  // clamped 0..1. One measure where `buildFraction` runs down twice (a granary falls through its own rung, then the pit's).
+  // HOW MUCH OF ITS LIFE A FALLING-IN STORE HAS LEFT (appended last, #1077): measured by position: the turns the store would
+  // last from where it stands, wholly unkept and past its neglect grace, over the same walk from whole at the rung its fall
+  // began from (`TileImprovement.fell_from`), clamped 0..1. Both walks use the same bill, so the shortfall cancels out and a
+  // store kept for a turn and abandoned again reads where it stood. One measure where `buildFraction` runs down twice (a granary falls through its own rung, then the pit's).
   // -1 wherever `turnsUntilLost` is -1 (kept, empty, foreign).
   storeLifeLeft:float = -1;
 }

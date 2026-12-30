@@ -145,6 +145,11 @@ pub struct TileImprovement {
     pub neglect_turns: u16,
     /// The highest rung ever held, so an *achieved* loss is told once ([`crate::intensification::raise_peak`]).
     pub peak_rung: Option<RungId>,
+    /// **The rung the current fall began from** (#1077): `peak_rung` as it stood when the improvement
+    /// first slipped below its top, kept while rungs are lost (which lower the peak), and cleared when
+    /// it stands whole at its peak again (a repair or a build finishing). The whole life a falling
+    /// store's `storeLifeLeft` is measured against; `None` while it has not fallen.
+    pub fell_from: Option<RungId>,
     /// Why the head build is stuck, scratch cleared every turn.
     pub build_blocked_reason: BuildGate,
     /// The head build's countdown, scratch cleared every turn.
@@ -207,6 +212,7 @@ impl TileImprovement {
             upkeep_toe: Vec::new(),
             neglect_turns: NEGLECT_NONE,
             peak_rung: None,
+            fell_from: None,
             build_blocked_reason: BuildGate::Open,
             build_turns_remaining: None,
             build_queue_position: sim_schema::NOT_IN_ANY_BUILD_QUEUE,
@@ -235,11 +241,31 @@ impl TileImprovement {
     /// ([`crate::intensification::rung_rose`]).
     pub fn set_position(&mut self, position: f32, ladder: &LadderConfig) {
         let was = self.standing.held;
+        let before = self.position;
         self.position = position.max(RUNG_UNSTARTED);
         self.standing = tile_standing_at(ladder, self.branch, self.position);
         if crate::intensification::rung_rose(ladder, was, self.standing.held) {
             self.neglect_turns = NEGLECT_NONE;
             crate::intensification::raise_peak(ladder, &mut self.peak_rung, self.standing.held);
+        }
+        self.track_fall(before, ladder);
+    }
+
+    /// **KEEP `fell_from` TRUE TO THE POSITION**: below the top of the peak rung with no origin yet, the
+    /// fall begins from that peak (read before a decay's lost rungs lower it); raised back to the top of
+    /// the peak, the improvement is whole and the origin is cleared.
+    fn track_fall(&mut self, before: f32, ladder: &LadderConfig) {
+        let Some(peak) = self.peak_rung else {
+            self.fell_from = None;
+            return;
+        };
+        let (base, width) = tile_rung_span(peak, ladder);
+        if self.position < base + width {
+            if self.fell_from.is_none() {
+                self.fell_from = Some(peak);
+            }
+        } else if self.position > before {
+            self.fell_from = None;
         }
     }
 

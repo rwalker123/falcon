@@ -167,30 +167,54 @@ pub fn turns_until_lost(
     })
 }
 
-/// **HOW MUCH OF ITS LIFE A FALLING-IN STORE HAS LEFT**, `0..=1`: the turns [`turns_until_lost`] still
-/// counts over those and the turns the store has already spent decaying since its neglect grace ran
-/// out (`neglect_turns` less the grace) - the turns it lasts whole, since the walk is the same at the
-/// same shortfall fraction (a half-paid keeping stretches both sides alike). One measure for a granary
-/// that falls through its own rung and then the pit's, where `buildFraction` runs down twice. It reads
-/// `1` through the grace and falls monotonically to `0` as the store is lost.
-///
-/// **Not read off `peak_rung`**: a decay that loses the granary's rung lowers the peak to the pit, so a
-/// whole-life walk from the peak would restart at the pit and the reading would jump back up. The
-/// unkept turns already spent are the store's own `neglect_turns`, which no rung edge resets. `None`
-/// wherever [`turns_until_lost`] is `None` (kept, empty, not a store).
+/// **HOW MUCH OF ITS LIFE A FALLING-IN STORE HAS LEFT**, `0..=1`, measured by **position**, not by
+/// turns spent: the turns the store would last from where it stands, wholly unkept and past its neglect
+/// grace, over the turns the same walk lasts from whole at the rung its fall began from
+/// (`TileImprovement::fell_from`, else its peak rung). Both walks are made at the whole bill unpaid, so
+/// the shortfall it really has cancels out, and a store kept for a turn and abandoned again reads where
+/// it stood instead of starting over. One measure for a granary that falls through its own rung and
+/// then the pit's, where `buildFraction` runs down twice. It reads `1` for a whole store and falls
+/// monotonically to `0` as the store is lost. `None` wherever [`turns_until_lost`] is `None` (kept,
+/// empty, not a store).
 pub fn store_life_left(
     keeping: &KeepingConfig,
     ladder: &LadderConfig,
     improvement: &crate::tile_improvement::TileImprovement,
 ) -> Option<f32> {
-    let left = turns_until_lost(keeping, ladder, improvement)?;
-    let grace = ladder.rung(improvement.at_risk_rung()).upkeep_grace_turns();
-    let spent = u32::from(improvement.neglect_turns).saturating_sub(grace);
-    let whole = left + spent;
-    (whole > NO_TURNS).then(|| (left as f32 / whole as f32).clamp(0.0, 1.0))
+    turns_until_lost(keeping, ladder, improvement)?;
+    let basis = improvement.keeping_basis(ladder);
+    if basis <= crate::intensification::NO_UPKEEP_DEMAND {
+        return None;
+    }
+    let none = std::collections::BTreeMap::new();
+    let unpaid = crate::intensification::keeping_shortfall_fraction(
+        basis,
+        crate::intensification::NO_UPKEEP_DEMAND,
+        &none,
+        &none,
+    );
+    let walk = |start: &crate::tile_improvement::TileImprovement| {
+        let mut walked = start.clone();
+        walked.neglect_turns =
+            u16::try_from(ladder.rung(walked.at_risk_rung()).upkeep_grace_turns())
+                .unwrap_or(u16::MAX);
+        turns_to_fall(ladder, &walked, unpaid, |fallen| {
+            store_view(keeping, ladder, fallen).is_none()
+        })
+    };
+    let remaining = walk(improvement)?;
+    let origin = improvement
+        .fell_from
+        .or(improvement.peak_rung)
+        .unwrap_or(improvement.held_rung());
+    let (base, width) = crate::tile_improvement::tile_rung_span(origin, ladder);
+    let mut whole = improvement.clone();
+    whole.set_position(base + width, ladder);
+    let lasts = walk(&whole)?;
+    (lasts > NO_TURNS).then(|| (remaining as f32 / lasts as f32).clamp(0.0, 1.0))
 }
 
-/// No turns: a store with nothing left to fall and nothing spent has no life to measure.
+/// No turns: a store that falls in at once has no life to measure.
 const NO_TURNS: u32 = 0;
 
 /// **THE TURNS A KEPT IMPROVEMENT WOULD LAST IF NOBODY LOOKED AFTER IT FROM NOW** (#1077): the same
@@ -554,6 +578,40 @@ pub struct TribeStoreSite {
     pub goals: BTreeMap<String, u32>,
     pub held: BTreeMap<String, f32>,
     pub room: f32,
+}
+
+/// The room one unit of food takes in a store: a food unit is one unit of room.
+pub const FOOD_UNIT_ROOM: f32 = 1.0;
+
+/// **THE ROOM A STORE OF `holds` MUST HAVE LEFT FOR A PUT-IN TO FIT**: units go in whole
+/// (`logistics_pass::pack_fit`), so a store with a sliver of room under one unit takes nothing. Food
+/// is one unit; a goods store, the lightest unit of load any good it could take weighs for `faction`'s
+/// pack (a kit item, or the lightest material on the roster).
+pub fn room_for_one_unit(
+    world: &bevy::prelude::World,
+    faction: FactionId,
+    holds: crate::demographics_config::StoreHolds,
+) -> f32 {
+    use crate::demographics_config::StoreHolds;
+    use crate::logistics::GoodGroup;
+    match holds {
+        StoreHolds::Food => FOOD_UNIT_ROOM,
+        StoreHolds::Goods => {
+            let carry = crate::dealings::pack_of(world, faction);
+            let materials = world
+                .get_resource::<crate::materials_config::MaterialsConfigHandle>()
+                .map_or_else(crate::materials_config::MaterialsConfig::builtin, |h| {
+                    h.get()
+                });
+            let kit = crate::logistics_pass::unit_load(GoodGroup::Kit, "", &carry, &materials);
+            materials
+                .materials()
+                .map(|(id, _)| {
+                    crate::logistics_pass::unit_load(GoodGroup::Material, id, &carry, &materials)
+                })
+                .fold(kit, f32::min)
+        }
+    }
 }
 
 /// **EVERY STANDING STORE OF A STANDING TRIBE**, in `(y, x, branch)` order. A falling store takes
@@ -1301,5 +1359,30 @@ pub fn deposit_into_stores(
         }
         cohort.last_food_into_store += deposited.to_f32();
         cohort.last_food_miscounted += miscounted.to_f32();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::demographics_config::StoreHolds;
+
+    /// **A GOODS STORE'S ONE UNIT OF ROOM** is the lightest unit of load any good it could take weighs:
+    /// positive, and no heavier than any material or a kit item; food's is one food unit.
+    #[test]
+    fn a_goods_stores_whole_unit_of_room_is_the_lightest_load() {
+        let app = crate::build_test_app();
+        let faction = FactionId(0);
+        let goods = room_for_one_unit(&app.world, faction, StoreHolds::Goods);
+        assert!(goods > 0.0, "a goods unit weighs something: {goods}");
+        let materials = crate::materials_config::MaterialsConfig::builtin();
+        for (id, _) in materials.materials() {
+            let weight = crate::carry::material_weight(&materials, id).to_f32();
+            assert!(goods <= weight, "{id} weighs {weight}, under {goods}");
+        }
+        assert_eq!(
+            room_for_one_unit(&app.world, faction, StoreHolds::Food),
+            FOOD_UNIT_ROOM
+        );
     }
 }

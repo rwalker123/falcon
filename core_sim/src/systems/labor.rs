@@ -3858,9 +3858,11 @@ pub fn bill_and_stock_roads(
                     )
                 })
                 .collect();
-            let settled = settle_scarce_material_store(
+            // A road's keeping is a per-turn share: every claim here is upkeep and stays exact.
+            let settled = settle_scarce_material_claims(
                 &bids,
                 cohort.stores.material_total(id.as_str()).to_f32(),
+                bids.len(),
             );
             for (claim, paid) in claims.iter().zip(&settled) {
                 if *paid <= NOTHING_DEMANDED {
@@ -4218,21 +4220,31 @@ fn settle_scarce_store(demands: &[(SourcePriority, f32)], available: f32) -> Vec
 /// millions of turns. Both ends snap: a store under the line has nothing to settle, and a share
 /// under it settles to nothing, so the coverage is exactly zero and the quote is `Blocked` /
 /// `Materials` ("no hurdles"). Every material settlement goes through this.
-fn settle_scarce_material_store(demands: &[(SourcePriority, f32)], held: f32) -> Vec<f32> {
-    // Enough is judged at two decimals (`logistics::has_enough`): a store a hundredth short of the
-    // whole demand pays every claim whole, and one holding under half a hundredth has nothing.
-    let total: f32 = demands.iter().map(|(_, wanted)| wanted).sum();
-    if crate::logistics::has_enough(held, total) {
-        return demands.iter().map(|(_, wanted)| *wanted).collect();
-    }
-    let available = if crate::logistics::goods_hundredths(held) <= 0 {
+///
+/// **TWO KINDS OF CLAIM, TWO READINGS.** `demands[..builds_from]` are per-turn UPKEEP, a share of a
+/// flow, so they stay exact: a small pen owing a few thousandths of a hurdle a turn is paid what it
+/// owes, never rounded to nothing. `demands[builds_from..]` are declared builds' piles, "enough to
+/// finish something", judged at two decimals (`logistics::has_enough`): a pile a hundredth short is
+/// paid whole, and one under half a hundredth is nothing.
+fn settle_scarce_material_claims(
+    demands: &[(SourcePriority, f32)],
+    held: f32,
+    builds_from: usize,
+) -> Vec<f32> {
+    let available = if held < crate::components::MATERIAL_DUST_UNITS {
         NOTHING_DEMANDED
     } else {
         held
     };
     let mut settled = settle_scarce_store(demands, available);
-    for share in &mut settled {
-        if crate::logistics::goods_hundredths(*share) <= 0 {
+    for (index, (share, (_, wanted))) in settled.iter_mut().zip(demands).enumerate() {
+        if index < builds_from {
+            if *share < crate::components::MATERIAL_DUST_UNITS {
+                *share = NOTHING_DEMANDED;
+            }
+        } else if crate::logistics::has_enough(*share, *wanted) {
+            *share = *wanted;
+        } else if crate::logistics::goods_hundredths(*share) <= 0 {
             *share = NOTHING_DEMANDED;
         }
     }
@@ -5549,8 +5561,12 @@ fn settle_material_upkeep(
         for ((_, priority), wanted) in builds.iter().zip(&wanted_by_build) {
             claims.push((*priority, *wanted / build_avg));
         }
-        let settled =
-            settle_scarce_material_store(&claims, stores.material_total(id.as_str()).to_f32());
+        // The first `assignments.len()` claims are upkeep (exact); the builds' piles follow.
+        let settled = settle_scarce_material_claims(
+            &claims,
+            stores.material_total(id.as_str()).to_f32(),
+            assignments.len(),
+        );
         // The panels each claim is paid, in claim order.
         let mut paid: Vec<f32> = claims
             .iter()
@@ -15420,14 +15436,44 @@ mod material_settlement_tests {
         let demands = [(SourcePriority::Normal, PILE)];
         for under in [0.0005_f32, 0.005] {
             assert_eq!(
-                settle_scarce_material_store(&demands, PILE - under),
+                settle_scarce_material_claims(&demands, PILE - under, 0),
                 vec![PILE],
                 "{under} under is enough"
             );
         }
-        let short = settle_scarce_material_store(&demands, PILE - 0.006);
+        let short = settle_scarce_material_claims(&demands, PILE - 0.006, 0);
         assert!(short[0] < PILE && short[0] > 0.0, "{short:?}");
-        assert_eq!(settle_scarce_material_store(&demands, 0.004), vec![0.0]);
+        assert_eq!(settle_scarce_material_claims(&demands, 0.004, 0), vec![0.0]);
+    }
+
+    /// What a tiny pen owes a turn in these tests: under half a hundredth.
+    const SLIVER_OWED: f32 = 0.003;
+
+    /// **PER-TURN UPKEEP IS A SHARE AND STAYS EXACT**: a pen owing 0.003 with no hurdles in the band
+    /// is short, never paid or zeroed by two-decimal rounding.
+    #[test]
+    fn a_pen_owing_a_sliver_with_no_hurdles_is_short() {
+        let claims = [(SourcePriority::High, SLIVER_OWED)];
+        assert_eq!(settle_scarce_material_claims(&claims, 0.0, 1), vec![0.0]);
+        // With a thousandth held it is paid exactly what the store holds, not rounded away.
+        let paid = settle_scarce_material_claims(&claims, 0.002, 1);
+        assert!((paid[0] - 0.002).abs() < 1e-6, "{paid:?}");
+        // Whole when the store covers it.
+        let whole = settle_scarce_material_claims(&claims, 1.0, 1);
+        assert_eq!(whole, vec![SLIVER_OWED]);
+    }
+
+    /// A small pen at High is paid in full ahead of a bigger pen, from a store of 0.3 against
+    /// claims of 0.003 and 0.5.
+    #[test]
+    fn a_small_high_pen_is_paid_in_full_beside_a_bigger_claim() {
+        let claims = [
+            (SourcePriority::High, SLIVER_OWED),
+            (SourcePriority::Normal, 0.5),
+        ];
+        let paid = settle_scarce_material_claims(&claims, 0.3, 2);
+        assert_eq!(paid[0], SLIVER_OWED);
+        assert!((paid[1] - (0.3 - SLIVER_OWED)).abs() < 1e-5, "{paid:?}");
     }
 }
 
