@@ -85,13 +85,13 @@ that belongs to it here is working in the new one.**
 | A row per source | A row per kind of work: picture, places, hands, yield or the one warning |
 | Orders group, "Yours" | "The elders' orders" and the rows above it |
 | "Also coming in" | The line of small stores (Hide, Bone, Fibre) |
-| Buildings in Groundwork | Their own rows at the end: Granary, Drying rack, Monument |
+| Buildings in Groundwork | Their own rows at the end: Granary, Drying rack, Monument. A row with one place opens that place |
 | Roadwork, road crew, Even / Best first | A Roads row; the choice is in its bottom panel |
 | Low output, idle hands | "1,519 hands free" at the top; low output leads the page when it is the worst thing |
 | Sort, Unassign all work | All wards |
 | The work bar at the bottom of the map (#1143) | Goes: the list says the same. Pointing at a row lights its places |
 | Faction page: Needs you, Building now | "Needs you" (section 5); a Building row |
-| Production, Knowledge buttons | Two words at the foot of the list, on every page |
+| Production, Knowledge buttons | Two words at the foot of the list, on every page. A long list scrolls behind them |
 
 ### The bottom panel (was the Tile panel)
 
@@ -101,36 +101,45 @@ that belongs to it here is working in the new one.**
 | Subject list | One line of names when a hex holds more than one thing; clicking the hex again steps through |
 | Land: deposits, forage, crop, grazing, stores, roads | One column per job on this ground, at most five, then "2 more" |
 | Improvement states and warnings | The third line of that column |
-| Own band: Move, Scout, Trade, Split | Words under the band's name |
+| Own band: Move, Scout, Trade, Split | Words at the end of the heading line. People, hands free, food, morale, output as columns |
 | Party: Move, Recall | The same |
-| Herd, pen, predator | Its painting; size, danger, hunters as columns |
+| Herd, pen, predator | Its painting; how many, what it could give, how often it fights back, what it could become. "Hunt" ends the heading line |
 | Rival band, people chip | Its name; the people's name opens Shared sites |
-| Rival army: Attack, Send recon, strength | Strength, soldiers, state as columns, the two verbs as words |
+| Rival army: Attack, Send recon, strength | Strength as a range against our own, soldiers, state, how sure we are. An army only heard of says "Unknown" and offers Send recon alone |
 | Battle this turn | A name in the line of names; opens its results |
 | Unseen and remembered ground | Unseen: heading only. Remembered: last known facts, with the word "remembered" |
 | The hover card on the map | Stays, in the new look |
 
+**What you can do always stands at the end of the heading line, just before the ✕**, for a job, a band, a
+herd, an army and a store alike. A verb that cannot be used now is dim with no underline, and pointing at
+it says why.
+
 ### One job (was the compose sheets)
 
-Pressing a job, on a hex or from a kind of work, fills the bottom panel with that one job.
+Pressing a job, on a hex or from a kind of work, fills the bottom panel with that one job. The pictures are
+`Job…`, `New…` and `Store…` in `docs/prototypes/interface_look/boards/`.
 
 | Setting today | New home |
 |---|---|
-| Max workers | **Hands**: `169 of at most 170 − +` |
-| Leave standing | **Leave standing**: Everything · Best · Learning |
+| Max workers | **Hands**: how many work and what they bring, then `at most − 12 +` |
+| Leave standing | **Leave standing**: the setting large, "69% now" beside it, a bar with a gold mark at the setting, then Everything · Best · Learning. Stone does not grow back, so it shows **Left** instead |
 | Kit | **Kit**: what they carry, and what is short |
 | Priority | **Priority**: Low · Normal · High |
-| Ladder chip, "Take it to…", builders, extend the pen | **Improve**: the next step, its turns and its cost |
-| Chief's strip | "The elders send them", with the word "Crew it yourself" (and back) |
-| Move camp with the herd | A word on a herd's job |
+| Ladder chip, "Take it to…", builders, extend the pen | **Improve**: the next step, its turns and hands, and "Build". A finished farm shows its **Crop** there |
+| Chief's strip | "The elders send them". The columns then show facts only, and "Crew it yourself" brings the controls. "Let the elders" gives it back |
+| Move camp with the herd | "Move camp with them", at the end of the heading line |
 | Stop working here | "Stop", at the end of the heading line |
 | Show on map | Goes: the place is already lit |
-| Floor chart, forecast, full ladder, crops, kit list, party on the road | The job's big view, from its heading |
+| Floor chart, forecast, full ladder, crops, kit list, party on the road | The job's big view, from its heading. Pressing the chart, or − +, sets any 5% step |
 
 A setting applies as it is changed. A new job starts with the word "Start", since nothing is sent
 before that.
 
-- **Store page and order sheet** are jobs too: goal, priority, who looks after it.
+- **A store is a job too:** what it holds, how much to keep, who looks after it, keepers, priority.
+- **"Stores" is its big view** and takes the order sheet's place: every good the ward keeps, with a bar, a
+  mark at the goal, the change each turn and − + for how much to keep. "Any" means no goal.
+- **The figure for each step of the ladder counts the tools for that step,** so 9 hands at "0.6 a hand"
+  match the "+5.4 wood" beside them.
 - **Ward Focus** is a line under the ward's name, and a column in All wards.
 - **Scout, Trade, Split, Fetch** forms keep their contents and are restyled in the bottom panel.
 
@@ -208,8 +217,6 @@ Two ideas from the turn orb round come after the main build: letting leaders alw
 ## 9. Changed since the pictures
 
 - "Map" and − + go on top of the small map (Ray, 2026-12-30).
-- Production and Knowledge get a place at the foot of the list.
-- The job settings above, until step 1 draws them.
 - The list is fixed on the left, so the panel no longer docks to other edges.
 - The four colour themes (`ember`, `loam`, `kiln`, `console`) go with `HudStyle`, since the new look
   fixes what each colour means. #569 needs a new subject then.
