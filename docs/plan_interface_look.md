@@ -1,0 +1,216 @@
+# The land leads — one look for the interface, starting with work
+
+Issues **#1205** (Work tab and Tile panel), **#1226** (the look), **#1220** (layout by screen size).
+Settled with Ray in pictures, 2026-12-28 to 2026-12-30. Client only: no schema, no sim, no commands.
+
+**The prototype is the reference.** Playable: https://claude.ai/artifact/BTVUAFAENi9zQTLvNf8JE5
+(pages "Turn and map" and "Many wards"). Pictures, paintings and source are kept in
+`docs/prototypes/interface_look/`. Where this page and a picture disagree, the picture wins, except
+for the points in "Changed since the pictures".
+
+## 1. The idea
+
+- **The map is the screen.** Panels are see-through and lie on it. Nothing solid, nothing boxed.
+- **The worst thing is the biggest thing.** One heading leads the screen, and it is whatever is in
+  most trouble.
+- **The land shows itself.** A selected hex is a painting of that ground with its work named on it.
+- **More detail is a zoom.** A list row opens the bottom panel. The bottom panel's heading opens a
+  big view about that one thing. One ✕ closes everything.
+
+## 2. The look
+
+| Part | Rule |
+|---|---|
+| **Panel** | Warm brown `rgb(46,33,22)` at 83%, the map blurred behind it (9 px), long faded edges. No solid black, no border, no corner radius, no panel inside a panel |
+| **Type** | Alegreya for headings, Alegreya Sans for everything else, lining figures. Nothing under 18 px |
+| **Ink** | Main `#f3e8d2`, quiet `#d2c3a6`, switched off `#b5a488` |
+| **Red** `#ffa587` | Real danger, at the game's own lines (food under 5 turns, morale under 25%) |
+| **Gold** `#e9c46a` | Chosen, or lit on the map |
+| **Pressable** | A word with one thin underline. No buttons drawn as boxes |
+| **Selected** | A light wash across the row, `#f3e8d2` at 14% |
+| **One of many** | `‹ 3 of 12 ›`. The middle opens the big view |
+| **Bars** | Square ends. Red for the short part, straw for the rest |
+| **Pictures** | Real painted art bled off the edge, faded into the panel. No icon where a word does |
+| **Shape and colour** | Danger never rides on colour alone: a broken outline on the map, a diamond on the small map |
+
+### Never use (a draft for Ray, whose list this is)
+
+Rounded cards. Pills and badges. Boxes inside boxes. Grey-blue panels. Tabs with number badges. An icon
+beside every label. Amber for more than one meaning. Text under 18 px. A sentence where a number or a
+bar would do. Anything that explains why it is empty.
+
+## 3. The screen
+
+Sizes at 1920×1080.
+
+| Place | What | Size |
+|---|---|---|
+| Left | The list: page names on top, one row per kind of work | 620 wide, text in the first 468 |
+| Bottom, beside the list | The bottom panel: a hex, a kind of work, a job, or what needs you | 1300 × 336 |
+| Top, beside the list | This turn's events, two lines | text about 380 wide |
+| Bottom right | Small map over the turn orb | orb 136 |
+| Top right | Kept free for the storyteller | |
+| Left, over the list | Big views | 1430 × full height |
+
+**Ultrawide:** panels keep their size and the extra width is all map. The bottom panel stays beside the
+list, and the arrows for "what needs you" move into it.
+
+**Small screens (Steam Deck):** the same parts, one at a time. Big views take the whole screen, the
+small map becomes the word "Map", events drop to one line.
+
+### The size rule
+
+At 1280×800 the game draws its 1920×1080 layout at two-thirds, which is why text is unreadable there.
+
+- **Draw at full size on any screen smaller than 1920×1080,** down to a floor of 1280×800. A smaller
+  window shrinks from that floor. A bigger screen scales up as it does now.
+- **Fewer things, not smaller things.** Under 1600×900 of room the small-screen layout is used.
+- **The Interface scale slider multiplies the result,** so 150% on a 1920×1080 screen gets the
+  small-screen layout too.
+- `MapView` undoes the interface scale to hold the map still, so both must read the same number.
+
+## 4. Where every control goes
+
+Taken from an inventory of the client at `5aabbe7d5`. **An old panel is removed only when every row
+that belongs to it here is working in the new one.**
+
+### The list (was the Work tab)
+
+| Today | New home |
+|---|---|
+| Panel docked to any edge, fold, dock chooser | Fixed on the left |
+| Band, ward, tribe, city, faction pages and their tabs | The page names on top; the breadcrumb is the line above the name |
+| ◀ ▶ subject, rename | `‹ Rushford ›`; the middle opens All wards (or all bands), where renaming lives |
+| A row per source | A row per kind of work: picture, places, hands, yield or the one warning |
+| Orders group, "Yours" | "The elders' orders" and the rows above it |
+| "Also coming in" | The line of small stores (Hide, Bone, Fibre) |
+| Buildings in Groundwork | Their own rows at the end: Granary, Drying rack, Monument |
+| Roadwork, road crew, Even / Best first | A Roads row; the choice is in its bottom panel |
+| Low output, idle hands | "1,519 hands free" at the top; low output leads the page when it is the worst thing |
+| Sort, Unassign all work | All wards |
+| The work bar at the bottom of the map (#1143) | Goes: the list says the same. Pointing at a row lights its places |
+| Faction page: Needs you, Building now | "Needs you" (section 5); a Building row |
+| Production, Knowledge buttons | Two words at the foot of the list, on every page |
+
+### The bottom panel (was the Tile panel)
+
+| Today | New home |
+|---|---|
+| Header, sight, habitability, climate, tags, site chips | The heading and the quiet words after it. Deadly cold or heat is red |
+| Subject list | One line of names when a hex holds more than one thing; clicking the hex again steps through |
+| Land: deposits, forage, crop, grazing, stores, roads | One column per job on this ground, at most five, then "2 more" |
+| Improvement states and warnings | The third line of that column |
+| Own band: Move, Scout, Trade, Split | Words under the band's name |
+| Party: Move, Recall | The same |
+| Herd, pen, predator | Its painting; size, danger, hunters as columns |
+| Rival band, people chip | Its name; the people's name opens Shared sites |
+| Rival army: Attack, Send recon, strength | Strength, soldiers, state as columns, the two verbs as words |
+| Battle this turn | A name in the line of names; opens its results |
+| Unseen and remembered ground | Unseen: heading only. Remembered: last known facts, with the word "remembered" |
+| The hover card on the map | Stays, in the new look |
+
+### One job (was the compose sheets)
+
+Pressing a job, on a hex or from a kind of work, fills the bottom panel with that one job.
+
+| Setting today | New home |
+|---|---|
+| Max workers | **Hands**: `169 of at most 170 − +` |
+| Leave standing | **Leave standing**: Everything · Best · Learning |
+| Kit | **Kit**: what they carry, and what is short |
+| Priority | **Priority**: Low · Normal · High |
+| Ladder chip, "Take it to…", builders, extend the pen | **Improve**: the next step, its turns and its cost |
+| Chief's strip | "The elders send them", with the word "Crew it yourself" (and back) |
+| Move camp with the herd | A word on a herd's job |
+| Stop working here | "Stop", at the end of the heading line |
+| Show on map | Goes: the place is already lit |
+| Floor chart, forecast, full ladder, crops, kit list, party on the road | The job's big view, from its heading |
+
+A setting applies as it is changed. A new job starts with the word "Start", since nothing is sent
+before that.
+
+- **Store page and order sheet** are jobs too: goal, priority, who looks after it.
+- **Ward Focus** is a line under the ward's name, and a column in All wards.
+- **Scout, Trade, Split, Fetch** forms keep their contents and are restyled in the bottom panel.
+
+## 5. What needs you, and the turn
+
+- **The orb** is a ring of hearth stones with the turn number and one word, which is what a press does:
+  Answer, Look, Fight, Outfit, End turn. Waiting while other seats play.
+- **Order:** what must be answered, then danger, then what the leaders propose.
+- **A new danger stops the first press once.** The second ends the turn. The same trouble does not stop
+  the next turn.
+- **Half a second's pause after the word changes,** so a double press cannot end the turn.
+- **Outfit** guards the opening kit: ending turn 1 closes that window.
+- **"Needs you"** groups like with like: "Sow a farm, 5 wards, Approve 5".
+- **Approve all skips a place promised to another people** and leaves it listed. `PromiseGate` asks one
+  question at a time and drops the one before it.
+- **Answered questions stay listed** with "You chose…" and can be changed until the turn ends.
+- **News is not a need.** Hand-offs and lessons learned go to the events.
+- **"1 of 6" holds its place** while the list changes, so each group needs a steady identity. The
+  "+N more" caps on some rows go, or the counts are wrong.
+
+## 6. The small map and the map view
+
+- **Only the land you know,** no frame. Pressing or dragging moves the view.
+- **"Map" and − + sit on its top edge,** half overlapping it over a soft fade, with the map moved down.
+  When a map view is on, its name replaces the word "Map", with its colour key and ✕ under it.
+- **Shapes:** round for your wards, a diamond for one in danger, a square for another people.
+- **The map view zooms out to all known land.** The camera cannot do this today: its furthest zoom fills
+  the screen instead of fitting the world. The world also wraps, so known land is cut at its widest gap.
+- **The list comes from the overlay registry,** so a new overlay appears by itself. The developer ones
+  stay in the Inspector.
+- **Five clear steps** in each colour scale. Each overlay has its own colours, and worker counts step
+  aside while one is on.
+- **The thumbnails are fixed art.** Several overlays are only built when chosen.
+
+## 7. How it is built
+
+- **One layout owner.** It takes the canvas size and gives the list, bottom, events, corner, big-view
+  and clear rectangles. Every new surface reads it. The band-dock rules in `Main.gd` are not extended.
+- **The map runs under the panels.** Today a left dock cuts the map off at its edge, so there is nothing
+  there to blur. Centring, zoom, fit, the pan limits and the small map's frame all use the clear
+  rectangle, and the map can be pushed far enough to bring any edge hex out from under a panel.
+- **One glass layer** just above the map draws every panel's backing in one pass with a blur, a tint and
+  a fade. Pop-up windows cannot blur the map and get plain brown. If the blur costs too much on a weak
+  machine it is switched off; at 83% little is lost.
+- **A faded edge must not swallow map clicks.** Only the solid part takes the mouse.
+- **A new style module beside `HudStyle`,** not a fifth palette: `HudStyle` is used about 2,500 times and
+  a palette flips every screen at once. A screen moves over whole. When the last one has moved,
+  `HudStyle` goes.
+- **Fonts are set on each new surface,** not globally: a global change moves every old screen and every
+  map label at the same time.
+- **Every step is looked at** at 1920×1080, 1280×800 and 3840×1050 over a real map, with 12 wards. The
+  preview harnesses draw a flat backdrop, where the blur does not show.
+
+## 8. The steps
+
+Each is one PR that Ray can play before the next starts. Until the last, the game shows both looks.
+
+1. **Pictures for what the prototype does not show:** one job and its big view, an own band, a herd and
+   a rival army in the bottom panel, a store, and the foot of the list. Agreed before step 3.
+2. **The look and the Tile panel:** the layout owner, the glass, the type and the size rule, first seen
+   on the bottom panel. Events go to the top; the small map and orb go bottom right as they are.
+3. **One job:** the settings in the bottom panel and the job's big view. The compose sheets go.
+4. **The list:** on the left over the map, for every page. The docking choice and the work bar go.
+   The other tabs sit in the new frame with their old insides.
+5. **All wards and All events.**
+6. **The turn orb and "Needs you".**
+7. **The small map and the map view.**
+8. **Steam Deck finish** (#1220): what the size rule and the steps above left.
+
+After these, under #1226: Knowledge, Production, Peoples (#1163), Military and the menus.
+
+## 9. Changed since the pictures
+
+- "Map" and − + go on top of the small map (Ray, 2026-12-30).
+- Production and Knowledge get a place at the foot of the list.
+- The job settings above, until step 1 draws them.
+
+## 10. Not decided
+
+- **Ray's "never use" list.** Section 2 has a draft.
+- **The four colour themes** (`ember`, `loam`, `kiln`, `console`). Proposed: they go with `HudStyle`,
+  since the new look fixes what each colour means. #569 would then be about something else.
+- **Paintings.** One ground per kind of terrain (38), with people, crops, animals and buildings laid over
+  it. Until a ground is painted, the nearest one stands in.
