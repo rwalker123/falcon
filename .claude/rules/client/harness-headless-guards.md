@@ -20,6 +20,8 @@ paths:
   - "clients/godot_thin_client/tools/patch_crossref_guard.tscn"
   - "clients/godot_thin_client/tools/tooltip_line_guard.gd"
   - "clients/godot_thin_client/tools/tooltip_line_guard.tscn"
+  - "clients/godot_thin_client/tools/screen_layout_guard.gd"
+  - "clients/godot_thin_client/tools/screen_layout_guard.tscn"
   - "clients/godot_thin_client/tests/**"
   # The fixture BUILDER, which is where every claim below about what the golden covers is actually
   # decided — it lives in `sim_schema` (shared with the codec's own round trip) rather than the
@@ -592,3 +594,9 @@ naming the file, the constant, the length and the line.
 
 Sabotage: run at a limit of 72 it fails on 43 lines, each named. `godot --headless --path .
 res://tools/tooltip_line_guard.tscn`; exits non-zero on failure.
+
+## `screen_layout_guard`
+
+`cargo xtask screen-layout-guard` computes `ScreenLayout`'s rectangles at every canvas size of the
+interface plan, with the band panel on each edge and folded, and checks `UiScaler.factor_for`'s table.
+It needs no native extension. What each claim is for is in `land-panel.md`.

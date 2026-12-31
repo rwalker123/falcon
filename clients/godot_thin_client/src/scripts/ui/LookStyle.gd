@@ -1,0 +1,363 @@
+class_name LookStyle
+extends RefCounted
+
+## **The new look**: the colours, sizes, fonts and small widgets every new surface is built from. The
+## old screens keep `HudStyle`; nothing here reads or changes it. A surface sets `theme()` on its own
+## root, never globally. Static helpers only, never instantiated.
+
+## What a piece of text means. `DANGER` is real danger at the game's own lines; `GOLD` is chosen or lit
+## on the map; `OFF` is switched off.
+enum Tone { INK, QUIET, OFF, DANGER, GOLD }
+
+const INK := Color("f3e8d2")
+const QUIET := Color("d2c3a6")
+const OFF := Color("b5a488")
+const DANGER := Color("ffa587")
+const GOLD := Color("e9c46a")
+## The panel brown: the glass tint, a solid backing where the map cannot be blurred, and tooltips.
+const BROWN := Color(46.0 / 255.0, 33.0 / 255.0, 22.0 / 255.0)
+const GLASS_OPACITY := 0.83
+## The wash across a selected row.
+const SELECTED_WASH := Color(INK, 0.14)
+## A link's underline at rest, and the empty part of a bar or a pip.
+const UNDERLINE := Color(INK, 0.42)
+const TRACK := Color(INK, 0.24)
+## Bar fills: straw for the plenty, red for the short part.
+const STRAW := Color("e9c46a")
+const SHORT := Color("d24e31")
+const PIP_ON := Color("e6d3ac")
+
+# ---- type, in canvas px ------------------------------------------------------
+const MIN_FONT_SIZE := 18
+const NOTE_SIZE := 18
+const SIDE_SIZE := 20
+const LINK_SIZE := 20
+const VERB_SIZE := 20
+const NAME_SIZE := 21
+const STEPPER_GLYPH_SIZE := 28
+const CLOSE_SIZE := 26
+const FIGURE_SIZE := 28
+const HEADING_SIZE := 34
+const HEADING_WEIGHT := 500
+
+# ---- widgets -----------------------------------------------------------------
+## Nothing pressable is shorter than this.
+const HIT_HEIGHT := 44
+const UNDERLINE_WIDTH := 1.0
+## Between a word's baseline and its underline.
+const UNDERLINE_GAP := 6.0
+const FOCUS_BORDER := 3
+## How far the keyboard's outline stands out beside a word.
+const FOCUS_OUTSET := 8.0
+const CLOSE_HIT := Vector2(54, 48)
+const STEPPER_HIT := Vector2(44, 44)
+const STEPPER_VALUE_WIDTH := 30
+const BAR_HEIGHT := 10.0
+const BAR_WIDTH := 190.0
+## The mark on a bar: it stands proud of it above and below, with a brown edge so it reads on any fill.
+const BAR_MARK_SIZE := Vector2(4, 20)
+const BAR_MARK_EDGE := 1.0
+const BAR_NO_MARK := -1.0
+const PIP_SIZE := Vector2(22, 12)
+const PIP_GAP := 6
+const PIP_COUNT := 5
+const TOOLTIP_PAD := Vector2(14, 10)
+
+const CLOSE_GLYPH := "✕"
+const LOWER_GLYPH := "−"
+const RAISE_GLYPH := "+"
+
+const FONT_DIR := "res://assets/fonts/alegreya/"
+const HEADING_FONT_FILE := FONT_DIR + "Alegreya.ttf"
+const TEXT_FONT_FILE := FONT_DIR + "AlegreyaSans-Regular.ttf"
+const STRONG_FONT_FILE := FONT_DIR + "AlegreyaSans-Bold.ttf"
+const WEIGHT_AXIS := "wght"
+const LINING_FIGURES := "lnum"
+
+static var _heading_font: Font = null
+static var _text_font: Font = null
+static var _strong_font: Font = null
+static var _theme: Theme = null
+
+
+static func heading_font() -> Font:
+	if _heading_font == null:
+		_heading_font = _make_font(HEADING_FONT_FILE, HEADING_WEIGHT)
+	return _heading_font
+
+
+static func text_font() -> Font:
+	if _text_font == null:
+		_text_font = _make_font(TEXT_FONT_FILE)
+	return _text_font
+
+
+static func strong_font() -> Font:
+	if _strong_font == null:
+		_strong_font = _make_font(STRONG_FONT_FILE)
+	return _strong_font
+
+
+## Lining figures, the bundled symbol fonts as fallbacks, and for a variable face its weight.
+static func _make_font(path: String, weight: int = 0) -> Font:
+	var font := FontVariation.new()
+	font.base_font = load(path) as Font
+	var server := TextServerManager.get_primary_interface()
+	font.opentype_features = {server.name_to_tag(LINING_FIGURES): 1}
+	if weight > 0:
+		font.variation_opentype = {server.name_to_tag(WEIGHT_AXIS): weight}
+	SymbolFonts.add_to(font)
+	return font
+
+
+static func color_of(tone: Tone) -> Color:
+	match tone:
+		Tone.QUIET:
+			return QUIET
+		Tone.OFF:
+			return OFF
+		Tone.DANGER:
+			return DANGER
+		Tone.GOLD:
+			return GOLD
+	return INK
+
+
+static func heading(content: String = "", tone: Tone = Tone.INK) -> Label:
+	return _label(content, heading_font(), HEADING_SIZE, tone)
+
+
+static func text(size: int = SIDE_SIZE, tone: Tone = Tone.INK, content: String = "") -> Label:
+	return _label(content, text_font(), size, tone)
+
+
+## A number that leads its column.
+static func figure(content: String = "", tone: Tone = Tone.INK) -> Label:
+	return _label(content, strong_font(), FIGURE_SIZE, tone)
+
+
+static func _label(content: String, font: Font, size: int, tone: Tone) -> Label:
+	var label := Label.new()
+	label.text = content
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", maxi(size, MIN_FONT_SIZE))
+	label.add_theme_color_override("font_color", color_of(tone))
+	return label
+
+
+## A pressable word with one thin underline.
+static func link(word: String, on_press: Callable = Callable(), size: int = LINK_SIZE) -> LookLink:
+	var button := LookLink.new()
+	button.text = word
+	_dress_button(button, text_font(), maxi(size, MIN_FONT_SIZE))
+	button.custom_minimum_size.y = HIT_HEIGHT
+	if on_press.is_valid():
+		button.pressed.connect(on_press)
+	return button
+
+
+## A link that cannot be used now is dim, has no underline, and says why on hover.
+static func set_link_enabled(button: Button, enabled: bool, reason: String = "") -> void:
+	button.disabled = not enabled
+	button.tooltip_text = "" if enabled else reason
+	button.queue_redraw()
+
+
+static func close_button(on_press: Callable = Callable()) -> Button:
+	var button := Button.new()
+	button.text = CLOSE_GLYPH
+	_dress_button(button, text_font(), CLOSE_SIZE)
+	button.custom_minimum_size = CLOSE_HIT
+	if on_press.is_valid():
+		button.pressed.connect(on_press)
+	return button
+
+
+static func stepper(value: String = "") -> LookStepper:
+	var control := LookStepper.new()
+	control.set_value(value)
+	return control
+
+
+## `value` of `maximum`, filled in `tone`'s bar colour, with a mark at `mark` (in the same units)
+## unless it is `BAR_NO_MARK`. `Tone.DANGER` fills red, every other tone straw.
+static func bar(value: float, maximum: float, mark: float = BAR_NO_MARK, tone: Tone = Tone.INK) -> LookBar:
+	var control := LookBar.new()
+	control.set_values(value, maximum, mark, tone)
+	return control
+
+
+static func pips(filled: int = 0, count: int = PIP_COUNT) -> LookPips:
+	var control := LookPips.new()
+	control.set_values(filled, count)
+	return control
+
+
+## The stylebox a surface that cannot show the glass stands on.
+static func solid_panel() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = BROWN
+	box.content_margin_left = TOOLTIP_PAD.x
+	box.content_margin_right = TOOLTIP_PAD.x
+	box.content_margin_top = TOOLTIP_PAD.y
+	box.content_margin_bottom = TOOLTIP_PAD.y
+	return box
+
+
+## Fonts, ink and the tooltip look, for a new surface's root.
+static func theme() -> Theme:
+	if _theme != null:
+		return _theme
+	_theme = Theme.new()
+	_theme.default_font = text_font()
+	_theme.default_font_size = SIDE_SIZE
+	_theme.set_color("font_color", "Label", INK)
+	_theme.set_color("font_color", "Button", INK)
+	_theme.set_color("font_hover_color", "Button", INK)
+	_theme.set_color("font_pressed_color", "Button", INK)
+	_theme.set_color("font_focus_color", "Button", INK)
+	_theme.set_color("font_disabled_color", "Button", OFF)
+	_theme.set_stylebox("panel", "TooltipPanel", solid_panel())
+	_theme.set_font("font", "TooltipLabel", text_font())
+	_theme.set_font_size("font_size", "TooltipLabel", NOTE_SIZE)
+	_theme.set_color("font_color", "TooltipLabel", INK)
+	return _theme
+
+
+## A button with no box: the word, its ink, and an outline when the keyboard is on it.
+static func _dress_button(button: Button, font: Font, size: int) -> void:
+	button.add_theme_font_override("font", font)
+	button.add_theme_font_size_override("font_size", size)
+	for name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
+			"font_hover_pressed_color"]:
+		button.add_theme_color_override(name, INK)
+	button.add_theme_color_override("font_disabled_color", OFF)
+	for name in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+		button.add_theme_stylebox_override(name, StyleBoxEmpty.new())
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = INK
+	focus.set_border_width_all(FOCUS_BORDER)
+	focus.expand_margin_left = FOCUS_OUTSET
+	focus.expand_margin_right = FOCUS_OUTSET
+	button.add_theme_stylebox_override("focus", focus)
+	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+## The underline sits `UNDERLINE_GAP` under the baseline of the word, the width of the word.
+class LookLink:
+	extends Button
+
+	func _init() -> void:
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
+
+	func _draw() -> void:
+		if disabled:
+			return
+		var font := get_theme_font("font")
+		var size_px := get_theme_font_size("font_size")
+		var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).x
+		var left := (size.x - wide) * 0.5
+		if alignment == HORIZONTAL_ALIGNMENT_LEFT:
+			left = 0.0
+		elif alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+			left = size.x - wide
+		var baseline := (size.y - font.get_height(size_px)) * 0.5 + font.get_ascent(size_px)
+		var y := roundf(baseline + UNDERLINE_GAP) + UNDERLINE_WIDTH * 0.5
+		var ink := INK if is_hovered() else UNDERLINE
+		draw_line(Vector2(left, y), Vector2(left + wide, y), ink, UNDERLINE_WIDTH)
+
+
+## `− value +`. A side that cannot move is dim and says why on hover.
+class LookStepper:
+	extends HBoxContainer
+
+	signal lowered
+	signal raised
+
+	var lower_button: Button = null
+	var raise_button: Button = null
+	var value_label: Label = null
+
+	func _init() -> void:
+		add_theme_constant_override("separation", 0)
+		lower_button = _side(LOWER_GLYPH)
+		lower_button.pressed.connect(func() -> void: lowered.emit())
+		value_label = LookStyle._label("", LookStyle.strong_font(), NAME_SIZE, Tone.INK)
+		value_label.custom_minimum_size.x = STEPPER_VALUE_WIDTH
+		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		add_child(value_label)
+		move_child(lower_button, 0)
+		raise_button = _side(RAISE_GLYPH)
+		raise_button.pressed.connect(func() -> void: raised.emit())
+
+	func _side(glyph: String) -> Button:
+		var button := Button.new()
+		button.text = glyph
+		LookStyle._dress_button(button, LookStyle.text_font(), STEPPER_GLYPH_SIZE)
+		button.custom_minimum_size = STEPPER_HIT
+		add_child(button)
+		return button
+
+	func set_value(value: String) -> void:
+		value_label.text = value
+
+	func set_bounds(can_lower: bool, can_raise: bool, lower_reason: String = "",
+			raise_reason: String = "") -> void:
+		LookStyle.set_link_enabled(lower_button, can_lower, lower_reason)
+		LookStyle.set_link_enabled(raise_button, can_raise, raise_reason)
+
+
+## A square-ended bar with an optional mark.
+class LookBar:
+	extends Control
+
+	var _fraction := 0.0
+	var _mark := BAR_NO_MARK
+	var _fill := STRAW
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(BAR_WIDTH, BAR_MARK_SIZE.y)
+		mouse_filter = Control.MOUSE_FILTER_PASS
+
+	func set_values(value: float, maximum: float, mark: float, tone: Tone) -> void:
+		_fraction = clampf(value / maximum, 0.0, 1.0) if maximum > 0.0 else 0.0
+		_mark = clampf(mark / maximum, 0.0, 1.0) if maximum > 0.0 and mark >= 0.0 else BAR_NO_MARK
+		_fill = SHORT if tone == Tone.DANGER else STRAW
+		queue_redraw()
+
+	func _draw() -> void:
+		var top := (size.y - BAR_HEIGHT) * 0.5
+		draw_rect(Rect2(0.0, top, size.x, BAR_HEIGHT), TRACK)
+		draw_rect(Rect2(0.0, top, size.x * _fraction, BAR_HEIGHT), _fill)
+		if _mark >= 0.0:
+			var mark := Rect2(Vector2(size.x * _mark - BAR_MARK_SIZE.x * 0.5,
+				(size.y - BAR_MARK_SIZE.y) * 0.5), BAR_MARK_SIZE)
+			draw_rect(mark.grow(BAR_MARK_EDGE), Color(BROWN, 0.9))
+			draw_rect(mark, INK)
+
+
+## A row of small blocks, `filled` of them lit.
+class LookPips:
+	extends Control
+
+	var _filled := 0
+	var _count := PIP_COUNT
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_PASS
+
+	func set_values(filled: int, count: int = PIP_COUNT) -> void:
+		_count = count
+		_filled = clampi(filled, 0, count)
+		custom_minimum_size = Vector2(count * PIP_SIZE.x + maxi(count - 1, 0) * PIP_GAP, PIP_SIZE.y)
+		queue_redraw()
+
+	func _draw() -> void:
+		var top := (size.y - PIP_SIZE.y) * 0.5
+		for i in range(_count):
+			draw_rect(Rect2(Vector2(i * (PIP_SIZE.x + PIP_GAP), top), PIP_SIZE),
+				PIP_ON if i < _filled else TRACK)

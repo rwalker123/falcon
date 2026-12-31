@@ -22,6 +22,7 @@ mod decode_guard;
 mod doc_guard;
 mod fauna_icon_guard;
 mod hotkey_guard;
+mod screen_layout_guard;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = env::args().skip(1);
@@ -37,6 +38,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("doc-guard") => doc_guard::run(args.collect()),
         Some("fauna-icon-guard") => fauna_icon_guard::run(args.collect()),
         Some("hotkey-guard") => hotkey_guard::run(args.collect()),
+        Some("screen-layout-guard") => screen_layout_guard::run(args.collect()),
         Some("manifest-schema") => generate_manifest_schema(),
         Some("validate-manifests") => validate_manifests(),
         Some("help") | None => {
@@ -60,6 +62,7 @@ fn print_usage() {
     eprintln!("       cargo xtask doc-guard");
     eprintln!("       cargo xtask fauna-icon-guard");
     eprintln!("       cargo xtask hotkey-guard");
+    eprintln!("       cargo xtask screen-layout-guard");
     eprintln!("       cargo xtask manifest-schema");
     eprintln!("       cargo xtask validate-manifests");
     eprintln!("       cargo xtask command [OPTIONS] <verb> [args...]");

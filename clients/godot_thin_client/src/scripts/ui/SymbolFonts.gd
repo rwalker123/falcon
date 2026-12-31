@@ -29,13 +29,6 @@ const FALLBACK_PATHS: Array[String] = [SYMBOLS2_PATH, MATH_PATH, SYMBOLS_PATH]
 ## Idempotent: a font already in a target's `fallbacks` is not appended again, so a scene reload
 ## (`GameLaunch.apply_theme_now`) or a second caller never stacks duplicates.
 static func install() -> void:
-	var loaded: Array[Font] = []
-	for path in FALLBACK_PATHS:
-		var font: Font = load(path) as Font
-		if font == null:
-			push_error("SymbolFonts: could not load %s" % path)
-			continue
-		loaded.append(font)
 	# `fallback_font` is what map `draw_string` paths use; the default theme's `default_font` is what
 	# un-themed Controls resolve. Installed on both (deduped when they are the same object).
 	var targets: Array[Font] = []
@@ -46,11 +39,21 @@ static func install() -> void:
 			and not targets.has(default_theme.default_font):
 		targets.append(default_theme.default_font)
 	for target in targets:
-		var chain: Array[Font] = target.fallbacks.duplicate()
-		for font in loaded:
-			if not chain.has(font):
-				chain.append(font)
-		target.fallbacks = chain
+		add_to(target)
+
+
+## Append the bundled symbol fonts to `target`'s own fallbacks. A font loaded from a file does not
+## inherit the default font's chain, so every font the client brings in goes through here.
+static func add_to(target: Font) -> void:
+	var chain: Array[Font] = target.fallbacks.duplicate()
+	for path in FALLBACK_PATHS:
+		var font: Font = load(path) as Font
+		if font == null:
+			push_error("SymbolFonts: could not load %s" % path)
+			continue
+		if not chain.has(font):
+			chain.append(font)
+	target.fallbacks = chain
 
 
 ## Every glyph in `symbols` that neither `base` nor a bundled fallback covers (empty = all covered).

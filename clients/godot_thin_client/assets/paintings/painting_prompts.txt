@@ -1,0 +1,90 @@
+PAINTINGS FOR THE BOTTOM PANEL
+
+Leonardo.ai, model google/gemini-nano-banana-3, 2496x1664, style 556c1ee5-ec38-42e8-955a-1e82dad0ffa1,
+complexity HIGH, prompt enhance OFF. 64 credits each. "Reference" is the image id given as image_reference;
+e7b218b5-ee0f-4410-b350-49dd8d459875 is steppe. Saved at 1900 wide, WebP quality 80. Which ground uses which
+picture: src/scripts/ui/hud/hud_painting_vocab.gd.
+
+== emmer ==
+Reference: 2eb241f4-1ef6-4d19-9883-c61699b019d8
+Keep this painting exactly as it is: same composition, river, hills, trees, wood gatherers, light and dark foreground. Change only the crop in the field at the left: replace the rows of green leafy plants with rows of ripe golden wild emmer wheat, knee-high to waist-high, some already cut into tied sheaves, and have the same five people reaping it. No writing, no border.
+
+== steppe ==
+Reference: 444dcc9c-a466-4483-951f-546a38d25019
+Using the reference only for painting style, warm late light, camera height, distant soft hills and the dark foreground at the bottom, paint a different place: an open prairie steppe with nobody in it. Wide rolling golden dry grass stretching to low blue hills, wind moving through it, a few pale stones half buried in the grass at the right middle distance, one small lone tree far away, big quiet sky. Completely empty: no people, no animals, no river, no field, no crops, no forest, no buildings. The lower quarter fades to dark simple earth and grass in deep shadow. Painterly hand-painted strategy game art, rich natural colour, no black outlines, no writing, no border.
+
+== hills ==
+Reference: 444dcc9c-a466-4483-951f-546a38d25019
+Using the reference only for painting style, warm late light, camera height, distant soft hills and the dark foreground at the bottom, paint a different place: rolling green-brown hills with a very large open stone quarry worked by a big prehistoric crowd. Left half and centre: a broad cut of pale grey rock in the hillside with well over a hundred small people in hide clothing breaking, levering and dragging stone, crowded in lines and groups, some hauling blocks on wooden sleds, stone dust in the air. Right side: a small group of people gathering fallen branches beside a few dark conifers. Far right, near the edge: a hazel thicket and a couple of wild apple trees with red fruit, nobody near them. A narrow stream runs down on the far left. The lower quarter fades to dark simple earth in deep shadow. Painterly hand-painted strategy game art, readable shapes, rich natural colour, no black outlines, no writing, no border, no buildings, no metal tools.
+
+== boar ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Keep this painting exactly as it is: same grassland, hills, stones, sky, light and dark foreground. Add only a loose herd of about fourteen wild boar, dark brown and bristly, grazing and walking through the grass across the middle distance and left of centre, a few closer and larger, one with its head raised watching. No people, no buildings, no writing, no border.
+
+== city ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same golden steppe, hills, sky, light and dark foreground as the reference. Add an early walled-less town spread across the middle distance from left to right: several dozen low clay and stone houses with red tiled roofs, clustered around a small open square, thin cooking smoke, one raised wooden granary hut on stilts at the right, many tiny people in simple hide and woven clothes going about their day. Ancient, no towers, no castle, no modern things, no writing, no border.
+
+== guard ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same golden steppe, hills, sky, light and dark foreground as the reference. Add a large company of early Bronze Age foot soldiers standing at ease in loose ranks across the middle distance, well over a hundred of them receding into the grass, in simple hide and woven clothes with wooden spears and hide shields, a few nearer and larger at left of centre. Calm, on guard, no fighting, no horses, no metal plate armour, no flags with writing, no writing, no border.
+
+== pen ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same golden steppe, hills, sky, light and dark foreground as the reference. Add a wide grassy pen with a low rough wooden post and rail fence crossing the middle distance, holding a dozen dark brown wild aurochs cattle with long curved horns, grazing, a few nearer and larger left of centre, and two herders in simple hide clothes with staffs leaning on the fence at right. No buildings, no writing, no border.
+
+== snow ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter and same composition as the reference, but the land is a cold empty snowfield in bright winter daylight: smooth wind-carved white snow drifts, low snow-covered hills on the horizon, a few grey stones and tufts of frozen grass poking through at the right, pale blue shadows, pale sky, the very bottom foreground falling into blue-grey shade. Nobody there, no animals, no buildings, no trees, no writing, no border.
+
+== aurochs ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same golden steppe, hills, sky, light and dark foreground as the reference. Add a wild herd of eleven aurochs, big dark brown wild cattle with long curved pale horns, standing and grazing loose in the grass across the middle distance and left of centre, a few closer and larger, one bull with its head raised watching. No fence, no people, no buildings, no writing, no border.
+
+== granary ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same golden steppe, hills, sky, light and dark foreground as the reference. Add an early granary standing left of centre in the middle distance: one large wooden and clay storehouse raised on short stone stilts with a steep thatched roof, its door open showing full grain baskets and clay jars, a few people in simple hide and woven clothes carrying baskets of golden grain up a short ladder, sacks and jars stacked beside it, two low clay houses behind. Ancient, no towers, no modern things, no writing, no border.
+
+== rival ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same golden steppe, hills, sky, light and dark foreground as the reference. Add a rival people's army seen from a wary distance: a long loose column of early Bronze Age foot soldiers marching toward the viewer over the crest of the grassland from the right, far more than can be counted, dust behind them, with wooden spears, stone clubs and dark hide shields painted with plain red ochre bands, a few leading figures nearer and larger left of centre. Serious and threatening, no fighting, no horses, no metal plate armour, no flags with writing, no writing, no border.
+
+== sea ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same warm late light, camera height and dark foreground as the reference, but a different place: the open sea seen from low above the water. Long gentle blue-green swells with soft gold light on their backs, a faint line of far-off low coast in warm haze on the horizon, a few white seabirds far away. No boats, no people, no buildings, no grass. The lower quarter falls into deep dark blue-green water in shadow. Painterly hand-painted strategy game art, no black outlines, no writing, no border.
+
+== lakeside ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same warm late light, camera height, distant soft hills and dark foreground as the reference, but a different place: a wide calm freshwater lake. Still water across the middle distance reflecting the sky, pale reeds and a few smooth stones along the near shore, low wooded hills on the far shore in warm haze. Nobody there, no boats, no animals, no buildings. The lower quarter fades to dark simple shore earth and grass in deep shadow. Painterly hand-painted strategy game art, no black outlines, no writing, no border.
+
+== marsh ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same warm late light, camera height, distant soft hills and dark foreground as the reference, but a different place: a broad freshwater marsh. Winding shallow dark pools between tussocks of green and gold sedge and tall reeds, a few low willow bushes, thin mist over the water in the distance. Nobody there, no animals, no buildings. The lower quarter fades to dark wet earth and sedge in deep shadow. Painterly hand-painted strategy game art, no black outlines, no writing, no border.
+
+== forest ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same warm late light, camera height and dark foreground as the reference, but a different place: a mixed broadleaf woodland. Tall oaks, birches and hazel spread across the whole width in the middle distance in green and early gold leaf, an open mossy glade at the centre with soft light falling through, more forest fading into haze behind. Nobody there, no animals, no path, no buildings, no cut wood. The lower quarter fades to dark forest floor in deep shadow. Painterly hand-painted strategy game art, no black outlines, no writing, no border.
+
+== taiga ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same camera height and dark foreground as the reference, but a different place: a northern conifer forest. Dark spruce and larch standing across the whole width in the middle distance, patches of moss, lichen and pale grass between them, a low grey rocky ridge behind, cool soft daylight with a little warm light on the treetops. Nobody there, no animals, no snow on the ground, no buildings. The lower quarter fades to dark mossy earth in deep shadow. Painterly hand-painted strategy game art, no black outlines, no writing, no border.
+
+== desert ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same warm late light, camera height and dark foreground as the reference, but a different place: a hot dry desert. Long wind-shaped sand dunes across the middle distance, a flat stony pan with scattered dark rocks and a few dry thorn shrubs at the right, low eroded mesas in warm haze on the horizon, a big pale sky. Nobody there, no animals, no water, no buildings. The lower quarter fades to dark brown sand in deep shadow. Painterly hand-painted strategy game art, no black outlines, no writing, no border.
+
+== mountain ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same warm late light and dark foreground as the reference, but a different place: high mountains. A wide range of bare grey-brown rock peaks with snow on the highest ones filling the middle and far distance from left to right, steep scree slopes and thin alpine grass below them, a few boulders. Nobody there, no animals, no trees, no buildings. The lower quarter fades to dark simple rock and grass in deep shadow. Painterly hand-painted strategy game art, no black outlines, no writing, no border.
+
+== volcanic ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same camera height and dark foreground as the reference, but a different place: volcanic ground. A broad plain of black and dark grey broken lava rock and ash across the middle distance, thin pale steam rising from a few cracks, a wide low dark volcano cone in the hazy distance with a faint smoke plume, a few tufts of dry grass, warm dusty light. Nobody there, no animals, no flowing lava, no buildings. The lower quarter fades to dark rock in deep shadow. Painterly hand-painted strategy game art, no black outlines, no writing, no border.
+
+== floodplain ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same warm late light, camera height, distant soft hills and dark foreground as the reference, but a different place: a rich river floodplain with nobody in it. A slow braided river winding across the middle distance, lush green meadow grass and wild flowers on dark fertile soil, clumps of reeds and a few poplars and willows by the water. No people, no fields, no crops, no animals, no buildings. The lower quarter fades to dark simple earth and grass in deep shadow. Painterly hand-painted strategy game art, no black outlines, no writing, no border.
+
+== land0, land1 (two takes) ==
+Reference: none
+A wide painted landscape seen from a low hill, late autumn afternoon in a prehistoric river valley, for the top of a strategy game panel. Left third: a ploughed alluvial field with rows of leafy green wild tuber plants in dark soil, five small people in hide clothing bending to harvest. Right third: a loose stand of bare and golden trees with fallen branches, a few people bundling deadfall wood. Middle distance: a braided river, pale reeds. Far distance: low blue hills fading into warm haze. The lower quarter of the picture is dark, simple foreground earth and grass falling into deep shadow, so it can fade to near-black. Painterly hand-painted strategy game art like Civilization VI, readable shapes, rich natural colour, soft light from the upper left, no black outlines. No writing, no letters, no symbols, no border, no frame.

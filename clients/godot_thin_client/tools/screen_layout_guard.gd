@@ -1,0 +1,108 @@
+extends Node
+
+## **The layout maths, checked without a window**: `ScreenLayout`'s rectangles at every canvas the plan
+## names, with the band panel on each edge, and `UiScaler`'s size rule. Run through
+## `cargo xtask screen-layout-guard`; why each claim holds is in `.claude/rules/client/land-panel.md`.
+
+const UiScalerScript := preload("res://src/scripts/ui_scaler.gd")
+const TAG := "screen_layout_guard"
+const FAIL_FORMAT := "%s: FAIL — %s"
+
+const CANVASES: Array[Vector2] = [
+	Vector2(1920, 1080), Vector2(1280, 800), Vector2(1280, 720), Vector2(3840, 1050),
+	Vector2(2560, 1440),
+]
+## The band panel: nowhere, on each edge, and folded on each edge.
+const DOCK_SIDE := 440.0
+const DOCK_LEVEL := 418.0
+const DOCK_FOLDED := 46.0
+const INSET_CASES: Array = [
+	{},
+	{SIDE_LEFT: DOCK_SIDE}, {SIDE_RIGHT: DOCK_SIDE},
+	{SIDE_TOP: DOCK_LEVEL}, {SIDE_BOTTOM: DOCK_LEVEL},
+	{SIDE_LEFT: DOCK_FOLDED}, {SIDE_RIGHT: DOCK_FOLDED},
+	{SIDE_TOP: DOCK_FOLDED}, {SIDE_BOTTOM: DOCK_FOLDED},
+]
+## Events blocks (two rows and the link; one row in the small layout) and corners (small map over
+## orb; the orb alone).
+const EVENTS_NORMAL := 124.0
+const EVENTS_SMALL := 86.0
+const CORNER_WHOLE := Vector2(236, 300)
+const CORNER_ORB := Vector2(136, 136)
+const MIN_CLEAR := Vector2(320, 240)
+
+const BASE := Vector2(1920, 1080)
+## `[window, ui_scale, factor]`.
+const FACTORS: Array = [
+	[Vector2(1920, 1080), 1.0, 1.0],
+	[Vector2(2560, 1440), 1.0, 1.0],
+	[Vector2(3840, 2160), 1.5, 1.5],
+	[Vector2(1280, 800), 1.0, 1.5],
+	[Vector2(3840, 1050), 1.0, 1.0285714],
+	[Vector2(1280, 720), 1.0, 1.35],
+	[Vector2(1280, 800), 1.5, 1.5],
+	[Vector2(1920, 1080), 1.5, 1.5],
+	[Vector2(1920, 1080), 0.75, 0.75],
+]
+const FACTOR_TOLERANCE := 0.001
+
+var _failures: int = 0
+var _checks: int = 0
+
+
+func _ready() -> void:
+	_check_factors()
+	for canvas in CANVASES:
+		for insets: Dictionary in INSET_CASES:
+			for open in [false, true]:
+				_check_layout(canvas, insets, open)
+	print("%s: %s (%d checks)" % [TAG, "PASS" if _failures == 0 else "%d failure(s)" % _failures, _checks])
+	get_tree().quit(0 if _failures == 0 else 1)
+
+
+func _expect(ok: bool, message: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		push_error(FAIL_FORMAT % [TAG, message])
+
+
+func _check_factors() -> void:
+	for row: Array in FACTORS:
+		var got: float = UiScalerScript.factor_for(row[0], BASE, row[1])
+		_expect(absf(got - float(row[2])) <= FACTOR_TOLERANCE,
+			"factor_for(%s, %.2f) is %.4f, not %.4f" % [row[0], row[1], got, row[2]])
+
+
+func _check_layout(canvas: Vector2, insets: Dictionary, open: bool) -> void:
+	var small := ScreenLayout.is_small(canvas)
+	var corner := CORNER_ORB if small and open else CORNER_WHOLE
+	var events_height := EVENTS_SMALL if small else EVENTS_NORMAL
+	var layout := ScreenLayout.compute(canvas, insets, events_height, corner, open)
+	var at := "%s insets %s open %s" % [canvas, insets, open]
+	var screen := Rect2(Vector2.ZERO, canvas)
+	for key in [ScreenLayout.ROOM, ScreenLayout.EVENTS, ScreenLayout.PANEL, ScreenLayout.PANEL_TEXT,
+			ScreenLayout.CORNER, ScreenLayout.SHEET, ScreenLayout.CLEAR]:
+		var rect: Rect2 = layout[key]
+		_expect(rect.size.x >= 0.0 and rect.size.y >= 0.0 and screen.encloses(rect),
+			"%s: %s %s is not inside the canvas" % [at, key, rect])
+	var panel: Rect2 = layout[ScreenLayout.PANEL]
+	var text: Rect2 = layout[ScreenLayout.PANEL_TEXT]
+	var corner_rect: Rect2 = layout[ScreenLayout.CORNER]
+	var sheet: Rect2 = layout[ScreenLayout.SHEET]
+	var clear: Rect2 = layout[ScreenLayout.CLEAR]
+	var room: Rect2 = layout[ScreenLayout.ROOM]
+	_expect(room.encloses(panel), "%s: panel %s leaves the room %s" % [at, panel, room])
+	_expect(panel.size.x <= ScreenLayout.PANEL_WIDTH and text.size.x > 0.0,
+		"%s: panel %s, text %s" % [at, panel, text])
+	if not small:
+		_expect(not text.intersects(corner_rect),
+			"%s: panel text %s meets the corner %s" % [at, text, corner_rect])
+	elif open:
+		_expect(corner_rect.end.y <= maxf(panel.position.y, corner_rect.size.y),
+			"%s: the orb %s does not stand above the panel %s" % [at, corner_rect, panel])
+	_expect(sheet.end.y <= text.position.y and sheet.size.y > 0.0,
+		"%s: sheet %s meets the panel's heading line %.0f" % [at, sheet, text.position.y])
+	_expect(clear.size.x >= MIN_CLEAR.x and clear.size.y >= MIN_CLEAR.y,
+		"%s: clear %s is under %s" % [at, clear, MIN_CLEAR])
+	_expect(bool(layout[ScreenLayout.SMALL]) == small, "%s: small flag" % at)

@@ -1,0 +1,334 @@
+extends Node
+
+## **LIVE PICTURES of the interface**: the real `Main.tscn` against a live server, one PNG per kind of
+## selection at each window size. Run it through `scripts/look_shots.sh`, which starts the server and
+## passes the output folder. It is a picture-taker, not a test: a person looks at the pictures.
+## Why it works this way: `.claude/rules/client/harness-look-shots.md`.
+
+const MAIN_SCENE := preload("res://src/Main.tscn")
+const UiScalerScript := preload("res://src/scripts/ui_scaler.gd")
+const TAG := "look_shots"
+const FAIL_FORMAT := "%s: FAIL — %s"
+const OUT_ARG := "--out="
+const ONLY_ARG := "--only="
+const SIZE_ARG := "--size="
+
+const DOCK_PREFS_FILE := "dock.cfg"
+const HUD_PREFS_FILE := "hud.cfg"
+const SETTINGS_FILE := "settings.cfg"
+
+const REVEAL_TIMEOUT_MSEC := 75_000
+const SETTLE_FRAMES := 30
+const SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 800), Vector2i(3840, 1050)]
+const BASE := Vector2(1920, 1080)
+const UI_SCALE := 1.0
+
+## Terrain ids that are water.
+const WATER_TERRAIN: Array[int] = [0, 1, 2, 3, 4, 5, 37]
+## A hex with at least this many kinds of job is one with several.
+const SEVERAL_JOBS := 3
+const STORE_RUNGS: Array[String] = ["storage_pit", "granary", "storehouse"]
+const NONE := Vector2i(-1, -1)
+const NOTHING := "nothing"
+const RIVAL_ARMY := "rival_army"
+
+## The selections, in the order they are shot.
+const KINDS: Array[String] = [
+	NOTHING, "worked_farm", "several_jobs", "wood_or_stone", "bare_land", "water", "own_band",
+	"wild_herd", "pen", "store", "sacred_site", "rival_band", "remembered", "unexplored",
+	# Last: it opens the order of battle, which is closed again after its picture.
+	RIVAL_ARMY,
+]
+## What the click has to end on for a kind that is an occupant; every other kind wants the land.
+const OCCUPANT_OF := {
+	"own_band": "unit", "rival_band": "unit", "wild_herd": "herd", "pen": "herd",
+	RIVAL_ARMY: "army",
+}
+const LAND := "land"
+
+var _view: SubViewport = null
+var _main: Node = null
+var _map: Node = null
+var _out: String = ""
+var _only: String = ""
+var _sizes: Array[Vector2i] = SIZES
+var _failures: int = 0
+@onready var _watchdog: Node = $Watchdog
+
+
+func _ready() -> void:
+	_read_arguments()
+	if _out == "" or not DirAccess.dir_exists_absolute(_out):
+		_fail("pass -- %s<existing folder>" % OUT_ARG)
+	elif _only != "" and not KINDS.has(_only):
+		_fail("unknown kind '%s'; one of %s" % [_only, ", ".join(KINDS)])
+	else:
+		_use_default_settings()
+		_view = SubViewport.new()
+		_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		_view.size_2d_override_stretch = true
+		_resize(_sizes[0])
+		add_child(_view)
+		_main = MAIN_SCENE.instantiate()
+		_view.add_child(_main)
+		await _run()
+	_watchdog.call("disarm")
+	print("%s: %s" % [TAG, "PASS" if _failures == 0 else "%d failure(s)" % _failures])
+	get_tree().quit(0 if _failures == 0 else 1)
+
+
+func _read_arguments() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with(OUT_ARG):
+			_out = arg.trim_prefix(OUT_ARG)
+		elif arg.begins_with(ONLY_ARG):
+			_only = arg.trim_prefix(ONLY_ARG)
+		elif arg.begins_with(SIZE_ARG):
+			var parts := arg.trim_prefix(SIZE_ARG).split("x")
+			if parts.size() == 2 and int(parts[0]) > 0 and int(parts[1]) > 0:
+				_sizes = [Vector2i(int(parts[0]), int(parts[1]))]
+			else:
+				_fail("%s wants WxH" % SIZE_ARG)
+
+
+## The game as a new player finds it, as `site_shots` does: every preference file is this run's own.
+func _use_default_settings() -> void:
+	ClientSettings.config_path_override = _out.path_join(SETTINGS_FILE)
+	ClientSettings.restore_defaults()
+	HudPalette.apply(ClientSettings.theme)
+	BandCityPanel.config_path_override = _out.path_join(DOCK_PREFS_FILE)
+	NarrativeForkPanel.config_path_override = _out.path_join(HUD_PREFS_FILE)
+	EventDockPanel.config_path_override = _out.path_join(HUD_PREFS_FILE)
+
+
+func _fail(message: String) -> void:
+	_failures += 1
+	push_error(FAIL_FORMAT % [TAG, message])
+
+
+## The window's pixels, holding the canvas the size rule gives that window.
+func _resize(pixels: Vector2i) -> void:
+	var window := Vector2(pixels)
+	_view.set_meta(UiScalerScript.FACTOR_META,
+		UiScalerScript.factor_for(window, BASE, UI_SCALE))
+	_view.size = pixels
+	_view.size_2d_override = Vector2i(UiScalerScript.canvas_for(window, BASE, UI_SCALE).round())
+	UiScaler.factor_changed.emit()
+
+
+func _settle() -> void:
+	_watchdog.call("note_progress")
+	for _i in range(SETTLE_FRAMES):
+		await get_tree().process_frame
+		# macOS stops drawing a window that others cover, and waiting for a drawn frame would hang.
+		RenderingServer.force_draw(false)
+
+
+func _run() -> void:
+	var deadline := Time.get_ticks_msec() + REVEAL_TIMEOUT_MSEC
+	while not bool(_main.get("_world_revealed")):
+		if Time.get_ticks_msec() > deadline:
+			_fail("the world never arrived from the server")
+			return
+		_watchdog.call("note_progress")
+		await get_tree().process_frame
+	await _settle()
+	_map = _main.get("map_view")
+	var found := _find_selections()
+	# Every size's "nothing selected" comes first: once a hex is held there is no click that lets it go.
+	if _wanted(NOTHING):
+		for pixels in _sizes:
+			_resize(pixels)
+			await _settle()
+			await _shoot(NOTHING, NONE, pixels)
+	for pixels in _sizes:
+		_resize(pixels)
+		await _settle()
+		for kind in KINDS:
+			if kind != NOTHING and _wanted(kind) and found.has(kind):
+				await _shoot(kind, found[kind], pixels)
+	var missing: Array[String] = []
+	for kind in KINDS:
+		if not found.has(kind):
+			missing.append(kind)
+	print("%s: not on this map: %s" % [TAG, ", ".join(missing) if not missing.is_empty() else "nothing"])
+
+
+func _wanted(kind: String) -> bool:
+	return _only == "" or _only == kind
+
+
+## The first hex of each kind, row by row.
+func _find_selections() -> Dictionary:
+	var found := {NOTHING: NONE}
+	var snapshot: Dictionary = (_main.get("snapshot_loader") as Object).get("last_stream_snapshot")
+	var farmed := _worked_tiles(snapshot, HudBandLaborState.LABOR_KIND_FORAGE)
+	var dug := _worked_tiles(snapshot, HudConst.LABOR_KIND_EXTRACT)
+	var stores := _store_tiles(snapshot)
+	var sacred: Dictionary = _map.call("sacred_places")
+	for row in range(int(_map.get("grid_height"))):
+		for col in range(int(_map.get("grid_width"))):
+			var tile := Vector2i(col, row)
+			for kind: String in _kinds_at(tile, farmed, dug, stores, sacred):
+				if not found.has(kind):
+					found[kind] = tile
+	return found
+
+
+func _kinds_at(tile: Vector2i, farmed: Dictionary, dug: Dictionary, stores: Dictionary,
+		sacred: Dictionary) -> Array[String]:
+	var sight := String(_map.call("_visibility_state_at", tile.x, tile.y))
+	if sight == "unexplored":
+		return ["unexplored"]
+	if sight == "discovered":
+		return ["remembered"]
+	var kinds: Array[String] = []
+	var info: Dictionary = _map.call("_tile_info_at", tile.x, tile.y)
+	var water := WATER_TERRAIN.has(int(info.get("terrain_id", -1)))
+	var occupants: Array = _map.call("_occupants_on_tile", tile.x, tile.y)
+	for entry: Dictionary in occupants:
+		var data: Dictionary = entry["data"]
+		match String(entry["kind"]):
+			"unit":
+				if HudConst.is_player_unit(data):
+					if not bool(data.get("is_expedition", false)):
+						kinds.append("own_band")
+				else:
+					kinds.append("rival_band")
+			"herd":
+				kinds.append("pen" if int(data.get("pen_footprint_tiles", 0)) > 0 else "wild_herd")
+			"army":
+				if String(data.get("side", "")) != HudArmyVocab.SIDE_OWN:
+					kinds.append(RIVAL_ARMY)
+	if water:
+		kinds.append("water")
+		return kinds
+	if farmed.has(tile):
+		kinds.append("worked_farm")
+	var deposits: Array = info.get("deposits", [])
+	if dug.has(tile):
+		kinds.append("wood_or_stone")
+	var jobs := deposits.size()
+	jobs += 1 if info.has("patch_current_rung") else 0
+	jobs += 1 if float(info.get("graze_capacity", 0.0)) > 0.0 else 0
+	jobs += 1 if not (info.get("roads", []) as Array).is_empty() else 0
+	jobs += 1 if stores.has(tile) else 0
+	if jobs >= SEVERAL_JOBS:
+		kinds.append("several_jobs")
+	if occupants.is_empty() and deposits.is_empty() and not farmed.has(tile) and not stores.has(tile):
+		kinds.append("bare_land")
+	if stores.has(tile):
+		kinds.append("store")
+	if sacred.has(tile):
+		kinds.append("sacred_site")
+	return kinds
+
+
+## The hexes an own band has hands on, for one kind of labor.
+func _worked_tiles(snapshot: Dictionary, labor_kind: String) -> Dictionary:
+	var tiles := {}
+	for band: Dictionary in snapshot.get("populations", []):
+		if not HudConst.is_player_unit(band):
+			continue
+		for job: Dictionary in band.get("labor_assignments", []):
+			if String(job.get("kind", "")).to_lower() == labor_kind and int(job.get("workers", 0)) > 0:
+				tiles[Vector2i(int(job.get("target_x", -1)), int(job.get("target_y", -1)))] = true
+	return tiles
+
+
+func _store_tiles(snapshot: Dictionary) -> Dictionary:
+	var tiles := {}
+	for row: Dictionary in snapshot.get("tile_improvements", []):
+		if STORE_RUNGS.has(String(row.get("current_rung", "")).get_slice(":", 1)):
+			tiles[Vector2i(int(row.get("tile_x", -1)), int(row.get("tile_y", -1)))] = true
+	return tiles
+
+
+func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
+	if tile != NONE:
+		_select(tile, String(OCCUPANT_OF.get(kind, LAND)), kind)
+	await _settle()
+	var image := _view.get_texture().get_image()
+	if image == null:
+		_fail("no picture (run windowed, never --headless)")
+		return
+	var path := _out.path_join("%dx%d_%s.png" % [pixels.x, pixels.y, kind])
+	var error := image.save_png(path)
+	if error != OK:
+		_fail("could not write %s (%s)" % [path, error_string(error)])
+		return
+	print("%s: %s %s" % [TAG, path, "" if tile == NONE else str(tile)])
+	if kind == RIVAL_ARMY:
+		_press_escape()
+
+
+func _press_escape() -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_ESCAPE
+		event.physical_keycode = KEY_ESCAPE
+		event.pressed = pressed
+		_view.push_input(event)
+
+
+## Click the hex as the player would, then pick the wanted subject of it the way its roster row does.
+## Clicking round the hex's cycle instead would open whatever each stop opens on the way past.
+func _select(tile: Vector2i, want: String, kind: String) -> void:
+	# A fresh hex starts at the top of its cycle, so leave this one first if it is already held.
+	if _map.get("selected_tile") == tile:
+		_click((tile + Vector2i(1, 0)) if tile.x == 0 else (tile - Vector2i(1, 0)))
+	_click(tile)
+	if not _selection_is(want, kind):
+		for entry: Dictionary in _map.call("_occupants_on_tile", tile.x, tile.y) + [{"kind": LAND, "data": {}}]:
+			if String(entry["kind"]) != want:
+				continue
+			var data: Dictionary = entry["data"]
+			_map.call("select_occupant", want, _occupant_id(want, data))
+			match want:
+				"unit":
+					_main.call("_on_map_unit_selected", data)
+				"herd":
+					_main.call("_on_map_herd_selected", data)
+				"army":
+					_main.call("_on_map_army_selected", data)
+				_:
+					_main.call("_on_map_land_selected")
+			if _selection_is(want, kind):
+				break
+	if not _selection_is(want, kind):
+		_fail("could not select the %s on %s" % [kind, tile])
+	_map.call("focus_on_tile", tile.x, tile.y)
+
+
+func _occupant_id(want: String, data: Dictionary) -> Variant:
+	match want:
+		"unit":
+			return int(data.get("entity", -1))
+		"herd":
+			return String(data.get("id", ""))
+		"army":
+			return String(data.get("key", ""))
+	return ""
+
+
+func _click(tile: Vector2i) -> void:
+	_map.call("handle_hex_click", tile.x, tile.y, MOUSE_BUTTON_LEFT)
+
+
+func _selection_is(want: String, kind: String) -> bool:
+	var unit := int(_map.get("selected_unit_id"))
+	var herd := String(_map.get("selected_herd_id"))
+	var army := String(_map.get("selected_army_key"))
+	match want:
+		"unit":
+			if unit < 0:
+				return false
+			for data: Dictionary in _map.get("units"):
+				if int(data.get("entity", -1)) == unit:
+					return HudConst.is_player_unit(data) == (kind == "own_band")
+			return false
+		"herd":
+			return herd != ""
+		"army":
+			return army != ""
+	return unit < 0 and herd == "" and army == ""

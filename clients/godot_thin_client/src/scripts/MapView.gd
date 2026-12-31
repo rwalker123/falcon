@@ -1472,6 +1472,7 @@ func _ready() -> void:
 	add_child(_places)
 	_apply_ui_scale()
 	ClientSettings.changed.connect(_apply_ui_scale)
+	UiScaler.factor_changed.connect(_apply_ui_scale)
 	# A map-layer toggle (`MapToggles`) lives in the same store and is read live by its renderer, so
 	# any settings change just asks for a frame — a redraw, never a cache invalidation.
 	ClientSettings.changed.connect(queue_redraw)
@@ -1486,28 +1487,29 @@ func _ready() -> void:
 ## world drawn at exactly the same on-screen size — the chrome grows around a map that holds still,
 ## which is what the old whole-canvas interface scale got wrong (it zoomed the map too).
 ##
-## MapView owns its own compensation because it already reads `ClientSettings` live for the pan/zoom
-## multipliers; `UiScaler` deliberately holds no handle to the map and must not grow one.
+## MapView owns its own compensation and hears of a new factor from `UiScaler.factor_changed`;
+## `UiScaler` deliberately holds no handle to the map and must not grow one.
 ##
-## The counter-scale leaves `screen_size_local()` CONSTANT (the viewport shrinks by `s`, the local
+## The factor is the one `UiScaler` applied (the size rule AND the slider), not `ui_scale`. The
+## counter-scale leaves `screen_size_local()` CONSTANT (the viewport shrinks by `s`, the local
 ## units grow by `s`), so the map's own metrics only actually move when a reserved inset is in play —
 ## a docked panel drawn larger eats more of the map. Recomputing them unconditionally is cheap and
 ## keeps the two cases from needing to be told apart.
 func _apply_ui_scale() -> void:
-	var ui_scale: float = ClientSettings.ui_scale
-	if ui_scale < MIN_UI_SCALE:
+	var factor: float = UiScaler.factor_of(get_viewport())
+	if factor < MIN_UI_SCALE:
 		# Only reachable from a hand-edited config file — the Options slider and `ClientSettings`
 		# both clamp to UI_SCALE_MIN. Refuse rather than divide by ~0 and explode the map.
-		push_warning("[MapView] ignoring an unusable interface scale: %f" % ui_scale)
+		push_warning("[MapView] ignoring an unusable interface scale: %f" % factor)
 		return
-	var counter_scale := Vector2.ONE / ui_scale
+	var counter_scale := Vector2.ONE / factor
 	# **A NO-OP IS FREE, AND IT HAS TO BE.** `ClientSettings.changed` is ONE signal shared by all four
 	# setters, and `MenuShell._make_speed_slider_row` writes on every `value_changed` — so dragging the
 	# PAN SPEED slider with the pause menu open runs this function once per step of the drag. Each run
 	# would otherwise invalidate the map cache, which is the whole-map re-render the cache exists to
 	# avoid, for a scale that did not move.
 	#
-	# **The test is the TRANSFORM ACTUALLY IN EFFECT, not a remembered copy of `ui_scale`.** `scale` is
+	# **The test is the TRANSFORM ACTUALLY IN EFFECT, not a remembered copy of the factor.** `scale` is
 	# what must be true when this returns; a cached previous value would go stale the moment anything
 	# else wrote the node's scale, and the early-out would then skip the correction that was the point.
 	#
