@@ -176,6 +176,7 @@ A wood or stone working opens in this panel as a **job**; every other source sti
 - **Distance is hexes in a straight line** (`JobModel`), in The party and in Who alike.
 - **Past the band's reach the take is what reaches home**: `none reaches home` at zero, `under 0.1 <material>`
   where it prints as zero, and nothing while the answer is awaited.
+  The next turns' sum counts what is cut at the working, and says `cut there`.
 - **Esc** steps back one thing: big view, job, hex.
 
 ## The glass

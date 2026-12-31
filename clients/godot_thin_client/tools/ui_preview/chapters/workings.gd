@@ -457,7 +457,8 @@ func run(harness) -> void:
 			DetailFormat.format_trimmed(WOOD_SUSTAINABLE, HudDepositVocab.CARD_STOCK_DECIMALS)]
 		h._assert_hud("…and it draws the chart and NO verdict sentence under it (%s)"
 				% _note_text(),
-			not _section(Job.S_CHART).is_empty()
+			not _section(Job.S_CHART).is_empty() and not _notes().is_empty()
+				and not _states_renewing_verdict()
 				and not _note_text().contains(over_cut_sentence))
 		# **AND THE ARM IT REPLACED IS STILL REACHED** — a renewing working the wire published no
 		# curve for has no walk, and `deposit_verdict` is what the readout falls back to there. The
@@ -880,8 +881,10 @@ func run(harness) -> void:
 	h._hud._compose.set_deposit_floor(SourceForecast.FLOOR_FOOD_PEAK)
 	h._hud._compose.set_deposit_max(SHEET_CREW)
 	await _open_job(_wood_at_its_floor())
-	h._assert_hud("a wood standing at its floor draws its chart, not a verdict sentence",
-		not _section(Job.S_CHART).is_empty())
+	h._assert_hud("a wood standing at its floor draws its chart and states no verdict sentence (%s)"
+			% _note_text(),
+		not _section(Job.S_CHART).is_empty() and not _notes().is_empty()
+			and not _states_renewing_verdict())
 	# **THE TAKE IS THE REGROWTH AT THAT FLOOR, capped by what the crew can lift** — the curve's own
 	# value at `floor × capacity`, which is the peak this wood renews at and the figure the tile card
 	# has been calling `sustainable_take` all along. Nothing more is reachable: the stock IS the floor,
@@ -1161,6 +1164,10 @@ func run(harness) -> void:
 			% [SourceForecast.format_magnitude(FAR_WOOD_RATE_HOME), far_wood],
 		far_wood == SourceForecast.format_magnitude(FAR_WOOD_RATE_HOME))
 	h._assert_hud("…and no food figure in the take (%s)" % _take_text(), not _take_text().contains("food"))
+	var far_sum := String(_section(Job.S_TURNS).get("sum", ""))
+	var cut_there := Job.NEXT_SUM_CUT_THERE.get_slice("%s", 2)
+	h._assert_hud("…and the next turns' sum says it counts what is cut at the working (%s)" % far_sum,
+		far_sum.ends_with(cut_there))
 	# ⛔ **AND THE CREW CURVE'S TAKE AT THE WORKING STANDS BENEATH IT** — the two figures differ by what
 	# the road carries, and the sheet states both. The row is the curve's at the stepper's crew, by
 	# equality, so a line quoting the home rate twice (or the bare rate) fails.
@@ -1870,6 +1877,14 @@ func _notes() -> Array[String]:
 
 func _note_text() -> String:
 	return "\n".join(_notes())
+
+## Whether a note line is `deposit_verdict`'s renewing sentence, over or within, at any figures.
+func _states_renewing_verdict() -> bool:
+	var formats := [HudDepositVocab.DEPOSIT_VERDICT_OVER_CUT_FORMAT,
+		HudDepositVocab.DEPOSIT_VERDICT_WITHIN_FORMAT]
+	return formats.any(func(format: String) -> bool:
+		return _notes().any(func(line: String) -> bool:
+			return line.begins_with(format.get_slice("%s", 0)) and line.ends_with(format.get_slice("%s", 2))))
 
 func _party_lines() -> Array[String]:
 	var out: Array[String] = []

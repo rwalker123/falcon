@@ -389,7 +389,9 @@ static func _sections(gathered: Dictionary, take: Dictionary, kit: Dictionary, f
 			total += value
 		out.append({J.KIND: J.S_TURNS, J.SIDE: 0,
 			"title": J.NEXT_ONE if takes.size() == 1 else J.NEXT_TITLE % takes.size(),
-			"sum": J.NEXT_SUM % [_number(total), material], "values": takes})
+			"sum": (J.NEXT_SUM_CUT_THERE if bool((gathered["take"]["home"] as Dictionary).get(
+				DrawerComposeController.YIELD_MODEL_HOME_RATE, false)) else J.NEXT_SUM)
+				% [_number(total), material], "values": takes})
 	var crew: Dictionary = {J.KIND: J.S_CREW, J.SIDE: 0, "figure": str(int(f["staffed_crew"])),
 		"take": String(take["text"]), "words": String(gathered["crew_words"]),
 		"priority": [] if facts_only else priority_choices(f["priority"]),

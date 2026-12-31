@@ -79,6 +79,8 @@ const NEXT_TURNS := 20
 const NEXT_TITLE := "Next %d turns"
 const NEXT_ONE := "Next turn"
 const NEXT_SUM := "+%s %s"
+## Past the band's reach the turns count what is cut at the working, and Hands what reaches home.
+const NEXT_SUM_CUT_THERE := "+%s %s cut there"
 const NEXT_AXIS := "next"
 const GROWS := "grows %s %s a turn at best"
 const TAKE := "+%s %s"
