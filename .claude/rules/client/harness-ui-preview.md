@@ -1589,6 +1589,10 @@ were taken at different widths.
 
 ## `chapters/selective_gather.gd` — the species chips, and what they cost (the selective gather)
 
+**This chapter reads the patch's job now, not the gather sheet.** A chip below is a `Carry home` or
+`Crop` plant line (`job_readouts.plant_rows`), and the job states no standing biomass, role art or
+committed-crop chips.
+
 **Appended LAST in `CHAPTERS`**, after `trade`, so no existing frame moves. Twelve frames and
 fifty-two `PASS`. It ends by closing the sheet, resetting the compose source and handing the
 reference band back, so a chapter appended after it starts where every other one does.

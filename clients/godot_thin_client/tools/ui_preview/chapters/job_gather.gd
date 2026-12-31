@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## THE GATHER JOB: a patch's job in the bottom panel and its big view, state by state, with each press's
-## command string compared with the one the gather sheet sends for the same press.
+## command string checked.
 ##
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
@@ -15,7 +15,6 @@ const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
-const Q := preload("res://tools/ui_preview/node_query.gd")
 const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
@@ -323,7 +322,7 @@ func _wild_worked() -> void:
 	var species := _take_species()
 	await _press(_row(Job.S_CARRY, species[1])["action"])
 	await _press(_row(Job.S_CARRY, species[2])["action"])
-	var only := "only " + LandPanelModel.lower_first(String(_row(Job.S_CARRY, species[0])["name"]))
+	var only := "only " + String(_row(Job.S_CARRY, species[0])["name"]).to_lower()
 	h._assert_hud("one plant left reads `%s` (%s)" % [only, _quiet()], _quiet().contains(only))
 	h._assert_hud("…each press on a worked patch sends (%s)" % _sent(), _lines.size() == 2
 		and _lines[1].contains(" take:%s" % species[0]))
@@ -534,19 +533,19 @@ func _refresh() -> void:
 	h._assert_hud("the ground gone closes it", not h._hud._jobs.is_open())
 
 
-# ---- the command strings, press for press against the sheet ---------------------
+# ---- the command strings, press for press ---------------------------------------
 
-## The line(s) `act` sends from the sheet opened fresh on this state.
-func _sheet_line(band: Dictionary, tile: Dictionary, act: Callable) -> String:
-	await _stand(band, tile)
-	h._compose_forage(tile)
-	await h._settle()
-	_lines = []
-	await act.call(h._hud._drawercompose._compose_sheet)
-	await h._settle()
-	var sent := _sent()
-	h._hud.close_compose_sheet()
-	return sent
+## The line(s) each press sends: the strings the gather sheet sent for the same press.
+const SENT_START := "assign_labor 0 4941 forage 66 10 0.5 wild_emmer 0"
+const SENT_STOP := "stop_labor 0 4941 66 10"
+const SENT_FLOOR := "assign_labor 0 4941 forage 66 10 0.8 wild_emmer 0"
+const SENT_MAX := "assign_labor 0 4941 forage 66 10 0.5 wild_emmer 1"
+const SENT_PRIORITY := "work_priority 0 4941 66 10 high"
+const SENT_KIT := "assign_labor 0 4941 forage 66 10 0.5 wild_emmer 0 kit none"
+const SENT_PLANT_OFF := "assign_labor 0 4941 forage 66 10 0.5 wild_emmer 0 take:oak_mast,wild_tubers"
+const SENT_CROP := "assign_labor 0 4941 forage 66 10 0.5 wild_tubers 0"
+const SENT_RELEASE := "band_order 0 4941 food release 66 10"
+const SENT_CLAIM := "band_order 0 4941 food claim 66 10"
 
 
 func _job_line(band: Dictionary, tile: Dictionary, act: Callable) -> String:
@@ -558,9 +557,8 @@ func _job_line(band: Dictionary, tile: Dictionary, act: Callable) -> String:
 	return _sent()
 
 
-func _same(what: String, job_line: String, sheet_line: String) -> void:
-	h._assert_hud("%s is the sheet's line (%s / %s)" % [what, job_line, sheet_line],
-		job_line == sheet_line and job_line != "")
+func _same(what: String, job_line: String, line: String) -> void:
+	h._assert_hud("%s sends `%s` (%s)" % [what, line, job_line], job_line == line)
 
 
 func _metas(root: Node, meta: StringName, value: Variant) -> Node:
@@ -577,43 +575,25 @@ func _command_strings() -> void:
 	var tile := _wild()
 	var fresh := _band(_near(tile), tile, false)
 	var worked := _band(_near(tile), tile, true)
-	var commit := func(sheet: Node) -> void: Q.compose_commit_button(sheet).pressed.emit()
 
-	_same("Start", await _job_line(fresh, tile, func() -> void: await _verb(Job.START)),
-		await _sheet_line(fresh, tile, commit))
-	_same("Stop", await _job_line(worked, tile, func() -> void: await _verb(Job.STOP)),
-		await _sheet_line(worked, tile, commit))
+	_same("Start", await _job_line(fresh, tile, func() -> void: await _verb(Job.START)), SENT_START)
+	_same("Stop", await _job_line(worked, tile, func() -> void: await _verb(Job.STOP)), SENT_STOP)
 	_same("the floor", await _job_line(worked, tile, func() -> void:
-			await _floor_to(SourceForecast.floor_for_preset("learn"))),
-		await _sheet_line(worked, tile, func(sheet: Node) -> void:
-			Q.find_policy_rung(sheet, "learn").pressed.emit()))
-	_same("Max", await _job_line(worked, tile, func() -> void: await _max_step(1)),
-		await _sheet_line(worked, tile, func(sheet: Node) -> void:
-			Q.find_max_button(sheet, HudWorkVocab.MAX_STEPPER_RAISE_ARIA).pressed.emit()))
+			await _floor_to(SourceForecast.floor_for_preset("learn"))), SENT_FLOOR)
+	_same("Max", await _job_line(worked, tile, func() -> void: await _max_step(1)), SENT_MAX)
 	_same("priority", await _job_line(worked, tile, func() -> void:
-			await _press((_col("priority")["choices"] as Array)[2]["meta"])),
-		await _sheet_line(worked, tile, func(sheet: Node) -> void:
-			(_metas(sheet, HudWorkVocab.WORK_PRIORITY_RUNG_META, HudWorkVocab.WORK_PRIORITY_HIGH) as Button) \
-				.pressed.emit()))
+			await _press((_col("priority")["choices"] as Array)[2]["meta"])), SENT_PRIORITY)
 	var picked := [""]
 	_same("the kit", await _job_line(worked, tile, func() -> void:
 			var rows: Array = _section(Job.S_KIT).get("rows", [])
 			for row: Dictionary in rows:
 				if not bool(row["chosen"]) and picked[0] == "":
 					picked[0] = String(row["name"])
-					await _press(row["action"])),
-		await _sheet_line(worked, tile, func(sheet: Node) -> void:
-			var option := _metas(sheet, KitRoster.KIT_PICKER_META, null) as OptionButton
-			for index in option.item_count:
-				if option.get_item_text(index).to_lower().contains(picked[0].to_lower()):
-					option.item_selected.emit(index)
-					break))
+					await _press(row["action"])), SENT_KIT)
 	var basket: Array = tile["patch_composition"]
 	var plant := String(basket[0]["species"])
 	_same("a plant off", await _job_line(worked, tile, func() -> void:
-			await _press(_row(Job.S_CARRY, plant)["action"])),
-		await _sheet_line(worked, tile, func(sheet: Node) -> void:
-			(_metas(sheet, HudWidgets.SPECIES_CHIP_META, plant) as Button).pressed.emit()))
+			await _press(_row(Job.S_CARRY, plant)["action"])), SENT_PLANT_OFF)
 
 	var building := BaseFx.food_tile_fixture()
 	var builder := _band(_near(building), building, true, {"row": {"improvement": "cultivate"}})
@@ -622,9 +602,7 @@ func _command_strings() -> void:
 			for row: Dictionary in _section(Job.S_CROP).get("rows", []):
 				if bool(row["enabled"]) and not bool(row["chosen"]) and crop[0] == "":
 					crop[0] = String(row["species"])
-					await _press(row["action"])),
-		await _sheet_line(builder, building, func(sheet: Node) -> void:
-			(_metas(sheet, HudWidgets.SPECIES_CHIP_META, crop[0]) as Button).pressed.emit()))
+					await _press(row["action"])), SENT_CROP)
 
 	# Declaring a rung: the job's Build and crop line against the rung card's crop step.
 	var declare_job := await _job_line(worked, tile, func() -> void:
@@ -646,17 +624,16 @@ func _command_strings() -> void:
 	if card != null:
 		card.pressed.emit()
 	await h._settle()
-	_same("declaring a crop's rung", declare_job, _sent())
+	h._assert_hud("declaring a crop's rung is the rung card's line (%s / %s)" % [declare_job, _sent()],
+		declare_job == _sent() and declare_job != "")
 
 	var orders := [{"kind": "food", "target": 10, "priority": "normal", "chief_owned": true, "draw": 1.0,
 		"on_hand": 2.0}]
 	var led := _band(_near(tile), tile, true, {"row": {"chief_owned": true, "order_kind": "food"},
 		"band": {"leader_kind": 1, "leader_name": "Rowan", "band_orders": orders}})
 	_same("release", await _job_line(led, tile, func() -> void: await _verb(Job.CREW_YOURSELF)),
-		await _sheet_line(led, tile, func(sheet: Node) -> void:
-			(_metas(sheet, BandOrdersSheets.META_RELEASE, null) as Button).pressed.emit()))
+		SENT_RELEASE)
 	var mine := _band(_near(tile), tile, true, {"band": {"leader_kind": 1, "leader_name": "Rowan",
 		"band_orders": orders}})
 	_same("claim", await _job_line(mine, tile, func() -> void: await _press(_model()["verbs"][0]["action"])),
-		await _sheet_line(mine, tile, func(sheet: Node) -> void:
-			(_metas(sheet, BandOrdersSheets.META_CLAIM, null) as Button).pressed.emit()))
+		SENT_CLAIM)

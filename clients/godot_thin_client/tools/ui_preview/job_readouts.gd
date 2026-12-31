@@ -171,6 +171,12 @@ static func kit_row(view: BigView, name: String) -> Dictionary:
 			return row
 	return {}
 
+## The `Once tended` / `Once sown` line under the ladder, `""` where nothing is quoted.
+static func improve_foot(view: BigView) -> String:
+	var section := view.section(J.S_IMPROVE)
+	var foot := null if section == null else section.find_child("Foot", true, false) as Label
+	return "" if foot == null or not foot.visible else foot.text
+
 # ---- the take, the notes and the party ------------------------------------------
 
 ## The goods the take section states (`+0.08 food, +0.03 hide a turn`), `""` where it states none.
@@ -275,3 +281,33 @@ static func band_name(view: BigView) -> String:
 		if button.get_theme_color("font_color") == LookStyle.INK:
 			return button.text
 	return ""
+
+# ---- plants ---------------------------------------------------------------------
+
+## The plant lines of a `Carry home` or `Crop` section as `{name, chosen, enabled, hover, gives, share,
+## price, button}`; `[]` where the job draws none.
+static func plant_rows(view: BigView, kind: String) -> Array:
+	var section := view.section(kind)
+	var box := null if section == null else section.find_child("Rows", true, false)
+	var out: Array = []
+	if box == null:
+		return out
+	for line in box.get_children():
+		if line.is_queued_for_deletion():
+			continue
+		var what := line.get_child(0)
+		var choices := what.get_child(0) as LookStyle.LookChoices
+		var button := choices.get_child(0) as Button
+		var action: Dictionary = button.get_meta(LookStyle.CHOICE_META, {})
+		out.append({"name": button.text, "species": String(action.get("species", "")), "chosen": choices.chosen_word() == button.text,
+			"enabled": not button.disabled, "hover": button.tooltip_text,
+			"gives": (what.get_child(1) as Label).text, "share": (line.get_child(1) as Label).text,
+			"price": (line.get_child(2) as Label).text, "button": button})
+	return out
+
+## The one plant line faced `name`, `{}` where the job does not list it.
+static func plant_row(view: BigView, kind: String, name: String) -> Dictionary:
+	for row: Dictionary in plant_rows(view, kind):
+		if String(row["name"]) == name:
+			return row
+	return {}

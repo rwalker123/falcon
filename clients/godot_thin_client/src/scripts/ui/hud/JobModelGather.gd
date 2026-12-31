@@ -170,7 +170,7 @@ static func take_words(f: Dictionary) -> String:
 	if taken.size() == named.size():
 		return ""
 	if taken.size() == 1:
-		return J.ONLY_PLANT % LandPanelModel.lower_first(String(taken[0].get("display_name", "")))
+		return J.ONLY_PLANT % String(taken[0].get("display_name", "")).to_lower()
 	return J.SOME_PLANTS % [taken.size(), named.size()]
 
 
