@@ -941,7 +941,7 @@ func run(harness) -> void:
 	# meter its own face shows advancing, which is the reported defect exactly.
 	h._hud._compose.set_forage_floor(BUILD_ROOM_FLOOR)
 	h._compose_forage(no_room_tile)
-	# **THE BUILD CREW IS DIALLED AFTER THE FIRST OPEN**, the `_compose_herd` re-open contract in the
+	# **THE BUILD CREW IS DIALLED AFTER THE FIRST OPEN**, the `_job_herd` re-open contract in the
 	# forage web's own form: a source change re-seeds the composition (`seed_forage`), so a count set
 	# before the sheet is opened on this tile is thrown away. The estimate is the BUILD crew's now, so
 	# without this the frame renders a face with no turns clause at all.

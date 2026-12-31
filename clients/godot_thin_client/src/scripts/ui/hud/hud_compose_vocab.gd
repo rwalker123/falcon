@@ -39,8 +39,8 @@ const START_ORDER_PENDING_VERB := "Starting"
 # sentence: it is the only place the sheet says floor 0 is irreversible on the animal web, so this
 # line is the whole of what says what arriving there costs.
 #
-# **EMPTYING AN ENTRY HERE SILENCES IT ON EVERY CONSUMER**: the compose readout's aside (forage and
-# hunt sheets) and the work-row hint. That is the intent for a line worth nothing anywhere, and it is
+# **EMPTYING AN ENTRY HERE SILENCES IT ON EVERY CONSUMER**: the compose readout's aside (the
+# forage sheet) and the work-row hint. That is the intent for a line worth nothing anywhere, and it is
 # a REGRESSION for a line worth something somewhere — which is how the peak line was blanked once
 # before, for a reason true of one surface, and left a sheet rendering three floor presets with
 # nothing saying what they meant.
@@ -116,7 +116,7 @@ const FLOOR_CONTROL_LABEL := "Leave standing"
 # The label gets the SAME treatment every other section label in this HUD gets
 # (`HudWidgets.alloc_section_label` — small, uppercase, `INK_FAINT`), because that is what it is: a
 # row-label, not a heading.
-## The hunt sheet's gear-short sentence (#871): the staffed crew, the weapon the band holds, the quarry,
+## A hunt's gear-short sentence (#871): the staffed crew, the weapon the band holds, the quarry,
 ## and the hands that would reach the floor but stay home because bare hands cannot bring the animal down.
 const HUNT_GEAR_SHORT_FORMAT := "Only %d have %s — bare hands can't bring down a %s, so %d more stay home"
 const HUNT_GEAR_SHORT_FALLBACK_NOUN := "animal"
@@ -587,28 +587,6 @@ const SEND_EXPEDITION_HINT := "Detach a party to scout toward the tile you click
 
 const SEND_EXPEDITION_BUTTON := "Send scouting party"
 
-# ⛔ **EVERY HERD IS AN ORDINARY HUNT, WHATEVER THE DISTANCE** (`docs/plan_civilization_steps.md`
-# §One work party). One compose control and one command (`assign_labor`) for every herd; past the band's apron the sheet
-# adds a WORK PARTY section (`WORK_PARTY_*` below) saying what distance costs.
-#
-# **THE COMMIT BUTTON IS A VERB, and it does not restate the sheet's own header.** The sheet is already
-# titled `ASSIGN HUNTERS <herd>`, so "Assign Local Hunt" spent its whole width saying what the eyebrow
-# above it had just said; the forage twin has read the bare verb `Forage` all along, and the two sheets
-# now match in grammar as they do in control order.
-const ASSIGN_LOCAL_HUNT_BUTTON := "Hunt Here"
-
-# **THE HUNT WEB'S SECOND COMMIT VERB, and its absence was a bug.** `_herd_crew_noun` has always
-# resolved Hunters/Herders off the standing rung, and the header, the stepper and the drawer's open
-# button all followed it — but the commit button was hard-coded, so an `ASSIGN HERDERS` sheet over a
-# `Herders` stepper committed with `Hunt Here`. Reported from play. A penned or fully-tamed herd is
-# not hunted; its crew keep it.
-#
-# The verb is derived from the crew noun the same way on both webs — Foragers→Forage, Tenders→Tend,
-# Hunters→Hunt Here, Herders→Herd Here — so a noun can never acquire a verb that does not belong to
-# it. `Here` was the local-vs-expedition distinction against the retired expedition branch's `Send …`;
-# it stays because the verbs are settled copy, and it still reads as *work this herd*.
-const ASSIGN_LOCAL_HERD_BUTTON := "Herd Here"
-
 # **THE PLANT WEB'S ONE COMMIT VERB, AT EVERY RUNG** (`docs/plan_standing_upkeep.md` §4.9 item 12c).
 # ⛔ **NOT RANGE-GATED ANY MORE.** A patch past the selected band's `work_range` posts a work party
 # rather than lapsing its crew, so the plant sheet mounts the party section instead of a refusal. No
@@ -626,9 +604,6 @@ const ASSIGN_LOCAL_HERD_BUTTON := "Herd Here"
 # Ray, who knows how it works and was still caught by it in the moment. `Harvest` is neutral between
 # wild and cultivated, which is the whole defect, and the rung MARK on the row still says which
 # ground it is.
-#
-# **THE HUNT WEB KEEPS ITS PAIR** (`HUNT_ASSIGN_BUTTONS`): `Hunters`/`Herders` is specific and
-# collides with nothing.
 const HARVEST_ASSIGN_BUTTON := "Harvest"
 
 # ⛔ **RETIRED — `WORK_RANGE_REFUSAL_FORMAT`, THE STATIONARY WEBS' OUT-OF-RANGE REFUSAL** (issue #650).
@@ -646,22 +621,11 @@ const HARVEST_ASSIGN_BUTTON := "Harvest"
 # is a no-op and the button is dead. A client-side floor of 1 would fix the no-op and break the
 # unassign.
 #
-# **ONE WORD, BOTH SHEETS.** The forage sheet and the LOCAL hunt sheet reach the same three states from
+# **ONE WORD.** The forage sheet and a local hunt reach the same three states from
 # the same rule, so the face is defined once: two consts holding "Unassign" is exactly how the two
 # sheets drift apart. (The EXPEDITION branch is not in this family — a raid is a launch, not an
 # edit of a standing assignment, so a party of 0 is simply refused.)
 const UNASSIGN_BUTTON := "Unassign"
-
-# The hunt web's twin, per CREW NOUN — a wild herd is staffed by hunters and a managed one by herders
-# (`HERD_CREW_LABEL`), so the dead button's explanation names whoever the stepper above it just asked
-# for. Keyed by the crew label the sheet already resolved, so the two can never disagree.
-# The COMMIT VERB per hunt-web crew noun — the twin of `PLANT_ASSIGN_BUTTONS`, keyed the same way off
-# the label `_herd_crew_noun` has already resolved, so the stepper's noun, the button's verb and the
-# hint's singular below are three readings of ONE answer.
-const HUNT_ASSIGN_BUTTONS := {
-    HUNT_CREW_LABEL: ASSIGN_LOCAL_HUNT_BUTTON,
-    HERD_CREW_LABEL: ASSIGN_LOCAL_HERD_BUTTON,
-}
 
 const HUNT_NOOP_HINTS := {
     HUNT_CREW_LABEL: "Nobody assigned yet — send at least one hunter.",
@@ -719,18 +683,9 @@ const STANDING_SUMMARY_FORMAT := "%s %d %s"
 
 const STANDING_SUMMARY_SEPARATOR := " ·"
 
-## **MIGRATION MODE** (`docs/plan_roaming_bands.md` §Migration mode): the box on a MIGRATORY herd's
-## Assign hunters sheet, with its one dim sub-line, and the clause the standing summary appends for a
-## band whose row has it on. A resident herd's sheet has no box.
-const MOVE_CAMP_LABEL := "Move camp with the herd"
 const MOVE_CAMP_HINT := "Camp in the herd, travel with it, hunt it when you need meat."
 
-## **LEAVE THE KILL** - the box on a far hunt at Everything, drawn under the numbers section's title.
-## Ticked, one line takes the rate numbers' place.
-const LEAVE_KILL_LABEL := "Leave the kill"
 const LEAVE_KILL_TOOLTIP := "The hunters keep killing and bring nothing home."
-const LEAVE_KILL_BOX_META := &"compose_leave_kill_box"
-const LEAVE_KILL_LINE_META := &"compose_leave_kill_line"
 const LEAVE_KILL_FINISHED_FORMAT := "Nothing brought home · herd finished in about %s"
 const LEAVE_KILL_TURN_ONE := "1 turn"
 const LEAVE_KILL_TURNS_FORMAT := "%d turns"
@@ -754,14 +709,9 @@ static func leave_kill_line(answer: Dictionary, horizon_turns: int) -> String:
         LEAVE_KILL_TURN_ONE if turns == 1 else LEAVE_KILL_TURNS_FORMAT % turns)
 const STANDING_SUMMARY_MOVING_CLAUSE := " · moving with the herd"
 
-## **HUNTING BY NEED — the Assign hunters sheet with the box ticked** (`docs/plan_roaming_bands.md`
-## §Hunting by need). The hunter stepper, its crew split, its cap note and the per-turn readout are
-## replaced by this block: a need row holds no standing crew, the band sends one when it runs short.
-const NEED_BLOCK_TITLE := "When the band needs meat"
 const NEED_BLOCK_HINT_FORMAT := "Sends %d from its other work, lowest Priority first. They come back after the kill."
 ## The standing hands a need row commits: none. The muster is the sim's, per turn.
 const NEED_ROW_STANDING_HANDS := 0
-const NEED_BLOCK_META := &"compose_need_block"
 
 ## The worked line of a need row: waiting, and with a crew out.
 const STANDING_SUMMARY_NEED_WAITING_FORMAT := "%s hunts when needed"
@@ -769,9 +719,6 @@ const STANDING_SUMMARY_NEED_OUT_FORMAT := "%s %d %s out"
 
 ## The wire's `size_class` word for a herd that migrates; the only herds that accept `follow`.
 const SIZE_CLASS_MIGRATORY := "migratory"
-
-## The stable handle on the box, so a harness finds it by identity rather than by its face.
-const MOVE_CAMP_BOX_META := &"compose_move_camp_box"
 
 # ⛔ **EVERY BUTTON THE TILE CARD RENDERS DRAWS ITS LABEL AT THIS SIZE, AND IT IS ONE CONST BECAUSE
 # RAY IS TUNING IT.** *"we are getting more buttons now … make the font for the `Assign …` label
@@ -1344,7 +1291,7 @@ const COMPOSE_FIELD_KIT := "Kit"
 ## FOR.** The face used to end in a `⌄` text glyph, because a `MenuButton` draws no arrow of its own.
 ## `Harvesting kit` is long enough to reach the button's edge (it read `Gathering kit` when this was
 ## measured, one character shorter), so on the forage sheet the caret was
-## clipped away entirely — present in the string, never drawn — while on the hunt sheet it rendered as
+## clipped away entirely — present in the string, never drawn — while on the former hunt sheet it rendered as
 ## a small low-baseline mark that read as a stray comma beside the `Band:` picker's themed arrow one
 ## row above. An `OptionButton` draws the arrow as an ICON in reserved right-hand margin that
 ## `clip_text` cannot eat, so a glyph here would now be a SECOND affordance saying the same thing —
@@ -1378,7 +1325,7 @@ const KIT_JOB_GLYPHS := {
 ##
 ## **THE IDS ARE `HudSelectionVocab.ACTIVITY_MARKS`' OWN, AND THAT IS THE POINT.** Both tables are
 ## keyed by the same four jobs, so the file the roster row draws for a hunting band is the file this
-## picker draws on the hunt sheet — one activity, one mark, wherever it renders. The four emoji above
+## picker draws — one activity, one mark, wherever it renders. The four emoji above
 ## did NOT have that property: the roster spelled forage 🌾 and this table spells it 🧺, and warrior
 ## was a 🛡 there and a 🪓 here, which is one job drawn two ways and exactly the drift `hunt.png` was
 ## written to end.
@@ -1495,8 +1442,8 @@ const KIT_HINT_SEPARATOR := " · "
 ## >
 ## > **THE RULE, and it is literal:** everyone on the job covered → **no line at all**; anyone short →
 ## > **one line, in `HudStyle.DANGER`**, saying so in plain English. Do not add a second clause, do not
-## > bring a number back "just for information", and do not special-case one web — the hunt sheets
-## > mount the same line for the same reason.
+## > bring a number back "just for information", and do not special-case one web — the hunt's job
+## > mounts the same line for the same reason.
 
 ## **ONE CLAUSE, NEVER TWO.** The sentence states a count against a crew, and a trailing *"— the rest
 ## go without"* only restated what the count already said. Ray, on the pair that shipped: *"remove
@@ -1719,7 +1666,7 @@ const HUNT_DELIVERED_FORMAT := HUNT_ANIMAL_RATE_FACE_FORMAT + " " + HUNT_ANIMAL_
 # `_hunt_policy_takes` fills and the forage/expedition pickers leave unset). It is load-bearing — a
 # player who reads "0.68 food/turn" off a mammoth and then goes six turns with nothing would reasonably
 # conclude the readout lied — but it is a caveat on ONE number, and as a standing body line it cost the
-# hunt sheet a full wrapped sentence that the forage sheet has no counterpart for. A tooltip is where a
+# compose sheet a full wrapped sentence that the forage sheet has no counterpart for. A tooltip is where a
 # caveat on a figure belongs; the figure it qualifies is on the same control.
 const HUNT_AVG_WINDOW_FORMAT := "This estimate is a long-run average over ~%d turns — you take whole animals, so per-turn delivery varies."
 
@@ -1775,8 +1722,7 @@ const HUNT_CADENCE_DECIMALS := 1
 # yields block — `≈0.75 WILD BOAR/TURN · 0 – 1 · ABOUT ONE EVERY 1.3 TURNS` — above a `NEXT TURN` row
 # whose binding-limit sentence, two lines further down, quoted the same rate again. The line is gone.
 # The band below and the cadence above fold into `HUNT_LIMIT_CREW_FORMAT`, which is now the only place
-# the crew's take is stated, and the yields' caption alone says which point of the band they are
-# quoted at (`YIELD_HEADER_AT_LIKELY_SUFFIX`).
+# the crew's take is stated.
 
 ## The band, appended to the take that sentence quotes. **IT IS OMITTED ENTIRELY WHERE THE BAND IS
 ## DEGENERATE** — which is every reading at the shipped tuning (`combat_config.hit_chance = 1.0`),
@@ -1878,12 +1824,6 @@ const HUNT_LIMIT_ROOM_FORMAT := "Only ≈%s %s stand above your floor — lower 
 const HUNT_LIMIT_CREW_FORMAT := "These %s bring down " + HUNT_ANIMAL_RATE_FACE_FORMAT + " " \
     + HUNT_ANIMAL_RATE_UNIT_FORMAT + "%s."
 
-## **THE CAPTION OVER THE YIELDS SAYS WHICH POINT OF THE BAND THEY ARE QUOTED AT.** They are single
-## numbers by decision — four bands would assert four independent rolls, and the four accounts are
-## fixed conversions of ONE carried biomass — so the caption is what keeps them honest beside a take
-## line that does carry a range.
-const YIELD_HEADER_AT_LIKELY_SUFFIX := " · at the likely take"
-
 ## **THE CAPTION PAST THE APRON, where the headline is the caravan's steady rate** (`DrawerCompose
 ## Controller._with_home_rate`). `next turn` would be false there: next turn a new posting is still
 ## walking out and delivers nothing, and the figure is the rate once the caravan is running — the
@@ -1938,7 +1878,6 @@ const WORK_PARTY_PENDING := "Costing the work party…"
 
 ## The verb the lead names, per web: `If you hunt here: …`.
 const STAFFING_PREVIEW_LEAD_FORMAT := "If you %s here: "
-const STAFFING_PREVIEW_VERB_HUNT := "hunt"
 const STAFFING_PREVIEW_VERB_FORAGE := "gather"
 
 ## `3 hunters` and, at one, `1 hunter`.

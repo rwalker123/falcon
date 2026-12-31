@@ -5,6 +5,13 @@ extends RefCounted
 
 const J := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
+## The one word every hunt refusal carries (`SourceForecast.HUNT_GATE_BLOCKED_*`).
+const GATE_NEEDLE := "cannot hurt"
+## …and the take's binding-limit sentence while the crew is what binds (`J.LIMIT_CREW`).
+const CREW_LIMIT_NEEDLE := "bring down"
+## …and the gear-short sentence's (`HudComposeVocab.HUNT_GEAR_SHORT_FORMAT`).
+const GEAR_SHORT_NEEDLE := "stay home"
+
 ## `hands` where the job states no figure.
 const NO_HANDS := -1
 
@@ -163,3 +170,108 @@ static func kit_row(view: BigView, name: String) -> Dictionary:
 		if String(row["name"]).begins_with(name):
 			return row
 	return {}
+
+# ---- the take, the notes and the party ------------------------------------------
+
+## The goods the take section states (`+0.08 food, +0.03 hide a turn`), `""` where it states none.
+static func take_words(view: BigView) -> String:
+	var section := view.section(J.S_TURNS)
+	var goods := null if section == null else section.find_child("Goods", true, false) as Label
+	return "" if goods == null or not goods.visible else goods.text
+
+## The take section's title (`Next 20 turns`, `Next turn`, `Once running`).
+static func take_title(view: BigView) -> String:
+	var section := view.section(J.S_TURNS)
+	var all: Array[String] = [] if section == null else lines(section)
+	return "" if all.is_empty() else all[0]
+
+## The figure the take states for `account` (`food`, `hide`), `""` where it states none.
+static func take_amount(view: BigView, account: String) -> String:
+	for part: String in take_words(view).trim_suffix(" " + J.A_TURN).split(", "):
+		if part.begins_with("+") and part.ends_with(" " + account):
+			return part.substr(1, part.length() - account.length() - 2)
+	return ""
+
+## The notes' lines.
+static func notes(view: BigView) -> Array[String]:
+	return _boxed(view, J.S_NOTES)
+
+## The party section's lines; `[]` where the job draws none.
+static func party_lines(view: BigView) -> Array[String]:
+	return _boxed(view, J.S_PARTY)
+
+static func _boxed(view: BigView, kind: String) -> Array[String]:
+	var section := view.section(kind)
+	var box := null if section == null else section.find_child("Lines", true, false)
+	var out: Array[String] = []
+	if box != null:
+		_collect(box, out, false)
+	return out
+
+## The first note containing `text`, whole; `""` when none does.
+static func note_containing(view: BigView, text: String) -> String:
+	for line: String in notes(view):
+		if line.contains(text):
+			return line
+	return ""
+
+## The refusal that hands or a kit cannot hurt this animal, said once and under Kit.
+static func gate_line(view: BigView) -> String:
+	for line in kit_short(view).split("\n"):
+		if line.contains(GATE_NEEDLE):
+			return line
+	return ""
+
+static func kit_short_ink(view: BigView) -> Color:
+	var section := view.section(J.S_KIT)
+	var line := null if section == null else section.find_child("Short", true, false) as Label
+	return Color.TRANSPARENT if line == null else line.get_theme_color("font_color")
+
+static func limit_line(view: BigView) -> String:
+	return note_containing(view, CREW_LIMIT_NEEDLE)
+
+static func gear_short_line(view: BigView) -> String:
+	return note_containing(view, GEAR_SHORT_NEEDLE)
+
+## The ink of the note reading `text`, transparent where there is none.
+static func note_ink(view: BigView, text: String) -> Color:
+	var section := view.section(J.S_NOTES)
+	for node in [] if section == null else section.find_children("*", "Label", true, false):
+		if (node as Label).text == text:
+			return (node as Label).get_theme_color("font_color")
+	return Color.TRANSPARENT
+
+## The Kit section's short line (what goes without), `""` where nothing does.
+static func kit_short(view: BigView) -> String:
+	var section := view.section(J.S_KIT)
+	var line := null if section == null else section.find_child("Short", true, false) as Label
+	return "" if line == null or not line.visible else line.text
+
+## The floor chart, `null` where the job draws none.
+static func chart(view: BigView) -> JobFloorChart:
+	var section := view.section(J.S_CHART)
+	var found := null if section == null else section.find_child("Chart", true, false) as JobFloorChart
+	return found if found != null and found.visible else null
+
+## The Max stepper's face, `""` where the job offers none.
+static func max_face(view: BigView) -> String:
+	var stepper := max_stepper(view)
+	return "" if stepper == null else stepper.value_label.text
+
+## The `Who` section's button for the band named `name`, `null` where it lists none.
+static func who_button(view: BigView, name: String) -> Button:
+	var section := view.section(J.S_WHO)
+	return null if section == null else button(section, name)
+
+## The band the job composes for: the `Who` row inked as chosen, else the only band, named in the heading.
+static func band_name(view: BigView) -> String:
+	var section := view.section(J.S_WHO)
+	if section == null:
+		var quiet: Array = view.model().get("quiet", [])
+		return "" if quiet.is_empty() else String((quiet[0] as Dictionary)["text"])
+	var rows := section.find_child("Rows", true, false)
+	for row in rows.get_children():
+		var button := row.get_child(0).get_child(0) as Button
+		if button.get_theme_color("font_color") == LookStyle.INK:
+			return button.text
+	return ""

@@ -4,7 +4,7 @@
 ## to one arc does not touch the same file as adding a state to another. See
 ## `.claude/rules/client/test-harnesses.md`.
 
-## "no count dialed in" for `_compose_herd` — a real dial can be 0 (an unstaffed compose), so the
+## "no count dialed in" for `_job_herd` — a real dial can be 0 (an unstaffed compose), so the
 ## sentinel has to sit outside the valid range rather than reuse 0.
 const COMPOSE_COUNT_UNSET := -1
 # The crowded hex's staffed-wildlife-row state: the SAME herd worked both ways at once. Two distinct
@@ -19,12 +19,6 @@ const COMPOSE_SPINE_STEPPER := "stepper"
 
 const COMPOSE_SPINE_STRIP := "strip"
 
-
-## **THE ROWS A SHEET RENDERS OR NOT ACCORDING TO ITS SOURCE, never according to its WEB.** Empty
-## today: the keeping row was its only member and went with the per-source keeping crew. The parity
-## check still drops this set before comparing, so a future source-conditional row has a home and the
-## check stays a claim about ORDER.
-const COMPOSE_SPINE_SOURCE_CONDITIONAL: Array[String] = []
 
 ## What EVERY compose sheet must open with — both webs alike. The shared claim is the HEAD; the two
 ## sheets are additionally compared in full.

@@ -225,7 +225,7 @@ paths:
     the domestication (Husbandry) row but replaces the whole corral/pen readout with the dim `Herdable,
     not pennable` hint; `"pen"` renders the full ladder. The hints are colon-free, so
     `DetailFormat.detail_bbcode` renders them as dim informational sentences.
-  - **Assign controls** (`_build_herd_assign_controls`): the **Corral** rung is withheld for any
+  - **Assign controls** (the herd's job): the **Corral** rung is withheld for any
     non-`"pen"` species — an OUTRIGHT hide, not a greyed "learn Herding" gate, because penning is
     *impossible* for the species, not merely unlearned. **It is no longer a filter on the policy
     picker (#442)**: the picker offers the four STANCES unconditionally, the build verbs left it for

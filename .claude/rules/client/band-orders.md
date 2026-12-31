@@ -198,8 +198,8 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
 - **Wire rows name their tile `target_x` / `target_y`**, never `x` / `y`: the source and stand lists read
   those. (`x` / `y` belong to herd dicts and the Work-tab models, which is where the pen line and
   `BandOrdersController` read them.)
-- **Hunt and gather sheets**: `_build_herd_assign_controls` / `_build_forage_assign_controls` are thin
-  wrappers over the unchanged `_core` builders; after the core they mount a strip under the Band picker.
+- **Gather sheet**: `_build_forage_assign_controls` is a thin
+  wrapper over the unchanged `_core` builder; after the core it mounts a strip under the Band picker.
   A chief's row gets `<Leader> hunts this for the food order.` with `Crew it yourself` (release with the
   row's address) and every control under the strip is disabled except the work strip, `Show on map` and
   `Done`; `Stop working here` is hidden on a chief's row (the sim refuses a hand command on it); a player's row under a chief-owned order gets the dashed offer with `Hand it to` (claim).

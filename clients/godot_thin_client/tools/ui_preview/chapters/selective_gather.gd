@@ -587,7 +587,7 @@ func _quote(account: String) -> Dictionary:
 	}
 
 
-## Open the sheet, then dial the selection and re-open so the render sees it. The `_compose_herd`
+## Open the sheet, then dial the selection and re-open so the render sees it. The `_job_herd`
 ## contract, one web over: the FIRST open re-seeds the composition off the band's own row, so a
 ## selection written before it is thrown away.
 func _compose_selection(tile: Dictionary, selection: PackedStringArray, workers: int,

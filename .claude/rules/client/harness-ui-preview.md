@@ -85,7 +85,7 @@ fitting — is RETIRED with the command feed; there is one growing card in that 
 All twenty-four sabotage-verified, each restored. The original ten, in three runs: deleting the pill's descriptor (6 fail), reverting the Climate chip to the band alone plus dropping the lethality gate (3 fail), and breaking the mirror itself — the `abs()` and the `min` cap out of `death_rate` (3 fail, the heat tail and the cap). The four copy assertions, in three more: removing the below-floor branch so a tiny rate rounds to `0.0%` (2 fail); putting the cut clauses back into the cold template (4 fail, the exact-wording and the absence claims together); and coarsening `CHIP_CLIMATE_FORMAT` to whole degrees (3 fail, every climate-chip claim). The merge's own, in four: restoring the `has_bands()`-only gate (3 fail, the bandless state); treating every tile as lethal (5 fail, every survivable-side claim); dropping the ⚠ prefix and the `DANGER` tint (7 fail); and re-adding a separate `survivability` descriptor (5 fail — the slot-list claims AND both patch-in-place claims, which is what says the flip assertions really are watching the rebuild boundary).
 
 Part 2 (the compose sheet) adds **`tile_panel_compose_forage`** /
-**`tile_panel_compose_herd`** (the hunt sheet with its work-party section) /
+**`tile_panel_compose_herd`** (the herd's job with its work-party section) /
 **`tile_panel_compose_gated`** (a locked rung greyed AND its gate reasons rendered beside it, inside
 the sheet) — all three must show the map UNDIMMED behind the sheet — and **`tile_panel_standing`**
 (the CLOSED read state on a worked source: `⇊ 4 foragers · +2.74 /turn ⚠ · only 2 of 4 working`, the
@@ -97,7 +97,7 @@ a sheet and targeting BOTH active, the only configuration that can tell the orde
 `Main.escape_claimant` answers `compose_sheet`.
 
 **A state that exists to judge the picker/stepper/forecast/gate reasons must call the harness's
-`_compose_forage` / `_compose_herd`** (which open the sheet); the drawer alone now shows only the
+`_compose_forage` / `_job_herd`** (which open the sheet and the job); the drawer alone now shows only the
 summary + button.
 
 **FOUR ASSERTIONS WERE REPOINTED WHEN THE TOP-RIGHT HUD BLOCK WAS RETIRED** (issue #450 —
@@ -164,7 +164,7 @@ an offset or a midpoint idiom (`0.5 + 0.5 * sin(t)`) survives; classify the new 
 new tween, before trusting the freeze.
 
 **A FIELD-PAIR GUARD rides on every frame:** `_guard_frame_herd_fields` deep-scans every herd
-Dictionary the HUD holds as a state renders (plus every herd handed to `_compose_herd`) and FAILS
+Dictionary the HUD holds as a state renders (plus every herd handed to `_job_herd`) and FAILS
 the run when `herders_needed_if_managed < herders_needed`, or when a herd carrying herders does not
 carry the two EQUAL — the sim's `would_be_herders_needed` is `herd_herders_needed` minus its
 ownership gate, so they diverge only on a not-yet-owned tameable herd

@@ -22,7 +22,6 @@ extends RefCounted
 # `COMPOSE_KIND_*` so every existing reference works.
 const KIND_NONE := ""
 const KIND_FORAGE := "forage"
-const KIND_HERD := "herd"
 ## …and the two deposit branches' (issue #650). ONE kind for both, because what a sheet composes is
 ## a CREW on a working and the branch decides only the noun on the button: a `KIND_FORESTRY` beside a
 ## `KIND_EXTRACTION` would be two identical groups keyed apart by a word.
@@ -140,7 +139,7 @@ var _hunt_seeded_band: int = NO_BAND_ENTITY
 # on one must not re-arm another.
 var _forage_kit_id: String = KitRoster.NO_KIT_ID
 var _hunt_kit_id: String = KitRoster.NO_KIT_ID
-## MIGRATION MODE on the herd sheet's box (`docs/plan_roaming_bands.md` §Migration mode): the band's
+## MIGRATION MODE on a herd's job (`docs/plan_roaming_bands.md` §Migration mode): the band's
 ## camp moves with a migratory herd. Seeded from the band's own row with the crew and the floor.
 var _hunt_move_with_herd: bool = false
 ## LEAVE THE KILL on a far hunt at Everything: the party keeps killing and brings nothing home. Seeded

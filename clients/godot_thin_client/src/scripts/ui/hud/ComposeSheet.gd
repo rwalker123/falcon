@@ -30,7 +30,7 @@ class_name ComposeSheet
 ##    party. This is the one place the sheet deliberately departs from the fork panel.
 ##
 ## The sheet knows nothing about foraging or hunting: the caller opens it with a title and fills
-## `content()` with whatever it likes (see `Hud._open_forage_compose` / `_open_herd_compose`). The
+## `content()` with whatever it likes (see `DrawerComposeController.open_forage_compose`). The
 ## builders are handed that container as an explicit target — the compose blocks are NEVER
 ## reparented into it, because reparenting silently clears `unique_name_in_owner` and breaks every
 ## `%Name` lookup in the owner script (`PanelCard`'s contract note).

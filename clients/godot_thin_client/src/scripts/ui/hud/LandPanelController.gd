@@ -1141,8 +1141,7 @@ func _herd_facts(selected: Dictionary) -> Dictionary:
 		if _dcc.herd_is_managed(herd):
 			word = V.SEND_HERDERS if starving else V.HERDERS
 		verbs.append(_verb(word,
-			{V.ACTION: V.ACT_HERD, "herd": herd_id}, true, "",
-			_dcc.is_compose_sheet_open() and _compose.kind() == ComposeState.KIND_HERD))
+			{V.ACTION: V.ACT_HERD, "herd": herd_id}))
 	var painting := HudPaintingVocab.for_herd(String(herd.get("label", species)), RungQuotes.is_enclosed(herd))
 	# A pen whose animal has no painting stands on its ground's.
 	if painting.is_empty() and RungQuotes.is_enclosed(herd):

@@ -327,7 +327,7 @@ const CONDITION_DRY := 0.0
 
 
 ## **THE KIT THIS QUARRY WANTS** (`equipment.md` → "Which kit a QUARRY wants is DERIVED") — the roster
-## id the hunt sheet opens on for THIS herd, and the one `assign_labor … hunt <herd> <n>` resolves when
+## id the herd's job opens on for THIS herd, and the one `assign_labor … hunt <herd> <n>` resolves when
 ## the command names no kit. The sim scores every hunt kit's per-hunter-turn take against the species
 ## at the FRESH tier and publishes the winner where it clears the job default by a margin.
 ##
@@ -534,8 +534,8 @@ static func default_kit_for(job: String, source: Dictionary, job_default_id: Str
 ## **THE SELECTION A SHEET OPENS ON.** The player's own composed choice when it is still a kit this
 ## verb may be sent on **and one this quarry can be worked with**, otherwise this QUARRY'S default
 ## (`default_kit_for` — the herd's own, else the job's), otherwise the first kit the job lists. The
-## fall-through is what lets one composed id survive a world rebuild, a roster edit, and a sheet
-## switching between herds' hunt sheets without ever naming a
+## fall-through is what lets one composed id survive a world rebuild, a roster edit, and a job
+## switching between herds without ever naming a
 ## kit the command would refuse.
 ##
 ## **THE COMPOSED CHOICE STILL OUTRANKS THE DEFAULT, and that is why the composed id is dropped on a
@@ -1442,7 +1442,7 @@ static func kit_item_ids(kit: Dictionary) -> Array:
 ## > qualify it; the answer is to state the shortfall and drop the rate.
 ## >
 ## > **Do not restore a number "for information".** A raw rate with no denominator tells a player
-## > nothing, and this line serves the hunt sheets too — the same problem, so the same rule; there is
+## > nothing, and this line serves hunts too — the same problem, so the same rule; there is
 ## > no forage special case.
 ##
 ## > #### ⛔ A COMMITTED ROW STATES ITS OWN PUBLISHED PAIR, AND RE-DERIVING IT IS THE BUG

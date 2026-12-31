@@ -81,6 +81,8 @@ const PRIORITY_ORDER := ["low", "normal", "high"]
 const NEXT_TURNS := 20
 const NEXT_TITLE := "Next %d turns"
 const NEXT_ONE := "Next turn"
+## A new posting past the reach is still walking out next turn, so its rate is titled by when it holds.
+const ONCE_RUNNING := "Once running"
 const NEXT_SUM := "+%s %s"
 ## Past the band's reach the turns count what is cut at the working, and Hands what reaches home.
 const NEXT_SUM_CUT_THERE := "+%s %s cut there"

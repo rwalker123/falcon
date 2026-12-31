@@ -362,7 +362,7 @@ func _depleted_corral_herd_fixture() -> Dictionary:
 ## `Fed:` row reads **"100% — all pasture"** — the ONE state in the corpus where the land covers the
 ## pen outright, so the row has no second term and nothing to split. This is the state the Extend-pen
 ## affordance renders on — a built pen, no ring in flight (`pen_extend_progress` 0), so
-## `_build_herd_assign_controls` shows the "Extend pen" button.
+## the herd offers "Extend pen".
 func _self_feeding_pen_herd_fixture() -> Dictionary:
 	var fixture := HerdFx.domesticated_herd_fixture()
 	fixture["pen_radius"] = 2
@@ -379,7 +379,7 @@ func _self_feeding_pen_herd_fixture() -> Dictionary:
 	return fixture
 
 ## The SAME pen mid-EXTENSION (Grazing 2d-γ): the keeper is fencing the next ring, so
-## `_build_herd_assign_controls` replaces the "Extend pen" button with a WARN-amber "Fencing 60%"
+## "Extend pen" gives way to a WARN-amber "Fencing 60%"
 ## badge. Partial pasture (60%) with the inherited fodder draw covering the rest of a fed pen, so the
 ## `Fed:` row reads "100% — 60% pasture · 40% fodder".
 ##

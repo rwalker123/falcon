@@ -13243,7 +13243,7 @@ func _herd_fixtures() -> Array:
 	]
 
 ## The PARSED text of the first `RichTextLabel` under `node` containing `text`, or `""`. The verdict
-## and take lines are BBCode (`HudWidgets.forecast_label`), which `_has_label_containing` — a `Label`
+## and take lines are BBCode (`[color]` markup), which `_has_label_containing` — a `Label`
 ## walk — cannot see at all; and it returns the WHOLE line rather than a bool because the claims below
 ## are about what the line does NOT also say, which a `contains` can never carry.
 func _rich_text_containing(node: Node, text: String) -> String:

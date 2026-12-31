@@ -17,8 +17,7 @@ class_name HudFormat
 ## `HudWidgets`. The word TABLES (`STATUS_LABELS`, `STATUS_HINTS`, `EXPEDITION_PHASE_LABELS`) live in
 ## `HudExpeditionVocab` and are read as `HudExpeditionVocab.X`, so there is still exactly one place a
 ## phrase is typed.
-## Where a formatter needs HUD state it takes it as a PARAMETER rather than reaching for it — see
-## the `HudWidgets.build_worker_stepper` `current_turn` precedent.
+## Where a formatter needs HUD state it takes it as a PARAMETER rather than reaching for it.
 
 ## A food module the table cannot name and whose key is empty — the tile carries no module at all.
 const FOOD_MODULE_UNKNOWN_LABEL := "Unknown"
@@ -435,15 +434,6 @@ static func status_tooltip_line(status: String, mission: String = "") -> String:
     var hint := HudExpeditionVocab.STATUS_HINT_WAITING_ON_ANSWER if waits_on_an_answer(status, mission) \
         else String(HudExpeditionVocab.STATUS_HINTS.get(status.strip_edges().to_lower(), ""))
     return label if hint == "" else HudExpeditionVocab.STATUS_HINT_FORMAT % [label, hint]
-
-## Append the status words to a row tooltip. The glyph on the row is terse by design, so the hover
-## must carry what it encodes — composed WITH the tooltip the row already had (yield readout,
-## overstaffing explanation, policy hint), never replacing it.
-static func append_status_tooltip(tooltip: String, status: String) -> String:
-    var status_line := status_tooltip_line(status)
-    if status_line == "":
-        return tooltip
-    return status_line if tooltip == "" else tooltip + SourceForecast.TOOLTIP_LINE_SEPARATOR + status_line
 
 ## Join the non-empty parts of a row tooltip (yield readout · policy behaviour · …) into one block.
 static func join_tooltip_lines(lines: Array) -> String:

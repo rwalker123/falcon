@@ -189,7 +189,7 @@ sheet.
 
 - **Subject `herd:<id>`**, held by the herd's own selection: it follows the herd from hex to hex and closes
   when another thing is picked or the herd is gone. `‹ ›` steps the hex's herds, then its workings.
-- **It reads and sends what the hunt sheet does**: `DrawerComposeController.herd_facts` and `herd_*` share
+- **It reads and sends through the coordinator**: `DrawerComposeController.herd_facts` and `herd_*` share
   `_hunt_reading`, so a command line is the sheet's own. `JobModelHunt` holds the words.
 - **Columns:** Hands or Herders, Leave standing, Kit, Priority (none on a follow hunt), Feed (a pen),
   Improve. `Move camp` is a switch in the heading, gold under it when on.
@@ -198,7 +198,7 @@ sheet.
   floor drag. A good that brings nothing is not listed.
 - **The notes drop what a herd's job cannot mean**: no limit sentence on a managed herd, no `is lost`
   countdown (no animal rung's meter decays), and losing animals is one line.
-- **The hunt sheet is opened by the harnesses alone.**
+- **The hunt sheet is gone**: the job is the one place a herd is composed.
 
 ## The glass
 

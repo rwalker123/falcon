@@ -6326,7 +6326,7 @@ func _build_compose_sheet(band: Dictionary, idle: int) -> VBoxContainer:
     # **THE KIT ROW SITS BETWEEN THE STEPPER AND THE HINT**, the rule every other sheet and role card
     # follows: a kit describes the crew, so its row goes with the crew.
     #
-    # ⛔ **NO QUARRY IS PASSED, AND THAT IS THE POINT RATHER THAN AN OMISSION.** The hunt sheets grey a
+    # ⛔ **NO QUARRY IS PASSED, AND THAT IS THE POINT RATHER THAN AN OMISSION.** A herd's job greys a
     # kit that cannot hurt the chosen animal and derive a per-quarry default from it; a scouting party
     # does not know what it will meet, so no kit is ever withheld here — the choice is a bet on the
     # terrain being walked into, not a solved answer. `KitRoster.kit_offer` withholds nothing on a job

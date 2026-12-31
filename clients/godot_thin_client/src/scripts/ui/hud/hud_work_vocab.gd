@@ -90,14 +90,6 @@ const POLICY_PICKER_METRIC_ALPHA := 0.72
 # to set a LATER argument must still name this one, and a bare 0 there reads as "no columns".
 const POLICY_PICKER_AUTO_COLUMNS := 0
 
-# Two-line worker-stepper form (opt-in via `status_line`, used by the Forage/Hunt Current-actions
-# rows): the title + stepper ride line 1, the yield/policy/status/notes drop to an indented, smaller
-# secondary line 2 so the row reads narrow. `STATUS_LINE_INDENT` ≈ the leading resource-icon width, so
-# line 2 sits under the title TEXT rather than under the icon; the flow separation is the gap between
-# the status parts (which wrap to the next line rather than widening the panel); the two-line gap is
-# the vertical space between line 1 and line 2.
-const STATUS_LINE_INDENT := 18.0
-
 const STATUS_LINE_SEPARATION := 6
 
 const TWO_LINE_STEPPER_SEPARATION := 2
@@ -218,11 +210,6 @@ const WARRIOR_PACK_ELSEWHERE_FORMAT := "⚠ A pack is heading for %s — %d on g
 const WARRIOR_PACKS_ELSEWHERE_FORMAT := "⚠ %d packs in sight, one heading for %s — %d on guard"
 const WARRIOR_PACKS_IN_SIGHT_ONE_FORMAT := "⚠ 1 pack in sight — %d on guard"
 const WARRIOR_PACKS_IN_SIGHT_MANY_FORMAT := "⚠ %d packs in sight — %d on guard"
-
-# Appended to a clickable Current-actions row's tooltip: the row's LABEL is an inline link that jumps
-# the map to the source being worked (a forage tile, or a hunted herd's CURRENT tile). Scout/Warrior
-# are band-wide roles with no tile, so their rows stay plain labels and never carry this.
-const SOURCE_ROW_FOCUS_HINT := "Click to show this source on the map."
 
 # ---- Band/City panel zones (docs/band_panel_ux_proposal.html) ---------------
 ## The tighter gap between the parts of one zone SECTION (bar → key → cards). The gap between the
@@ -1054,8 +1041,7 @@ const WORK_COMPACT_PICKER_LINE_HEIGHT := 22.0
 ## what the pair reserves AND draws at: line one at `WORK_ROW_HEIGHT`, the two-line stepper's own gap,
 ## and the accounts line.
 ##
-## **THE SECOND LINE IS `HudWidgets.build_two_line_stepper`'S, TERM FOR TERM** — its
-## `TWO_LINE_STEPPER_SEPARATION` gap under a part at `ALLOC_SECTION_FONT_SIZE`, whose measured line
+## **THE SECOND LINE** is a `TWO_LINE_STEPPER_SEPARATION` gap under a part at `ALLOC_SECTION_FONT_SIZE`, whose measured line
 ## height is the one `WORK_INSPECTOR_NOTE_LINE_HEIGHT` already states. The board's own 13px type has
 ## no measured line height anywhere in this file, and inventing one is how a row comes to draw taller
 ## than the height it reserved.

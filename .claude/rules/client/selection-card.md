@@ -276,7 +276,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
         ladder chip (`DrawerComposeController._mount_tile_strip`), the same chip the Work tab's tile row wears
         (`BandPanelController.tile_strip_row`, `RungCardController.open_tile_track`).
     - **The builders were NOT reparented — they were PARAMETERISED.** `_build_forage_assign_controls(
-      tile_info, target)` / `_build_herd_assign_controls(herd, target)` take an explicit target
+      tile_info, target)` takes an explicit target
       container, because reparenting a `%Name` node silently clears `unique_name_in_owner` and breaks
       every lookup in the owner script (`PanelCard`'s contract note). Every rebuild path (stepper
       tick, policy click, band-picker change) re-runs the same builder against the same target, so the

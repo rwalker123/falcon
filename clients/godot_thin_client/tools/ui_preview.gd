@@ -813,40 +813,9 @@ func _compose_forage(tile_info: Dictionary) -> void:
 	ForecastFx.note_forage_tile(priced)
 	_hud._drawercompose.open_forage_compose(priced)
 
-## Open the herd compose sheet, optionally DIALING IN a count and/or policy.
-##
-## `count` / `policy` are applied AFTER the first open, and that ordering is the whole point:
-## opening the compose on a DIFFERENT herd re-seeds both off the band's standing staffing
-## (`DrawerComposeController._build_herd_assign_controls`'s `source_changed` branch → `seed_hunt`),
-## so a `set_hunt_max`/`set_hunt_policy` made BEFORE the first open is silently thrown away —
-## the bug that rendered the documented 6-hunter local-hunt frames with 1 hunter (#357). The
-## second open re-renders with `hunt_key` unchanged, so `source_changed` is false and the dialed
-## values survive into the render (still subject to the stepper's own cap clamp, as in the game).
-## Omit both to render whatever the re-seed produces — which is what the raid states deliberately want.
-## `improvement` is the SECOND AXIS (issue #442) — a build verb is no longer a value of `policy`, so a
-## frame that used to dial `policy: "tame"` dials this instead, and may dial a STANCE beside it. The
-## re-open contract is unchanged: dial after the first open, then re-open so the render sees it.
-func _compose_herd(herd: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET,
-		floor: float = ForageFx.COMPOSE_FLOOR_UNSET, improvement: String = "") -> void:
-	# The compose sheet is where the pair actually BITES (`_forecast_worker_cap`'s floor), and a herd
-	# can be composed without ever being the selected subject — so check the argument here too, not
-	# only through the per-frame scan in `_save`.
-	_guard_herd_fields(herd, "compose_herd")
-	ForageFx.floorify(herd)
-	_hud._drawercompose.open_herd_compose(herd)
-	if count == Spine.COMPOSE_COUNT_UNSET and floor == ForageFx.COMPOSE_FLOOR_UNSET and improvement == "":
-		return
-	if count != Spine.COMPOSE_COUNT_UNSET:
-		_hud._compose.set_hunt_max(count)
-	if floor != ForageFx.COMPOSE_FLOOR_UNSET:
-		_hud._compose.set_hunt_floor(floor)
-	if improvement != "":
-		_hud._compose.set_hunt_improvement(improvement)
-	_hud._drawercompose.open_herd_compose(herd)
 
-
-## `_compose_herd`'s twin for the herd's JOB: the same count, floor and improvement, dialled after
-## the first open, and the big view opened on it. Answers that view.
+## Open the herd's JOB with a count, floor and improvement dialled after the first open, and the big view
+## opened on it. Answers that view.
 func _job_herd(herd: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET,
 		floor: float = ForageFx.COMPOSE_FLOOR_UNSET, improvement: String = "") -> BigView:
 	_guard_herd_fields(herd, "job_herd")
@@ -1088,7 +1057,7 @@ func _assert_turn_orb(label: String, ok: bool) -> void:
 ## `AutoSizingPanel`, i.e. a plain `Control`: a child's minimum width never reaches it, so a row wider
 ## than the card does not push the card open — it renders past the card's own rect, and whichever
 ## clip or edge it meets first cuts it off. That is what a screenshot showed and an assertion did not:
-## the local-hunt sheet's three intent presets demanded 384px inside a card declared 340, and the
+## the former local-hunt sheet's three intent presets demanded 384px inside a card declared 340, and the
 ## widest rows (the 3-up preset grid, the full-width commit button) were the ones sliced.
 ##
 ## The check is a MEASUREMENT against the card's real width, not against the nominal `CARD_WIDTH` —

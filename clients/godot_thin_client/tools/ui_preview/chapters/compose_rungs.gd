@@ -385,7 +385,7 @@ func run(harness) -> void:
 	# nor `reset_hunt_source` clears it — so a noun resolved from it names the crew after whichever herd
 	# was composed LAST. Tick Corral on a pen-ready herd, then select a WILD one: `is_managed_hunt_source`
 	# read true against the leftover, the header said `ASSIGN HERDERS`, and the stepper built by the very
-	# same render — from the improvement `_build_herd_assign_controls` had just RE-SEEDED — said `Hunters`.
+	# same render — from the improvement the render had just RE-SEEDED — said `Hunters`.
 	# That is the disagreement `_herd_crew_noun` was written to remove, with the sides swapped.
 	#
 	# The two herds must differ in ID (a same-id re-open is not a source change and stages nothing) and

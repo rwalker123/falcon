@@ -296,7 +296,7 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   `arrival_schedule` (a `PackedFloat32Array`; `Hud._as_schedule` coerces a fixture Array/absent to
   packed). Two client surfaces, both presentation over sim numbers — no yield/ecology is re-derived:
   - **Per-source TICK STRIP** (`ui/hud/ArrivalStrip.gd`, a `_draw` Control): under each Current-actions
-    Forage/Hunt row's secondary line (`HudWidgets.build_two_line_stepper` appends it as an indented line 3, inside
+    Forage/Hunt row's secondary line (an indented line 3, inside
     the row container so the section-block/wide-tall packing is untouched), a compact 20-cell strip — one
     cell per upcoming turn, `HEALTHY` = a delivering turn, `LINE_SOFT` = an empty one, ~2px apart. **It
     renders ONLY when the schedule has a GAP** (`ArrivalStrip.has_gap` — at least one `0.0` in the
@@ -3085,7 +3085,7 @@ rung-on-offer slot · policy/⚠ marks · the `−/+`. **Line two is the ACCOUNT
 `+0.97 /turn · 50% left standing` — full width, indented onto the name's own column by
 `WORK_ROW_ACCOUNTS_INDENT` (the icon slot plus its separation, derived rather than measured, the
 stripe living outside both lines' container). One row is therefore `WORK_ROW_TWO_LINE_HEIGHT` — 44px,
-and its three terms are the ones `HudWidgets.build_two_line_stepper` already spends:
+and its three terms are:
 `WORK_ROW_HEIGHT`, `TWO_LINE_STEPPER_SEPARATION`, and a part at `ALLOC_SECTION_FONT_SIZE`, whose
 measured line height is the one `WORK_INSPECTOR_NOTE_LINE_HEIGHT` states. **The board's own 13px type
 has no measured line height anywhere in this client**, which is why the second line takes the strip's

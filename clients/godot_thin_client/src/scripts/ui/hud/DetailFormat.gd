@@ -900,7 +900,7 @@ const HERDERS_SHED_ONE_HOVER := "Animals are drifting off.\nThis herd wants 1 ha
 const HERDERS_SHED_HOVER_FORMAT := "Animals are drifting off.\nThis herd wants %d hands."
 
 # ---- THE STANDING-STOCK ROW, AND ITS KEY NAMES ITS UNIT. `Herd: 6 / 11` counts ANIMALS — the unit
-# the hunt sheet already delivers in — so the card and the sheet finally read in one currency. It
+# the herd's job delivers in — so the card and the job finally read in one currency. It
 # falls back to `Biomass: 821 / 1442` for a species the wire published no `body_mass` for, and the
 # label switches WITH the unit rather than staying put: `Herd 821` invites reading 821 as a head
 # count, which is wrong by the body mass. The two keys are the honest labels for the two readings.
@@ -4486,7 +4486,7 @@ static func herd_summary_lines(herd_data: Dictionary, world_herds: Array,
         lines.append("%s: %s" % [HERD_SIZE_ROW, size_format % size_class.capitalize()])
     # The stock row carries what is standing vs the K its range supports as a `current / max` pair —
     # the convention the tile card's own `Foraging` / `Grazing` rows use, and now in the same unit the
-    # hunt sheet answers in (see `HERD_STOCK_ROW`). K is derived each turn from the graze on the
+    # herd's job answers in (see `HERD_STOCK_ROW`). K is derived each turn from the graze on the
     # herd's range; an overgrazed herd has `biomass > K`, so the pair honestly reads `current > max`
     # (e.g. `15 / 11`) — a FEATURE that makes the overshoot visible in the numbers (the ⚠ row below
     # spells out the consequence), and the reason this is a PAIR rather than a fill percentage. Guard:

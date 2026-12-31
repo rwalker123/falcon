@@ -400,6 +400,7 @@ func run(harness) -> void:
 	# knowledge complete and the rung composed — so both spines are full, and the equality is a real
 	# claim about sequence again.
 	h._record_compose_spine(Spine.COMPOSE_SPINE_KEY_FORAGE)
+	await _assert_compose_sheet_scrolls_when_clamped("the gather sheet")
 
 	# State 2-crop-picker — THE CROP PICKER (flora roster S1), on the longest basket the sim produces
 	# (5 named plants). Under 🌱 Cultivate the selection must land on the HIGHEST-SHARE LEGAL row —
@@ -886,7 +887,7 @@ func run(harness) -> void:
 	# that will take seed. `can_sow` is a DIFFERENT flag from `can_cultivate`, so only Wild Emmer stays
 	# legal here and Hazel/Ground Nut join the greyed rows: the two frames side by side are what prove
 	# the gate reads the composed rung's own flag rather than one "can be farmed" bit.
-	# **DIALLED AFTER THE FIRST OPEN, THEN RE-OPENED — the plant twin of `_compose_herd`'s contract.**
+	# **DIALLED AFTER THE FIRST OPEN, THEN RE-OPENED — the plant twin of `_job_herd`'s contract.**
 	# `_show_tile` closes any open sheet, and a close now ENDS the composition
 	# (`DrawerComposeController._on_compose_sheet_closed`), so a rung dialled before the first open is
 	# re-seeded away by the source-changed branch exactly as a pre-open `set_hunt_max` always was.
@@ -1051,3 +1052,30 @@ func run(harness) -> void:
 	h._compose_forage(TileFx.tended_tile_fixture())
 	await h._settle()
 	await h._save("forage_cultivate_done")
+
+
+## A compose sheet squeezed short of its content scrolls inside its card (`ComposeSheet`).
+func _assert_compose_sheet_scrolls_when_clamped(state: String) -> void:
+	var sheet: ComposeSheet = h._hud._drawercompose._compose_sheet
+	if sheet == null or not sheet.visible or sheet._panel == null:
+		h._assert_hud("%s has an open compose sheet to squeeze" % state, false)
+		return
+	var roomy: float = sheet._card.size.y
+	var room: float = sheet._panel.get_combined_minimum_size().y
+	var restore: float = sheet._card.bottom_margin
+	sheet._card.bottom_margin = maxf(
+		sheet.size.y - sheet._card.global_position.y - room, restore)
+	sheet.refit()
+	await h._settle(false)
+	var clamped: float = sheet._card.size.y
+	var demanded: float = sheet._panel.get_combined_minimum_size().y
+	var scrolling := sheet._scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED
+	h._assert_hud("%s squeezed to %.0f: the card really is clamped short of its roomy height (%.0f, was %.0f)"
+		% [state, room, clamped, roomy], clamped < roomy)
+	h._assert_hud("%s squeezed to %.0f: a sheet that no longer fits turns its internal scroll ON"
+		% [state, room], scrolling)
+	h._assert_hud("%s squeezed to %.0f: …and the card still holds the panel it draws (%.0f demanded, %.0f card)"
+		% [state, room, demanded, clamped], clamped >= demanded - Spine.COMPOSE_FIT_SLACK)
+	sheet._card.bottom_margin = restore
+	sheet.refit()
+	await h._settle(false)

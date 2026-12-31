@@ -21,7 +21,7 @@ class_name HudWidgets
 ## EVERYTHING HERE IS `static` AND STATELESS — no node, no `_hud`, no snapshot cache. That is the
 ## invariant that makes the file safe to call from anywhere, and it is worth defending: if a function
 ## you want to add needs HUD state, pass the state in as a parameter instead of holding it (see
-## `build_worker_stepper`'s `current_turn`, the one such parameter here).
+## `build_yields_row`'s `header`).
 ##
 ## WHAT DELIBERATELY DID NOT MOVE. A factory that EMITS a HudLayer signal is not a widget factory —
 ## `_build_extend_pen_control` wires straight into `extend_pen_requested`, so it stays on `HudLayer`
@@ -34,150 +34,6 @@ class_name HudWidgets
 ## `Module.X`. Word/format VOCABULARY lives next door in
 ## `HudFormat`, which this file calls freely (both are static); the split is so `FactionReadouts` can
 ## depend on the formatting without importing a widget factory.
-
-## A "<label>   − N +" worker-count row. `on_change` is called with the new count
-## when either stepper is pressed. `plus_enabled` gates the + (e.g. no idle workers).
-## `status` is the row's action status (`FoodIcons.STATUS_WORKING` for a confirmed forage/hunt
-## source; "" for the band-wide Scout/Warrior roles, which report no per-action state), and
-## `pending` marks an optimistic (not-yet-confirmed) ORDER, which overrides the status: the row
-## renders the `◌` glyph instead of `●` and its label reads amber, tying it to the amber pending hex
-## on the map. Either way the state is a GLYPH, never a word — `tooltip` carries the words (see the
-## action-status vocabulary above); the status line is appended to it here so every caller composes
-## it the same way.
-## `on_focus_source` (optional) makes the LABEL a clickable inline link that jumps the map to the
-## row's source — a Forage tile / a hunted herd's live tile. It is a separate child from the
-## steppers, so the −/+ buttons keep working untouched and the count stays right-aligned. Band-wide
-## roles (Scout/Warrior) have no tile, so they pass nothing and keep a plain Label.
-## `status_line` (default "") is the OPT-IN to the two-line form used ONLY by the Forage/Hunt
-## Current-actions rows: when non-empty the title (icon + action + location) + the −/+ stepper ride
-## line 1, and the yield/policy text (`status_line`) + the status glyph + the ⚠/overstaff notes
-## drop to an indented, smaller secondary line 2 that WRAPS rather than widening the panel. When "",
-## every existing caller (Scout/Warrior, the compose steppers) renders the unchanged single-line HBox.
-## `arrival_schedule` (default empty) is the source's projected per-turn deliveries. When it has a GAP
-## (`ArrivalStrip.has_gap`) the two-line form gains a third, indented line: the arrival tick strip that
-## shows WHEN the steady average actually lands. A continuous source (or an unprojected row) has no
-## lumpiness to explain and gets no strip. Ignored by the single-line form.
-## `current_turn` is the ONE piece of HUD state this module needs — the sim turn the arrival strip
-## labels its cells from (`HudLayer._band_labor.current_turn()`, threaded in rather than held). It is
-## read ONLY on the two-line + gappy-schedule path, so it defaults to `ArrivalStrip`'s own
-## `UNKNOWN_TURN` sentinel (which that Control already handles by labelling cells relatively) — a
-## caller that passes an `arrival_schedule` owes the strip its turn.
-static func build_worker_stepper(label_text: String, count: int, plus_enabled: bool, on_change: Callable, pending: bool = false, warn: bool = false, tooltip: String = "", note: String = "", on_focus_source: Callable = Callable(), status: String = "", muted_note: String = "", status_line: String = "", arrival_schedule: PackedFloat32Array = PackedFloat32Array(), current_turn: int = ArrivalStrip.UNKNOWN_TURN) -> Control:
-    # Pending is a state of the ORDER, so it wins the glyph slot over whatever the action is doing.
-    var status_key := FoodIcons.STATUS_PENDING if pending else status
-    var row_tooltip := HudFormat.append_status_tooltip(tooltip, status_key)
-    # Pending tints the row's IDENTITY amber (the title — it ties to the amber pending hex on the map);
-    # a settled row reads plain INK.
-    var row_ink: Color = HudStyle.WARN if pending else HudStyle.INK
-    if status_line != "":
-        return build_two_line_stepper(
-            label_text, count, plus_enabled, on_change, warn, row_tooltip, note,
-            on_focus_source, status_key, muted_note, status_line, row_ink, arrival_schedule,
-            current_turn)
-    var row := HBoxContainer.new()
-    row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    row.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    if row_tooltip != "":
-        row.tooltip_text = row_tooltip
-    var row_text := label_text + HudFormat.row_glyph_suffix(FoodIcons.for_status(status_key))
-    row.add_child(build_row_name_label(row_text, row_ink, row_tooltip, on_focus_source))
-    # Overhunting flag: a WARN-tinted ⚠ sits directly after the label (before the stepper), so an
-    # overdrawn herd row pops without recoloring the whole label. Forage never trips this.
-    if warn:
-        row.add_child(build_warn_flag(HudStyle.WARN, row_tooltip))
-    # Overstaffing note ("· only 1 of 5 working"): WARN-tinted, sits after the label/⚠ so the wasted
-    # labor reads at a glance without recoloring the whole row. Deliberately NOT the ⚠ flag — that
-    # means "overdrawing" (ecological); this means "extra workers idle here" (see
-    # `SourceForecast.source_yield_readout`). The tooltip carries the full explanation.
-    if note != "":
-        row.add_child(build_row_note_label(note, HudStyle.WARN, row_tooltip))
-    # Muted (INK_FAINT) small print: the forecast's yield BAND (`SourceForecast.yield_range_clause`).
-    if muted_note != "":
-        row.add_child(build_row_note_label(muted_note, HudStyle.INK_FAINT, row_tooltip))
-    # A spacer (not name_label's expand) pushes the −/+ stepper to the right edge, keeping the
-    # label + ⚠ adjacent at the left.
-    var spacer := Control.new()
-    spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    row.add_child(spacer)
-    add_stepper_controls(row, count, plus_enabled, on_change)
-    return row
-
-## The two-line form of a worker-stepper row (see `build_worker_stepper`'s `status_line`): line 1 =
-## the clickable title + spacer + −/+ stepper; line 2 = an indented, smaller secondary status carrying
-## the yield/policy text, the status glyph, then the ⚠/overstaff notes — the SAME per-part
-## colors the single-line path uses, just relocated below. Pending tints the TITLE amber (row 1's
-## identity) and shows the ◌ glyph on row 2.
-static func build_two_line_stepper(label_text: String, count: int, plus_enabled: bool, on_change: Callable, warn: bool, row_tooltip: String, note: String, on_focus_source: Callable, status_key: String, muted_note: String, status_line: String, row_ink: Color, arrival_schedule: PackedFloat32Array,
-        current_turn: int) -> VBoxContainer:
-    var col := VBoxContainer.new()
-    col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    col.add_theme_constant_override("separation", HudWorkVocab.TWO_LINE_STEPPER_SEPARATION)
-    # Line 1: title + spacer + stepper. The status glyph is NOT appended to the title here (it lives on
-    # line 2); the title keeps its click-to-jump link (or a plain Label for band-wide roles).
-    var title_row := HBoxContainer.new()
-    title_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    title_row.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    title_row.add_child(build_row_name_label(label_text, row_ink, row_tooltip, on_focus_source))
-    var spacer := Control.new()
-    spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    title_row.add_child(spacer)
-    add_stepper_controls(title_row, count, plus_enabled, on_change)
-    col.add_child(title_row)
-    # Line 2: indented, smaller, wrapping status. A MarginContainer insets it past the icon; an
-    # HFlowContainer wraps the parts to the next line rather than widening the panel (its min width is
-    # the widest single part, small by construction).
-    var status_margin := MarginContainer.new()
-    status_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    status_margin.add_theme_constant_override("margin_left", int(HudWorkVocab.STATUS_LINE_INDENT))
-    var status_flow := HFlowContainer.new()
-    status_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    status_flow.add_theme_constant_override("h_separation", HudWorkVocab.STATUS_LINE_SEPARATION)
-    if row_tooltip != "":
-        status_flow.tooltip_text = row_tooltip
-    # The yield + policy glyph the caller composed (INK), then the status glyph (row_ink — WARN with the
-    # ◌ when pending, tying it to the amber title), then ⚠ (WARN), the overstaff note (WARN), and the
-    # muted yield band (INK_FAINT).
-    status_flow.add_child(build_status_part(status_line, HudStyle.INK))
-    var status_glyph := FoodIcons.for_status(status_key)
-    if status_glyph != "":
-        status_flow.add_child(build_status_part(status_glyph, row_ink))
-    if warn:
-        status_flow.add_child(build_warn_flag(HudStyle.WARN, row_tooltip, HudWorkVocab.ALLOC_SECTION_FONT_SIZE))
-    if note != "":
-        status_flow.add_child(build_status_part(note, HudStyle.WARN))
-    if muted_note != "":
-        status_flow.add_child(build_status_part(muted_note, HudStyle.INK_FAINT))
-    status_margin.add_child(status_flow)
-    col.add_child(status_margin)
-    # Line 3 (only when the deliveries are LUMPY): the arrival tick strip, indented onto the same
-    # gutter as line 2 so it reads as part of the row's secondary information. It stays INSIDE this
-    # row's container, so the panel's section-block layout and the wide/tall packing are untouched.
-    if ArrivalStrip.has_gap(arrival_schedule):
-        var strip_margin := MarginContainer.new()
-        strip_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        strip_margin.add_theme_constant_override("margin_left", int(HudWorkVocab.STATUS_LINE_INDENT))
-        var strip := ArrivalStrip.new()
-        strip.set_schedule(arrival_schedule, current_turn)
-        strip_margin.add_child(strip)
-        col.add_child(strip_margin)
-    return col
-
-## The clickable title (or plain Label) shared by both stepper forms. `on_focus_source` (when valid)
-## makes it an inline link that jumps the map to the source; a band-wide role passes nothing.
-static func build_row_name_label(text: String, ink: Color, row_tooltip: String, on_focus_source: Callable) -> Control:
-    if on_focus_source.is_valid():
-        var link := Button.new()
-        link.text = text
-        link.alignment = HORIZONTAL_ALIGNMENT_LEFT
-        HudStyle.apply_link_button(link, ink)
-        link.tooltip_text = (row_tooltip + SourceForecast.TOOLTIP_LINE_SEPARATOR if row_tooltip != "" else "") + HudWorkVocab.SOURCE_ROW_FOCUS_HINT
-        link.pressed.connect(func() -> void: on_focus_source.call())
-        return link
-    var plain := Label.new()
-    plain.text = text
-    plain.add_theme_color_override("font_color", ink)
-    set_label_tooltip(plain, row_tooltip)
-    return plain
 
 ## The overdraw flag as a Control: the bundled `warn` art tinted `color` (a lone glyph leading its own
 ## cell, so it is a TextureRect rather than a Label), or the glyph Label when the art is missing. The
@@ -638,20 +494,6 @@ static func build_map_link(on_press: Callable) -> Button:
     link.set_meta(HudComposeVocab.SHOW_ON_MAP_META, true)
     link.pressed.connect(func() -> void: on_press.call())
     return link
-
-## A one-line BBCode readout inside the assign controls (the live forecast / yield preview).
-## Sized like the hint lines it sits among, but BBCode-capable so the forecast keeps its state colors.
-static func forecast_label(bbcode: String) -> RichTextLabel:
-    var label := RichTextLabel.new()
-    label.bbcode_enabled = true
-    label.fit_content = true
-    label.scroll_active = false
-    label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    label.add_theme_font_size_override("normal_font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-    label.add_theme_stylebox_override("normal", HudStyle.empty_stylebox())
-    label.text = bbcode
-    return label
 
 # ---- Zone chrome (the containers all three zones + the flat fallback host are built from) --------
 
@@ -1249,22 +1091,6 @@ const CREW_ROW_LABEL_META := "crew_row_label"
 ## The VERDICT line, as `Control` meta — value is the severity (`SourceForecast.VERDICT_*`), which is
 ## the assertable half: the sentence carries turn counts and percentages that move with the fixture.
 const VERDICT_META := "verdict"
-## **THE PRE-LAUNCH FIGHT'S ONE REMAINING LINE** (`docs/plan_hunt_through_combat.md` §2.1 / §6.5), with
-## a meta because it must be assertable by ABSENCE as well as by presence — a pen and the whole plant
-## web render none, and that emptiness is the byte-identity claim this arc has to hold.
-##
-## **THE ENGAGEMENT FIGURE'S OWN META WENT WITH THE LINE** (`One hunter brings 10 Wild Fowl into
-## contact.`): a species constant that never moved with anything the player was dialling. So did the
-## gate's WINNABLE face (`0.1 hunter-turns to bring one down`) — the meta now only ever rides a
-## refusal, and a winnable fight renders no line at all, which `Readout.HUNT_GATE_ABSENT` is the
-## assertion for.
-const HUNT_GATE_META := "hunt_gate"
-
-# ⛔ **RETIRED: `HUNT_CREW_SPLIT_META`**, the handle on the split line above. It took a SECOND meta
-# rather than riding the gate's *"for the reason that one is read by value: `HUNT_GATE_META` is `true`
-# exactly when the fight is refused, so a split line wearing it would answer 'the sheet says this
-# fight is winnable' to a harness asking whether it is blocked"* — a good rule, and it retires with
-# the only node that ever wore it. `HUNT_GATE_META` is untouched.
 
 ## --- THE CARGO ROW'S HANDLES (issue #620) --------------------------------------------------------
 ## A shipment cargo row, as `HBoxContainer` meta, carrying the row's own KEY
@@ -1432,9 +1258,9 @@ static func _policy_rung_line(text: String, tint: Color, font_size: int) -> Labe
 ##
 ## `takes` is keyed by PRESET (`SourceForecast.FLOOR_PRESET_*`), each a `{compact, full}` pair, and may
 ## carry a THIRD key — **`note`**, a caveat on the metric appended under the tooltip's name + metric
-## line. It exists for the hunt sheet's averaging-window disclaimer
+## line. It exists for a hunt's averaging-window disclaimer
 ## (`HudComposeVocab.HUNT_AVG_WINDOW_FORMAT`), which qualifies the rate on the very face it hangs off,
-## and which as a standing body line made the hunt sheet read a paragraph longer than the forage sheet
+## and which as a standing body line made a hunt read a paragraph longer than a forage
 ## beside it. A picker whose takes carry no `note` (forage, expedition) is unchanged.
 ##
 ## **NO PRESET IS EVER GATED** — a floor has no prerequisite and never retires, exactly as a stance
@@ -1614,9 +1440,8 @@ static func build_floor_chart(model: Dictionary, on_change: Callable) -> VBoxCon
 # that message at all, we have the stalking kit message, it seems the second is redundant, you can
 # remove it."* Two sentences about one shortfall, on one sheet.
 #
-# **THE GATE'S REFUSAL IS NOT THIS AND DID NOT GO WITH IT.** `HUNT_GATE_META` and the DANGER line it
-# tags are untouched: a fight the party cannot make at all still says so. What was removed is the
-# CLEARED-gate half. `SourceForecast.hunt_crew_split_model` went with the mount, and
+# **THE GATE'S REFUSAL IS NOT THIS AND DID NOT GO WITH IT**: a fight the party cannot make at all still
+# says so. What was removed is the CLEARED-gate half. `SourceForecast.hunt_crew_split_model` went with the mount, and
 # `labor-ui.md` → "RETIRED — the hunt crew-split sentence" records what the removal costs.
 
 ## The three handles a stacked action button's parts are found by — the CELL a caller mounts, the
@@ -1720,15 +1545,6 @@ static func mute_button_face(root: Control) -> void:
         if child is Control:
             mute_button_face(child as Control)
 
-static func _pill_face_line(text: String, tint: Color, font_size: int) -> Label:
-    var label := Label.new()
-    label.text = text
-    label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    label.add_theme_color_override("font_color", tint)
-    label.add_theme_font_size_override("font_size", font_size)
-    return label
-
 ## Severity → the dot and the text tint, in the raid verdict's own ok/slow/blocked vocabulary. Kept
 ## beside the widget rather than on `SourceForecast`, which states the verdict and owns no palette.
 ## **BUILT IN `apply_palette`, NOT HERE** — its values are themed `HudStyle` colours, which are
@@ -1748,8 +1564,7 @@ static func apply_palette() -> void:
 const VERDICT_DOT := "●"
 const VERDICT_DOT_FONT_SIZE := 9
 
-## **A VERDICT LINE** — a `{severity, text}` sentence with its severity dot: the hunt sheet's
-## binding limit, a curveless deposit's reach (`HudDepositVocab.deposit_verdict`).
+## **A VERDICT LINE** — a `{severity, text}` sentence with its severity dot: a curveless deposit's reach (`HudDepositVocab.deposit_verdict`).
 ## The compose sheet's rot bullet (#706) carries this meta with its own text, so a harness reads what
 ## was drawn under the PER TURN numbers.
 const WORK_PARTY_ROT_META := &"work_party_rot"
@@ -1813,20 +1628,14 @@ static func build_readout_box(parent: Container) -> VBoxContainer:
 ## take whether or not a rung is going up. `has_after` is the only fact left that can key the caption,
 ## and it is read from the ROWS here — the one place that knows — so the caption and the marks under
 ## it cannot be composed separately.
-## `header_suffix` QUALIFIES the resolved caption instead of replacing it — which `header` cannot do,
-## the two states it forks on (`now → after` or not) being resolved in here off the rows. The hunt
-## sheet's *" · at the likely take"* is what wants it: those readings are single numbers under a take
-## line that carries a band, and the caption is the only thing that can say which point of it they are
-## quoted at. It is appended to a caller-supplied `header` too, so the two never fight.
 static func build_yields_row(rows: Array, number_tint: Color, note: String, note_tint: Color,
-        header: String = "", header_suffix: String = "") -> VBoxContainer:
+        header: String = "") -> VBoxContainer:
     var block := VBoxContainer.new()
     block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     block.add_theme_constant_override("separation", HudComposeVocab.READOUT_YIELD_V_SEPARATION)
     var has_after := rows.any(func(row: Dictionary) -> bool:
         return row.has(SourceForecast.YIELD_ROW_AFTER))
-    var caption := (header if header != "" \
-        else SourceForecast.yield_row_header(has_after)) + header_suffix
+    var caption := header if header != "" else SourceForecast.yield_row_header(has_after)
     block.add_child(alloc_section_label(caption))
     var flow := HFlowContainer.new()
     flow.set_meta(YIELDS_ROW_META, true)

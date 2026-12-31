@@ -38,7 +38,7 @@ var h
 ## passing two unexplained zeros. It is what makes those calls read as *this web has no reach arm*.
 const PLANT_NO_BODY := 0.0
 
-# "leave the floor alone" for `_compose_herd`'s optional argument — a sentinel OUTSIDE the legal
+# "leave the floor alone" for `_job_herd`'s optional argument — a sentinel OUTSIDE the legal
 # `0..1` range, since every real floor including `0` is a value a frame may want to dial.
 const HAY_MEADOW_FODDER_PER_BIOMASS := 0.005
 

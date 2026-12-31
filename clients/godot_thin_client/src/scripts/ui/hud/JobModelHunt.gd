@@ -418,8 +418,10 @@ static func _turns_section(gathered: Dictionary) -> Dictionary:
 	if words != "" and words != J.NONE_HOME and words != J.NOTHING_YET:
 		words = "%s %s" % [words, J.A_TURN]
 	if takes.is_empty():
-		return {} if words == "" else {J.KIND: J.S_TURNS, J.SIDE: 0, "title": J.NEXT_ONE, "sum": "",
-			"values": [], "words": words}
+		var new_posting := not _states_the_row(gathered) and bool((gathered["take"]["home"] as Dictionary).get(
+			DrawerComposeController.YIELD_MODEL_HOME_RATE, false))
+		return {} if words == "" else {J.KIND: J.S_TURNS, J.SIDE: 0,
+			"title": J.ONCE_RUNNING if new_posting else J.NEXT_ONE, "sum": "", "values": [], "words": words}
 	var total := 0.0
 	for value: float in takes:
 		total += value
@@ -521,8 +523,6 @@ static func _notes(gathered: Dictionary) -> Array:
 			ForecastQuery.STATE_FAILED:
 				lines.append(JobModel.line(HudComposeVocab.FORECAST_FAILED_FORMAT
 					% String(view.get("error", "")), true))
-	if not (f["gate"] as Dictionary).is_empty():
-		lines.append(JobModel.line(String(f["gate"]["text"]), true))
 	if String(f["gear_short"]) != "":
 		lines.append(JobModel.line(String(f["gear_short"]), true))
 	if not need:
@@ -548,9 +548,6 @@ static func _notes(gathered: Dictionary) -> Array:
 	var teaching: Dictionary = chart.get("teaching_note", {})
 	if String(teaching.get("text", "")) != "":
 		lines.append(JobModel.line(String(teaching["text"])))
-	var hint := HudFormat.floor_hint(float(f["floor"]), SourceForecast.LABOR_KIND_HUNT)
-	if hint != "":
-		lines.append(JobModel.line(hint))
 	if bool(f["migratory"]):
 		lines.append(JobModel.line(HudComposeVocab.MOVE_CAMP_HINT))
 	var preview: Dictionary = gathered["preview"]

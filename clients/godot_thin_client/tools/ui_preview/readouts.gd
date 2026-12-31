@@ -220,21 +220,6 @@ static func verdict_severity(root: Node) -> String:
 	var node := Q.find_meta_node(root, HudWidgets.VERDICT_META)
 	return String((node as Control).get_meta(HudWidgets.VERDICT_META, "")) if node != null else ""
 
-## **WHERE THE YIELDS BLOCK SITS AMONG ITS HOST'S CHILDREN** — `-1` when no readout rendered at all,
-## which is what makes an index claim a claim rather than a vacuous pass on an empty sheet.
-##
-## **`0` IS THE "NOTHING ABOVE `NEXT TURN`" CLAIM, ASKED STRUCTURALLY.** The hunt sheet used to mount
-## a take estimate line above the caption — `≈0.75 WILD BOAR/TURN · 0 – 1 · ABOUT ONE EVERY 1.3
-## TURNS` — restating a rate the binding-limit sentence below the rows already carried. Anything put
-## back in that slot takes index 0 and pushes the block to 1, so this reads the DEFECT rather than a
-## string, and a replacement line worded differently cannot slip past it.
-static func yields_block_index(root: Node) -> int:
-	var row := Q.find_meta_node(root, HudWidgets.YIELDS_ROW_META)
-	var block := (row as Node).get_parent() if row != null else null
-	if block == null or block.get_parent() == null:
-		return -1
-	return block.get_index()
-
 ## Every Label text under `root`, in tree order — the rung face's lines as they are stacked.
 static func face_lines(root: Node) -> Array[String]:
 	var lines: Array[String] = []
@@ -368,32 +353,6 @@ static func detail_excerpt(bbcode: String, key: String) -> String:
 		return DETAIL_EXCERPT_ABSENT
 	return bbcode.substr(at, DETAIL_EXCERPT_CHARS)
 
-## **THE PRE-LAUNCH FIGHT'S TWO LINES** (`docs/plan_hunt_through_combat.md` §2.1 / §6.5), each read by
-## its OWN meta. Two readers rather than one, because the lines are composed from disjoint wire terms
-## — `engageRate` against `hunterAttack` / `defense` / `durability` — so a single handle would let one
-## regress while an assertion on the other went on passing.
-##
-## `""` when the line is absent, which is a REAL reading and half of what each is asserted on: a pen
-## and the whole plant web must render neither, and a `contains` assertion fails on `""` rather than
-## being satisfied by it.
-static func hunt_gate_line(root: Node) -> String:
-	var node := Q.find_meta_node(root, HudWidgets.HUNT_GATE_META)
-	return plain_glyph_text(node as RichTextLabel) if node is RichTextLabel else ""
-
-## The hunt-gate line's `⚠` drawn as the bundled warn ART (an `[img]` in the label's BBCode) rather than the
-## glyph text. False when the line is absent.
-static func hunt_gate_wears_warn_art(root: Node) -> bool:
-	var node := Q.find_meta_node(root, HudWidgets.HUNT_GATE_META)
-	return node is RichTextLabel and (node as RichTextLabel).text.contains(
-			String(SymbolSprites.SPRITE_PATHS[SymbolSprites.KEY_WARN])) \
-		and not (node as RichTextLabel).text.contains(SymbolSprites.WARN_GLYPH)
-
-# ⛔ **RETIRED: `hunt_crew_split_line(root)`** — the split party's line, read by its own
-# `HUDWidgets.HUNT_CREW_SPLIT_META`. Both the sentence and the meta are gone: Ray removed it as
-# redundant with the kit line the same sheet carries (*"we have the stalking kit message, it seems the
-# second is redundant, you can remove it."*). `hunt_gate_line` above is NOT this one and stays — a
-# fight the party cannot make at all still states its refusal.
-
 ## **THE KIT ROW'S HINT LINE** — `attack 20.0 · carry 40.0 per hunter · 4 of 6 equipped · spears 74 ·
 ## sled 58`. A plain `Label` carrying `KitRoster.KIT_HINT_META`, so a harness makes its claim about
 ## the LINE rather than about a string that happens to appear on the sheet. `""` when no kit row
@@ -401,25 +360,6 @@ static func hunt_gate_wears_warn_art(root: Node) -> bool:
 static func kit_hint_line(root: Node) -> String:
 	var node := Q.find_meta_node(root, KitRoster.KIT_HINT_META)
 	return (node as Label).text if node is Label else ""
-
-## What `hunt_gate_blocked` answers when NO gate line rendered at all. A third state, not a `false`:
-## "the sheet says the fight is winnable" and "the sheet says nothing about the fight" are different
-## findings, and collapsing them would let a vanished line pass an is-not-blocked assertion.
-const HUNT_GATE_ABSENT := -1
-
-const HUNT_GATE_WINNABLE := 0
-
-const HUNT_GATE_BLOCKED := 1
-
-## **IS THE FIGHT UNWINNABLE, STRUCTURALLY?** — off the gate line's own meta value, never off its
-## words. The refusal and the effort figure are ONE line in two states, so a text match would have to
-## re-type the copy it is checking and would pass the moment either sentence was reworded.
-static func hunt_gate_blocked(root: Node) -> int:
-	var node := Q.find_meta_node(root, HudWidgets.HUNT_GATE_META)
-	if node == null:
-		return HUNT_GATE_ABSENT
-	return HUNT_GATE_BLOCKED if bool((node as Control).get_meta(HudWidgets.HUNT_GATE_META, false)) \
-		else HUNT_GATE_WINNABLE
 
 ## The index of the `Key: value` row with this key, or -1. Matches the key EXACTLY (up to the
 ## `DetailFormat` separator) so `Foraging` cannot be found by a row that merely mentions it.
