@@ -9,7 +9,7 @@ extends RefCounted
 ## on its own -- that the rung card is a window drawn ABOVE the sheet that opened it.
 
 ## The checkpoints this chapter owes the walk -- assertions made plus frames saved, as a FLOOR.
-const EXPECTED_CHECKPOINTS := 255
+const EXPECTED_CHECKPOINTS := 253
 
 ## ONE CREW FIGURE FOR A SITE: one harvester on a patch whose sow has four builders on it reads 5 on the
 ## sheet, the tile card's land row and the Work row, split `1 harvesting · 4 building`.
@@ -48,7 +48,6 @@ func run(harness) -> void:
 	h._hud._band_labor._player_band = BandFx.band_fixture()
 	h._hud._band_labor._player_bands = [h._hud._band_labor.player_band()]
 	await _forage_sheet_strip()
-	await _hunt_sheet_strip()
 	await _worked_sheet_strip()
 	await _hands_to_bench_strip()
 	await _site_crew_states()
@@ -98,17 +97,6 @@ func _forage_sheet_strip() -> void:
 	h._hud._rungcard.dismiss()
 	await h._settle()
 	h._assert_hud("…and it dismisses", not h._hud._rungcard.is_open())
-
-## The hunt sheet: the same strip on an animal source.
-func _hunt_sheet_strip() -> void:
-	var herd := HerdFx.herd_fixture()
-	h._hud._compose.reset_hunt_source()
-	h._show_herd(herd)
-	h._compose_herd(herd)
-	await h._settle()
-	var sheet = h._hud._drawercompose._compose_sheet
-	await h._save("work_strip_hunt_sheet")
-	h._assert_hud("the hunt sheet mounts ONE work strip", ForageFx.find_strip(sheet) != null)
 
 ## A WORKED source's sheet: the same strip, the chip FILLING to the build's progress, and the footer's
 ## `Show on map` link at the left of `Done` / `Stop working here`.

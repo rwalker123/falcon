@@ -845,6 +845,26 @@ func _compose_herd(herd: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET,
 	_hud._drawercompose.open_herd_compose(herd)
 
 
+## `_compose_herd`'s twin for the herd's JOB: the same count, floor and improvement, dialled after
+## the first open, and the big view opened on it. Answers that view.
+func _job_herd(herd: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET,
+		floor: float = ForageFx.COMPOSE_FLOOR_UNSET, improvement: String = "") -> BigView:
+	_guard_herd_fields(herd, "job_herd")
+	ForageFx.floorify(herd)
+	var herd_id := String(herd["id"])
+	_hud._drawercompose.open_herd_job(herd_id)
+	if count != Spine.COMPOSE_COUNT_UNSET or floor != ForageFx.COMPOSE_FLOOR_UNSET or improvement != "":
+		if count != Spine.COMPOSE_COUNT_UNSET:
+			_hud._compose.set_hunt_max(count)
+		if floor != ForageFx.COMPOSE_FLOOR_UNSET:
+			_hud._compose.set_hunt_floor(floor)
+		if improvement != "":
+			_hud._compose.set_hunt_improvement(improvement)
+		_hud._drawercompose.open_herd_job(herd_id)
+	_hud._jobs.open_big()
+	return _hud._jobs.view
+
+
 ## The LAND card's Foraging DOOR (the row that opens the forage sheet), found through the rendered
 ## markup of `%TileDetail` -- `""` where the row is no door. See `ui_preview/door_query.gd`.
 func _forage_door_meta() -> String:

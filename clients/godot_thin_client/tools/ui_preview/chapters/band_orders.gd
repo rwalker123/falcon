@@ -11,6 +11,7 @@ extends RefCounted
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
@@ -631,22 +632,26 @@ func _hunt_sheets() -> void:
 	_push(band)
 	var herd: Dictionary = HerdFx.herd_fixture()
 	h._show_herd(herd)
-	h._compose_herd(herd)
+	h._job_herd(herd)
 	await h._settle()
 	await h._save("band_orders_hunt_chief")
-	h._assert_hud("a chief's hunt row wears his strip", _has_text("Orrin hunts this for"))
-	h._assert_hud("…naming the food order", _find_meta(_sheet(), BandOrdersSheets.META_ORDER_LINK) != null)
+	var quiet: Array = h._hud._jobs.model().get("quiet", [])
+	h._assert_hud("a chief's hunt says he sends them (%s)" % [quiet], str(quiet).contains("Orrin sends them"))
+	h._assert_hud("…and those words open his order", quiet.any(func(q: Dictionary) -> bool:
+		return String((q.get("action", {}) as Dictionary).get(JobVocab.OP, "")) == JobVocab.OP_ORDER))
 	_sent.clear()
-	h._assert_hud("Crew it yourself is live", _press(BandOrdersSheets.META_RELEASE))
+	h._assert_hud("Crew it yourself is live", _job_press(JobVocab.CREW_YOURSELF))
 	h._assert_hud("…and releases that herd (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d food release %s" % [int(band["band_id"]), HERD_ID])
 	var mine := chief_band(true, true, true, 12.0, 4.0, false)
 	_push(mine)
-	h._compose_herd(herd)
+	h._job_herd(herd)
 	await h._settle()
 	await h._save("band_orders_hunt_yours")
-	h._assert_hud("a player's hunt row is offered to him", _has_text("Orrin could hunt this for the food order."))
+	h._assert_hud("a player's hunt row is offered to him (%s)" % [_job_verbs()],
+		_job_verbs().has("Let Orrin"))
 	_sent.clear()
-	_press(BandOrdersSheets.META_CLAIM)
-	h._assert_hud("Hand it to Orrin claims that herd (got `%s`)" % _last_line(),
+	_job_press("Let Orrin")
+	h._assert_hud("Let Orrin claims that herd (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d food claim %s" % [int(mine["band_id"]), HERD_ID])
+	h._hud._jobs.close()

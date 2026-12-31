@@ -14,13 +14,14 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 31
+const EXPECTED_CHECKPOINTS := 28
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
-const Readout := preload("res://tools/ui_preview/readouts.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
@@ -102,18 +103,9 @@ func _use_band(band: Dictionary) -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 
-func _open(herd: Dictionary) -> void:
+func _open(herd: Dictionary) -> BigView:
 	h._show_herd(herd)
-	h._compose_herd(herd, CREW)
-
-func _box(sheet: Control) -> CheckBox:
-	var node := Q.find_meta_node(sheet, HudComposeVocab.MOVE_CAMP_BOX_META)
-	return node as CheckBox if node is CheckBox else null
-
-## The box's and the party section's vertical positions in the sheet, so "above" is measured on the
-## rendered layout and not assumed from the build order.
-func _y_of(node: Control) -> float:
-	return node.get_global_rect().position.y
+	return h._job_herd(herd, CREW)
 
 ## The curve length the fixture's crew-take answer is asked for when the harness reads it back.
 const NEED_CURVE_WORKERS := 12
@@ -173,32 +165,23 @@ func run(harness) -> void:
 		_sent_lines.append(String(MAIN_SCRIPT.format_assign_labor(p).get("line", "")))
 	h._hud.assign_labor_requested.connect(recorder)
 
-	# State 1 — A MIGRATORY herd, unchecked by default: the box and its one dim line, directly above the
-	# WORK PARTY section.
+	# State 1 — A MIGRATORY herd, off by default: the heading's switch and its note line.
 	var herd := _herd(MIGRATORY)
 	_use_band(_band(false, String(herd["id"])))
-	_open(herd)
+	var job := _open(herd)
 	await h._settle()
 	await h._save("herd_follow_unchecked")
 	h._assert_hud("unticked: the crew-take ask went out and carries no `follow`",
 		not _crew_asks.is_empty() and not bool((_crew_asks[-1] as Dictionary).get("follow", false)))
 	var unticked_asks := _crew_asks.size()
-	var sheet: Control = h._hud._drawercompose._compose_sheet
-	var box := _box(sheet)
-	h._assert_hud("a migratory herd's sheet carries the Move camp box", box != null)
-	h._assert_hud("…worded exactly `%s`" % HudComposeVocab.MOVE_CAMP_LABEL,
-		box != null and box.text == HudComposeVocab.MOVE_CAMP_LABEL)
-	h._assert_hud("…unchecked by default", box != null and not box.button_pressed)
-	h._assert_hud("…with its one dim sub-line `%s`" % HudComposeVocab.MOVE_CAMP_HINT,
-		Q.has_label_containing(sheet, HudComposeVocab.MOVE_CAMP_HINT))
-	var party := Q.find_meta_node(sheet, HudWidgets.WORK_PARTY_SECTION_META)
-	h._assert_hud("…and the WORK PARTY section is mounted (the 'above' claim has something to measure)",
-		party != null)
-	h._assert_hud("…the box sits ABOVE the WORK PARTY section",
-		box != null and party is Control and _y_of(box) < _y_of(party as Control))
+	var box := JobReadout.button(job, JobVocab.MOVE_CAMP) as LookStyle.LookLink
+	h._assert_hud("a migratory herd's job carries the `%s` switch" % JobVocab.MOVE_CAMP, box != null)
+	h._assert_hud("…off by default", box != null and not box.marked)
+	h._assert_hud("…with its one note line `%s`" % HudComposeVocab.MOVE_CAMP_HINT,
+		JobReadout.has_text(job, HudComposeVocab.MOVE_CAMP_HINT))
 
 	# State 2 — CHECKED: the commit sends the bare `follow` token, LAST on the hunt line.
-	box.button_pressed = true
+	JobReadout.press(job, JobVocab.MOVE_CAMP)
 	await h._settle()
 	await h._save("herd_need_checked")
 	h._assert_hud("ticking the box is composed state", h._hud._compose.hunt_move_with_herd())
@@ -209,13 +192,11 @@ func run(harness) -> void:
 		bool(follow_ask.get("follow", false)))
 	h._assert_hud("ticked: max_workers is the band's whole working-age workforce (%d)" % NEED_CURVE_WORKERS,
 		int(follow_ask.get("max_workers", 0)) == NEED_CURVE_WORKERS)
-	var ticked: Control = h._hud._drawercompose._compose_sheet
-	h._assert_hud("a ticked sheet swaps the Hunters stepper for `%s`" % HudComposeVocab.NEED_BLOCK_TITLE,
-		Q.find_meta_node(ticked, HudComposeVocab.NEED_BLOCK_META) != null
-			and Q.has_label_containing(ticked, HudComposeVocab.NEED_BLOCK_TITLE)
-			and Readout.stepper_count(ticked) == 0)
-	h._assert_hud("…and carries no per-turn yield box (no hands are standing on the herd)",
-		Readout.yields_text(ticked) == "")
+	h._assert_hud("a ticked job says `%s` where the Hunters stepper stood" % JobVocab.WHEN_NEEDED,
+		JobReadout.has_text(job, JobVocab.WHEN_NEEDED) and JobReadout.hands(job) == JobReadout.NO_HANDS
+			and JobReadout.max_stepper(job) == null)
+	h._assert_hud("…and carries no per-turn take (no hands are standing on the herd)",
+		job.section(JobVocab.S_TURNS) == null)
 	# The muster is sized to the MEAL: `ceil(food / food_per_animal)` animals, the first curve row that
 	# reaches them — read here off the fixture's own curve, not off the function under test.
 	var meal_crew := 0
@@ -225,15 +206,13 @@ func run(harness) -> void:
 			break
 	h._assert_hud("the need block quotes the MEAL-sized muster (%d), `%s`" % [meal_crew,
 			HudComposeVocab.NEED_BLOCK_HINT_FORMAT % meal_crew],
-		meal_crew > 0 and Q.has_label_containing(ticked, HudComposeVocab.NEED_BLOCK_HINT_FORMAT % meal_crew))
+		meal_crew > 0 and JobReadout.has_text(job, HudComposeVocab.NEED_BLOCK_HINT_FORMAT % meal_crew))
 	var plateau := SourceForecast.crew_take_plateau(_need_curve(NEED_CURVE_WORKERS))
 	h._assert_hud("…and it is below the useful crew (the curve's plateau, %d)" % plateau,
 		meal_crew > 0 and meal_crew < plateau)
 	_check_hunt_need_crew()
 	_sent_lines.clear()
-	var commit := Q.compose_commit_button(h._hud._drawercompose._compose_sheet)
-	if commit != null:
-		commit.pressed.emit()
+	JobReadout.press(job, JobVocab.START)
 	await h._settle()
 	h._assert_hud("a ticked commit sends ONE hunt line ending in the bare `follow` token (got %s)"
 			% str(_sent_lines),
@@ -245,42 +224,42 @@ func run(harness) -> void:
 	# State 3 — UNTICKED commit sends no token (the byte-identical line it always sent).
 	h._hud._compose.reset_hunt_source()
 	_use_band(_band(false, String(herd["id"])))
-	_open(herd)
+	job = _open(herd)
 	await h._settle()
 	_sent_lines.clear()
-	var plain_commit := Q.compose_commit_button(h._hud._drawercompose._compose_sheet)
-	if plain_commit != null:
-		plain_commit.pressed.emit()
+	JobReadout.press(job, JobVocab.START)
 	await h._settle()
 	h._assert_hud("an unticked commit sends no `follow` token (got %s)" % str(_sent_lines),
 		_sent_lines.size() == 1 and not _sent_lines[0].contains("follow"))
 
-	# State 4 — A RESIDENT herd: no box, no sub-line.
+	# State 4 — A RESIDENT herd: no switch, no note line.
 	var resident := _herd(RESIDENT)
 	_use_band(_band(false, String(resident["id"])))
-	_open(resident)
+	job = _open(resident)
 	await h._settle()
 	await h._save("herd_follow_resident")
-	var resident_sheet: Control = h._hud._drawercompose._compose_sheet
-	h._assert_hud("a resident herd's sheet has no Move camp box", _box(resident_sheet) == null)
-	h._assert_hud("…and none of the box's sub-line",
-		not Q.has_label_containing(resident_sheet, HudComposeVocab.MOVE_CAMP_HINT))
+	h._assert_hud("a resident herd's job has no Move camp switch",
+		JobReadout.button(job, JobVocab.MOVE_CAMP) == null)
+	h._assert_hud("…and none of the switch's note line",
+		not JobReadout.has_text(job, HudComposeVocab.MOVE_CAMP_HINT))
 
 	# State 5 — REOPENING a followed row: the box seeds from the band's own row, and the herd card's worked
 	# line says so.
 	var followed_band := _band(true, String(herd["id"]))
 	_use_band(followed_band)
-	_open(herd)
+	job = _open(herd)
 	await h._settle()
 	await h._save("herd_follow_reopened")
-	var reopened := _box(h._hud._drawercompose._compose_sheet)
-	h._assert_hud("reopening a followed hunt row seeds the box checked",
-		reopened != null and reopened.button_pressed)
+	var reopened := JobReadout.button(job, JobVocab.MOVE_CAMP) as LookStyle.LookLink
+	h._assert_hud("reopening a followed hunt row seeds the switch on",
+		reopened != null and reopened.marked)
+	h._hud._jobs.close()
+	await h._settle()
 	h._assert_hud("…and the herd card's worked line says `%s`"
 			% HudComposeVocab.STANDING_SUMMARY_MOVING_CLAUSE.strip_edges(),
 		Q.has_label_containing(h._hud, HudComposeVocab.STANDING_SUMMARY_MOVING_CLAUSE.strip_edges()))
 
 	h._hud.assign_labor_requested.disconnect(recorder)
-	h._hud._drawercompose.close_compose_sheet()
+	h._hud._jobs.close()
 	h._hud._compose.reset_hunt_source()
 	h._hud._band_labor._player_bands = []

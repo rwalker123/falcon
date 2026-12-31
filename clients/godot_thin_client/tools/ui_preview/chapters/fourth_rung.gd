@@ -18,6 +18,8 @@ const EXPECTED_CHECKPOINTS := 16
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
@@ -162,14 +164,14 @@ func _stud_states() -> void:
 	RungFx.stamp_herd(herd)
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(herd)
-	h._compose_herd(herd)
+	var view: BigView = h._job_herd(herd)
 	await h._settle()
 	await h._save("fourth_rung_stud_offered")
-	var sheet = h._hud._drawercompose._compose_sheet
+	var stud := JobReadout.improve_button(view, STUD_VERB)
 	h._assert_hud("a Pen with a catalog step above it OFFERS that step: the `stud` control is live",
-		ForageFx.improvement_state(sheet, STUD_VERB) == ForageFx.IMPROVEMENT_STATE_OFFERED)
+		stud != null and stud.text == JobVocab.BUILD and not stud.disabled)
 	h._assert_hud("…named by the catalog's own label on the rung card",
 		_track_names(herd, "", false).any(func(n: String) -> bool: return n.contains(STUD_LABEL)))
 	h._assert_hud("…and a penned herd is enclosed by the catalog's trait, not by a flag",
 		RungQuotes.is_enclosed(herd, ""))
-	h._hud._drawercompose.close_compose_sheet()
+	h._hud._jobs.close()
