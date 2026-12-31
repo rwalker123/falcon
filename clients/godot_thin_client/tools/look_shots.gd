@@ -51,6 +51,19 @@ const NEW_HUNT := "new_hunt"
 const NEW_HUNT_BIG := "new_hunt_big"
 const PEN_JOB := "job_pen"
 const PEN_JOB_BIG := "job_pen_big"
+## A patch's job, in the panel and in the big view: one the band gathers, one it has not started, a farm
+## with its crop, and ground where the only job is to raise one.
+const PATCH_JOB := "job_patch"
+const PATCH_JOB_BIG := "job_patch_big"
+const NEW_PATCH := "new_patch"
+const NEW_PATCH_BIG := "new_patch_big"
+const FARM_JOB := "job_farm"
+const FARM_JOB_BIG := "job_farm_big"
+const NEW_FARM := "new_farm"
+const NEW_FARM_BIG := "new_farm_big"
+const PATCH_JOB_ON := {PATCH_JOB: "worked_farm", PATCH_JOB_BIG: "worked_farm", NEW_PATCH: "unworked_patch",
+	NEW_PATCH_BIG: "unworked_patch", FARM_JOB: "crop_farm", FARM_JOB_BIG: "crop_farm",
+	NEW_FARM: "offsite_ground", NEW_FARM_BIG: "offsite_ground"}
 const HERD_JOB_ON := {HUNT_JOB: "hunted_herd", HUNT_JOB_BIG: "hunted_herd", NEW_HUNT: "unhunted_herd",
 	NEW_HUNT_BIG: "unhunted_herd", PEN_JOB: "pen", PEN_JOB_BIG: "pen"}
 const JOB_ON := {JOB: "wood_or_stone", JOB_BIG: "wood_or_stone", NEW_JOB: "new_working",
@@ -73,6 +86,7 @@ const KINDS: Array[String] = [
 	"canned_food", "canned_morale", "canned_farm_lost", "canned_starving_pen", "canned_rival_army",
 	"canned_remembered", JOB, JOB_BIG, NEW_JOB, NEW_JOB_BIG,
 	HUNT_JOB, HUNT_JOB_BIG, NEW_HUNT, NEW_HUNT_BIG, PEN_JOB, PEN_JOB_BIG,
+	PATCH_JOB, PATCH_JOB_BIG, NEW_PATCH, NEW_PATCH_BIG, FARM_JOB, FARM_JOB_BIG, NEW_FARM, NEW_FARM_BIG,
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY,
 ]
@@ -247,6 +261,9 @@ func _find_selections() -> Dictionary:
 	for job: String in HERD_JOB_ON:
 		if found.has(HERD_JOB_ON[job]):
 			found[job] = found[HERD_JOB_ON[job]]
+	for job: String in PATCH_JOB_ON:
+		if found.has(PATCH_JOB_ON[job]):
+			found[job] = found[PATCH_JOB_ON[job]]
 	return found
 
 
@@ -283,6 +300,12 @@ func _kinds_at(tile: Vector2i, farmed: Dictionary, dug: Dictionary, stores: Dict
 		return kinds
 	if farmed.has(tile):
 		kinds.append("worked_farm")
+	if String(info.get("patch_committed_species", "")) != "":
+		kinds.append("crop_farm")
+	elif DetailFormat.offsite_crop_verb(info) != "" and DetailFormat.tile_is_workable(info):
+		kinds.append("offsite_ground")
+	elif not farmed.has(tile) and DetailFormat.tile_is_gathering_site(info):
+		kinds.append("unworked_patch")
 	var deposits: Array = info.get("deposits", [])
 	if dug.has(tile):
 		kinds.append("wood_or_stone")
@@ -342,7 +365,8 @@ func _store_tiles(snapshot: Dictionary) -> Dictionary:
 
 func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	if tile != NONE:
-		var subject := String(CARD_OF.get(kind, CANNED_ON.get(kind, JOB_ON.get(kind, HERD_JOB_ON.get(kind, kind)))))
+		var subject := String(CARD_OF.get(kind, CANNED_ON.get(kind, JOB_ON.get(kind, HERD_JOB_ON.get(kind,
+			PATCH_JOB_ON.get(kind, kind))))))
 		_select(tile, String(OCCUPANT_OF.get(subject, LAND)), subject)
 	await _settle()
 	_clear_the_screen()
@@ -360,6 +384,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		_press_first_door(hud)
 	elif JOB_ON.has(kind):
 		await _open_job(hud, kind == JOB_BIG or kind == NEW_JOB_BIG)
+	elif PATCH_JOB_ON.has(kind):
+		await _open_patch_job(hud, kind.ends_with("_big"))
 	elif HERD_JOB_ON.has(kind):
 		await _open_herd_job(hud, kind == HUNT_JOB_BIG or kind == NEW_HUNT_BIG or kind == PEN_JOB_BIG)
 	await _settle()
@@ -500,6 +526,18 @@ func _open_herd_job(hud: HudLayer, big: bool) -> void:
 	await _settle()
 	if not jobs.is_open():
 		_fail("the herd on this hex has no job")
+		return
+	if big:
+		jobs.open_big()
+
+
+func _open_patch_job(hud: HudLayer, big: bool) -> void:
+	var jobs := hud.get("_jobs") as JobController
+	var selection := hud.get("_selection") as HudSelectionState
+	(hud.get("_drawercompose") as DrawerComposeController).open_patch_job(selection.tile_info())
+	await _settle()
+	if not jobs.is_open():
+		_fail("the plants on this hex have no job")
 		return
 	if big:
 		jobs.open_big()

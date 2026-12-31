@@ -23,7 +23,8 @@ var _topbar: FactionReadouts = null
 var _panel: LandPanelController = null
 var _item_names: Dictionary = {}
 
-## The open job's subject key (`x,y:material` for a working, `herd:<id>` for a herd), `""` with none.
+## The open job's subject key (`x,y:material` for a working, `herd:<id>` for a herd, `patch:<x>,<y>` for
+## a patch), `""` with none.
 var _subject := ""
 var _hex := Vector2i(-1, -1)
 ## What was picked when the job first stood on its hex; a different pick closes it.
@@ -31,6 +32,8 @@ var _picked: Array = []
 var _big := false
 var _section := ""
 var _dragging := false
+## The rung a crop is being picked for, `""` with none.
+var _declaring := ""
 var _gathered: Dictionary = {}
 var _model: Dictionary = {}
 
@@ -81,6 +84,10 @@ func _is_herd() -> bool:
 	return _subject.begins_with(J.HERD_SUBJECT)
 
 
+func _is_patch() -> bool:
+	return _subject.begins_with(J.PATCH_SUBJECT)
+
+
 func _herd_id() -> String:
 	return _subject.trim_prefix(J.HERD_SUBJECT)
 
@@ -101,7 +108,8 @@ func open(subject: String) -> void:
 		_big = false
 		_section = ""
 		_dragging = false
-		var at := subject.get_slice(":", 0).split(",")
+		_declaring = ""
+		var at := subject.trim_prefix(J.PATCH_SUBJECT).get_slice(":", 0).split(",")
 		_hex = Vector2i(int(at[0]), int(at[1])) if at.size() == 2 else Vector2i(-1, -1)
 		# A herd's job stands on the herd's own selection, so a herd not picked yet is picked.
 		if _is_herd() and String(_selection.herd().get("id", "")) != _herd_id():
@@ -115,10 +123,11 @@ func open(subject: String) -> void:
 func close() -> void:
 	if _subject == "":
 		return
-	if _is_herd():
-		_dcc.herd_forget()
-	else:
-		_dcc.deposit_forget()
+	# `‹ ›` may have composed another of the hex's jobs on the way here.
+	_dcc.herd_forget()
+	_dcc.patch_forget()
+	_dcc.deposit_forget()
+	_declaring = ""
 	_subject = ""
 	_big = false
 	_gathered = {}
@@ -142,6 +151,7 @@ func close_big() -> void:
 	if not _big:
 		return
 	_big = false
+	_declaring = ""
 	_layout.set_big_open(false)
 	_panel.refresh()
 
@@ -195,6 +205,8 @@ func _holds_herd() -> bool:
 func panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
 	if _is_herd():
 		return _herd_panel_facts(land, panel)
+	if _is_patch():
+		return _patch_panel_facts(land)
 	var facts := _dcc.deposit_facts(_subject, _dragging)
 	if facts.is_empty():
 		close()
@@ -214,6 +226,19 @@ func _herd_panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
 	return _job_facts(land, panel.get("painting", {}))
 
 
+func _patch_panel_facts(land: Dictionary) -> Dictionary:
+	var facts := _dcc.patch_facts(_subject, _dragging)
+	if facts.is_empty():
+		close()
+		return {}
+	# A rung that stopped taking a crop (built, withdrawn) ends the pick.
+	if _declaring != "" and String(facts["improvement"]) == _declaring:
+		_declaring = ""
+	_gathered = _gather_patch(facts, land)
+	_model = JobModelGather.patch(_gathered)
+	return _job_facts(land, land.get("painting", {}))
+
+
 func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 	var out := {
 		"kind": "job", "heading": _model["title"], "heading_action": JobModel.action(J.OP_BIG),
@@ -230,9 +255,12 @@ func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 	return out
 
 
-## The herds on the hex, then the workings in the order their columns stand.
+## The plants on the hex, its herds, then the workings in the order their columns stand.
 func _step_keys(land: Dictionary) -> Array:
 	var keys: Array = []
+	var tile := _selection.tile_info()
+	if _dcc.forage_door_open(tile):
+		keys.append(_dcc.patch_subject(tile))
 	for herd: Dictionary in _selection.roster_herds():
 		if _dcc.herd_compose_available(herd):
 			keys.append(J.HERD_SUBJECT + String(herd.get("id", "")))
@@ -321,6 +349,37 @@ func _gather_herd(facts: Dictionary, panel: Dictionary) -> Dictionary:
 	}
 
 
+func _gather_patch(facts: Dictionary, land: Dictionary) -> Dictionary:
+	var band: Dictionary = facts["band"]
+	var tile_info: Dictionary = facts["tile_info"]
+	var x: int = facts["x"]
+	var y: int = facts["y"]
+	var source := _bandpanel.source_strip_row(band, SourceForecast.LABOR_KIND_FORAGE, x, y, "", "", tile_info)
+	var row: Dictionary = source.get("row", {})
+	var strip := {}
+	var crew_words := ""
+	if not source.is_empty():
+		strip = WorkStrip.model_from_row(row)
+		crew_words = HudWorkVocab.site_crew_words(int(row.get("workers", 0)),
+			int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0)), facts["crew_label"])
+	var knowledge: Dictionary = _topbar.faction_tracks(HudConst.PLAYER_FACTION_ID) if _topbar != null else {}
+	var labels: Dictionary = _topbar.knowledge_labels() if _topbar != null else {}
+	var column := {}
+	for candidate: Dictionary in land.get("columns", []):
+		if String(candidate.get("id", "")) == J.LAND_FORAGE:
+			column = candidate
+	return {
+		"facts": facts, "take": _dcc.patch_yield(facts), "strip": strip, "crew_words": crew_words,
+		"track": RungLadder.track(SourceForecast.LABOR_KIND_FORAGE, tile_info,
+			HudComposeVocab.FORAGE_FORECAST_PREFIX, String(row.get("improvement", "")), knowledge, band, labels),
+		"builders": _rung.max_builders_by_rung(), "preview": _dcc.staffing_line(facts),
+		"bands": _dcc.deposit_bands(Vector2i(x, y)), "items": _item_names,
+		"floor_takes": _dcc.patch_floor_hovers(facts), "dragging": _dragging,
+		"name": column.get("name", land.get("heading", "")), "ground": land.get("heading", ""),
+		"column": column, "declaring": _declaring, "painting": land.get("painting", {}),
+	}
+
+
 func _show_big() -> void:
 	if not is_big_open():
 		view.visible = false
@@ -361,6 +420,9 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 			return
 		_ when _is_herd():
 			_herd_action(action, facts)
+			return
+		_ when _is_patch():
+			_patch_action(action, facts)
 			return
 		J.OP_FLOOR:
 			# A dial that has not moved off the committed row's floor sends nothing while it is held.
@@ -453,6 +515,69 @@ func _herd_action(action: Dictionary, facts: Dictionary) -> void:
 			_rung.emit_unqueue(band, row)
 		J.OP_EXTEND:
 			_rung.extend_pen(band, facts["herd"])
+		_:
+			return
+	_panel.refresh()
+
+
+func _patch_action(action: Dictionary, facts: Dictionary) -> void:
+	var band: Dictionary = facts["band"]
+	var row: Dictionary = (_gathered.get("strip", {}) as Dictionary).get(WorkStrip.M_ROW, {})
+	match String(action.get(J.OP, "")):
+		J.OP_FLOOR:
+			# A dial that has not moved off the committed row's floor sends nothing while it is held.
+			_dragging = not bool(action.get("committed", true))
+			var value := float(action.get("value", 0.0))
+			if _dragging:
+				_dcc.patch_drag_floor(value)
+			else:
+				_dcc.patch_set_floor(facts, value)
+		J.OP_PRIORITY:
+			_dcc.patch_set_priority(facts, String(action["level"]))
+		J.OP_MAX:
+			var wanted := clampi(int(action["value"]) + int(action.get("direction", 0)) * HudConst.WORKER_STEP,
+				int(action["floor"]), int(action["upper"]))
+			if wanted == int(action["value"]):
+				return
+			_dcc.patch_set_max(facts, wanted)
+		J.OP_KIT:
+			_dcc.patch_set_kit(facts, String(action["id"]))
+		J.OP_KIT_STEP:
+			var ids: Array = action["ids"]
+			_dcc.patch_set_kit(facts, String(ids[posmod(int(action["index"]) + int(action["direction"]), ids.size())]))
+		J.OP_BAND:
+			_dcc.patch_set_band(int(action["entity"]))
+		J.OP_TAKE:
+			_dcc.patch_toggle_take(facts, String(action["species"]))
+		J.OP_CROP:
+			_dcc.patch_set_crop(facts, String(action["species"]))
+		J.OP_CROP_DECLARE:
+			var species := String(action["species"])
+			_declaring = ""
+			_dcc.patch_note_declared(String(action["verb"]), species)
+			_rung.declare_crop(band, row, String(action["verb"]), species)
+		J.OP_START:
+			_dcc.patch_start(facts)
+		J.OP_STOP:
+			_dcc.patch_stop(facts)
+		J.OP_RELEASE:
+			_dcc.patch_release(facts)
+		J.OP_CLAIM:
+			_dcc.patch_claim(facts)
+		J.OP_ORDER:
+			_dcc.patch_open_order(facts)
+			return
+		J.OP_BUILD:
+			var verb := String(action["verb"])
+			# A rung that commits a crop asks which first.
+			if not RungLadder.crop_choices(facts["tile_info"], HudComposeVocab.FORAGE_FORECAST_PREFIX,
+					verb).is_empty():
+				_declaring = verb
+				open_big(J.SECTION_CROP)
+				return
+			_rung.declare_source(band, row, verb)
+		J.OP_CANCEL:
+			_rung.emit_unqueue(band, row)
 		_:
 			return
 	_panel.refresh()

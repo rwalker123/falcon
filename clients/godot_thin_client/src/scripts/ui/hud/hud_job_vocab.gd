@@ -26,6 +26,12 @@ const OP_EXTEND := "extend_pen"
 const OP_MOVE_CAMP := "move_camp"
 const OP_LEAVE_KILL := "leave_kill"
 const SECTION_WHO := "who"
+const SECTION_PARTY := "party"
+const SECTION_CARRY := "carry"
+const SECTION_CROP := "crop"
+const OP_TAKE := "take"
+const OP_CROP := "crop"
+const OP_CROP_DECLARE := "crop_declare"
 
 # ---- section kinds ----------------------------------------------------------
 const KIND := "kind"
@@ -39,6 +45,8 @@ const S_IMPROVE := "improve"
 const S_KIT := "kit"
 const S_PARTY := "party"
 const S_WHO := "who"
+const S_CARRY := "carry"
+const S_CROP := "crop"
 const SIDE := "side"
 
 # ---- words ------------------------------------------------------------------
@@ -147,6 +155,30 @@ const MAX_BUILDERS := "At most %d builders."
 const DIES_OUT := "dies out"
 const HERD_SUBJECT := "herd:"
 
+# ---- the patch job ----------------------------------------------------------
+const PATCH_SUBJECT := "patch:"
+## The land panel's column for a hex's plants.
+const LAND_FORAGE := "forage"
+const NEW_PLACE := "New %s"
+const CROP := "Crop"
+const CARRY := "Carry home"
+const ONLY_PLANT := "only %s"
+const SOME_PLANTS := "%d of %d plants"
+const SHARE := "%d%%"
+const PLANT_OFF := "off"
+const PLANT_NOTHING := "gives nothing"
+## A new farm's hands: the crew is set by the work once it starts.
+const HANDS_LATER := "set once it starts"
+const LAST_PLANT := "One plant stays on."
+const CANNOT_SOW := "cannot be sown here"
+const CANNOT_TEND := "cannot be tended here"
+const SIM_PICKS_NAMED := "takes %s"
+const ADD_HANDS_LOSS := "%s: add hands."
+const TOOLS_LOSS := "%s: %s"
+const SLIPPING_NOW := "This ground is slipping"
+const CROP_SHARE_WIDTH := 56.0
+const CROP_PRICE_WIDTH := 120.0
+
 # ---- the chart --------------------------------------------------------------
 const CHART_SIZE := Vector2(600, 290)
 const CHART_LABEL_ROW := 26.0
@@ -197,8 +229,8 @@ const ITEM_WIDTH := 144.0
 const ITEM_BAR_HEIGHT := 7.0
 const DOT := 7.0
 ## Panel column widths, as the boards space them.
-const PANEL_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority": 196.0, "improve": 196.0}
+const PANEL_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority": 196.0, "improve": 196.0, "crop": 196.0}
 ## A herd's rung names are long, and their cost stands beside them.
 const HERD_IMPROVE_WIDTH := 290.0
 ## …and what a column's own controls need, below which the next column goes to the next page.
-const PANEL_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0, "kit": 176.0}
+const PANEL_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0, "kit": 176.0, "crop": 176.0}

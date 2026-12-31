@@ -19225,7 +19225,7 @@ func _render_work_crew_split_states() -> void:
 	await _settle()
 
 
-# ---- A ROW CLICK OPENS THE SOURCE'S SHEET; THE STRIP'S CHIP OPENS THE RUNG CARD (#877) -------------
+# ---- A ROW CLICK OPENS THE SOURCE'S JOB; THE STRIP'S CHIP OPENS THE RUNG CARD (#877) ---------------
 #
 # **DRIVEN THROUGH THE ROW'S OWN `gui_input`**, by pushing a pointer press and release through the viewport
 # at the row's name — never by calling `_open_source_sheet`. `Main` is not instanced here, so the one hop it
@@ -19270,18 +19270,20 @@ func _render_work_row_click_states() -> void:
 	if forage_row != null:
 		await _press_row_with_pointer(forage_row)
 		await _settle()
-		_assert_band_panel("row click - a pointer press on a forage row opens the FORAGE sheet",
-			_hud._drawercompose.is_compose_sheet_open() and _hud._compose.kind() == ComposeState.KIND_FORAGE)
+		var patch_job := "patch:%d,%d" % [QUEUE_SECOND_PATCH.x, QUEUE_SECOND_PATCH.y]
+		_assert_band_panel("row click - a pointer press on a forage row opens the patch's JOB (%s)"
+				% _hud._jobs.subject_key(), _hud._jobs.subject_key() == patch_job
+				and not _hud._drawercompose.is_compose_sheet_open())
 		_assert_band_panel("row click - …floating beside a selection card with a real rect (anchor %s)"
 				% str(_hud._drawercompose._compose_anchor_rect()), _sheet_anchor_is_set())
-		await _save("band_panel_row_click_forage_sheet")
+		await _save("band_panel_row_click_forage_job")
 		_push_bands([_crew_split_band(CREW_SPLIT_MID_CREW, CREW_SPLIT_MID_KEEPERS, CREW_SPLIT_MID_KITTED),
 			_crew_split_other_band()])
 		_hud.reapply_selection("tile", forage_tile)
 		await _settle()
-		_assert_band_panel("row click - …and the sheet is STILL open after the next snapshot refresh",
-			_hud._drawercompose.is_compose_sheet_open() and _hud._compose.kind() == ComposeState.KIND_FORAGE)
-		_hud._drawercompose.close_compose_sheet()
+		_assert_band_panel("row click - …and it is STILL open after the next snapshot refresh",
+			_hud._jobs.subject_key() == patch_job)
+		_hud._jobs.close()
 		await _settle()
 
 	# ---- a HUNT row ----

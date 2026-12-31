@@ -210,6 +210,11 @@ func _emit_extend_pen(band: Dictionary, herd: Dictionary) -> void:
 func declare_source(band: Dictionary, model: Dictionary, rung: String) -> void:
     _emit_ready_declaration(band, model, rung)
 
+## A plant rung with its crop named: the crop first and the rung second, as the card's crop step sends them.
+func declare_crop(band: Dictionary, model: Dictionary, rung: String, species: String) -> void:
+    crop_chosen.emit(band, model, species)
+    _emit_ready_declaration(band, model, rung)
+
 func extend_pen(band: Dictionary, herd: Dictionary) -> void:
     _emit_extend_pen(band, herd)
 

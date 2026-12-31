@@ -2838,10 +2838,15 @@ func _assert_every_door_opens_its_sheet() -> void:
 	h._assert_hud("the Foraging row is a door", DoorQ.is_door(h._hud, HudFloraVocab.FORAGING_KEY))
 	DoorQ.press(h._hud, HudFloraVocab.FORAGING_KEY)
 	await h._settle()
-	h._assert_hud("…and it opens the FORAGE sheet on this tile (%s %s)" % [
-			h._hud._compose.kind(), h._hud._compose.subject()],
-		h._hud._compose.kind() == ComposeState.KIND_FORAGE
-			and h._hud._compose.subject() == dc.forage_subject_key(shown))
+	h._assert_hud("…and it opens the FORAGE job on this tile (%s)" % h._hud._jobs.subject_key(),
+		h._hud._jobs.is_open()
+			and h._hud._jobs.subject_key() == Job.PATCH_SUBJECT + dc.forage_subject_key(shown))
+	h._assert_hud("…and no sheet opens", not h._hud.is_compose_sheet_open())
+	_close_job()
+	await h._settle()
+	# The sheet has no door of its own now; its wash is read with it opened directly.
+	h._compose_forage(shown)
+	await h._settle()
 	h._assert_hud("…and the Foraging row alone wears the selected wash",
 		DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX) == [DoorQ.meta_for(h._hud, HudFloraVocab.FORAGING_KEY)])
 	h._hud.close_compose_sheet()

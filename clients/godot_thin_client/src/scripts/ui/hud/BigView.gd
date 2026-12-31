@@ -132,8 +132,25 @@ func _layout() -> void:
 func _set_heading(pad: float, width: float) -> float:
 	_heading.text = String(_model.get("title", ""))
 	_heading.position = Vector2(pad, J.PAD_TOP)
-	_heading.size = _heading.get_combined_minimum_size()
 	var right := pad + width
+	# Measured off the font: the label's own minimum lags a change of wrapping by a frame.
+	var font := _heading.get_theme_font("font")
+	var font_size := _heading.get_theme_font_size("font_size")
+	var one := font.get_string_size(_heading.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
+	# A name that would run under the close mark wraps, and all below it moves down.
+	var title_room := right - LookStyle.CLOSE_HIT.x - V.CLOSE_GAP - pad
+	var wrapped := one.x > title_room
+	var extra := 0.0
+	_heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrapped else TextServer.AUTOWRAP_OFF
+	# Or the size set below is held to the minimum of the last wrapping.
+	_heading.update_minimum_size()
+	if wrapped:
+		var tall := font.get_multiline_string_size(_heading.text, HORIZONTAL_ALIGNMENT_LEFT, title_room,
+			font_size).y
+		_heading.size = Vector2(title_room, tall)
+		extra = tall - one.y
+	else:
+		_heading.size = Vector2(ceilf(one.x), one.y)
 	_close.position = Vector2(right - LookStyle.CLOSE_HIT.x, J.PAD_TOP)
 	_patch_links(_verbs, _model.get("verbs", []), LookStyle.VERB_SIZE, "word")
 	var verbs_width := _verbs.get_combined_minimum_size().x
@@ -143,11 +160,12 @@ func _set_heading(pad: float, width: float) -> float:
 	var from := _heading.position.x + _heading.size.x + V.HEADING_GAP
 	# A long name leaves no room for the verbs, which then stand on the line under.
 	var crowded := from > _verbs.position.x
-	var under := 0.0
+	var under := extra
+	var second_row := J.PAD_TOP + J.HEADING_ROW + extra
 	if crowded:
-		_verbs.position = Vector2(right - verbs_width, J.PAD_TOP + J.HEADING_ROW)
+		_verbs.position = Vector2(right - verbs_width, second_row)
 		from = pad
-		under = LookStyle.HIT_HEIGHT
+		under += LookStyle.HIT_HEIGHT
 	var room := maxf(_verbs.position.x - from - V.HEADING_GAP, 0.0)
 	var wraps := _quiet.get_combined_minimum_size().x > room
 	var row_top := J.PAD_TOP + J.HEADING_ROW + under
@@ -155,7 +173,7 @@ func _set_heading(pad: float, width: float) -> float:
 		_quiet.position = Vector2(pad, row_top)
 		under += LookStyle.HIT_HEIGHT
 	else:
-		_quiet.position = Vector2(from, J.PAD_TOP + J.HEADING_ROW if crowded else J.PAD_TOP + J.HEADING_FONT * 0.3)
+		_quiet.position = Vector2(from, second_row if crowded else J.PAD_TOP + J.HEADING_FONT * 0.3)
 	_quiet.size = Vector2(width if wraps else room, LookStyle.HIT_HEIGHT)
 	return under
 
@@ -173,6 +191,10 @@ func _patch_links(row: HBoxContainer, entries: Array, size_px: int, word_key: St
 		button.set_meta(ACTION_META, action)
 		button.disabled = action.is_empty()
 		button.plain = action.is_empty()
+		# A press the job cannot make yet is dim and says why.
+		var refused := not bool(entry.get("enabled", true))
+		if refused:
+			LookStyle.set_link_enabled(button, false, String(entry.get("reason", "")))
 		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if action.is_empty() \
 			else Control.CURSOR_POINTING_HAND
 		# A switch (`chosen`) is underlined gold when on.
@@ -181,7 +203,10 @@ func _patch_links(row: HBoxContainer, entries: Array, size_px: int, word_key: St
 		button.tooltip_text = String(entry.get("tooltip", ""))
 		var ink := LookStyle.INK if button.marked or word_key != "text" else LookStyle.QUIET
 		for colour in ["font_color", "font_hover_color", "font_disabled_color", "font_pressed_color"]:
-			button.add_theme_color_override(colour, ink)
+			if refused:
+				button.remove_theme_color_override(colour)
+			else:
+				button.add_theme_color_override(colour, ink)
 		button.queue_redraw()
 
 
@@ -299,6 +324,8 @@ func _fill(root: Control, data: Dictionary, width: float) -> void:
 			_fill_party_choices(root, data)
 		J.S_WHO:
 			_fill_who(root, data)
+		J.S_CARRY, J.S_CROP:
+			_fill_plants(root, data)
 
 
 func _fill_chart(root: Control, data: Dictionary, width: float) -> void:
@@ -536,7 +563,11 @@ func _fill_improve(root: Control, data: Dictionary) -> void:
 		button.visible = String(row["word"]) != ""
 		button.text = String(row["word"])
 		button.tooltip_text = tip
-		button.set_meta(ACTION_META, JobModelHunt.row_action(row) if button.visible else {})
+		button.set_meta(ACTION_META, JobModel.row_action(row) if button.visible else {})
+	var foot := _part(root, "Foot", func() -> Control: return _wrapped(LookStyle.text(
+		LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))) as Label
+	foot.text = String(data.get("foot", ""))
+	foot.visible = foot.text != ""
 
 
 static func _improve_cell(width: float) -> Label:
@@ -628,6 +659,51 @@ func _fill_who(root: Control, data: Dictionary) -> void:
 			"meta": row["action"]}])
 		(line.get_child(1) as Label).text = String(row["idle"])
 		(line.get_child(2) as Label).text = String(row["distance"])
+
+
+## A line a plant: its name (on, or the chosen crop, underlined), its share, what it gives and its price.
+func _fill_plants(root: Control, data: Dictionary) -> void:
+	_title(root, String(data["title"]))
+	var rows: Array = data["rows"]
+	var box := _part(root, "Rows", func() -> Control: return _stack(J.ROW_GAP)) as VBoxContainer
+	_trim(box, rows.size())
+	for index in rows.size():
+		if index >= box.get_child_count():
+			# The plant's name with what it gives under it, then its share and price.
+			var made := _row("Line", J.ROW_GAP * 2)
+			var what := _stack(0)
+			what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var choices := LookStyle.choices()
+			choices.picked.connect(func(meta: Variant) -> void: action_requested.emit(meta, choices))
+			what.add_child(choices)
+			what.add_child(_wrapped(_improve_cell(0.0)))
+			made.add_child(what)
+			for width in [J.CROP_SHARE_WIDTH, 0.0]:
+				var cell := _improve_cell(width)
+				cell.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+				made.add_child(cell)
+			box.add_child(made)
+		var row: Dictionary = rows[index]
+		var line := box.get_child(index)
+		var what := line.get_child(0)
+		(what.get_child(0) as LookStyle.LookChoices).set_words([{"word": row["name"], "chosen": row["chosen"],
+			"enabled": row["enabled"], "meta": row["action"], "reason": row["reason"]}])
+		var gives := what.get_child(1) as Label
+		gives.text = String(row["gives"])
+		gives.add_theme_color_override("font_color", LookStyle.QUIET if bool(row["quiet"]) else LookStyle.INK)
+		# The share and price stand on the name's own line.
+		for cell: Label in [line.get_child(1), line.get_child(2)]:
+			cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			cell.custom_minimum_size.y = (what.get_child(0) as Control).get_combined_minimum_size().y
+		(line.get_child(1) as Label).text = String(row["share"])
+		var price := line.get_child(2) as Label
+		price.text = String(row["price"])
+		price.custom_minimum_size.x = J.CROP_PRICE_WIDTH if rows.any(func(entry: Dictionary) -> bool:
+			return String(entry["price"]) != "") else 0.0
+	var note := _part(root, "Note", func() -> Control: return _wrapped(LookStyle.text(
+		LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))) as Label
+	note.text = String(data["note"])
+	note.visible = note.text != ""
 
 
 ## The next turns' takes as bars, the first and the changes labelled.

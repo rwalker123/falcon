@@ -466,8 +466,15 @@ func _sheet() -> void:
 	await _show(BaseFx.food_tile_fixture())
 	var control := _panel().column_control("forage")
 	var door: Dictionary = _column("forage").get("name_action", {})
-	h._assert_hud("the plants' name opens their sheet", not door.is_empty())
+	h._assert_hud("the plants' name opens their job", not door.is_empty())
 	control._name.pressed.emit()
+	await h._settle()
+	await h._settle()
+	h._assert_hud("…in the panel, with no sheet", h._hud._jobs.is_open() and not h._hud.is_compose_sheet_open())
+	h._hud._jobs.close()
+	await h._settle()
+	# The sheet has no door of its own now; where it stands is read with it opened directly.
+	h._compose_forage(h._hud._selection.tile_info())
 	await h._settle()
 	await h._settle()
 	var sheet: ComposeSheet = h._hud._drawercompose._compose_sheet

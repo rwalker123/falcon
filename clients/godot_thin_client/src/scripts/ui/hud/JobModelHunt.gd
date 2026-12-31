@@ -32,7 +32,7 @@ static func herd(gathered: Dictionary) -> Dictionary:
 		column["align_foot"] = true
 		column["width"] = J.PANEL_WIDTHS.get("priority", 0.0)
 		columns.append(column)
-	columns.append(_improve_column(rows))
+	columns.append(JobModel.ladder_column(rows))
 	return JobModel.plain({
 		"title": String((gathered["panel"] as Dictionary).get("heading", "")),
 		"quiet": _quiet(gathered),
@@ -61,16 +61,6 @@ static func _answered(f: Dictionary) -> bool:
 	return party.is_empty() or String(party.get("state", "")) == ForecastQuery.STATE_READY
 
 
-static func _account_word(account: String) -> String:
-	if account == SourceForecast.YIELD_ACCOUNT_FOOD or account == SourceForecast.YIELD_ACCOUNT_FODDER:
-		return account
-	return HudLoadoutVocab.material_label(account).to_lower()
-
-
-static func _amount(value: float, account: String) -> String:
-	return J.TAKE % [SourceForecast.format_magnitude(value), _account_word(account)]
-
-
 static func _rows_of(gathered: Dictionary) -> Array:
 	if not _answered(gathered["facts"]):
 		return []
@@ -95,30 +85,17 @@ static func _has_answer(gathered: Dictionary) -> bool:
 
 ## The forecast's caravan brings no food home.
 static func _forecast_none_home(gathered: Dictionary) -> bool:
-	if not bool((gathered["take"]["home"] as Dictionary).get(DrawerComposeController.YIELD_MODEL_HOME_RATE,
-			false)):
-		return false
-	for row: Dictionary in _rows_of(gathered):
-		if String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == SourceForecast.YIELD_ACCOUNT_FOOD:
-			return float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0)) <= 0.0
-	return false
+	return JobModel.forecast_none_home(gathered["take"]["home"])
 
 
 ## The goods brought, `[account, value]` in order, only those that bring something.
 static func _goods(gathered: Dictionary) -> Array:
 	var all: Array = []
 	if _states_the_row(gathered):
-		var work := _work_row(gathered)
-		all.append([SourceForecast.YIELD_ACCOUNT_FOOD, float(work.get("rate", 0.0))])
-		all.append([SourceForecast.YIELD_ACCOUNT_FODDER, float(work.get("fodder_rate", 0.0))])
-		for material: Dictionary in work.get("material_rows", []):
-			all.append([String(material.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, "")),
-				float(material.get(SourceForecast.MATERIAL_PAYOFF_AMOUNT_KEY, 0.0))])
+		all = JobModel.row_goods(_work_row(gathered))
 	elif not _forecast_none_home(gathered):
-		for row: Dictionary in _rows_of(gathered):
-			all.append([String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")),
-				float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0))])
-	return all.filter(func(good: Array) -> bool: return float(good[1]) > 0.0)
+		all = JobModel.model_goods(_rows_of(gathered))
+	return JobModel.bringing(all)
 
 
 static func _no_goods_words(gathered: Dictionary) -> String:
@@ -128,34 +105,20 @@ static func _no_goods_words(gathered: Dictionary) -> String:
 		else J.NOTHING_YET
 
 
-static func _good_words(good: Array) -> String:
-	var value := float(good[1])
-	if SourceForecast.format_magnitude(value) == SourceForecast.format_magnitude(0.0):
-		return J.HERD_UNDER % _account_word(String(good[0]))
-	return _amount(value, String(good[0]))
-
-
 ## The crew's main good: the food, else the first of what it brings.
 static func take_text(gathered: Dictionary) -> String:
 	if not _has_answer(gathered):
 		return ""
 	var goods := _goods(gathered)
-	if goods.is_empty():
-		return _no_goods_words(gathered)
-	for good: Array in goods:
-		if String(good[0]) == SourceForecast.YIELD_ACCOUNT_FOOD:
-			return _good_words(good)
-	return _good_words(goods[0])
+	return _no_goods_words(gathered) if goods.is_empty() else JobModel.main_good_words(goods)
 
 
 ## Every good the crew brings, `+4.2 food, +0.6 hide`.
 static func goods_text(gathered: Dictionary) -> String:
 	if not _has_answer(gathered):
 		return ""
-	var parts := PackedStringArray()
-	for good: Array in _goods(gathered):
-		parts.append(_good_words(good))
-	return _no_goods_words(gathered) if parts.is_empty() else ", ".join(parts)
+	var goods := _goods(gathered)
+	return _no_goods_words(gathered) if goods.is_empty() else JobModel.goods_words(goods)
 
 
 static func _need_words(gathered: Dictionary) -> String:
@@ -318,46 +281,12 @@ static func _kit_column(gathered: Dictionary, kit: Dictionary, facts_only: bool)
 
 # ---- improve ----------------------------------------------------------------------
 
-## The ladder as `JobModel.improve_rows` rows, the pen's next ring under it.
+## The ladder as rows, the pen's next ring under it.
 static func improve_rows(gathered: Dictionary) -> Array:
-	var f: Dictionary = gathered["facts"]
-	var herd_row: Dictionary = f["herd"]
-	var builders: Dictionary = gathered["builders"]
-	var out: Array = []
-	var next_found := false
-	for row: Dictionary in gathered["track"]:
-		var state := String(row.get(RungLadder.ROW_STATE_KEY, ""))
-		var verb := String(row.get(RungLadder.ROW_IMPROVEMENT_KEY, ""))
-		var current := state == RungLadder.STATE_STANDING
-		var building := bool(row.get(RungLadder.ROW_ROUTE_BUILDING_KEY, false))
-		var cost := RungLadder.row_face(row)
-		if current:
-			cost = J.NOW_WORD
-		elif state == RungLadder.STATE_BANKED:
-			cost = J.DONE_WORD
-		var word := ""
-		if building:
-			word = J.CANCEL
-		elif bool(row.get(RungLadder.ROW_SELECTABLE_KEY, false)):
-			word = J.BUILD
-		var tips: Array[String] = [String(row.get(RungLadder.ROW_TOOLTIP_KEY, ""))]
-		if building:
-			tips.append(HudWorkVocab.WORK_STRIP_STOP_SUFFIX.strip_edges())
-		var asides: Array = []
-		for key in [RungLadder.ROW_BUILD_ASIDES_KEY, RungLadder.ROW_HOLD_ASIDES_KEY]:
-			for aside: Dictionary in row.get(key, []):
-				asides.append({"text": String(aside.get(RungLadder.RUNG_ASIDE_TEXT_KEY, "")),
-					"warn": bool(aside.get(RungLadder.RUNG_ASIDE_WARN_KEY, false))})
-		var most := int(builders.get(String(row.get(RungLadder.ROW_RUNG_KEY, "")), 0))
-		if most > 0 and word != "":
-			tips.append(J.MAX_BUILDERS % most)
-		var is_next := building or (not next_found and not current and state != RungLadder.STATE_BANKED)
-		next_found = next_found or is_next
-		out.append({"name": HudWorkVocab.RUNG_TRACK_WILD_NAME if verb == "" \
-				else DetailFormat.rung_badge_word(verb, herd_row, PREFIX),
-			"current": current, "cost": cost, "verb": verb, "word": word, "building": building,
-			"next": is_next, "pays": "",
-			"tooltip": HudFormat.join_tooltip_lines(tips), "asides": asides})
+	var herd_row: Dictionary = gathered["facts"]["herd"]
+	var out := JobModel.ladder_rows(gathered["track"], herd_row, PREFIX, gathered["builders"],
+		String(((gathered["strip"] as Dictionary).get(WorkStrip.M_ROW, {}) as Dictionary).get("improvement", "")))
+	var next_found := out.any(func(row: Dictionary) -> bool: return bool(row["next"]))
 	var ring: Dictionary = gathered["ring"]
 	if not ring.is_empty():
 		var progress := float(ring.get("progress", -1.0))
@@ -372,30 +301,6 @@ static func improve_rows(gathered: Dictionary) -> Array:
 			"word": J.BUILD if progress < 0.0 else "", "op": J.OP_EXTEND, "next": not next_found,
 			"pays": "", "tooltip": String(ring.get("tooltip", "")), "asides": asides})
 	return out
-
-
-static func _improve_column(rows: Array) -> Dictionary:
-	for row: Dictionary in rows:
-		if not bool(row["next"]):
-			continue
-		var parts := {"figure": String(row["name"]), "side": String(row["cost"]).get_slice("\n", 0),
-			"tooltip": HudFormat.join_tooltip_lines([String(row["pays"]), String(row["tooltip"])])}
-		for aside: Dictionary in row["asides"]:
-			if bool(aside["warn"]):
-				parts["note"] = String(aside["text"])
-				parts["note_tone"] = LookStyle.Tone.DANGER
-		if String(row["word"]) != "":
-			parts["links"] = [{"text": String(row["word"]), "tooltip": String(row["tooltip"]),
-				"action": row_action(row)}]
-		var column := JobModel.column("improve", J.IMPROVE, parts)
-		column["width"] = J.HERD_IMPROVE_WIDTH
-		return column
-	return JobModel.column("improve", J.IMPROVE, {"side": J.NO_NEXT})
-
-
-static func row_action(row: Dictionary) -> Dictionary:
-	var op := String(row.get("op", J.OP_CANCEL if bool(row["building"]) else J.OP_BUILD))
-	return JobModel.action(op, {"verb": row["verb"]})
 
 
 # ---- the big view -------------------------------------------------------------
@@ -503,10 +408,6 @@ static func _party_section(gathered: Dictionary, facts_only: bool) -> Dictionary
 	return {J.KIND: J.S_PARTY, J.SIDE: 1, "title": J.PARTY, "lines": lines, "choices": choices}
 
 
-static func _capitalised(text: String) -> String:
-	return text if text.is_empty() else text[0].to_upper() + text.substr(1)
-
-
 static func _notes(gathered: Dictionary) -> Array:
 	var f: Dictionary = gathered["facts"]
 	var need: bool = f["needs_hunt"]
@@ -539,7 +440,7 @@ static func _notes(gathered: Dictionary) -> Array:
 			if row.has(SourceForecast.YIELD_ROW_AFTER):
 				var account := String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, ""))
 				lines.append(JobModel.line(J.SETTLES % [SourceForecast.format_magnitude(
-					float(row[SourceForecast.YIELD_ROW_AFTER])), _account_word(account)]))
+					float(row[SourceForecast.YIELD_ROW_AFTER])), JobModel.account_word(account)]))
 		for note in home.get(DrawerComposeController.YIELD_MODEL_NOTES, []):
 			lines.append(JobModel.line(String(note)))
 		var rot := String(home.get(DrawerComposeController.YIELD_MODEL_ROT, ""))
@@ -558,7 +459,7 @@ static func _notes(gathered: Dictionary) -> Array:
 		var label := String(HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS.get(deal["rung"], deal["rung"]))
 		var keeping: Dictionary = deal["keeping"]
 		lines.append(JobModel.line(HudFormat.join_tooltip_lines([
-			J.ONCE % [_capitalised(label), deal["payoff"]], String(keeping.get("text", ""))])))
+			J.ONCE % [JobModel.capitalised(label), deal["payoff"]], String(keeping.get("text", ""))])))
 	var keepers := int((f["herd"] as Dictionary).get("herders_needed", 0))
 	var drift := ""
 	for care: String in gathered["care"]:
@@ -581,7 +482,7 @@ static func _notes(gathered: Dictionary) -> Array:
 	# The take's likely range goes with the forecast, not with a row's own figure.
 	if String(row.get("muted_note", "")) != "" and not _states_the_row(gathered):
 		lines.append(JobModel.line(String(row["muted_note"])))
-	return _losing_animals(_said_once(lines), drift, int(f["staffed_crew"]) < maxi(keepers, 1))
+	return _losing_animals(JobModel.said_once(lines), drift, int(f["staffed_crew"]) < maxi(keepers, 1))
 
 
 ## The row's three sentences about losing animals as one. A herd's rung is never lost to the grace that
@@ -594,7 +495,7 @@ static func _losing_animals(lines: Array, drift: String, too_few: bool) -> Array
 	var other_cause := false
 	for entry: Dictionary in lines:
 		var text := String(entry["text"])
-		if dropped.has(text) or _is_rung_loss(text):
+		if dropped.has(text) or JobModel.is_rung_loss(text):
 			continue
 		if text == HudWorkVocab.WORK_ROW_UNDER_HERDED_NOTE:
 			add_herders = true
@@ -618,15 +519,6 @@ static func _names_another_cause(text: String) -> bool:
 		or text.begins_with(HudWorkVocab.WORK_ROW_UNDER_HERDED_TOOLS_NAMED_FORMAT.get_slice("%s", 0))
 
 
-static func _is_rung_loss(text: String) -> bool:
-	for format: String in [HudWorkVocab.UNDER_KEPT_LOST_FORMAT, HudWorkVocab.UNDER_KEPT_LOST_ONE_TURN,
-			HudWorkVocab.UNDER_KEPT_LOST_NOW]:
-		var tail := format.get_slice("%s", 1).get_slice("%d", 0)
-		if text.contains(tail):
-			return true
-	return false
-
-
 ## The take's binding limit in the job's words; `""` where it would print a count of nothing.
 static func _limit_words(limit: Dictionary) -> String:
 	if limit.is_empty():
@@ -646,19 +538,3 @@ static func _limit_words(limit: Dictionary) -> String:
 	if tiny:
 		return ""
 	return (J.LIMIT_BREEDS if kind == DrawerComposeController.LIMIT_BY_GROWTH else J.LIMIT_ROOM) % [face, quarry]
-
-
-## The row and the strip can state one warning each, and a hover's lines run together: each is said once.
-static func _said_once(lines: Array) -> Array:
-	var said := {}
-	var out: Array = []
-	for entry: Dictionary in lines:
-		for part: String in String(entry["text"]).split("\n", false):
-			var text := part.strip_edges().trim_prefix(SourceForecast.COMPONENT_SEPARATOR.strip_edges()).strip_edges()
-			if text == "" or said.has(text):
-				continue
-			said[text] = true
-			var one := entry.duplicate()
-			one["text"] = text
-			out.append(one)
-	return out

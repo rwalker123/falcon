@@ -91,6 +91,163 @@ static func _take_of(take: Dictionary, material: String, party_view: Dictionary)
 		"overdraw": false}
 
 
+# ---- the goods ----------------------------------------------------------------
+
+static func account_word(account: String) -> String:
+	if account == SourceForecast.YIELD_ACCOUNT_FOOD or account == SourceForecast.YIELD_ACCOUNT_FODDER:
+		return account
+	return HudLoadoutVocab.material_label(account).to_lower()
+
+
+## A work row's published rates as `[account, value]`.
+static func row_goods(work: Dictionary) -> Array:
+	var out: Array = [[SourceForecast.YIELD_ACCOUNT_FOOD, float(work.get("rate", 0.0))],
+		[SourceForecast.YIELD_ACCOUNT_FODDER, float(work.get("fodder_rate", 0.0))]]
+	for material: Dictionary in work.get("material_rows", []):
+		out.append([String(material.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, "")),
+			float(material.get(SourceForecast.MATERIAL_PAYOFF_AMOUNT_KEY, 0.0))])
+	return out
+
+
+## A forecast's yield rows as `[account, value]`.
+static func model_goods(rows: Array) -> Array:
+	return rows.map(func(row: Dictionary) -> Array:
+		return [String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")),
+			float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0))])
+
+
+static func bringing(goods: Array) -> Array:
+	return goods.filter(func(good: Array) -> bool: return float(good[1]) > 0.0)
+
+
+static func good_words(good: Array) -> String:
+	var value := float(good[1])
+	if SourceForecast.format_magnitude(value) == SourceForecast.format_magnitude(0.0):
+		return J.HERD_UNDER % account_word(String(good[0]))
+	return J.TAKE % [SourceForecast.format_magnitude(value), account_word(String(good[0]))]
+
+
+static func main_good_words(goods: Array) -> String:
+	for good: Array in goods:
+		if String(good[0]) == SourceForecast.YIELD_ACCOUNT_FOOD:
+			return good_words(good)
+	return good_words(goods[0])
+
+
+static func goods_words(goods: Array) -> String:
+	return ", ".join(PackedStringArray(goods.map(func(good: Array) -> String: return good_words(good))))
+
+
+## The forecast's caravan brings no food home.
+static func forecast_none_home(home: Dictionary) -> bool:
+	if not bool(home.get(DrawerComposeController.YIELD_MODEL_HOME_RATE, false)):
+		return false
+	for row: Dictionary in home.get(DrawerComposeController.YIELD_MODEL_ROWS, []):
+		if String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == SourceForecast.YIELD_ACCOUNT_FOOD:
+			return float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0)) <= 0.0
+	return false
+
+
+static func capitalised(text: String) -> String:
+	return text if text.is_empty() else text[0].to_upper() + text.substr(1)
+
+
+## Two producers can state one warning each, and a hover's lines run together: each is said once.
+static func said_once(lines: Array) -> Array:
+	var said := {}
+	var out: Array = []
+	for entry: Dictionary in lines:
+		for part: String in String(entry["text"]).split("\n", false):
+			var text := part.strip_edges().trim_prefix(SourceForecast.COMPONENT_SEPARATOR.strip_edges()).strip_edges()
+			if text == "" or said.has(text):
+				continue
+			said[text] = true
+			var one := entry.duplicate()
+			one["text"] = text
+			out.append(one)
+	return out
+
+
+# ---- a source's ladder ----------------------------------------------------------
+
+## `RungLadder.track` rows of a herd or a patch as `{name, current, cost, verb, word, building, next,
+## pays, tooltip, asides}`.
+## `in_flight` is the verb the work row is building, which that rung offers to cancel.
+static func ladder_rows(track: Array, source: Dictionary, prefix: String, builders: Dictionary,
+		in_flight: String = "") -> Array:
+	var out: Array = []
+	var next_found := false
+	for row: Dictionary in track:
+		var state := String(row.get(RungLadder.ROW_STATE_KEY, ""))
+		var verb := String(row.get(RungLadder.ROW_IMPROVEMENT_KEY, ""))
+		var current := state == RungLadder.STATE_STANDING
+		var building := bool(row.get(RungLadder.ROW_ROUTE_BUILDING_KEY, false)) \
+				or (in_flight != "" and verb == in_flight and not current)
+		var cost := RungLadder.row_face(row)
+		if current:
+			cost = J.NOW_WORD
+		elif state == RungLadder.STATE_BANKED:
+			cost = J.DONE_WORD
+		var word := ""
+		if building:
+			word = J.CANCEL
+		elif bool(row.get(RungLadder.ROW_SELECTABLE_KEY, false)):
+			word = J.BUILD
+		var tips: Array[String] = [String(row.get(RungLadder.ROW_TOOLTIP_KEY, ""))]
+		if building:
+			tips.append(HudWorkVocab.WORK_STRIP_STOP_SUFFIX.strip_edges())
+		var asides: Array = []
+		for key in [RungLadder.ROW_BUILD_ASIDES_KEY, RungLadder.ROW_HOLD_ASIDES_KEY]:
+			for aside: Dictionary in row.get(key, []):
+				asides.append({"text": String(aside.get(RungLadder.RUNG_ASIDE_TEXT_KEY, "")),
+					"warn": bool(aside.get(RungLadder.RUNG_ASIDE_WARN_KEY, false))})
+		var most := int(builders.get(String(row.get(RungLadder.ROW_RUNG_KEY, "")), 0))
+		if most > 0 and word != "":
+			tips.append(J.MAX_BUILDERS % most)
+		var is_next := building or (not next_found and not current and state != RungLadder.STATE_BANKED)
+		next_found = next_found or is_next
+		out.append({"name": HudWorkVocab.RUNG_TRACK_WILD_NAME if verb == "" \
+				else DetailFormat.rung_badge_word(verb, source, prefix),
+			"current": current, "cost": cost, "verb": verb, "word": word, "building": building,
+			"next": is_next, "pays": "",
+			"tooltip": HudFormat.join_tooltip_lines(tips), "asides": asides})
+	return out
+
+
+static func ladder_column(rows: Array) -> Dictionary:
+	for row: Dictionary in rows:
+		if not bool(row["next"]):
+			continue
+		var parts := {"figure": String(row["name"]), "side": String(row["cost"]).get_slice("\n", 0),
+			"tooltip": HudFormat.join_tooltip_lines([String(row["pays"]), String(row["tooltip"])])}
+		for aside: Dictionary in row["asides"]:
+			if bool(aside["warn"]):
+				parts["note"] = String(aside["text"])
+				parts["note_tone"] = LookStyle.Tone.DANGER
+		if String(row["word"]) != "":
+			parts["links"] = [{"text": String(row["word"]), "tooltip": String(row["tooltip"]),
+				"action": row_action(row)}]
+		var out := column("improve", J.IMPROVE, parts)
+		out["width"] = J.HERD_IMPROVE_WIDTH
+		return out
+	return column("improve", J.IMPROVE, {"side": J.NO_NEXT})
+
+
+static func row_action(row: Dictionary) -> Dictionary:
+	var op := String(row.get("op", J.OP_CANCEL if bool(row["building"]) else J.OP_BUILD))
+	return action(op, {"verb": row["verb"]})
+
+
+## A countdown line: `Tended patch is lost in 3 turns.`
+static func is_rung_loss(text: String) -> bool:
+	for format: String in [HudWorkVocab.UNDER_KEPT_LOST_FORMAT, HudWorkVocab.UNDER_KEPT_LOST_ONE_TURN,
+			HudWorkVocab.UNDER_KEPT_LOST_NOW]:
+		var tail := format.get_slice("%s", 1).get_slice("%d", 0)
+		if text.contains(tail):
+			return true
+	return false
+
+
 # ---- heading ------------------------------------------------------------------
 
 static func _quiet(gathered: Dictionary) -> Array:

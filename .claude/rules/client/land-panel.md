@@ -38,6 +38,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/hud/JobController.gd` | Which job is open and whether its big view is; gathers its facts and answers its presses |
 | `ui/hud/JobModel.gd` | What a job's panel and big view say, as plain Dictionaries (deposits, and the parts every job shares) |
 | `ui/hud/JobModelHunt.gd` | The same for a herd's job |
+| `ui/hud/JobModelGather.gd` | The same for a plant patch's job |
 | `ui/hud/BigView.gd` | The big view: heading line, sections in one or two columns, scrolling |
 | `ui/hud/JobFloorChart.gd` | The floor chart in the new look, on `HarvestFloorChart`'s model and input |
 | `ui/hud/hud_job_vocab.gd` | Every word and number of a job |
@@ -162,8 +163,7 @@ column's tooltip, or in the card.
 
 ## One job
 
-A wood or stone working, and a herd, open in this panel as a **job**; a plant patch still opens its compose
-sheet.
+A wood or stone working, a herd and a plant patch open in this panel as a **job**.
 
 - **The job's edits live in `ComposeState`.** On a working the band already cuts each change sends at once; on
   one it does not, nothing is sent before `Start`. Closing the job drops what was composed.
@@ -199,6 +199,20 @@ sheet.
 - **The notes drop what a herd's job cannot mean**: no limit sentence on a managed herd, no `is lost`
   countdown (no animal rung's meter decays), and losing animals is one line.
 - **The hunt sheet is gone**: the job is the one place a herd is composed.
+
+### A patch's job
+
+- **Subject `patch:<x>,<y>`.** Every player door to gathering opens it; `‹ ›` steps the hex's plants, then
+  herds, then workings. The gather sheet (`open_forage_compose`) has no player door and is kept for harnesses.
+- **`_forage_reading` is read by both** the sheet and the job, so `patch_facts` and the `patch_*` presses send
+  the sheet's own command lines. `JobModelGather` holds the words.
+- **Columns:** Hands, Leave standing, Kit, Priority, Crop (a crop rung declared, building or committed, or
+  ground off the gathering sites), Improve. The plants carried home are quiet words in the heading and
+  `Carry home` in the big view.
+- **A plant's share of the take** is its share of the basket times its per-biomass rate, so the lines sum to
+  the Hands figure.
+- **Off the gathering sites** the job is `New farm` and `Start` needs a crop.
+- **Build on a crop rung** opens the big view's crop list; the pick sends the crop, then the declaration.
 
 ## The glass
 

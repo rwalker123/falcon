@@ -487,7 +487,7 @@ func _managed() -> void:
 	h._hud._jobs.close_big()
 	if not ring.is_empty():
 		_lines = []
-		await _press(JobModelHunt.row_action(ring))
+		await _press(JobModel.row_action(ring))
 		h._assert_hud("Extend the pen sends extend_pen (%s)" % _sent(), _sent().begins_with("extend_pen "))
 
 
@@ -615,7 +615,7 @@ func _command_strings() -> void:
 	var job_extend := await _job_press(pen_band, pen, func() -> void:
 		for row: Dictionary in _section(Job.S_IMPROVE).get("rows", []):
 			if String(row.get("op", "")) == Job.OP_EXTEND:
-				await _press(JobModelHunt.row_action(row)))
+				await _press(JobModel.row_action(row)))
 	await _stand(pen_band, pen)
 	_lines = []
 	h._hud._rungcard.open_ring_card(pen_band, {}, h._hud._jobs.view, pen)

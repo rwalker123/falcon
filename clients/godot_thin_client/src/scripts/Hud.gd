@@ -1295,6 +1295,7 @@ func _ready() -> void:
     _landpanel.jobs = _jobs
     _drawercompose.deposit_job_requested.connect(_jobs.open)
     _drawercompose.herd_job_requested.connect(_jobs.open_herd)
+    _drawercompose.patch_job_requested.connect(_jobs.open)
     _jobs.hex_wanted.connect(func() -> void: selection_in_sight_requested.emit())
     # A map pick needs the map the big view covers; the job itself stays in the bottom panel.
     _targeting.targeting_changed.connect(func(info: Dictionary) -> void:

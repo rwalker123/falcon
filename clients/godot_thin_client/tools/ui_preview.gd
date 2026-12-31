@@ -102,6 +102,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/screen_layout.gd",
 	"res://tools/ui_preview/chapters/land_panel.gd",
 	"res://tools/ui_preview/chapters/job_hunt.gd",
+	"res://tools/ui_preview/chapters/job_gather.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in
@@ -812,6 +813,15 @@ func _compose_forage(tile_info: Dictionary) -> void:
 	var priced := ForageFx.floorify(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 	ForecastFx.note_forage_tile(priced)
 	_hud._drawercompose.open_forage_compose(priced)
+
+
+## Open the patch's JOB with its big view. Answers that view.
+func _job_patch(tile_info: Dictionary) -> BigView:
+	var priced := ForageFx.floorify(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)
+	ForecastFx.note_forage_tile(priced)
+	_hud._drawercompose.open_patch_job(priced)
+	_hud._jobs.open_big()
+	return _hud._jobs.view
 
 
 ## Open the herd's JOB with a count, floor and improvement dialled after the first open, and the big view

@@ -285,12 +285,12 @@ func run(harness) -> void:
 		h._hud.tile_detail.meta_clicked.emit(stale_meta_a)
 	await h._settle()
 	await h._save("forage_assign_button_targets_selected_tile")
-	# The opened compose must be tile B (subject key "70,20"), never tile A ("66,10") it was first wired to.
-	h._assert_hud("the forage drawer's button opens a FORAGE compose",
-		h._hud._compose.kind() == ComposeState.KIND_FORAGE)
+	# The opened job must be tile B ("patch:70,20"), never tile A ("66,10") it was first wired to.
+	h._assert_hud("the forage drawer's button opens a FORAGE job",
+		h._hud._jobs.is_open() and h._hud._jobs.subject_key().begins_with(JobVocab.PATCH_SUBJECT))
 	h._assert_hud("…on the tile now SHOWN (70,20), not the one it was first wired against",
-		h._hud._compose.subject() == "70,20")
-	h._hud._drawercompose.close_compose_sheet()
+		h._hud._jobs.subject_key() == JobVocab.PATCH_SUBJECT + "70,20")
+	h._hud._jobs.close()
 	h._hud._compose.reset_forage_source()
 
 	# STALE-DATA GUARD (herd) — herd_compose_reopen_fresh. The two guards above prove the retained
