@@ -418,7 +418,7 @@ const PEN_FED_UNFODDERED_NEEDLE := "Fed: ⚠ 40% — 40% pasture · no fodder ·
 ## its build meter — no fed percentage welded on, and above all not the word "starving", which is the
 ## whole regression risk of collapsing `corral_built_label` down to the badge. Matched lowercased, so
 ## a re-introduced "⚠ Starving — 47% fed" fails however it is capitalized.
-const CORRAL_BADGE_NEEDLE := "Corral: 🐄 Corralled 100%"
+const CORRAL_BADGE_NEEDLE := "Corral: 🐄 Penned 100%"
 
 const RETIRED_STARVING_WORD := "starving"
 
@@ -698,7 +698,7 @@ func run(harness) -> void:
 	await h._save("herd_grazing_small_game")
 
 	# State 3c — a domesticated + corralled herd: the drawer shows "Husbandry 🐄 Domesticated"
-	# AND "Corral 🐄 Corralled" (SIGNAL tint), the herd end of the intensification ladder — and NO cost
+	# AND "Corral 🐄 Penned" (SIGNAL tint), the herd end of the intensification ladder — and NO cost
 	# row beneath them, a pen billing the food larder for nothing. What it does carry is the `Fed:` row,
 	# "100% — 0% pasture · 100% fodder": barren footprint, fodder doing the whole job, nothing owed.
 	h._show_herd(HerdFx.domesticated_herd_fixture())
@@ -1275,7 +1275,7 @@ func run(harness) -> void:
 	# the starving pen above, but its keeper carried in nothing at all (no store), so
 	# the `Fed:` row reads "⚠ 40% — 40% pasture · no fodder · needs 12.0 /turn": `no fodder` where the
 	# share would sit, and a shortfall clause with no `more` in it, there being no more than nothing.
-	# **Its Corral row is the plain "🐄 Corralled 100%" badge**, like every other pen's — the frame that
+	# **Its Corral row is the plain "🐄 Penned 100%" badge**, like every other pen's — the frame that
 	# shows a starving pen and a rung row minding its own business in the same picture.
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(HerdFx.unfoddered_pen_herd_fixture())

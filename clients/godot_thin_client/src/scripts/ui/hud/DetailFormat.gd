@@ -127,7 +127,7 @@ const CORRAL_GLYPH := "🐄"
 # The two FIELD/PASTORAL marks come from `FoodIcons.POLICY_ICONS` — the ladder's own table, where each
 # verb wears the glyph of THE RUNG IT BUILDS, so `sow`'s ▦ IS the Field's mark and `tame`'s ◎ IS the
 # pastoral herd's. **The animal side has no rung glyph of its own and must borrow**:
-# `husbandry_built_label` (Domesticated) and `corral_built_label` (Corralled) BOTH wear 🐄, so reusing
+# `husbandry_built_label` (Domesticated) and `corral_built_label` (Penned) BOTH wear 🐄, so reusing
 # it for the pastoral rung would
 # make pastoral and penned indistinguishable — the one distinction a rung mark exists to draw.
 const CULTIVATION_GLYPH := "🌾"
@@ -735,7 +735,7 @@ const FIELD_BADGE_LABEL := "Farm"
 # ---- RETIRED — **`PEN_STARVING_LABEL`** (`⚠ Starving — %d%% fed`), the Corral row's starving face.
 # It welded two unrelated percentages into one row: a built rung row renders `<label> <meter %>`, so a
 # starving pen read `Corral: ⚠ Starving — 47% fed 100%` — how FED the herd is beside how BUILT the pen
-# is, with no separator between them. The Corral row means the rung again (`🐄 Corralled 100%`), and
+# is, with no separator between them. The Corral row means the rung again (`🐄 Penned 100%`), and
 # the whole feed story — including the hazard mark and the tint — is the `Fed:` row below.
 
 # ---- The penned herd's own rows: the fenced footprint, and the `Fed:` row that carries the WHOLE
@@ -2117,7 +2117,7 @@ static func rung_built_label(improvement: String, src: Dictionary = {},
 ## The mark a rung with no hand-written badge wears.
 const GENERIC_RUNG_GLYPH := FoodIcons.GENERIC_POLICY
 
-## **THE FACE OF THE RUNG A SOURCE STANDS ON — `▦ Field 100%`, `🐄 Corralled 100%`, and the hazard
+## **THE FACE OF THE RUNG A SOURCE STANDS ON — `▦ Field 100%`, `🐄 Penned 100%`, and the hazard
 ## states with them** (`docs/plan_standing_upkeep.md` §4.9 item 12c). `""` on a source standing on its
 ## branch's floor, which is every wild patch and every wild herd.
 ##
@@ -2408,7 +2408,7 @@ static func rung_under_kept_word(kind: String) -> String:
         if kind == SourceForecast.SOURCE_KIND_HERD \
         else HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD
 
-## **A RUNG'S BADGE WORD, KEYED BY ITS IMPROVEMENT** — `Tended`, `Field`, `Domesticated`, `Corralled`,
+## **A RUNG'S BADGE WORD, KEYED BY ITS IMPROVEMENT** — `Tended`, `Field`, `Domesticated`, `Penned`,
 ## the four `*_built_label` words with their glyphs stripped. The countdown sentence names the rung it
 ## is counting down (`Tended is lost in 3 turns.`) and a glyph in a sentence reads as a typo, so this
 ## is the badges' own words rather than a fifth spelling of them. `""` for a rung with no badge —
@@ -3286,7 +3286,7 @@ static func corral_built_label() -> String:
     return "%s %s" % [DetailFormat.CORRAL_GLYPH, CORRAL_BUILT_WORD]
 
 ## The Corral rung's BUILT badge word and its lowercased needle.
-const CORRAL_BUILT_WORD := "Corralled"
+const CORRAL_BUILT_WORD := "Penned"
 
 const CORRAL_BUILT_NEEDLE := "corralled"
 

@@ -158,12 +158,8 @@ by-product row's left label wraps. Nothing in the group is elided to a tooltip a
 `band_panel_orders.gd` runs `_assert_zone_content_fits` (height and width) on every frame it saves.
 The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what holds at any width.
 
-## The sheets
+## A stand, a source and the whole order
 
-- **Every whole-order sheet opens with the order's state line** under the chief's box
-  (`BandOrdersSheets.add_state_line`): `HudOrdersVocab.state_of` on `with_goal(band, order)`, the same
-  words and tone ink as the Work tab's order line, the `tip` on hover (`limit_tip`). A released order and a
-  state with no words get none. The figures below (`Food falls 2.60 a turn`) stay as they are.
 - **Stone and wood are per stand.** The tile's cutters / diggers icon opens the TILE's Assign sheet
   (`DrawerComposeController._build_deposit_assign_controls`, a wrapper over `_build_deposit_assign_controls_core`,
   the hunt / gather pattern) and never the whole order. Under a chief-owned order: a stand the chief works
@@ -174,27 +170,12 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
   — what you cut here counts toward his order.` and a live Cut. A player-owned (released) order keeps today's
   sheet under the `could keep it for you` strip (whole-kind claim). The strip's button sits on its own line
   (`offer_strip(..., stacked)`) because `Crew this stand yourself` would squeeze the sentence.
-- **The whole-order sheet of a material** opens only from the Work tab's four doors, as a `KIND_ORDER` sheet
-  exactly like Food / Fodder (`open_order_sheet`, anchored by `_order_anchor_rect`, titled `Wood  <Band name>`):
-  `BandOrdersSheets.build_material_chief` -- the `Chief's order` box, Keep-on-hand stepper, Priority, the Diggers /
-  Foresters box with every chief stand listed by its coordinates (`target_x` / `target_y`) and then the
-  player's own rows that bring the material in, marked as theirs, Next turn, and a footer
-  of `Show on map` (the map picture, `HudWidgets.build_map_link`), `Crew all wood yourself` (tooltip `Takes Orrin's 3 wood stands back to you`, count = the chief's
-  listed rows, whole-kind release) and, after the gap, `Done`. The release is at the left so it is never where a
-  commit button sits.
-- **Food and Fodder** (`open_order_sheet`, `ComposeState.KIND_ORDER`): the stepper is in turns; the
-  sources list is every chief row of the order (Best / Learning, crew, take) and every other row that
-  brings the order's product (hay from a food hunt among them), a player-crewed one marked `yours`. The fodder sheet's `What eats it` list reads every tamed or
-  penned herd the band's people keep that draws fodder (`_band_eating_herds`; a tamed herd its range feeds
-  outright draws none and is not listed): fodder a turn is `fodder_draw + pen_fodder_shortfall`, and the
-  range share of the split bar is `pen_pasture_fraction`. The order's `has_consumers` is "keeps a tamed or
-  penned herd".
-- **Where an order sheet sits.** `open_order_sheet` anchors the shared `ComposeSheet` to the Band panel's
-  CARD rect (`BandPanelController.card_rect_if_shown`, read-only; a zero rect while the panel is hidden,
-  in which case the selection card's rect is the anchor as for every other sheet). `ComposeSheet._place_card`
-  tries RIGHT of the anchor, else LEFT of it, else (an anchor too wide for either: a top / bottom dock)
-  ABOVE or BELOW it, whichever has more room, else the viewport margin. y stays the anchor's, clamped.
-  An order has no tile subject, so the sheet used to land at the top-left margin, over a left-docked panel.
+- **The whole order is a job in the bottom panel**, opened from the Work tab's doors and from a Stores row
+  below its goal (`order_sheet_requested` -> `JobController.open_kind`): `land-panel.md` -> "A whole kind
+  of work". The fodder job's `What eats it` list reads every tamed or penned herd the band's people keep
+  that draws fodder (`_band_eating_herds`; a tamed herd its range feeds outright draws none and is not
+  listed): fodder a turn is `fodder_draw + pen_fodder_shortfall`, and the range share of the split bar is
+  `pen_pasture_fraction`. The order's `has_consumers` is "keeps a tamed or penned herd".
 - **Wire rows name their tile `target_x` / `target_y`**, never `x` / `y`: the source and stand lists read
   those. (`x` / `y` belong to herd dicts and the Work-tab models, which is where the pen line and
   `BandOrdersController` read them.)
@@ -210,11 +191,13 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
 | Script | Purpose |
 |--------|---------|
 | `ui/hud/hud_orders_vocab.gd` | `HudOrdersVocab`: every word of the arc, the wire readers, `state_of`, `eta_turns`, `summary_of`, `by_product_rows`. |
-| `ui/hud/BandOrdersController.gd` | The sends, the row lookups (`side_of`, `order_for_source`) and the order-sheet request. |
+| `ui/hud/BandOrdersController.gd` | The sends, the row lookups (`side_of`, `order_for_source`) and the request to open an order's job. |
 | `ui/hud/BandOrdersView.gd` | The Work tab group, its line, crew bar, `Also` line and legend. A line's icon is art (`order_texture`: `HudSprites` food / wood / stone, the crop-role bale for Fodder), its glyph the fallback; an Also coming in line draws `hide` / `bone` / `fibre` the same way. |
-| `ui/hud/BandOrdersSheets.gd` | The chief's sheet sections: chief box, material / Food / Fodder bodies, the strips. |
+| `ui/hud/BandOrdersSheets.gd` | What an order runs: its rows, their names and takes, the portrait and the words a job says about one row. |
+| `ui/hud/JobModelKind.gd` | The whole order's job: title, verbs, columns and big-view sections. |
+| `tools/ui_preview/chapters/job_kind.gd` | A whole order's job, led and player-run: every press, the pick rules, a place and the way back. |
 | `tools/band_panel_orders.gd` | `band_panel_preview`'s Work tab states for the group. |
-| `tools/ui_preview/chapters/band_orders.gd` | The sheet states, each button pressed and its `band_order` line compared. |
+| `tools/ui_preview/chapters/band_orders.gd` | The order and row jobs, each button pressed and its `band_order` line compared. |
 
 ## What is approximated
 

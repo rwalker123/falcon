@@ -1377,7 +1377,7 @@ func run(harness) -> void:
 		SourceForecast.FLOOR_FOOD_PEAK, strip_crew, LESSON_NOT_YET_LEARNED))
 	var destination_flag := flag_probe._floor_flag_text(SourceForecast.FLOOR_FOOD_PEAK, 1075.0)
 	h._assert_hud("a climbing floor states the threshold it is climbing to, and names the rung (got '%s')"
-		% destination_flag, destination_flag == "leave 50% · ≈11 Red Deer ↑ ≈15 at Corralled")
+		% destination_flag, destination_flag == "leave 50% · ≈11 Red Deer ↑ ≈15 at Penned")
 	# **THE LIVENESS HALF: the figure MOVES WITH THE WIRE.** Same herd, same live capacity, same rung,
 	# one published destination changed — so an implementation that recomposed the live number, or
 	# hard-wired a gain of its own, renders the same string twice and fails here while passing above.
@@ -1388,7 +1388,7 @@ func run(harness) -> void:
 		SourceForecast.FLOOR_FOOD_PEAK, strip_crew, LESSON_NOT_YET_LEARNED))
 	var richer_flag := flag_probe._floor_flag_text(SourceForecast.FLOOR_FOOD_PEAK, 1075.0)
 	h._assert_hud("…and it is the WIRE's number: a richer destination renders a higher threshold (got '%s')"
-		% richer_flag, richer_flag == "leave 50% · ≈11 Red Deer ↑ ≈20 at Corralled")
+		% richer_flag, richer_flag == "leave 50% · ≈11 Red Deer ↑ ≈20 at Penned")
 	# **A CAPACITY OF ZERO IS A READING, NOT AN ABSENCE** — the case the sentinel exists to keep apart.
 	# A pen struck on rock really would hold nothing, and swallowing that as *nothing queued* would
 	# quietly hide the one destination a player most needs talking out of.
@@ -1399,7 +1399,7 @@ func run(harness) -> void:
 		SourceForecast.FLOOR_FOOD_PEAK, strip_crew, LESSON_NOT_YET_LEARNED))
 	h._assert_hud("a destination that would hold NOTHING still states itself — zero is not absent",
 		flag_probe._floor_flag_text(SourceForecast.FLOOR_FOOD_PEAK, 1075.0)
-			== "leave 50% · ≈11 Red Deer ↑ 0 at Corralled")
+			== "leave 50% · ≈11 Red Deer ↑ 0 at Penned")
 	# **AND A HERD HEADING NOWHERE STATES NO CLAUSE AT ALL — no dash, no zero, no empty `at`.** The
 	# PRECONDITION is asserted first and it is the whole point of the pair: without it this passes on a
 	# row that carried a perfectly good destination the flag simply declined to render, which is the

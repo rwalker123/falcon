@@ -72,7 +72,7 @@ To make a swipe zoom, set **Swipe** to Zoom in **Options**. Option + swipe then 
 2. a work sheet
 3. the Supply sheet
 4. choosing a target for an order
-5. an order sheet
+5. a build sheet
 6. the work inspector
 7. an open knowledge entry
 8. a screen or question on the stage: one step **Back** (see below)

@@ -535,11 +535,11 @@ static func domesticated_herd_fixture() -> Dictionary:
 	var fixture := herd_fixture()
 	fixture["domestication"] = 1.0
 	price_animal_build(fixture)
-	# A fully-domesticated herd is penned: the drawer adds a "🐄 Corralled" row.
+	# A fully-domesticated herd is penned: the drawer adds a "🐄 Penned" row.
 	fixture["corralled"] = true
 	# A PENNED herd is a managed population — it eats its fenced footprint's grass plus the hay its
 	# keeper carries in, and NEVER the people's food. Fully fed here (`pen_fed_fraction` 1.0), so the
-	# drawer reads the healthy "🐄 Corralled" badge and states no cost row at all.
+	# drawer reads the healthy "🐄 Penned" badge and states no cost row at all.
 	fixture["pen_fed_fraction"] = 1.0
 	# Grazing 2d-γ — a radius-1 pen on POOR footprint: its fenced land covers NONE of the feed
 	# (`pen_pasture_fraction` 0.0), so FODDER is carrying it, and the `Fed:` row reads
@@ -587,7 +587,7 @@ static func domesticated_herd_fixture() -> Dictionary:
 ## every turn and its yield with it. The `Fed:` row says so and says the whole of it —
 ## **"⚠ 47% — 40% pasture · 7% fodder · needs 11.3 more/turn"**: the mark, what arrived, where it came
 ## from and what would fix it. **The CORRAL row says none of that any more** — it reads the plain
-## "🐄 Corralled 100%" badge, because how fed the herd is was never a fact about how built its fence
+## "🐄 Penned 100%" badge, because how fed the herd is was never a fact about how built its fence
 ## is, and the two percentages sat on that row with nothing between them. Biomass is down from the fed
 ## fixture's 820 to show the herd has actually lost ground.
 static func starving_pen_herd_fixture() -> Dictionary:

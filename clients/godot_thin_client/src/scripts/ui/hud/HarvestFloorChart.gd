@@ -102,12 +102,12 @@ const FLOOR_FLAG_STRIP := "leave nothing"
 ## honestly say. The STRIP face never takes it — a floor of nothing has no count to move.
 const FLOOR_FLAG_CLIMBING_SUFFIX := " ↑"
 ## **…AND WHERE IT STOPS CLIMBING**, on the sources the wire names a destination for: `leave 50% ·
-## ≈11 Red Deer ↑ ≈15 at Corralled` — the same threshold, in the same unit, struck at the rung the
+## ≈11 Red Deer ↑ ≈15 at Penned` — the same threshold, in the same unit, struck at the rung the
 ## build was sent to (`floor × buildDestinationCapacity`).
 ##
 ## **THE RUNG IS NAMED BECAUSE A BARE SECOND FIGURE IS NOT A READING.** `≈11 → ≈15` beside a
 ## percentage invites the eye to take the difference as a per-turn rate or a delta the player is owed;
-## anchoring the figure to `Corralled` says what it IS — what this ground asks you to leave once the
+## anchoring the figure to `Penned` says what it IS — what this ground asks you to leave once the
 ## herd is corralled — and no arithmetic between the two numbers means anything.
 ##
 ## **IT IS A DESTINATION, NOT A DATE, AND NOT A PROMISE.** The capacity behind it is struck on the

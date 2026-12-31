@@ -215,7 +215,7 @@ const EXTRACTIVE_ROW_HERD_ID := "game_deer_07"
 ## pen and take at Surplus instead", and on the control row an ordinary change of take.
 const PICKED_RUNG_PRESET := SourceForecast.FLOOR_PRESET_STRIP
 
-## The under-contained managed herd (fauna neglect-escape arc): a Corralled herd that needs 4 herders
+## The under-contained managed herd (fauna neglect-escape arc): a Penned herd that needs 4 herders
 ## but is staffed with only 2, so it sheds animals — the work-board ⚠ / drifting-off note case.
 const UNDER_HERDED_WORK_HERD_ID := "game_aurochs_uh"
 ## The crew that pen owes — the SAME number as the row's `workers_needed`, which is where the shed
@@ -1432,7 +1432,7 @@ func _ready() -> void:
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
 
-	# UNDER-CONTAINED managed herd in the WORK board (fauna neglect-escape arc): a Corralled herd that
+	# UNDER-CONTAINED managed herd in the WORK board (fauna neglect-escape arc): a Penned herd that
 	# needs 4 herders but is staffed with only 2 sheds animals to the wild. It must read as trouble
 	# WHEREVER it is listed — here, on its work row — with the established overhunt ⚠ (amber marks +
 	# amber severity stripe) and the "Too few herders — animals are drifting off." note in the
@@ -10553,7 +10553,7 @@ func _collect_buttons_typed(node: Node, into: Array[Button]) -> void:
 #
 # **REPORTED FROM PLAY.** `Corral Wild Fowl — turn 151 (0%)`, and the percentage never moved for the
 # ring's whole life. `BuildJob::ExtendPen`'s destination is the pen rung it WIDENS, so the entry
-# climbs nothing: the herd reads `Corralled 100%`, `build_verb` answers no rung in flight, and the leg
+# climbs nothing: the herd reads `Penned 100%`, `build_verb` answers no rung in flight, and the leg
 # credit the column quotes is structurally zero. Its real meter is the herd's own
 # `pen_extend_progress` / `pen_extend_cost` pair, in WORK UNITS — the same pair the herd drawer's
 # `Fencing N%` badge quotes, through the same single division.
@@ -10571,7 +10571,7 @@ const RING_WORK_COST := 40.0
 
 const RING_WORK_DONE := 30.0
 
-## A BUILT pen with a ring in flight: fully tamed, `Corralled 100%`, and an `extend_pen` entry at the
+## A BUILT pen with a ring in flight: fully tamed, `Penned 100%`, and an `extend_pen` entry at the
 ## head of its band's queue. `build_legs` is EMPTY because a ring lays none — there is no leg to
 ## climb, only more of the one the source is already on — and `build_destination_rung` is the pen
 ## rung it widens, which is what keeps the row titled `Corral …`.
@@ -11407,7 +11407,7 @@ func _investment_policy_herd_fixtures() -> Array:
 		},
 	])
 
-## A band keeping an UNDER-CONTAINED pen: one keeper works the Corralled herd, but it needs 4 herders.
+## A band keeping an UNDER-CONTAINED pen: one keeper works the Penned herd, but it needs 4 herders.
 ## The work board must flag its Hunt row (fauna neglect-escape arc). `herded_fraction` is left STALE at
 ## 1.0 to prove the flag derives from the ACTUAL staffed count (2 < needed 4), not the lagging fraction.
 func _under_herded_work_band_fixture() -> Dictionary:
@@ -11424,7 +11424,7 @@ func _under_herded_work_band_fixture() -> Dictionary:
 	]
 	return band
 
-## The Corralled herd that row works: worth 4 keepers and paid `pool_share` of them out of the band's
+## The Penned herd that row works: worth 4 keepers and paid `pool_share` of them out of the band's
 ## husbandry pool, so the ⚠ is a fact about the SOURCE rather than about a crew standing on it
 ## (`docs/plan_standing_upkeep.md` §2.5). `herded_fraction` is a stale 1.0, so a reader that had gone
 ## back to reconstructing the staffing from it would read this herd as fully held.

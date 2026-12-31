@@ -1288,33 +1288,34 @@ func _run_army_cycle() -> void:
 	h._hud.update_sighted_armies([])
 	await h.get_tree().process_frame
 
-## The band the order sheet stands over: the standing band with a leader and one food order. Answers
-## the band it replaced.
-func _open_order_sheet() -> Dictionary:
-	var before: Dictionary = h._hud._band_labor.player_band()
-	var band := before.duplicate(true)
-	band["leader_kind"] = ORDER_LEADER_KIND
-	band["leader_name"] = ORDER_LEADER_NAME
-	band["band_orders"] = [{"kind": HudOrdersVocab.KIND_FOOD, "target": ORDER_FOOD_TARGET,
-		"priority": HudWorkVocab.WORK_PRIORITY_NORMAL, "chief_owned": true}]
-	h._hud._band_labor._player_band = band
-	h._hud._band_labor._player_bands = [band]
-	_open_order_sheet_again()
-	return before
+const Spine := preload("res://tools/ui_preview/compose_vocab.gd")
+const BuildSheetFx := preload("res://tools/ui_preview/fixtures_build_sheet.gd")
 
-func _open_order_sheet_again() -> void:
-	h._hud._drawercompose.open_order_sheet(int(h._hud._band_labor.player_band()["entity"]),
-		HudOrdersVocab.KIND_FOOD)
-
-func _close_order_band(before: Dictionary) -> void:
-	h._hud._drawercompose.close_compose_sheet()
-	h._hud._band_labor._player_band = before
-	h._hud._band_labor._player_bands = []
-
-## The order the sheet states, and who holds it.
-const ORDER_LEADER_KIND := 1
-const ORDER_LEADER_NAME := "Orrin"
-const ORDER_FOOD_TARGET := 20
+## A compose sheet squeezed short of its content scrolls inside its card (`ComposeSheet`).
+func _assert_sheet_scrolls_when_clamped(state: String) -> void:
+	var sheet: ComposeSheet = h._hud._drawercompose._compose_sheet
+	if sheet == null or not sheet.visible or sheet._panel == null:
+		h._assert_hud("%s has an open compose sheet to squeeze" % state, false)
+		return
+	var roomy: float = sheet._card.size.y
+	var room: float = sheet._panel.get_combined_minimum_size().y
+	var restore: float = sheet._card.bottom_margin
+	sheet._card.bottom_margin = maxf(
+		sheet.size.y - sheet._card.global_position.y - room, restore)
+	sheet.refit()
+	await h._settle(false)
+	var clamped: float = sheet._card.size.y
+	var demanded: float = sheet._panel.get_combined_minimum_size().y
+	var scrolling := sheet._scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED
+	h._assert_hud("%s squeezed to %.0f: the card really is clamped short of its roomy height (%.0f, was %.0f)"
+		% [state, room, clamped, roomy], clamped < roomy)
+	h._assert_hud("%s squeezed to %.0f: a sheet that no longer fits turns its internal scroll ON"
+		% [state, room], scrolling)
+	h._assert_hud("%s squeezed to %.0f: …and the card still holds the panel it draws (%.0f demanded, %.0f card)"
+		% [state, room, demanded, clamped], clamped >= demanded - Spine.COMPOSE_FIT_SLACK)
+	sheet._card.bottom_margin = restore
+	sheet.refit()
+	await h._settle(false)
 
 func run(harness) -> void:
 	h = harness
@@ -1626,20 +1627,21 @@ func run(harness) -> void:
 	# READ state (a standing summary + `Assign … ▸`, and the drawer is visibly shorter for it); these
 	# are the WRITE state.
 
-	# tile_panel_compose_order — a leader's order sheet open over the LAND, floating beside the
+	# tile_panel_compose_build — the tile's build sheet open over the LAND, floating beside the
 	# selection card. The MAP MUST STILL BE VISIBLE behind it, so unlike NarrativeForkPanel this sheet
 	# draws NO scrim.
 	h._hud._band_labor._player_band = BandFx.forage_range_bands()[0]
 	h._hud._band_labor._player_bands = []
 	h._show_tile(BaseFx.food_tile_fixture())
-	var band_under_sheet := _open_order_sheet()
+	var ladder_before := BuildSheetFx.stage(h)
+	BuildSheetFx.open(h)
 	await h._settle()
-	h._assert_hud("the order's sheet opens", h._hud.is_compose_sheet_open())
-	await h._save("tile_panel_compose_order")
+	h._assert_hud("the build sheet opens", h._hud.is_compose_sheet_open())
+	await h._save("tile_panel_compose_build")
+	await _assert_sheet_scrolls_when_clamped("the build sheet")
 
 	# tile_panel_compose_herd — the herd's job for a band beyond its apron, with its party section.
-	h._hud._drawercompose.close_compose_sheet()
-	_close_order_band(band_under_sheet)
+	BuildSheetFx.restore(h, ladder_before)
 	h._hud._band_labor._player_bands = [BandFx.hunt_distance_bands()[1]]   # only the FAR band
 	h._hud._band_labor._player_band = h._hud._band_labor._player_bands[0]
 	h._hud._compose.reset_hunt_source()
@@ -1673,13 +1675,14 @@ func run(harness) -> void:
 	h._hud._band_labor._player_band = BandFx.forage_range_bands()[0]
 	h._hud._jobs.close()
 	h._show_tile(BaseFx.food_tile_fixture())
-	band_under_sheet = _open_order_sheet()
+	ladder_before = BuildSheetFx.stage(h)
+	BuildSheetFx.open(h)
 	await h._settle()
 
 	# (2) A SNAPSHOT MUST NOT CLOSE THE SHEET. `reapply_selection` runs every turn; closing on it
 	# would make the sheet unusable under autoplay. Driven through the real per-snapshot path — the
 	# same `reapply_selection("herd", …)` Main replays from MapView's payload — with the sheet open.
-	h._assert_hud("precondition: the order sheet is open before the snapshot",
+	h._assert_hud("precondition: the build sheet is open before the snapshot",
 		h._hud.is_compose_sheet_open())
 	h._hud.reapply_selection("tile", BaseFx.food_tile_fixture())
 	await h._settle()
@@ -1687,14 +1690,15 @@ func run(harness) -> void:
 		h._hud.is_compose_sheet_open())
 	# …and the SAME refresh DOES close it when the subject it is composing is gone. This half is what
 	# proves the half above is not vacuous: the refresh really ran and chose to keep the sheet.
-	(h._hud._band_labor.player_band() as Dictionary)["band_orders"] = []
+	h._hud.update_ladder_rungs([])
 	h._hud.reapply_selection("tile", BaseFx.food_tile_fixture())
 	await h._settle()
-	h._assert_hud("a snapshot that drops the order closes its sheet",
+	h._assert_hud("a snapshot that drops the rung closes its sheet",
 		not h._hud.is_compose_sheet_open())
 	# Re-open for the targeting assertion below.
-	_close_order_band(band_under_sheet)
-	band_under_sheet = _open_order_sheet()
+	BuildSheetFx.restore(h, ladder_before)
+	ladder_before = BuildSheetFx.stage(h)
+	BuildSheetFx.open(h)
 	await h._settle()
 
 	# (3) STARTING A TARGETING FLOW CLOSES THE SHEET — a floating sheet over the map while the player
@@ -1711,9 +1715,9 @@ func run(harness) -> void:
 	# really reaches). Both-true is the only configuration that can tell the ORDER apart: with the
 	# sheet open alone, any ordering answers "compose_sheet".
 	h._show_tile(BaseFx.food_tile_fixture())
-	_open_order_sheet_again()
+	BuildSheetFx.open(h)
 	h._hud._targeting.begin_move_band()
-	_open_order_sheet_again()
+	BuildSheetFx.open(h)
 	await h._settle()
 	h._assert_hud("precondition: a sheet and targeting are BOTH active",
 		h._hud.is_compose_sheet_open() and h._hud.is_targeting_active())
@@ -1739,7 +1743,7 @@ func run(harness) -> void:
 	# emitting the catcher's own `gui_input`, and paired with the left-click half, which is what proves
 	# the wheel half is not vacuous (i.e. that click-outside dismissal still works at all).
 	h._show_tile(BaseFx.food_tile_fixture())
-	_open_order_sheet_again()
+	BuildSheetFx.open(h)
 	await h._settle()
 	h._assert_hud("precondition: the sheet is open before the wheel tick",
 		h._hud.is_compose_sheet_open())
@@ -1777,7 +1781,7 @@ func run(harness) -> void:
 	await h._settle()
 	h._assert_hud("a press AND release outside the card still CLOSES the compose sheet",
 		not h._hud.is_compose_sheet_open())
-	_close_order_band(band_under_sheet)
+	BuildSheetFx.restore(h, ladder_before)
 
 	# tile_panel_standing — §14's own frame: the drawer's CLOSED read state on a source the player
 	# already works. The summary reuses `SourceForecast.source_yield_readout` verbatim, so it wears the same three

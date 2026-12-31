@@ -26,6 +26,7 @@ const EXPECTED_CHECKPOINTS := 612
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
+const BuildSheetFx := preload("res://tools/ui_preview/fixtures_build_sheet.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 
 const FULL_CANVAS := Vector2i(1920, 1080)
@@ -473,13 +474,11 @@ func _sheet() -> void:
 	h._assert_hud("…in the panel, with no sheet", h._hud._jobs.is_open() and not h._hud.is_compose_sheet_open())
 	h._hud._jobs.close()
 	await h._settle()
-	# Where a sheet stands is read on a leader's order sheet.
-	band["leader_kind"] = HudOrdersVocab.LEADER_KIND_COUNCIL
-	band["leader_name"] = "Orrin"
-	band["band_orders"] = [{"kind": HudOrdersVocab.KIND_FOOD, "target": 20,
-		"priority": HudWorkVocab.WORK_PRIORITY_NORMAL, "chief_owned": true}]
-	h._hud.update_band_alerts([band])
-	h._hud._drawercompose.open_order_sheet(int(band["entity"]), HudOrdersVocab.KIND_FOOD)
+	# Where a sheet stands is read on the tile's build sheet, opened as a door on this panel.
+	var ladder_before := BuildSheetFx.stage(h)
+	control = _panel().column_control("forage")
+	h._hud._drawercompose.open_door_above(HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_TILE,
+		BuildSheetFx.BRANCH), _controller()._above(control), control)
 	await h._settle()
 	await h._settle()
 	var sheet: ComposeSheet = h._hud._drawercompose._compose_sheet
@@ -493,7 +492,7 @@ func _sheet() -> void:
 		rect.end.y <= top - ScreenLayout.SHEET_GAP + PIXEL)
 	h._assert_hud("…and on screen (%s)" % rect, window.grow(PIXEL).encloses(rect))
 	await h._save("land_panel_sheet")
-	h._hud.close_compose_sheet()
+	BuildSheetFx.restore(h, ladder_before)
 
 func _stage() -> void:
 	await _show(BaseFx.food_tile_fixture())

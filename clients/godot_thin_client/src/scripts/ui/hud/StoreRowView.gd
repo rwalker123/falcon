@@ -425,9 +425,7 @@ func _handle_key(key: InputEventKey) -> void:
 			accept_event()
 			return
 	if delta != 0:
-		var step := HudStoresVocab.KEY_STEP_SHIFT if key.shift_pressed else HudStoresVocab.KEY_STEP
-		var floor_value := HudStoresVocab.KIT_GOAL_MIN if HudStoresVocab.is_kit(_row) else HudStoresVocab.GOAL_MIN
-		_held_value = maxi(_current_value() + delta * step, floor_value)
+		_held_value = HudStoresVocab.stepped_goal(_row, _current_value(), delta, key.shift_pressed)
 		_commit()
 		accept_event()
 

@@ -29,7 +29,7 @@ Materials that lined-up crafting and building still need count too, so a band ca
 
 The top line counts the goods that are short, below goal and kept up. A good that is filling is left out.
 
-Click a row to act on it. A short good opens the **Supply** sheet. A good below its goal opens the chief's order for it, whose sheet says at the top what is holding it up (*Falling — 12 hands short of keeping up*), or the **Production** overlay when it is kit the band can make; failing both, the **Supply** sheet when a camp in reach has some to give. A row that leads nowhere has no **›** and does nothing when clicked.
+Click a row to act on it. A short good opens the **Supply** sheet. A good below its goal opens the chief's order for it at the foot of the screen, which says under **Hands** what is holding it up (*Falling — 12 hands short of keeping up*), or the **Production** overlay when it is kit the band can make; failing both, the **Supply** sheet when a camp in reach has some to give. A row that leads nowhere has no **›** and does nothing when clicked.
 
 Goods the band is short of come first, the most urgent at the top. In a bottom dock Stores is its own column; in a side dock it is a tab, with a badge counting what is short.
 

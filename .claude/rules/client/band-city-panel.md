@@ -4898,7 +4898,7 @@ goods its keeping swallows: *"Tending: 1 worker now · 0.05 hurdles a turn"*) �
 what that half of the section draws now. The retired `Kept at 1 work a turn.` priced the keeping in work
 units no player staffs in. The head line already names the standing rung through
 `DetailFormat.standing_rung_face`
-(`Hunt Aurochs · 🐄 Corralled 100%`), and one rung worded twice on one card is how two surfaces come to
+(`Hunt Aurochs · 🐄 Penned 100%`), and one rung worded twice on one card is how two surfaces come to
 disagree about one source. On a wild source the head line states no rung at all, which is the same
 verdict read through the other producer — the harness asserts both together.
 
@@ -6057,17 +6057,16 @@ are in `tribe-panel.md` -> "A city on screen".
   moves cover it, so nothing clashes).
 - **A press on a row goes where `SupplyController.row_outcome` says**, first match: short ->
   Supply sheet (whether or not anyone can give); below goal (not filling) and the chief holds an
-  order for the good -> that order's sheet (`BandOrdersController.open_sheet`; the larder's order
+  order for the good -> that order's job (`BandOrdersController.open_sheet`; the larder's order
   kind is `food`, `HudStoresVocab.order_kind_of_good`; a released order still opens); below goal
   and a kit the band can make -> the Production overlay (`craft_requested`); a band in reach can
   give (`SupplyPlan.has_giver`) -> Supply sheet; else nothing. The panel's `leads` callback tells
   `StoreRowView` which: a row that leads nowhere draws no `›` (the column keeps its width), takes
   the arrow cursor and ignores click and Enter; the goal handle, keys and tooltip are unchanged.
-  Every order sheet (food, fodder, materials) wears the Work tab's state line right under the
-  chief's box (`BandOrdersSheets.add_state_line`: `HudOrdersVocab.state_of` judged against the
-  Stores goal, its tone's ink, its `tip` on hover), so the click names what holds the order up
-  (`Falling — 12 hands short of keeping up`). A released order has no line; a state with no words
-  adds none. `ctx.item_names` is the roster's names (`BandPanelController.item_display_names`).
+  The order opens as a job in the bottom panel, whose Hands column wears the Work tab's state line
+  (`JobModelKind.state`: `HudOrdersVocab.state_of` judged against the Stores goal, its `tip` on
+  hover), so the click names what holds the order up (`Falling — 12 hands short of keeping up`).
+  A released order has no line.
 - **The Supply sheet on a good that is not short** (reached through the last rule): the opened
   good stays picked in supply mode while other goods are short, and is listed after the short ones
   reading `below goal` / `filling`. `HudStoresVocab.wanted_of` is the one "how much" (still short;

@@ -63,6 +63,8 @@ Other improvements follow the same pattern:
 
 Once a band has a leader, the Work tab shows the chief's orders for food, fodder and materials, each with a target and a priority. The chief crews the work for you. **Crew it yourself** takes an order back.
 
+Click an order to open it at the foot of the screen. **Hands** is how many are on it and what they bring in, **Keep in store** is the goal (**−** and **+** change it, the same goal as on the Stores tab), **Priority** says how it ranks, and **Places** counts where it is worked. **See all** lists those places; click one to open the work there. A leader's stone or wood order has **Crew it all yourself**. An order you crew has **Let** and the leader's name, to hand it back.
+
 ## Keeping food
 
 Food spoils, faster or slower depending on how it is kept. Storage makes it last: a **drying rack** keeps meat and greens longer, and a dug **storage pit**, then a **granary**, keep dry food longer still. They are built like any other improvement (see **Improving land and herds**). On the map, a drying rack stands in its band's camp and a granary stands where you built it. The **Food outlook** chart shows what is coming, and the runway shows how many turns your stores will last.

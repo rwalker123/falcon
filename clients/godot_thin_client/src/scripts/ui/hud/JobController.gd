@@ -19,6 +19,9 @@ var _dcc: DrawerComposeController = null
 var _rung: RungCardController = null
 var _card: SelectionCardController = null
 var _bandpanel: BandPanelController = null
+var _orders: BandOrdersController = null
+var _supply: SupplyController = null
+var _labor: HudBandLaborState = null
 var _topbar: FactionReadouts = null
 var _panel: LandPanelController = null
 var _item_names: Dictionary = {}
@@ -30,10 +33,14 @@ var _hex := Vector2i(-1, -1)
 ## What was picked when the job first stood on its hex; a different pick closes it.
 var _picked: Array = []
 var _big := false
+## The big view's idle places are unfolded.
+var _all_places := false
 var _section := ""
 var _dragging := false
 ## The rung a crop is being picked for, `""` with none.
 var _declaring := ""
+## A goal pressed and not yet in a snapshot: `{row, value}`, `row` the Stores row it was pressed on.
+var _goal_held: Dictionary = {}
 var _gathered: Dictionary = {}
 var _model: Dictionary = {}
 
@@ -46,6 +53,9 @@ func setup(parts: Dictionary) -> void:
 	_rung = parts["rung"]
 	_card = parts["card"]
 	_bandpanel = parts["bandpanel"]
+	_orders = parts["orders"]
+	_supply = parts["supply"]
+	_labor = parts["labor"]
 	_topbar = parts["topbar"]
 	_panel = parts["landpanel"]
 	view = BigView.new()
@@ -96,6 +106,31 @@ func open_herd(herd_id: String) -> void:
 	open(J.HERD_SUBJECT + herd_id)
 
 
+func _is_kind() -> bool:
+	return _subject.begins_with(J.KIND_SUBJECT)
+
+
+## A band's whole order of `kind`. The panel is drawn only over a picked hex, so with nothing picked the
+## band's camp is picked first.
+func open_kind(band_entity: int, kind: String) -> void:
+	var subject := J.KIND_SUBJECT + "%d:%s" % [band_entity, kind]
+	var facts := _dcc.kind_facts(subject)
+	if facts.is_empty():
+		return
+	if _selection.tile_info().is_empty():
+		var band: Dictionary = facts["band"]
+		_bandpanel.focus_labor_source(int(band.get("current_x", -1)), int(band.get("current_y", -1)))
+	_forget_composed()
+	open(subject)
+
+
+## `‹ ›` may have composed another of the hex's jobs on the way here.
+func _forget_composed() -> void:
+	_dcc.herd_forget()
+	_dcc.patch_forget()
+	_dcc.deposit_forget()
+
+
 ## The job's facts as last read; a harness reads them.
 func facts() -> Dictionary:
 	return _gathered.get("facts", {})
@@ -109,6 +144,8 @@ func open(subject: String) -> void:
 		_section = ""
 		_dragging = false
 		_declaring = ""
+		_goal_held = {}
+		_all_places = false
 		var at := subject.trim_prefix(J.PATCH_SUBJECT).get_slice(":", 0).split(",")
 		_hex = Vector2i(int(at[0]), int(at[1])) if at.size() == 2 else Vector2i(-1, -1)
 		# A herd's job stands on the herd's own selection, so a herd not picked yet is picked.
@@ -123,10 +160,7 @@ func open(subject: String) -> void:
 func close() -> void:
 	if _subject == "":
 		return
-	# `‹ ›` may have composed another of the hex's jobs on the way here.
-	_dcc.herd_forget()
-	_dcc.patch_forget()
-	_dcc.deposit_forget()
+	_forget_composed()
 	_declaring = ""
 	_subject = ""
 	_big = false
@@ -165,6 +199,8 @@ func holds_selection() -> bool:
 		return false
 	if _is_herd():
 		return _holds_herd()
+	if _is_kind():
+		return _holds_pick()
 	var tile := _selection.tile_info()
 	var at := Vector2i(int(tile.get("x", -1)), int(tile.get("y", -1)))
 	var picked := [at, _selection.subject(), _selection.unit().get("entity", -1),
@@ -200,11 +236,39 @@ func _holds_herd() -> bool:
 	return true
 
 
+## A kind's job stands on no hex of its own: it closes when another thing is picked. A moving thing is
+## told by who it is, not where it stands.
+func _holds_pick() -> bool:
+	var tile := _selection.tile_info()
+	if tile.is_empty():
+		return false
+	var key: Variant = [tile.get("x", -1), tile.get("y", -1)]
+	match _selection.subject():
+		HudSelectionState.SUBJECT_UNIT:
+			key = _selection.unit().get("entity", -1)
+		HudSelectionState.SUBJECT_HERD:
+			key = _selection.herd().get("id", "")
+		HudSelectionState.SUBJECT_ARMY:
+			key = ArmyTree.occupant_key(_selection.army())
+		HudSelectionState.SUBJECT_BATTLE:
+			key = _selection.battle().get("id", 0)
+	var picked := [_selection.subject(), key]
+	if _picked.is_empty():
+		_picked = picked
+		return true
+	if picked != _picked:
+		close()
+		return false
+	return true
+
+
 ## `LandPanelModel`'s facts for the open job over the hex's own (`land`) and the panel's for what is picked
 ## (`panel`), `{}` once it cannot be shown.
 func panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
 	if _is_herd():
 		return _herd_panel_facts(land, panel)
+	if _is_kind():
+		return _kind_panel_facts(land)
 	if _is_patch():
 		return _patch_panel_facts(land)
 	var facts := _dcc.deposit_facts(_subject, _dragging)
@@ -243,13 +307,119 @@ func _patch_panel_facts(land: Dictionary) -> Dictionary:
 	return _job_facts(land, land.get("painting", {}))
 
 
+func _kind_panel_facts(land: Dictionary) -> Dictionary:
+	var facts := _dcc.kind_facts(_subject)
+	if facts.is_empty():
+		close()
+		return {}
+	_gathered = _gather_kind(facts)
+	_model = JobModelKind.kind(_gathered)
+	return _job_facts(land, _gathered["painting"])
+
+
+func _gather_kind(facts: Dictionary) -> Dictionary:
+	var band: Dictionary = facts["band"]
+	var kind := String(facts["kind"])
+	var places: Array = []
+	var most: Dictionary = {}
+	for source: Dictionary in facts["sources"]:
+		var place := _place_of(source["row"], kind)
+		place["yours"] = source["yours"]
+		places.append(place)
+		var workers := int((source["row"] as Dictionary).get("workers", 0))
+		if most.is_empty() or workers > int((most["row"] as Dictionary).get("workers", 0)):
+			most = place
+	var row := HudStoresVocab.row_of(band, HudStoresVocab.good_of_order_kind(kind))
+	# The held goal is dropped once a snapshot replaces the row it was pressed on.
+	if not _goal_held.is_empty() and not is_same(_goal_held["row"], row):
+		_goal_held = {}
+	var wire := int(row.get("goal_value", 0))
+	var shown := wire if wire > 0 else int((facts["order"] as Dictionary).get("target", 0))
+	var led_band := HudOrdersVocab.has_leader(band)
+	return {
+		"facts": facts, "places": places, "all_places": _all_places, "row": row, "has_leader": led_band,
+		"goal": {"offers": led_band and not row.is_empty() and _supply != null,
+			"value": int(_goal_held.get("value", shown)), "wire": wire},
+		"painting": _kind_painting(band, kind, most),
+	}
+
+
+## One row of the order as a place: its name, what it is, and the press that opens its own job.
+func _place_of(row: Dictionary, kind: String) -> Dictionary:
+	var source := String(row.get("kind", ""))
+	var x := int(row.get("target_x", -1))
+	var y := int(row.get("target_y", -1))
+	var name := ""
+	var rung := ""
+	var herd: Dictionary = {}
+	var model := {"kind": source, "x": x, "y": y, "herd_id": BandOrdersSheets.herd_of(row),
+		"material": String(row.get("material", ""))}
+	var knowledge: Dictionary = _topbar.faction_tracks(HudConst.PLAYER_FACTION_ID) if _topbar != null else {}
+	var labels: Dictionary = _topbar.knowledge_labels() if _topbar != null else {}
+	var band: Dictionary = _labor.panel_band()
+	match source:
+		SourceForecast.LABOR_KIND_HUNT:
+			herd = _labor.find_world_herd(model["herd_id"])
+			name = _dcc.herd_name(model["herd_id"])
+			if not herd.is_empty():
+				rung = _standing_rung(RungLadder.track(source, herd, HudComposeVocab.BARE_FORECAST_PREFIX,
+					"", knowledge, band, labels), herd)
+		SourceForecast.LABOR_KIND_FORAGE:
+			var patch: Dictionary = _labor.forage_patch_lookup().get(Vector2i(x, y), {})
+			name = _orders.ground_name(x, y)
+			if name == "":
+				name = BandOrdersSheets.source_name(row, _dcc.herd_name)
+			if not patch.is_empty():
+				rung = _standing_rung(RungLadder.track(source, patch, HudComposeVocab.BARE_FORECAST_PREFIX,
+					"", knowledge, band, labels), patch)
+		HudConst.LABOR_KIND_EXTRACT:
+			var material := String(model["material"])
+			name = _orders.ground_name(x, y)
+			if name == "":
+				name = BandOrdersSheets.material_source_name(row, material, _dcc.herd_name)
+			var deposit := _labor.find_deposit(x, y, material)
+			if not deposit.is_empty():
+				rung = HudDepositVocab.ground_name(_rung.deposit_ladder(), HudDepositVocab.rung_of(deposit))
+		_:
+			name = BandOrdersSheets.source_name(row, _dcc.herd_name)
+			model = {}
+	var at := Vector2i(int(herd.get("x", x)), int(herd.get("y", y)))
+	var camp := SourceForecast.band_tile(band)
+	var away := -1 if at.x < 0 or at.y < 0 else SourceForecast.hex_distance_wrapped(camp.x, camp.y, at.x, at.y,
+		_labor.grid_width(), _labor.wrap_horizontal())
+	return {"row": row, "name": name, "rung": rung, "away": away, "terrain": _orders.terrain_id_at(x, y), "herd": herd,
+		"open": {} if model.is_empty() else JobModel.action(J.OP_PLACE, {"model": model})}
+
+
+static func _standing_rung(track: Array, source: Dictionary) -> String:
+	for row: Dictionary in JobModel.ladder_rows(track, source, HudComposeVocab.BARE_FORECAST_PREFIX, {}):
+		if bool(row["current"]):
+			return String(row["name"])
+	return ""
+
+
+## The place with the most hands, else the band.
+func _kind_painting(band: Dictionary, kind: String, most: Dictionary) -> Dictionary:
+	var painting := {}
+	if not most.is_empty():
+		var herd: Dictionary = most["herd"]
+		if not herd.is_empty():
+			painting = HudPaintingVocab.for_herd(String(herd.get("label", herd.get("species", ""))),
+				RungQuotes.is_enclosed(herd))
+		else:
+			painting = LandPanelModel.land_painting(int(most["terrain"]), false, kind == J.STONE)
+	if painting.is_empty():
+		painting = HudPaintingVocab.for_band(String(HudFormat.settlement_stage_view(band)["id"]))
+	return painting
+
+
 func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 	var out := {
 		"kind": "job", "heading": _model["title"], "heading_action": JobModel.action(J.OP_BIG),
 		"quiet": _model["quiet"], "names": [], "verbs": _model["verbs"], "columns": _model["columns"],
 		"painting": painting,
 	}
-	var keys := _step_keys(land)
+	var keys := [] if _is_kind() else _step_keys(land)
 	if keys.size() > 1:
 		var index := keys.find(_subject)
 		out["heading_step"] = {
@@ -422,6 +592,9 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 		J.OP_STEP:
 			open(String(action["key"]))
 			return
+		_ when _is_kind():
+			_kind_action(action, facts)
+			return
 		_ when _is_herd():
 			_herd_action(action, facts)
 			return
@@ -466,6 +639,42 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 			_rung.declare_deposit(facts["band"], facts["deposit"], String(action["verb"]))
 		J.OP_CANCEL:
 			_rung.cancel_deposit(facts["band"], facts["deposit"])
+		_:
+			return
+	_panel.refresh()
+
+
+func _kind_action(action: Dictionary, facts: Dictionary) -> void:
+	var band: Dictionary = facts["band"]
+	var kind := String(facts["kind"])
+	var order: Dictionary = facts["order"]
+	match String(action.get(J.OP, "")):
+		J.OP_PRIORITY:
+			_orders.send_set(band, kind, int(order.get("target", 0)), String(action["level"]))
+		J.OP_RELEASE:
+			_orders.send_release(band, kind)
+		J.OP_CLAIM:
+			_orders.send_claim(band, kind)
+		J.OP_GOAL:
+			var row: Dictionary = _gathered["row"]
+			var shown := int(action["value"])
+			var value := HudStoresVocab.stepped_goal(row, shown, int(action["direction"]),
+				bool(action.get(J.COARSE, false)))
+			if value == shown:
+				return
+			_goal_held = {"row": row, "value": value}
+			_supply.send_goal(band, HudStoresVocab.good_of_order_kind(kind), value)
+		J.OP_ALL_PLACES:
+			_all_places = bool(action["value"])
+		J.OP_PLACE:
+			close()
+			_bandpanel.open_source(action["model"])
+			return
+		J.OP_SHOW:
+			close()
+			_bandpanel.show_source_on_map(HudConst.LABOR_KIND_EXTRACT, int(order.get("site_x", -1)),
+				int(order.get("site_y", -1)), "")
+			return
 		_:
 			return
 	_panel.refresh()

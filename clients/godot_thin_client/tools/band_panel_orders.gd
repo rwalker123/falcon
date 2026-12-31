@@ -490,38 +490,48 @@ func _kit_and_doors() -> void:
 	_fits("band_orders_work_hover")
 	await _food_sheet_beside_panel()
 
-## The chief's Food sheet floats BESIDE the Band panel's card, whichever edge it is docked to, and its
-## FOOD SOURCES rows carry each patch's real tile (the wire's `target_x` / `target_y`), never `(-1, -1)`.
+## The chief's Food job, and the Wood one, stand CLEAR of the Band panel's card whichever edge it is
+## docked to, and each food place carries its patch's real tile (the wire's `target_x` / `target_y`),
+## never `(-1, -1)`.
 func _food_sheet_beside_panel() -> void:
 	var band := chief_band(_all_orders())
 	h._push_bands([band])
 	h._hud._bandpanel.rerender()
+	var focus := func(x: int, y: int) -> void:
+		h._hud.show_tile_selection({"x": x, "y": y, "visibility_state": "active"})
+	h._hud.alert_focus_requested.connect(focus)
 	for side in [SIDE_LEFT, SIDE_RIGHT]:
 		h._panel.set_dock(side)
 		h._hud._bandpanel.rerender()
 		await h._settle()
-		h._hud._drawercompose.open_order_sheet(int(band["entity"]), "food")
+		h._hud._bandorders.open_sheet(band, "food")
+		await h._settle()
+		h._hud._jobs.open_big()
 		await h._settle()
 		await h._settle()
 		var frame := "band_orders_food_sheet_dock_%s" % ("left" if side == SIDE_LEFT else "right")
 		await h._save(frame)
-		var sheet = h._hud._drawercompose._compose_sheet
-		var sheet_rect := Rect2(sheet._card.global_position, sheet._card.size)
+		var big: Control = h._hud._jobs.view
 		var panel_rect: Rect2 = h._panel.card_rect()
-		h._assert_band_panel("%s: the Food sheet clears the Band panel's card (%s vs %s)" % [frame, sheet_rect, panel_rect],
-			not sheet_rect.intersects(panel_rect))
-		var joined := "\n".join(PackedStringArray(_texts(sheet)))
+		h._assert_band_panel("%s: the Food job clears the Band panel's card (%s vs %s)"
+				% [frame, big.get_global_rect(), panel_rect],
+			big.is_visible_in_tree() and not big.get_global_rect().intersects(panel_rect))
+		var joined := "\n".join(PackedStringArray(_texts(big)))
 		h._assert_band_panel("%s: a source row names the patch's real tile" % frame,
 			joined.contains("(71, 18)") and not joined.contains("(-1, -1)"))
-		h._hud._drawercompose.close_compose_sheet()
-		# The Wood order sheet is a KIND_ORDER sheet too: beside the panel, never over it.
-		h._hud._drawercompose.open_order_sheet(int(band["entity"]), "wood")
+		h._hud._jobs.close()
+		h._hud._bandorders.open_sheet(band, "wood")
+		await h._settle()
+		h._hud._jobs.open_big()
 		await h._settle()
 		await h._settle()
-		var wood_rect := Rect2(sheet._card.global_position, sheet._card.size)
-		h._assert_band_panel("%s: the Wood sheet clears the Band panel's card too (%s vs %s)" % [frame, wood_rect, panel_rect],
-			not wood_rect.intersects(panel_rect) and "\n".join(PackedStringArray(_texts(sheet))).contains("Crew all wood yourself"))
-		h._hud._drawercompose.close_compose_sheet()
+		h._assert_band_panel("%s: the Wood job clears the Band panel's card too (%s vs %s)"
+				% [frame, big.get_global_rect(), panel_rect],
+			not big.get_global_rect().intersects(panel_rect)
+			and "\n".join(PackedStringArray(_texts(big))).contains("Crew it all yourself"))
+		h._hud._jobs.close()
+	h._hud.alert_focus_requested.disconnect(focus)
+	h._hud.release_selection()
 	h._panel.set_dock(SIDE_RIGHT)
 
 func _first_chip() -> Button:

@@ -107,8 +107,6 @@ const GEAR_SHORT_LINE_META := &"gear_short_line"
 const SHOW_ON_MAP_LABEL := "Show on map"
 const SHOW_ON_MAP_META := &"compose_show_on_map"
 
-const DONE_BUTTON_META := &"compose_done"
-
 # **THE KEEPERS ROW AND ITS WHOLE VOCABULARY ARE RETIRED** (`docs/plan_standing_upkeep.md` §2.5).
 # `CREW_ROW_MAINTAIN_LABEL`, `CREW_MAINTAIN_WANTS_FORMAT`, `CREW_MAINTAIN_MID_BUILD_NOTE`, the two
 # loss formats and `CREW_MAINTAIN_HELD_TEXT` described a stepper on the sheet that staffed one

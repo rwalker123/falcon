@@ -39,6 +39,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/hud/JobModel.gd` | What a job's panel and big view say, as plain Dictionaries (deposits, and the parts every job shares) |
 | `ui/hud/JobModelHunt.gd` | The same for a herd's job |
 | `ui/hud/JobModelGather.gd` | The same for a plant patch's job |
+| `ui/hud/JobModelKind.gd` | The same for a whole order's job |
 | `ui/hud/BigView.gd` | The big view: heading line, sections in one or two columns, scrolling |
 | `ui/hud/JobFloorChart.gd` | The floor chart in the new look, on `HarvestFloorChart`'s model and input |
 | `ui/hud/hud_job_vocab.gd` | Every word and number of a job |
@@ -129,7 +130,8 @@ column's tooltip, or in the card.
 - **The loss names what is lost**, in the rung's own word (`patch` where nothing is built), so it does not
   read as the hands. A herd is never `lost`: short of keeping it sheds animals, reads `drifting` in main ink,
   and the turns until they start are in the hover.
-- **The column has 124 px under the heading line.** With the second part on its own line the note loses its
+- **The column has 128 px under the heading line**, and its rows fill it (`COLUMN_TOP`, `EXTRA_ROW`): a taller row
+  puts a chosen word's gold line off the foot of the screen. With the second part on its own line the note loses its
   stepper-height box; with a stepper under it too, that line gives up the spare height round its letters
   (`UNDER_TUCK_TOP`/`UNDER_TUCK_FOOT`), so the figures stay level with their neighbours.
 - **Warning words are main ink, never a glyph** (`HudSelectionVocab.WARN_WORD_*`): `slipping` (a plant rung
@@ -163,7 +165,7 @@ column's tooltip, or in the card.
 
 ## One job
 
-A wood or stone working, a herd and a plant patch open in this panel as a **job**.
+A wood or stone working, a herd, a plant patch and a whole order open in this panel as a **job**.
 
 - **The job's edits live in `ComposeState`.** On a working the band already cuts each change sends at once; on
   one it does not, nothing is sent before `Start`. Closing the job drops what was composed.
@@ -213,6 +215,22 @@ A wood or stone working, a herd and a plant patch open in this panel as a **job*
   the Hands figure.
 - **Off the gathering sites** the job is `New farm` and `Start` needs a crop.
 - **Build on a crop rung** opens the big view's crop list; the pick sends the crop, then the declaration.
+
+### A whole kind of work
+
+- **Subject `kind:<band>:<kind>`** (food, fodder, stone, wood): a leader's order, opened from the Work tab
+  and from a Stores row below its goal. A band with no leader has no orders, so no job.
+- **Opening keeps what is picked**; with nothing picked the band's camp is picked. No `‹ ›`. It closes when
+  another thing is picked, or the band or the order is gone.
+- **Columns:** Hands, Keep in store, Priority, Places. `JobModelKind` holds the words; `DrawerComposeController.kind_facts`
+  gathers.
+- **Keep in store is the Stores goal**: the same `send_goal`, good, step and floor. A pressed figure is held
+  until a snapshot replaces the row. With no Stores row there is no `− +`.
+- **Places**: most hands first, then nearest; past `PLACES_SHOWN` rows the ones with no hands and nothing coming
+  in fold behind a link. A hunt by need has no hands and still brings food, so it never folds.
+- **A place is a link** that picks its hex and opens that place's own job; `the elders send them` there comes
+  back.
+- **A wire row names its herd `fauna_id`** (`BandOrdersSheets.herd_of`).
 
 ## The glass
 

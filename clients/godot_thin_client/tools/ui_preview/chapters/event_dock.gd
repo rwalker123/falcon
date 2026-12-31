@@ -8,6 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
+const BuildSheetFx := preload("res://tools/ui_preview/fixtures_build_sheet.gd")
 const EXPECTED_CHECKPOINTS := 181
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -1977,7 +1978,11 @@ func _pointer_states(event_dock: EventDockPanel) -> void:
 	# The compose sheet still covers the events.
 	var band_before: Dictionary = h._hud._band_labor.player_band()
 	var bands_before: Array = h._hud._band_labor._player_bands
-	h._hud._drawercompose.open_order_sheet(_order_band(), HudOrdersVocab.KIND_FOOD)
+	h._hud._band_labor._player_band = BandFx.band_fixture()
+	h._hud._band_labor._player_bands = [h._hud._band_labor._player_band]
+	h._show_tile(BaseFx.food_tile_fixture())
+	var ladder_before := BuildSheetFx.stage(h)
+	BuildSheetFx.open(h)
 	await h._settle()
 	await h._save("compose_sheet_over_event_dock")
 	var compose_layer: CanvasLayer = h._hud.compose_host()
@@ -1985,22 +1990,12 @@ func _pointer_states(event_dock: EventDockPanel) -> void:
 			% [compose_layer.layer if compose_layer != null else -1, event_dock.layer],
 		compose_layer != null and compose_layer.layer > event_dock.layer
 			and h._hud.is_compose_sheet_open())
-	h._hud.close_compose_sheet()
+	BuildSheetFx.restore(h, ladder_before)
+	h._hud.release_selection()
 	h._hud._band_labor._player_band = band_before
 	h._hud._band_labor._player_bands = bands_before
 	event_dock.set_expanded(false)
 	await h._settle()
-
-## Stands a band with a leader and one food order, so its order sheet can open. Answers its entity.
-func _order_band() -> int:
-	var band := BandFx.band_fixture()
-	band["leader_kind"] = HudOrdersVocab.LEADER_KIND_COUNCIL
-	band["leader_name"] = "Orrin"
-	band["band_orders"] = [{"kind": HudOrdersVocab.KIND_FOOD, "target": 20,
-		"priority": HudWorkVocab.WORK_PRIORITY_NORMAL, "chief_owned": true}]
-	h._hud._band_labor._player_band = band
-	h._hud._band_labor._player_bands = [band]
-	return int(band["entity"])
 
 ## ---- A ROW WITH MORE TO SAY THAN IT HAS ROOM FOR ----------------------------------------------
 ## Every drawn row ends inside the events rect, and its links are drawn whole.

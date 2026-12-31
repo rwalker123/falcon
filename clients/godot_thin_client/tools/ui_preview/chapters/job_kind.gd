@@ -1,0 +1,450 @@
+extends RefCounted
+
+## A WHOLE KIND OF WORK'S JOB (`kind:<band>:<kind>`): each kind led and run by the player, each press's
+## command string, the pick rules, a place's job and the way back.
+##
+## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
+
+## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
+const EXPECTED_CHECKPOINTS := 145
+
+const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
+const OrdersCh := preload("res://tools/ui_preview/chapters/band_orders.gd")
+const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+
+const KINDS := ["food", "fodder", "stone", "wood"]
+const GROUNDS := {Vector2i(21, 14): "Karst Highland", Vector2i(70, 17): "Mixed Woodland"}
+const MANY_PLACES := 14
+
+var h
+var _workings
+var _orders
+var _lines: Array[String] = []
+
+
+func run(harness) -> void:
+	h = harness
+	_workings = WorkingsCh.new()
+	_orders = OrdersCh.new()
+	_orders.h = harness
+	_orders._workings = _workings
+	h._hud.update_deposit_rungs(_workings._deposit_catalog())
+	h._hud.update_ladder_knowledge(_workings._deposit_knowledge_roster())
+	h._hud._bandorders.set_terrain_label_lookup(func(x: int, y: int) -> String:
+		return String(GROUNDS.get(Vector2i(x, y), "Alluvial Plain")))
+	h._hud.band_order_requested.connect(_on_order)
+	h._hud.supply_command_requested.connect(_on_supply)
+	h._hud.alert_focus_requested.connect(_on_focus)
+	await _each_kind()
+	await _goals()
+	await _picks()
+	await _places_link()
+	await _no_and_many_places()
+	await _wire_shapes()
+	h._hud.band_order_requested.disconnect(_on_order)
+	h._hud.supply_command_requested.disconnect(_on_supply)
+	h._hud.alert_focus_requested.disconnect(_on_focus)
+	h._hud._bandorders.set_terrain_label_lookup(Callable())
+	h._hud._jobs.close()
+	h._hud.release_selection()
+	await h._settle()
+
+
+func _on_order(p: Dictionary) -> void:
+	_lines.append(String(MAIN_SCRIPT.format_band_order(p).get("line", "")))
+
+
+func _on_supply(p: Dictionary) -> void:
+	_lines.append(String(MAIN_SCRIPT.format_supply_command(p).get("line", "")))
+
+
+## The map's part: a focused hex is shown.
+func _on_focus(x: int, y: int) -> void:
+	h._show_tile(_tile(x, y))
+
+
+func _tile(x: int, y: int) -> Dictionary:
+	var workings: Array = []
+	if Vector2i(x, y) == Vector2i(_workings.WORKING_TILE_X, _workings.WORKING_TILE_Y):
+		workings = [_workings._wood_working(_workings.WOOD_OVER_CUT)]
+	var tile: Dictionary = _workings._workings_tile(workings)
+	tile["x"] = x
+	tile["y"] = y
+	tile["terrain_label"] = String(GROUNDS.get(Vector2i(x, y), "Alluvial Plain"))
+	return tile
+
+
+# ---- fixtures -----------------------------------------------------------------
+
+func _store_row(good: String, group: String, stock: float, value: int, use: float) -> Dictionary:
+	var turns := good == HudStoresVocab.GOOD_FOOD or good == "fodder"
+	return {"good": good, "group": group, "stock": stock, "goal_value": value,
+		"goal": float(value) * use if turns else float(value), "use": use, "status": "kept_up", "short": 0,
+		"coming": 0, "leaving": 0, "hands": 0.0, "forecast": stock}
+
+
+## `band_orders`' band with its Stores rows.
+func _band(led: bool = true, goals: bool = true) -> Dictionary:
+	var band: Dictionary = _orders.chief_band(led, led, led)
+	if goals:
+		band["store_rows"] = [
+			_store_row(HudStoresVocab.GOOD_FOOD, "food", 48.0, 20, 4.0),
+			_store_row("fodder", "food", 6.0, 10, 2.0),
+			_store_row("stone", "material", 12.0, 30, 1.0),
+			_store_row("wood", "material", 8.0, 30, 1.5),
+		]
+	return band
+
+
+## Stand `band` up with nothing open and nothing picked.
+func _stand(band: Dictionary) -> void:
+	h._hud._jobs.close()
+	h._hud.release_selection()
+	h._set_world_herds(_orders._pens() + [HerdFx.herd_fixture()])
+	h._hud.update_band_alerts([band])
+	await h._settle()
+	_lines = []
+
+
+func _open(band: Dictionary, kind: String) -> void:
+	h._hud._bandorders.open_sheet(band, kind)
+	await h._settle()
+
+
+# ---- reading ------------------------------------------------------------------
+
+func _jobs() -> JobController:
+	return h._hud._jobs
+
+
+func _model() -> Dictionary:
+	return _jobs().model()
+
+
+func _col(id: String) -> Dictionary:
+	for column: Dictionary in _model().get("columns", []):
+		if String(column["id"]) == id:
+			return column
+	return {}
+
+
+func _verbs() -> Array:
+	return (_model().get("verbs", []) as Array).map(func(v: Dictionary) -> String: return String(v["word"]))
+
+
+func _verb_tip(word: String) -> String:
+	for verb: Dictionary in _model().get("verbs", []):
+		if String(verb["word"]) == word:
+			return String(verb.get("tooltip", ""))
+	return ""
+
+
+func _press_verb(word: String) -> void:
+	for verb: Dictionary in _model().get("verbs", []):
+		if String(verb["word"]) == word:
+			_jobs().on_action(verb["action"])
+
+
+func _press_priority(word: String) -> void:
+	for choice: Dictionary in _col("priority").get("choices", []):
+		if String(choice["word"]) == word:
+			_jobs().on_action(choice["meta"])
+
+
+func _nudge(direction: int) -> void:
+	var action: Dictionary = (_col("keep")["nudge"]["action"] as Dictionary).duplicate()
+	action["direction"] = direction
+	_jobs().on_action(action)
+
+
+func _lines_are(expected: Array, label: String) -> void:
+	h._assert_hud("%s (got %s)" % [label, str(_lines)], _lines == Array(expected, TYPE_STRING, "", null))
+	_lines = []
+
+
+# ---- each kind, led and run by the player -------------------------------------
+
+func _each_kind() -> void:
+	for led: bool in [true, false]:
+		var band := _band(led)
+		# Fodder's order follows food's ownership in the fixture.
+		var bid := int(band["band_id"])
+		for kind: String in KINDS:
+			await _stand(band)
+			await _open(band, kind)
+			var who := "led" if led else "yours"
+			await h._save("job_kind_%s_%s" % [kind, who])
+			var name := HudOrdersVocab.order_name(kind)
+			h._assert_hud("%s %s opens as a job titled `%s`" % [who, kind, name], String(_model().get("title", "")) == name)
+			h._assert_hud("%s %s: its four columns" % [who, kind],
+				["hands", "keep", "priority", "places"].all(func(id: String) -> bool: return not _col(id).is_empty()))
+			var quiet: Array = _model().get("quiet", [])
+			h._assert_hud("%s %s: the quiet words say who sends them (%s)" % [who, kind, quiet],
+				String(quiet[1]["text"]) == ("Orrin sends them" if led else "you send them"))
+			var released: bool = kind in ["stone", "wood"]
+			var expected: Array = (["Crew it all yourself"] if released else []) if led else ["Let Orrin"]
+			h._assert_hud("%s %s verbs (%s)" % [who, kind, _verbs()], _verbs() == expected)
+			_lines = []
+			for level: Array in [["Low", "low"], ["Normal", "normal"], ["High", "high"]]:
+				_press_priority(level[0])
+				var target := int(HudOrdersVocab.order_of(band, kind)["target"])
+				_lines_are(["band_order 0 %d %s set %d %s" % [bid, kind, target, level[1]]],
+					"%s %s: %s sends the order's set" % [who, kind, level[0]])
+			if led and released:
+				_press_verb("Crew it all yourself")
+				_lines_are(["band_order 0 %d %s release" % [bid, kind]], "%s: the whole kind is released" % kind)
+			if not led:
+				_press_verb("Let Orrin")
+				_lines_are(["band_order 0 %d %s claim" % [bid, kind]], "%s: handed to him" % kind)
+			_jobs().open_big()
+			await h._settle()
+			await h._save("job_kind_%s_%s_big" % [kind, who])
+			for section: String in [Job.S_PLACES, Job.S_NOTES, Job.S_KEEP, Job.S_ORDER_PRIORITY]:
+				h._assert_hud("%s %s: the big view has %s" % [who, kind, section], _jobs().view.section(section) != null)
+			h._assert_hud("%s %s: what eats it is shown for food and fodder only" % [who, kind],
+				(_jobs().view.section(Job.S_EATS) != null) == (kind in ["food", "fodder"]))
+			var small := 0
+			for label: Node in _jobs().view.find_children("*", "Label", true, false):
+				if (label as Label).is_visible_in_tree() \
+						and (label as Label).get_theme_font_size("font_size") < LookStyle.MIN_FONT_SIZE:
+					small += 1
+			h._assert_hud("%s %s: nothing under 18px" % [who, kind], small == 0)
+
+
+# ---- the goal -----------------------------------------------------------------
+
+func _goals() -> void:
+	var band := _band()
+	var bid := int(band["band_id"])
+	await _stand(band)
+	await _open(band, "wood")
+	var keep := _col("keep")
+	h._assert_hud("the goal is the Stores row's (%s, %s)" % [keep.get("figure"), keep.get("side")],
+		keep.get("figure") == "30" and keep.get("side") == "has 8")
+	_nudge(1)
+	_lines_are(["band_goal 0 %d wood 31" % bid], "+ sends the Stores tab's goal change")
+	await h._settle()
+	h._assert_hud("…and holds the new figure until a snapshot", _col("keep").get("figure") == "31")
+	_nudge(1)
+	_lines_are(["band_goal 0 %d wood 32" % bid], "…a second + steps from the held one")
+	h._hud.update_band_alerts([_band()])
+	h._hud._drawercompose.refresh_compose_sheet()
+	await h._settle()
+	h._assert_hud("a snapshot drops the held figure", _col("keep").get("figure") == "30")
+	_lines = []
+	_nudge(-1)
+	_lines_are(["band_goal 0 %d wood 29" % bid], "− sends one less")
+	await h._settle()
+	var coarse: Dictionary = (_col("keep")["nudge"]["action"] as Dictionary).duplicate()
+	coarse["direction"] = 1
+	coarse[Job.COARSE] = true
+	_jobs().on_action(coarse)
+	_lines_are(["band_goal 0 %d wood %d" % [bid, 29 + HudStoresVocab.KEY_STEP_SHIFT]], "Shift steps by more")
+	await _stand(band)
+	await _open(band, "food")
+	h._assert_hud("food's goal is in turns (%s)" % [_col("keep").get("figure")],
+		_col("keep").get("figure") == "20 turns")
+	_nudge(1)
+	_lines_are(["band_goal 0 %d %s 21" % [bid, HudStoresVocab.GOOD_FOOD]], "food's goal is sent for its own good")
+
+	# The handle's floor, and a goal that is not set.
+	var one := _band()
+	one["store_rows"][3] = _store_row("wood", "material", 8.0, 1, 1.5)
+	await _stand(one)
+	await _open(one, "wood")
+	h._assert_hud("a goal of 1 cannot go lower", not bool(_col("keep")["nudge"]["can_lower"]))
+	_nudge(-1)
+	_lines_are([], "…and − sends nothing")
+	var unset := _band()
+	unset["band_orders"][3]["target"] = 0
+	unset["store_rows"][3] = _store_row("wood", "material", 8.0, 0, 1.5)
+	await _stand(unset)
+	await _open(unset, "wood")
+	h._assert_hud("a goal that is not set says so (%s)" % [_col("keep").get("figure")],
+		_col("keep").get("figure") == "not set")
+	_nudge(1)
+	_lines_are(["band_goal 0 %d wood 1" % bid], "…and + sets the first one")
+	var none := _band(true, false)
+	await _stand(none)
+	await _open(none, "wood")
+	h._assert_hud("with no Stores row there is no `− +`", not _col("keep").has("nudge"))
+	var chiefless := _band()
+	chiefless["leader_kind"] = 0
+	chiefless["leader_name"] = ""
+	await _stand(chiefless)
+	await _open(chiefless, "wood")
+	h._assert_hud("a band with no leader has no orders, so no job", not _jobs().is_open())
+
+
+# ---- the pick -----------------------------------------------------------------
+
+func _picks() -> void:
+	var band := _band()
+	await _stand(band)
+	await _open(band, "wood")
+	var tile: Dictionary = h._hud._selection.tile_info()
+	h._assert_hud("with nothing picked the camp is picked first (%s, %s)" % [tile.get("x"), tile.get("y")],
+		_jobs().is_open() and int(tile.get("x", -1)) == _workings.WORKING_TILE_X
+		and int(tile.get("y", -1)) == _workings.WORKING_TILE_Y)
+	h._hud.update_band_alerts([_band()])
+	h._hud._drawercompose.refresh_compose_sheet()
+	h._show_tile(_tile(_workings.WORKING_TILE_X, _workings.WORKING_TILE_Y))
+	await h._settle()
+	h._assert_hud("a map refresh leaves the job open", _jobs().is_open() and _model().get("title") == "Wood")
+	h._show_tile(_tile(30, 30))
+	await h._settle()
+	h._assert_hud("a different pick closes it", not _jobs().is_open())
+	await _open(band, "wood")
+	tile = h._hud._selection.tile_info()
+	h._assert_hud("opening keeps what is picked", _jobs().is_open() and int(tile.get("x", -1)) == 30)
+	h._assert_hud("the job has no heading arrows", not (h._hud._landpanel._facts as Dictionary).has("heading_step"))
+	_jobs().open_big()
+	await h._settle()
+	h._hud.close_job_big()
+	h._assert_hud("closing the big view leaves the job", _jobs().is_open() and not _jobs().is_big_open())
+	var gone := _band()
+	gone["band_orders"] = []
+	h._hud.update_band_alerts([gone])
+	h._hud._drawercompose.refresh_compose_sheet()
+	await h._settle()
+	h._assert_hud("an order that is gone closes the job", not _jobs().is_open())
+	await _open(gone, "wood")
+	h._assert_hud("…and does not open", not _jobs().is_open())
+
+
+# ---- a place ------------------------------------------------------------------
+
+func _places_link() -> void:
+	var band := _band()
+	await _stand(band)
+	await _open(band, "wood")
+	_jobs().open_big()
+	await h._settle()
+	var rows: Array = JobModelKind.place_rows(_jobs()._gathered)
+	h._assert_hud("a place is named for its ground (%s)" % [rows.map(func(r: Dictionary) -> String: return r["name"])],
+		rows.size() == 2 and rows[0]["name"] == "Karst Highland" and rows[1]["name"] == "Mixed Woodland")
+	var links: Array = _jobs().view.section(Job.S_PLACES).find_child("Rows", true, false).find_children(
+		"*", "Button", true, false)
+	h._assert_hud("…with how far it is beside it (%s)" % [rows.map(func(r: Dictionary) -> String: return r["aside"])],
+		rows.all(func(r: Dictionary) -> bool: return String(r["aside"]) != ""))
+	h._assert_hud("…and is a link", links.size() == 2)
+	if links.is_empty():
+		return
+	(links[0] as Button).pressed.emit()
+	await h._settle()
+	await h._save("job_kind_place")
+	h._assert_hud("the link picks the hex and opens that place's job (%s)" % _jobs().subject_key(),
+		_jobs().subject_key().ends_with(":wood") and not _jobs().subject_key().begins_with(Job.KIND_SUBJECT))
+	var order_word: Dictionary = {}
+	for quiet: Dictionary in _model().get("quiet", []):
+		if String((quiet.get("action", {}) as Dictionary).get(Job.OP, "")) == Job.OP_ORDER:
+			order_word = quiet
+	h._assert_hud("…which says who sends them (%s)" % [order_word.get("text")], not order_word.is_empty())
+	if order_word.is_empty():
+		return
+	_jobs().on_action(order_word["action"])
+	await h._settle()
+	h._assert_hud("those words come back to the kind (%s)" % _jobs().subject_key(),
+		_jobs().is_open() and _jobs().subject_key() == "%s%d:wood" % [Job.KIND_SUBJECT, int(band["entity"])])
+
+
+func _no_and_many_places() -> void:
+	var empty := _band()
+	empty["labor_assignments"] = []
+	await _stand(empty)
+	await _open(empty, "wood")
+	h._assert_hud("no places: 0, and still a `See all`", _col("places").get("figure") == "0"
+		and not (_col("places").get("links", []) as Array).is_empty())
+	_jobs().open_big()
+	await h._settle()
+	await h._save("job_kind_no_places")
+	h._assert_hud("…the big view says how the order holds",
+		JobReadout.has_text(_jobs().view, "toward 30."))
+	var many := _band()
+	for i in range(MANY_PLACES - 2):
+		(many["labor_assignments"] as Array).append(_orders._row("extract", 30 + i, 20, 2, "wood", true,
+			{"material": "wood", "material_yield": [{"material_id": "wood", "amount": 0.3}]}))
+	await _stand(many)
+	await _open(many, "wood")
+	_jobs().open_big()
+	await h._settle()
+	await h._save("job_kind_many_places")
+	h._assert_hud("fourteen places, a row each", _col("places").get("figure") == str(MANY_PLACES)
+		and _jobs().view.section(Job.S_PLACES).find_child("Rows", true, false).get_child_count() == MANY_PLACES)
+	await _idle_places_fold()
+
+
+## Places nobody works stand after the worked ones, nearest first, and fold behind one link.
+func _idle_places_fold() -> void:
+	var many := _band()
+	for i in range(MANY_PLACES - 2):
+		(many["labor_assignments"] as Array).append(_orders._row("extract", 30 + i, 20, 0, "wood", true,
+			{"material": "wood"}))
+	await _stand(many)
+	await _open(many, "wood")
+	_jobs().open_big()
+	await h._settle()
+	await h._save("job_kind_idle_places")
+	var section: Control = _jobs().view.section(Job.S_PLACES)
+	var box: Node = section.find_child("Rows", true, false)
+	var fold := section.find_child("Fold", true, false) as Button
+	var drawn := box.get_child_count()
+	h._assert_hud("the panel says how many places are worked (%s)" % _col("places").get("side"),
+		_col("places").get("side") == Job.PLACES_WORKED % 2)
+	h._assert_hud("idle places fold past %d rows (%d drawn, `%s`)" % [Job.PLACES_SHOWN, drawn, fold.text],
+		drawn == Job.PLACES_SHOWN and fold.visible
+		and fold.text == Job.PLACES_MORE % (MANY_PLACES - Job.PLACES_SHOWN))
+	var hands: Array = JobModelKind.place_rows(_jobs()._gathered).map(
+		func(row: Dictionary) -> int: return int(row["hands"]))
+	var falling := hands.duplicate()
+	falling.sort()
+	falling.reverse()
+	h._assert_hud("the worked places come first (%s)" % [hands], hands == falling and hands[0] > 0)
+	fold.pressed.emit()
+	await h._settle()
+	h._assert_hud("the link shows them all, and folds them again (`%s`)" % fold.text,
+		box.get_child_count() == MANY_PLACES and fold.text == Job.PLACES_FEWER)
+	fold.pressed.emit()
+	await h._settle()
+	h._assert_hud("…folded again", box.get_child_count() == Job.PLACES_SHOWN)
+	var foot := ScreenLayout.TEXT_HEIGHT - (HudLandPanelVocab.COLUMN_TOP - HudLandPanelVocab.CONTENT_TEXT_TOP)
+	for column: Control in h._hud._landpanel.view._columns:
+		if column.visible:
+			h._assert_hud("a job's column ends above the panel's foot (%.0f of %.0f)"
+				% [column.get_combined_minimum_size().y, foot], column.get_combined_minimum_size().y <= foot)
+
+
+# ---- rows as the wire sends them ----------------------------------------------
+
+func _wire_shapes() -> void:
+	var band := _band()
+	for row: Dictionary in band["labor_assignments"]:
+		row.erase("herd_id")
+	await _stand(band)
+	await _open(band, "food")
+	var herds: Array = JobModelKind.place_rows(_jobs()._gathered).map(func(r: Dictionary) -> String: return r["name"])
+	h._assert_hud("a herd named by `fauna_id` alone still has its name (%s)" % [herds],
+		not herds.is_empty() and herds.all(func(n: String) -> bool: return n != ""))
+	var idle := _band()
+	for row: Dictionary in idle["labor_assignments"]:
+		row.erase("material_yield")
+		row["actual_yield"] = 0.0
+	idle["band_orders"][3]["take"] = 0.0
+	await _stand(idle)
+	await _open(idle, "wood")
+	var said: Array = JobModelKind.place_rows(_jobs()._gathered).map(func(r: Dictionary) -> String: return r["take"])
+	h._assert_hud("a take of 0 is left out, on the places (%s) and in the total (%s)"
+		% [said, JobModelKind.take_words(_jobs()._gathered["facts"])],
+		said.all(func(t: String) -> bool: return t == "") and JobModelKind.take_words(_jobs()._gathered["facts"]) == "")
+	var slow := _band()
+	slow["band_orders"][3].merge({"limit": "land", "land_gives": 0.7, "refill_wanted": 4, "refill_heads": 2, "on_hand": 8.0}, true)
+	await _stand(slow)
+	await _open(slow, "wood")
+	var note := String(_col("hands").get("note", ""))
+	var labels: Array = h.get_tree().root.find_children("*", "Label", true, false).filter(
+		func(l: Label) -> bool: return l.is_visible_in_tree() and l.text == note) if note != "" else []
+	h._assert_hud("a long state line is drawn whole (`%s`)" % note, labels.size() == 1 and note.begins_with("Refilling slowly")
+		and (labels[0] as Label).get_visible_line_count() == (labels[0] as Label).get_line_count())

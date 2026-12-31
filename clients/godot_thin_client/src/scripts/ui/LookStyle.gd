@@ -293,7 +293,7 @@ static func underline_thickness(scale: float) -> float:
 class LookLink:
 	extends Button
 
-	## `true` draws no underline of its own (a choice carries its mark instead).
+	## `true` draws no underline.
 	var plain := false
 	## `true` underlines the word as the chosen one of a switch.
 	var marked := false
@@ -403,25 +403,19 @@ class LookChoices:
 			for name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
 					"font_hover_pressed_color"]:
 				button.add_theme_color_override(name, colour)
-			button.plain = true
-			(button.get_child(0) as ColorRect).visible = chosen
+			(button as LookLink).marked = chosen
+			button.plain = not chosen
 			button.queue_redraw()
 
 	## The word now chosen, `""` for none.
 	func chosen_word() -> String:
 		for child: Node in get_children():
-			if (child.get_child(0) as ColorRect).visible:
+			if (child as LookLink).marked:
 				return (child as Button).text
 		return ""
 
 	func _add_word() -> void:
 		var button := LookStyle.link("", Callable(), font_px)
-		var mark := ColorRect.new()
-		mark.color = GOLD
-		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mark.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		mark.offset_top = -CHOSEN_UNDERLINE
-		button.add_child(mark)
 		button.pressed.connect(func() -> void: picked.emit(button.get_meta(CHOICE_META, null)))
 		add_child(button)
 
@@ -486,6 +480,8 @@ class LookBar:
 	var _dragging := false
 	var _fraction := 0.0
 	var _mark := BAR_NO_MARK
+	## A goal's mark is gold.
+	var mark_ink: Color = INK
 	var _fill := STRAW
 
 	func _init() -> void:
@@ -536,7 +532,7 @@ class LookBar:
 			var mark := Rect2(Vector2(size.x * _mark - BAR_MARK_SIZE.x * 0.5,
 				(size.y - BAR_MARK_SIZE.y) * 0.5), BAR_MARK_SIZE)
 			draw_rect(mark.grow(BAR_MARK_EDGE), Color(BROWN, 0.9))
-			draw_rect(mark, INK)
+			draw_rect(mark, mark_ink)
 
 
 ## A row of small blocks, `filled` of them lit.

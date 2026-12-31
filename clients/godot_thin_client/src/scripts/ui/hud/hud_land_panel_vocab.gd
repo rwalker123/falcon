@@ -69,10 +69,10 @@ const VERB_HEIGHT := 48.0
 const VERB_GAP := 24
 const CLOSE_TOP := 158.0
 const CLOSE_GAP := 8.0
-const COLUMN_TOP := 212.0
+const COLUMN_TOP := 208.0
 const NAME_ROW := 28.0
 const FIGURE_ROW := 36.0
-const EXTRA_ROW := 18.0
+const EXTRA_ROW := 15.0
 const BAR_PAD := 4.0
 const BAR_INSET := 24.0
 const FIGURE_SIDE_GAP := 6
@@ -228,3 +228,6 @@ const HUNT := "Hunt"
 const HERDERS := "Herders"
 ## …of a pen going hungry.
 const SEND_HERDERS := "Send herders"
+
+## A state line too long for one line.
+const WRAPPED_NOTE_LINES := 2

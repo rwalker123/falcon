@@ -609,6 +609,8 @@ func _ready() -> void:
             _hud_invoke("set_zoom_readout", [map_view.zoom_factor])
         if hud != null and hud.has_method("set_terrain_label_lookup") and map_view.has_method("terrain_label_at"):
             hud.call("set_terrain_label_lookup", Callable(map_view, "terrain_label_at"))
+        if hud != null and hud.has_method("set_terrain_id_lookup") and map_view.has_method("terrain_id_at"):
+            hud.call("set_terrain_id_lookup", Callable(map_view, "terrain_id_at"))
         # Optimistic pending-labor: HUD publishes the per-band pending map, MapView draws the
         # dashed-amber pending hexes for the selected band.
         if hud != null and hud.has_signal("labor_pending_changed") and map_view.has_method("set_labor_pending"):

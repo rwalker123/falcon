@@ -58,7 +58,8 @@ extends RefCounted
 ## **WHAT IT STILL DOES NOT NAME IS THE SOURCE.** Focusing this patch's own ROW on that board needs a
 ## public focus seam keyed by the source, which this signal does not have; the board's `⌃ N ready`
 ## chip is what finds the row once the player is on it.
-const PATCH_SUBJECT := preload("res://src/scripts/ui/hud/hud_job_vocab.gd").PATCH_SUBJECT
+const JobVocab = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const PATCH_SUBJECT := JobVocab.PATCH_SUBJECT
 signal work_tab_requested(band_entity: int)
 
 ## ⛔ **THE ROUTE BRANCH'S DECLARATION — `grade|pave <faction> <band> <x> <y>`** (arc #532 slice 13),
@@ -3061,13 +3062,6 @@ func herd_compose_available(herd: Dictionary) -> bool:
 func herd_is_managed(herd: Dictionary) -> bool:
     return _herd_crew_noun(herd) == HudComposeVocab.HERD_CREW_LABEL
 
-## The rect an ORDER sheet floats beside: the Band panel's card (the Work tab the order was opened from),
-## so the sheet sits next to the panel rather than over it. Falls back to the selection card's rect while
-## the Band panel is hidden.
-func _order_anchor_rect() -> Rect2:
-    var card := _bandpanel.card_rect_if_shown() if _bandpanel != null else Rect2()
-    return card if card.size != Vector2.ZERO else _compose_anchor_rect()
-
 ## Can this LAND offer a forage compose at all? The gate the drawer's button and the sheet share, so
 ## the button can never open an empty sheet. (A workable patch is live state — redacted on a
 ## remembered hex like its occupants — and there must be a player band to staff it.)
@@ -3148,36 +3142,37 @@ func _herd_improvement_axis(herd: Dictionary) -> String:
 ## control; its `⌃` opens the SAME card (`RungCardController`) with the same commands.
 ## **THE BAND ORDERS DOOR** (#860), injected by `HudLayer`.
 var _orders: BandOrdersController = null
-## The band whose Food / Fodder sheet is open (entity), re-resolved every render.
-var _order_sheet_band: int = -1
-
 func set_band_orders(orders: BandOrdersController) -> void:
     _orders = orders
 
-## The context the chief's sheet sections draw against: the band, the sends, and the three callbacks.
-func _orders_ctx(band: Dictionary, rebuild: Callable) -> Dictionary:
-    return {
-        "band": band, "orders": _orders, "rebuild": rebuild,
-        "item_names": _bandpanel.item_display_names() if _bandpanel != null else {},
-        "close": func() -> void: close_compose_sheet(),
-        "show_on_map": func(x: int, y: int) -> void:
-            _bandpanel.show_source_on_map(HudConst.LABOR_KIND_EXTRACT, x, y, ""),
-    }
-
-## **OPEN A BAND ORDER'S SHEET FROM THE WORK TAB** (#860): Food, Fodder, Stone and Wood each get the
-## whole-order sheet, anchored beside the band panel. A stand's own sheet is the tile card's.
-func open_order_sheet(band_entity: int, kind: String) -> void:
-    var band := _band_labor.player_band_by_entity(band_entity)
+## **A WHOLE ORDER'S FACTS** for its job, `kind:<band entity>:<kind>`: the band, the order, the rows
+## that bring its good in (`sources`, each `{row, yours}`), the leader's own stands of a material
+## (`release_rows`) and the herds that eat the hay. `{}` once the band or the order is gone.
+func kind_facts(subject_key: String) -> Dictionary:
+    var parts := subject_key.trim_prefix(JobVocab.KIND_SUBJECT).split(":")
+    if parts.size() < 2:
+        return {}
+    var band := _band_labor.player_band_by_entity(int(parts[0]))
+    var kind := String(parts[1])
     var order := HudOrdersVocab.order_of(band, kind)
     if band.is_empty() or order.is_empty():
-        return
-    _ensure_compose_sheet()
-    _order_sheet_band = band_entity
-    _compose.set_composing(ComposeState.KIND_ORDER, kind)
-    var content := _compose_sheet.open(HudOrdersVocab.order_name(kind), HudFormat.band_name(band),
-        "order:" + kind, _order_anchor_rect())
-    _build_order_sheet(kind, content)
-    refresh_drawer_actions()
+        return {}
+    var sources: Array = []
+    var release_rows := 0
+    if HudOrdersVocab.is_turns_kind(kind):
+        sources = BandOrdersSheets.order_sources(band, kind)
+    else:
+        for row in BandOrdersSheets.material_rows(band, kind):
+            sources.append({"row": row, "yours": false})
+        release_rows = sources.size()
+        for row in BandOrdersSheets.own_material_rows(band, kind):
+            sources.append({"row": row, "yours": true})
+    return {"band": band, "kind": kind, "order": order, "sources": sources, "release_rows": release_rows,
+        "pens": _band_eating_herds(band) if kind == HudOrdersVocab.KIND_FODDER else [],
+        "item_names": _bandpanel.item_display_names() if _bandpanel != null else {}}
+
+func herd_name(herd_id: String) -> String:
+    return _herd_label_for_id(herd_id)
 
 ## **THE HERDS THE FODDER ORDER FEEDS**: every tamed or penned herd the band's people keep that draws
 ## fodder. A herd its own range feeds outright draws none and is not listed.
@@ -3194,22 +3189,6 @@ func _band_eating_herds(band: Dictionary) -> Array:
         if kept and eats >= SourceForecast.FODDER_FLOW_MIN:
             herds.append(herd)
     return herds
-
-func _build_order_sheet(kind: String, target: VBoxContainer) -> void:
-    if target == null:
-        return
-    for child in target.get_children():
-        child.queue_free()
-    var band := _band_labor.player_band_by_entity(_order_sheet_band)
-    var order := HudOrdersVocab.order_of(band, kind)
-    if band.is_empty() or order.is_empty():
-        return
-    var ctx := _orders_ctx(band, func() -> void: _build_order_sheet(kind, target))
-    if HudOrdersVocab.is_turns_kind(kind):
-        BandOrdersSheets.build_order_sheet(target, ctx, order,
-            _band_eating_herds(band) if kind == HudOrdersVocab.KIND_FODDER else [], _herd_label_for_id)
-    else:
-        BandOrdersSheets.build_material_chief(target, ctx, order, kind, _herd_label_for_id)
 
 func set_band_panel(band_panel: BandPanelController) -> void:
     _bandpanel = band_panel
@@ -3520,13 +3499,6 @@ func refresh_compose_sheet(may_close: bool = true) -> void:
     if not is_compose_sheet_open():
         return
     match _compose.kind():
-        ComposeState.KIND_ORDER:
-            var order_band := _band_labor.player_band_by_entity(_order_sheet_band)
-            if order_band.is_empty() or HudOrdersVocab.order_of(order_band, _compose.subject()).is_empty():
-                if may_close:
-                    close_compose_sheet()
-                return
-            _build_order_sheet(_compose.subject(), _compose_sheet.content())
         ComposeState.KIND_TILE:
             var tile_branch := _tile_branch_of_key(_compose.subject())
             var live_tile := _selection.tile_info()

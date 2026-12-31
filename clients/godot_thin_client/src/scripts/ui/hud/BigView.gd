@@ -326,6 +326,14 @@ func _fill(root: Control, data: Dictionary, width: float) -> void:
 			_fill_who(root, data)
 		J.S_CARRY, J.S_CROP:
 			_fill_plants(root, data)
+		J.S_PLACES:
+			_fill_places(root, data)
+		J.S_KEEP:
+			_fill_keep(root, data, width)
+		J.S_ORDER_PRIORITY:
+			_fill_order_priority(root, data)
+		J.S_EATS:
+			_fill_eats(root, data, width)
 
 
 func _fill_chart(root: Control, data: Dictionary, width: float) -> void:
@@ -704,6 +712,172 @@ func _fill_plants(root: Control, data: Dictionary) -> void:
 		LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))) as Label
 	note.text = String(data["note"])
 	note.visible = note.text != ""
+
+
+## A row a place: its name (a link to that place's job), what it is, its hands, what is left standing
+## and what it brings.
+func _fill_places(root: Control, data: Dictionary) -> void:
+	_title(root, String(data["title"]), String(data["sum"]))
+	var sum := root.get_node("Title").get_child(1) as Label
+	sum.tooltip_text = String(data["sum_tip"])
+	sum.mouse_filter = Control.MOUSE_FILTER_PASS if sum.tooltip_text != "" else Control.MOUSE_FILTER_IGNORE
+	var rows: Array = data["rows"]
+	var heads := _part(root, "Heads", func() -> Control: return _place_line(true)) as HBoxContainer
+	heads.visible = not rows.is_empty()
+	for index in 3:
+		(heads.get_child(index + 2) as Label).text = String(data["heads"][index])
+	var box := _part(root, "Rows", func() -> Control: return _stack(0)) as VBoxContainer
+	_trim(box, rows.size())
+	for index in rows.size():
+		if index >= box.get_child_count():
+			box.add_child(_place_line(false))
+		var row: Dictionary = rows[index]
+		var line := box.get_child(index)
+		var link := line.get_child(0).get_child(0) as LookStyle.LookLink
+		var action: Dictionary = row["action"]
+		link.text = String(row["name"])
+		link.tooltip_text = link.text
+		link.disabled = action.is_empty()
+		link.plain = action.is_empty()
+		link.set_meta(ACTION_META, action)
+		var font := link.get_theme_font("font")
+		link.custom_minimum_size.x = 1.0
+		link.size_flags_stretch_ratio = ceilf(font.get_string_size(link.text, HORIZONTAL_ALIGNMENT_LEFT,
+			-1.0, link.get_theme_font_size("font_size")).x)
+		var yours := line.get_child(0).get_child(1) as Label
+		yours.text = String(row["aside"])
+		yours.visible = yours.text != ""
+		var words := [String(row["rung"]), String(row["hands"]), String(row["left"]), String(row["take"])]
+		for i in words.size():
+			(line.get_child(i + 1) as Label).text = words[i]
+	var none := _part(root, "None", func() -> Control:
+		return LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET, J.NO_PLACES)) as Label
+	none.visible = rows.is_empty()
+	var fold: Dictionary = data["fold"]
+	var more := _part(root, "Fold", func() -> Control:
+		var made := _link(LookStyle.SIDE_SIZE)
+		made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		return made) as Button
+	more.visible = not fold.is_empty()
+	more.text = String(fold.get("word", ""))
+	more.set_meta(ACTION_META, fold.get("action", {}))
+
+
+func _place_line(head: bool) -> HBoxContainer:
+	var line := _row("Line", J.ROW_GAP)
+	var name_cell := _row("Name", J.ROW_GAP)
+	name_cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if head:
+		line.add_child(name_cell)
+	else:
+		line.custom_minimum_size.y = J.IMPROVE_ROW
+		var link := _link(LookStyle.SIDE_SIZE) as LookStyle.LookLink
+		link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		link.clip_text = true
+		link.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_cell.add_child(link)
+		var yours := LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET)
+		yours.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name_cell.add_child(yours)
+		line.add_child(name_cell)
+	for width: float in [J.KIND_RUNG_WIDTH, J.KIND_HANDS_CELL, J.KIND_LEFT_CELL, J.KIND_TAKE_CELL]:
+		var cell := LookStyle.text(LookStyle.NOTE_SIZE if head else LookStyle.SIDE_SIZE,
+			LookStyle.Tone.QUIET if head else LookStyle.Tone.INK)
+		cell.custom_minimum_size.x = width
+		cell.clip_text = true
+		cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		if line.get_child_count() > 1:
+			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		line.add_child(cell)
+	return line
+
+
+## The goal: its bar, `− 5,000 +` and what is held.
+func _fill_keep(root: Control, data: Dictionary, width: float) -> void:
+	_title(root, String(data["title"]), String(data["has"]))
+	var bar := _part(root, "Bar", func() -> Control: return LookStyle.bar(0.0, 1.0)) as LookStyle.LookBar
+	var shown: Dictionary = data["bar"]
+	bar.custom_minimum_size = Vector2(minf(J.CHART_SIZE.x, width), LookStyle.BAR_MARK_SIZE.y)
+	bar.mark_ink = LookStyle.GOLD
+	bar.set_values(float(shown["value"]), float(shown["max"]), float(shown["mark"]), shown["tone"])
+	var stepper := _part(root, "Stepper", func() -> Control:
+		var made := LookStyle.stepper()
+		made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		made.lower_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		made.lowered.connect(func() -> void: _step_goal(made, -1))
+		made.raised.connect(func() -> void: _step_goal(made, 1))
+		return made) as LookStyle.LookStepper
+	var press: Dictionary = data["stepper"]
+	stepper.set_value(String(data["figure"]))
+	stepper.lower_button.visible = not press.is_empty()
+	stepper.raise_button.visible = not press.is_empty()
+	stepper.set_meta(ACTION_META, press.get("action", {}))
+	if not press.is_empty():
+		stepper.set_bounds(bool(press["can_lower"]), bool(press["can_raise"]))
+
+
+var _shift_held := false
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventWithModifiers:
+		_shift_held = (event as InputEventWithModifiers).shift_pressed
+
+
+func _step_goal(stepper: LookStyle.LookStepper, direction: int) -> void:
+	var action: Dictionary = (stepper.get_meta(ACTION_META) as Dictionary).duplicate()
+	if action.is_empty():
+		return
+	action["direction"] = direction
+	action[J.COARSE] = _shift_held
+	action_requested.emit(action, stepper)
+
+
+func _fill_order_priority(root: Control, data: Dictionary) -> void:
+	_title(root, String(data["title"]))
+	var choices := _part(root, "Choices", func() -> Control:
+		var made := LookStyle.choices()
+		made.picked.connect(func(meta: Variant) -> void: action_requested.emit(meta, made))
+		return made) as LookStyle.LookChoices
+	choices.set_words(data["choices"])
+
+
+## What the order's take goes to: a sentence, or a line a penned herd with how much pasture feeds it.
+func _fill_eats(root: Control, data: Dictionary, width: float) -> void:
+	_title(root, String(data["title"]))
+	var words := _part(root, "Words", func() -> Control: return _wrapped(LookStyle.text(LookStyle.SIDE_SIZE))) as Label
+	words.text = String(data["words"])
+	words.visible = words.text != ""
+	var pens: Array = data["pens"]
+	var box := _part(root, "Pens", func() -> Control: return _stack(J.ROW_GAP * 2)) as VBoxContainer
+	_trim(box, pens.size())
+	for index in pens.size():
+		if index >= box.get_child_count():
+			var made := _stack(J.ROW_GAP)
+			var head := _row("Head", J.ROW_GAP)
+			var name_label := LookStyle.text(LookStyle.SIDE_SIZE)
+			name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			name_label.clip_text = true
+			head.add_child(name_label)
+			head.add_child(LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET))
+			made.add_child(head)
+			var bar := LookStyle.bar(0.0, 1.0)
+			bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			made.add_child(bar)
+			box.add_child(made)
+		var pen: Dictionary = pens[index]
+		var line := box.get_child(index)
+		(line.get_child(0).get_child(0) as Label).text = String(pen["name"])
+		(line.get_child(0).get_child(1) as Label).text = String(pen["hay"])
+		var bar := line.get_child(1) as LookStyle.LookBar
+		bar.custom_minimum_size.x = minf(J.CHART_SIZE.x, width)
+		bar.set_values(float(pen["pasture"]), 1.0, LookStyle.BAR_NO_MARK, LookStyle.Tone.INK)
+		bar.tooltip_text = String(pen["tooltip"])
+		bar.mouse_filter = Control.MOUSE_FILTER_PASS
+	var key := _part(root, "Key", func() -> Control: return _wrapped(LookStyle.text(
+		LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))) as Label
+	key.text = String(data["key"])
+	key.visible = key.text != ""
 
 
 ## The next turns' takes as bars, the first and the changes labelled.

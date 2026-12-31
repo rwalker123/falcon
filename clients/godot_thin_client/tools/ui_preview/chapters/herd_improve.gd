@@ -384,7 +384,7 @@ func run(harness) -> void:
 	var penned_hover := DetailFormat.husbandry_payoff_hover(penned_herd,
 		HudComposeVocab.BARE_FORECAST_PREFIX)
 	h._assert_hud("the payoff hover names the ceiling the taming is heading for, and the rung",
-		penned_hover.contains("Corralled would carry ≈30 Red Deer"))
+		penned_hover.contains("Penned would carry ≈30 Red Deer"))
 	h._assert_hud("…and states the ground it was struck on rather than promising a future",
 		penned_hover.contains("on this ground as it stands today"))
 	# **AND THE BREEDING LINE IS A RATE, ROUNDED AS ONE, WEARING ONE `≈`.** It filled a format that
@@ -439,7 +439,7 @@ func run(harness) -> void:
 	var barren_hover := DetailFormat.husbandry_payoff_hover(barren_herd,
 		HudComposeVocab.BARE_FORECAST_PREFIX)
 	h._assert_hud("a pen that would carry nothing states its zero, a reading and not an absence (got '%s')"
-		% barren_hover, barren_hover.contains("Corralled would carry 0 on this ground"))
+		% barren_hover, barren_hover.contains("Penned would carry 0 on this ground"))
 	h._hud._compose.reset_hunt_source()
 	h._hud._jobs.close()
 

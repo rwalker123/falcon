@@ -7,6 +7,9 @@ extends RefCounted
 ## and the Stores tab on a side dock (narrow), for a chiefless and a leader band; the Supply sheet; the orb with a chief's ask.
 ## Appended LAST so no earlier frame moves.
 
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const NodeQuery := preload("res://tools/ui_preview/node_query.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -14,6 +17,8 @@ const StubInspector := preload("res://tools/ui_preview/stub_inspector.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
 const EXPECTED_CHECKPOINTS := 160
+## The hex Lowfen camps on.
+const LOWFEN_CAMP := Vector2i(30, 12)
 
 const ASHFELL := 9101
 const THORNHOLLOW := 9102
@@ -954,11 +959,21 @@ func _nothing_open() -> bool:
 func _close_everything() -> void:
 	h._hud._supply.close_sheet()
 	h._hud._drawercompose.close_compose_sheet()
+	h._hud._jobs.close()
+	h._hud.release_selection()
+
+func _on_focus(x: int, y: int) -> void:
+	var tile: Dictionary = BaseFx.food_tile_fixture()
+	tile["x"] = x
+	tile["y"] = y
+	h._show_tile(tile)
 
 func _below_goal_cases() -> void:
 	var panel: BandCityPanel = _panel()
 	var bandpanel = h._hud._bandpanel
 	var lowfen := _lowfen()
+	# The order's job picks the band's camp, so the camp has a hex.
+	lowfen.merge({"current_x": LOWFEN_CAMP.x, "current_y": LOWFEN_CAMP.y}, true)
 	var mooreside: Dictionary = _roster()[3]
 	var bands := [lowfen, mooreside]
 	h._hud._supply.refresh(bands, TURN)
@@ -998,19 +1013,24 @@ func _below_goal_cases() -> void:
 	h._assert_hud("click: a short row opens the Supply sheet on it, though nobody can give",
 		h._hud._supply.is_sheet_open() and h._hud._supply.sheet().good() == "stone")
 	_close_everything()
+	# The map's part: the camp the job picks is shown.
+	h._hud.alert_focus_requested.connect(_on_focus)
 	_press_row(zone, "provisions")
-	h._assert_hud("click: below goal with a chief's food order opens that order's sheet, not the Supply sheet",
-		not h._hud._supply.is_sheet_open() and h._hud.is_compose_sheet_open()
-		and int(h._hud._drawercompose._order_sheet_band) == int(lowfen["entity"]))
 	await h._settle()
-	var order_text := _texts(h._hud._drawercompose._compose_sheet)
-	await h._save("stores_below_goal_order_sheet")
-	h._assert_hud("click: the food order sheet says the food falls (got `%s`)" % order_text.substr(0, 400),
-		order_text.contains("Food falls 2.60 a turn"))
-	var sheet_line := _state_line_text(h._hud._drawercompose._compose_sheet)
-	h._assert_hud("click: the food order sheet states what holds it up, under the chief's box (got `%s`)" % sheet_line,
-		sheet_line == "Falling — 12 hands short of keeping up"
-		and order_text.find("Falling — 12 hands short of keeping up") < order_text.find("Lowfen eats 6.5 food a turn."))
+	h._assert_hud("click: below goal with a chief's food order opens that order's job, not the Supply sheet (%s)"
+			% h._hud._jobs.subject_key(),
+		not h._hud._supply.is_sheet_open() and not h._hud.is_compose_sheet_open() and h._hud._jobs.is_open()
+		and h._hud._jobs.subject_key() == "%s%d:food" % [JobVocab.KIND_SUBJECT, int(lowfen["entity"])])
+	var note := _job_note()
+	h._hud._jobs.open_big()
+	await h._settle()
+	await h._save("stores_below_goal_order_job")
+	h._assert_hud("click: the food order's job says the food falls",
+		JobReadout.has_text(h._hud._jobs.view, "Food falls 2.60 a turn"))
+	h._assert_hud("click: the food order's job states what holds it up, under its hands (got `%s`)" % note,
+		note == "Falling — 12 hands short of keeping up"
+		and JobReadout.has_text(h._hud._jobs.view, "Lowfen eats 6.5 food a turn."))
+	h._hud.alert_focus_requested.disconnect(_on_focus)
 	_close_everything()
 	_press_row(zone, "hide")
 	h._assert_hud("click: below goal, no order, not a kit, a band in reach can give -> the Supply sheet on it",
@@ -1127,22 +1147,17 @@ func _below_goal_cases() -> void:
 	bar.canvas_layer.queue_free()
 	await h._settle()
 
-## The text of the order sheet's state line (`BandOrdersSheets.add_state_line`), `""` when it has none.
-func _state_line_text(root: Node) -> String:
-	for node in _find_all_meta(root, BandOrdersSheets.META_STATE_LINE):
-		return String(node.get_meta(BandOrdersSheets.META_STATE_LINE))
+## The line under the open job's hands, `""` when it has none.
+func _job_note() -> String:
+	for column: Dictionary in h._hud._jobs.model().get("columns", []):
+		if String(column["id"]) == "hands":
+			return String(column.get("note", ""))
 	return ""
 
-## The state line an order wears on its sheet, built through the sheet's own helper on a scratch column.
+## The state line an order's job wears.
 func _line_for(band: Dictionary, order: Dictionary) -> Dictionary:
-	var column := VBoxContainer.new()
-	h.add_child(column)
-	BandOrdersSheets.add_state_line(column, {"band": band, "item_names": {"baskets": "Baskets"}}, order)
-	var out := {"text": _state_line_text(column), "tip": ""}
-	for node in _find_all_meta(column, BandOrdersSheets.META_STATE_LINE):
-		out["tip"] = (node as Control).tooltip_text
-	column.queue_free()
-	return out
+	var said := JobModelKind.state({"band": band, "item_names": {"baskets": "Baskets"}, "order": order})
+	return {"text": String(said.get("text", "")), "tip": String(said.get("tip", ""))}
 
 func _order_cases() -> void:
 	var band := _lowfen()
@@ -1153,10 +1168,10 @@ func _order_cases() -> void:
 	slow["refill_wanted"] = 4
 	slow["refill_heads"] = 2
 	var hands_slow := _line_for(band, slow)
-	h._assert_hud("order sheet line: hands-limited, not falling (got `%s`)" % hands_slow["text"],
+	h._assert_hud("order job line: hands-limited, not falling (got `%s`)" % hands_slow["text"],
 		hands_slow["text"] == "Refilling slowly — 2 hands short" and hands_slow["tip"] == "The band has no more hands to send.")
 	var falling := _line_for(band, _lowfen_order("food"))
-	h._assert_hud("order sheet line: hands-limited, falling (got `%s`)" % falling["text"],
+	h._assert_hud("order job line: hands-limited, falling (got `%s`)" % falling["text"],
 		falling["text"] == "Falling — 12 hands short of keeping up")
 	var kit := base.duplicate()
 	kit["limit"] = "kit"
@@ -1165,7 +1180,7 @@ func _order_cases() -> void:
 	kit["refill_wanted"] = 4
 	kit["on_hand"] = 10.0
 	var kit_line := _line_for(band, kit)
-	h._assert_hud("order sheet line: kit-limited (got `%s` / `%s`)" % [kit_line["text"], kit_line["tip"]],
+	h._assert_hud("order job line: kit-limited (got `%s` / `%s`)" % [kit_line["text"], kit_line["tip"]],
 		kit_line["text"] == "Holding — short 7 baskets to refill" and kit_line["tip"] == "Hands are free, but the band has no more baskets to give them.")
 	var land := base.duplicate()
 	land["limit"] = "land"
@@ -1173,7 +1188,7 @@ func _order_cases() -> void:
 	land["refill_wanted"] = 4
 	land["on_hand"] = 10.0
 	var land_line := _line_for(band, land)
-	h._assert_hud("order sheet line: land-limited (got `%s`)" % land_line["text"],
+	h._assert_hud("order job line: land-limited (got `%s`)" % land_line["text"],
 		land_line["text"] == "Holding — the patches near camp give 4.2 a turn at most"
 		and land_line["tip"] == "More hands would not bring in more: the sites in reach give no more than this.")
 	var at_target := base.duplicate()
@@ -1181,9 +1196,9 @@ func _order_cases() -> void:
 	at_target["on_hand"] = 500.0
 	at_target["refill_wanted"] = 0
 	var target_line := _line_for(band, at_target)
-	h._assert_hud("order sheet line: at target (got `%s`)" % target_line["text"], target_line["text"] == "At target")
+	h._assert_hud("order job line: at target (got `%s`)" % target_line["text"], target_line["text"] == "At target")
 	var released := _line_for(band, _lowfen_order("food", false))
-	h._assert_hud("order sheet line: a released order shows no state line (got `%s`)" % released["text"], released["text"] == "")
+	h._assert_hud("order job line: a released order shows no state line (got `%s`)" % released["text"], released["text"] == "")
 
 func _queued_making(row: Dictionary, making: int) -> Dictionary:
 	row["making"] = making

@@ -221,18 +221,11 @@ const BY_PRODUCT_ON_HAND_FORMAT := "%s · %s on hand"
 const BY_PRODUCT_GAIN_FORMAT := "+%.1f a turn from %s"
 const BY_PRODUCT_META := &"band_order_by_product"
 
-# ---- The sheets ---------------------------------------------------------------------------------
+# ---- An order's job -----------------------------------------------------------------------------
 
-const CHIEF_BOX_TAG := "Chief's order"
-const CHIEF_KEEPS_MATERIAL_FORMAT := "%s %s on hand"           # "Orrin keeps stone on hand"
-const CHIEF_KEEPS_FOOD_FORMAT := "%s the band fed"             # "Orrin keeps the band fed"
-const CHIEF_KEEPS_FODDER_FORMAT := "%s the herds fed"
-const PRIORITY_LABEL := "Priority"
 const KEEP_MIN := 1
 
 const CREW_NOUNS := {"stone": "diggers", "wood": "foresters"}
-const CREW_BOX_FOOD := "Food sources"
-const CREW_BOX_FODDER := "Fodder land"
 const SENDS_FORMAT := "%s %d %s this turn"                      # "Orrin sends 5 diggers this turn"
 const SENDS_TO_FORMAT := "%s %d to %s this turn"                # "Orrin sends 14 to food this turn"
 const AT_TARGET_NOBODY_FORMAT := "At target — nobody %s this turn"
@@ -251,7 +244,6 @@ const AT_TARGET_DIGGERS_FORMAT := "Diggers go back to work the turn stone drops 
 const STOCK_FINITE_FORMAT := "%d of %d %s left in this rock. %s does not come back."
 const STOCK_RENEWS_FORMAT := "%d of %d %s standing here. %s grows back."
 
-const NEXT_TURN_LABEL := "Next turn"
 const NEXT_TURN_NOTHING_FORMAT := "Nothing %s while the pile is full."
 const NEXT_TURN_BACK_FORMAT := "Back to %s in ≈%s."
 const NEXT_TURN_FALLS_FORMAT := "%s falls %.2f a turn."
@@ -261,7 +253,6 @@ const STRIP_STAND_FORMAT := "%s this stand for "
 const OFFER_STAND_FORMAT := "%s could %s this stand for you"
 const NO_ROW_NOTE_FORMAT := "%s keeps %s — what you %s here counts toward his order."
 const NO_ROW_NOTE_COUNCIL_FORMAT := "%s keep %s — what you %s here counts toward their order."
-const CREW_ALL_FORMAT := "Crew all %s yourself"
 const CREW_ALL_TIP_FORMAT := "Takes %s %d %s %s back to you"
 const STAND_SINGULAR := "stand"
 const STAND_PLURAL := "stands"
@@ -282,6 +273,8 @@ const ORDER_HAND_BACK_META := &"band_order_hand_back"
 const ORDER_RELEASED_META := &"band_order_released"
 const DONE := "Done"
 const OFFER_MATERIAL_FORMAT := "%s could keep %s on hand for you."
+const OFFER_FOOD_FORMAT := "%s could keep the band fed for you."
+const OFFER_FODDER_FORMAT := "%s could keep the herds fed for you."
 const OFFER_ROW_FORMAT := "%s could %s this for the %s order."
 const STRIP_ROW_FORMAT := "%s this for "
 const STRIP_ROW_LINK_FORMAT := "the %s order"
@@ -296,32 +289,25 @@ const ROW_VERBS := {
 
 const FOOD_EATS_FORMAT := "%s eats %.1f food a turn."
 const FODDER_EATS_FORMAT := "The herds eat %.1f fodder a turn beyond their range."
+const FODDER_EATS_NONE := "Nothing eats fodder now."
 const FODDER_NO_HERDS_FORMAT := "No tamed or penned herd eats fodder yet. The order starts the turn %s keeps one."
 const WHAT_EATS_IT := "What eats it"
 const PEN_FODDER_FORMAT := "%.1f fodder a turn"
 const PEN_SPLIT_TIP_FORMAT := "Range covers %d%% of what this herd eats; fodder covers the rest."
-const PEN_SPLIT_KEY := "Green is what each herd's range covers; the rest is fodder."
 const PEN_NAME_FORMAT := "%s (%d, %d)"
-const PEN_BAR_HEIGHT := 6.0
 
-const SRC_BEST := "Best"
-const SRC_LEARNING := "Learning"
-const SRC_FLOOR_YOURS_FORMAT := "%d%% left · yours"
 const ROW_HARVEST_FORMAT := "Harvest (%d, %d)"
 const SRC_TAKE_FORMAT := "+%.2f"
 const EASE_BEST_FORMAT := "Every row works at Best and never overdraws."
 const EASE_LEARNING_FORMAT := "Above %d turns, every row eases to Learning."
 const CUT_BEST_FORMAT := "%s every meadow at Best and never overdraws."
 const NO_ROWS := "Nobody is sent while the order is met."
-const BYPRODUCT_FORMAT := "Also brings in hide +%.1f and bone +%.1f a turn."
 ## The Next turn total's split: the chief's possessive, his crews' figure, the player's.
 const TAKE_SPLIT_TOOLTIP_FORMAT := "%s crews: +%.2f\nYour crews: +%.2f"
 
-## The widths/heights a sheet section is drawn at.
-const PORTRAIT_SMALL := 32.0
+## Widths and spacing.
 const SECTION_SEPARATION := 6
 const BOX_PADDING := 8
-const SRC_ROW_SEPARATION := 8
 const SRC_NAME_MIN_WIDTH := 120.0
 const GROUP_PADDING := 8
 const GROUP_SEPARATION := 4

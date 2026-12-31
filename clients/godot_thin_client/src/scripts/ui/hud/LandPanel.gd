@@ -10,6 +10,7 @@ signal action_requested(action: Dictionary, source: Control)
 signal closed
 
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
+const HudJobVocabRef = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const ACTION_META := &"land_action"
 const FADE_SHADER := """
 shader_type canvas_item;
@@ -673,12 +674,19 @@ class Column:
 		return control.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			control.get_theme_font_size("font_size")).x <= width
 
+	var _shift_held := false
+
+	func _input(event: InputEvent) -> void:
+		if event is InputEventWithModifiers:
+			_shift_held = (event as InputEventWithModifiers).shift_pressed
+
 	func _step(direction: int) -> void:
-		var stepper: Dictionary = _data.get("stepper", {})
+		var stepper: Dictionary = _data.get("stepper", _data.get("nudge", {}))
 		var action: Dictionary = (stepper.get("action", {}) as Dictionary).duplicate()
 		if action.is_empty():
 			return
 		action["direction"] = direction
+		action[HudJobVocabRef.COARSE] = _shift_held
 		pressed.emit(action, self)
 
 	func show_column(data: Dictionary, width: float) -> void:
@@ -755,6 +763,7 @@ class Column:
 					drag["committed"] = committed
 					pressed.emit(drag, self))
 				_bar_slot.add_child(_bar)
+			_bar.mark_ink = LookStyle.GOLD if bool(bar.get("goal", false)) else LookStyle.INK
 			_bar.set_adjustable(not (data.get("drag", {}) as Dictionary).is_empty())
 			_bar.set_values(float(bar["value"]), float(bar["max"]), float(bar["mark"]), bar["tone"])
 			_bar.position = Vector2(0.0, V.BAR_PAD - (LookStyle.BAR_MARK_SIZE.y - LookStyle.BAR_HEIGHT) * 0.5)
@@ -777,12 +786,20 @@ class Column:
 				_pips.position = Vector2(0.0, V.BAR_PAD)
 		if _pips != null:
 			_pips.visible = not pips.is_empty()
-		_stepper_row.visible = not stepper.is_empty()
+		# A `nudge` is a bare `− +` under the bar, whose figure stands on the line above.
+		var nudge: Dictionary = data.get("nudge", {})
+		_stepper_row.visible = not (stepper.is_empty() and nudge.is_empty())
+		_stepper_word.visible = nudge.is_empty()
+		_stepper.value_label.visible = nudge.is_empty()
+		_stepper.lower_button.alignment = HORIZONTAL_ALIGNMENT_CENTER if nudge.is_empty() \
+			else HORIZONTAL_ALIGNMENT_LEFT
 		if not stepper.is_empty():
 			var value := int(stepper["value"])
 			_stepper.set_value(str(value) if value > 0 else V.NO_MAX)
 			_stepper.set_bounds(bool(stepper["can_lower"]), bool(stepper["can_raise"]),
 				V.LOWER_WHY, V.RAISE_WHY)
+		elif not nudge.is_empty():
+			_stepper.set_bounds(bool(nudge["can_lower"]), bool(nudge["can_raise"]))
 		var choices: Array = data.get("choices", [])
 		_choices.visible = not choices.is_empty()
 		_choices.set_words(choices)
@@ -793,11 +810,22 @@ class Column:
 				bool(pick.get("can_open", false)), width - V.PICK_AIR)
 			_pick.name_button.tooltip_text = HudFormat.join_tooltip_lines(
 				[String(pick.get("label", "")), String(pick.get("tooltip", ""))])
+		# A long state line takes the bar's row too and runs to a second line.
+		var wraps := bool(data.get("wrap_note", false)) and not _fits(_note, note, width)
+		# A wrapped label measures its own height, so it is neither clipped nor trimmed.
+		_note.clip_text = not wraps
+		_note.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if wraps else TextServer.OVERRUN_TRIM_ELLIPSIS
+		_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wraps else TextServer.AUTOWRAP_OFF
+		_note.max_lines_visible = V.WRAPPED_NOTE_LINES if wraps else -1
+		if wraps:
+			_bar_slot.visible = false
 		_note.text = note
 		_note.visible = note != ""
 		_set_links(data.get("links", []))
 		# With no bar over it the line stands where a stepper would, at its height.
 		_note.custom_minimum_size = Vector2(width, 0.0 if _bar_slot.visible else LookStyle.STEPPER_HIT.y)
+		if wraps:
+			_note.custom_minimum_size.y = 0.0
 		_note.add_theme_color_override("font_color", LookStyle.color_of(data.get("note_tone", LookStyle.Tone.INK)))
 		_hover(_note, tip if tip != "" else note)
 		# A second warning line takes its room from the other rows' spare height, or the column would pass

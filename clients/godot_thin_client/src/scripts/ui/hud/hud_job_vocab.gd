@@ -20,6 +20,11 @@ const OP_STOP := "stop"
 const OP_RELEASE := "release"
 const OP_CLAIM := "claim"
 const OP_ORDER := "order"
+## On a goal press: Shift was held, so it steps by more.
+const COARSE := "coarse"
+const OP_GOAL := "goal"
+const OP_PLACE := "place"
+const OP_SHOW := "show"
 const OP_BUILD := "build"
 const OP_CANCEL := "cancel"
 const OP_EXTEND := "extend_pen"
@@ -30,6 +35,7 @@ const SECTION_PARTY := "party"
 const SECTION_CARRY := "carry"
 const SECTION_CROP := "crop"
 const OP_TAKE := "take"
+const OP_ALL_PLACES := "all_places"
 const OP_CROP := "crop"
 const OP_CROP_DECLARE := "crop_declare"
 
@@ -47,6 +53,10 @@ const S_PARTY := "party"
 const S_WHO := "who"
 const S_CARRY := "carry"
 const S_CROP := "crop"
+const S_PLACES := "places"
+const S_KEEP := "keep"
+const S_ORDER_PRIORITY := "order_priority"
+const S_EATS := "eats"
 const SIDE := "side"
 
 # ---- words ------------------------------------------------------------------
@@ -124,6 +134,8 @@ const TAKES_FROM := "%s."
 const LIMIT := "%s stops at %d%%"
 const AWAY := "%s hexes"
 const ONE_AWAY := "1 hex"
+## Sorts a place whose distance is unknown last.
+const FAR_AWAY := 1 << 30
 const PLURAL_SUFFIX := "s"
 const IDLE_HANDS := "%d free"
 const HERE := "here"
@@ -179,6 +191,41 @@ const SLIPPING_NOW := "This ground is slipping"
 const CROP_SHARE_WIDTH := 56.0
 const CROP_PRICE_WIDTH := 120.0
 
+# ---- a whole kind of work ---------------------------------------------------
+const KIND_SUBJECT := "kind:"
+const STONE := "stone"
+const WOOD := "wood"
+const HIDE := "hide"
+const BONE := "bone"
+const CREW_ALL_YOURSELF := "Crew it all yourself"
+const KEEP := "Keep in store"
+const PLACES := "Places"
+const SEE_ALL := "See all"
+const PLACES_WORKED := "%d worked"
+const NO_PLACES := "None yet"
+## Rows shown before the idle places fold behind a link.
+const PLACES_SHOWN := 8
+const PLACES_MORE := "%d more, nobody there"
+const PLACES_FEWER := "Show fewer"
+const HAS := "has %s"
+const NOT_SET := "not set"
+const FULL_IN := "full in %s"
+const YOURS := "yours"
+const HEAD_HANDS := "hands"
+const HEAD_LEFT := "leave"
+const SHOW_ON_MAP := "Show on map"
+const ALSO_BRINGS := "Also brings in %s a turn."
+const GOOD_PLUS := "%s +%.1f"
+const AND := " and "
+const PEN_KEY := "The filled part is what each herd's range covers; the rest is fodder."
+const KIND_HANDS_WIDTH := 300.0
+## Room past the goal's mark on its bar.
+const BAR_HEADROOM := 1.15
+const KIND_RUNG_WIDTH := 120.0
+const KIND_HANDS_CELL := 48.0
+const KIND_LEFT_CELL := 44.0
+const KIND_TAKE_CELL := 60.0
+
 # ---- the chart --------------------------------------------------------------
 const CHART_SIZE := Vector2(600, 290)
 const CHART_LABEL_ROW := 26.0
@@ -229,8 +276,9 @@ const ITEM_WIDTH := 144.0
 const ITEM_BAR_HEIGHT := 7.0
 const DOT := 7.0
 ## Panel column widths, as the boards space them.
-const PANEL_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority": 196.0, "improve": 196.0, "crop": 196.0}
+const PANEL_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority": 196.0, "improve": 196.0, "crop": 196.0,
+	"keep": 260.0, "places": 150.0}
 ## A herd's rung names are long, and their cost stands beside them.
 const HERD_IMPROVE_WIDTH := 290.0
 ## …and what a column's own controls need, below which the next column goes to the next page.
-const PANEL_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0, "kit": 176.0, "crop": 176.0}
+const PANEL_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0, "kit": 176.0, "crop": 176.0, "keep": 208.0}

@@ -8,15 +8,14 @@ extends RefCounted
 ##      `band_order_requested` that `HudLayer` relays and `Main.format_band_order` renders;
 ##   2. the LOOKUPS the Work tab and the sheets share: which labor assignment a row model is, whether it
 ##      is the chief's, the order a row is listed under;
-##   3. the request to OPEN an order's sheet (`order_sheet_requested`), which `DrawerComposeController`
-##      answers.
+##   3. the request to OPEN an order's job (`order_sheet_requested`), which `JobController` answers.
 ##
 ## What is DRAWN lives in `BandOrdersView` (the Work tab group) and `BandOrdersSheets` (the sheet
 ## sections) -- all-`static`, handed this controller for their sends.
 
 ## A set / release / claim, ready for `Main.format_band_order`.
 signal band_order_requested(payload: Dictionary)
-## The player pressed an order's name on the Work tab: open its Food / Fodder / material sheet.
+## The player pressed an order's name on the Work tab: open its job.
 signal order_sheet_requested(band_entity: int, kind: String)
 ## The player pressed an order's kit clause (`· short 3 hoes`): open the crafting bench on that band --
 ## `Hud` answers it with the same `ProductionController.launch` the band header's `⚒` lands on.
@@ -56,6 +55,20 @@ func toggle_fold(band: Dictionary, kind: String, part: String = PART_ORDER) -> v
 
 func set_terrain_label_lookup(lookup: Callable) -> void:
     _terrain_label_lookup = lookup
+
+## `(x, y) -> int`, injected by `Main` from the map; a place's painting is chosen by it.
+var _terrain_id_lookup: Callable = Callable()
+
+func set_terrain_id_lookup(lookup: Callable) -> void:
+    _terrain_id_lookup = lookup
+
+## The terrain at (x, y), `-1` where the map does not say.
+func terrain_id_at(x: int, y: int) -> int:
+    return int(_terrain_id_lookup.call(x, y)) if _terrain_id_lookup.is_valid() else -1
+
+## The ground's own name at (x, y), `""` where the map does not say.
+func ground_name(x: int, y: int) -> String:
+    return String(_terrain_label_lookup.call(x, y)) if _terrain_label_lookup.is_valid() else ""
 
 ## `Karst Highland (21, 14)` when the map names the terrain, else `(21, 14)`.
 func site_name(x: int, y: int) -> String:

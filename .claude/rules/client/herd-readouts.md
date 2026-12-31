@@ -239,7 +239,7 @@ paths:
   the existing `herd_*` states carry no ceiling → the unchanged pen path.
 - **Herd corral readout** (`Hud.gd` `_herd_summary_lines`): when a herd's `corralled`
   (snapshot `HerdTelemetryState.corralled`, decoded beside `domestication` in
-  `native/src/lib.rs herds_to_array`) is true, a **Corral** row shows "🐄 Corralled"
+  `native/src/lib.rs herds_to_array`) is true, a **Corral** row shows "🐄 Penned"
   (SIGNAL tint). The herd end of the intensification ladder — a penned, domesticated herd.
   While the pen is still being built under the Corral policy (`corralProgress`, decoded as
   `corral_progress`; `0 < p < 1`) the SAME row reports the meter — the animal twin of the tile card's
@@ -370,7 +370,7 @@ paths:
     there where no PNG could. Beside them: the fodder share pinned as the SUBTRACTION (on a fixture
     where a division answers differently), `needs` present on both starving pens and absent on both fed
     ones, `more` on the drawing pen alone, `hay` and `larder` on none of the four — and **the Corral
-    row pinned separately on both starving pens** as the plain `Corral: 🐄 Corralled 100%` badge that
+    row pinned separately on both starving pens** as the plain `Corral: 🐄 Penned 100%` badge that
     does not contain the word "starving", which is the whole regression risk of collapsing
     `corral_built_label` down to the badge.
 

@@ -520,6 +520,10 @@ static func wanted_of(row: Dictionary) -> int:
 static func order_kind_of_good(good: String) -> String:
     return HudOrdersVocab.KIND_FOOD if good == GOOD_FOOD else good
 
+## The inverse: the good whose row carries a kind's goal.
+static func good_of_order_kind(kind: String) -> String:
+    return GOOD_FOOD if kind == HudOrdersVocab.KIND_FOOD else kind
+
 ## How many of a partition's DRAWN, not-short rows are below goal.
 static func below_goal_count(parts: Dictionary) -> int:
     var count := 0
@@ -838,14 +842,21 @@ static func bar_scale(row: Dictionary, leader: bool) -> float:
         scale = maxf(maxf(goal, hands) * SCALE_CHIEFLESS_GOAL_FACTOR, use * SCALE_CHIEFLESS_USE_TURNS)
     return maxf(maxf(scale, maxf(stock, forecast)), SCALE_FLOOR)
 
+## The least a goal can be set to by a handle or a step.
+static func goal_floor(row: Dictionary) -> int:
+    return KIT_GOAL_MIN if is_kit(row) else GOAL_MIN
+
+## A goal stepped from `current` by one press; the coarse step with Shift.
+static func stepped_goal(row: Dictionary, current: int, direction: int, coarse: bool) -> int:
+    return maxi(current + direction * (KEY_STEP_SHIFT if coarse else KEY_STEP), goal_floor(row))
+
 ## What the handle's position means as the row's `goal_value`: turns for food and fodder (units / use), else units.
 static func value_at(row: Dictionary, units: float) -> int:
     var good := String(row.get("good", ""))
     var value := units
     if is_turns_good(good):
         value = units / maxf(float(row.get("use", 0.0)), SCALE_FLOOR)
-    var floor_value := KIT_GOAL_MIN if is_kit(row) else GOAL_MIN
-    return maxi(int(roundf(value)), floor_value)
+    return maxi(int(roundf(value)), goal_floor(row))
 
 ## The inverse: the handle's units for a goal value.
 static func units_of(row: Dictionary, value: int) -> float:

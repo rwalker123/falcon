@@ -763,9 +763,8 @@ func _herd_label_for_id(herd_id: String) -> String:
 func has_panel() -> bool:
     return _panel != null
 
-## The Band panel's CARD rect, READ-ONLY, or a zero rect while the panel is absent or hidden. The rect the
-## chief's order sheet floats beside (`DrawerComposeController.open_order_sheet`): an order has no tile
-## subject, so without it the sheet fell back to the viewport's top-left corner - over a left-docked panel.
+## The Band panel's CARD rect, READ-ONLY, or a zero rect while the panel is absent or hidden: a compose
+## sheet asked for from the panel floats beside it.
 func card_rect_if_shown() -> Rect2:
     if _panel == null or not _panel.visible:
         return Rect2()
@@ -3824,6 +3823,9 @@ func show_source_on_map(kind: String, x: int, y: int, herd_id: String) -> void:
 ## **A CLICK ON A SOURCE'S ROW OPENS ITS SHEET** (issue #877): select the source exactly as `Jump to
 ## source` does, then ask the HUD to open the compose sheet on it. The sheet is a different surface
 ## from this controller's, so the request leaves as a signal and `Hud` relays it.
+func open_source(model: Dictionary) -> void:
+    _open_source_sheet(model)
+
 func _open_source_sheet(model: Dictionary) -> void:
     _focus_work_source(model)
     var kind := String(model.get("kind", ""))
@@ -9387,7 +9389,7 @@ func _store_kind_at(x: int, y: int) -> String:
                 return kind
     return ""
 
-## A Stores row's order outcome: the same sheet the Work tab's order opens.
+## A Stores row's order outcome: the same job the Work tab's order opens.
 func _open_order_sheet(band: Dictionary, kind: String) -> void:
     if _orders != null:
         _orders.open_sheet(band, kind)

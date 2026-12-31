@@ -4094,7 +4094,7 @@ static func pen_ring_is_in_flight(herd: Dictionary) -> bool:
 ## banked work units. The denominator is on the wire beside it, so there is nothing to guess.
 ##
 ## **IT IS NOT A RUNG METER AND HAS NO `FORECAST_BUILD_*_KEYS` ROW.** A ring widens the pen rung its
-## herd already stands on — the herd reads `Corralled 100%` for the ring's whole life — so
+## herd already stands on — the herd reads `Penned 100%` for the ring's whole life — so
 ## `improvement_progress` has nothing to answer for it and `build_completion_value`'s ladder credit is
 ## structurally zero.
 ##
@@ -5655,7 +5655,7 @@ static func stock_face(stock: float, body_mass: float, quarry: String) -> String
 
 ## **THE SAME QUANTITY WITH THE SPECIES LEFT OFF** — `≈15`, for the SECOND figure in a pair whose
 ## first has already named what is being counted: the floor flag's `leave 50% · ≈11 Red Deer ↑ ≈15 at
-## Corralled` states one threshold at two standings, and repeating the quarry between them reads as
+## Penned` states one threshold at two standings, and repeating the quarry between them reads as
 ## two different animals rather than one herd at two ceilings.
 ##
 ## **IT IS A SECOND DECORATION, NEVER A SECOND COUNT.** `animal_count` is still the one place biomass

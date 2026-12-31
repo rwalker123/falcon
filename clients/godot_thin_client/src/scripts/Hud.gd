@@ -911,7 +911,6 @@ func _ready() -> void:
     _leaders.setup(compose_host, _turnorb, _bandpanel)
     _leaders.command_requested.connect(func(payload: Dictionary) -> void: leader_command_requested.emit(payload))
     _bandpanel.set_leaders(_leaders)
-    _bandorders.order_sheet_requested.connect(_drawercompose.open_order_sheet)
     _bandorders.stores_requested.connect(func() -> void: _bandpanel.show_stores_tab())
     # A click on a Work-tab row opens that source's sheet (issue #877): the row has already selected
     # the source, and the compose controller resolves the selection and opens the right sheet.
@@ -1290,11 +1289,12 @@ func _ready() -> void:
     _jobs = JobController.new()
     _jobs.setup({"hud": self, "layout": _layout, "selection": _selection, "drawercompose": _drawercompose,
         "rung": _rungcard, "card": _selectioncard, "bandpanel": _bandpanel, "topbar": _topbar,
-        "landpanel": _landpanel})
+        "landpanel": _landpanel, "orders": _bandorders, "supply": _supply, "labor": _band_labor})
     _landpanel.jobs = _jobs
     _drawercompose.deposit_job_requested.connect(_jobs.open)
     _drawercompose.herd_job_requested.connect(_jobs.open_herd)
     _drawercompose.patch_job_requested.connect(_jobs.open)
+    _bandorders.order_sheet_requested.connect(_jobs.open_kind)
     _jobs.hex_wanted.connect(func() -> void: selection_in_sight_requested.emit())
     # A map pick needs the map the big view covers; the job itself stays in the bottom panel.
     _targeting.targeting_changed.connect(func(info: Dictionary) -> void:
@@ -3139,6 +3139,9 @@ func _hide_drawer_blocks() -> void:
 ## this BY NAME, so it stays a thin delegator.
 func set_terrain_label_lookup(lookup: Callable) -> void:
     _bandorders.set_terrain_label_lookup(lookup)
+
+func set_terrain_id_lookup(lookup: Callable) -> void:
+    _bandorders.set_terrain_id_lookup(lookup)
 
 func set_band_city_panel(panel: BandCityPanel) -> void:
     _bandpanel.set_panel(panel)

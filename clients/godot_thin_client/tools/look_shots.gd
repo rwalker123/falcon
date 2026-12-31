@@ -61,6 +61,13 @@ const FARM_JOB := "job_farm"
 const FARM_JOB_BIG := "job_farm_big"
 const NEW_FARM := "new_farm"
 const NEW_FARM_BIG := "new_farm_big"
+## A whole order's job (`kind:<band>:<kind>`), opened over the player's own band.
+const KIND_JOB := "job_kind"
+const KIND_JOB_BIG := "job_kind_big"
+const KIND_JOB_FOOD_BIG := "job_kind_food_big"
+const KIND_JOB_FODDER_BIG := "job_kind_fodder_big"
+const KIND_JOB_OF := {KIND_JOB: "wood", KIND_JOB_BIG: "wood", KIND_JOB_FOOD_BIG: "food",
+	KIND_JOB_FODDER_BIG: "fodder"}
 const PATCH_JOB_ON := {PATCH_JOB: "worked_farm", PATCH_JOB_BIG: "worked_farm", NEW_PATCH: "unworked_patch",
 	NEW_PATCH_BIG: "unworked_patch", FARM_JOB: "crop_farm", FARM_JOB_BIG: "crop_farm",
 	NEW_FARM: "offsite_ground", NEW_FARM_BIG: "offsite_ground"}
@@ -87,6 +94,7 @@ const KINDS: Array[String] = [
 	"canned_remembered", JOB, JOB_BIG, NEW_JOB, NEW_JOB_BIG,
 	HUNT_JOB, HUNT_JOB_BIG, NEW_HUNT, NEW_HUNT_BIG, PEN_JOB, PEN_JOB_BIG,
 	PATCH_JOB, PATCH_JOB_BIG, NEW_PATCH, NEW_PATCH_BIG, FARM_JOB, FARM_JOB_BIG, NEW_FARM, NEW_FARM_BIG,
+	KIND_JOB, KIND_JOB_BIG, KIND_JOB_FOOD_BIG, KIND_JOB_FODDER_BIG,
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY,
 ]
@@ -261,6 +269,9 @@ func _find_selections() -> Dictionary:
 	for job: String in HERD_JOB_ON:
 		if found.has(HERD_JOB_ON[job]):
 			found[job] = found[HERD_JOB_ON[job]]
+	for job: String in KIND_JOB_OF:
+		if found.has("own_band"):
+			found[job] = found["own_band"]
 	for job: String in PATCH_JOB_ON:
 		if found.has(PATCH_JOB_ON[job]):
 			found[job] = found[PATCH_JOB_ON[job]]
@@ -366,7 +377,8 @@ func _store_tiles(snapshot: Dictionary) -> Dictionary:
 func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	if tile != NONE:
 		var subject := String(CARD_OF.get(kind, CANNED_ON.get(kind, JOB_ON.get(kind, HERD_JOB_ON.get(kind,
-			PATCH_JOB_ON.get(kind, kind))))))
+			PATCH_JOB_ON.get(kind,
+			"own_band" if KIND_JOB_OF.has(kind) else kind))))))
 		_select(tile, String(OCCUPANT_OF.get(subject, LAND)), subject)
 	await _settle()
 	_clear_the_screen()
@@ -384,6 +396,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		_press_first_door(hud)
 	elif JOB_ON.has(kind):
 		await _open_job(hud, kind == JOB_BIG or kind == NEW_JOB_BIG)
+	elif KIND_JOB_OF.has(kind):
+		await _open_kind_job(hud, KIND_JOB_OF[kind], kind != KIND_JOB)
 	elif PATCH_JOB_ON.has(kind):
 		await _open_patch_job(hud, kind.ends_with("_big"))
 	elif HERD_JOB_ON.has(kind):
@@ -526,6 +540,18 @@ func _open_herd_job(hud: HudLayer, big: bool) -> void:
 	await _settle()
 	if not jobs.is_open():
 		_fail("the herd on this hex has no job")
+		return
+	if big:
+		jobs.open_big()
+
+
+func _open_kind_job(hud: HudLayer, order_kind: String, big: bool) -> void:
+	var jobs := hud.get("_jobs") as JobController
+	var selection := hud.get("_selection") as HudSelectionState
+	jobs.open_kind(int(selection.unit().get("entity", -1)), order_kind)
+	await _settle()
+	if not jobs.is_open():
+		_fail("the band on this hex has no %s order" % order_kind)
 		return
 	if big:
 		jobs.open_big()
