@@ -15,6 +15,9 @@ paths:
 
 # Labor allocation UI — the compose sheet and forecasts
 
+> **The hunt sheet is opened by the harnesses alone**: players get the herd's job (`land-panel.md` → "One
+> job"), which shares the sheet's reading and commands.
+
 > ⛔ **A FAR HERD IS AN ORDINARY HUNT AND A FAR PATCH AN ORDINARY GATHER.** There is no hunting
 > expedition and no range refusal: past the apron a sheet adds a WORK PARTY section — "A FAR SOURCE IS
 > AN ORDINARY SHEET" at the foot of this file.

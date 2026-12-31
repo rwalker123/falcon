@@ -4,11 +4,11 @@ Food is the first argument of every run. Your people hunt, gather, herd and, in 
 
 ## Putting people to work
 
-Select a herd or a tile, then choose **Assign hunters ▸**, **Assign herders ▸**, or the harvesters button. A sheet opens with:
+Select a tile with plants to gather, then choose the harvesters button. A sheet opens with:
 
 - a **kit picker**: the tools the workers take
 - a **forecast** of what the work will yield
-- a **harvest floor** chart: how much of the herd or patch to leave standing
+- a **harvest floor** chart: how much of the patch to leave standing
 
 | Harvest floor preset | Leaves standing | Use it to |
 |---|---|---|
@@ -18,7 +18,9 @@ Select a herd or a tile, then choose **Assign hunters ▸**, **Assign herders �
 
 You can also drag the floor line on the chart.
 
-Wood and stone do not use a sheet. Click **Wood** or **Stone** in the hex's panel. Wood has the same floor under the words **Leave standing**: **Everything**, **Best** and **Learning**. Stone never grows back, so it shows what is **Left**.
+Herds, wood and stone do not use a sheet. Click the herd, **Wood** or **Stone** in the hex's panel. A herd and wood have the same floor under the words **Leave standing**: **Everything**, **Best** and **Learning**. Stone never grows back, so it shows what is **Left**.
+
+A herd's panel also has its **Hands** (or **Herders**), **Kit**, **Priority** and **Improve**, and a pen shows its **Feed**. Click the herd's name for the whole job: the chart, the coming turns when meat will arrive, the herd's next steps, and what distance costs. A new hunt begins when you press **Start**; a running one changes as you set it. A herd that moves takes its panel with it.
 
 Every place your people work shows them at it on the map, including fields sown away from a gathering site. The number on each is how many work there (**N** changes what is shown). A small tag appears on a place when its next step is ready or being built.
 
@@ -28,13 +30,13 @@ Once a place is worked, the game manages its crew. You set the **maximum** numbe
 
 Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, rough ground makes the walk longer, and roads make it quicker. A sled or a basket makes each pack much bigger, so fewer trips are needed.
 
-On a hunt set to **Everything**, for a herd more than 2 hexes from camp, you can tick **Leave the kill**. The hunters keep killing and bring nothing home, and the sheet says how long it takes to finish the herd. Then they come home.
+On a hunt set to **Everything**, for a herd more than 2 hexes from camp, you can choose **Leave it** under **The party**, in place of **Carry it home**. The hunters keep killing and bring nothing home, and the panel says how long it takes to finish the herd. Then they come home.
 
 A big kill needs enough hunters to carry it, and what is left behind rots. The warning triangle on the work row says why food is rotting and what fixes it.
 
 ## Improving land and herds
 
-The work sheet has a tickbox to **improve** what you are working. Improvements cost work, and the build meter falls back if you neglect it. An improvement that has slipped below finished (a farm at 95%) is a **repair**, not a new build: its work row shows a mallet on an amber fill, its tile line reads "needs repair" until builders are on it, then "being repaired". It is crewed like any other build.
+A patch's work sheet has a tickbox to **improve** what you are working; a herd, wood or stone has **Build** under **Improve**. Improvements cost work, and the build meter falls back if you neglect it. An improvement that has slipped below finished (a farm at 95%) is a **repair**, not a new build: its work row shows a mallet on an amber fill, its tile line reads "needs repair" until builders are on it, then "being repaired". It is crewed like any other build.
 
 | Kind | First step | Next step |
 |---|---|---|

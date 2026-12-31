@@ -50,6 +50,7 @@ func _draw() -> void:
 	if peak > 0.0:
 		draw_colored_polygon(area, Color(LookStyle.INK, J.CHART_AREA_ALPHA))
 		draw_polyline(curve, LookStyle.STRAW, J.CHART_CURVE_WIDTH, true)
+	_draw_dies_out(plot)
 	draw_line(Vector2(plot.position.x, plot.end.y), plot.end, LookStyle.TRACK, 1.0)
 	if _model.has(LIMIT_FLOOR):
 		_draw_limit(plot, float(_model[LIMIT_FLOOR]), String(_model[LIMIT_WORDS]))
@@ -62,6 +63,19 @@ func _draw() -> void:
 	_label(J.CHART_NOW % SourceForecast.floor_percent(now), here, J.CHART_TOP_BASELINE, LookStyle.INK)
 	_label(J.CHART_LEAVE % SourceForecast.floor_percent(floor_value), at,
 		size.y - J.CHART_FOOT_GAP, LookStyle.GOLD)
+
+
+## The stock a herd does not come back from, shaded and named (a patch and a working have none).
+func _draw_dies_out(plot: Rect2) -> void:
+	for zone_variant in _model.get("phase_zones", []):
+		var zone: Dictionary = zone_variant
+		if String(zone.get("phase", "")) != SourceForecast.ECOLOGY_PHASE_COLLAPSING:
+			continue
+		var wide := plot.size.x * clampf(float(zone.get("high", 0.0)), 0.0, 1.0)
+		draw_rect(Rect2(plot.position, Vector2(wide, plot.size.y)),
+			Color(LookStyle.DANGER, J.CHART_ZONE_ALPHA))
+		draw_string(LookStyle.text_font(), Vector2(plot.position.x, plot.end.y - J.CHART_LIMIT_GAP),
+			J.DIES_OUT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, LookStyle.NOTE_SIZE, LookStyle.DANGER)
 
 
 ## The step's own limit: a thin quiet line, named beside it just over the foot.

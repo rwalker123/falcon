@@ -22,6 +22,9 @@ const OP_CLAIM := "claim"
 const OP_ORDER := "order"
 const OP_BUILD := "build"
 const OP_CANCEL := "cancel"
+const OP_EXTEND := "extend_pen"
+const OP_MOVE_CAMP := "move_camp"
+const OP_LEAVE_KILL := "leave_kill"
 const SECTION_WHO := "who"
 
 # ---- section kinds ----------------------------------------------------------
@@ -102,6 +105,24 @@ const PLURAL_SUFFIX := "s"
 const IDLE_HANDS := "%d free"
 const HERE := "here"
 
+# ---- the hunt job -----------------------------------------------------------
+const HERDERS := "Herders"
+const FEED := "Feed"
+const OUT := "out"
+const WHEN_NEEDED := "hunts when needed"
+const CANNOT_HURT := "cannot hurt it"
+const MOVE_CAMP := "Move camp"
+const CARRY_HOME := "Carry it home"
+const LEAVE_IT := "Leave it"
+const LEAVING := "leaving the kill"
+const ONCE := "%s: %s"
+const NEXT_SUM_FOOD := "+%s food"
+const EXTEND_PEN := "Extend the pen"
+const RING_PROGRESS := "extending, %d%%"
+const MAX_BUILDERS := "At most %d builders."
+const DIES_OUT := "dies out"
+const HERD_SUBJECT := "herd:"
+
 # ---- the chart --------------------------------------------------------------
 const CHART_SIZE := Vector2(600, 290)
 const CHART_LABEL_ROW := 26.0
@@ -116,6 +137,7 @@ const CHART_CURVE_WIDTH := 2.0
 const CHART_FLOOR_WIDTH := 4.0
 const CHART_DOT := 6.0
 const CHART_LIMIT_GAP := 8.0
+const CHART_ZONE_ALPHA := 0.22
 const CHART_NOW := "%d%% now"
 const CHART_LEAVE := "leave %d%%"
 
@@ -150,5 +172,7 @@ const ITEM_BAR_HEIGHT := 7.0
 const DOT := 7.0
 ## Panel column widths, as the boards space them.
 const PANEL_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority": 196.0, "improve": 196.0}
+## A herd's rung names are long, and their cost stands beside them.
+const HERD_IMPROVE_WIDTH := 290.0
 ## …and what a column's own controls need, below which the next column goes to the next page.
 const PANEL_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0}

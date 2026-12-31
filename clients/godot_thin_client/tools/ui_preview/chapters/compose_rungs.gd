@@ -14,6 +14,7 @@ const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
+const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const DoorQ := preload("res://tools/ui_preview/door_query.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
@@ -120,16 +121,19 @@ func _reopen_taming_herd_fixture() -> Dictionary:
 	HerdFx.set_managed_herders(fixture, REOPEN_TAMING_HERDERS)
 	return RungFx.stamp_herd(fixture)
 
-## The Tame rung's running FACE at a given meter, composed through the shipped formats — the leading
-## run of what the checked box says, which the stale-vs-fresh claim matches as a prefix.
-##
-## **THE WORK PAIR IS DERIVED FROM THE METER, exactly as the fixture derives it** — both reopen herds
-## price their Tame at the ladder's own `work_cost`, so the face carries `2 / 50 work (4%)` and the
-## two candidate faces differ in BOTH halves. The claim is unchanged: it is about which HERD's meter
-## reached the face.
-func _tame_meter_face(domestication: float) -> String:
-	return HudWorkVocab.WORK_ROW_BUILDING_FORMAT % [
-		FoodIcons.for_policy(HudConst.LABOR_POLICY_TAME), HudFormat.progress_percent(domestication)]
+## The Domesticated row at this herd's meter, as the ladder words what is still owed.
+func _owed(herd: Dictionary) -> String:
+	return "%d work" % roundi(float(herd["tame_work_cost"]) - float(herd["tame_work_done"]))
+
+## What the open job's ladder says of its rungs.
+func _job_ladder() -> String:
+	var out := PackedStringArray()
+	for section: Dictionary in h._hud._jobs.model().get("sections", []):
+		if String(section[Job.KIND]) != Job.S_IMPROVE:
+			continue
+		for row: Dictionary in section["rows"]:
+			out.append("%s %s" % [row["name"], row["cost"]])
+	return " | ".join(out)
 
 ## Two herds a band works at once — a FAST animal (several a turn) and a BIG one (one every several
 ## turns) — so the Current-actions rows can show both kill-RHYTHMs. `food_per_animal` is in PROVISIONS
@@ -245,13 +249,16 @@ func run(harness) -> void:
 	var stale_herd_btn = Q.find_button_by_text(
 		h._hud.herd_assign_controls, HudComposeVocab.COMPOSE_OPEN_BUTTON_FORMAT % HudComposeVocab.HUNT_CREW_LABEL.to_lower())
 	assert(stale_herd_btn != null)
+	var asked: Array[String] = []
+	var note := func(herd_id: String) -> void: asked.append(herd_id)
+	h._hud._drawercompose.herd_job_requested.connect(note)
 	stale_herd_btn.pressed.emit()
+	h._hud._drawercompose.herd_job_requested.disconnect(note)
 	await h._settle()
 	await h._save("herd_assign_button_targets_selected_herd")
-	# The opened compose must be herd B (the herd now shown), never the herd A it was first wired against.
-	assert(h._hud._compose.kind() == ComposeState.KIND_HERD)
-	assert(h._hud._compose.subject() == String(stale_herd_b["id"]))
-	h._hud._drawercompose.close_compose_sheet()
+	# The job asked for must be herd B's (the herd now shown), never the herd A it was first wired against.
+	assert(asked == [String(stale_herd_b["id"])])
+	h._hud._jobs.close()
 	h._hud._compose.reset_hunt_source()
 
 	# STALE-CLOSURE GUARD (forage) — the identical diff-cache pattern on the forage drawer. Before the fix
@@ -316,43 +323,20 @@ func run(harness) -> void:
 	var reopen_btn = Q.find_button_by_text(
 		h._hud.herd_assign_controls, HudComposeVocab.COMPOSE_OPEN_BUTTON_FORMAT % HudComposeVocab.HUNT_CREW_LABEL.to_lower())
 	assert(reopen_btn != null)
-	# Open the sheet by PRESSING the real button, then dial Tame in and press again — the second open
-	# finds `hunt_key` unchanged, so the rung survives the source-changed re-seed (`_compose_herd`'s
-	# double-open, done here through the button because the button's closure is what is under test).
+	# Open the job by PRESSING the real button: its closure is what is under test.
 	reopen_btn.pressed.emit()
 	await h._settle()
-	h._hud._compose.set_hunt_improvement(HudConst.LABOR_POLICY_TAME)
-	reopen_btn.pressed.emit()
-	await h._settle()
-	# BASELINE — the pre-tame numbers, so the assertions below are proven to be a CHANGE and not a
-	# coincidence. Both sentences are built from the shipped formats, so they read what the player reads.
-	# **THE RUNNING IMPROVEMENT'S METER IS THE WITNESS** (issue #442). It was the gated Corral rung's
-	# "This herd is N% tamed" reason line, which only existed while a build verb was a picker rung; the
-	# meter on the checked Tame box states the SAME number, is the thing the player actually reads, and
-	# is unambiguously per-herd — so a stale captured dict shows through it just as plainly.
-	# **BUILT FROM THE METER FORMAT AND MATCHED AS A PREFIX.** The face carried the rung's payoff after
-	# the percent for a while (`🐾 Taming — 4% · then 1.20 food`) and no longer does — the payoff
-	# reads in the readout — so the prefix form is now equivalent to an `==`. It stays because the
-	# claim is about the METER and nothing else, whatever else a face may later gain. The percent is
-	# followed by `%` in the format, so one meter's face can never be a prefix of the other's — `0%`
-	# does not lead `34%` — and the claim is as exact as the `==` was. **The face may close on the
-	# sim's turn estimate now** (`— ≈ N turns`), which is another reason the match stays a prefix.
-	var fresh_meter := _tame_meter_face(REOPEN_TAMING_DOMESTICATION)
-	# **THE PRECONDITION IS THE ABSENCE OF THE FRESH METER, NOT THE PRESENCE OF A `0%` ONE.** A wild
-	# herd with Tame declared and nobody on it has nothing in flight, so the control is the DECLARED
-	# checkbox and quotes no meter at all — the whole point of that state, and what makes a stale
-	# declaration re-tickable. What the baseline has to establish is only that the sheet is NOT already
-	# quoting the taming herd's 4%, or the claim below would pass by coincidence.
-	h._assert_hud("precondition: the WILD herd's strip offers Tame, nothing in flight",
-		ForageFx.improvement_state(h._hud._drawercompose._compose_sheet,
-			HudConst.LABOR_POLICY_TAME) == ForageFx.IMPROVEMENT_STATE_OFFERED)
-	h._assert_hud("…and it quotes no meter at all, least of all the taming herd's",
-		not ForageFx.improvement_face(h._hud._drawercompose._compose_sheet,
-			HudConst.LABOR_POLICY_TAME).contains(fresh_meter))
-	# The player closes the sheet and ends the turn. Closing matters: with the sheet OPEN the snapshot's
-	# `refresh_compose_sheet` rebuilds it against `_selection.herd()` and self-heals, which is exactly
-	# why the bug reads as "one turn behind" rather than as a permanent lie.
-	h._hud._drawercompose.close_compose_sheet()
+	# BASELINE — the pre-tame numbers, so the claim below is proven to be a CHANGE and not a coincidence.
+	# The ladder's work still owed is the witness (issue #442): unambiguously per-herd, so a stale captured
+	# dict shows through it.
+	var wild_owed := _owed(_reopen_wild_herd_fixture())
+	var fresh_owed := _owed(reopen_taming)
+	h._assert_hud("precondition: the WILD herd's job owes the whole taming (%s)" % _job_ladder(),
+		_job_ladder().contains(wild_owed))
+	h._assert_hud("…and not the taming herd's remainder", not _job_ladder().contains(fresh_owed))
+	# The player closes the job and ends the turn: an open job reads the herd again and self-heals, which is
+	# why the bug read as "one turn behind" rather than as a permanent lie.
+	h._hud._jobs.close()
 	await h._settle()
 	# **THE CELL is the host's child, so the survival claim is about the CELL's id** — the button
 	# under its face survives with it, and comparing the button against `get_child(0)` would compare
@@ -373,9 +357,8 @@ func run(harness) -> void:
 	reopen_btn.pressed.emit()
 	await h._settle()
 	await h._save("herd_compose_reopen_fresh")
-	h._assert_hud("the reopened sheet quotes the FRESH meter (4% tamed), not the captured 0%",
-		ForageFx.improvement_face(h._hud._drawercompose._compose_sheet,
-			HudConst.LABOR_POLICY_TAME).begins_with(fresh_meter))
+	h._assert_hud("the reopened job quotes the FRESH meter (%s owed), not the captured one: %s"
+		% [fresh_owed, _job_ladder()], _job_ladder().contains(fresh_owed))
 	# **THE SECOND WITNESS IS THE BUTTON'S NOUN, asserted above** — a different field entirely
 	# (`herders_needed` 0 → 4, through `SourceForecast.is_managed_hunt_source`), so the two cannot both
 	# pass off one stale-or-fresh dict by coincidence.
@@ -388,7 +371,7 @@ func run(harness) -> void:
 	h._assert_hud("…and the drawer states no standing keeper bill at all — that row is retired",
 		not Q.has_label_containing(h._hud.occupant_detail, "drawn from the band")
 			and not Q.has_label_containing(h._hud.occupant_detail, "the pool covers"))
-	h._hud._drawercompose.close_compose_sheet()
+	h._hud._jobs.close()
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_floor(SourceForecast.DEFAULT_HARVEST_FLOOR)
 	h._hud._band_labor._player_band = BandFx.band_fixture()

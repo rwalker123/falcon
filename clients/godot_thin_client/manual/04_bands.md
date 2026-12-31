@@ -60,7 +60,7 @@ Carry works the same for everyone who moves goods: a band moving or splitting, a
 
 ## Following the herds
 
-When you assign hunters to a herd that migrates, you can tick **Move camp with the herd**. The camp then travels with the herd and hunts when it needs meat. The **Mobility** score on the Faction page tracks how well your people have learned this roaming life.
+When you hunt a herd that migrates, you can press **Move camp** beside its name. The camp then travels with the herd and hunts when it needs meat. The **Mobility** score on the Faction page tracks how well your people have learned this roaming life.
 
 Once your people know **Herd Lore**, a small **diamond** on the map marks where each migrating herd in sight goes next, even on land you haven't explored. Point at the diamond to see which herd it belongs to. A dotted line joins the two while you point at either one.
 

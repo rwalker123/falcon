@@ -173,6 +173,15 @@ static func job_column(job: Dictionary) -> Dictionary:
 	})
 
 
+## Food a turn a herd gives at the food peak, `0` without a growth curve.
+static func herd_peak_food(herd: Dictionary, prefix: String) -> float:
+	var samples := SourceForecast.regrowth_samples(herd, prefix)
+	if not SourceForecast.has_growth_curve(samples):
+		return 0.0
+	return maxf(SourceForecast.regrowth_at(samples, SourceForecast.FLOOR_FOOD_PEAK), 0.0) \
+		* float(herd.get(SourceForecast.FORECAST_PROVISIONS_PER_BIOMASS_KEY, 0.0))
+
+
 ## The painting of a hex: the ground, with the jobs worked on it in the picture.
 static func land_painting(terrain_id: int, farmed: bool, quarried: bool) -> Dictionary:
 	var jobs: Array = []

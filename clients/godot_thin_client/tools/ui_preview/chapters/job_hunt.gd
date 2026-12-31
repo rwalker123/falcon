@@ -1,0 +1,507 @@
+extends RefCounted
+
+## THE HUNT JOB: a herd's job in the bottom panel and its big view, state by state, with the command strings
+## each press sends compared with the hunt sheet's for the same press.
+##
+## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
+
+## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
+const EXPECTED_CHECKPOINTS := 70
+
+const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
+const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
+const Q := preload("res://tools/ui_preview/node_query.gd")
+const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+
+var h
+
+const BAND_ENTITY := 931
+const BAND_TILE := Vector2i(66, 10)
+const FAR_BAND_TILE := Vector2i(66, 22)
+const APRON := 2
+const IDLE := 9
+const CREW := 3
+const FLOOR_HELD := 0.5
+const WALK := 12
+const FIRST_LOAD := 6
+const KEEPING := "fresh"
+
+## Every command line a press sent, in order.
+var _lines: Array[String] = []
+
+
+func run(harness) -> void:
+	h = harness
+	ForecastFx.install(h._hud)
+	h._hud.update_intensification([{"faction": HudConst.PLAYER_FACTION_ID,
+		"knowledges": {"herding": 1.0, "penning": 1.0}}])
+	_wire()
+	await _worked_wild()
+	await _new_near()
+	await _new_far()
+	await _cannot_hurt()
+	await _migratory()
+	await _leader_run()
+	await _managed()
+	_unwire()
+	h._hud._jobs.close()
+
+
+func _wire() -> void:
+	h._hud.assign_labor_requested.connect(_on_assign)
+	h._hud.stop_labor_requested.connect(_on_stop)
+	h._hud.work_priority_requested.connect(_on_priority)
+	h._hud.band_order_requested.connect(_on_order)
+	h._hud.improvement_requested.connect(_on_improve)
+	h._hud.extend_pen_requested.connect(_on_extend)
+
+
+func _unwire() -> void:
+	h._hud.assign_labor_requested.disconnect(_on_assign)
+	h._hud.stop_labor_requested.disconnect(_on_stop)
+	h._hud.work_priority_requested.disconnect(_on_priority)
+	h._hud.band_order_requested.disconnect(_on_order)
+	h._hud.improvement_requested.disconnect(_on_improve)
+	h._hud.extend_pen_requested.disconnect(_on_extend)
+
+
+func _on_assign(p: Dictionary) -> void:
+	_lines.append(String(MAIN_SCRIPT.format_assign_labor(p).get("line", "")))
+
+
+func _on_stop(p: Dictionary) -> void:
+	_lines.append(String(MAIN_SCRIPT.format_stop_labor(p).get("line", "")))
+
+
+func _on_priority(p: Dictionary) -> void:
+	_lines.append(String(MAIN_SCRIPT.format_work_priority(p).get("line", "")))
+
+
+func _on_order(p: Dictionary) -> void:
+	_lines.append(String(MAIN_SCRIPT.format_band_order(p).get("line", "")))
+
+
+func _on_improve(p: Dictionary) -> void:
+	_lines.append(String(MAIN_SCRIPT.format_improvement(p).get("line", "")))
+
+
+func _on_extend(p: Dictionary) -> void:
+	_lines.append(String(MAIN_SCRIPT.format_extend_pen(p).get("line", "")))
+
+
+# ---- fixtures -----------------------------------------------------------------
+
+func _band(tile: Vector2i, herd_id: String, worked: bool, extra: Dictionary = {}) -> Dictionary:
+	var row := {"kind": "hunt", "workers": CREW, "workers_needed": CREW, "floor": FLOOR_HELD,
+		"fauna_id": herd_id, "target_x": BAND_TILE.x, "target_y": BAND_TILE.y, "actual_yield": 0.9,
+		"sustainable_yield": 0.9, "arrival_schedule": [0.0, 0.0, 7.2, 0.0, 0.0, 7.2, 0.0]}
+	row.merge(extra.get("row", {}), true)
+	var band := {
+		"name": "Ashfell", "id": "Ashfell", "entity": BAND_ENTITY, "faction": 0, "size": 80,
+		"current_x": tile.x, "current_y": tile.y, "pos": [tile.x, tile.y], "working_age": 12,
+		"idle_workers": IDLE, "work_range": APRON, "max_expedition_party_size": 8,
+		"hunt_per_worker_provisions": 0.8, "band_move_tiles_per_turn": 1,
+		"expedition_forecast_horizon_turns": BandFx.FORECAST_HORIZON_TURNS,
+		"hunt_meals": [{"keeping": KEEPING, "food": 3.0}],
+		"activity": "hunt" if worked else "forage", "labor_assignments": [row] if worked else [],
+	}
+	band.merge(extra.get("band", {}), true)
+	return BandFx.with_band_id(band)
+
+
+func _herd(extra: Dictionary = {}) -> Dictionary:
+	var herd := HerdFx.herd_fixture()
+	herd["x"] = BAND_TILE.x
+	herd["y"] = BAND_TILE.y
+	herd["keeping"] = KEEPING
+	herd["tile_info"] = HerdFx.compact_herd_tile_fixture()
+	herd[ForecastFx.WORK_PARTY_FORECAST_KEY] = {
+		"posts_a_party": true, "rate_home": 0.3, "walk_tiles": WALK, "walk_turns": WALK,
+		"hunters_on_the_road": 2, "first_load_turn": FIRST_LOAD}
+	herd[ForecastFx.LEAVE_KILL_FORECAST_KEY] = {
+		"posts_a_party": true, "rate_home": 0.0, "walk_tiles": WALK, "walk_turns": WALK,
+		"hunters_on_the_road": 0, "first_load_turn": 0, "finish_turns": 4, "finish_outcome": ""}
+	herd.merge(extra, true)
+	return herd
+
+
+## Stand `band` and `herd` up and pick the herd, with nothing composed and no job open.
+func _stand(band: Dictionary, herd: Dictionary) -> void:
+	h._hud._jobs.close()
+	h._hud.close_compose_sheet()
+	h._hud._band_labor._pending_labor = {}
+	h._hud._band_labor._player_bands = [band]
+	h._hud._band_labor._player_band = band
+	h._hud._compose.reset_hunt_source()
+	h._hud._compose.set_hunt_band(-1)
+	h._set_world_herds([herd])
+	h._show_herd(herd)
+	await h._settle()
+	_lines = []
+
+
+func _open(herd: Dictionary) -> void:
+	h._hud._drawercompose.open_herd_job(String(herd["id"]))
+	await h._settle()
+
+
+# ---- reading the job ------------------------------------------------------------
+
+func _model() -> Dictionary:
+	return h._hud._jobs.model()
+
+
+func _col(id: String) -> Dictionary:
+	for column: Dictionary in _model().get("columns", []):
+		if String(column["id"]) == id:
+			return column
+	return {}
+
+
+func _section(kind: String) -> Dictionary:
+	for section: Dictionary in _model().get("sections", []):
+		if String(section[Job.KIND]) == kind:
+			return section
+	return {}
+
+
+func _words(key: String, word_key: String) -> Array:
+	var out: Array = []
+	for entry: Dictionary in _model().get(key, []):
+		out.append(String(entry[word_key]))
+	return out
+
+
+func _verbs() -> Array:
+	return _words("verbs", "word")
+
+
+func _quiet() -> String:
+	return ", ".join(PackedStringArray(_words("quiet", "text")))
+
+
+func _notes() -> String:
+	var out := PackedStringArray()
+	for line: Dictionary in _section(Job.S_NOTES).get("lines", []):
+		out.append(String(line["text"]))
+	return "\n".join(out)
+
+
+func _press(action: Dictionary) -> void:
+	h._hud._jobs.on_action(action)
+	await h._settle()
+
+
+func _verb(word: String) -> void:
+	for verb: Dictionary in _model().get("verbs", []):
+		if String(verb["word"]) == word:
+			await _press(verb["action"])
+			return
+	h._assert_hud("the job offers `%s` (%s)" % [word, ", ".join(PackedStringArray(_verbs()))], false)
+
+
+func _floor_to(value: float) -> void:
+	await _press(JobModel.action(Job.OP_FLOOR, {"value": value, "committed": true}))
+
+
+func _max_step(direction: int) -> void:
+	var action: Dictionary = (_col("hands").get("stepper", {}).get("action", {}) as Dictionary).duplicate()
+	action["direction"] = direction
+	await _press(action)
+
+
+func _sent() -> String:
+	return " | ".join(PackedStringArray(_lines))
+
+
+## The hunt sheet's commit for the same composition, its lines alone.
+func _sheet_commit(band: Dictionary, herd: Dictionary, dial: Callable = Callable()) -> Array[String]:
+	await _stand(band, herd)
+	h._compose_herd(herd)
+	if dial.is_valid():
+		dial.call()
+		h._hud._drawercompose.open_herd_compose(herd)
+	await h._settle()
+	var button := Q.compose_commit_button(h._hud._drawercompose._compose_sheet)
+	if button != null:
+		button.pressed.emit()
+	await h._settle()
+	var out := _lines.duplicate()
+	h._hud.close_compose_sheet()
+	return out
+
+
+# ---- states ---------------------------------------------------------------------
+
+func _worked_wild() -> void:
+	var herd := _herd()
+	var id := String(herd["id"])
+	var band := _band(BAND_TILE, id, true)
+	await _stand(band, herd)
+	await _open(herd)
+	h._assert_hud("a herd opens its job, not a sheet", h._hud._jobs.is_open()
+		and not h._hud._drawercompose.is_compose_sheet_open())
+	h._assert_hud("…headed with the herd's name (%s)" % _model().get("title", ""),
+		String(_model().get("title", "")) == "Red Deer")
+	h._assert_hud("…saying whose and who sends them (%s)" % _quiet(),
+		_quiet().begins_with("Ashfell") and _quiet().contains(Job.YOU_SEND))
+	h._assert_hud("…offering Stop (%s)" % str(_verbs()), _verbs() == [Job.STOP])
+	h._assert_hud("…Hands the row's crew with the food it brings (%s, %s)" % [_col("hands").get("figure", ""),
+		_col("hands").get("side", "")], String(_col("hands")["figure"]) == str(CREW)
+		and String(_col("hands")["side"]).ends_with("food"))
+	h._assert_hud("…with an at-most stepper", not (_col("hands")["stepper"] as Dictionary).is_empty())
+	h._assert_hud("…Leave standing at the row's floor, with the three settings (%s)" % _col("stand")["figure"],
+		String(_col("stand")["figure"]) == "50%" and (_col("stand")["choices"] as Array).size() == 3)
+	h._assert_hud("…a kit and a priority", not (_col("kit")["pick"] as Dictionary).is_empty()
+		and (_col("priority")["choices"] as Array).size() == 3)
+	h._assert_hud("…and Improve naming the next rung with Build (%s)" % _col("improve").get("figure", ""),
+		not (_col("improve").get("links", []) as Array).is_empty())
+	h._assert_hud("…the big view draws the chart", not _section(Job.S_CHART).is_empty())
+	var turns := _section(Job.S_TURNS)
+	h._assert_hud("…and the turns meat arrives, off the row's schedule",
+		(turns.get("values", []) as Array).size() == 7 and is_equal_approx(float(turns["values"][2]), 7.2)
+		and float(turns["values"][0]) == 0.0)
+	h._assert_hud("…with every good under it (%s)" % turns.get("words", ""), String(turns.get("words", "")) != "")
+	h._assert_hud("…the floor's hint in words (%s)" % _notes(),
+		_notes().contains("breeds back"))
+	h._assert_hud("…the painting and the ladder", not _section(Job.S_PAINTING).is_empty()
+		and (_section(Job.S_IMPROVE).get("rows", []) as Array).size() > 1)
+	await h._save("job_hunt_worked")
+	h._hud._jobs.open_big()
+	await h._settle()
+	await h._save("job_hunt_worked_big")
+	h._hud._jobs.close_big()
+
+	# Each press on a hunted herd sends at once, the sheet's own line.
+	_lines = []
+	await _floor_to(SourceForecast.FLOOR_MAX)
+	var floor_line := _sent()
+	h._assert_hud("a floor setting sends at once (%s)" % floor_line,
+		floor_line.begins_with("assign_labor ") and floor_line.contains(" hunt "))
+	_lines = []
+	await _max_step(1)
+	h._assert_hud("Max sends at once (%s)" % _sent(), _sent().begins_with("assign_labor "))
+	_lines = []
+	await _press((_col("priority")["choices"] as Array)[2]["meta"])
+	h._assert_hud("priority sends its own line (%s)" % _sent(), _sent().begins_with("labor_priority ")
+		or _sent().begins_with("work_priority "))
+	_lines = []
+	var kit_pick: Dictionary = _col("kit")["pick"]
+	await _press(kit_pick["next"])
+	h._assert_hud("the kit sends at once, naming it (%s)" % _sent(), _sent().contains(" kit "))
+	_lines = []
+	await _verb(Job.STOP)
+	var stop_line := _sent()
+	h._assert_hud("Stop sends stop_labor (%s)" % stop_line, stop_line.begins_with("stop_labor "))
+
+	# …and the sheet sends the same strings for the same presses.
+	var sheet_stop: Array[String] = await _sheet_commit(band, herd)
+	h._assert_hud("Stop is the sheet's own line (%s)" % " | ".join(PackedStringArray(sheet_stop)),
+		" | ".join(PackedStringArray(sheet_stop)) == stop_line)
+	await _stand(band, herd)
+	h._compose_herd(herd)
+	h._hud._compose.set_hunt_floor(SourceForecast.FLOOR_MAX)
+	h._hud._drawercompose._send_hunt_assignment(band, id, BAND_TILE.x, BAND_TILE.y, false)
+	var sheet_floor := _sent()
+	h._hud.close_compose_sheet()
+	h._assert_hud("the floor line is the sheet's own (%s)" % sheet_floor, sheet_floor == floor_line)
+
+
+func _new_near() -> void:
+	var herd := _herd()
+	var band := _band(BAND_TILE, String(herd["id"]), false)
+	ForecastFx.staffing_preview_canned = {"workers": CREW, "idle_before": 1, "idle_after": 0, "losses": [
+		{"kind": "scout", "before": 4, "after": 2}]}
+	await _stand(band, herd)
+	await _open(herd)
+	h._assert_hud("a new hunt offers Start (%s)" % str(_verbs()), _verbs() == [Job.START])
+	h._assert_hud("…with a forecast of the hands and their food (%s %s)" % [_col("hands").get("figure", ""),
+		_col("hands").get("side", "")], int(String(_col("hands")["figure"])) > 0)
+	h._assert_hud("…no Next turns bars without arrivals, the goods in words",
+		(_section(Job.S_TURNS).get("values", []) as Array).is_empty()
+		and String(_section(Job.S_TURNS).get("words", "")) != "")
+	h._assert_hud("…and who would leave which work on Hands' hover (%s)" % _col("hands")["tooltip"],
+		String(_col("hands")["tooltip"]).contains("4") and _notes().contains("2 from"))
+	await h._save("job_hunt_new")
+	h._hud._jobs.open_big()
+	await h._settle()
+	await h._save("job_hunt_new_big")
+	h._hud._jobs.close_big()
+	await _floor_to(SourceForecast.floor_for_preset("learn"))
+	await _max_step(1)
+	await _press((_col("priority")["choices"] as Array)[0]["meta"])
+	h._assert_hud("nothing is sent before Start (%s)" % _sent(), _lines.is_empty())
+	ForecastFx.staffing_preview_canned = {}
+	await _verb(Job.START)
+	var started := _sent()
+	h._assert_hud("Start sends the assignment, then the priority (%s)" % started,
+		_lines.size() == 2 and _lines[0].begins_with("assign_labor ") and _lines[1].contains("low"))
+	var sheet := await _sheet_commit(band, herd, func() -> void:
+		h._hud._compose.set_hunt_floor(SourceForecast.floor_for_preset("learn"))
+		h._hud._compose.set_hunt_max(1)
+		h._hud._compose.set_hunt_priority("low"))
+	h._assert_hud("Start is the sheet's own pair of lines (%s)" % " | ".join(PackedStringArray(sheet)),
+		" | ".join(PackedStringArray(sheet)) == started)
+
+
+func _new_far() -> void:
+	var herd := _herd()
+	var band := _band(FAR_BAND_TILE, String(herd["id"]), false)
+	await _stand(band, herd)
+	await _open(herd)
+	h._assert_hud("a far herd's quiet words give the distance (%s)" % _quiet(), _quiet().contains("hexes away"))
+	var party := _section(Job.S_PARTY)
+	var said := ""
+	for line: Dictionary in party.get("lines", []):
+		said += String(line["text"])
+	h._assert_hud("The party gives the walk and the first load home, in hexes (%s)" % said,
+		said.contains("%d hexes away" % WALK) and said.contains("first load home in %d turns" % FIRST_LOAD))
+	h._assert_hud("…with no Leave it above the Everything floor", (party.get("choices", []) as Array).is_empty())
+	await _floor_to(SourceForecast.FLOOR_MIN)
+	party = _section(Job.S_PARTY)
+	var choices: Array = party.get("choices", [])
+	h._assert_hud("Everything offers Carry it home and Leave it", choices.size() == 2
+		and String(choices[1]["word"]) == Job.LEAVE_IT)
+	await _press(choices[1]["meta"])
+	h._assert_hud("Leave it shows in the quiet words (%s)" % _quiet(), _quiet().contains(Job.LEAVING))
+	h._assert_hud("…and sends nothing before Start", _lines.is_empty())
+	await h._save("job_hunt_far_leave")
+	h._hud._jobs.open_big()
+	await h._settle()
+	await h._save("job_hunt_far_leave_big")
+	h._hud._jobs.close_big()
+	await _verb(Job.START)
+	var started := _sent()
+	h._assert_hud("Start carries the leave-the-kill token (%s)" % started, started.contains("leave"))
+	var sheet := await _sheet_commit(band, herd, func() -> void:
+		h._hud._compose.set_hunt_floor(SourceForecast.FLOOR_MIN)
+		h._hud._compose.set_hunt_leave_kill(true))
+	h._assert_hud("…the sheet's own line (%s)" % " | ".join(PackedStringArray(sheet)),
+		" | ".join(PackedStringArray(sheet)) == started)
+
+
+func _cannot_hurt() -> void:
+	var herd := _herd({"defense": 40.0, "durability": 8.0, "engage_rate": 0.5})
+	var band := _band(BAND_TILE, String(herd["id"]), false)
+	await _stand(band, herd)
+	await _open(herd)
+	h._assert_hud("a hunt that cannot hurt it says so in the Kit column (%s)" % _col("kit").get("note", ""),
+		String(_col("kit").get("note", "")) == Job.CANNOT_HURT)
+	h._assert_hud("…the whole sentence on hover and in the big view",
+		String(_col("kit")["tooltip"]) != "" and String(_section(Job.S_KIT).get("short", "")) != "")
+	await h._save("job_hunt_cannot_hurt")
+
+
+func _migratory() -> void:
+	var herd := _herd({"size_class": "migratory"})
+	var id := String(herd["id"])
+	var band := _band(BAND_TILE, id, false)
+	await _stand(band, herd)
+	await _open(herd)
+	var camp := func() -> Dictionary:
+		for entry: Dictionary in _model().get("quiet", []):
+			if String(entry["text"]) == Job.MOVE_CAMP:
+				return entry
+		return {}
+	h._assert_hud("a migratory herd's heading carries Move camp, off",
+		not (camp.call() as Dictionary).is_empty() and not bool(camp.call()["chosen"]))
+	await _press(camp.call()["action"])
+	h._assert_hud("…pressed, it is on and sends nothing for a new hunt",
+		bool(camp.call()["chosen"]) and _lines.is_empty())
+	h._assert_hud("a need hunt has no stepper and says when it hunts (%s)" % _col("hands").get("side", ""),
+		(_col("hands")["stepper"] as Dictionary).is_empty()
+		and String(_col("hands")["side"]) == Job.WHEN_NEEDED)
+	h._assert_hud("…the muster in the big view (%s)" % _section(Job.S_CREW).get("words", ""),
+		String(_section(Job.S_CREW).get("words", "")).begins_with("Sends "))
+	h._assert_hud("…and no Priority column", _col("priority").is_empty())
+	await h._save("job_hunt_need")
+	await _verb(Job.START)
+	var started := _sent()
+	h._assert_hud("Start on a need hunt carries `follow` (%s)" % started, started.ends_with(" follow"))
+	var sheet := await _sheet_commit(band, herd, func() -> void:
+		h._hud._compose.set_hunt_move_with_herd(true))
+	h._assert_hud("…the sheet's own line (%s)" % " | ".join(PackedStringArray(sheet)),
+		" | ".join(PackedStringArray(sheet)) == started)
+
+	var followed := _band(BAND_TILE, id, true, {"row": {"move_with_herd": true, "workers": 0,
+		"muster_crew": 2}})
+	await _stand(followed, herd)
+	await _open(herd)
+	h._assert_hud("a worked need hunt with a muster out says `out` (%s %s)" % [_col("hands").get("figure", ""),
+		_col("hands").get("side", "")], String(_col("hands")["side"]) == Job.OUT
+		and String(_col("hands")["figure"]) == "2")
+	await _press(camp.call()["action"])
+	h._assert_hud("unticking it on a hunted herd sends the assignment without `follow` (%s)" % _sent(),
+		_sent().begins_with("assign_labor ") and not _sent().contains("follow"))
+
+
+func _leader_run() -> void:
+	var herd := _herd()
+	var id := String(herd["id"])
+	var band := _band(BAND_TILE, id, true, {
+		"row": {"chief_owned": true, "order_kind": "food"},
+		"band": {"leader_kind": 1, "leader_name": "Rowan", "band_orders": [{"kind": "food", "target": 10,
+			"priority": "normal", "chief_owned": true, "draw": 1.0, "on_hand": 2.0}]}})
+	await _stand(band, herd)
+	await _open(herd)
+	h._assert_hud("a herd the leader runs says who sends them (%s)" % _quiet(), _quiet().contains("Rowan sends them"))
+	h._assert_hud("…offers only Crew it yourself (%s)" % str(_verbs()), _verbs() == [Job.CREW_YOURSELF])
+	h._assert_hud("…with no control of its own", (_col("hands")["stepper"] as Dictionary).is_empty()
+		and not _col("stand").has("choices") or (_col("stand").get("choices", []) as Array).is_empty())
+	h._assert_hud("…and Build still on the ladder", not (_col("improve").get("links", []) as Array).is_empty())
+	await h._save("job_hunt_leader")
+	await _verb(Job.CREW_YOURSELF)
+	var released := _sent()
+	h._assert_hud("Crew it yourself releases the herd (%s)" % released,
+		released.begins_with("band_order ") and released.contains("release") and released.contains(id))
+
+	herd = _herd({"id": "game_deer_08"})
+	id = String(herd["id"])
+	var mine := _band(BAND_TILE, id, true, {"band": {"leader_kind": 1, "leader_name": "Rowan",
+		"band_orders": [{"kind": "food", "target": 10, "priority": "normal", "chief_owned": true, "draw": 1.0,
+			"on_hand": 2.0}]}})
+	await _stand(mine, herd)
+	await _open(herd)
+	h._assert_hud("a herd I hunt under a leader offers Let them and Stop (%s)" % str(_verbs()),
+		_verbs().size() == 2 and String(_verbs()[0]).begins_with("Let "))
+	await _press(_model()["verbs"][0]["action"])
+	h._assert_hud("…which gives it to the leader (%s)" % _sent(),
+		_sent().begins_with("band_order ") and _sent().contains("claim") and _sent().contains(id))
+
+
+func _managed() -> void:
+	var tamed := HerdFx.fully_tamed_herd_fixture()
+	tamed.merge({"x": BAND_TILE.x, "y": BAND_TILE.y, "keeping": KEEPING}, true)
+	var band := _band(BAND_TILE, String(tamed["id"]), true)
+	await _stand(band, tamed)
+	await _open(tamed)
+	h._assert_hud("a tamed herd's first column is Herders (%s)" % _col("hands").get("name", ""),
+		String(_col("hands")["name"]) == Job.HERDERS)
+	await h._save("job_hunt_tamed")
+
+	var pen := HerdFx.domesticated_herd_fixture()
+	pen.merge({"x": BAND_TILE.x, "y": BAND_TILE.y, "keeping": KEEPING}, true)
+	var pen_band := _band(BAND_TILE, String(pen["id"]), true)
+	await _stand(pen_band, pen)
+	await _open(pen)
+	h._assert_hud("a pen has a Feed column (%s)" % _col("pen").get("name", ""),
+		String(_col("pen").get("name", "")) == Job.FEED and String(_col("pen").get("figure", "")) != "")
+	h._assert_hud("…says the herd is drifting (%s)" % _col("hands").get("tail", ""),
+		String(_col("hands").get("tail", "")) != "")
+	h._assert_hud("…with the drift turns in the big view (%s)" % _notes(), _notes().contains("2 turns"))
+	var ring := {}
+	for row: Dictionary in _section(Job.S_IMPROVE).get("rows", []):
+		if String(row.get("op", "")) == Job.OP_EXTEND:
+			ring = row
+	h._assert_hud("…and offers the next ring", not ring.is_empty())
+	await h._save("job_hunt_pen")
+	h._hud._jobs.open_big()
+	await h._settle()
+	await h._save("job_hunt_pen_big")
+	h._hud._jobs.close_big()
+	if not ring.is_empty():
+		_lines = []
+		await _press(JobModelHunt.row_action(ring))
+		h._assert_hud("Extend the pen sends extend_pen (%s)" % _sent(), _sent().begins_with("extend_pen "))

@@ -141,12 +141,23 @@ func _set_heading(pad: float, width: float) -> float:
 	_verbs.size = Vector2(verbs_width, LookStyle.HIT_HEIGHT)
 	_patch_links(_quiet, _model.get("quiet", []), LookStyle.SIDE_SIZE, "text")
 	var from := _heading.position.x + _heading.size.x + V.HEADING_GAP
+	# A long name leaves no room for the verbs, which then stand on the line under.
+	var crowded := from > _verbs.position.x
+	var under := 0.0
+	if crowded:
+		_verbs.position = Vector2(right - verbs_width, J.PAD_TOP + J.HEADING_ROW)
+		from = pad
+		under = LookStyle.HIT_HEIGHT
 	var room := maxf(_verbs.position.x - from - V.HEADING_GAP, 0.0)
 	var wraps := _quiet.get_combined_minimum_size().x > room
-	_quiet.position = Vector2(pad, J.PAD_TOP + J.HEADING_ROW) if wraps \
-		else Vector2(from, J.PAD_TOP + J.HEADING_FONT * 0.3)
+	var row_top := J.PAD_TOP + J.HEADING_ROW + under
+	if wraps:
+		_quiet.position = Vector2(pad, row_top)
+		under += LookStyle.HIT_HEIGHT
+	else:
+		_quiet.position = Vector2(from, J.PAD_TOP + J.HEADING_ROW if crowded else J.PAD_TOP + J.HEADING_FONT * 0.3)
 	_quiet.size = Vector2(width if wraps else room, LookStyle.HIT_HEIGHT)
-	return LookStyle.HIT_HEIGHT if wraps else 0.0
+	return under
 
 
 ## A row of words, each a link where it carries an action.
@@ -164,7 +175,11 @@ func _patch_links(row: HBoxContainer, entries: Array, size_px: int, word_key: St
 		button.plain = action.is_empty()
 		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if action.is_empty() \
 			else Control.CURSOR_POINTING_HAND
-		var ink := LookStyle.QUIET if word_key == "text" else LookStyle.INK
+		# A switch (`chosen`) is underlined gold when on.
+		button.marked = bool(entry.get("chosen", false))
+		button.plain = button.plain or (entry.has("chosen") and not button.marked)
+		button.tooltip_text = String(entry.get("tooltip", ""))
+		var ink := LookStyle.INK if button.marked or word_key != "text" else LookStyle.QUIET
 		for colour in ["font_color", "font_hover_color", "font_disabled_color", "font_pressed_color"]:
 			button.add_theme_color_override(colour, ink)
 		button.queue_redraw()
@@ -281,6 +296,7 @@ func _fill(root: Control, data: Dictionary, width: float) -> void:
 		J.S_PARTY:
 			_title(root, String(data["title"]))
 			_fill_notes(root, data)
+			_fill_party_choices(root, data)
 		J.S_WHO:
 			_fill_who(root, data)
 
@@ -298,6 +314,8 @@ func _fill_chart(root: Control, data: Dictionary, width: float) -> void:
 	chart.mouse_filter = Control.MOUSE_FILTER_STOP if bool(data["enabled"]) else Control.MOUSE_FILTER_IGNORE
 	chart.focus_mode = Control.FOCUS_ALL if bool(data["enabled"]) else Control.FOCUS_NONE
 	chart.set_model((data["model"] as Dictionary).duplicate())
+	# A pen has no curve to draw; its settings still stand.
+	chart.visible = bool((data["model"] as Dictionary).get("known", true))
 	var row := _part(root, "Choices", func() -> Control:
 		var made := _row("Choices", J.ROW_GAP * 2)
 		var choices := LookStyle.choices()
@@ -324,6 +342,16 @@ func _step_floor(stepper: LookStyle.LookStepper, direction: int) -> void:
 	action_requested.emit(JobModel.action(J.OP_FLOOR, {"value": value, "committed": true}), stepper)
 
 
+func _fill_party_choices(root: Control, data: Dictionary) -> void:
+	var choices := _part(root, "Choices", func() -> Control:
+		var made := LookStyle.choices()
+		made.picked.connect(func(meta: Variant) -> void: action_requested.emit(meta, made))
+		return made) as LookStyle.LookChoices
+	var words: Array = data.get("choices", [])
+	choices.set_words(words)
+	choices.visible = not words.is_empty()
+
+
 func _fill_left(root: Control, data: Dictionary, width: float) -> void:
 	_title(root, String(data["title"]), "")
 	var figure := _part(root, "Figure", func() -> Control:
@@ -343,7 +371,11 @@ func _fill_left(root: Control, data: Dictionary, width: float) -> void:
 
 func _fill_turns(root: Control, data: Dictionary, width: float) -> void:
 	_title(root, String(data["title"]), String(data["sum"]))
+	var goods := _part(root, "Goods", func() -> Control: return _wrapped(LookStyle.text(LookStyle.SIDE_SIZE))) as Label
+	goods.text = String(data.get("words", ""))
+	goods.visible = goods.text != ""
 	var bars := _part(root, "Bars", func() -> Control: return TurnBars.new()) as TurnBars
+	bars.visible = not (data["values"] as Array).is_empty()
 	bars.custom_minimum_size = Vector2(minf(J.CHART_SIZE.x, width), J.BARS_HEIGHT + J.BAR_LABEL_ROW * 2.0)
 	bars.set_values(data["values"])
 
@@ -410,6 +442,7 @@ func _fill_crew(root: Control, data: Dictionary) -> void:
 		made.add_child(priority)
 		return made)
 	var hands := row.get_child(0)
+	(hands.get_child(0) as Label).text = String(data.get("title", J.HANDS))
 	var figure := hands.get_child(1)
 	(figure.get_child(0) as Label).text = String(data["figure"])
 	(figure.get_child(1) as Label).text = String(data["take"])
@@ -485,6 +518,9 @@ func _fill_improve(root: Control, data: Dictionary) -> void:
 		_trim(cost, asides.size() + 1)
 		var cells := [line.get_child(1), line.get_child(2), cost.get_child(0)]
 		var words := [String(row["name"]), String(row["pays"]), String(row["cost"])]
+		# A ladder that states no pay gives its cost the room.
+		(line.get_child(2) as Control).visible = rows.any(func(entry: Dictionary) -> bool:
+			return String(entry["pays"]) != "")
 		for i in cells.size():
 			var cell := cells[i] as Label
 			cell.text = words[i]
@@ -500,8 +536,7 @@ func _fill_improve(root: Control, data: Dictionary) -> void:
 		button.visible = String(row["word"]) != ""
 		button.text = String(row["word"])
 		button.tooltip_text = tip
-		button.set_meta(ACTION_META, JobModel.action(J.OP_CANCEL if bool(row["building"]) else J.OP_BUILD,
-			{"verb": row["verb"]}) if button.visible else {})
+		button.set_meta(ACTION_META, JobModelHunt.row_action(row) if button.visible else {})
 
 
 static func _improve_cell(width: float) -> Label:

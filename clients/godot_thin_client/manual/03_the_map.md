@@ -63,6 +63,7 @@ Under the heading are up to five columns, each one job or thing on the hex: the 
 - **The big figure** is how many people work it, with what they bring a turn beside it (*11 hands, +6.8 food*). Where nobody works it, the figure is what is there (*30 here*).
 - **A herd or pen your people work** has its own **Hunters** or **Herders** column, apart from the animals.
 - **Click a column's name** to choose who works it.
+- **A herd** opens in the same panel too: see *Food and Work*.
 - **Wood and stone** open in the same panel: how many hands, what to leave standing (or what is left), the kit and the priority. **‹** and **›** by the name step through what the hex holds, and the ground's name goes back. Click the material's name for the whole job, with its chart, the next turns and the improvements. A new job starts when you press **Start**; a running one changes as you set it. Where a working is too far to walk to and back each turn, the figure is what reaches home, and it says so when nothing does. A thin line on the chart shows where your people's present way of working has to stop. Opening a job, or going back to the ground, keeps its hex in sight. **Esc** goes back one step at a time.
 - **At most − +** sets the most people your band may put on that job. It shows when one band works the job and you send its people yourself.
 - **Point at a column** for the rest of what is known about it.

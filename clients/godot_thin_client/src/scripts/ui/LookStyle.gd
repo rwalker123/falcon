@@ -295,6 +295,8 @@ class LookLink:
 
 	## `true` draws no underline of its own (a choice carries its mark instead).
 	var plain := false
+	## `true` underlines the word as the chosen one of a switch.
+	var marked := false
 
 	func _init() -> void:
 		mouse_entered.connect(queue_redraw)
@@ -322,10 +324,10 @@ class LookLink:
 			wide = minf(wide, size.x)
 		var baseline := (size.y - font.get_height(size_px)) * 0.5 + font.get_ascent(size_px)
 		var y := roundf(baseline + UNDERLINE_GAP) + UNDERLINE_WIDTH * 0.5
-		var ink := INK if is_hovered() else UNDERLINE
+		var ink := GOLD if marked else (INK if is_hovered() else UNDERLINE)
 		# Never under one screen pixel, or a canvas drawn smaller than the window loses the line.
 		var thick := LookStyle.underline_thickness(get_viewport().get_final_transform().get_scale().y)
-		draw_rect(Rect2(left, y - UNDERLINE_WIDTH * 0.5, wide, thick), ink)
+		draw_rect(Rect2(left, y - UNDERLINE_WIDTH * 0.5, wide, maxf(thick, CHOSEN_UNDERLINE) if marked else thick), ink)
 
 
 ## `− value +`. A side that cannot move is dim and says why on hover.

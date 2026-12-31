@@ -19293,15 +19293,15 @@ func _render_work_row_click_states() -> void:
 	if hunt_row != null:
 		await _press_row_with_pointer(hunt_row)
 		await _settle()
-		_assert_band_panel("row click - a pointer press on a hunt row opens the HUNT sheet",
-			_hud._drawercompose.is_compose_sheet_open() and _hud._compose.kind() == ComposeState.KIND_HERD)
-		_assert_band_panel("row click - …with a real anchor (%s)" % str(_hud._drawercompose._compose_anchor_rect()),
-			_sheet_anchor_is_set())
+		var job_of := "herd:" + hunt_id
+		_assert_band_panel("row click - a pointer press on a hunt row opens the herd's JOB (%s)"
+				% _hud._jobs.subject_key(), _hud._jobs.subject_key() == job_of
+				and not _hud._drawercompose.is_compose_sheet_open())
 		_hud.reapply_selection("herd", herd)
 		await _settle()
 		_assert_band_panel("row click - …and it is STILL open after the next snapshot refresh",
-			_hud._drawercompose.is_compose_sheet_open() and _hud._compose.kind() == ComposeState.KIND_HERD)
-		_hud._drawercompose.close_compose_sheet()
+			_hud._jobs.subject_key() == job_of)
+		_hud._jobs.close()
 		await _settle()
 
 	# ---- an EXTRACT (groundwork) row ----

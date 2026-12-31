@@ -169,7 +169,7 @@ func refresh() -> void:
 		_facts = _gather()
 		if jobs != null and jobs.holds_selection():
 			# The ground's own heading, not the card's lit subject, names the hex in the job's quiet words.
-			var job_facts := jobs.panel_facts(_land_facts(_selection.tile_info()))
+			var job_facts := jobs.panel_facts(_land_facts(_selection.tile_info()), _facts)
 			if not job_facts.is_empty():
 				_facts = job_facts
 		_layout.set_panel_columns(not (_facts.get("columns", []) as Array).is_empty())
@@ -1173,9 +1173,9 @@ func _herd_workers(herd: Dictionary, herd_id: String, crew: int, rows: Dictionar
 	var door := {}
 	if _dcc.herd_compose_available(herd):
 		door = {V.ACTION: V.ACT_HERD, "herd": herd_id}
-	var drift := _lost_turns(herd, P)
-	if drift >= 0:
-		lines.append(V.DRIFTS_NOW if drift == 0 else V.DRIFTS_IN_ONE if drift == 1 else V.DRIFTS_IN % drift)
+	var drift := _drift_words(herd)
+	if drift != "":
+		lines.append(drift)
 	var job := {"id": "workers",
 		"name": HudComposeVocab.HERD_CREW_LABEL if _dcc.herd_is_managed(herd) else HudComposeVocab.HUNT_CREW_LABEL,
 		"crew": crew, "held": held, "kit_short": rows["kit_short"], "note": note, "name_action": door,
@@ -1193,6 +1193,26 @@ func _herd_workers(herd: Dictionary, herd_id: String, crew: int, rows: Dictionar
 	return LandPanelModel.job_column(job)
 
 
+## When a herd short of its keeping drifts off, `""` for one that is not.
+func _drift_words(herd: Dictionary) -> String:
+	var drift := _lost_turns(herd, P)
+	if drift < 0:
+		return ""
+	return V.DRIFTS_NOW if drift == 0 else V.DRIFTS_IN_ONE if drift == 1 else V.DRIFTS_IN % drift
+
+
+## What a herd needs of its keepers, as lines.
+func herd_care_lines(herd: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	var needed := int(herd.get("herders_needed", 0))
+	if needed > 0:
+		lines.append(V.NEEDS_KEEPERS % needed)
+	var drift := _drift_words(herd)
+	if drift != "":
+		lines.append(drift)
+	return lines
+
+
 ## `Grey Wolf Pack` as `grey wolves`.
 func _plural_species(species: String) -> String:
 	var name := species.trim_suffix(V.PACK_SUFFIX).to_lower()
@@ -1201,11 +1221,7 @@ func _plural_species(species: String) -> String:
 
 ## Food a turn at the food peak, and what else a kill gives.
 func _herd_gives(herd: Dictionary) -> Dictionary:
-	var food := 0.0
-	var samples := SourceForecast.regrowth_samples(herd, P)
-	if SourceForecast.has_growth_curve(samples):
-		food = maxf(SourceForecast.regrowth_at(samples, SourceForecast.FLOOR_FOOD_PEAK), 0.0) \
-			* float(herd.get(SourceForecast.FORECAST_PROVISIONS_PER_BIOMASS_KEY, 0.0))
+	var food := LandPanelModel.herd_peak_food(herd, P)
 	var goods: Array = []
 	for row: Dictionary in SourceForecast.material_payoff_rows(
 			herd.get(SourceForecast.FORECAST_MATERIAL_PER_BIOMASS_KEY, [])):
@@ -1279,8 +1295,7 @@ func _on_action(action: Dictionary, source: Control) -> void:
 			_dcc.open_door_above(HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_ROAD,
 				str(int(action["index"]))), _above(source), source)
 		V.ACT_HERD:
-			_dcc.open_herd_compose_above(_band_labor.find_world_herd(String(action["herd"])), _selection.herd(),
-				_above(source))
+			_dcc.open_herd_job(String(action["herd"]))
 		V.ACT_VERB:
 			_press_verb(String(action["mission"]), int(action["band"]))
 		V.ACT_PARTY_MOVE:

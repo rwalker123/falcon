@@ -36,7 +36,8 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/hud/LandPanelController.gd` | Gathers the selection's facts, answers presses, owns when the detail card shows |
 | `ui/hud/hud_land_panel_vocab.gd` | Every word and number of the panel |
 | `ui/hud/JobController.gd` | Which job is open and whether its big view is; gathers its facts and answers its presses |
-| `ui/hud/JobModel.gd` | What a job's panel and big view say, as plain Dictionaries (deposits) |
+| `ui/hud/JobModel.gd` | What a job's panel and big view say, as plain Dictionaries (deposits, and the parts every job shares) |
+| `ui/hud/JobModelHunt.gd` | The same for a herd's job |
 | `ui/hud/BigView.gd` | The big view: heading line, sections in one or two columns, scrolling |
 | `ui/hud/JobFloorChart.gd` | The floor chart in the new look, on `HarvestFloorChart`'s model and input |
 | `ui/hud/hud_job_vocab.gd` | Every word and number of a job |
@@ -161,7 +162,8 @@ column's tooltip, or in the card.
 
 ## One job
 
-A wood or stone working opens in this panel as a **job**; every other source still opens its compose sheet.
+A wood or stone working, and a herd, open in this panel as a **job**; a plant patch still opens its compose
+sheet.
 
 - **The job's edits live in `ComposeState`.** On a working the band already cuts each change sends at once; on
   one it does not, nothing is sent before `Start`. Closing the job drops what was composed.
@@ -178,6 +180,17 @@ A wood or stone working opens in this panel as a **job**; every other source sti
   where it prints as zero, and nothing while the answer is awaited.
   The next turns' sum counts what is cut at the working, and says `cut there`.
 - **Esc** steps back one thing: big view, job, hex.
+
+### A herd's job
+
+- **Subject `herd:<id>`**, held by the herd's own selection: it follows the herd from hex to hex and closes
+  when another thing is picked or the herd is gone. `‹ ›` steps the hex's herds, then its workings.
+- **It reads and sends what the hunt sheet does**: `DrawerComposeController.herd_facts` and `herd_*` share
+  `_hunt_reading`, so a command line is the sheet's own. `JobModelHunt` holds the words.
+- **Columns:** Hands or Herders, Leave standing, Kit, Priority (none on a follow hunt), Feed (a pen),
+  Improve. `Move camp` is a switch in the heading, gold under it when on.
+- **Turn bars stand only on a worked row's arrival schedule**; a new hunt states its take in words.
+- **The hunt sheet is opened by the harnesses alone.**
 
 ## The glass
 

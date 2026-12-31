@@ -1481,6 +1481,10 @@ static func _row_face(row: Dictionary, state: String) -> String:
         return HudWorkVocab.RUNG_TRACK_COST_UNDATED_FORMAT % DetailFormat.format_work_units(work)
     return HudWorkVocab.RUNG_TRACK_COST_FORMAT % [DetailFormat.format_work_units(work), turns]
 
+## **WHAT A TRACK ROW SAYS IT COSTS**, as the card prints it.
+static func row_face(row: Dictionary) -> String:
+    return _row_face(row, String(row.get(ROW_STATE_KEY, "")))
+
 ## **EVERY STATE `_row_face` CAN REACH HAS AN ARM HERE, and the third one is why.** `open` had none —
 ## there was no `RUNG_TRACK_STATE_OPEN` to return — so an open rung the wire prices no job on rendered
 ## a **`Button` with no text that still emitted its `tame`/`corral` declaration on press**, which is

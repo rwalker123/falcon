@@ -3928,3 +3928,9 @@ the painting reaches the map and one on the text does not, a sheet stands above 
 screen hides the panel and gives it back, and Esc closes the detail card before the panel. The
 prologue turns the painting's cross-fade off (`LandPanel.cross_fade`) and opens the detail card
 (`_open_detail_card`), which the older chapters read.
+
+## `chapters/job_hunt.gd`: the herd job
+
+Appended last. A herd's job state by state (worked, new, far with Leave it, cannot hurt, follow hunt,
+leader-run, tamed, pen), checked on `JobController.model()`, with each command line compared to the one
+the hunt sheet sends for the same press.

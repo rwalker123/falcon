@@ -44,6 +44,15 @@ const JOB := "job"
 const JOB_BIG := "job_big"
 const NEW_JOB := "new_job"
 const NEW_JOB_BIG := "new_job_big"
+## A herd's job, in the panel and in the big view: one the band hunts, one it has not started, and a pen.
+const HUNT_JOB := "job_hunt"
+const HUNT_JOB_BIG := "job_hunt_big"
+const NEW_HUNT := "new_hunt"
+const NEW_HUNT_BIG := "new_hunt_big"
+const PEN_JOB := "job_pen"
+const PEN_JOB_BIG := "job_pen_big"
+const HERD_JOB_ON := {HUNT_JOB: "hunted_herd", HUNT_JOB_BIG: "hunted_herd", NEW_HUNT: "unhunted_herd",
+	NEW_HUNT_BIG: "unhunted_herd", PEN_JOB: "pen", PEN_JOB_BIG: "pen"}
 const JOB_ON := {JOB: "wood_or_stone", JOB_BIG: "wood_or_stone", NEW_JOB: "new_working",
 	NEW_JOB_BIG: "new_working"}
 ## The `Split` form, opened from the panel's own verb.
@@ -63,6 +72,7 @@ const KINDS: Array[String] = [
 	DETAIL_CARD, "detail_card_band", "detail_card_herd", "detail_card_rival", COLUMN_SHEET, SPLIT_FORM,
 	"canned_food", "canned_morale", "canned_farm_lost", "canned_starving_pen", "canned_rival_army",
 	"canned_remembered", JOB, JOB_BIG, NEW_JOB, NEW_JOB_BIG,
+	HUNT_JOB, HUNT_JOB_BIG, NEW_HUNT, NEW_HUNT_BIG, PEN_JOB, PEN_JOB_BIG,
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY,
 ]
@@ -80,7 +90,8 @@ const CANNED_ARMY := {"unit": 9001, "faction": 9, "unit_name": "Reed Spears", "s
 	"strength_low": 2400, "strength_high": 4100, "certainty": 0.6, "last_seen_turn": 0}
 ## What the click has to end on for a kind that is an occupant; every other kind wants the land.
 const OCCUPANT_OF := {
-	"own_band": "unit", "rival_band": "unit", "wild_herd": "herd", "pen": "herd",
+	"own_band": "unit", "rival_band": "unit", "wild_herd": "herd", "pen": "herd", "hunted_herd": "herd",
+	"unhunted_herd": "herd",
 	RIVAL_ARMY: "army",
 }
 const LAND := "land"
@@ -88,6 +99,8 @@ const LAND := "land"
 var _view: SubViewport = null
 var _main: Node = null
 var _map: Node = null
+## The herd ids an own band hunts.
+var _hunted := {}
 var _out: String = ""
 var _only: String = ""
 var _sizes: Array[Vector2i] = SIZES
@@ -215,6 +228,7 @@ func _find_selections() -> Dictionary:
 	var dug := _worked_tiles(snapshot, HudConst.LABOR_KIND_EXTRACT)
 	var stores := _store_tiles(snapshot)
 	var sacred: Dictionary = _map.call("sacred_places")
+	_hunted = _hunted_herds(snapshot)
 	for row in range(int(_map.get("grid_height"))):
 		for col in range(int(_map.get("grid_width"))):
 			var tile := Vector2i(col, row)
@@ -230,6 +244,9 @@ func _find_selections() -> Dictionary:
 	for job: String in JOB_ON:
 		if found.has(JOB_ON[job]):
 			found[job] = found[JOB_ON[job]]
+	for job: String in HERD_JOB_ON:
+		if found.has(HERD_JOB_ON[job]):
+			found[job] = found[HERD_JOB_ON[job]]
 	return found
 
 
@@ -255,6 +272,9 @@ func _kinds_at(tile: Vector2i, farmed: Dictionary, dug: Dictionary, stores: Dict
 					kinds.append("rival_band")
 			"herd":
 				kinds.append("pen" if int(data.get("pen_footprint_tiles", 0)) > 0 else "wild_herd")
+				# The job opens on the first herd of the hex, so only that one names what is pictured.
+				if not kinds.has("hunted_herd") and not kinds.has("unhunted_herd"):
+					kinds.append("hunted_herd" if _hunted.has(String(data.get("id", ""))) else "unhunted_herd")
 			"army":
 				if String(data.get("side", "")) != HudArmyVocab.SIDE_OWN:
 					kinds.append(RIVAL_ARMY)
@@ -287,6 +307,19 @@ func _kinds_at(tile: Vector2i, farmed: Dictionary, dug: Dictionary, stores: Dict
 	return kinds
 
 
+## The herds an own band has hands on.
+func _hunted_herds(snapshot: Dictionary) -> Dictionary:
+	var ids := {}
+	for band: Dictionary in snapshot.get("populations", []):
+		if not HudConst.is_player_unit(band):
+			continue
+		for job: Dictionary in band.get("labor_assignments", []):
+			if String(job.get("kind", "")).to_lower() == HudBandLaborState.LABOR_KIND_HUNT \
+					and int(job.get("workers", 0)) > 0:
+				ids[String(job.get("fauna_id", ""))] = true
+	return ids
+
+
 ## The hexes an own band has hands on, for one kind of labor.
 func _worked_tiles(snapshot: Dictionary, labor_kind: String) -> Dictionary:
 	var tiles := {}
@@ -309,7 +342,7 @@ func _store_tiles(snapshot: Dictionary) -> Dictionary:
 
 func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	if tile != NONE:
-		var subject := String(CARD_OF.get(kind, CANNED_ON.get(kind, JOB_ON.get(kind, kind))))
+		var subject := String(CARD_OF.get(kind, CANNED_ON.get(kind, JOB_ON.get(kind, HERD_JOB_ON.get(kind, kind)))))
 		_select(tile, String(OCCUPANT_OF.get(subject, LAND)), subject)
 	await _settle()
 	_clear_the_screen()
@@ -327,6 +360,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		_press_first_door(hud)
 	elif JOB_ON.has(kind):
 		await _open_job(hud, kind == JOB_BIG or kind == NEW_JOB_BIG)
+	elif HERD_JOB_ON.has(kind):
+		await _open_herd_job(hud, kind == HUNT_JOB_BIG or kind == NEW_HUNT_BIG or kind == PEN_JOB_BIG)
 	await _settle()
 	if CANNED_ON.has(kind):
 		_feed_canned(hud, kind)
@@ -454,6 +489,18 @@ func _open_job(hud: HudLayer, big: bool) -> void:
 		_fail("no wood or stone column on this hex")
 		return
 	await _settle()
+	if big:
+		jobs.open_big()
+
+
+func _open_herd_job(hud: HudLayer, big: bool) -> void:
+	var jobs := hud.get("_jobs") as JobController
+	var selection := hud.get("_selection") as HudSelectionState
+	(hud.get("_drawercompose") as DrawerComposeController).open_herd_job(String(selection.herd().get("id", "")))
+	await _settle()
+	if not jobs.is_open():
+		_fail("the herd on this hex has no job")
+		return
 	if big:
 		jobs.open_big()
 

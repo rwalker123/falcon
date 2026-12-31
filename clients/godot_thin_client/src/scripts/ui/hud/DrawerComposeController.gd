@@ -2623,27 +2623,10 @@ func _build_leave_kill_box(leave: Dictionary) -> CheckBox:
     return box
 
 
-## The herd "Assign hunters" controls (compose a count + policy, then Assign). Shown
-## only for a huntable herd while a player band exists to staff it.
-func _build_herd_assign_controls(herd: Dictionary, target: VBoxContainer) -> void:
-    _build_herd_assign_controls_core(herd, target)
-    if target == null or herd.is_empty():
-        return
-    var herd_id := String(herd.get("id", ""))
-    var band := _band_labor.player_band_by_entity(_compose.hunt_band())
-    _apply_chief_row_strip(target, band, SourceForecast.LABOR_KIND_HUNT, int(herd.get("x", -1)),
-        int(herd.get("y", -1)), herd_id, {"herd_id": herd_id},
-        func() -> void: _build_herd_assign_controls(_live_herd(herd_id, herd), target))
-
-func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -> void:
-    if target == null:
-        return
-    # A rebuild frees the chart, so whatever drag was on it is over — see `_end_floor_drag`.
-    _end_floor_drag()
-    for child in target.get_children():
-        child.queue_free()
-    if not _herd_compose_available(herd):
-        return
+## **EVERYTHING A HERD'S HUNT READS**, composed once off the one `ComposeState` (seeding it on a new
+## source or a new band): the sheet and the job draw from this one answer. `dragging` reads the crew
+## curve on the drag's rate limit instead of asking it at once.
+func _hunt_reading(herd: Dictionary, dragging: bool) -> Dictionary:
     var herd_id := String(herd.get("id", ""))
     # The band the sheet DEFAULTS to: whoever already hunts this herd, else the shared ladder's answer.
     var resolved := _band_working_source(func(candidate: Dictionary) -> bool:
@@ -2699,11 +2682,6 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
     var is_working := _band_labor.has_hunt_row(band, herd_id)
     # The effective (pending-aware) standing crew on this herd.
     var current := _band_labor.effective_hunt_workers(band, herd_id)
-    # Which band supplies the hunters (above the worker stepper, so it reads "which band → how many
-    # workers"). Switching bands re-measures the apron below for that band.
-    target.add_child(_build_band_picker(band, func(picked: Dictionary) -> void:
-        _compose.set_hunt_band(int(picked.get("entity", -1)))
-        _build_herd_assign_controls(_live_herd(herd_id, herd), target)))
     # ⛔ **EVERY HERD IS AN ORDINARY HUNT, WHATEVER THE DISTANCE** (`docs/plan_civilization_steps.md`
     # §One work party). The sim posts a party past the apron on its own, so the sheet composes one
     # `assign_labor` for every herd and only ADDS what distance costs.
@@ -2769,7 +2747,12 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
     # ask answers for the COMMITTED floor and no other. A drag therefore re-asks as it moves
     # (`_drag_crew_take`, rate-limited); what is composed here is the sheet's opening state and the
     # state it returns to on release.
-    var crew_take_view := _crew_take_view(band, herd_id, kit_id, _compose.hunt_floor(), curve_pool)
+    var crew_take_view: Dictionary
+    if dragging:
+        _drag_crew_take(band, herd_id, kit_id, _compose.hunt_floor(), curve_pool)
+        crew_take_view = _hunt_live_crew_view
+    else:
+        crew_take_view = _crew_take_view(band, herd_id, kit_id, _compose.hunt_floor(), curve_pool)
     var crew_take: Array = (crew_take_view["answer"] as Dictionary).get("per_crew", [])
     # **THE LIVE PAIR STARTS WHERE THE REBUILD LEFT IT.** A rebuild ends whatever drag preceded it, so
     # the committed floor's answer is the live answer until a drag replaces it; every live host reads
@@ -2806,6 +2789,128 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
     var crew_label := HudComposeVocab.HERD_CREW_LABEL \
         if SourceForecast.is_managed_hunt_source(herd, composed_improvement) \
         else HudComposeVocab.HUNT_CREW_LABEL
+    return {
+        "herd": herd, "herd_id": herd_id, "band": band, "working_row": working_row,
+        "is_working": is_working, "current": current, "x": herd_x, "y": herd_y,
+        "past_apron": past_apron, "assignable": assignable, "kits": kits,
+        "default_kit": default_kit, "kit_id": kit_id, "needs_hunt": needs_hunt,
+        "preview_view": preview_view, "leaves_kill": leaves_kill, "curve_pool": curve_pool,
+        "crew_take_view": crew_take_view, "crew_take": crew_take,
+        "improvement": composed_improvement, "forecast": forecast, "cap": cap,
+        "staffed_crew": staffed_crew, "crew_label": crew_label,
+    }
+
+
+## **GEAR SHORT, AND BARE HANDS CANNOT WOUND IT** (#871): the curve's plateau IS the armed count,
+## so hands that would reach the floor but hold no weapon stay home. Only a NEW source says it - a
+## working one states the crew the sim already struck. `""` otherwise.
+func _hunt_gear_short_line(reading: Dictionary) -> String:
+    if bool(reading["is_working"]):
+        return ""
+    var herd: Dictionary = reading["herd"]
+    var band: Dictionary = reading["band"]
+    var answer: Dictionary = (reading["crew_take_view"] as Dictionary)["answer"]
+    var armed := int(answer.get(SourceForecast.CREW_TAKE_ARMED_KEY, SourceForecast.CREW_TAKE_NO_ARMED_CREW))
+    var weapon := String(answer.get(SourceForecast.CREW_TAKE_WEAPON_KEY, ""))
+    var staffed_crew: int = reading["staffed_crew"]
+    # The gear-free reach is the CLOSED-FORM forecast's (no crew-take curve): the curve is priced with
+    # the band's gear, so its plateau cannot say how many more hands the herd could use.
+    var wanted := _wanted_crew(_hunt_forecast(herd, band, _compose.hunt_floor()), reading["assignable"],
+        _compose.hunt_max())
+    if not (SourceForecast.quarry_is_fought(herd, HudComposeVocab.BARE_FORECAST_PREFIX)
+            and armed > SourceForecast.CREW_TAKE_NO_ARMED_CREW
+            and weapon != "" and staffed_crew <= armed and wanted > staffed_crew):
+        return ""
+    return HudComposeVocab.HUNT_GEAR_SHORT_FORMAT % [staffed_crew, weapon,
+        String(herd.get("species", HudComposeVocab.HUNT_GEAR_SHORT_FALLBACK_NOUN)), wanted - staffed_crew]
+
+## **THE HANDS A NEED HUNT SENDS**: the MEAL-sized muster (`SourceForecast.hunt_need_crew`) for this
+## herd's keeping class, capped at the useful crew and falling back to it when the band publishes no
+## meal. NOT the idle-clamped cap: the muster draws on the band's other work too.
+func _hunt_need_count(reading: Dictionary) -> int:
+    var herd: Dictionary = reading["herd"]
+    var band: Dictionary = reading["band"]
+    var useful := SourceForecast.hunt_need_crew(Array(band.get("hunt_meals", [])),
+        String(herd.get("keeping", "")), float(herd.get("food_per_animal", 0.0)), reading["crew_take"],
+        SourceForecast.max_useful_workers(reading["forecast"]))
+    return int(reading["cap"]) if useful == SourceForecast.MAX_USEFUL_UNBOUNDED else useful
+
+## The fight's gate at the selected kit's attack against this animal (`SourceForecast.hunt_gate_model_at`).
+## The remedy is chosen on the KIT, the refusal on the band's resolved attack.
+func _hunt_gate(herd: Dictionary, band: Dictionary, kits: Array, kit_id: String) -> Dictionary:
+    var selected_kit := KitRoster.kit_by_id(kits, kit_id)
+    return SourceForecast.hunt_gate_model_at(KitRoster.effective_attack_against(
+        kits, selected_kit, band,
+        float(herd.get(KitRoster.QUARRY_BODY_MASS_KEY, 0.0))), herd,
+        _herd_label_for_id(String(herd.get("id", ""))), KitRoster.kit_arms_the_party(kits, selected_kit))
+
+## **THE DEAL, AT THIS CREW**: the rung the readout quotes, its payoff off the crew curve, and the
+## all-keepers note. Each empty where there is nothing to state.
+func _hunt_deal(herd: Dictionary, improvement: String, staffed_crew: int, needs_hunt: bool) -> Dictionary:
+    var rung := "" if needs_hunt else _improvement_deal_rung(
+        SourceForecast.LABOR_KIND_HUNT, herd, HudComposeVocab.BARE_FORECAST_PREFIX, improvement)
+    # The deal is the crew curve's, at this crew: pending, refused, or no row for the crew → none.
+    var payoff := "" if rung == "" else _hunt_curve_payoff_terms(herd, _hunt_live_crew_view,
+        staffed_crew)
+    var keeping := {}
+    if payoff != "":
+        var curve: Array = (_hunt_live_crew_view.get("answer", {}) as Dictionary).get("per_crew", [])
+        keeping = _next_rung_keeping_note(curve,
+            SourceForecast.hunt_crew_take_row(curve, staffed_crew), staffed_crew,
+            SourceForecast.HUNT_CREW_NEXT_RUNG_ANIMALS_KEY)
+    return {"rung": rung, "payoff": payoff, "keeping": keeping}
+
+## The herd "Assign hunters" controls (compose a count + policy, then Assign). Shown
+## only for a huntable herd while a player band exists to staff it.
+func _build_herd_assign_controls(herd: Dictionary, target: VBoxContainer) -> void:
+    _build_herd_assign_controls_core(herd, target)
+    if target == null or herd.is_empty():
+        return
+    var herd_id := String(herd.get("id", ""))
+    var band := _band_labor.player_band_by_entity(_compose.hunt_band())
+    _apply_chief_row_strip(target, band, SourceForecast.LABOR_KIND_HUNT, int(herd.get("x", -1)),
+        int(herd.get("y", -1)), herd_id, {"herd_id": herd_id},
+        func() -> void: _build_herd_assign_controls(_live_herd(herd_id, herd), target))
+
+func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -> void:
+    if target == null:
+        return
+    # A rebuild frees the chart, so whatever drag was on it is over — see `_end_floor_drag`.
+    _end_floor_drag()
+    for child in target.get_children():
+        child.queue_free()
+    if not _herd_compose_available(herd):
+        return
+    var herd_id := String(herd.get("id", ""))
+    var reading := _hunt_reading(herd, false)
+    var band: Dictionary = reading["band"]
+    var working_row: Dictionary = reading["working_row"]
+    var is_working: bool = reading["is_working"]
+    var current: int = reading["current"]
+    # Which band supplies the hunters (above the worker stepper, so it reads "which band → how many
+    # workers"). Switching bands re-measures the apron below for that band.
+    target.add_child(_build_band_picker(band, func(picked: Dictionary) -> void:
+        _compose.set_hunt_band(int(picked.get("entity", -1)))
+        _build_herd_assign_controls(_live_herd(herd_id, herd), target)))
+    var herd_x: int = reading["x"]
+    var herd_y: int = reading["y"]
+    var past_apron: bool = reading["past_apron"]
+    var assignable: int = reading["assignable"]
+    var kits: Array = reading["kits"]
+    var default_kit: String = reading["default_kit"]
+    var kit_id: String = reading["kit_id"]
+    var needs_hunt: bool = reading["needs_hunt"]
+    var preview_view: Dictionary = reading["preview_view"]
+    var leaves_kill: bool = reading["leaves_kill"]
+    var curve_pool: int = reading["curve_pool"]
+    var crew_take_view: Dictionary = reading["crew_take_view"]
+    var crew_take: Array = reading["crew_take"]
+    var composed_improvement: String = reading["improvement"]
+    var forecast: Dictionary = reading["forecast"]
+    var crew_take_answer: Dictionary = crew_take_view["answer"]
+    var cap: int = reading["cap"]
+    var staffed_crew: int = reading["staffed_crew"]
+    var crew_label: String = reading["crew_label"]
     # Per-PRESET takes under the picker, so the forage and hunt sheets wear the same "up to X/turn"
     # button metric, DESCENDING as the floor rises. Worker-independent.
     var floor_takes := _hunt_floor_takes(herd, band, composed_improvement)
@@ -2891,31 +2996,11 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
         # the band's `hunt_meals` figure for this herd's keeping class, capped at the useful crew and
         # falling back to it when the band publishes no meal. NOT the idle-clamped cap: the muster draws
         # on the band's other work too, not just its idle hands.
-        var useful_crew := SourceForecast.hunt_need_crew(Array(band.get("hunt_meals", [])),
-            String(herd.get("keeping", "")), float(herd.get("food_per_animal", 0.0)), crew_take,
-            SourceForecast.max_useful_workers(forecast))
         _mount_work_strip(target, band, SourceForecast.LABOR_KIND_HUNT, herd_x, herd_y, herd_id, "",
             crew_label, "", "", 0, herd)
-        _mount_need_block(target, cap if useful_crew == SourceForecast.MAX_USEFUL_UNBOUNDED \
-            else useful_crew, crew_label)
+        _mount_need_block(target, _hunt_need_count(reading), crew_label)
     else:
-        var hunt_armed := int(crew_take_answer.get(SourceForecast.CREW_TAKE_ARMED_KEY,
-            SourceForecast.CREW_TAKE_NO_ARMED_CREW))
-        var hunt_weapon := String(crew_take_answer.get(SourceForecast.CREW_TAKE_WEAPON_KEY, ""))
-        # **GEAR SHORT, AND BARE HANDS CANNOT WOUND IT** (#871): the curve's plateau IS the armed count,
-        # so hands that would reach the floor but hold no weapon stay home. Only a NEW source says it -
-        # a working one states the crew the sim already struck.
-        if not is_working:
-            # The gear-free reach is the CLOSED-FORM forecast's (no crew-take curve): the curve is priced
-            # with the band's gear, so its plateau cannot say how many more hands the herd could use.
-            var wanted := _wanted_crew(_hunt_forecast(herd, band, _compose.hunt_floor()), assignable,
-                _compose.hunt_max())
-            if SourceForecast.quarry_is_fought(herd, HudComposeVocab.BARE_FORECAST_PREFIX) \
-                    and hunt_armed > SourceForecast.CREW_TAKE_NO_ARMED_CREW \
-                    and hunt_weapon != "" and staffed_crew <= hunt_armed and wanted > staffed_crew:
-                gear_short_line = HudComposeVocab.HUNT_GEAR_SHORT_FORMAT % [staffed_crew, hunt_weapon,
-                    String(herd.get("species", HudComposeVocab.HUNT_GEAR_SHORT_FALLBACK_NOUN)),
-                    wanted - staffed_crew]
+        gear_short_line = _hunt_gear_short_line(reading)
         _mount_work_strip(target, band, SourceForecast.LABOR_KIND_HUNT, herd_x, herd_y, herd_id, "",
             crew_label, "", gear_short_line, staffed_crew, herd)
         _mount_priority_and_max(target, _compose.hunt_priority(), _compose.hunt_max(),
@@ -2985,22 +3070,7 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
     # as a bug unexplained, and it is the honesty line a `none` kit depends on.
     if SourceForecast.is_fought(engage_rate,
             RungQuotes.is_enclosed(herd)):
-        var quarry := _herd_label_for_id(herd_id)
-        # **IT IS ASKED AT THE SELECTED KIT'S EFFECTIVE ATTACK, NOT THE BAND'S DEFAULT-KIT TIER.** The
-        # picker one row up decides what these hunters carry, so a gate quoting the band's default kit
-        # would refuse — or clear — a fight the composed party is not having.
-        # **AND AT ITS ATTACK AGAINST *THIS ANIMAL*, NOT THE KIT'S BEST CASE.** A weapon bounded to a
-        # size window grants nothing above it, so a snare reads the bare hand's attack against a Red
-        # Deer — and the unbounded reading is what let a trapping sheet clear a gate the sim shuts.
-        # **THE REMEDY IS CHOSEN ON THE KIT, THE REFUSAL ON THE BAND'S RESOLVED ATTACK.** The two are
-        # different questions and the second cannot answer the first: a Stalking kit with an empty
-        # store resolves to the bare hand, so a remedy read off that reading would tell this player to
-        # change kit — to the kit they already have.
-        var selected_kit := KitRoster.kit_by_id(kits, kit_id)
-        var gate := SourceForecast.hunt_gate_model_at(KitRoster.effective_attack_against(
-            kits, selected_kit, band,
-            float(herd.get(KitRoster.QUARRY_BODY_MASS_KEY, 0.0))), herd, quarry,
-            KitRoster.kit_arms_the_party(kits, selected_kit))
+        var gate := _hunt_gate(herd, band, kits, kit_id)
         if bool(gate["blocked"]):
             var gate_label := HudWidgets.forecast_label("[color=#%s]%s[/color]" % [
                 HudStyle.DANGER_HEX, SymbolSprites.swap_glyph(String(gate["text"]), HudStyle.DANGER)])
@@ -3060,22 +3130,10 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
     # THE ONE RESOLUTION OF THIS SHEET'S DEAL, spent by the readout below. An unassign quotes
     # none: the control above is not built either, so there would be no rung on the card for the
     # rows to be about.
-    var deal_rung := "" if needs_hunt else _improvement_deal_rung(
-        SourceForecast.LABOR_KIND_HUNT, herd, HudComposeVocab.BARE_FORECAST_PREFIX,
-        composed_improvement)
-    # ⛔ **THE DEAL IS THE CREW CURVE'S, AT THE SHEET'S CREW** — the hunt twin of the forage sheet's
-    # `ONCE SOWN`. `pastoral_yield` / `corral_yield` are crew-blind (what the finished rung pays a crew
-    # big enough to take all of it); the curve row's `next_rung_animals_likely` is THIS crew's take on
-    # the finished rung, its keeping netted. Pending, refused, or no row for the crew → no deal row.
-    var deal_payoff := "" if deal_rung == "" else _hunt_curve_payoff_terms(herd,
-        _hunt_live_crew_view, staffed_crew)
-    var deal_keeping := {}
-    if deal_payoff != "":
-        var hunt_curve: Array = (_hunt_live_crew_view.get("answer", {}) as Dictionary).get(
-            "per_crew", [])
-        deal_keeping = _next_rung_keeping_note(hunt_curve,
-            SourceForecast.hunt_crew_take_row(hunt_curve, staffed_crew), staffed_crew,
-            SourceForecast.HUNT_CREW_NEXT_RUNG_ANIMALS_KEY)
+    var deal := _hunt_deal(herd, composed_improvement, staffed_crew, needs_hunt)
+    var deal_rung: String = deal["rung"]
+    var deal_payoff: String = deal["payoff"]
+    var deal_keeping: Dictionary = deal["keeping"]
     # The averaging-window disclaimer USED TO STAND HERE, as a wrapped body line under the hint: the
     # delivered rate is a long-run average of lumpy whole-animal delivery. It is a caveat on ONE
     # number, so it now rides the RUNG's tooltip beside the metric it qualifies (`_hunt_floor_takes`
@@ -4240,11 +4298,6 @@ func open_door_above(meta: String, box: Rect2, anchor: Control) -> void:
     _above_box = Rect2()
 
 ## The land panel's `Hunt` / `Herders`: the herd's live dict, else the selected one.
-func open_herd_compose_above(live: Dictionary, selected: Dictionary, box: Rect2) -> void:
-    _above_box = box
-    open_herd_compose(live if not live.is_empty() else selected)
-    _above_box = Rect2()
-
 func herd_compose_available(herd: Dictionary) -> bool:
     return _herd_compose_available(herd)
 
@@ -4445,10 +4498,7 @@ func open_source_sheet(kind: String, x: int, y: int, herd_id: String, material: 
         SourceForecast.LABOR_KIND_FORAGE:
             open_forage_compose(_selection.tile_info())
         SourceForecast.LABOR_KIND_HUNT:
-            var herd := _selection.herd()
-            if String(herd.get("id", "")) != herd_id:
-                herd = _band_labor.find_world_herd(herd_id)
-            open_herd_compose(herd)
+            open_herd_job(herd_id)
         HudConst.LABOR_KIND_EXTRACT:
             var working := {}
             for candidate in _tile_workings(_selection.tile_info()):
@@ -4495,6 +4545,7 @@ func open_forage_compose(tile_info: Dictionary) -> void:
     _build_forage_assign_controls(tile_info, content)
     refresh_drawer_actions()
 
+## Harness only.
 func open_herd_compose(herd: Dictionary) -> void:
     if not _herd_compose_available(herd):
         return
@@ -4869,6 +4920,8 @@ func refresh_drawer_actions() -> void:
 ## The open sheet / road card changed, so the land card's selected wash should follow.
 ## A working's job is asked for (`JobController` opens it in the bottom panel).
 signal deposit_job_requested(subject_key: String)
+## A herd's job is asked for.
+signal herd_job_requested(herd_id: String)
 ## What a job reads may have moved: a forecast answered, or a command is pending or rolled back.
 signal job_data_changed
 signal door_selection_changed
@@ -5045,7 +5098,7 @@ func build_herd_drawer_actions(herd: Dictionary) -> void:
     _clear_herd_drawer()
     if available:
         var open_button := _build_compose_open_button(
-            noun, herd_id, func() -> void: open_herd_compose(_live_herd(herd_id, herd)),
+            noun, herd_id, func() -> void: open_herd_job(herd_id),
             summary_model)
         # The bottom panel's verb and crew column open the same sheet, so the card shows no button.
         open_button.visible = false
@@ -6162,6 +6215,149 @@ func deposit_claim(facts: Dictionary, whole: bool = false) -> void:
 func deposit_open_order(facts: Dictionary) -> void:
     _orders.open_sheet(facts["band"], facts["material"])
 
+## **EVERYTHING ONE HERD'S JOB SHOWS**: the sheet's own reading with the chart, the far party, the
+## band's order and the herd's work row beside it. `{}` where the herd cannot be hunted or herded.
+func herd_facts(herd_id: String, dragging: bool = false) -> Dictionary:
+    var herd := _live_herd(herd_id, _band_labor.find_world_herd(herd_id))
+    if herd.is_empty() or not _herd_compose_available(herd):
+        return {}
+    var facts := _hunt_reading(herd, dragging)
+    var band: Dictionary = facts["band"]
+    var x: int = facts["x"]
+    var y: int = facts["y"]
+    var floor_value := _compose.hunt_floor()
+    var staffed_crew: int = facts["staffed_crew"]
+    var chart := SourceForecast.floor_chart_model(_hunt_priced_herd(herd, band),
+        SourceForecast.SOURCE_KIND_HERD, HudComposeVocab.BARE_FORECAST_PREFIX, floor_value,
+        staffed_crew, SourceForecast.rung_lesson_known(SourceForecast.SOURCE_KIND_HERD, herd,
+            HudComposeVocab.BARE_FORECAST_PREFIX, _player_knowledge()),
+        _hunt_live_crew_take, SourceForecast.WHOLE_CREW_TAKES, _player_knowledge())
+    _last_chart_model = chart
+    var party_view := {}
+    if bool(facts["past_apron"]) and not bool(facts["needs_hunt"]):
+        party_view = _work_party_view(band, ForecastQuery.WORK_PARTY_SOURCE_HUNT, herd_id, x, y, [],
+            facts["kit_id"], staffed_crew, floor_value, "", facts["leaves_kill"])
+    var order_info: Dictionary = {}
+    if _orders != null and not band.is_empty():
+        order_info = _orders.order_for_source(band, SourceForecast.LABOR_KIND_HUNT, x, y, herd_id)
+    var chief_owned := bool(order_info.get("chief_owned", false))
+    facts.merge({
+        "subject_key": herd_id, "floor": floor_value, "chart": chart, "party_view": party_view,
+        "order_info": order_info, "row_is_chiefs": chief_owned, "chief_owned": chief_owned,
+        "max": _compose.hunt_max(), "priority": _compose.hunt_priority(),
+        "move_camp": bool(facts["needs_hunt"]), "migratory": _herd_is_migratory(herd),
+        "managed": herd_is_managed(herd), "enclosed": RungQuotes.is_enclosed(herd),
+        "tile": Vector2i(x, y), "has_row": not (facts["working_row"] as Dictionary).is_empty(),
+    })
+    facts["gear_short"] = "" if bool(facts["needs_hunt"]) else _hunt_gear_short_line(facts)
+    facts["useful"] = _hunt_need_count(facts) if bool(facts["needs_hunt"]) else 0
+    facts["gate"] = {}
+    if SourceForecast.is_fought(float(herd.get(HudComposeVocab.BARE_FORECAST_PREFIX
+            + SourceForecast.FORECAST_ENGAGE_RATE_KEY, SourceForecast.NO_ENGAGEMENT_STAGE)),
+            RungQuotes.is_enclosed(herd)):
+        var gate := _hunt_gate(herd, band, facts["kits"], facts["kit_id"])
+        if bool(gate["blocked"]):
+            facts["gate"] = gate
+    facts["deal"] = _hunt_deal(herd, facts["improvement"], staffed_crew, facts["needs_hunt"])
+    return facts
+
+## The dial moving under the pointer: the composition only, nothing sent.
+func herd_drag_floor(floor: float) -> void:
+    _compose.set_hunt_floor(floor)
+
+## Each preset's take, for its hover.
+func herd_floor_hovers(facts: Dictionary) -> Dictionary:
+    var out := {}
+    var takes := _hunt_floor_takes(facts["herd"], facts["band"], facts["improvement"])
+    for preset in takes:
+        var pair: Dictionary = takes[preset]
+        out[preset] = HudFormat.join_tooltip_lines([String(pair.get("full", "")),
+            String(pair.get("note", ""))])
+    return out
+
+## The take this crew brings next turn as `_hunt_yield_model` rows (`model`, at the herd), and with the
+## caravan's home rate and the leave-the-kill term on it (`home`).
+func herd_yield(facts: Dictionary) -> Dictionary:
+    var chart: Dictionary = facts["chart"]
+    var known := bool(chart.get("known", false))
+    var floor_value: float = _live_floor(chart) if known else float(facts["floor"])
+    var model := _hunt_yield_model(facts["band"], facts["herd"], floor_value, facts["staffed_crew"],
+        facts["improvement"], _live_reaches(chart) if known else false, _hunt_live_crew_take)
+    var home := _with_leave_kill(_with_home_rate(model, facts["party_view"],
+        SourceForecast.YIELD_ACCOUNT_FOOD, true, SourceForecast.LABOR_KIND_HUNT), facts["party_view"],
+        facts["band"], facts["herd"], floor_value, Callable())
+    return {"model": model, "home": home}
+
+## **THE PRESSES.** A herd the band hunts sends each change at once; a new one keeps it until
+## `herd_start`. All of them read the composition `herd_facts` wrote.
+func _herd_resend(facts: Dictionary, needs_hunt: bool) -> void:
+    if bool(facts["is_working"]):
+        _send_hunt_assignment(facts["band"], facts["herd_id"], facts["x"], facts["y"], needs_hunt)
+
+func herd_set_floor(facts: Dictionary, floor: float) -> void:
+    _compose.set_hunt_floor(floor)
+    _herd_resend(facts, facts["needs_hunt"])
+
+func herd_set_priority(facts: Dictionary, level: String) -> void:
+    _compose.set_hunt_priority(level)
+    if bool(facts["is_working"]):
+        _emit_work_priority(facts["band"], SourceForecast.LABOR_KIND_HUNT, facts["x"], facts["y"],
+            facts["herd_id"], "", level)
+
+func herd_set_max(facts: Dictionary, count: int) -> void:
+    _compose.set_hunt_max(count)
+    _herd_resend(facts, facts["needs_hunt"])
+
+func herd_set_kit(facts: Dictionary, kit_id: String) -> void:
+    _compose.set_hunt_kit_id(kit_id)
+    _herd_resend(facts, facts["needs_hunt"])
+
+func herd_set_leave_kill(facts: Dictionary, on: bool) -> void:
+    _compose.set_hunt_leave_kill(on)
+    _herd_resend(facts, facts["needs_hunt"])
+
+func herd_set_move_camp(facts: Dictionary, on: bool) -> void:
+    _compose.set_hunt_move_with_herd(on)
+    _herd_resend(facts, on and bool(facts["migratory"]))
+
+func herd_set_band(entity: int) -> void:
+    _compose.set_hunt_band(entity)
+
+## `Start`: the assignment, then its priority where it is ranked and holds standing hands.
+func herd_start(facts: Dictionary) -> void:
+    var needs_hunt: bool = facts["needs_hunt"]
+    _send_hunt_assignment(facts["band"], facts["herd_id"], facts["x"], facts["y"], needs_hunt)
+    if not needs_hunt and _compose.hunt_priority() != HudWorkVocab.WORK_PRIORITY_NORMAL:
+        _emit_work_priority(facts["band"], SourceForecast.LABOR_KIND_HUNT, facts["x"], facts["y"],
+            facts["herd_id"], "", _compose.hunt_priority())
+
+## Drops what was composed for a herd, as closing a sheet does.
+func herd_forget() -> void:
+    _compose.reset_hunt_source()
+
+func herd_stop(facts: Dictionary) -> void:
+    _emit_stop_labor(facts["band"], SourceForecast.LABOR_KIND_HUNT, facts["x"], facts["y"],
+        facts["herd_id"])
+
+## `Crew it yourself` takes this herd back from the leader; `Let the elders` gives it.
+func herd_release(facts: Dictionary) -> void:
+    _orders.send_release(facts["band"], String((facts["order_info"] as Dictionary)["kind"]),
+        {"herd_id": facts["herd_id"]})
+
+func herd_claim(facts: Dictionary) -> void:
+    _orders.send_claim(facts["band"], String((facts["order_info"] as Dictionary)["kind"]),
+        {"herd_id": facts["herd_id"]})
+
+func herd_open_order(facts: Dictionary) -> void:
+    _orders.open_sheet(facts["band"], String((facts["order_info"] as Dictionary)["kind"]))
+
+## **OPEN A HERD'S JOB** in the bottom panel; a herd it cannot be shown for closes it again.
+func open_herd_job(herd_id: String) -> void:
+    if herd_id == "":
+        return
+    close_compose_sheet()
+    herd_job_requested.emit(herd_id)
+
 ## **THE WORKING'S CHART MODEL — the SHARED instrument, composed ONCE per render and once per drag.**
 ##
 ## ⛔ **THE FLOOR IT IS COMPOSED AT IS `HudDepositVocab.composed_floor`, and that is the whole of the
@@ -6225,7 +6421,7 @@ func deposit_bands(tile: Vector2i) -> Array:
     return rows
 
 ## The staffing preview's line and hover (`{text, warn, tip}`), `{}` while there is nothing to say.
-func deposit_preview_line(facts: Dictionary) -> Dictionary:
+func staffing_line(facts: Dictionary) -> Dictionary:
     var view: Dictionary = facts["preview_view"]
     var state := String(view.get("state", ""))
     if bool(facts["is_working"]) or state == "" or state == ForecastQuery.STATE_PENDING:
@@ -6234,7 +6430,7 @@ func deposit_preview_line(facts: Dictionary) -> Dictionary:
         return {"text": HudComposeVocab.FORECAST_FAILED_FORMAT % String(view.get("error", "")),
             "warn": true, "tip": ""}
     var reply: Dictionary = view.get("answer", {})
-    var line := HudComposeVocab.staffing_takes_line(reply, _compose.deposit_priority(),
+    var line := HudComposeVocab.staffing_takes_line(reply, facts["priority"],
         _herd_label_for_id_fn)
     line["tip"] = HudComposeVocab.staffing_preview_tooltip(reply, _herd_label_for_id_fn)
     return line

@@ -1290,9 +1290,11 @@ func _ready() -> void:
     # THE ONE-JOB PANEL: a job fills the land panel, and its big view stands over the map.
     _jobs = JobController.new()
     _jobs.setup({"hud": self, "layout": _layout, "selection": _selection, "drawercompose": _drawercompose,
-        "rung": _rungcard, "bandpanel": _bandpanel, "topbar": _topbar, "landpanel": _landpanel})
+        "rung": _rungcard, "card": _selectioncard, "bandpanel": _bandpanel, "topbar": _topbar,
+        "landpanel": _landpanel})
     _landpanel.jobs = _jobs
     _drawercompose.deposit_job_requested.connect(_jobs.open)
+    _drawercompose.herd_job_requested.connect(_jobs.open_herd)
     _jobs.hex_wanted.connect(func() -> void: selection_in_sight_requested.emit())
     _drawercompose.job_data_changed.connect(_landpanel.request_refresh)
     # The selection drawer's Food/Morale labels are click-to-expand breakdown disclosures.

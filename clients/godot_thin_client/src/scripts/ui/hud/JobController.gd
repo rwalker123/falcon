@@ -17,12 +17,13 @@ var _layout: ScreenLayoutController = null
 var _selection: HudSelectionState = null
 var _dcc: DrawerComposeController = null
 var _rung: RungCardController = null
+var _card: SelectionCardController = null
 var _bandpanel: BandPanelController = null
 var _topbar: FactionReadouts = null
 var _panel: LandPanelController = null
 var _item_names: Dictionary = {}
 
-## The working's subject key (`x,y:material`), `""` with no job open.
+## The open job's subject key (`x,y:material` for a working, `herd:<id>` for a herd), `""` with none.
 var _subject := ""
 var _hex := Vector2i(-1, -1)
 ## What was picked when the job first stood on its hex; a different pick closes it.
@@ -40,6 +41,7 @@ func setup(parts: Dictionary) -> void:
 	_selection = parts["selection"]
 	_dcc = parts["drawercompose"]
 	_rung = parts["rung"]
+	_card = parts["card"]
 	_bandpanel = parts["bandpanel"]
 	_topbar = parts["topbar"]
 	_panel = parts["landpanel"]
@@ -75,6 +77,18 @@ func model() -> Dictionary:
 	return _model
 
 
+func _is_herd() -> bool:
+	return _subject.begins_with(J.HERD_SUBJECT)
+
+
+func _herd_id() -> String:
+	return _subject.trim_prefix(J.HERD_SUBJECT)
+
+
+func open_herd(herd_id: String) -> void:
+	open(J.HERD_SUBJECT + herd_id)
+
+
 ## The job's facts as last read; a harness reads them.
 func facts() -> Dictionary:
 	return _gathered.get("facts", {})
@@ -89,6 +103,9 @@ func open(subject: String) -> void:
 		_dragging = false
 		var at := subject.get_slice(":", 0).split(",")
 		_hex = Vector2i(int(at[0]), int(at[1])) if at.size() == 2 else Vector2i(-1, -1)
+		# A herd's job stands on the herd's own selection, so a herd not picked yet is picked.
+		if _is_herd() and String(_selection.herd().get("id", "")) != _herd_id():
+			_card.choose_name("herd", _herd_id())
 		hex_wanted.emit()
 	_layout.set_big_open(_big)
 	_panel.set_card_open(false)
@@ -98,8 +115,11 @@ func open(subject: String) -> void:
 func close() -> void:
 	if _subject == "":
 		return
+	if _is_herd():
+		_dcc.herd_forget()
+	else:
+		_dcc.deposit_forget()
 	_subject = ""
-	_dcc.deposit_forget()
 	_big = false
 	_gathered = {}
 	_model = {}
@@ -133,6 +153,8 @@ func close_big() -> void:
 func holds_selection() -> bool:
 	if not is_open():
 		return false
+	if _is_herd():
+		return _holds_herd()
 	var tile := _selection.tile_info()
 	var at := Vector2i(int(tile.get("x", -1)), int(tile.get("y", -1)))
 	var picked := [at, _selection.subject(), _selection.unit().get("entity", -1),
@@ -151,18 +173,52 @@ func holds_selection() -> bool:
 	return true
 
 
-## `LandPanelModel`'s facts for the open job over the hex's own (`land`), `{}` once it cannot be shown.
-func panel_facts(land: Dictionary) -> Dictionary:
+## A herd's job follows its herd from hex to hex: it closes when another thing is picked or the herd is gone.
+func _holds_herd() -> bool:
+	var picked := [_selection.subject(), _selection.unit().get("entity", -1), _selection.herd().get("id", ""),
+		ArmyTree.occupant_key(_selection.army()), _selection.battle().get("id", 0)]
+	if String(_selection.herd().get("id", "")) != _herd_id():
+		if not _picked.is_empty() or not _selection.herd().is_empty():
+			close()
+		return false
+	if _picked.is_empty():
+		_picked = picked
+		return true
+	if picked != _picked:
+		close()
+		return false
+	return true
+
+
+## `LandPanelModel`'s facts for the open job over the hex's own (`land`) and the panel's for what is picked
+## (`panel`), `{}` once it cannot be shown.
+func panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
+	if _is_herd():
+		return _herd_panel_facts(land, panel)
 	var facts := _dcc.deposit_facts(_subject, _dragging)
 	if facts.is_empty():
 		close()
 		return {}
 	_gathered = _gather(facts, land)
 	_model = JobModel.deposit(_gathered)
+	return _job_facts(land, land.get("painting", {}))
+
+
+func _herd_panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
+	var facts := _dcc.herd_facts(_herd_id(), _dragging)
+	if facts.is_empty():
+		close()
+		return {}
+	_gathered = _gather_herd(facts, panel)
+	_model = JobModelHunt.herd(_gathered)
+	return _job_facts(land, panel.get("painting", {}))
+
+
+func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 	var out := {
 		"kind": "job", "heading": _model["title"], "heading_action": JobModel.action(J.OP_BIG),
 		"quiet": _model["quiet"], "names": [], "verbs": _model["verbs"], "columns": _model["columns"],
-		"painting": land.get("painting", {}),
+		"painting": painting,
 	}
 	var keys := _step_keys(land)
 	if keys.size() > 1:
@@ -174,9 +230,12 @@ func panel_facts(land: Dictionary) -> Dictionary:
 	return out
 
 
-## The workings on the hex, in the order their columns stand.
+## The herds on the hex, then the workings in the order their columns stand.
 func _step_keys(land: Dictionary) -> Array:
 	var keys: Array = []
+	for herd: Dictionary in _selection.roster_herds():
+		if _dcc.herd_compose_available(herd):
+			keys.append(J.HERD_SUBJECT + String(herd.get("id", "")))
 	var columns: Array = (land.get("columns", []) as Array).duplicate()
 	var order: Array = range(columns.size())
 	order.sort_custom(func(a: int, b: int) -> bool:
@@ -223,10 +282,42 @@ func _gather(facts: Dictionary, land: Dictionary) -> Dictionary:
 		HudDepositVocab.curve_row(reply, facts["staffed_crew"]) if bool(facts["curve_ready"]) else {})
 	return {
 		"facts": facts, "take": _dcc.deposit_yield(facts), "strip": strip, "crew_words": crew_words,
-		"track": track, "deal": deal, "preview": _dcc.deposit_preview_line(facts),
+		"track": track, "deal": deal, "preview": _dcc.staffing_line(facts),
 		"bands": _dcc.deposit_bands(tile), "items": _item_names,
 		"floor_takes": _dcc.deposit_floor_hovers(facts),
 		"ground": land.get("heading", ""), "painting": land.get("painting", {}),
+	}
+
+
+func _gather_herd(facts: Dictionary, panel: Dictionary) -> Dictionary:
+	var band: Dictionary = facts["band"]
+	var herd: Dictionary = facts["herd"]
+	var tile: Vector2i = facts["tile"]
+	var source := _bandpanel.source_strip_row(band, SourceForecast.LABOR_KIND_HUNT, tile.x, tile.y,
+		facts["herd_id"], "", herd)
+	var strip := {}
+	var crew_words := ""
+	var ring := {}
+	var row: Dictionary = source.get("row", {})
+	if not source.is_empty():
+		strip = WorkStrip.model_from_row(row)
+		crew_words = HudWorkVocab.site_crew_words(int(row.get("workers", 0)),
+			int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0)), facts["crew_label"])
+		var extending := bool(row.get("ring_in_flight", false))
+		if extending or bool(row.get("ring_offered", false)):
+			ring = RungLadder.ring_row(herd, HudComposeVocab.BARE_FORECAST_PREFIX, band)
+			ring["tooltip"] = String(strip.get(WorkStrip.M_RUNG_TIP, ""))
+			if extending:
+				ring["progress"] = float(row.get("ring_progress", 0.0))
+	var knowledge: Dictionary = _topbar.faction_tracks(HudConst.PLAYER_FACTION_ID) if _topbar != null else {}
+	var labels: Dictionary = _topbar.knowledge_labels() if _topbar != null else {}
+	return {
+		"facts": facts, "take": _dcc.herd_yield(facts), "strip": strip, "crew_words": crew_words,
+		"track": RungLadder.track(SourceForecast.LABOR_KIND_HUNT, herd, HudComposeVocab.BARE_FORECAST_PREFIX,
+			String(row.get("improvement", "")), knowledge, band, labels),
+		"ring": ring, "builders": _rung.max_builders_by_rung(), "preview": _dcc.staffing_line(facts),
+		"care": _panel.herd_care_lines(herd), "bands": _dcc.deposit_bands(tile), "items": _item_names,
+		"floor_takes": _dcc.herd_floor_hovers(facts), "panel": panel, "painting": panel.get("painting", {}),
 	}
 
 
@@ -268,6 +359,9 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 		J.OP_STEP:
 			open(String(action["key"]))
 			return
+		_ when _is_herd():
+			_herd_action(action, facts)
+			return
 		J.OP_FLOOR:
 			# A dial that has not moved off the committed row's floor sends nothing while it is held.
 			_dragging = not bool(action.get("committed", true))
@@ -306,6 +400,59 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 			_rung.declare_deposit(facts["band"], facts["deposit"], String(action["verb"]))
 		J.OP_CANCEL:
 			_rung.cancel_deposit(facts["band"], facts["deposit"])
+		_:
+			return
+	_panel.refresh()
+
+
+func _herd_action(action: Dictionary, facts: Dictionary) -> void:
+	var band: Dictionary = facts["band"]
+	var row: Dictionary = (_gathered.get("strip", {}) as Dictionary).get(WorkStrip.M_ROW, {})
+	match String(action.get(J.OP, "")):
+		J.OP_FLOOR:
+			# A dial that has not moved off the committed row's floor sends nothing while it is held.
+			_dragging = not bool(action.get("committed", true))
+			var value := float(action.get("value", 0.0))
+			if _dragging:
+				_dcc.herd_drag_floor(value)
+			else:
+				_dcc.herd_set_floor(facts, value)
+		J.OP_PRIORITY:
+			_dcc.herd_set_priority(facts, String(action["level"]))
+		J.OP_MAX:
+			var wanted := clampi(int(action["value"]) + int(action.get("direction", 0)) * HudConst.WORKER_STEP,
+				int(action["floor"]), int(action["upper"]))
+			if wanted == int(action["value"]):
+				return
+			_dcc.herd_set_max(facts, wanted)
+		J.OP_KIT:
+			_dcc.herd_set_kit(facts, String(action["id"]))
+		J.OP_KIT_STEP:
+			var ids: Array = action["ids"]
+			_dcc.herd_set_kit(facts, String(ids[posmod(int(action["index"]) + int(action["direction"]), ids.size())]))
+		J.OP_BAND:
+			_dcc.herd_set_band(int(action["entity"]))
+		J.OP_MOVE_CAMP:
+			_dcc.herd_set_move_camp(facts, bool(action["on"]))
+		J.OP_LEAVE_KILL:
+			_dcc.herd_set_leave_kill(facts, bool(action["on"]))
+		J.OP_START:
+			_dcc.herd_start(facts)
+		J.OP_STOP:
+			_dcc.herd_stop(facts)
+		J.OP_RELEASE:
+			_dcc.herd_release(facts)
+		J.OP_CLAIM:
+			_dcc.herd_claim(facts)
+		J.OP_ORDER:
+			_dcc.herd_open_order(facts)
+			return
+		J.OP_BUILD:
+			_rung.declare_source(band, row, String(action["verb"]))
+		J.OP_CANCEL:
+			_rung.emit_unqueue(band, row)
+		J.OP_EXTEND:
+			_rung.extend_pen(band, facts["herd"])
 		_:
 			return
 	_panel.refresh()

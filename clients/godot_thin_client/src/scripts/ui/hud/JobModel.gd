@@ -30,8 +30,8 @@ static func deposit(gathered: Dictionary) -> Dictionary:
 	var columns := [
 		_hands_column(gathered, take, facts_only),
 		_stand_column(f, chart, facts_only),
-		_kit_column(gathered, kit, facts_only),
-		_priority_column(f, facts_only),
+		kit_column(kit, facts_only),
+		priority_column(f, facts_only),
 		_improve_column(gathered, facts_only),
 	]
 	return {
@@ -43,7 +43,7 @@ static func deposit(gathered: Dictionary) -> Dictionary:
 	}
 
 
-static func _number(value: float) -> String:
+static func number(value: float) -> String:
 	return DetailFormat.format_trimmed(value, HudDepositVocab.CARD_STOCK_DECIMALS)
 
 
@@ -80,8 +80,8 @@ static func _quiet(gathered: Dictionary) -> Array:
 	out.append({"text": HudFormat.band_name(band),
 		"action": action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {}})
 	if bool(f["chief_owned"]):
-		out.append({"text": J.LEADER_SENDS % _leader_says(band, "sends") if bool(f["row_is_chiefs"]) \
-			else J.LEADER_KEEPS % [_leader_says(band, "keeps"), f["material"]],
+		out.append({"text": J.LEADER_SENDS % leader_says(band, "sends") if bool(f["row_is_chiefs"]) \
+			else J.LEADER_KEEPS % [leader_says(band, "keeps"), f["material"]],
 			"action": action(J.OP_ORDER)})
 	elif bool(f["is_working"]):
 		out.append({"text": J.YOU_SEND})
@@ -89,7 +89,7 @@ static func _quiet(gathered: Dictionary) -> Array:
 
 
 ## "the elders send" mid-line; a chief keeps the capital of their name.
-static func _leader_says(band: Dictionary, verb: String) -> String:
+static func leader_says(band: Dictionary, verb: String) -> String:
 	var words := HudOrdersVocab.who_verb(band, verb)
 	return LandPanelModel.lower_first(words) if HudOrdersVocab.is_council(band) else words
 
@@ -110,7 +110,7 @@ static func _verbs(f: Dictionary) -> Array:
 
 # ---- panel columns ---------------------------------------------------------------
 
-static func _column(id: String, name: String, parts: Dictionary) -> Dictionary:
+static func column(id: String, name: String, parts: Dictionary) -> Dictionary:
 	parts["align_foot"] = true
 	parts["width"] = J.PANEL_WIDTHS.get(id, 0.0)
 	parts["min_width"] = J.PANEL_MIN_WIDTHS.get(id, 0.0)
@@ -118,9 +118,11 @@ static func _column(id: String, name: String, parts: Dictionary) -> Dictionary:
 
 
 static func max_stepper(f: Dictionary) -> Dictionary:
-	var value: int = f["max"]
-	var floor_workers := 0 if bool(f["offers_floor"]) else HudDepositVocab.DIG_CREW_MIN
-	var upper := int((f["band"] as Dictionary).get("working_age", 0))
+	return stepper(f["max"], 0 if bool(f["offers_floor"]) else HudDepositVocab.DIG_CREW_MIN,
+		int((f["band"] as Dictionary).get("working_age", 0)))
+
+
+static func stepper(value: int, floor_workers: int, upper: int) -> Dictionary:
 	return {"value": value, "can_lower": value > floor_workers, "can_raise": value < upper,
 		"action": action(J.OP_MAX, {"value": value, "floor": floor_workers, "upper": upper})}
 
@@ -143,7 +145,7 @@ static func _hands_column(gathered: Dictionary, take: Dictionary, facts_only: bo
 		"tooltip": HudFormat.join_tooltip_lines(tips)}
 	if not facts_only:
 		parts["stepper"] = max_stepper(f)
-	return _column("hands", J.HANDS, parts)
+	return column("hands", J.HANDS, parts)
 
 
 static func floor_choices(floor_value: float, enabled: bool, takes: Dictionary = {}) -> Array:
@@ -164,10 +166,10 @@ static func _stand_column(f: Dictionary, chart: Dictionary, facts_only: bool) ->
 	if not bool(f["offers_floor"]):
 		var reachable := HudDepositVocab.reachable_of(deposit)
 		var runway := HudDepositVocab.runway_aside(deposit, f["working_row"])
-		return _column("stand", J.LEFT, {
-			"figure": _number(HudDepositVocab.stock_of(deposit)), "side": J.STOCK_OF % _number(capacity),
+		return column("stand", J.LEFT, {
+			"figure": number(HudDepositVocab.stock_of(deposit)), "side": J.STOCK_OF % number(capacity),
 			"bar": LandPanelModel.bar(reachable, capacity), "note": "",
-			"tooltip": HudFormat.join_tooltip_lines([J.IN_REACH % _number(reachable), runway]),
+			"tooltip": HudFormat.join_tooltip_lines([J.IN_REACH % number(reachable), runway]),
 		})
 	var floor_value: float = f["floor"]
 	var now := HudDepositVocab.stock_of(deposit) / capacity if capacity > 0.0 else 0.0
@@ -181,7 +183,7 @@ static func _stand_column(f: Dictionary, chart: Dictionary, facts_only: bool) ->
 	if not facts_only:
 		parts["choices"] = floor_choices(floor_value, true)
 		parts["drag"] = action(J.OP_FLOOR)
-	return _column("stand", J.STAND, parts)
+	return column("stand", J.STAND, parts)
 
 
 ## Where the standing step cannot reach as deep as the player's setting: `{floor, words}`, else `{}`.
@@ -224,8 +226,8 @@ static func _kit(gathered: Dictionary) -> Dictionary:
 	}
 
 
-static func _kit_column(gathered: Dictionary, kit: Dictionary, facts_only: bool) -> Dictionary:
-	var f: Dictionary = gathered["facts"]
+## `kit` is `{offered, selected, cover, shortfall, name}`.
+static func kit_column(kit: Dictionary, facts_only: bool) -> Dictionary:
 	var offered: Array = kit["offered"]
 	var cover: Dictionary = kit["cover"]
 	var parts := {"tooltip": String(kit["shortfall"])}
@@ -249,7 +251,7 @@ static func _kit_column(gathered: Dictionary, kit: Dictionary, facts_only: bool)
 			"prev": action(J.OP_KIT_STEP, {"ids": ids, "index": index, "direction": -1}),
 			"next": action(J.OP_KIT_STEP, {"ids": ids, "index": index, "direction": 1}),
 			"open": action(J.OP_BIG), "tooltip": String(kit["shortfall"])}
-	return _column("kit", J.KIT, parts)
+	return column("kit", J.KIT, parts)
 
 
 static func priority_choices(current: String) -> Array:
@@ -261,13 +263,13 @@ static func priority_choices(current: String) -> Array:
 	return out
 
 
-static func _priority_column(f: Dictionary, facts_only: bool) -> Dictionary:
+static func priority_column(f: Dictionary, facts_only: bool) -> Dictionary:
 	var parts := {"tooltip": HudWorkVocab.WORK_PRIORITY_HINT}
 	if facts_only:
 		parts["side"] = String(HudWorkVocab.WORK_PRIORITY_FACES.get(f["priority"], ""))
 	else:
 		parts["choices"] = priority_choices(f["priority"])
-	return _column("priority", J.PRIORITY, parts)
+	return column("priority", J.PRIORITY, parts)
 
 
 ## The track as `{name, current, pays, cost, verb, word, tooltip, asides}` rows.
@@ -323,13 +325,13 @@ static func _improve_column(gathered: Dictionary, facts_only: bool) -> Dictionar
 			var op := J.OP_CANCEL if bool(row["building"]) else J.OP_BUILD
 			parts["links"] = [{"text": String(row["word"]), "tooltip": String(row["tooltip"]),
 				"action": action(op, {"verb": row["verb"]})}]
-		return _column("improve", J.IMPROVE, parts)
-	return _column("improve", J.IMPROVE, {"side": J.NO_NEXT})
+		return column("improve", J.IMPROVE, parts)
+	return column("improve", J.IMPROVE, {"side": J.NO_NEXT})
 
 
 # ---- the big view -------------------------------------------------------------
 
-static func _line(text: String, warn: bool = false, tooltip: String = "", link: Dictionary = {}) -> Dictionary:
+static func line(text: String, warn: bool = false, tooltip: String = "", link: Dictionary = {}) -> Dictionary:
 	return {"text": text, "tone": LookStyle.Tone.DANGER if warn else LookStyle.Tone.QUIET,
 		"tooltip": tooltip, "link": link}
 
@@ -372,16 +374,16 @@ static func _sections(gathered: Dictionary, take: Dictionary, kit: Dictionary, f
 		var peak := 0.0
 		for sample in chart.get("samples", PackedFloat32Array()):
 			peak = maxf(peak, float(sample))
-		out.append({J.KIND: J.S_CHART, J.SIDE: 0, "title": J.STAND, "note": J.GROWS % [_number(peak), material],
+		out.append({J.KIND: J.S_CHART, J.SIDE: 0, "title": J.STAND, "note": J.GROWS % [number(peak), material],
 			"model": _dial_model(f), "enabled": not facts_only, "value": floor_value,
 			"choices": floor_choices(floor_value, not facts_only, gathered["floor_takes"]),
 			"stepper": not facts_only})
 	elif not bool(f["offers_floor"]):
 		var reachable := HudDepositVocab.reachable_of(deposit)
 		var stock := HudDepositVocab.stock_of(deposit)
-		out.append({J.KIND: J.S_LEFT, J.SIDE: 0, "title": J.LEFT, "value": _number(stock),
-			"of": J.STOCK_OF % _number(capacity), "stock": stock, "capacity": capacity,
-			"reachable": reachable, "note": J.IN_REACH % _number(reachable)})
+		out.append({J.KIND: J.S_LEFT, J.SIDE: 0, "title": J.LEFT, "value": number(stock),
+			"of": J.STOCK_OF % number(capacity), "stock": stock, "capacity": capacity,
+			"reachable": reachable, "note": J.IN_REACH % number(reachable)})
 	var takes := next_takes(f)
 	if not takes.is_empty():
 		var total := 0.0
@@ -391,7 +393,7 @@ static func _sections(gathered: Dictionary, take: Dictionary, kit: Dictionary, f
 			"title": J.NEXT_ONE if takes.size() == 1 else J.NEXT_TITLE % takes.size(),
 			"sum": (J.NEXT_SUM_CUT_THERE if bool((gathered["take"]["home"] as Dictionary).get(
 				DrawerComposeController.YIELD_MODEL_HOME_RATE, false)) else J.NEXT_SUM)
-				% [_number(total), material], "values": takes})
+				% [number(total), material], "values": takes})
 	var crew: Dictionary = {J.KIND: J.S_CREW, J.SIDE: 0, "figure": str(int(f["staffed_crew"])),
 		"take": String(take["text"]), "words": String(gathered["crew_words"]),
 		"priority": [] if facts_only else priority_choices(f["priority"]),
@@ -401,27 +403,22 @@ static func _sections(gathered: Dictionary, take: Dictionary, kit: Dictionary, f
 	out.append({J.KIND: J.S_NOTES, J.SIDE: 0, "lines": _notes(gathered, take, facts_only)})
 	out.append({J.KIND: J.S_PAINTING, J.SIDE: 1, "painting": gathered["painting"]})
 	out.append({J.KIND: J.S_IMPROVE, J.SIDE: 1, "title": J.IMPROVE, "rows": improve_rows(gathered, facts_only)})
-	var kit_rows := _kit_rows(gathered, kit, facts_only)
-	if not kit_rows.is_empty() or String(kit["shortfall"]) != "":
-		out.append({J.KIND: J.S_KIT, J.SIDE: 1, "title": J.KIT, "rows": kit_rows,
+	var rows_of_kit := kit_rows(gathered, kit, KitRoster.JOB_EXTRACT, deposit, facts_only)
+	if not rows_of_kit.is_empty() or String(kit["shortfall"]) != "":
+		out.append({J.KIND: J.S_KIT, J.SIDE: 1, "title": J.KIT, "rows": rows_of_kit,
 			"short": String(kit["shortfall"])})
 	var party := _party_lines(gathered)
 	if not party.is_empty():
 		out.append({J.KIND: J.S_PARTY, J.SIDE: 1, "title": J.PARTY, "lines": party})
-	var bands: Array = gathered["bands"]
-	if bands.size() > 1:
-		var rows: Array = []
-		for row: Dictionary in bands:
-			var distance := int(row["distance"])
-			rows.append({"name": String(row["name"]), "idle": J.IDLE_HANDS % int(row["idle"]),
-				"distance": "" if distance < 0 else (J.HERE if distance == 0 else _distance_words(distance)),
-				"chosen": int(row["entity"]) == int((f["band"] as Dictionary).get("entity", -1)),
-				"action": action(J.OP_BAND, {"entity": row["entity"]})})
-		out.append({J.KIND: J.S_WHO, J.SIDE: 1, "title": J.WHO, "rows": rows})
+	var who := who_section(gathered)
+	if not who.is_empty():
+		out.append(who)
 	return out
 
 
-static func _kit_rows(gathered: Dictionary, kit: Dictionary, facts_only: bool) -> Array:
+## `source` is what the job is worked on (a deposit or a herd): its default kit and what each kit can do to it.
+static func kit_rows(gathered: Dictionary, kit: Dictionary, job: String, source: Dictionary,
+		facts_only: bool, prefix: String = "") -> Array:
 	var f: Dictionary = gathered["facts"]
 	var band: Dictionary = f["band"]
 	var names: Dictionary = gathered["items"]
@@ -431,8 +428,11 @@ static func _kit_rows(gathered: Dictionary, kit: Dictionary, facts_only: bool) -
 		var entry: Dictionary = entry_variant
 		var id := String(entry.get(KitRoster.KIT_ID_KEY, ""))
 		var items: Array = []
-		var cover := KitRoster.coverage(entry, band, KitRoster.JOB_EXTRACT, f["staffed_crew"],
-			f["working_row"])
+		var cover := KitRoster.coverage(entry, band, job, f["staffed_crew"], f["working_row"])
+		# A working's list is already the kits it offers; a herd's carries the ones that cannot work it.
+		var offer: Dictionary = KitRoster.kit_offer(f["kits"], entry, job, source, prefix) \
+			if job == KitRoster.JOB_HUNT else {}
+		var offered := bool(offer.get(KitRoster.OFFER_OFFERED_KEY, true))
 		var crew := int(cover.get(KitRoster.COVERAGE_CREW, f["staffed_crew"]))
 		for item_variant in KitRoster.kit_item_ids(entry):
 			var item := String(item_variant)
@@ -440,30 +440,46 @@ static func _kit_rows(gathered: Dictionary, kit: Dictionary, facts_only: bool) -
 			if owned == DetailFormat.KIT_UNITS_UNSTATED:
 				continue
 			var held := mini(owned, crew)
-			items.append({"text": J.OF_ITEMS % [held, crew, _items_word(String(names.get(item, item)), crew)],
+			items.append({"text": J.OF_ITEMS % [held, crew, items_word(String(names.get(item, item)), crew)],
 				"held": held, "crew": crew})
 		out.append({"name": KitRoster.kit_display_name(entry), "chosen": entry == selected, "items": items,
-			"id": id, "tooltip": J.DEFAULT_KIT if id == KitRoster.default_kit_for(KitRoster.JOB_EXTRACT, f["deposit"],
-				String(f["default_kit"])) else "",
-			"enabled": not facts_only, "action": action(J.OP_KIT, {"id": id})})
+			"id": id, "tooltip": String(offer.get(KitRoster.OFFER_REASON_KEY, "")) if not offered else (J.DEFAULT_KIT \
+				if id == KitRoster.default_kit_for(job, source, String(f["default_kit"])) else ""),
+			"enabled": offered and not facts_only, "action": action(J.OP_KIT, {"id": id})})
 	return out
 
 
-static func _items_word(name: String, count: int) -> String:
+static func items_word(name: String, count: int) -> String:
 	var word := name.to_lower()
 	return word if count == 1 or word.ends_with(J.PLURAL_SUFFIX) else word + J.PLURAL_SUFFIX
 
 
 ## Hexes in a straight line, the one measure of how far a band is from the work.
-static func _distance_words(distance: int) -> String:
+static func distance_words(distance: int) -> String:
 	return J.ONE_AWAY if distance == 1 else J.AWAY % distance
 
 
-static func _distance_of(gathered: Dictionary, band: Dictionary) -> int:
+static func distance_of(gathered: Dictionary, band: Dictionary) -> int:
 	for row: Dictionary in gathered["bands"]:
 		if int(row["entity"]) == int(band.get("entity", -1)):
 			return int(row["distance"])
 	return -1
+
+
+## The bands that could send hands, `{}` with only one.
+static func who_section(gathered: Dictionary) -> Dictionary:
+	var f: Dictionary = gathered["facts"]
+	var bands: Array = gathered["bands"]
+	if bands.size() < 2:
+		return {}
+	var rows: Array = []
+	for row: Dictionary in bands:
+		var distance := int(row["distance"])
+		rows.append({"name": String(row["name"]), "idle": J.IDLE_HANDS % int(row["idle"]),
+			"distance": "" if distance < 0 else (J.HERE if distance == 0 else distance_words(distance)),
+			"chosen": int(row["entity"]) == int((f["band"] as Dictionary).get("entity", -1)),
+			"action": action(J.OP_BAND, {"entity": row["entity"]})})
+	return {J.KIND: J.S_WHO, J.SIDE: 1, "title": J.WHO, "rows": rows}
 
 
 static func _party_lines(gathered: Dictionary) -> Array:
@@ -474,25 +490,30 @@ static func _party_lines(gathered: Dictionary) -> Array:
 		return out
 	var state := String(view.get("state", ""))
 	if state == ForecastQuery.STATE_PENDING:
-		out.append(_line(HudComposeVocab.WORK_PARTY_PENDING))
+		out.append(line(HudComposeVocab.WORK_PARTY_PENDING))
 		return out
 	if state == ForecastQuery.STATE_FAILED:
-		out.append(_line(HudComposeVocab.FORECAST_FAILED_FORMAT % String(view.get("error", "")), true))
+		out.append(line(HudComposeVocab.FORECAST_FAILED_FORMAT % String(view.get("error", "")), true))
 		return out
 	var answer: Dictionary = view.get("answer", {})
 	if not bool(answer.get("posts_a_party", false)):
 		return out
-	var distance := _distance_of(gathered, f["band"])
+	var distance := distance_of(gathered, f["band"])
 	if distance <= 0:
 		return out
-	var text := J.FAR % _distance_words(distance)
+	out.append(line(far_words(distance, answer)))
+	return out
+
+
+## `12 hexes away · first load home in 4 turns`.
+static func far_words(distance: int, answer: Dictionary) -> String:
+	var text := J.FAR % distance_words(distance)
 	var first_load := int(answer.get("first_load_turn", 0))
 	if first_load > 0:
 		text += HudComposeVocab.WORK_PARTY_FIRST_LOAD_CLAUSE_FORMAT % (HudComposeVocab.WORK_PARTY_TURNS_ONE \
 			if first_load == HudComposeVocab.WORK_PARTY_COUNT_SINGULAR \
 			else HudComposeVocab.WORK_PARTY_TURNS_FORMAT % first_load)
-	out.append(_line(text))
-	return out
+	return text
 
 
 static func _notes(gathered: Dictionary, take: Dictionary, facts_only: bool) -> Array:
@@ -504,62 +525,62 @@ static func _notes(gathered: Dictionary, take: Dictionary, facts_only: bool) -> 
 	var strip: Dictionary = gathered["strip"]
 	var lines: Array = []
 	if String(take["note"]) != "":
-		lines.append(_line(String(take["note"])))
+		lines.append(line(String(take["note"])))
 	if bool(take["overdraw"]):
-		lines.append(_line(LandPanelModel.sentence_case(HudComposeVocab.LOCAL_EXTRACT_OVERDRAW_NOTE), true,
+		lines.append(line(LandPanelModel.sentence_case(HudComposeVocab.LOCAL_EXTRACT_OVERDRAW_NOTE), true,
 			String(HudDepositVocab.deposit_verdict(deposit, f["ladder"], f["working_row"])["text"])))
 	for row_variant in gathered["take"]["model"].get(DrawerComposeController.YIELD_MODEL_ROWS, []):
 		var settled: Dictionary = row_variant
 		if settled.has(SourceForecast.YIELD_ROW_AFTER) \
 				and String(settled.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == material:
-			lines.append(_line(J.SETTLES % [SourceForecast.format_magnitude(
+			lines.append(line(J.SETTLES % [SourceForecast.format_magnitude(
 				float(settled[SourceForecast.YIELD_ROW_AFTER])), material]))
 	var home: Dictionary = gathered["take"]["home"]
 	if bool(home.get(DrawerComposeController.YIELD_MODEL_HOME_RATE, false)):
 		for row_variant in gathered["take"]["model"].get(DrawerComposeController.YIELD_MODEL_ROWS, []):
 			var row: Dictionary = row_variant
 			if String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == material:
-				lines.append(_line(HudDepositVocab.DEPOSIT_TAKE_AT_SOURCE_FORMAT % [
+				lines.append(line(HudDepositVocab.DEPOSIT_TAKE_AT_SOURCE_FORMAT % [
 					SourceForecast.format_magnitude(float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0))), material]))
 	if bool(chart.get("known", false)):
-		lines.append(_line(HudFormat.floor_hint(float(chart.get("floor", 0.0)), HudConst.LABOR_KIND_EXTRACT,
+		lines.append(line(HudFormat.floor_hint(float(chart.get("floor", 0.0)), HudConst.LABOR_KIND_EXTRACT,
 			material)))
 		var teaching: Dictionary = chart.get("teaching_note", {})
 		if String(teaching.get("text", "")) != "":
-			lines.append(_line(String(teaching["text"])))
+			lines.append(line(String(teaching["text"])))
 	else:
 		var verdict := HudDepositVocab.deposit_verdict(deposit, f["ladder"], f["working_row"])
-		lines.append(_line(String(verdict["text"])))
+		lines.append(line(String(verdict["text"])))
 		var runway := HudDepositVocab.runway_aside(deposit, f["working_row"])
 		if runway != "":
-			lines.append(_line(runway))
+			lines.append(line(runway))
 	if String(f["cap_note"]) != "":
-		lines.append(_line(String(f["cap_note"])))
+		lines.append(line(String(f["cap_note"])))
 	var preview: Dictionary = gathered["preview"]
 	if not preview.is_empty():
-		lines.append(_line(String(preview["text"]), bool(preview["warn"]), String(preview["tip"])))
+		lines.append(line(String(preview["text"]), bool(preview["warn"]), String(preview["tip"])))
 	var dig := HudWorkVocab.dig_load_line(f["working_row"], material) if bool(f["is_working"]) else ""
 	if dig != "":
-		lines.append(_line(dig))
+		lines.append(line(dig))
 	for warning in strip.get(WorkStrip.M_WARN_LINES, []):
-		lines.append(_line(String(warning), true))
+		lines.append(line(String(warning), true))
 	if String(strip.get(WorkStrip.M_INFO_TIP, "")) != "":
-		lines.append(_line(String(strip[WorkStrip.M_INFO_TIP])))
+		lines.append(line(String(strip[WorkStrip.M_INFO_TIP])))
 	if String(strip.get(WorkStrip.M_HANDS_TO_BENCH, "")) != "":
-		lines.append(_line(String(strip[WorkStrip.M_HANDS_TO_BENCH]), true))
+		lines.append(line(String(strip[WorkStrip.M_HANDS_TO_BENCH]), true))
 	var row: Dictionary = strip.get(WorkStrip.M_ROW, {})
 	if String(row.get("foreign_build", "")) != "":
-		lines.append(_line(String(row["foreign_build"]), true))
+		lines.append(line(String(row["foreign_build"]), true))
 	if String(row.get("note", "")) != "":
-		lines.append(_line(String(row["note"]), true))
+		lines.append(line(String(row["note"]), true))
 	if String(row.get("muted_note", "")) != "":
-		lines.append(_line(String(row["muted_note"])))
+		lines.append(line(String(row["muted_note"])))
 	# A leader's order for this material: the offer to hand it back, or that hand work counts toward it.
 	if bool(f["has_orders"]) and not facts_only:
 		if not bool(f["chief_owned"]):
-			lines.append(_line(HudOrdersVocab.OFFER_MATERIAL_FORMAT % [HudOrdersVocab.who(band), material],
+			lines.append(line(HudOrdersVocab.OFFER_MATERIAL_FORMAT % [HudOrdersVocab.who(band), material],
 				false, "", {"word": J.HAND_IT % HudOrdersVocab.who_lower(band),
 				"action": action(J.OP_CLAIM, {"whole": true})}))
 		elif not bool(f["has_row"]):
-			lines.append(_line(BandOrdersSheets.no_row_words(band, material)))
+			lines.append(line(BandOrdersSheets.no_row_words(band, material)))
 	return lines

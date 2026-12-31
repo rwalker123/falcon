@@ -203,6 +203,19 @@ func _emit_extend_pen(band: Dictionary, herd: Dictionary) -> void:
         "y": y,
     })
 
+# ---- a job's own presses ----------------------------------------------------------------------------
+
+## `Build` on a herd's next rung, `Cancel` on the one in hand, and the pen's next ring: the track's
+## presses on a job's row (`model` is the source's work row).
+func declare_source(band: Dictionary, model: Dictionary, rung: String) -> void:
+    _emit_ready_declaration(band, model, rung)
+
+func extend_pen(band: Dictionary, herd: Dictionary) -> void:
+    _emit_extend_pen(band, herd)
+
+func max_builders_by_rung() -> Dictionary:
+    return _max_builders_by_rung()
+
 # ---- the deposit track -----------------------------------------------------------------------------
 
 ## The deposit branches' catalog as ordered rows, `[]` before any snapshot has arrived.

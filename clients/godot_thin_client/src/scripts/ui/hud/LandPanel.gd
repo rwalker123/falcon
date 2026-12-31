@@ -354,6 +354,12 @@ func _set_heading(width: float) -> void:
 		var part := {"text": String(quiet["text"]), "action": quiet.get("action", {}),
 			"tone": quiet.get("tone", LookStyle.Tone.QUIET), "tooltip": String(quiet.get("tooltip", "")),
 			"big": false}
+		# A switch (`chosen`) is underlined gold when on and plain quiet ink when off.
+		if quiet.has("chosen"):
+			part["chosen"] = quiet["chosen"]
+			part["plain"] = not bool(quiet["chosen"])
+			if bool(quiet["chosen"]):
+				part["tone"] = LookStyle.Tone.INK
 		if tight and quiet.has("short"):
 			part["text"] = String(quiet["short"])
 			part["tooltip"] = "%s\n%s" % [quiet["text"], part["tooltip"]]
@@ -457,7 +463,9 @@ func _dress_heading(button: Button, part: Dictionary) -> void:
 	button.mouse_default_cursor_shape = Control.CURSOR_ARROW if action.is_empty() \
 		else Control.CURSOR_POINTING_HAND
 	button.tooltip_text = String(part.get("tooltip", ""))
-	(button as LookStyle.LookLink).plain = bool(part.get("plain", false))
+	var link := button as LookStyle.LookLink
+	link.marked = bool(part.get("chosen", false))
+	link.plain = bool(part.get("plain", false))
 	button.queue_redraw()
 
 
