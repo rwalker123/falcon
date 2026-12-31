@@ -550,7 +550,7 @@ static func _improve_cell(width: float) -> Label:
 func _fill_kit(root: Control, data: Dictionary) -> void:
 	_title(root, String(data["title"]))
 	var rows: Array = data["rows"]
-	var box := _part(root, "Rows", func() -> Control: return _stack(0)) as VBoxContainer
+	var box := _part(root, "Rows", func() -> Control: return _stack(J.KIT_GAP)) as VBoxContainer
 	_trim(box, rows.size())
 	for index in rows.size():
 		if index >= box.get_child_count():
@@ -558,6 +558,8 @@ func _fill_kit(root: Control, data: Dictionary) -> void:
 			made.custom_minimum_size.y = J.KIT_ROW
 			var choices := LookStyle.choices()
 			choices.custom_minimum_size.x = J.KIT_NAME_WIDTH
+			# The underline sits under the name, at the top beside the first item.
+			choices.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			choices.picked.connect(func(meta: Variant) -> void: action_requested.emit(meta, choices))
 			made.add_child(choices)
 			# Items wrap under one another where the column is narrow.
@@ -580,7 +582,11 @@ func _fill_kit(root: Control, data: Dictionary) -> void:
 			if i >= holder.get_child_count():
 				var item := _stack(2)
 				item.custom_minimum_size.x = J.ITEM_WIDTH
-				item.add_child(LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))
+				var item_words := LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET)
+				# As tall as the kit's name beside it, so the two read on one line.
+				item_words.custom_minimum_size.y = LookStyle.HIT_HEIGHT
+				item_words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				item.add_child(item_words)
 				item.add_child(LookStyle.bar(0.0, 1.0))
 				holder.add_child(item)
 			var short: bool = int(items[i]["held"]) < int(items[i]["crew"])

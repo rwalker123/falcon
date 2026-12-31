@@ -1540,10 +1540,21 @@ static func shortfall_line(kits: Array, kit: Dictionary, band: Dictionary, job: 
 
 const COVERAGE_HELD := "held"
 const COVERAGE_CREW := "crew"
+const COVERAGE_ITEMS := "items"
 
 ## How many of `crew` this kit outfits, `{held, crew}` — `{}` where it carries nothing, the band states no
-## count, or there is nobody to outfit. `shortfall_line` and the job's `N of M equipped` read this.
+## count, or there is nobody to outfit. It is the scarcest item of `item_coverage`.
 static func coverage(kit: Dictionary, band: Dictionary, job: String,
+		crew: int = KIT_CREW_UNCOMPOSED, row: Dictionary = {}) -> Dictionary:
+	var found := item_coverage(kit, band, job, crew, row)
+	if found.is_empty():
+		return {}
+	var counts: Array = (found[COVERAGE_ITEMS] as Dictionary).values()
+	return {COVERAGE_HELD: int(counts.min()), COVERAGE_CREW: int(found[COVERAGE_CREW])}
+
+
+## The same question item by item, `{crew, items: {item_id: held}}` in the kit's own order.
+static func item_coverage(kit: Dictionary, band: Dictionary, job: String,
 		crew: int = KIT_CREW_UNCOMPOSED, row: Dictionary = {}) -> Dictionary:
 	var items := kit_item_ids(kit)
 	if items.is_empty():
@@ -1560,8 +1571,9 @@ static func coverage(kit: Dictionary, band: Dictionary, job: String,
 		# claim kit for work bare by design, so a row whose every CLAIMED line is filled is not short
 		# however many of its hands hold nothing (`row_toe_is_short`).
 		var full: bool = int(committed[ROW_COVERAGE_SHORT_KEY]) <= 0 or not row_toe_is_short(row)
-		return {COVERAGE_HELD: int(committed[ROW_COVERAGE_CREW_KEY]) if full
-			else int(committed[ROW_COVERAGE_HELD_KEY]), COVERAGE_CREW: int(committed[ROW_COVERAGE_CREW_KEY])}
+		var total := int(committed[ROW_COVERAGE_CREW_KEY])
+		var held_row := total if full else int(committed[ROW_COVERAGE_HELD_KEY])
+		return {COVERAGE_CREW: total, COVERAGE_ITEMS: _row_item_counts(items, row, total, held_row)}
 	var on_job := crew
 	# **A CREW IS BEING COMPOSED** — so the store is counted against it, and the units already out with
 	# the band's committed rows are not part of the store this party can draw on. A host with no
@@ -1581,25 +1593,45 @@ static func coverage(kit: Dictionary, band: Dictionary, job: String,
 	# **COMPLETE OUTFITS — the `min` over every item the kit carries.** A Stalking kit is spears AND a
 	# sled, so three spears and no sled field ZERO kits; counting the scarcest item and naming it
 	# reported three.
-	var held := -1
+	var frees := {}
 	for item_variant in items:
 		var item_id := String(item_variant)
 		var owned := DetailFormat.kit_units_owned(band, item_id)
 		if owned == DetailFormat.KIT_UNITS_UNSTATED:
 			return {}
-		var free := maxi(owned - _published_workers_holding(band, item_id) + released, 0) \
+		frees[item_id] = maxi(owned - _published_workers_holding(band, item_id) + released, 0) \
 			if net_committed else owned
-		if held < 0 or free < held:
-			held = free
 		if on_job <= KIT_CREW_UNCOMPOSED:
 			# No party is being composed, so the published pair is the reading — the head count of the
 			# rows carrying the item, which is what the sim divided its own `workersHolding` against.
 			on_job = maxi(on_job, _published_on_quoted_job(band, item_id))
-	if on_job <= 0 or held < 0:
+	if on_job <= 0:
 		return {}
 	# **CAPPED AT THE CREW**: five spears and one hunter is `1 of 1`, never `5 of 1` — the question is
 	# how much of THIS party is outfitted, not how deep the store is.
-	return {COVERAGE_HELD: mini(held, on_job), COVERAGE_CREW: on_job}
+	for item_id: String in frees:
+		frees[item_id] = mini(int(frees[item_id]), on_job)
+	return {COVERAGE_CREW: on_job, COVERAGE_ITEMS: frees}
+
+
+## A committed row's count per item: the line it is shortest of holds `held`, the rest what their own
+## line leaves them.
+static func _row_item_counts(items: Array, row: Dictionary, crew: int, held: int) -> Dictionary:
+	var shorts := HudWorkVocab.toe_short_by_item(row.get(SourceForecast.ASSIGNMENT_KIT_TOE_KEY, []))
+	var worst := 0.0
+	for item_variant in items:
+		worst = maxf(worst, float(shorts.get(String(item_variant), 0.0)))
+	var out := {}
+	for item_variant in items:
+		var item_id := String(item_variant)
+		var short := float(shorts.get(item_id, 0.0))
+		if held >= crew or (worst > 0.0 and short <= 0.0):
+			out[item_id] = crew
+		elif short >= worst:
+			out[item_id] = held
+		else:
+			out[item_id] = clampi(crew - ceili(short), held, crew)
+	return out
 
 
 ## ⛔ **THE BAND'S GEAR STATE FOR ONE KIT, AS A CACHE KEY TERM** — `spears=9@17|sled=17@17`, or `""`

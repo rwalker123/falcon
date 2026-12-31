@@ -34,13 +34,34 @@ static func deposit(gathered: Dictionary) -> Dictionary:
 		priority_column(f, facts_only),
 		_improve_column(gathered, facts_only),
 	]
-	return {
+	return plain({
 		"title": material.capitalize(),
 		"quiet": _quiet(gathered),
 		"verbs": _verbs(f),
 		"columns": columns,
 		"sections": _sections(gathered, take, kit, facts_only),
-	}
+	})
+
+
+## A job says `a turn` and `about`, never `/turn` or `≈`: every string of a model, reworded.
+static func plain(value: Variant) -> Variant:
+	if value is String:
+		var said := value as String
+		if said.ends_with(J.UPKEEP_TAIL):
+			said = said.trim_suffix(J.UPKEEP_TAIL).replace(J.PRICE_JOIN, J.THEN_JOIN) + J.PER_TURN
+		return said.replace(J.ABOUT_GLYPH + " ", J.ABOUT).replace(J.ABOUT_GLYPH, J.ABOUT) \
+			.replace(" " + J.PER_TURN, " " + J.A_TURN).replace(J.PER_TURN, " " + J.A_TURN)
+	if value is Dictionary:
+		var table: Dictionary = (value as Dictionary).duplicate()
+		for key in table:
+			table[key] = plain(table[key])
+		return table
+	if value is Array:
+		var list: Array = (value as Array).duplicate()
+		for index in list.size():
+			list[index] = plain(list[index])
+		return list
+	return value
 
 
 static func number(value: float) -> String:
@@ -247,7 +268,11 @@ static func kit_column(kit: Dictionary, facts_only: bool) -> Dictionary:
 		var ids: Array = []
 		for entry_variant in offered:
 			ids.append(String((entry_variant as Dictionary).get(KitRoster.KIT_ID_KEY, "")))
-		parts["pick"] = {"label": String(kit["name"]), "can_step": offered.size() > 1, "can_open": true,
+		# The column is already titled Kit; `No kit` keeps its words.
+		var label := String(kit["name"])
+		if label != J.NO_KIT:
+			label = label.trim_suffix(J.KIT_SUFFIX)
+		parts["pick"] = {"label": label, "can_step": offered.size() > 1, "can_open": true,
 			"prev": action(J.OP_KIT_STEP, {"ids": ids, "index": index, "direction": -1}),
 			"next": action(J.OP_KIT_STEP, {"ids": ids, "index": index, "direction": 1}),
 			"open": action(J.OP_BIG), "tooltip": String(kit["shortfall"])}
@@ -428,18 +453,15 @@ static func kit_rows(gathered: Dictionary, kit: Dictionary, job: String, source:
 		var entry: Dictionary = entry_variant
 		var id := String(entry.get(KitRoster.KIT_ID_KEY, ""))
 		var items: Array = []
-		var cover := KitRoster.coverage(entry, band, job, f["staffed_crew"], f["working_row"])
+		var cover := KitRoster.item_coverage(entry, band, job, f["staffed_crew"], f["working_row"])
 		# A working's list is already the kits it offers; a herd's carries the ones that cannot work it.
 		var offer: Dictionary = KitRoster.kit_offer(f["kits"], entry, job, source, prefix) \
 			if job == KitRoster.JOB_HUNT else {}
 		var offered := bool(offer.get(KitRoster.OFFER_OFFERED_KEY, true))
-		var crew := int(cover.get(KitRoster.COVERAGE_CREW, f["staffed_crew"]))
-		for item_variant in KitRoster.kit_item_ids(entry):
-			var item := String(item_variant)
-			var owned := DetailFormat.kit_units_owned(band, item)
-			if owned == DetailFormat.KIT_UNITS_UNSTATED:
-				continue
-			var held := mini(owned, crew)
+		var counts: Dictionary = cover.get(KitRoster.COVERAGE_ITEMS, {})
+		for item: String in counts:
+			var crew := int(cover[KitRoster.COVERAGE_CREW])
+			var held := int(counts[item])
 			items.append({"text": J.OF_ITEMS % [held, crew, items_word(String(names.get(item, item)), crew)],
 				"held": held, "crew": crew})
 		out.append({"name": KitRoster.kit_display_name(entry), "chosen": entry == selected, "items": items,

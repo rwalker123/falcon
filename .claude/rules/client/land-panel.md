@@ -176,6 +176,9 @@ sheet.
 - **A job's hex is left in sight**: opening one, stepping to the next and going back to the ground each emit
   `HudLayer.selection_in_sight_requested`, which `Main` gives `MapView.keep_selection_in_sight`.
 - **Distance is hexes in a straight line** (`JobModel`), in The party and in Who alike.
+- **Kit bars count this job's hands** (`KitRoster.item_coverage`): the scarcest item is the kit's `N of M
+  equipped`. The stepper drops ` kit` from the name; the big view keeps it.
+- **A job says `a turn` and `about`** (`JobModel.plain`), never `/turn` or `≈`.
 - **Past the band's reach the take is what reaches home**: `none reaches home` at zero, `under 0.1 <material>`
   where it prints as zero, and nothing while the answer is awaited.
   The next turns' sum counts what is cut at the working, and says `cut there`.
@@ -190,6 +193,10 @@ sheet.
 - **Columns:** Hands or Herders, Leave standing, Kit, Priority (none on a follow hunt), Feed (a pen),
   Improve. `Move camp` is a switch in the heading, gold under it when on.
 - **Turn bars stand only on a worked row's arrival schedule**; a new hunt states its take in words.
+- **A worked herd states its row's published rates**, the Work tab's. The forecast is for a new hunt and a
+  floor drag. A good that brings nothing is not listed.
+- **The notes drop what a herd's job cannot mean**: no limit sentence on a managed herd, no `is lost`
+  countdown (no animal rung's meter decays), and losing animals is one line.
 - **The hunt sheet is opened by the harnesses alone.**
 
 ## The glass

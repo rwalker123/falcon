@@ -87,6 +87,19 @@ const NEXT_SUM_CUT_THERE := "+%s %s cut there"
 const NEXT_AXIS := "next"
 const GROWS := "grows %s %s a turn at best"
 const TAKE := "+%s %s"
+## A good too small for two decimals, a crew that brings nothing, and the end of a rate.
+const HERD_UNDER := "under 0.01 %s"
+const NOTHING_YET := "nothing yet"
+const A_TURN := "a turn"
+const PER_TURN := "/turn"
+## A rung's price `250 work · 1.5/turn upkeep` reads `250 work, then 1.5 a turn` in a job.
+const UPKEEP_TAIL := "/turn upkeep"
+const PRICE_JOIN := " · "
+const THEN_JOIN := ", then "
+const ABOUT := "about "
+const ABOUT_GLYPH := "≈"
+## Dropped from a kit's name under the Kit column's own title.
+const KIT_SUFFIX := " kit"
 ## A rate home too small to print, and none at all.
 const UNDER_TAKE := "under 0.1 %s"
 const NONE_HOME := "none reaches home"
@@ -117,6 +130,15 @@ const LEAVE_IT := "Leave it"
 const LEAVING := "leaving the kill"
 const ONCE := "%s: %s"
 const NEXT_SUM_FOOD := "+%s food"
+const KEEPING_TAKES_ONE := "Keeping them takes 1 hand."
+const KEEPING_TAKES := "Keeping them takes %d hands."
+const ADD_HERDERS := "%s: add herders."
+const DRIFTING_NOW := "Animals are drifting off"
+## The job's own wording of the take's binding limit.
+const LIMIT_CREW := "These %s bring down about %s %s a turn%s."
+const LIMIT_ONE_EVERY := "These %s bring down about one %s every %d turns."
+const LIMIT_BREEDS := "The herd breeds back about %s %s a turn."
+const LIMIT_ROOM := "Only about %s %s stand above your floor — lower it, or let the herd grow."
 const EXTEND_PEN := "Extend the pen"
 const RING_PROGRESS := "extending, %d%%"
 const MAX_BUILDERS := "At most %d builders."
@@ -166,6 +188,8 @@ const IMPROVE_NAME_WIDTH := 158.0
 const IMPROVE_PAYS_WIDTH := 150.0
 const KIT_ROW := 52.0
 const KIT_NAME_WIDTH := 188.0
+## Between one kit's items and the next kit's.
+const KIT_GAP := 26
 const WHO_CELL_WIDTH := 104.0
 const ITEM_WIDTH := 144.0
 const ITEM_BAR_HEIGHT := 7.0
@@ -175,4 +199,4 @@ const PANEL_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority":
 ## A herd's rung names are long, and their cost stands beside them.
 const HERD_IMPROVE_WIDTH := 290.0
 ## …and what a column's own controls need, below which the next column goes to the next page.
-const PANEL_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0}
+const PANEL_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0, "kit": 176.0}

@@ -1455,7 +1455,7 @@ func _deposit_kit_states() -> void:
 					% [items],
 				_default_kit_names() == [WOODCUTTING_KIT_NAME])
 			h._assert_hud("…and opening on it (%s)" % _kit_face(),
-				_kit_face() == WOODCUTTING_KIT_NAME)
+				_kit_face() == WOODCUTTING_KIT_NAME.trim_suffix(Job.KIT_SUFFIX))
 		await h._save("workings_forestry_kit")
 		h._assert_hud("…and the commit carries `kit %s`" % WOODCUTTING_KIT_ID,
 			(await _committed_line()).ends_with(" kit %s" % WOODCUTTING_KIT_ID))
@@ -1507,7 +1507,7 @@ func _deposit_kit_states() -> void:
 				_default_kit_names() == [SLED_KIT_NAME])
 			h._assert_hud("…and opening on it, the wood's `woodcutting` pick dropped with the source (%s)"
 					% _kit_face(),
-				_kit_face() == SLED_KIT_NAME)
+				_kit_face() == SLED_KIT_NAME.trim_suffix(Job.KIT_SUFFIX))
 		await h._save("workings_extraction_kit")
 		h._assert_hud("…and the commit carries `kit %s`" % SLED_KIT_ID,
 			(await _committed_line()).ends_with(" kit %s" % SLED_KIT_ID))

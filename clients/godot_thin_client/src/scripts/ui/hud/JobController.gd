@@ -317,7 +317,7 @@ func _gather_herd(facts: Dictionary, panel: Dictionary) -> Dictionary:
 			String(row.get("improvement", "")), knowledge, band, labels),
 		"ring": ring, "builders": _rung.max_builders_by_rung(), "preview": _dcc.staffing_line(facts),
 		"care": _panel.herd_care_lines(herd), "bands": _dcc.deposit_bands(tile), "items": _item_names,
-		"floor_takes": _dcc.herd_floor_hovers(facts), "panel": panel, "painting": panel.get("painting", {}),
+		"floor_takes": _dcc.herd_floor_hovers(facts), "dragging": _dragging, "panel": panel, "painting": panel.get("painting", {}),
 	}
 
 

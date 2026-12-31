@@ -677,13 +677,17 @@ func _hunt_binding_limit(herd: Dictionary, band: Dictionary, floor: float, dw: D
         # than it can carry home — the state the waste note beside it already explains.
         var take := float(dw[CREW_TAKE_ANIMALS])
         return {"severity": SourceForecast.VERDICT_SLOW,
+            LIMIT_KIND: LIMIT_BY_CREW, LIMIT_ANIMALS: take, LIMIT_QUARRY: quarry,
+            LIMIT_NOUN: crew_noun, LIMIT_SPREAD: _hunt_take_spread(dw),
             "text": HudComposeVocab.HUNT_LIMIT_CREW_FORMAT % [
                 crew_noun, DetailFormat.animal_rate_face(take), quarry, _hunt_take_spread(dw)]}
     if sustainable <= room_animals:
         return {"severity": SourceForecast.VERDICT_OK,
+            LIMIT_KIND: LIMIT_BY_GROWTH, LIMIT_ANIMALS: sustainable, LIMIT_QUARRY: quarry,
             "text": HudComposeVocab.HUNT_LIMIT_SUSTAINABLE_FORMAT % [
                 DetailFormat.animal_rate_face(sustainable), quarry]}
     return {"severity": SourceForecast.VERDICT_OK,
+        LIMIT_KIND: LIMIT_BY_ROOM, LIMIT_ANIMALS: room_animals, LIMIT_QUARRY: quarry,
         "text": HudComposeVocab.HUNT_LIMIT_ROOM_FORMAT % [
             DetailFormat.animal_rate_face(room_animals), quarry]}
 
@@ -1196,6 +1200,16 @@ const WORK_PARTY_LEAVE_KILL_KEY := "leave_kill"
 # ---- WHAT `_hunt_delivered` ANSWERS BESIDE THE DELIVERED BIOMASS ----------------------
 ## **THE REPLY HAS NOT LANDED**, told apart from an unavailable take so the caller can state nothing
 ## instead of degrading to a smoothed rate composed without the fight. See that function's guard.
+## The parts of `_hunt_binding_limit`'s sentence, for a surface that words it itself.
+const LIMIT_KIND := "limit_kind"
+const LIMIT_ANIMALS := "limit_animals"
+const LIMIT_QUARRY := "limit_quarry"
+const LIMIT_NOUN := "limit_noun"
+const LIMIT_SPREAD := "limit_spread"
+const LIMIT_BY_CREW := "crew"
+const LIMIT_BY_GROWTH := "growth"
+const LIMIT_BY_ROOM := "room"
+
 const CREW_TAKE_UNANSWERED := "crew_take_unanswered"
 ## The quantised take and its band, in ANIMALS per turn — the sim's row through the caller's own two
 ## arms. `CREW_TAKE_BROUGHT_DOWN` is the sim's arm alone, unclamped, for the binding-limit comparison.

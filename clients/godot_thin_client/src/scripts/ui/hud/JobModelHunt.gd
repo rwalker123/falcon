@@ -4,7 +4,7 @@ extends RefCounted
 ## **What a herd's job says**, data in and a Dictionary out, in `JobModel`'s shape. `gathered`: `facts`
 ## (`herd_facts`), `take` (`herd_yield`), `strip` (`WorkStrip` model), `crew_words`, `track`
 ## (`RungLadder.track` rows), `ring` (the pen's next ring row, `{}` with none), `builders` (most builders by
-## rung), `preview` (`staffing_line`), `care` (keeping lines), `bands`, `items`, `floor_takes`, `panel` (the
+## rung), `preview` (`staffing_line`), `care` (keeping lines), `bands`, `items`, `floor_takes`, `dragging`, `panel` (the
 ## herd's own panel facts) and `painting`.
 
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
@@ -33,13 +33,13 @@ static func herd(gathered: Dictionary) -> Dictionary:
 		column["width"] = J.PANEL_WIDTHS.get("priority", 0.0)
 		columns.append(column)
 	columns.append(_improve_column(rows))
-	return {
+	return JobModel.plain({
 		"title": String((gathered["panel"] as Dictionary).get("heading", "")),
 		"quiet": _quiet(gathered),
 		"verbs": _verbs(f),
 		"columns": columns,
 		"sections": _sections(gathered, rows, kit, facts_only),
-	}
+	})
 
 
 static func _panel_column(gathered: Dictionary, id: String) -> Dictionary:
@@ -77,29 +77,85 @@ static func _rows_of(gathered: Dictionary) -> Array:
 	return (gathered["take"]["home"] as Dictionary).get(DrawerComposeController.YIELD_MODEL_ROWS, [])
 
 
+static func _work_row(gathered: Dictionary) -> Dictionary:
+	return (gathered["strip"] as Dictionary).get(WorkStrip.M_ROW, {})
+
+
+## A herd already worked states its own row's published rates, the Work tab's; the forecast answers for a
+## new hunt and while the floor is being dragged.
+static func _states_the_row(gathered: Dictionary) -> bool:
+	var f: Dictionary = gathered["facts"]
+	return bool(f["is_working"]) and not bool(f["needs_hunt"]) and not bool(gathered.get("dragging", false)) \
+		and bool(_work_row(gathered).get("has_yield", false))
+
+
+static func _has_answer(gathered: Dictionary) -> bool:
+	return _states_the_row(gathered) or _answered(gathered["facts"])
+
+
+## The forecast's caravan brings no food home.
+static func _forecast_none_home(gathered: Dictionary) -> bool:
+	if not bool((gathered["take"]["home"] as Dictionary).get(DrawerComposeController.YIELD_MODEL_HOME_RATE,
+			false)):
+		return false
+	for row: Dictionary in _rows_of(gathered):
+		if String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == SourceForecast.YIELD_ACCOUNT_FOOD:
+			return float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0)) <= 0.0
+	return false
+
+
+## The goods brought, `[account, value]` in order, only those that bring something.
+static func _goods(gathered: Dictionary) -> Array:
+	var all: Array = []
+	if _states_the_row(gathered):
+		var work := _work_row(gathered)
+		all.append([SourceForecast.YIELD_ACCOUNT_FOOD, float(work.get("rate", 0.0))])
+		all.append([SourceForecast.YIELD_ACCOUNT_FODDER, float(work.get("fodder_rate", 0.0))])
+		for material: Dictionary in work.get("material_rows", []):
+			all.append([String(material.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, "")),
+				float(material.get(SourceForecast.MATERIAL_PAYOFF_AMOUNT_KEY, 0.0))])
+	elif not _forecast_none_home(gathered):
+		for row: Dictionary in _rows_of(gathered):
+			all.append([String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")),
+				float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0))])
+	return all.filter(func(good: Array) -> bool: return float(good[1]) > 0.0)
+
+
+static func _no_goods_words(gathered: Dictionary) -> String:
+	var f: Dictionary = gathered["facts"]
+	var away: bool = _states_the_row(gathered) and (bool(f["past_apron"]) or bool(f["leaves_kill"]))
+	return J.NONE_HOME if away or (not _states_the_row(gathered) and _forecast_none_home(gathered)) \
+		else J.NOTHING_YET
+
+
+static func _good_words(good: Array) -> String:
+	var value := float(good[1])
+	if SourceForecast.format_magnitude(value) == SourceForecast.format_magnitude(0.0):
+		return J.HERD_UNDER % _account_word(String(good[0]))
+	return _amount(value, String(good[0]))
+
+
 ## The crew's main good: the food, else the first of what it brings.
 static func take_text(gathered: Dictionary) -> String:
-	var rows := _rows_of(gathered)
-	if rows.is_empty():
+	if not _has_answer(gathered):
 		return ""
-	var row: Dictionary = rows[0]
-	for candidate: Dictionary in rows:
-		if String(candidate.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == SourceForecast.YIELD_ACCOUNT_FOOD:
-			row = candidate
-	var value := float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0))
-	if bool((gathered["take"]["home"] as Dictionary).get(DrawerComposeController.YIELD_MODEL_HOME_RATE,
-			false)) and value <= 0.0:
-		return J.NONE_HOME
-	return _amount(value, String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")))
+	var goods := _goods(gathered)
+	if goods.is_empty():
+		return _no_goods_words(gathered)
+	for good: Array in goods:
+		if String(good[0]) == SourceForecast.YIELD_ACCOUNT_FOOD:
+			return _good_words(good)
+	return _good_words(goods[0])
 
 
 ## Every good the crew brings, `+4.2 food, +0.6 hide`.
 static func goods_text(gathered: Dictionary) -> String:
+	if not _has_answer(gathered):
+		return ""
 	var parts := PackedStringArray()
-	for row: Dictionary in _rows_of(gathered):
-		parts.append(_amount(float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0)),
-			String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, ""))))
-	return ", ".join(parts)
+	for good: Array in _goods(gathered):
+		parts.append(_good_words(good))
+	return _no_goods_words(gathered) if parts.is_empty() else ", ".join(parts)
 
 
 static func _need_words(gathered: Dictionary) -> String:
@@ -353,6 +409,8 @@ static func next_takes(gathered: Dictionary) -> Array:
 static func _turns_section(gathered: Dictionary) -> Dictionary:
 	var takes := next_takes(gathered)
 	var words := goods_text(gathered)
+	if words != "" and words != J.NONE_HOME and words != J.NOTHING_YET:
+		words = "%s %s" % [words, J.A_TURN]
 	if takes.is_empty():
 		return {} if words == "" else {J.KIND: J.S_TURNS, J.SIDE: 0, "title": J.NEXT_ONE, "sum": "",
 			"values": [], "words": words}
@@ -419,8 +477,8 @@ static func _party_section(gathered: Dictionary, facts_only: bool) -> Dictionary
 		elif state == ForecastQuery.STATE_FAILED:
 			lines.append(JobModel.line(HudComposeVocab.FORECAST_FAILED_FORMAT
 				% String(view.get("error", "")), true))
-		elif bool(answer.get("posts_a_party", false)) and int(answer.get("walk_tiles", 0)) > 0:
-			lines.append(JobModel.line(JobModel.far_words(int(answer["walk_tiles"]), answer)))
+		elif bool(answer.get("posts_a_party", false)) and JobModel.distance_of(gathered, f["band"]) > 0:
+			lines.append(JobModel.line(JobModel.far_words(JobModel.distance_of(gathered, f["band"]), answer)))
 	if bool(leave.get(DrawerComposeController.LEAVE_KILL_ON, false)):
 		var text := String(leave.get(DrawerComposeController.LEAVE_KILL_LINE, ""))
 		if text != "":
@@ -466,9 +524,11 @@ static func _notes(gathered: Dictionary) -> Array:
 			var over := JobModel.line(HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH)
 			over["tone"] = LookStyle.Tone.INK
 			lines.append(over)
-		var limit: Dictionary = model.get(DrawerComposeController.YIELD_MODEL_LIMIT, {})
-		if not limit.is_empty():
-			lines.append(JobModel.line(String(limit["text"])))
+		# A managed herd's stock is not the forecast's to limit.
+		var limit := "" if bool(f["managed"]) \
+			else _limit_words(model.get(DrawerComposeController.YIELD_MODEL_LIMIT, {}))
+		if limit != "":
+			lines.append(JobModel.line(limit))
 		for row: Dictionary in _rows_of(gathered):
 			if row.has(SourceForecast.YIELD_ROW_AFTER):
 				var account := String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, ""))
@@ -496,8 +556,13 @@ static func _notes(gathered: Dictionary) -> Array:
 		var keeping: Dictionary = deal["keeping"]
 		lines.append(JobModel.line(HudFormat.join_tooltip_lines([
 			J.ONCE % [_capitalised(label), deal["payoff"]], String(keeping.get("text", ""))])))
+	var keepers := int((f["herd"] as Dictionary).get("herders_needed", 0))
+	var drift := ""
 	for care: String in gathered["care"]:
-		lines.append(JobModel.line(care))
+		if keepers > 0 and care == V.NEEDS_KEEPERS % keepers:
+			lines.append(JobModel.line(J.KEEPING_TAKES_ONE if keepers == 1 else J.KEEPING_TAKES % keepers))
+		else:
+			drift = care
 	for warning in strip.get(WorkStrip.M_WARN_LINES, []):
 		lines.append(JobModel.line(String(warning), true))
 	for key in [WorkStrip.M_INFO_TIP, WorkStrip.M_RUNG_TIP]:
@@ -510,9 +575,74 @@ static func _notes(gathered: Dictionary) -> Array:
 		lines.append(JobModel.line(String(row["foreign_build"]), true))
 	if String(row.get("note", "")) != "":
 		lines.append(JobModel.line(String(row["note"]), true))
-	if String(row.get("muted_note", "")) != "":
+	# The take's likely range goes with the forecast, not with a row's own figure.
+	if String(row.get("muted_note", "")) != "" and not _states_the_row(gathered):
 		lines.append(JobModel.line(String(row["muted_note"])))
-	return _said_once(lines)
+	return _losing_animals(_said_once(lines), drift, int(f["staffed_crew"]) < maxi(keepers, 1))
+
+
+## The row's three sentences about losing animals as one. A herd's rung is never lost to the grace that
+## counts down here (no animal rung's meter decays), so no `is lost` line stands; the penned rung's
+## hover says what the ladder and Feed already show.
+static func _losing_animals(lines: Array, drift: String, too_few: bool) -> Array:
+	var dropped := Array(HudWorkVocab.WORK_ROW_RUNG_PENNED_TOOLTIP.split("\n"))
+	var out: Array = []
+	var add_herders := false
+	var other_cause := false
+	for entry: Dictionary in lines:
+		var text := String(entry["text"])
+		if dropped.has(text) or _is_rung_loss(text):
+			continue
+		if text == HudWorkVocab.WORK_ROW_UNDER_HERDED_NOTE:
+			add_herders = true
+			continue
+		other_cause = other_cause or _names_another_cause(text)
+		out.append(entry)
+	var words := drift.trim_suffix(".")
+	if words == "" and add_herders:
+		words = J.DRIFTING_NOW
+	if words != "":
+		# More hands answer it only where there are too few: a shortage of tools or goods has its own sentence.
+		var ask := too_few and (add_herders or not other_cause)
+		out.append(JobModel.line(J.ADD_HERDERS % words if ask else words + ".", true))
+	return out
+
+
+## A pen short of tools or of a good says so in its own sentence.
+static func _names_another_cause(text: String) -> bool:
+	return text.begins_with(HudSelectionVocab.BUILD_BLOCKED_MATERIAL_SHORT_LEAD) \
+		or text == HudWorkVocab.WORK_ROW_UNDER_HERDED_TOOLS_NOTE \
+		or text.begins_with(HudWorkVocab.WORK_ROW_UNDER_HERDED_TOOLS_NAMED_FORMAT.get_slice("%s", 0))
+
+
+static func _is_rung_loss(text: String) -> bool:
+	for format: String in [HudWorkVocab.UNDER_KEPT_LOST_FORMAT, HudWorkVocab.UNDER_KEPT_LOST_ONE_TURN,
+			HudWorkVocab.UNDER_KEPT_LOST_NOW]:
+		var tail := format.get_slice("%s", 1).get_slice("%d", 0)
+		if text.contains(tail):
+			return true
+	return false
+
+
+## The take's binding limit in the job's words; `""` where it would print a count of nothing.
+static func _limit_words(limit: Dictionary) -> String:
+	if limit.is_empty():
+		return ""
+	var kind := String(limit.get(DrawerComposeController.LIMIT_KIND, ""))
+	if kind == "":
+		return String(limit["text"])
+	var animals := float(limit[DrawerComposeController.LIMIT_ANIMALS])
+	var quarry := String(limit[DrawerComposeController.LIMIT_QUARRY])
+	var tiny := animals < HudComposeVocab.HUNT_ANIMAL_RATE_MIN_SHOWN
+	var face := DetailFormat.animal_rate_face(animals)
+	if kind == DrawerComposeController.LIMIT_BY_CREW:
+		var noun := String(limit[DrawerComposeController.LIMIT_NOUN])
+		if tiny:
+			return "" if animals <= 0.0 else J.LIMIT_ONE_EVERY % [noun, quarry, roundi(1.0 / animals)]
+		return J.LIMIT_CREW % [noun, face, quarry, String(limit[DrawerComposeController.LIMIT_SPREAD])]
+	if tiny:
+		return ""
+	return (J.LIMIT_BREEDS if kind == DrawerComposeController.LIMIT_BY_GROWTH else J.LIMIT_ROOM) % [face, quarry]
 
 
 ## The row and the strip can state one warning each, and a hover's lines run together: each is said once.

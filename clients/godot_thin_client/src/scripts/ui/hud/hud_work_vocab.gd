@@ -1609,6 +1609,18 @@ static func pool_toe_row_is_short(row: Dictionary) -> bool:
     var filled := clampf(float(row.get(HudBandLaborState.POOL_TOE_FILLED_KEY, 0.0)), 0.0, required)
     return required - filled > POOL_TOE_SHORT_MIN
 
+## `{item_id: units short}` for the short lines of a `kit_toe`.
+static func toe_short_by_item(lines: Variant) -> Dictionary:
+    var out := {}
+    if not (lines is Array):
+        return out
+    for row_variant in lines:
+        if row_variant is Dictionary and pool_toe_row_is_short(row_variant):
+            out[String(row_variant.get(HudBandLaborState.POOL_TOE_ITEM_KEY, ""))] = \
+                float(row_variant.get(HudBandLaborState.POOL_TOE_REQUIRED_KEY, 0.0)) \
+                - float(row_variant.get(HudBandLaborState.POOL_TOE_FILLED_KEY, 0.0))
+    return out
+
 ## **AND IS THIS POOL SHORT OF ANY OF ITS TOOLS** — `lines` is `HudBandLaborState.pool_toe_for`'s
 ## answer for ONE pool. The boolean the work row's remedy forks on, so the pool card's tool line and
 ## that remedy provably answer to the same test rather than to two readings of one vector.
