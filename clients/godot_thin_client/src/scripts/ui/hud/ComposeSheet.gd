@@ -30,7 +30,7 @@ class_name ComposeSheet
 ##    party. This is the one place the sheet deliberately departs from the fork panel.
 ##
 ## The sheet knows nothing about foraging or hunting: the caller opens it with a title and fills
-## `content()` with whatever it likes (see `DrawerComposeController.open_forage_compose`). The
+## `content()` with whatever it likes (see `DrawerComposeController.open_tile_compose`). The
 ## builders are handed that container as an explicit target — the compose blocks are NEVER
 ## reparented into it, because reparenting silently clears `unique_name_in_owner` and breaks every
 ## `%Name` lookup in the owner script (`PanelCard`'s contract note).
@@ -75,7 +75,7 @@ var _card: AutoSizingPanel = null
 ## The `PanelContainer` that DRAWS the card. It is a real `Container` inside a plain `Control`, so it
 ## reports a true minimum and grows out of the card whenever the card is fitted too short — silently,
 ## since a Control does not clip. That is what makes it the honest thing to measure a fit against
-## (`ui_preview._assert_compose_sheet_card_holds_its_content`), rather than re-deriving the same
+## (`band_orders._assert_sheet_scrolls_when_clamped`), rather than re-deriving the same
 ## chrome expression `refit` already computes.
 var _panel: PanelContainer = null
 var _header: RichTextLabel = null
@@ -102,7 +102,7 @@ var _fit_pending: bool = false
 ## `DrawerComposeController.refresh_compose_sheet` refits on every snapshot, so a snapshot landing in
 ## the same frame as an `open()` had its fit swallowed — and it is invisible to the checks that exist,
 ## because it self-heals on the NEXT snapshot and a card fitted too TALL still holds its content, so
-## `_assert_compose_sheet_card_holds_its_content` passes either way.
+## `_assert_sheet_scrolls_when_clamped` passes either way.
 ##
 ## The author had already reasoned about swallowing on the SECOND await ("`_fit_pending` is already
 ## false here, so a refit arriving during this wait is not swallowed", below) and simply did not close
@@ -282,7 +282,7 @@ func refit() -> void:
 	# this function waits a frame at all, one step further in. Measured: a compose sheet whose
 	# improvement face grew by a few words came back 19px (one line) short, with the internal scroll
 	# still DISABLED — i.e. the clamped-short-with-no-scroll state
-	# `_assert_compose_sheet_card_holds_its_content` exists to catch. `_fit_pending` is already false
+	# `_assert_sheet_scrolls_when_clamped` exists to catch. `_fit_pending` is already false
 	# here, so a refit arriving during this wait is not swallowed.
 	await get_tree().process_frame
 	if not visible or _card == null or _body == null:

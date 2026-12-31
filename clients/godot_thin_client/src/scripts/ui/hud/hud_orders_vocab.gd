@@ -257,10 +257,6 @@ const NEXT_TURN_BACK_FORMAT := "Back to %s in ≈%s."
 const NEXT_TURN_FALLS_FORMAT := "%s falls %.2f a turn."
 const AFTER_EATING_FORMAT := "%s after eating"
 
-const CREW_IT_YOURSELF := "Crew it yourself"
-## The tile sheet's per-stand strip (a chief's stand, a player's stand, an empty site) and the order
-## sheet's whole-kind release.
-const CREW_STAND_YOURSELF := "Crew this stand yourself"
 const STRIP_STAND_FORMAT := "%s this stand for "
 const OFFER_STAND_FORMAT := "%s could %s this stand for you"
 const NO_ROW_NOTE_FORMAT := "%s keeps %s — what you %s here counts toward his order."
@@ -320,8 +316,6 @@ const NO_ROWS := "Nobody is sent while the order is met."
 const BYPRODUCT_FORMAT := "Also brings in hide +%.1f and bone +%.1f a turn."
 ## The Next turn total's split: the chief's possessive, his crews' figure, the player's.
 const TAKE_SPLIT_TOOLTIP_FORMAT := "%s crews: +%.2f\nYour crews: +%.2f"
-
-const CHIEF_ROW_DISABLED_TIP_FORMAT := "%s this while the order runs it. Press Crew it yourself to take it back."
 
 ## The widths/heights a sheet section is drawn at.
 const PORTRAIT_SMALL := 32.0

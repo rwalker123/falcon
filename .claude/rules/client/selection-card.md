@@ -203,7 +203,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
 
       | row | opens | is a door exactly when |
       |---|---|---|
-      | `Foraging` | the forage sheet | `_forage_compose_available` |
+      | `Foraging` | the patch's job | `_forage_compose_available` |
       | each deposit's material row | THAT working's deposit sheet | `_deposit_compose_available` |
       | each `Road` row | the ladder card for that road's index | the road exists |
       | `Sacred site` / the branch row | the tile build sheet (the store page where something stands) | the branch is offered and `_tile_compose_available` |

@@ -203,9 +203,9 @@ A wood or stone working, a herd and a plant patch open in this panel as a **job*
 ### A patch's job
 
 - **Subject `patch:<x>,<y>`.** Every player door to gathering opens it; `‹ ›` steps the hex's plants, then
-  herds, then workings. The gather sheet (`open_forage_compose`) has no player door and is kept for harnesses.
-- **`_forage_reading` is read by both** the sheet and the job, so `patch_facts` and the `patch_*` presses send
-  the sheet's own command lines. `JobModelGather` holds the words.
+  herds, then workings. The gather sheet is gone.
+- **`_forage_reading` is what the job reads**, so `patch_facts` and the `patch_*` presses send the gather's
+  command lines. `JobModelGather` holds the words.
 - **Columns:** Hands, Leave standing, Kit, Priority, Crop (a crop rung declared, building or committed, or
   ground off the gathering sites), Improve. The plants carried home are quiet words in the heading and
   `Carry home` in the big view.

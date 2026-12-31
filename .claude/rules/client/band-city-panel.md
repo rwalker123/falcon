@@ -295,7 +295,7 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   "not projected" — never a famine), decoded in `native/src/lib.rs` beside `realized_yield` as
   `arrival_schedule` (a `PackedFloat32Array`; `Hud._as_schedule` coerces a fixture Array/absent to
   packed). Two client surfaces, both presentation over sim numbers — no yield/ecology is re-derived:
-  - **Per-source TICK STRIP** (`ui/hud/ArrivalStrip.gd`, a `_draw` Control): under each Current-actions
+  - **Per-source TICK STRIP** (GONE with the gather sheet; no surface draws it): under each Current-actions
     Forage/Hunt row's secondary line (an indented line 3, inside
     the row container so the section-block/wide-tall packing is untouched), a compact 20-cell strip — one
     cell per upcoming turn, `HEALTHY` = a delivering turn, `LINE_SOFT` = an empty one, ~2px apart. **It
@@ -727,7 +727,7 @@ stretch, and widening it into that gap would put it over a live HUD column.
   what the element actually draws at** — the default `HudStyle` button chrome pads 9px top and bottom,
   which alone makes a stepper ~40px and pushes the page off the bottom of the zone, so the board's
   buttons take `HudWidgets.compact`'s squeeze. Clicking a row opens the **inspector strip**: the row's
-  old second/third lines in one place (yield/policy/status in words, warning lines, the `ArrivalStrip`)
+  old second/third lines in one place (yield/policy/status in words, warning lines)
   plus, since §4.9 item 12d's second pass, the POLICY / PRIORITY / KITS **sections** with their
   controls drawn (the policy grid is the four EXTRACTIVE rungs only — the investment rungs are ladder
   commitments made at the source's own compose control, where their gates and payoff forecasts live)
@@ -2842,7 +2842,6 @@ panel's bench-link face, which is why it stays a shared const.
 |---|---|---|
 | base `WORK_INSPECTOR_HEIGHT` | 64 | head + actions row + gaps + card padding, unchanged |
 | conditional notes ×3 | 20 each | overdraw, `note`, `muted_note` |
-| `ArrivalStrip` | 14 | when the schedule has a gap |
 | `WORK_INSPECTOR_SECTION_HEAD_HEIGHT` | **27** | rule (1) + gap (6) + label line (14) + gap (6) |
 | POLICY section | **59** | head + the floor picker's 32 |
 | PRIORITY section | **79** | head + the rank picker's 52 (grid + hint) |
@@ -2894,7 +2893,7 @@ the allocation panel already heads its sections with. Nothing was invented.
 
 **`WORK_INSPECTOR_SECTION_RULE_THICKNESS` is a TWIN of `BandCityPanel.ZONE_SEPARATOR_THICKNESS`, not a
 read of it** — a vocab leaf reaching for a `class_name`d panel script at class load is a cycle waiting
-to happen, the same rule `WORK_INSPECTOR_ARRIVALS_STRIP_HEIGHT` follows against `ArrivalStrip`.
+to happen.
 
 #### ⛔ THE CARD'S PROSE WRAPS NOW — the elide was the STRIP's constraint, not the card's
 
@@ -3119,7 +3118,7 @@ readout, and the name column measures **146px**.
 > the chart's caption use, so one number is never worded two ways.
 >
 > **What the strip still carries:** its head (icon + name + `✕`), the overdraw line, the under-kept
-> `note`, the `muted_note`, the `ArrivalStrip` when the schedule is gappy, the three SECTIONS with
+> `note`, the `muted_note`, the three SECTIONS with
 > their controls, and a TWO-button actions row (`Jump to source` / **`Unassign`**). Every one of those
 > is either a control or a warning the row has no room for. **It read "the FOUR links (Jump to source
 > / Change policy / Priority / Unassign) and, when open, exactly ONE of the two pickers"** until §4.9
@@ -5657,7 +5656,7 @@ through the same producer from an empty assignment, with a crew of zero.
 | a working's `Stop holding this working` | `Stop working here` on the deposit sheet (`stop_labor` drops the holding); no put-down row remains anywhere on the client |
 | Priority, Max, floor presets, Kit | the sheet's own segments, steppers and kit row |
 | the take-kit picker and its shortfall | the sheet's Kit row and its `N of M available` line |
-| notes, arrivals ticks, the site's bill, a foreign build | `DrawerComposeController._mount_row_details` under the strip: `note` / `muted_note` (inked by severity), the `ArrivalStrip` and the `foreign_build` line (the site's tending line is the crew bar's and `⚠`'s hover) |
+| notes, the site's bill, a foreign build | the job's notes (the site's tending line is the crew bar's and `⚠`'s hover) |
 
 **The worked-source action row is `Show on map` · `Done` · `Stop working here`.** `Done` closes the
 sheet and is kept because every edit on a worked sheet is live.

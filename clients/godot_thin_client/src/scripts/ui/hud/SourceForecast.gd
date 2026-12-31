@@ -481,56 +481,11 @@ const YIELD_ROW_VALUE := "value"
 ## where it DIFFERS from the take, and only where the crew reaches the floor at all.
 const YIELD_ROW_AFTER := "after"
 
-## The UNIT each account is read in — the readout's `2.34  FOOD`. One table, so both accounts are
-## named in the same grammar wherever a rate is stated as a number beside a unit rather than joined
-## into a sentence (`yield_components`' job).
-##
-## **The readout states no DESTINATION**, because both accounts land in the same place — the working
-## band's own stores. A `→ camp` tail once earned its width by marking trade as the odd account out,
-## banked to the faction-wide stockpile; that account is retired and there is nothing left to contrast
-## against, so identical tails would only cost the readout the room it wraps in.
-##
-## **THE `/TURN` IS HOISTED OUT OF THE UNIT AND INTO THE ROW'S HEADER** (`YIELD_ROW_HEADER*`). Stated
-## per account it was a copy of one word per row on the sheet's widest line, and the row could not
-## afford them once each account began stating a second reading. It is hoisted rather than DELETED
-## because a preset's tooltip states bare `up to +0.60/turn` for the ROOM above that floor — a
-## quantity takeable ONCE — so with nothing marking the difference the two kinds of number would read
-## alike.
-const YIELD_ACCOUNT_UNITS := {
-    YIELD_ACCOUNT_FOOD: "food",
-    YIELD_ACCOUNT_FODDER: "fodder",
-}
-
-## The row's header — the unit, said once, plus the KEY to the arrow when there is one to explain.
-## `NOW → AFTER` is deliberately the crew buttons' own two words (`clear it now` / `hold it after`),
-## which sit directly above it, so the mapping from a crew count to the rate it buys is both verbal
-## and spatial. Without a second reading on the row there is no arrow to key, and the header states
-## the unit alone.
-## **IT SAYS `next turn`, BECAUSE THAT IS WHAT THE READING IS.** The rows are composed from the room
-## next turn's take actually has (`escapement_room_next_turn`), so `per turn` was naming a rate for a
-## figure that is one turn's answer — and at equilibrium the two coincide anyway, which is what made
-## the old caption survive so long. `now → after` is unchanged: those are the crew buttons' own words
-## (`clear it now` / `hold it after`) and they key the ARROW, not the span.
-const YIELD_ROW_HEADER := "next turn"
-const YIELD_ROW_HEADER_WITH_AFTER := "next turn · now → after"
-## **THE ONE RESOLUTION OF THE ROW'S CAPTION**, over the single fact that can key it: do these
-## readings carry a holding rate to arrow toward.
-##
-## **THE THIRD STATE — `per turn · while building` — IS RETIRED WITH THE DIP**
-## (`docs/plan_standing_upkeep.md` §2.2). It said *these readings are the DIPPED take*, which was
-## only ever true while ONE crew both gathered and built. The build has its own crew now, so a rung
-## going up takes nothing off what the gatherers carry and the take under this caption is the plain
-## one — a caption marking it as reduced would be describing arithmetic the sim no longer does.
-## A caller with no per-turn rate AT ALL (the raid's whole-trip payload) supplies its own `header`
-## and never reaches here.
-static func yield_row_header(has_after: bool) -> String:
-    return YIELD_ROW_HEADER_WITH_AFTER if has_after else YIELD_ROW_HEADER
 ## The transition inside ONE account's reading: `2.26 → 0.42`. The glyph is the row's second job for
 ## an arrow — the retired routing suffix (`→ CAMP`) was the first — but the two never coexisted, and
 ## this one is keyed by the header rather than left to be guessed. The format is written in terms of
 ## the GLYPH so the mark a harness looks for and the mark the row draws are one string.
 const YIELD_AFTER_GLYPH := "→"
-const YIELD_AFTER_FORMAT := "%s " + YIELD_AFTER_GLYPH + " %s"
 
 ## **WHICH ACCOUNTS A TAKE PAYS, AS ROWS** — the STRUCTURAL half of the render-only-when-non-zero rule,
 ## and the one definition of it. `yield_components` (a joined sentence), `picker_products` (a rung's
@@ -6203,4 +6158,3 @@ static func expected_materials(workers: float, forecast: Dictionary,
             MATERIAL_PAYOFF_AMOUNT_KEY: minf(crew, float(ceilings.get(material_id, 0.0))),
         })
     return out
-

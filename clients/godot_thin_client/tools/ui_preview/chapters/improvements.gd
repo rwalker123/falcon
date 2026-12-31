@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 200
+const EXPECTED_CHECKPOINTS := 199
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
@@ -17,6 +17,9 @@ const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
+const Job := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const LandVocab := preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 ## The test tree's one transcription of the sim's rung derivation: a fixture states its standing
 ## rung off its own flags through this, and re-stamps after any mutation of them.
 const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
@@ -29,6 +32,13 @@ var h
 ## floor was pacing. Spelled as a LITERAL because the vocabulary const is gone: a needle recomposed
 ## from a live format could only ever describe whatever the code still says.
 const RETIRED_PAUSED_NOTE_NEEDLE := "ease off and it resumes"
+
+## The job's words for a build and a loss.
+const WORK_LEFT_NEEDLE := "20 work"
+const BUILDING_NEEDLE := "building (up to"
+const DONE_IN_NEEDLE := "done in about"
+const SETTLES_NEEDLE := "a turn once it settles"
+const SLIPPING_NEEDLE := "is lost in"
 
 const RETIRED_BUILD_FLOOR_NEEDLE := "surplus is progress"
 
@@ -658,149 +668,101 @@ func run(harness) -> void:
 	h._hud._band_labor._player_band = BandFx.cultivating_forage_band_fixture()
 	h._hud._compose.reset_forage_source()
 	h._show_tile(BaseFx.food_tile_fixture())
-	h._compose_forage(BaseFx.food_tile_fixture())
-	# **LABOUR-BOUND ON PURPOSE, and the frame beneath this one is read against that.** The readout's
-	# take is `min(crew x per_worker x dip, ceiling)`, and the dip multiplies the CREW — so this crew
-	# binds under both floors' ceilings and the take is the same at either. That is the deep-floor
-	# frame's whole point: a deeper draw buys this crew nothing today and still stalls its meter.
-	h._hud._compose.set_forage_max(ForageFx.IMPROVEMENT_STANCE_FRAME_FORAGERS)
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture())
+	# **LABOUR-BOUND ON PURPOSE, and the frame beneath this one is read against that.** The take is
+	# `min(crew x per_worker x dip, ceiling)`, and the dip multiplies the CREW — so this crew binds
+	# under both floors' ceilings and the take is the same at either.
+	h._job_patch(BaseFx.food_tile_fixture(), ForageFx.IMPROVEMENT_STANCE_FRAME_FORAGERS)
 	await h._settle()
+	await _hold()
 	await h._save("improvement_running_plant")
-	var sustain_yields = Readout.yields_text(h._hud._drawercompose._compose_sheet)
+	var sustain_yields := Job.take_words(_view())
 	var sustain_clear = Readout.crew_target_count(h._hud._drawercompose, Readout.TARGET_CLEAR)
-	var running_box = ForageFx.find_improvement_control(h._hud._drawercompose._compose_sheet, "cultivate")
-	# **A RUNNING BUILD IS A STATE** (`docs/plan_standing_upkeep.md` §2.4). The checkbox existed so it
-	# could be UNCHECKED, which sent `abandon_improvement`; the verb is derived from the meter now, so
-	# there is nothing stored for an uncheck to clear. **Asserted by STATE, never by type** — §4.7a ①
-	# made every state a `Label`, so a type test separates nothing.
-	h._assert_hud("a running Cultivate renders the RUNNING state",
-		running_box != null
-			and String(running_box.get_meta(ForageFx.IMPROVEMENT_STATE_META, ""))
-				== ForageFx.IMPROVEMENT_STATE_RUNNING)
-	h._assert_hud("…carrying the build meter the sim reports (60%)",
-		ForageFx.improvement_face(h._hud._drawercompose._compose_sheet, "cultivate").contains("60%"))
-	# READ OFF THE RENDERED PICKER, not off the compose model: the model is the input this frame sets,
-	# so asserting it back proves only that the harness can write a field. What the frame claims is that
-	# the stance ROW still shows Sustain lit beside a running build.
-	h._assert_hud("…and the stance row is untouched, still on the band's own Sustain",
-		Readout.rung_is_selected(Q.find_policy_rung(h._hud._drawercompose._compose_sheet,
-			SourceForecast.FLOOR_PRESET_PEAK)))
-	# **THE PAYOFF LEFT THE FACE AND LANDS IN THE READOUT — asserted as a PAIR**, because "gone from
-	# the face" alone is satisfied by a sheet that lost the payoff altogether. The face used to close
-	# on `· then 1.39 food` directly above a PER TURN box quoting a different number for the same
-	# patch; the terms now read inside that box, beside the take they are meant to be compared with.
-	h._assert_hud("…and the running box's face carries no payoff at all",
-		not ForageFx.improvement_face(h._hud._drawercompose._compose_sheet, "cultivate")
+	# **A RUNNING BUILD IS A STATE** (`docs/plan_standing_upkeep.md` §2.4): the job offers Cancel on the
+	# rung and its hover says who builds.
+	h._assert_hud("a running Cultivate offers Cancel, its hover counting the builders",
+		_press_word("cultivate") == JobVocab.CANCEL and _building("cultivate"))
+	h._assert_hud("…and the rung states the work still to do, 20 of 50",
+		_rung_row(BaseFx.food_tile_fixture(), "cultivate").contains(WORK_LEFT_NEEDLE))
+	h._assert_hud("…and the floor is untouched, still on the band's own Sustain",
+		_preset_chosen(SourceForecast.FLOOR_PRESET_PEAK))
+	# **THE PAYOFF LEFT THE RUNG'S ROW AND LANDS UNDER THE LADDER** — asserted as a pair.
+	h._assert_hud("…and the running rung's row carries no payoff at all",
+		not _rung_row(BaseFx.food_tile_fixture(), "cultivate")
 			.contains(ForageFx.IMPROVEMENT_PAYOFF_NEEDLE))
-	h._assert_hud("…because it reads in the PER TURN readout, under the rung's own ONCE TENDED key",
-		Readout.improvement_deal_text(h._hud._drawercompose._compose_sheet).contains(
+	var foot := Job.improve_foot(_view())
+	h._assert_hud("…because it reads under the ladder, under the rung's own Once tended key (%s)" % foot,
+		foot.to_upper().contains(
 			String(HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS[
 				SourceForecast.IMPROVEMENT_CULTIVATE]).to_upper()))
-	# **THE BLOCK IS EXACTLY ONE ROW, AND THE COUNT IS HOW THAT IS PINNED.** It briefly carried a
-	# second row stating the crew's undipped take; that went because the baseline is visible by
-	# unticking the box, and because at a crew that saturates the source the dip costs nothing — so
-	# the row printed the SAME figures as the headline directly above it, under a crew note saying
-	# each carries half as much. No `contains` claim can see that return: a baseline row satisfies
-	# every one of them and its numbers are legitimate.
-	h._assert_hud("…as the block's ONLY row, the undipped baseline having been retired",
-		Readout.improvement_deal_rows(h._hud._drawercompose._compose_sheet) == 1)
-	# …and the general form of the same defect: nothing in the deal may restate a number the take
-	# above it already prints, whatever row it arrives on.
-	h._assert_hud("…repeating no magnitude the yields row already states",
-		not Readout.deal_repeats_a_yields_number(h._hud._drawercompose._compose_sheet))
+	h._assert_hud("…as ONE line", foot != "" and not foot.contains("\n"))
+	h._assert_hud("…repeating no magnitude the take already states",
+		_amount("food") != "" and not foot.contains(_amount("food")))
 	# **A COMPOSED BUILD STATES ONE TRANSITION, AND IT IS THE LABELLED ONE.** This crew reaches its
-	# floor, so the sheet has a floor walk it COULD state — and must not, because the `ONCE TENDED`
-	# row directly beneath the caption is a different "later" (the next rung, after a ~25-turn build)
-	# and the player read the labelled row as the caption's `after`. Reported from play. Nothing is
-	# lost: the chart below still draws the walk.
-	#
-	# **ASSERTED AS A PAIR, caption AND readings**, because either alone is satisfied by the mismatch
-	# this arc exists to prevent: a caption that dropped `now → after` over rows still drawing arrows
-	# reads exactly like the fix to a header-only claim. Matched by EQUALITY, since a `contains` on
-	# the dip half passes on any caption sharing that prefix.
-	h._assert_hud("a composed build's yields caption states the plain per-turn unit, with no floor walk in it",
-		Readout.yields_header(h._hud._drawercompose._compose_sheet)
-			== SourceForecast.YIELD_ROW_HEADER.to_upper())
-	h._assert_hud("…and no reading under it draws an arrow for the caption to have keyed",
-		not Readout.yields_show_a_transition(h._hud._drawercompose._compose_sheet))
-	# **KNOWN LESSON + A BUILD IN FLIGHT — the teaching line goes SILENT** (`docs/plan_standing_upkeep.md`
+	# floor, and the job must not say what it settles to: the `Once tended` line is a different later.
+	h._assert_hud("a composed build's take states the plain next turns, with no settle note",
+		Job.take_title(_view()).begins_with("Next")
+			and Job.note_containing(_view(), SETTLES_NEEDLE) == "")
 	# §2.2). Cultivation completed several frames above, so `Teaching cultivation at ×1.00` would be
 	# teaching a craft this faction finished learning; and the BUILDING half that used to survive it
 	# went with the floor's term on the build rate. The dial buys this source nothing further, and
 	# silence is the honest way to say so. Both halves asserted, so a line that merely dropped the
 	# craft's word cannot pass.
 	h._assert_hud("a lesson the faction already knows is not taught again beside a running build",
-		not Readout.teaching_line(h._hud._drawercompose._compose_sheet).contains(Readout.TEACHING_LESSON_NEEDLE))
+		not Job.has_text(_view(), Readout.TEACHING_LESSON_NEEDLE))
 	h._assert_hud("…and no BUILDING half survives it — the floor paces no build now",
-		not Readout.teaching_line(h._hud._drawercompose._compose_sheet).contains(Readout.TEACHING_BUILD_NEEDLE))
-	h._assert_hud("a running improvement mounts NO per-source builders stepper",
-		Readout.stepper_count(h._hud._drawercompose._compose_sheet)
-			== Readout.COMPOSE_STEPPERS_PER_SHEET)
-	# **THE NON-VACUITY HALF OF THE SUPPRESSION CLAIM, and it is not optional here.** Both caption
+		not Job.has_text(_view(), Readout.TEACHING_BUILD_NEEDLE))
+	_assert_no_builders_stepper("a running improvement")
+	# **THE NON-VACUITY
 	# claims above are satisfied for free by a crew that never reaches its floor — there would be no
-	# walk to suppress — so the same crew and floor are re-composed over a patch NOBODY IS BUILDING,
-	# where the walk must be back in full.
+	# settle note to suppress — so the same crew and floor are re-composed over a patch NOBODY IS
+	# BUILDING, where the note must be back.
 	#
 	# **WHAT MOVES BETWEEN THE TWO READINGS IS THE METER, because the meter IS the build now**
-	# (`docs/plan_standing_upkeep.md` §2.4). It used to be one line — untick the box — and that no
-	# longer expresses anything: a patch carrying progress is building it whether or not a verb is
-	# declared, so a declaration cleared over a live meter changes nothing on the sheet. The band
-	# goes with it, or its own standing `improvement` is honoured against the zeroed meter and the
-	# derivation puts the build straight back.
+	# (`docs/plan_standing_upkeep.md` §2.4): a patch carrying progress is building it whether or not a
+	# verb is declared. The band goes with it, or its own standing `improvement` is honoured against
+	# the zeroed meter.
 	#
-	# PNG-less, and placed AFTER every assertion that holds a node from the saved frame: a re-compose
-	# frees the sheet's children, so a node captured earlier is a freed instance. The running
-	# composition is restored immediately, leaving the sheet as the saved frame had it.
+	# PNG-less; the running composition is restored immediately.
+	_release()
 	var prior_build_band: Dictionary = h._hud._band_labor._player_band
 	var prior_build_bands: Array = h._hud._band_labor._player_bands
+	h._close_job()
 	var idle_band := BandFx.without_builders(BandFx.cultivating_forage_band_fixture())
 	idle_band["labor_assignments"][0].erase("improvement")
 	h._hud._band_labor._player_band = idle_band
 	h._hud._band_labor._player_bands = [idle_band]
 	h._hud._compose.reset_forage_source()
-	h._compose_forage(BaseFx.unbuilt(BaseFx.food_tile_fixture()))
-	h._hud._compose.set_forage_max(ForageFx.IMPROVEMENT_STANCE_FRAME_FORAGERS)
-	h._compose_forage(BaseFx.unbuilt(BaseFx.food_tile_fixture()))
+	h._show_tile(BaseFx.unbuilt(BaseFx.food_tile_fixture()))
+	h._job_patch(BaseFx.unbuilt(BaseFx.food_tile_fixture()))
+	h._job_patch(BaseFx.unbuilt(BaseFx.food_tile_fixture()), ForageFx.IMPROVEMENT_STANCE_FRAME_FORAGERS)
 	await h._settle()
-	h._assert_hud("…while the SAME crew on a patch nobody is building walks to its floor and says so",
-		Readout.yields_show_a_transition(h._hud._drawercompose._compose_sheet)
-			and Readout.yields_header(h._hud._drawercompose._compose_sheet)
-				== SourceForecast.YIELD_ROW_HEADER_WITH_AFTER.to_upper())
+	await _hold()
+	h._assert_hud("…while the SAME crew on a patch nobody is building says what it settles to",
+		Job.note_containing(_view(), SETTLES_NEEDLE) != "")
+	_release()
 	h._hud._band_labor._player_band = prior_build_band
 	h._hud._band_labor._player_bands = prior_build_bands
 	h._hud._compose.reset_forage_source()
-	h._compose_forage(BaseFx.food_tile_fixture())
-	h._hud._compose.set_forage_max(ForageFx.IMPROVEMENT_STANCE_FRAME_FORAGERS)
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._show_tile(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture(), ForageFx.IMPROVEMENT_STANCE_FRAME_FORAGERS)
 	await h._settle()
 
-	# State 442-deplete-beside-cultivate — **THE FRAME THE WHOLE TWO-AXIS MODEL EXISTS TO MAKE SAYABLE.**
+	# State 442-deplete-beside-cultivate
 	# The same running Cultivate at a DEEP FLOOR: legal, un-gated, and self-defeating through the
 	# ecology rather than through a rule. The deeper floor frees a larger ceiling, and on this
 	# deliberately labour-bound crew that buys NOTHING — the take is the food-peak frame's to the
 	# decimal — while the lesson the same crew is building at slows with the floor. That is the trap
 	# stated at its sharpest: you drive the patch out of Thriving and stall your own meter for nothing.
 	h._hud._compose.set_forage_floor(ForageFx.DEEP_DRAW_FLOOR)
-	h._hud._compose.set_forage_max(ForageFx.IMPROVEMENT_STANCE_FRAME_FORAGERS)
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture(), ForageFx.IMPROVEMENT_STANCE_FRAME_FORAGERS)
 	await h._settle()
+	await _hold()
 	await h._save("improvement_deplete_while_building")
-	# **THE RENDERED TAKE IS THE SAME AT BOTH FLOORS, and asserting that is what makes this pair agree
-	# with the floor-independence claim forty lines down** — they are two readings of ONE number, the
-	# crew's dipped take, and they used to contradict each other outright. The rendered claim said the
-	# take MOVED and passed anyway, because it compared the whole yields string and the string carried
-	# a `now → after` reading that did move; the take itself never did. That walk is suppressed while a
-	# build is composed, so the string is now the take alone and the old claim fails honestly.
-	#
-	# **The non-vacuity companion is the chart's clear-it-now target**, which really is floor-driven on
-	# these two frames — a deeper floor leaves more room above it to clear — so without it "the take did not move" would pass on a sheet that had stopped
-	# rendering. **The teaching line cannot be that companion any more**: this faction has already
-	# learned Cultivation, and since the floor stopped pacing the build
-	# (`docs/plan_standing_upkeep.md` §2.2) a known lesson leaves the aside silent at every floor.
-	# The PAYOFF is deliberately floor-independent too (a property of the finished rung), so it can
-	# stand in for neither.
-	var deplete_yields = Readout.yields_text(h._hud._drawercompose._compose_sheet)
+	# **THE RENDERED TAKE IS THE SAME AT BOTH FLOORS**, the crew's own dipped take. The non-vacuity
+	# companion is the chart's clear-it-now target, which really is floor-driven on these two frames.
+	var deplete_yields := Job.take_words(_view())
 	var deplete_clear = Readout.crew_target_count(h._hud._drawercompose, Readout.TARGET_CLEAR)
 	print("ui_preview: take  peak=%s  deep=%s" % [sustain_yields, deplete_yields])
 	print("ui_preview: clear target  peak=%s  deep=%s" % [sustain_clear, deplete_clear])
@@ -808,23 +770,14 @@ func run(harness) -> void:
 		sustain_yields != "" and deplete_yields != "" and sustain_yields == deplete_yields)
 	h._assert_hud("…while the chart's clear-it-now target DOES move with the deeper draw",
 		sustain_clear != deplete_clear)
-	# BOTH AXES, READ OFF THEIR OWN CONTROLS. This asserted the two compose-model fields the frame had
-	# just written, which is true whatever the sheet rendered — and "no gate, no repaint" is precisely a
-	# claim about the rendering: the Deplete rung must be lit AND live, with the Cultivate box still
-	# checked beside it.
-	var deplete_rung = Q.find_policy_rung(
-		h._hud._drawercompose._compose_sheet, SourceForecast.FLOOR_PRESET_STRIP)
-	var building_box = ForageFx.find_improvement_control(h._hud._drawercompose._compose_sheet,
-		SourceForecast.IMPROVEMENT_CULTIVATE)
-	# A deep floor is NOT one of the three presets, so no preset lights — which is the honest reading
-	# and the thing a picker of shortcuts must be able to say. What the frame claims is that the
-	# improvement box is untouched by the floor beside it: no gate, no repaint.
+	# BOTH AXES, READ OFF THEIR OWN CONTROLS: a deep floor is none of the three presets, so none is
+	# chosen and every one still presses, with Cancel still on the rung beside it.
 	h._assert_hud("a deep floor stands beside a running Cultivate — no gate, no repaint",
-		deplete_rung != null and not deplete_rung.disabled and not Readout.rung_is_selected(deplete_rung)
-		and building_box != null
-		and String(building_box.get_meta(ForageFx.IMPROVEMENT_STATE_META, ""))
-			== ForageFx.IMPROVEMENT_STATE_RUNNING)
-	# **THE DEAL CARRIES ONE FORECAST NOW** (`docs/plan_standing_upkeep.md` §2.2). It used to carry two
+		not _preset_chosen(SourceForecast.FLOOR_PRESET_STRIP)
+			and _preset_live(SourceForecast.FLOOR_PRESET_STRIP)
+			and _press_word("cultivate") == JobVocab.CANCEL)
+	_release()
+	# **THE DEAL CARRIES
 	# — the take today and the *preparing* take beside it — and the pair existed only because one crew
 	# did both jobs. What survives is the claim the pair was really about: the gatherers' take rises
 	# with a deeper floor and the rung on the table pays what it pays whatever the floor is, so the
@@ -851,40 +804,32 @@ func run(harness) -> void:
 	# to a 25-turn Cultivate quadrupled the hands the panel asked for. Both terms are retired: this is
 	# `ceil(ceiling / per_worker)` and a build in flight does not move it.
 	h._hud._compose.set_forage_floor(SourceForecast.FLOOR_FOOD_PEAK)
-	h._hud._compose.set_forage_max(BUILD_CREW_DIALED_FORAGERS)
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture(), BUILD_CREW_DIALED_FORAGERS)
 	await h._settle()
 	await h._save("improvement_build_crew")
-	var sim_workers_needed = int((HudBandLaborState.labor_assignments_of(
-		h._hud._band_labor.player_band())[0] as Dictionary)["workers_needed"])
-	var rendered_cap = Readout.stepper_value(h._hud._drawercompose._compose_sheet)
-	print("ui_preview: build crew  sim workers_needed=%d  rendered cap=%d" % [
-		sim_workers_needed, rendered_cap])
-	h._assert_hud("the sheet states the crew the SIM staffed on the band's row (%d)"
-		% sim_workers_needed, rendered_cap == int((HudBandLaborState.labor_assignments_of(
-			h._hud._band_labor.player_band())[0] as Dictionary)["workers"]))
-	# THE READOUT'S TAKE, read off the RENDERED sheet: `min(w × per_worker, ceiling)`, with no build
-	# term anywhere in it. A Cultivate is running on this very patch, which is what makes the claim
-	# worth making — the crew building it is a different crew.
-	var build_green = Readout.yields_text(h._hud._drawercompose._compose_sheet)
+	var own_row: Dictionary = HudBandLaborState.labor_assignments_of(
+		h._hud._band_labor.player_band())[0]
+	var sim_workers_needed := int(own_row["workers_needed"])
+	var gatherers := int(own_row["workers"])
+	var split := Job.line_containing(_view(), HudWorkVocab.site_crew_words(gatherers, 0, "harvesters"))
+	print("ui_preview: build crew  sim workers_needed=%d  hands=%d  split=%s" % [
+		sim_workers_needed, Job.hands(_view()), split])
+	h._assert_hud("the job states the crew the SIM staffed on the band's row (%d)" % gatherers,
+		split != "" and Job.hands(_view()) == gatherers)
+	# The take is `min(w × per_worker, ceiling)` with no build term, read with the floor held.
+	await _hold()
+	var build_green := Job.take_words(_view())
 	print("ui_preview: build crew  take=%s" % build_green)
-	h._assert_hud("the green forecast line quotes the PLAIN take the sim pays (%s) beside a running build"
-		% BUILD_CREW_UNDIPPED_TAKE, build_green.contains(BUILD_CREW_UNDIPPED_TAKE)
-		and build_green.contains(SourceForecast.YIELD_RENEWABLE_NOTE.to_upper()))
-	h._assert_hud("…and the running Cultivate offers NO per-source builders stepper",
-		Readout.stepper_count(h._hud._drawercompose._compose_sheet)
-			== Readout.COMPOSE_STEPPERS_PER_SHEET)
+	h._assert_hud("the take quotes the PLAIN take the sim pays (%s) beside a running build"
+		% BUILD_CREW_UNDIPPED_TAKE, _amount("food") == BUILD_CREW_UNDIPPED_TAKE
+			and not _warns_overdraw())
+	_assert_no_builders_stepper("…and the running Cultivate")
+	_release()
 
-	# WALKING AWAY, plant side — driven here rather than on the frame above because committing CLOSES
-	# the sheet and writes a pending assign, which the Deplete frame beside it reads. It is `unqueue`
-	# now: the crew-zero form SET the declaration rather than clearing it, which is the live defect
-	# slice 6b folded in (`docs/plan_standing_upkeep.md` §2.5).
-	await h._assert_walk_away_emits(SourceForecast.LABOR_KIND_FORAGE, "cultivate",
+	# WALKING AWAY, plant side — driven here because it presses the job's own controls.
+	await _walk_away_emits(BaseFx.food_tile_fixture(),
 		"unqueue %d %d %d" % [HudConst.PLAYER_FACTION_ID,
-			int(BaseFx.food_tile_fixture()["x"]), int(BaseFx.food_tile_fixture()["y"])],
-		{"faction": HudConst.PLAYER_FACTION_ID,
-			"x": int(BaseFx.food_tile_fixture()["x"]),
-			"y": int(BaseFx.food_tile_fixture()["y"]), "herd_id": ""})
+			int(BaseFx.food_tile_fixture()["x"]), int(BaseFx.food_tile_fixture()["y"])])
 
 	# State 442-cultivate-no-room — **THE FLOOR STANDS ABOVE THE STOCK, so the sheet quotes NOTHING.**
 	# It was `improvement_paused_plant`, and it asserted the contradiction as a pass: the frame is a
@@ -899,11 +844,11 @@ func run(harness) -> void:
 	h._hud._compose.set_forage_floor(SourceForecast.FLOOR_FOOD_PEAK)
 	h._hud._compose.reset_forage_source()
 	h._show_tile(no_room_tile)
-	h._compose_forage(no_room_tile)
+	h._job_patch(no_room_tile)
 	await h._settle()
 	await h._save("improvement_no_room_plant")
-	var no_room_box = ForageFx.find_improvement_control(h._hud._drawercompose._compose_sheet, "cultivate")
-	var no_room_face := ForageFx.improvement_face(h._hud._drawercompose._compose_sheet, "cultivate")
+	var no_room_hover := _press_hover("cultivate")
+	var no_room_face := "%s %s" % [_rung_row(no_room_tile, "cultivate"), no_room_hover]
 	print("ui_preview: no-room build  face=%s" % no_room_face)
 	# The PRECONDITIONS, without which the two claims below are made about a frame that never staged
 	# the case: the composed floor really is above this patch's own stock fraction, and the phase the
@@ -914,42 +859,32 @@ func run(harness) -> void:
 				SourceForecast.FLOOR_FOOD_PEAK) <= SourceForecast.BUILD_NO_ESCAPEMENT_ROOM)
 	h._assert_hud("…and the patch is not Thriving, so the retired pause line would have fired",
 		String(no_room_tile["patch_ecology_phase"]) != HudFloraVocab.ECOLOGY_PHASE_THRIVING)
-	h._assert_hud("a build with no room states NO estimate — the sheet cannot quote what the sim will not accrue",
-		not no_room_face.contains(ANY_TURN_ESTIMATE_NEEDLE))
-	h._assert_hud("…and no PAUSE line is stated anywhere on the sheet, the phase gating nothing",
-		not Q.has_label_containing(h._hud._drawercompose._compose_sheet, RETIRED_PAUSED_NOTE_NEEDLE))
-	# **IT READS AS DECLARED, AND THAT CHANGED WITH THE QUEUE** (`docs/plan_standing_upkeep.md` §4.6b).
-	# The claim was RUNNING while a per-source crew existed: this patch has NO work banked, so the only
-	# thing that made it "in flight" was a build crew on the tile. The hands are a band-level pool now
-	# and it funds the HEAD of the queue, so a wild patch nobody has queued is a DECLARATION — a live,
-	# ticked checkbox the player can withdraw — which is the state the one-way door was closed for.
+	h._assert_hud("a build with no room states NO estimate — the job cannot quote what the sim will not accrue",
+		no_room_face.strip_edges() != "" and not no_room_face.contains(ANY_TURN_ESTIMATE_NEEDLE)
+			and not no_room_face.contains(DONE_IN_NEEDLE))
+	h._assert_hud("…and no PAUSE line is stated anywhere on the job, the phase gating nothing",
+		not Job.has_text(_view(), RETIRED_PAUSED_NOTE_NEEDLE)
+			and Job.tooltip_containing(_view(), RETIRED_PAUSED_NOTE_NEEDLE) == "")
+	# **IT READS AS DECLARED** (`docs/plan_standing_upkeep.md` §4.6b): this patch has nobody building
+	# it, so the rung offers Cancel and its hover says so.
 	h._assert_hud("a stalled rung nobody has queued reads as DECLARED, not as work in flight",
-		no_room_box != null
-			and String(no_room_box.get_meta(ForageFx.IMPROVEMENT_STATE_META, ""))
-				== ForageFx.IMPROVEMENT_STATE_DECLARED)
-	# **THE SHARPEST CASE FOR THE UNGATED RULE.** A STALLED build is exactly when a player reaches for
-	# the remedy, so the lever must be there — and this is the one frame where withholding it would
-	# look defensible (the source has left Thriving, which is what USED to gate the build's own start).
-	h._assert_hud("a stalled build still offers its BUILDERS stepper — staffing it is the whole point",
-		Readout.stepper_count(h._hud._drawercompose._compose_sheet)
-			== Readout.COMPOSE_STEPPERS_PER_SHEET)
+		_press_word("cultivate") == JobVocab.CANCEL and _nobody_building("cultivate"))
+	_assert_no_builders_stepper("a stalled build")
 
-	# State 442-cultivate-stressed-advances — **THE SAME STRESSED PATCH, BUILDING.** Only the floor
+	# State 442-cultivate-stressed-advances
 	# moved: dropped beneath the patch's own stock the crew is working it again, so the build accrues
 	# and the face quotes the turns. This is the half that says the frame above is about the ROOM and
 	# not about the phase — a client still keyed on `ecology_phase` renders the pause line here, over a
 	# meter its own face shows advancing, which is the reported defect exactly.
 	h._hud._compose.set_forage_floor(BUILD_ROOM_FLOOR)
-	h._compose_forage(no_room_tile)
-	# **THE BUILD CREW IS DIALLED AFTER THE FIRST OPEN**, the `_job_herd` re-open contract in the
-	# forage web's own form: a source change re-seeds the composition (`seed_forage`), so a count set
-	# before the sheet is opened on this tile is thrown away. The estimate is the BUILD crew's now, so
-	# without this the frame renders a face with no turns clause at all.
+	h._job_patch(no_room_tile)
+	# **THE BUILD CREW IS DIALLED AFTER THE FIRST OPEN**: a source change re-seeds the composition, so
+	# a count set before the job is opened on this tile is thrown away.
 	BandFx.staff_builders(h._hud._band_labor, BUILD_ROOM_BUILDERS)
-	h._compose_forage(no_room_tile)
+	h._job_patch(no_room_tile)
 	await h._settle()
 	await h._save("improvement_stressed_advances")
-	var advancing_face := ForageFx.improvement_face(h._hud._drawercompose._compose_sheet, "cultivate")
+	var advancing_face := "%s %s" % [_rung_row(no_room_tile, "cultivate"), _press_hover("cultivate")]
 	print("ui_preview: stressed advancing  face=%s" % advancing_face)
 	# **THE COUNT IS OFF THE FACE (§4.7a ①), so the claim is on the PRODUCER.** What the frame is about
 	# is the ROOM — a floor beneath the stock makes the build accrue again — and the estimate is what
@@ -959,11 +894,11 @@ func run(harness) -> void:
 		BUILD_ROOM_BUILDERS, BUILD_ROOM_FLOOR, {})
 	h._assert_hud("a floor beneath the stock leaves room, so the SAME patch quotes %d turns (got %d)"
 		% [TURNS_AT_ROOM_FLOOR, advancing_turns], advancing_turns == TURNS_AT_ROOM_FLOOR)
-	h._assert_hud("…and the strip still carries the rung's chip, so the frame is not simply empty",
-		advancing_face != "")
+	h._assert_hud("…and the ladder still offers the rung's Cancel, so the frame is not simply empty",
+		_press_word("cultivate") == JobVocab.CANCEL)
 	h._assert_hud("…and still says nothing about being paused, on a patch that is still Stressed",
-		not Q.has_label_containing(h._hud._drawercompose._compose_sheet, RETIRED_PAUSED_NOTE_NEEDLE))
-	# Back to the peak for the states below, which state no floor of their own.
+		not Job.has_text(_view(), RETIRED_PAUSED_NOTE_NEEDLE))
+	# Back to the peak
 	h._hud._compose.set_forage_floor(SourceForecast.FLOOR_FOOD_PEAK)
 
 	# State 442-cultivate-done — the DONE state. A finished patch's rung becomes a static LABEL (no box
@@ -985,24 +920,18 @@ func run(harness) -> void:
 		int(tended_tile["x"]), int(tended_tile["y"]))
 	h._hud._compose.reset_forage_source()
 	h._show_tile(tended_tile)
-	h._compose_forage(tended_tile)
+	h._job_patch(tended_tile)
 	await h._settle()
 	await h._save("improvement_done_plant")
-	var done_label = ForageFx.find_improvement_control(h._hud._drawercompose._compose_sheet, "cultivate")
-	h._assert_hud("a finished Cultivate renders the DONE state",
-		done_label != null and String(done_label.get_meta(
-			ForageFx.IMPROVEMENT_STATE_META, "")) == ForageFx.IMPROVEMENT_STATE_DONE)
-	h._assert_hud("…as the strip's standing-rung mark, the rung the build left the patch on",
-		String(ForageFx.strip_model(h._hud._drawercompose._compose_sheet).get(
-			WorkStrip.M_RUNG_MARK, "")) != "")
-	# The ladder CONTINUES: the next rung reads as OFFERED, which is what separates the done state from
-	# a dead end. A gated next rung reads GATED instead — see `forage_sow_locked` — so this assertion
-	# only means something on ground that will take seed.
+	h._assert_hud("a finished Cultivate states it on its row, with nothing to press",
+		_rung_row(tended_tile, "cultivate").contains(JobVocab.NOW_WORD)
+			and _press_word("cultivate") == "")
+	# The ladder CONTINUES: the next rung is offered, which is what separates the done state from a
+	# dead end. A gated next rung offers no press.
 	h._assert_hud("…and the NEXT rung is OFFERED beneath it",
-		String(ForageFx.improvement_state(h._hud._drawercompose._compose_sheet, "sow"))
-			== ForageFx.IMPROVEMENT_STATE_OFFERED)
+		_press_word("sow") == JobVocab.BUILD)
 
-	# State 442-offered-gated — the OFFERED state with an unmet prerequisite. A SOURCE-gated improvement
+	# State 442-offered-gated
 	# is SHOWN, UNCHECKED and EXPLAINED: discovering the rung exists and what it costs to unlock must
 	# not require already having unlocked it.
 	#
@@ -1018,25 +947,16 @@ func run(harness) -> void:
 	h._hud._compose.reset_forage_source()
 	h._hud.update_intensification([{"faction": 0, "knowledges": {"cultivation": 1.0, "herding": 1.0, "seed_selection": 1.0, "penning": 0.0}}])
 	h._show_tile(TileFx.tended_tile_fixture())
-	h._compose_forage(TileFx.tended_tile_fixture())
+	h._job_patch(TileFx.tended_tile_fixture())
 	await h._settle()
 	await h._save("improvement_offered_gated")
-	# A rung the GROUND refuses offers no `⌃` on the strip: the refusal is the rung card's to state.
-	h._assert_hud("a SOURCE-gated rung offers no `⌃` — the strip draws nothing for a refused rung",
-		ForageFx.ladder_kind(h._hud._drawercompose._compose_sheet) == WorkStrip.LADDER_NONE)
-	# THE CROP LIST IS PART OF COMMITTING, so a refused commitment offers none. Shipped once with the
-	# picker rendered under the disabled box: four live, clickable crop rows beneath a checkbox whose
-	# own note read "Your people know Cultivation 0%" — the card refusing the act and inviting the
-	# player to configure it in the same breath. The gate NOTE stays (it answers "why not?"); the
-	# CONFIGURATION goes. Found in play, not by the harness, which is why the assertion exists now.
-	# **NO CROP CHOICE — and the needle moved when the SELECTIVE GATHER put the basket's plants back
-	# on this sheet.** A chip per named plant is a TAKE control on a plain gather and only becomes a
-	# crop picker where a rung is in flight, which this state does not stage — so what is asserted is
-	# the absence of the row's SINGLE-PICK key, not the absence of a plant name (which the chips now
-	# legitimately render). See `ForageFx.GATHER_SHEET_CROP_KEY_NEEDLE`.
-	h._assert_hud("…and offers no crop CHOICE, this sheet composing a plain gather",
-		not Q.has_label_containing(h._hud._drawercompose._compose_sheet,
-			ForageFx.GATHER_SHEET_CROP_KEY_NEEDLE))
+	# A rung the GROUND refuses is shown locked, with nothing to press.
+	h._assert_hud("a SOURCE-gated rung is listed locked and offers no Build",
+		_rung_row(TileFx.tended_tile_fixture(), "sow").contains(HudWorkVocab.RUNG_LOCKED_FACE_FORMAT.get_slice(" ", 0))
+			and _press_word("sow") == "")
+	# THE CROP LIST IS PART OF COMMITTING, so a refused commitment offers none.
+	h._assert_hud("…and offers no crop CHOICE, this job composing a plain gather",
+		_view().section(JobVocab.S_CROP) == null or not _view().section(JobVocab.S_CROP).visible)
 
 	h._hud.update_intensification([{"faction": 0, "knowledges": {"cultivation": 1.0, "herding": 1.0, "seed_selection": 1.0, "penning": 1.0}}])
 
@@ -1795,9 +1715,8 @@ func run(harness) -> void:
 ## still had 4 on the herd. The composition was keyed on the source and the close only ever dropped
 ## *which sheet is open*, so the dialled number survived as a promise nothing was keeping.
 ##
-## **THE CLOSE IS DRIVEN THROUGH THE REAL PATH** (`close_compose_sheet` → the sheet's `closed` →
-## `_on_compose_sheet_closed`), because the reset rides that signal; poking `ComposeState` here would
-## assert the harness's own write.
+## **THE CLOSE IS THE JOB'S OWN** (`_close_job`), because poking `ComposeState` here would assert the
+## harness's own write.
 ##
 ## The PAIR is the claim: the Max edit must be visible while the sheet is open, or "it shows the row's
 ## Max on reopen" passes on a sheet that never took the edit at all. The CREW beside it is the sim's and
@@ -1809,20 +1728,19 @@ func _a_reopened_sheet_shows_the_LIVE_crew() -> void:
 	h._hud._band_labor._player_bands = [band]
 	h._hud._compose.reset_forage_source()
 	h._show_tile(tile)
-	h._compose_forage(tile)
-	h._hud._compose.set_forage_max(POOL_REDUCED_TAKE)
-	h._compose_forage(tile)
+	h._job_patch(tile)
+	h._job_patch(tile, POOL_REDUCED_TAKE)
 	await h._settle()
-	h._assert_hud("the uncommitted Max really is on the open sheet - %d" % POOL_REDUCED_TAKE,
-		Readout.max_stepper_value(h._hud._drawercompose._compose_sheet) == POOL_REDUCED_TAKE)
+	h._assert_hud("the uncommitted Max really is on the open job - %d" % POOL_REDUCED_TAKE,
+		Job.max_face(_view()) == str(POOL_REDUCED_TAKE))
 	h._assert_hud("…while the crew beside it stays the sim's %d" % POOL_TAKE_CREW,
-		Readout.stepper_value(h._hud._drawercompose._compose_sheet) == POOL_TAKE_CREW)
-	h._hud._drawercompose.close_compose_sheet()
-	h._compose_forage(tile)
+		Job.hands(_view()) == POOL_TAKE_CREW)
+	h._close_job()
+	h._job_patch(tile)
 	await h._settle()
 	await h._save("compose_reopen_reseeds")
 	h._assert_hud("…and reopening seeds the Max from the band's own row again - none",
-		Readout.max_stepper_value(h._hud._drawercompose._compose_sheet) == 0)
+		Job.max_face(_view()) == LandVocab.NO_MAX)
 
 ## **A DECLARED BUILD WITH NOBODY ON IT LOOKED EXACTLY LIKE ONE THAT HAD JUST STARTED.** The sim
 ## publishes `buildTurnsRemaining = -1` for an unstaffed source — correctly, nobody having promised
@@ -1843,7 +1761,7 @@ func _a_declared_build_with_no_builders_says_so() -> void:
 	h._hud._band_labor._player_bands = [band]
 	h._hud._compose.reset_forage_source()
 	h._show_tile(tile)
-	h._compose_forage(tile)
+	h._job_patch(tile)
 	await h._settle()
 	await h._save("tile_build_unstaffed")
 	# **WORD AND TINT IN ONE NEEDLE**, the treatment the building/reverting A/B takes: the row was not
@@ -1851,20 +1769,11 @@ func _a_declared_build_with_no_builders_says_so() -> void:
 	h._assert_hud("a declared build with no builders states its rung row at a meter of ZERO",
 		Readout.art_to_glyph(h._hud.tile_detail.text).contains(DetailCardLook.recolor("[color=#%s]%s[/color]" % [
 			HudStyle.WARN_HEX, DetailFormat.BUILD_UNSTARTED_VALUE])))
-	# **AND IT IS TOLD FROM AN OFFER IN WORDS.** The declaration used to render as RUNNING — a meter at
-	# 0% with no way back off it, reported from play — and then as a TICKED checkbox, whose tick was
-	# the only thing separating a queued rung from an unqueued one. §4.7a ① retired the box, so the
-	# distinction is the `◷ Queued` clause on a face the OFFER composes identically; the two claims
-	# are the STATE and that clause, on a band with no free hands.
-	var declared_box = ForageFx.find_improvement_control(
-		h._hud._drawercompose._compose_sheet, SourceForecast.IMPROVEMENT_CULTIVATE)
+	# **AND IT IS TOLD FROM AN OFFER IN WORDS**: the rung offers Cancel, not Build.
 	h._assert_hud("a declaration nobody is building reads as DECLARED, not as work in flight",
-		declared_box != null
-			and String(declared_box.get_meta(ForageFx.IMPROVEMENT_STATE_META, ""))
-				== ForageFx.IMPROVEMENT_STATE_DECLARED)
-	h._assert_hud("…on a band with no free hands, the chip's hover saying nobody builds it",
-		ForageFx.strip_chip_tip(h._hud._drawercompose._compose_sheet).contains(HudWorkVocab.BUILD_CREW_NO_HANDS)
-			and h._hud._band_labor.effective_idle(band) == 0)
+		_press_word("cultivate") == JobVocab.CANCEL)
+	h._assert_hud("…on a band with no free hands, the Cancel's hover saying nobody builds it",
+		_nobody_building("cultivate") and h._hud._band_labor.effective_idle(band) == 0)
 	# THE NEGATIVE that names the defect: the word a rung nobody is building must not wear anywhere on
 	# the card, in any ink — that word is what read as work in progress.
 	h._assert_hud("…and never a turn count, which is what a started build states and this is not",
@@ -1947,29 +1856,24 @@ func _the_chip_reads_the_sites_own_crew() -> void:
 	h._hud._band_labor._player_bands = [idle]
 	h._hud._compose.reset_forage_source()
 	h._show_tile(tile)
-	h._compose_forage(tile)
+	h._job_patch(tile)
 	await h._settle()
 	await h._save("compose_queued_behind_another_band")
 	h._assert_hud("a declared build with no builders on its site reads as DECLARED and stalled, the hover saying nobody builds it",
-		ForageFx.improvement_state(h._hud._drawercompose._compose_sheet,
-			SourceForecast.IMPROVEMENT_CULTIVATE) == ForageFx.IMPROVEMENT_STATE_DECLARED
-			and ForageFx.ladder_kind(h._hud._drawercompose._compose_sheet) == WorkStrip.LADDER_STALLED
-			and ForageFx.strip_chip_tip(h._hud._drawercompose._compose_sheet).contains(
-				HudWorkVocab.BUILD_CREW_NO_HANDS))
+		_press_word("cultivate") == JobVocab.CANCEL and _nobody_building("cultivate"))
 
-	# ---- (b) THE POSITIVE: the SAME everything, with builders staffed on this site ----------------
+	# ---- (b)
 	# Without it "stalled" is satisfied by a sheet that had stopped rendering the build at all.
 	var funding := _fully_committed_forage_band(tile, POOL_TAKE_CREW, POOL_HEAD_BUILDERS)
 	h._hud._band_labor._player_band = funding
 	h._hud._band_labor._player_bands = [funding]
 	h._hud._compose.reset_forage_source()
 	h._show_tile(tile)
-	h._compose_forage(tile)
+	h._job_patch(tile)
 	await h._settle()
 	h._assert_hud("…while the same rung with builders staffed on its site says how many are on it, up to its cap",
-		ForageFx.ladder_kind(h._hud._drawercompose._compose_sheet) == WorkStrip.LADDER_BUILDING
-			and ForageFx.strip_chip_tip(h._hud._drawercompose._compose_sheet).contains(
-				HudWorkVocab.BUILD_CREW_STAFFED_FORMAT % [POOL_HEAD_BUILDERS, POOL_BUILDERS_CAP]))
+		_press_word("cultivate") == JobVocab.CANCEL and _press_hover("cultivate").contains(
+			HudWorkVocab.BUILD_CREW_STAFFED_FORMAT % [POOL_HEAD_BUILDERS, POOL_BUILDERS_CAP]))
 
 ## Builders enough for the site's own crew to be ASKED. `_a_declared_build_with_no_builders_says_so` runs at
 ## `BUILD_CREW_NONE`; this state is about a staffed site.
@@ -2016,7 +1920,7 @@ func _a_rung_that_slipped_is_building_again() -> void:
 	h._hud._band_labor._player_bands = [repair_band]
 	h._hud._compose.reset_forage_source()
 	h._show_tile(slipped)
-	h._compose_forage(slipped)
+	h._job_patch(slipped)
 	await h._settle()
 	await h._save("improvement_rung_slipped")
 	# The PRECONDITIONS, without which the claims below describe some other patch: the rung really
@@ -2034,8 +1938,6 @@ func _a_rung_that_slipped_is_building_again() -> void:
 	h._assert_hud("…with no verb on the band's own assignment — nothing here was commanded",
 		h._hud._band_labor.improvement_for_forage(repair_band, int(slipped["x"]),
 			int(slipped["y"])) == SourceForecast.IMPROVEMENT_NONE)
-	var slipped_control = ForageFx.find_improvement_control(
-		h._hud._drawercompose._compose_sheet, SourceForecast.IMPROVEMENT_CULTIVATE)
 	# **WHAT THAT FACE'S TURN CLAUSE SAYS, AND IT HAD NO ASSERTION AT ALL** — which is how a wrong
 	# estimate reached a rendered frame and was read off the picture as a format that had lost its
 	# argument. Nobody is building this meter and its keeping is short, so it is LOSING GROUND: the
@@ -2049,15 +1951,15 @@ func _a_rung_that_slipped_is_building_again() -> void:
 				== SourceForecast.BUILD_CREW_NONE
 			and SourceForecast.meter_rot_per_turn(slipped,
 				HudComposeVocab.FORAGE_FORECAST_PREFIX) > SLIPPED_NOTHING_ROTTING)
+	# The job keeps the rung's row at `now`, states the countdown, and lists the Crop it is raising
+	# rather than what is carried home. Nothing was declared, so there is nothing to Cancel.
 	h._assert_hud("a rung that slipped reads as BUILDING again, derived from its own meter",
-		slipped_control != null
-			and String(slipped_control.get_meta(ForageFx.IMPROVEMENT_STATE_META, ""))
-				== ForageFx.IMPROVEMENT_STATE_RUNNING)
-	h._assert_hud("…and offers no per-source builders stepper, nor any threshold beside one",
-		Readout.stepper_count(h._hud._drawercompose._compose_sheet)
-				== Readout.COMPOSE_STEPPERS_PER_SHEET
-			and not Q.has_label_containing(h._hud._drawercompose._compose_sheet,
-				RETIRED_BUILD_FLOOR_NEEDLE))
+		_view().section(JobVocab.S_CROP) != null and _view().section(JobVocab.S_CARRY) == null
+			and Job.has_text(_view(), SLIPPING_NEEDLE)
+			and _press_word("cultivate") == "")
+	_assert_no_builders_stepper("…and the slipped rung")
+	h._assert_hud("…nor any threshold beside one",
+		not Job.has_text(_view(), RETIRED_BUILD_FLOOR_NEEDLE))
 	# **THE LAND CARD STATES WHAT IS AT STAKE AND NOT WHAT IS OWED** (issue #545). The standing
 	# `Keeping:` bill is retired — it read as noise on every source that owed anything — so what
 	# survives is the row that only exists when the rate is going UNPAID, which is this patch.
@@ -2162,9 +2064,9 @@ func _an_unstarted_rung_is_priced_at_its_own_rate() -> void:
 	h._hud._band_labor._player_bands = [band]
 	h._hud._compose.reset_forage_source()
 	h._show_tile(wild)
-	h._compose_forage(wild)
+	h._job_patch(wild)
 	BandFx.staff_builders(h._hud._band_labor, UNSTARTED_BUILD_CREW)
-	h._compose_forage(wild)
+	h._job_patch(wild)
 	await h._settle()
 	await h._save("improvement_unstarted_standing_price")
 	var priced := SourceForecast.build_turns_at(wild, HudComposeVocab.FORAGE_FORECAST_PREFIX,
@@ -2181,9 +2083,8 @@ func _an_unstarted_rung_is_priced_at_its_own_rate() -> void:
 	# advance when in fact it lands in fifty turns.
 	h._assert_hud("…and never the ∞ the rate-as-a-build-term arithmetic answered",
 		priced != SourceForecast.BUILD_TURNS_HOLDS and priced != SourceForecast.BUILD_TURNS_ROTS)
-	# **AND THE SHEET QUOTES NEITHER PRICE** - it draws no price at all now; the strip's chip is the rung.
 	BandFx.staff_builders(h._hud._band_labor, SourceForecast.BUILD_CREW_NONE)
-	h._compose_forage(wild)
+	h._job_patch(wild)
 	await h._settle()
 
 ## **BOTH METERS LIVE, BOTH ROWS RENDERED.** A patch holding a Tended rung while a Field goes up is
@@ -2357,11 +2258,10 @@ func _a_refused_declaration_leaves_the_sheet_on_the_OFFER() -> void:
 	h._hud._compose.reset_forage_source()
 	h._hud.clear_selection()
 	h._show_tile(worked)
-	h._compose_forage(worked)
+	h._job_patch(worked)
 	await h._settle()
-	h._assert_hud("precondition: with nothing declared the open sheet OFFERS the rung",
-		ForageFx.improvement_state(h._hud._drawercompose._compose_sheet,
-			SourceForecast.IMPROVEMENT_CULTIVATE) == ForageFx.IMPROVEMENT_STATE_OFFERED)
+	h._assert_hud("precondition: with nothing declared the open job OFFERS the rung",
+		_press_word("cultivate") == JobVocab.BUILD)
 	# The `⌃`'s own payload, shaped as `BandPanelController._emit_ready_declaration` shapes it — the
 	# source's current crew and floor restated, and the client-local `pending_entity` the rollback is
 	# named by. Driven through the REAL handler, so the write under test is the one the board makes.
@@ -2378,24 +2278,25 @@ func _a_refused_declaration_leaves_the_sheet_on_the_OFFER() -> void:
 	}
 	h._hud._on_work_row_improvement_requested(declaration)
 	await h._settle()
-	h._assert_hud("the declaration reaches the OPEN sheet on the frame the mark is pressed",
-		ForageFx.improvement_state(h._hud._drawercompose._compose_sheet,
-			SourceForecast.IMPROVEMENT_CULTIVATE) == ForageFx.IMPROVEMENT_STATE_DECLARED)
+	h._assert_hud("the declaration reaches the OPEN job on the frame the mark is pressed",
+		_press_word("cultivate") == JobVocab.CANCEL)
 	# THE FAILURE PATH: exactly what `Main._on_hud_improvement` does when the send never went.
 	h._hud.drop_pending_assign(declaration)
 	await h._settle()
-	h._assert_hud("…and a send that never went puts the sheet back on the OFFER (got \"%s\")"
-			% ForageFx.improvement_state(h._hud._drawercompose._compose_sheet,
-				SourceForecast.IMPROVEMENT_CULTIVATE),
-		ForageFx.improvement_state(h._hud._drawercompose._compose_sheet,
-			SourceForecast.IMPROVEMENT_CULTIVATE) == ForageFx.IMPROVEMENT_STATE_OFFERED)
+	h._assert_hud("…and a send that never went puts the job back on the OFFER (got \"%s\")"
+			% _press_word("cultivate"),
+		_press_word("cultivate") == JobVocab.BUILD)
+	h._assert_hud("…composing a plain gather again, the plants back under Carry home (composed '%s')"
+			% h._hud._compose.forage_improvement(),
+		h._hud._compose.forage_improvement() == SourceForecast.IMPROVEMENT_NONE
+			and _view().section(JobVocab.S_CARRY) != null)
 	# The overlay is left as this block found it — the rollback is the drop, so the assertion above is
 	# also the cleanup, and this only says so where a reader would otherwise have to check.
 	h._assert_hud("…leaving the band with no pending overlay at all",
 		h._hud._band_labor.pending_assigns_for(int(band.get("entity", -1))).is_empty())
-	# The sheet is closed and the compose source reset, so the state after this one opens on a fresh
+	# The job is closed and the compose source reset, so the state after this one opens on a fresh
 	# composition rather than inheriting this band's.
-	h._hud._drawercompose.close_compose_sheet()
+	h._close_job()
 	h._hud._compose.reset_forage_source()
 	await h._settle()
 
@@ -2421,32 +2322,23 @@ func _a_band_with_no_free_hands_is_offered_a_dead_box() -> void:
 	h._hud._compose.reset_forage_source()
 	h._hud.clear_selection()
 	h._show_tile(fresh)
-	h._compose_forage(fresh)
+	h._job_patch(fresh)
 	await h._settle()
 	await h._save("compose_offer_no_hands")
-	var sheet = h._hud._drawercompose._compose_sheet
-	var box = ForageFx.find_improvement_control(sheet, SourceForecast.IMPROVEMENT_CULTIVATE)
 	# THE PRECONDITION, without which every claim below is about an ordinary band: this band really
 	# has nothing free, so a hands gate would fire here if one existed anywhere.
 	h._assert_hud("the band has no idle hands at all — the state a hands gate would refuse",
 		h._hud._band_labor.effective_idle(band) == 0)
 	h._assert_hud("the rung is OFFERED — declaring costs no hands, so nothing is refused in advance",
-		box != null
-			and String(box.get_meta(ForageFx.IMPROVEMENT_STATE_META, ""))
-				== ForageFx.IMPROVEMENT_STATE_OFFERED)
-	# **THE UNWORKED HALF OF THE PAIR**: the band's every hand is on another tile, so the crew pool here
-	# is zero and the sheet composes NOBODY on ground nobody works. The strip still shows (a crew of
-	# zero, "Nobody here this turn") and still carries the `⌃`: the strip is built off the source, not
-	# off a crew.
+		_press_word("cultivate") == JobVocab.BUILD)
+	# **THE UNWORKED HALF OF THE PAIR**: the band's every hand is on another tile, so the job composes
+	# NOBODY on ground nobody works, and the ladder is still there.
 	h._assert_hud("the band composes no crew here, which is what makes this the unworked half",
 		h._hud._compose.forage_max() == 0)
-	h._assert_hud("…and the strip still draws, at a crew of nobody",
-		ForageFx.find_strip(sheet) != null
-			and int(ForageFx.strip_model(sheet).get(WorkStrip.M_CREW, -1)) == 0)
-	# The NEGATIVE that names the retired mechanism: the sheet must offer no per-source build control
-	# of any kind, which is §3.1's rule and the one this whole slice is most likely to walk back.
-	h._assert_hud("…and no builders stepper beneath it — the hands are a band-level role",
-		Readout.stepper_count(sheet) == Readout.COMPOSE_STEPPERS_PER_SHEET)
+	h._assert_hud("…and the job states that crew of nobody", Job.hands(_view()) == 0)
+	# The NEGATIVE that names the retired mechanism: no per-source build control of any kind (§3.1).
+	_assert_no_builders_stepper("…and beneath it")
+	h._close_job()
 
 
 
@@ -2725,3 +2617,102 @@ func _a_repair_reads_needs_repair_on_the_tile_card() -> void:
 	await h._settle()
 	h._assert_hud("tile card: …and the same meter without `is_repair` is no repair",
 		not h._hud.tile_detail.get_parsed_text().contains("repair"))
+
+# ---- the patch's job ------------------------------------------------------------
+
+func _view() -> BigView:
+	return h._hud._jobs.view
+
+## The `Build` / `Cancel` the rung offers, `""` where it offers no press.
+func _press_word(verb: String) -> String:
+	var button := Job.improve_button(_view(), verb)
+	return "" if button == null else button.text
+
+func _press_hover(verb: String) -> String:
+	var button := Job.improve_button(_view(), verb)
+	return "" if button == null else button.tooltip_text
+
+func _nobody_building(verb: String) -> bool:
+	return _press_hover(verb).contains(HudWorkVocab.BUILD_CREW_NO_HANDS)
+
+func _building(verb: String) -> bool:
+	return _press_hover(verb).contains(BUILDING_NEEDLE) and not _nobody_building(verb)
+
+func _rung_row(tile: Dictionary, verb: String) -> String:
+	return Job.improve_row(_view(),
+		DetailFormat.rung_badge_word(verb, tile, HudComposeVocab.FORAGE_FORECAST_PREFIX))
+
+func _preset_button(preset: String) -> Button:
+	return Job.button(_view().section(JobVocab.S_CHART), String(JobVocab.FLOOR_WORDS[preset]))
+
+func _preset_chosen(preset: String) -> bool:
+	var button := _preset_button(preset)
+	return button != null \
+			and (button.get_parent() as LookStyle.LookChoices).chosen_word() == button.text
+
+func _preset_live(preset: String) -> bool:
+	var button := _preset_button(preset)
+	return button != null and not button.disabled
+
+## A worked patch states its own row's rates, so hold the floor dial where it stands to read the
+## forecast.
+func _hold() -> void:
+	Job.chart(_view()).floor_changed.emit(h._hud._compose.forage_floor(), false)
+	await h._settle()
+
+## Lets go of the held dial without sending anything.
+func _release() -> void:
+	h._hud._jobs._dragging = false
+
+func _amount(account: String) -> String:
+	return Job.take_amount(_view(), JobModel.account_word(account))
+
+func _warns_overdraw() -> bool:
+	return Job.note_containing(_view(), HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH) != ""
+
+## The one stepper a job's crew has is its Max; the ladder has none.
+func _assert_no_builders_stepper(subject: String) -> void:
+	h._assert_hud("%s mounts NO per-source builders stepper" % subject,
+		Job.steppers(_view().section(JobVocab.S_CREW)) == 1
+			and Job.steppers(_view().section(JobVocab.S_IMPROVE)) == 0)
+
+## **WITHDRAWING A DECLARATION IS `unqueue`** (`docs/plan_standing_upkeep.md` §2.5). Two claims: a
+## change sent from the job carries no improvement order, on a RUNNING build the sharpest case; and the
+## rung's Cancel transmits the line that withdraws it.
+func _walk_away_emits(tile: Dictionary, want_line: String) -> void:
+	h._job_patch(tile)
+	await h._settle()
+	h._assert_hud("a running forage build offers Cancel",
+		_press_word("cultivate") == JobVocab.CANCEL)
+	var declared: Array[Dictionary] = []
+	var withdrawn: Array[Dictionary] = []
+	var sent: Array[Dictionary] = []
+	var declare_sink := func(p: Dictionary) -> void: declared.append(p)
+	var withdraw_sink := func(p: Dictionary) -> void: withdrawn.append(p)
+	var send_sink := func(p: Dictionary) -> void: sent.append(p)
+	h._hud.improvement_requested.connect(declare_sink)
+	h._hud.unqueue_requested.connect(withdraw_sink)
+	h._hud.assign_labor_requested.connect(send_sink)
+	h._hud._compose.set_forage_improvement(SourceForecast.IMPROVEMENT_NONE)
+	h._job_patch(tile)
+	await h._settle()
+	var stepper := Job.max_stepper(_view())
+	if stepper != null and not stepper.raise_button.disabled:
+		stepper.raise_button.pressed.emit()
+		await h._settle()
+	h._assert_hud("a change sent from the job carries no improvement order at all (%d sent)" % sent.size(),
+		sent.size() == 1 and declared.is_empty() and withdrawn.is_empty())
+	var cancel := Job.improve_button(_view(), "cultivate")
+	if cancel != null:
+		cancel.pressed.emit()
+		await h._settle()
+	h._hud.improvement_requested.disconnect(declare_sink)
+	h._hud.unqueue_requested.disconnect(withdraw_sink)
+	h._hud.assign_labor_requested.disconnect(send_sink)
+	var line := "" if withdrawn.size() != 1 else String(
+		h.MAIN_SCRIPT.format_unqueue(withdrawn[0]).get("line", ""))
+	print("ui_preview: walk away forage -> %s" % line)
+	h._assert_hud("withdrawing a forage declaration transmits `%s`" % want_line, line == want_line)
+	# Both presses left optimistic rows behind; drop them so later frames open on the band as staged.
+	h._hud._band_labor.pending_labor().clear()
+	h._close_job()

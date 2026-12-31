@@ -74,8 +74,7 @@ const FLOOR_STRIP_CONSEQUENCE := {
 # **ONE WORD EACH, BECAUSE THREE PRESETS MUST FIT ONE ROW IN A 354px DOCK COLUMN.** The long forms
 # below wrapped the picker onto two rows there — `💀 Take everything` and `♻ Best harvest` on the
 # first, `↑ Learn from it` orphaned on a second — which is what forced the zone's own 2-column
-# constant. Nothing is lost: the long form leads every preset's TOOLTIP (`FLOOR_PRESET_LONG_LABELS`
-# below), each face keeps its zone glyph, and the sentence that actually explains the choice is the
+# constant. Each face keeps its zone glyph, and the sentence that actually explains the choice is the
 # floor hint under the picker, which never shortened.
 const FLOOR_PRESET_LABELS := {
     "strip": "Everything",
@@ -83,28 +82,10 @@ const FLOOR_PRESET_LABELS := {
     "learn": "Learning",
 }
 
-# …and the phrase each is short FOR, which leads the preset's tooltip beside the number it stands
-# for. It is a separate table rather than a suffix so the two can be worded independently: a face is
-# a name and a tooltip is a sentence's opening, and folding them cost the long form the moment the
-# face shortened.
-const FLOOR_PRESET_LONG_LABELS := {
-    "strip": "Take everything",
-    "peak": "Best harvest",
-    "learn": "Learn from it",
-}
-
 # A dialled floor stated as itself — `35% left standing`. **"Left standing", not "floor"**: the wire's
 # word is a modelling term, and what the player is choosing is how much of the source survives the
 # turn. One phrasing, so the slider, the picker face and the work row cannot word it three ways.
 const FLOOR_VALUE_FORMAT := "%d%% left standing"
-
-# The floor block's section header, in the same grammar as `Foragers` and `Crop to commit to` —
-# `alloc_section_label` upper-cases it. **It names the chart's vertical AXIS and states no value.**
-# It carried the live floor while the control below it was a plain slider, whose state was otherwise
-# unreadable; the chart that replaced it puts that number on its own draggable flag, so a caption
-# that repeated it read `Leave standing: 50% left standing` — the same fact twice in one line, one of
-# them saying "standing" twice. The flag names the value, this names what the value is OF.
-const FLOOR_CONTROL_LABEL := "Leave standing"
 
 # ---- THE CREW ROW: ONE LINE, NOT A HEADING WITH A CONTROL PUSHED OFF THE OTHER EDGE -------------
 # The crew is ONE statement — *this many hands, and here are the two numbers worth matching* — so the
@@ -121,30 +102,12 @@ const FLOOR_CONTROL_LABEL := "Leave standing"
 const HUNT_GEAR_SHORT_FORMAT := "Only %d have %s — bare hands can't bring down a %s, so %d more stay home"
 const HUNT_GEAR_SHORT_FALLBACK_NOUN := "animal"
 const GEAR_SHORT_LINE_META := &"gear_short_line"
-## The compose sheet's read-only crew number, valued the crew it states.
-const SHEET_CREW_NUMBER_META := &"sheet_crew_number"
-## The commit button of a source the band already works (#871): the count slot is a Max, so the only way
-## to end a staffed row is `stop_labor`.
-const STOP_WORKING_BUTTON := "Stop working here"
 ## The sheet's camera button, drawn as the map picture with this on its hover: it recentres the map on the
 ## source and nothing else.
 const SHOW_ON_MAP_LABEL := "Show on map"
 const SHOW_ON_MAP_META := &"compose_show_on_map"
 
-## **A WORKED SOURCE'S SHEET EDITS LIVE, AND SAYS SO.** `Done` only closes the sheet (it sends nothing);
-## `Applied` shows after a setting's command went out, holds `APPLIED_HOLD_SECONDS`, then fades over
-## `APPLIED_FADE_SECONDS`. It is one label above the buttons, not one per control, because every live
-## edit rebuilds the sheet's controls.
-const DONE_BUTTON := "Done"
-const APPLIED_TEXT := "Applied"
-const APPLIED_HOLD_SECONDS := 1.2
-const APPLIED_FADE_SECONDS := 0.6
-const MSEC_PER_SECOND := 1000.0
 const DONE_BUTTON_META := &"compose_done"
-const APPLIED_META := &"compose_applied"
-
-const CREW_ROW_LABEL_SEPARATION := 4
-const CREW_ROW_SEPARATION := 6
 
 # **THE KEEPERS ROW AND ITS WHOLE VOCABULARY ARE RETIRED** (`docs/plan_standing_upkeep.md` §2.5).
 # `CREW_ROW_MAINTAIN_LABEL`, `CREW_MAINTAIN_WANTS_FORMAT`, `CREW_MAINTAIN_MID_BUILD_NOTE`, the two
@@ -192,18 +155,13 @@ const CREW_ROW_NOTE_SEPARATION := 5
 #      ROW WAS TRIED AND RETIRED**: the dip multiplies the CREW, so a crew big enough to saturate the
 #      source pays none of it and the baseline printed the headline straight back — and a sheet with
 #      no rung composed states it live anyway, in the register the player is already reading.
-#      `Readout.improvement_deal_rows(...) == 1` and `deal_repeats_a_yields_number` pin that removal;
 #      the long form is in `labor-ui.md` → "THE PAYOFF LIVES IN THE READOUT".
 #   b. THE VERDICT — which of the crew and the floor is binding, with its severity dot.
 #   c. THE ASIDE — the quietest register, cut off by a dashed rule: the idle-crew note and the floor's
 #      own teaching line. It is the panel's least urgent information and must never be its loudest.
 const READOUT_SEPARATION := 7
-const READOUT_YIELD_NUMBER_FONT_SIZE := 15
 const READOUT_YIELD_UNIT_FONT_SIZE := 10
 const READOUT_YIELD_PART_SEPARATION := 6
-# Wide enough that two account readings never read as one four-part phrase; the vertical gap is what
-# a wrapped third account drops by.
-const READOUT_YIELD_H_SEPARATION := 18
 const READOUT_YIELD_V_SEPARATION := 4
 # **AN ACCOUNT WITH NO QUANTITY TO STATE READS AS A DASH, NOT AS A NUMBER** (the dormant `Fodder:` row's
 # value). The em-dash is the one glyph that cannot be misread as a quantity, the same reasoning
@@ -215,13 +173,6 @@ const READOUT_VERDICT_FONT_SIZE := 12
 # above it, so it must not compete with that take, and it is a live consequence of the composed rung
 # rather than a footnote, so it must not sink to the aside's.
 const READOUT_DEAL_VALUE_FONT_SIZE := READOUT_VERDICT_FONT_SIZE
-const READOUT_ASIDE_FONT_SIZE := 11
-const READOUT_ASIDE_SEPARATION := 4
-
-# Every policy button's tooltip leads with this — the policy name + its full metric ("Sustain — up to
-# +0.90/turn"), since the compact button face no longer carries the name. A gated button appends its
-# gate reasons below (one per line), so a hover names the rung AND explains any lock.
-const POLICY_TOOLTIP_NAME_FORMAT := "%s — %s"
 
 # The pen as a managed POPULATION (docs/plan_corral_managed_population.md). **A PEN IS FED BY LAND AND
 # BY FODDER, NEVER BY THE PEOPLE'S LARDER** — human food is not animal feed. It eats the grass its
@@ -481,11 +432,6 @@ const IMPROVEMENT_PAYOFF_ROW_LABELS := {
 const DEAL_ALL_KEEP_FORMAT := "— all %d keep it; %d needed to gather"
 ## …and the same clause where NO crew on the curve gathers.
 const DEAL_ALL_KEEP_NONE_FORMAT := "— all %d keep it"
-## The hover: `%s` is the rung's past-tense word (`tended` / `sown` / `tamed` / `penned`) and `%s` the
-## row's own label (`once tended`), both taken from `IMPROVEMENT_PAYOFF_ROW_LABELS`.
-const DEAL_ALL_KEEP_TOOLTIP_FORMAT := "Holding %s ground takes work every turn.\nThis crew spends every hand keeping it, so it gathers nothing %s."
-## The prefix the row label wears over the rung's past-tense word.
-const DEAL_LABEL_PAST_PREFIX := "once "
 
 
 # The pen's running upkeep, subtracted from the payoff on the row that states it (Corral only), so
@@ -587,25 +533,6 @@ const SEND_EXPEDITION_HINT := "Detach a party to scout toward the tile you click
 
 const SEND_EXPEDITION_BUTTON := "Send scouting party"
 
-# **THE PLANT WEB'S ONE COMMIT VERB, AT EVERY RUNG** (`docs/plan_standing_upkeep.md` §4.9 item 12c).
-# ⛔ **NOT RANGE-GATED ANY MORE.** A patch past the selected band's `work_range` posts a work party
-# rather than lapsing its crew, so the plant sheet mounts the party section instead of a refusal. No
-# sheet refuses on range now: a far wood or quarry posts a party too, and the retired
-# `WORK_RANGE_REFUSAL_FORMAT` went with the last sheet that used it.
-#
-# ⛔ **IT WAS A PAIR — `FORAGE_ASSIGN_BUTTON` (`"Forage"`) AND `TEND_ASSIGN_BUTTON` (`"Tend"`) — AND
-# THE FORK IS RETIRED, NOT MISLAID.** The dead claim, verbatim: *"A managed source — a Tended Patch
-# or a Field — is never gather-drawn (the sim's `is_managed()` branch), and the ladder config says so
-# in its own vocabulary: the `wild` rung's harvest primitive is `worker_take` while `tended` and
-# `field` both declare `worker_tend`. So the button follows the rung the source STANDS on."* All of
-# that is still true of the SIM and none of it needed a second player-facing word: on a Field the
-# sheet read `ASSIGN TENDERS` and then offered the *Gathering* kit, which looks like a bug and is not
-# — the tending is the AGRICULTURE pool's, and a hoe does nothing for a harvest. Reported from play by
-# Ray, who knows how it works and was still caught by it in the moment. `Harvest` is neutral between
-# wild and cultivated, which is the whole defect, and the rung MARK on the row still says which
-# ground it is.
-const HARVEST_ASSIGN_BUTTON := "Harvest"
-
 # ⛔ **RETIRED — `WORK_RANGE_REFUSAL_FORMAT`, THE STATIONARY WEBS' OUT-OF-RANGE REFUSAL** (issue #650).
 # It refused a patch or a deposit past the band's `band_work_range`, because the sim LAPSED such a
 # crew with nothing but an event-log line. The work party removed that lapse for every web
@@ -642,10 +569,7 @@ const HUNT_NOOP_HINTS := {
 #
 # **THE WORD LANDS IN TWO GRAMMATICAL SLOTS AND TAKES TWO FORMS.** This NOUN names the crew — the
 # sheet eyebrow `Assign harvesters`, the stepper's row, the drawer's open button, the standing
-# summary `♻ 3 harvesters` — while `HARVEST_ASSIGN_BUTTON` above is the VERB the row label and the
-# commit button take. One string cannot fill both: `Assign harvest` and `♻ 3 harvest` are the
-# readings that prove it. That is why the noun→verb tables below SURVIVE the collapse rather than
-# retiring with the fork they used to hold.
+# summary `♻ 3 harvesters`.
 #
 # ⛔ **IT WAS A PAIR — `FORAGE_CREW_LABEL` (`"Foragers"`) AND `TEND_CREW_LABEL` (`"Tenders"`).** The
 # dead claim, verbatim: *"A wild stand is drawn down by FORAGERS; a Tended Patch or a Field is kept
@@ -658,15 +582,7 @@ const HUNT_NOOP_HINTS := {
 # rung mark on the row already says.
 const HARVEST_CREW_LABEL := "Harvesters"
 
-# The COMMIT VERB and the dead-button hint per plant crew noun, in the hunt web's own idiom
-# (`HUNT_NOOP_HINTS`): keyed by the label the sheet has ALREADY resolved, so the stepper's noun, the
-# button's verb and the hint's singular are three readings of one answer and cannot disagree. **ONE
-# ENTRY EACH NOW** — these tables are the noun→verb seam, not the rung fork, so collapsing the noun
-# collapses them without touching their shape.
-const PLANT_ASSIGN_BUTTONS := {
-    HARVEST_CREW_LABEL: HARVEST_ASSIGN_BUTTON,
-}
-
+## The dead-button hint per plant crew noun.
 const PLANT_NOOP_HINTS := {
     HARVEST_CREW_LABEL: "Nobody assigned yet — send at least one harvester.",
 }
@@ -674,8 +590,6 @@ const PLANT_NOOP_HINTS := {
 # The herd's `Assign hunters ▸` / `Assign herders ▸` button and the sheets' `Assign harvesters` eyebrow — the noun is the same one the
 # sheet's stepper uses, so the drawer and the sheet can never disagree about who is being staffed.
 const COMPOSE_OPEN_BUTTON_FORMAT := "Assign %s ▸"
-
-const COMPOSE_SHEET_EYEBROW_FORMAT := "Assign %s"
 
 # The drawer's one-line summary of what is ALREADY standing on this source: `♻ 3 harvesters · +2.74
 # /turn`. The rate comes from `SourceForecast.source_yield_readout` — never recomputed here.
@@ -1626,7 +1540,6 @@ const LOCAL_HUNT_OVERDRAW_SUFFIX := " — " + LOCAL_HUNT_OVERDRAW_NOTE
 # The FORAGE twin of the hunt overdraw suffix: a take above the patch's Sustain ceiling draws its
 # biomass down. Forage is smooth food (no whole-animal rhythm), so the preview shows a bare rate + this.
 const LOCAL_FORAGE_OVERDRAW_NOTE := "overdraws the patch"
-const LOCAL_FORAGE_OVERDRAW_SUFFIX := " — " + LOCAL_FORAGE_OVERDRAW_NOTE
 
 # The two bare notes by LABOR KIND, for the readout's yields row — which sets the clause as its own
 # small-print part beside the number rather than joining it into the sentence above. Keyed exactly as
@@ -1824,19 +1737,6 @@ const HUNT_LIMIT_ROOM_FORMAT := "Only ≈%s %s stand above your floor — lower 
 const HUNT_LIMIT_CREW_FORMAT := "These %s bring down " + HUNT_ANIMAL_RATE_FACE_FORMAT + " " \
     + HUNT_ANIMAL_RATE_UNIT_FORMAT + "%s."
 
-## **THE CAPTION PAST THE APRON, where the headline is the caravan's steady rate** (`DrawerCompose
-## Controller._with_home_rate`). `next turn` would be false there: next turn a new posting is still
-## walking out and delivers nothing, and the figure is the rate once the caravan is running — the
-## `netRateHome` the committed row prints, which is the WHOLE take walking home (nothing is eaten at
-## the source; the band feeds its party through its ordinary consumption). The section's lines below
-## say how it travels — the walk, the road, when the first load lands.
-##
-## ⛔ **IT TAKES NO `· at the likely take` SUFFIX.** That suffix names a point of the crew-take curve's
-## low/likely/high BAND; `rate_home` is not drawn from that band — it is the caravan forecast's MEAN
-## over its horizon (`work_party::forecast_caravan` averages the projected turns it steps), a single
-## expectation with no band beside it, so there is no point of a band to name.
-const YIELD_HEADER_ONCE_RUNNING := "once running · per turn"
-
 # ---- THE WORK PARTY'S SECTION ON THE COMPOSE SHEET (`docs/plan_civilization_steps.md` §One work party)
 #
 # **PAST THE APRON A HUNT OR A GATHER POSTS A PARTY, AND THE SHEET SAYS WHAT DISTANCE COSTS.** Every
@@ -1848,9 +1748,6 @@ const YIELD_HEADER_ONCE_RUNNING := "once running · per turn"
 # trip*, no *away N turns*, no *Send Anyway*, no one-shot totals: the party walks out once and then
 # the source is worked every turn, with one hunter at a time walking a full pack home and back. The
 # section is ONE line and states only what the sheet says nowhere else: distance and the first load.
-
-## The section's header, in the allocation panel's dim uppercase section treatment.
-const WORK_PARTY_SECTION_LABEL := "Work party"
 
 ## **THE WHOLE SECTION IS ONE LINE**: how far the source is, and — once the forecast lands a load —
 ## when the first one gets home. `6 tiles away · first load home in 20 turns`; just `6 tiles away` when
@@ -1878,7 +1775,6 @@ const WORK_PARTY_PENDING := "Costing the work party…"
 
 ## The verb the lead names, per web: `If you hunt here: …`.
 const STAFFING_PREVIEW_LEAD_FORMAT := "If you %s here: "
-const STAFFING_PREVIEW_VERB_FORAGE := "gather"
 
 ## `3 hunters` and, at one, `1 hunter`.
 const STAFFING_PREVIEW_CREW_FORMAT := "%d %s"

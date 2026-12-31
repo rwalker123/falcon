@@ -270,11 +270,6 @@ var _failures := 0
 ## `CHAPTER_EXPECTED_CHECKPOINTS` for why the engine can offer nothing better.
 var _checkpoint_count: int = 0
 
-## Every compose spine captured this run, keyed by the sheet it came from (see `_record_compose_spine`).
-## A DICT rather than two fields because the parity assertion is about the RELATION between them, and a
-## missing capture must fail loudly rather than compare an empty array against another empty one.
-var _compose_spines := {}
-
 ## The drawn-down hay meadow staged by `floor_chart_drawn_down`, HELD for the herd-Allee chapter to
 ## read its plant curve against — the one frame-to-frame handoff that crosses a chapter boundary.
 ##
@@ -796,25 +791,6 @@ func _turn_orb_advance_button() -> Button:
 	return btn as Button
 
 
-## Open the COMPOSE SHEET on a source and render its compose block there.
-##
-## Part 2 of docs/plan_tile_panel_layout.md moved `%ForageAssignControls` / `%HerdAssignControls` out
-## of the drawer into a floating sheet, so a state that exists to judge the picker/stepper/forecast/
-## gate-reasons has to OPEN it — the drawer now shows only the standing summary + `Assign … ▸`.
-## These two calls replace the direct `_hud._build_*_assign_controls(...)` the states used before;
-## the builders still run, just against the sheet's content container.
-##
-## **IT GOES THROUGH `ForageFx.floorify`, LIKE ITS HERD TWIN.** Most states pass a FRESH fixture here rather
-## than the object `_show_tile` already converted, so the sheet was being built from a dict the
-## adapter had never seen. That was invisible while the adapter only rewrote ceilings — the fixture
-## builders seed those themselves — and stopped being invisible the moment the adapter also had to
-## seed the growth terms: every compose sheet opened this way lost its chart.
-func _compose_forage(tile_info: Dictionary) -> void:
-	var priced := ForageFx.floorify(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)
-	ForecastFx.note_forage_tile(priced)
-	_hud._drawercompose.open_forage_compose(priced)
-
-
 ## Open the patch's JOB with its big view. Answers that view.
 func _job_patch(tile_info: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET) -> BigView:
 	var priced := ForageFx.floorify(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)
@@ -859,75 +835,6 @@ func _forage_door_meta() -> String:
 	return DoorQ.meta_for(_hud, HudFloraVocab.FORAGING_KEY)
 
 
-## **A RUNNING BUILD CANNOT BE WITHDRAWN FROM THE SHEET, AND `unqueue` IS THE GRAMMAR THAT COULD**
-## — the successor to `_assert_abandon_emits` (which unchecked a running box and read the retired
-## `Main.format_abandon_improvement`) and then to the crew-zero form.
-##
-## **THE CREW-ZERO FORM WAS THE DEFECT, NOT THE FIX** (`docs/plan_standing_upkeep.md` §2.5).
-## `cultivate <f> <x> <y> 0` *set* the declaration with nobody on it, so the source went on reading as
-## building, permanently, with no undo — and the trailing token is a PARSE ERROR now.
-##
-## **SO THIS PROBE MAKES TWO CLAIMS, and the pair is what it is for.**
-##
-## (1) **THE SHEET'S COMMIT SENDS `assign_labor` AND NOTHING ELSE** (§4.7a ①). It used to send the
-## improvement verb second; the declaration is the Work board's `⌃` now, so the press must produce no
-## `improvement_requested` and no `unqueue_requested` **on any state** — and this frame stages the
-## sharpest one, a RUNNING build, where the verb is DERIVED from the meter and so answers itself
-## whatever the composition says. Withdrawing work already banked is `abandon`, command-line only.
-##
-func _assert_walk_away_emits(kind: String, improvement: String, want_line: String,
-		payload: Dictionary) -> void:
-	var sheet := _hud._drawercompose._compose_sheet
-	var control := ForageFx.find_improvement_control(sheet, improvement)
-	# By STATE, not by type — every state of this control is a `Label` since §4.7a ①.
-	_assert_hud("a running %s build renders the RUNNING state" % kind,
-		control != null and String(control.get_meta(ForageFx.IMPROVEMENT_STATE_META, ""))
-			== ForageFx.IMPROVEMENT_STATE_RUNNING)
-	var captured: Array[Dictionary] = []
-	var sink := func(p: Dictionary) -> void: captured.append(p)
-	_hud.improvement_requested.connect(sink)
-	_hud.unqueue_requested.connect(sink)
-	# Clear the composition and re-render, so the commit closure is built against it. On a RUNNING
-	# build the derivation puts the verb straight back, which is exactly the claim below.
-	if kind == SourceForecast.LABOR_KIND_FORAGE:
-		_hud._compose.set_forage_improvement(SourceForecast.IMPROVEMENT_NONE)
-	else:
-		_hud._compose.set_hunt_improvement(SourceForecast.IMPROVEMENT_NONE)
-	_hud._drawercompose.refresh_compose_sheet()
-	await _settle()
-	# By META, not by face: the forage commit's verb follows the patch's rung (`Forage` on wild ground,
-	# `Tend` on a managed one), so a text match would encode an assumption about the fixture's rung that
-	# has nothing to do with what this probe is testing.
-	var commit := Q.compose_commit_button(sheet)
-	if commit == null:
-		_hud.improvement_requested.disconnect(sink)
-		_hud.unqueue_requested.disconnect(sink)
-		_assert_hud("walk away (%s): the sheet's commit button" % kind, false)
-		return
-	commit.pressed.emit()
-	_hud.improvement_requested.disconnect(sink)
-	_hud.unqueue_requested.disconnect(sink)
-	_assert_hud("the %s sheet's commit sends no improvement order at all — the `⌃` declares" % kind,
-		captured.is_empty())
-	var line := String(MAIN_SCRIPT.format_unqueue(payload).get("line", ""))
-	print("ui_preview: walk away %s -> %s" % [kind, line])
-	_assert_hud("withdrawing a %s declaration would transmit `%s`" % [kind, want_line],
-		line == want_line)
-	# Committing also fired `assign_labor`, whose OPTIMISTIC pending entry would tint every later
-	# frame's rows amber. Drop it — the probe is about the command, not about the overlay.
-	_hud._band_labor._pending_labor.clear()
-
-
-## Capture the open sheet's spine under `key`, and assert the shared HEAD on the spot so a failure
-## names the sheet that broke rather than only the pair. An EMPTY spine fails too — a sheet that never
-## opened would otherwise make the parity comparison vacuously true.
-func _record_compose_spine(key: String) -> void:
-	var spine := Spine.compose_spine(_hud._drawercompose._compose_sheet)
-	_compose_spines[key] = spine
-	_assert_hud("the %s compose sheet opens band → stance → crew (spine %s)" % [key, str(spine)],
-		spine.slice(0, Spine.COMPOSE_SPINE_HEAD.size()) == Spine.COMPOSE_SPINE_HEAD)
-
-
 # ---- the run's assertion sink + the input-chain stand-in ----------------------------------------
 
 
@@ -943,8 +850,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## **THE ONE ASSERTION SINK, and therefore one of the two places the run's own work is counted.**
-## Every claim in every chapter — including the ones made through `_assert_compose_sheet_fits` and its
-## siblings, which call this — lands here, so no chapter can make a claim that escapes the completion
+## Every claim in every chapter lands here, so no chapter can make a claim that escapes the completion
 ## guard's tally. Its other half is `_save`, which counts the frames.
 func _assert_hud(label: String, ok: bool) -> void:
 	_checkpoint_count += 1
@@ -1070,100 +976,3 @@ func _assert_turn_orb(label: String, ok: bool) -> void:
 		print("ui_preview: PASS turn-orb — ", label)
 	else:
 		_fail("turn-orb — %s" % label)
-
-
-## **NO ROW OF AN OPEN COMPOSE SHEET MAY DEMAND MORE THAN THE CARD'S USABLE WIDTH.** The card is an
-## `AutoSizingPanel`, i.e. a plain `Control`: a child's minimum width never reaches it, so a row wider
-## than the card does not push the card open — it renders past the card's own rect, and whichever
-## clip or edge it meets first cuts it off. That is what a screenshot showed and an assertion did not:
-## the former local-hunt sheet's three intent presets demanded 384px inside a card declared 340, and the
-## widest rows (the 3-up preset grid, the full-width commit button) were the ones sliced.
-##
-## The check is a MEASUREMENT against the card's real width, not against the nominal `CARD_WIDTH` —
-## the fix is that the card GROWS, so pinning the constant would fail every sheet that legitimately
-## did. Usable = the card's fitted width less the panel stylebox's left+right margins and the scroll
-## gutter, i.e. exactly the room `_fit_width` promised the rows.
-##
-## The HEADER row is measured with the body's: it sits outside the scroll and carries the subject's
-## name, so a long species is content the card must be wide enough for too.
-func _assert_compose_sheet_fits(state: String) -> void:
-	var sheet: ComposeSheet = _hud._drawercompose._compose_sheet
-	if sheet == null or not sheet.visible:
-		_assert_hud("%s has an open compose sheet to measure" % state, false)
-		return
-	var style := HudStyle.card_stylebox()
-	var gutter := sheet._scroll.get_v_scroll_bar().get_combined_minimum_size().x
-	var usable: float = sheet._card.size.x - style.content_margin_left - style.content_margin_right \
-		- gutter
-	var rows: Array[Control] = [sheet._header_row]
-	for child in sheet._body.get_children():
-		if child is Control:
-			rows.append(child as Control)
-	var worst: float = 0.0
-	var worst_row := ""
-	for row in rows:
-		var demand := row.get_combined_minimum_size().x
-		if demand > worst:
-			worst = demand
-			worst_row = "%s %s" % [row.get_class(), Q.widest_control_face(row)]
-	_assert_hud("%s: the widest compose row fits the card (%.0f demanded, %.0f usable of a %.0f card) — %s"
-		% [state, worst, usable, sheet._card.size.x, worst_row],
-		worst <= usable + Spine.COMPOSE_FIT_SLACK)
-	_assert_compose_sheet_card_holds_its_content(state)
-	_assert_compose_sheet_rows_inside_scroll(state)
-
-
-## **EVERY ROW OF THE BODY MUST LIE INSIDE THE SCROLL'S VISIBLE RECT.** The scroll clips its content to
-## its own rect, so a row whose right edge sits past the scroll's right edge is drawn cut off (the
-## commit button lost its right border). Measured in GLOBAL space, rows against the scroll.
-func _assert_compose_sheet_rows_inside_scroll(state: String) -> void:
-	var sheet: ComposeSheet = _hud._drawercompose._compose_sheet
-	var view: Rect2 = sheet._scroll.get_global_rect().grow_individual(
-		-ComposeSheet.BODY_CLIP_INSET, 0.0, -ComposeSheet.BODY_CLIP_INSET, 0.0)
-	var worst_over: float = 0.0
-	var worst_row := ""
-	for child in sheet._body.get_children():
-		if not (child is Control) or not (child as Control).visible:
-			continue
-		var rect: Rect2 = (child as Control).get_global_rect()
-		var over: float = maxf(view.position.x - rect.position.x, rect.end.x - view.end.x)
-		if over > worst_over:
-			worst_over = over
-			worst_row = "%s %s" % [child.get_class(), Q.widest_control_face(child)]
-	_assert_hud("%s: every compose body row lies inside the scroll (%.2fpx over; scroll %s, body %s) %s"
-		% [state, worst_over, view, sheet._body.get_global_rect(), worst_row],
-		worst_over <= 0.0)
-
-
-## **THE CARD MUST BE AT LEAST AS TALL AS THE PANEL IT DRAWS — the height twin of the rule above, and
-## it failed the same way.** `refit` composed the card's chrome from `_header`, the title label, where
-## the header ROW is a title beside a taller ✕ button (41 against 20 at the shipped faces). So the card
-## was fitted 21px short of what its content demands, and — because an `AutoSizingPanel` is a plain
-## `Control` while the `PanelContainer` inside it is a real `Container` — the panel silently grew 9px
-## out the bottom of the card (the 12px `CARD_EXTRA_PADDING` absorbing the rest). Nothing clipped in a
-## roomy window; what broke was the card's own rect, which is what `_place_card` clamps against the
-## viewport and what `fit_to_content` compares to decide whether the sheet must scroll. On a short
-## window the sheet therefore ran past the bottom of the screen with the scroll still DISABLED, and the
-## commit button was sliced — reported from play on `Hunt Here`.
-##
-## **THE PANEL'S OWN MINIMUM IS THE HONEST THING TO MEASURE, and re-deriving the chrome would not be.**
-## Godot aggregates it from the real children, so it is an independent answer; an assertion written out
-## of the same header + separation + margin expression `refit` computes would agree with `refit` by
-## construction and pass with the bug fully restored.
-##
-## It holds in BOTH regimes rather than needing a viewport-clamped branch: where the sheet is genuinely
-## taller than the room beneath it, `fit_to_content` turns the internal scroll on, and a scrolling
-## `ScrollContainer` stops propagating its child's height — so the panel's minimum collapses and the
-## card contains it again. A card clamped short with the scroll still off is exactly the failure.
-func _assert_compose_sheet_card_holds_its_content(state: String) -> void:
-	var sheet: ComposeSheet = _hud._drawercompose._compose_sheet
-	# FAIL rather than skip: this is a regression guard, so a silent `return` is indistinguishable
-	# from a pass — and a sheet or panel that has gone missing IS the refactor it exists to catch.
-	if sheet == null or sheet._panel == null:
-		_assert_hud("%s has a compose panel to measure" % state, false)
-		return
-	var demanded: float = sheet._panel.get_combined_minimum_size().y
-	_assert_hud("%s: the compose card is as tall as the panel it draws (%.0f demanded, %.0f card, scroll %s)"
-		% [state, demanded, sheet._card.size.y,
-			"on" if sheet._scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED else "off"],
-		sheet._card.size.y >= demanded - Spine.COMPOSE_FIT_SLACK)

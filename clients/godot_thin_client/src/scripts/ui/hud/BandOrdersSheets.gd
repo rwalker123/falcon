@@ -14,8 +14,6 @@ const META_RELEASE := &"band_order_release"
 const META_CLAIM := &"band_order_claim"
 const META_OFFER := &"band_order_offer"
 const META_STATE_LINE := &"band_order_sheet_state"
-const META_ROW_STRIP := &"band_order_row_strip"
-const META_ORDER_LINK := &"band_order_link"
 const META_PEN_BAR := &"band_order_pen_bar"
 const META_SOURCE_ROW := &"band_order_source_row"
 const META_NO_ROW_NOTE := &"band_order_no_row_note"
@@ -139,58 +137,6 @@ static func row_sentence(band: Dictionary, kind: String, source_kind: String, ch
         return HudOrdersVocab.OFFER_STAND_FORMAT % [HudOrdersVocab.who(band), base_verb] + HudOrdersVocab.STRIP_ROW_END
     return HudOrdersVocab.OFFER_ROW_FORMAT % [HudOrdersVocab.who(band), base_verb, kind]
 
-## The strip over a hunt / gather sheet. A chief's row: `<Leader> hunts this for the food order.` with
-## `Crew it yourself`; a player's: `<Leader> could hunt this for the food order.` with `Hand it to`.
-static func row_strip(ctx: Dictionary, order_info: Dictionary, source_kind: String, address: Dictionary) -> Control:
-    var band: Dictionary = ctx["band"]
-    var orders: BandOrdersController = ctx["orders"]
-    var kind := String(order_info["kind"])
-    var verbs: Dictionary = HudOrdersVocab.ROW_VERBS.get(kind, {})
-    var verb_key := _verb_key(source_kind)
-    var verb := String(verbs.get(verb_key, "works"))
-    var is_stand := source_kind == HudConst.LABOR_KIND_EXTRACT
-    var chiefs := bool(order_info["chief_owned"])
-    var strip: Control
-    if chiefs:
-        var button := _ghost_button(HudOrdersVocab.CREW_STAND_YOURSELF if is_stand \
-            else HudOrdersVocab.CREW_IT_YOURSELF, "", func() -> void:
-            orders.send_release(band, kind, address)
-            (ctx["rebuild"] as Callable).call())
-        button.set_meta(META_RELEASE, kind)
-        strip = offer_strip(band, "", button, is_stand)
-        var row: HBoxContainer = strip.get_child(0).get_child(0) if is_stand else strip.get_child(0)
-        var words: Label = row.get_child(1)
-        row.remove_child(words)
-        words.queue_free()
-        var rich := RichTextLabel.new()
-        rich.bbcode_enabled = true
-        rich.fit_content = true
-        rich.scroll_active = false
-        rich.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-        rich.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        rich.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-        rich.add_theme_font_size_override("normal_font_size", HudOrdersVocab.LINE_FONT_SIZE)
-        rich.add_theme_color_override("default_color", HudStyle.INK_DIM)
-        rich.text = "%s[url=order][color=#%s]%s[/color][/url]%s" % [
-            (HudOrdersVocab.STRIP_STAND_FORMAT if is_stand else HudOrdersVocab.STRIP_ROW_FORMAT) \
-                % HudOrdersVocab.who_verb(band, verb),
-            HudStyle.INK_HEX, HudOrdersVocab.STRIP_ROW_LINK_FORMAT % kind, HudOrdersVocab.STRIP_ROW_END]
-        rich.meta_clicked.connect(func(_meta: Variant) -> void: orders.open_sheet(band, kind))
-        rich.set_meta(META_ORDER_LINK, kind)
-        row.add_child(rich)
-        row.move_child(rich, 1)
-    else:
-        var offer := _ghost_button(HudOrdersVocab.HAND_IT_FORMAT % HudOrdersVocab.who_lower(band), "",
-            func() -> void:
-                orders.send_claim(band, kind, address)
-                (ctx["rebuild"] as Callable).call())
-        offer.set_meta(META_CLAIM, kind)
-        var base_verb := String(HudOrdersVocab.ROW_VERBS.get(kind, {}).get(verb_key, "work")).trim_suffix("s")
-        strip = offer_strip(band, (HudOrdersVocab.OFFER_STAND_FORMAT % [HudOrdersVocab.who(band), base_verb]) \
-            if is_stand else HudOrdersVocab.OFFER_ROW_FORMAT % [HudOrdersVocab.who(band), base_verb, kind], offer)
-    strip.set_meta(META_ROW_STRIP, kind)
-    return strip
-
 ## The `ROW_VERBS` key a source kind reads: hunt, extract, else forage.
 static func _verb_key(source_kind: String) -> String:
     if source_kind == SourceForecast.LABOR_KIND_HUNT:
@@ -211,34 +157,6 @@ static func no_row_note(band: Dictionary, material: String) -> Label:
         HudStyle.INK_DIM, true)
     label.set_meta(META_NO_ROW_NOTE, material)
     return label
-
-## Disable the live controls under `root` (the chief's values stay shown), leaving the buttons whose
-## meta is in `keep` and anything inside a node carrying a `keep` meta live.
-## Hide every control under `node` that wears `meta` (the chief's row has no `Stop working here`).
-static func hide_meta(node: Node, meta: StringName) -> void:
-    if node.is_queued_for_deletion():
-        return
-    if node is Control and node.has_meta(meta):
-        (node as Control).visible = false
-    for child in node.get_children():
-        hide_meta(child, meta)
-
-static func disable_node(node: Node, keep: Array, tip: String) -> void:
-    if node.is_queued_for_deletion():
-        return
-    for meta in keep:
-        if node.has_meta(meta):
-            return
-    if node is BaseButton:
-        (node as BaseButton).disabled = true
-        (node as Control).tooltip_text = tip
-    elif node is Range:
-        (node as Range).editable = false
-    elif node is Control and node.has_meta(HudWidgets.FLOOR_CHART_META):
-        (node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-        (node as Control).focus_mode = Control.FOCUS_NONE
-    for child in node.get_children():
-        disable_node(child, keep, tip)
 
 static func priority_block(parent: Container, order: Dictionary, on_pick: Callable) -> void:
     parent.add_child(HudWidgets.alloc_section_label(HudOrdersVocab.PRIORITY_LABEL))

@@ -839,7 +839,6 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: improvement_requested.emit(payload))
     # **STOP BUILDING, FROM A SITE'S OWN SHEET** rides the work row chip's relay, so the optimistic half
     # (`record_pending_unqueue`) is written once whichever control ended the build.
-    _drawercompose.unqueue_requested.connect(_on_queue_row_unqueue_requested)
     # **THE ROAD LADDER'S DECLARATION GOES STRAIGHT OUT — no optimistic overlay write.**
     # `_on_work_row_improvement_requested` records a pending LABOR ROW before it relays, which is
     # right for a `⌃` on the work board; a road has no work row, so there is nothing to record and
@@ -897,7 +896,7 @@ func _ready() -> void:
         _band_labor, _compose, _selectioncard, _disclosures, _banddetail, self,
         _emit_assign_labor, _herd_label_for_id, _targeting, _topbar)
     _bandpanel.set_rung_card(_rungcard)
-    _drawercompose.set_work_strip_sources(_bandpanel, _rungcard)
+    _drawercompose.set_band_panel(_bandpanel)
     _drawercompose.set_band_orders(_bandorders)
     _bandpanel.set_band_orders(_bandorders)
     # LOGISTICS (L1): the supply sheet, the Stores rows' actions and the orb's supply rows are one cluster.

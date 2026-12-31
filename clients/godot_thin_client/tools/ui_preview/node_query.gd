@@ -117,24 +117,6 @@ static func stacked_action_summary(node: Node) -> Control:
 		return null
 	return find_meta_node(cell, HudWidgets.STACKED_ACTION_BODY_META) as Control
 
-## A compose sheet's COMMIT button by its own meta, never by face: the face is the thing every crew-noun
-## assertion is ABOUT (`Forage` / `Tend` / `Hunt Here` / `Unassign`), so finding it by text could only
-## ever confirm the string the caller already assumed.
-static func compose_commit_button(root: Node) -> Button:
-	var node := find_meta_node(root, HudWidgets.COMPOSE_COMMIT_META)
-	return node as Button if node is Button else null
-
-static func find_policy_rung(root: Node, policy: String) -> Button:
-	if root == null:
-		return null
-	if root is Button and (root as Button).get_meta(HudWidgets.POLICY_RUNG_META, "") == policy:
-		return root as Button
-	for child in root.get_children():
-		var found := find_policy_rung(child, policy)
-		if found != null:
-			return found
-	return null
-
 ## The first node under `root` carrying `meta` — the identity finder for the three 4b controls, which
 ## carry no text at all (the chart) or a face made of live numbers (the targets, the verdict). A text
 ## match on any of them would find nothing and pass, which is the failure this idiom exists to avoid.
@@ -176,28 +158,6 @@ static func find_max_button(root: Node, aria: String) -> Button:
 		if found != null:
 			return found
 	return null
-
-## The deepest descendant setting a row's minimum width, named by its face — so a failure says WHICH
-## control is too wide rather than only that the row is.
-static func widest_control_face(root: Control) -> String:
-	var best: Control = root
-	var stack: Array[Node] = [root]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		for child in node.get_children():
-			stack.append(child)
-			if child is Control and (child as Control).get_combined_minimum_size().x \
-					> best.get_combined_minimum_size().x:
-				best = child as Control
-	var face := ""
-	if best is Button:
-		face = (best as Button).text
-	elif best is Label:
-		face = (best as Label).text
-	elif best is RichTextLabel:
-		face = (best as RichTextLabel).get_parsed_text()
-	return "%s(%.0f) %s" % [best.get_class(), best.get_combined_minimum_size().x, face.substr(0, 40)]
-
 
 ## **THE RENDERED reason rows of an OPEN turn-orb popover**, in the order they are drawn, each as
 ## `{label, detail, jump}` read off the Labels themselves — never off `TurnOrb._entries`. A registry

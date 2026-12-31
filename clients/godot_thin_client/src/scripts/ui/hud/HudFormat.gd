@@ -466,8 +466,7 @@ static func join_tooltip_lines(lines: Array) -> String:
 ## AGRICULTURE pool's, and a hoe does nothing for a harvest. Reported from play by Ray, who knows how
 ## it works and was still caught by it in the moment.
 ##
-## **THE VERB IS A SEPARATE SLOT** — `HudComposeVocab.HARVEST_ASSIGN_BUTTON` (`Harvest`) — and the
-## noun→verb tables (`PLANT_ASSIGN_BUTTONS` / `PLANT_NOOP_HINTS`) still key off what this returns.
+## `PLANT_NOOP_HINTS` keys off what this returns.
 ##
 ## **DISPLAY ONLY.** The command is still `assign_labor` with kind `forage`
 ## (`SourceForecast.LABOR_KIND_FORAGE`); nothing on the wire moves with this word.

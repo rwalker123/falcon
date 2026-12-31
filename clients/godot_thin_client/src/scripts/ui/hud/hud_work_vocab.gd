@@ -86,10 +86,6 @@ const POLICY_PICKER_METRIC_FONT_SIZE := 11
 # there is only ever one source colour to move.
 const POLICY_PICKER_METRIC_ALPHA := 0.72
 
-# Passed for `columns` to keep `HudWidgets.build_policy_picker`'s option-count default — a caller that only wants
-# to set a LATER argument must still name this one, and a bare 0 there reads as "no columns".
-const POLICY_PICKER_AUTO_COLUMNS := 0
-
 const STATUS_LINE_SEPARATION := 6
 
 const TWO_LINE_STEPPER_SEPARATION := 2
@@ -1016,7 +1012,7 @@ const WORK_INSPECTOR_HEIGHT := WORK_INSPECTOR_EXTENT + WORK_INSPECTOR_SLACK
 ## *"The label is a bare `Label` at `ALLOC_SECTION_FONT_SIZE` with no autowrap, so it is exactly ONE
 ## line whatever it says."* It was true of a strip inside the work zone, where every line elided
 ## because the zone's width was reserved. The strip is the `WorkInspectorDialog`'s body now, its four
-## prose lines are `HudWidgets.build_wrapping_status_part` and a note that runs long takes a second
+## prose lines are wrapping status parts and a note that runs long takes a second
 ## line — which `BandPanelController._work_inspector_wrap_overflow` measures and charges at exactly
 ## this number, per line beyond the first. **What the constant states is the price of a line; what it
 ## no longer states is how many there are.**
@@ -1073,9 +1069,8 @@ static func work_row_height(party_lines: int) -> float:
 ##
 ## **A TWIN of `BandCityPanel.ZONE_SEPARATOR_THICKNESS`, deliberately not a read of it.** A `const`
 ## initializer evaluates at class load, so a vocab leaf reaching for a `class_name`d panel script is a
-## load cycle waiting to happen (`hud-modules.md` → the `const` direction), which is the same reason
-## `WORK_INSPECTOR_ARRIVALS_STRIP_HEIGHT` twins `ArrivalStrip.STRIP_HEIGHT` in prose. Change one and
-## change the other.
+## load cycle waiting to happen (`hud-modules.md` → the `const` direction). Change one and change
+## the other.
 const WORK_INSPECTOR_SECTION_RULE_THICKNESS := 1.0
 
 
@@ -2431,13 +2426,6 @@ const WORK_ROW_PRIORITY_PREFIXES := {
 ## the consumers it governs would have to grow every time another scarcity handler learns to read it.
 const WORK_PRIORITY_HINT := "When something runs short, the band spends it on high priority first."
 
-## The inspector strip's fourth inline link, between `Change policy` and `Unassign` — and the face the
-## CRAFTING panel's bench link wears too, read back as `HudWorkVocab.WORK_INSPECT_PRIORITY`. One word
-## for one control kind: the two links open the same `build_work_priority_picker`, and a second
-## spelling in `hud_crafting_vocab.gd` would be free to drift from this one.
-const WORK_INSPECT_PRIORITY := "Priority"
-
-
 ## The stable handle on ONE picker button, valued the LEVEL it would send — `POLICY_RUNG_META`'s twin
 ## one control over, and for its reason: the face is presentation (`WORK_PRIORITY_FACES`), so a
 ## harness identifying a button by `text` would be asserting the string it had already composed.
@@ -3544,12 +3532,6 @@ const CREW_BAR_DRAW_FORMAT := ", %d more draw it down to it"
 ## The kit's name when the row's table of equipment names no item.
 const CREW_BAR_GEAR_FALLBACK := "gear"
 
-## ---- ONE CREW FIGURE FOR A SITE, AND THE WORDS THAT SPLIT IT ----------------------------------------
-## Everyone the band has on a site is the row's `workers` PLUS the site's `builders_staffed` (the build
-## crew joins the site's crew). The work row's number, the compose sheet's number, the tile card's count
-## and the map hex's badge all print `site_crew`, and every sentence that splits it goes through
-## `site_crew_words`, so no surface can state the workers alone beside a number that includes the builders.
-const SITE_CREW_LABEL := "Crew"
 const SITE_CREW_WORKING_FORMAT := "%d %s"
 ## The verb a crew noun's people are doing, keyed by the lower-cased noun the row resolves; a noun with
 ## no verb here (`workers`) is said as itself.
@@ -3558,7 +3540,6 @@ const SITE_CREW_VERBS := {
     "foresters": "cutting", "diggers": "digging",
 }
 const SITE_CREW_VERB_FALLBACK := "working"
-const SITE_CREW_WORDS_META := &"site_crew_words"
 
 static func site_crew(workers: int, builders: int) -> int:
     return maxi(workers, 0) + maxi(builders, 0)
@@ -3628,16 +3609,6 @@ const CREW_NUMBER_WIDTH := WORKER_STEPPER_VALUE_WIDTH
 const CREW_NUMBER_META := &"crew_number"
 const MAX_CHIP_TOOLTIP := "The most hands the game will put on this source.\nChange it from the source's sheet."
 
-## **THE MAX STEPPER** (compose sheets and the inspector): `No max` at 0, else the number.
-const MAX_STEPPER_NO_MAX := "No max"
-const MAX_STEPPER_LABEL := "Max"
-## A never-renewing seam is worked by exactly its Max in heads, so its stepper is the dig crew.
-const DIG_CREW_STEPPER_LABEL := "Diggers"
-const MAX_STEPPER_LOWER_ARIA := "Lower the max"
-const MAX_STEPPER_RAISE_ARIA := "Raise the max"
-## Wide enough for `No max` at the row font.
-const MAX_STEPPER_VALUE_WIDTH := 64.0
-const MAX_STEPPER_META := &"max_stepper"
 const MAX_STEPPER_VALUE_META := &"max_stepper_value"
 
 ## ---- THE WORK STRIP (`docs/plan_labor_at_scale.md`, issue #877) ---------------------------------

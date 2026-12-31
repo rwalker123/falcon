@@ -2,8 +2,8 @@ class_name DrawerComposeController
 extends RefCounted
 
 ## The DRAWER'S COMPOSE HALF (HUD decomposition Phase 2c-2b, docs/plan_hud_decomposition.md): the
-## compose-sheet lifecycle, the two drawer-action builders that stand in front of it, the two big
-## compose builders behind it (`_build_forage_assign_controls`; a herd is composed on its job, `herd_facts`), and
+## compose-sheet lifecycle, the drawer-action builders that stand in front of it, what a job reads
+## (`patch_facts`, `herd_facts`, `deposit_facts`), and
 ## the compose-only forecast / gate / crop-picker layer they rest on. It is the second half of the
 ## selection card — `SelectionCardController` took the identity/list half; the DRAWER RENDER DISPATCH
 ## (`_render_land_drawer` / `_render_occupant_drawer`) lives on `SubjectDrawerController` (Phase 2c-3)
@@ -40,15 +40,6 @@ extends RefCounted
 # `BandPanelController` now (`docs/plan_standing_upkeep.md` §4.9 item 12c): the ring is declared from
 # the work row's standing-rung mark, not from a button on the tile card. `HudLayer` still carries the
 # outbound signal of the same name and `Main.format_extend_pen` is untouched — only the emitter moved.
-
-## **RETIRED — `improvement_requested` AND `unqueue_requested`, THIS SHEET'S WHOLE COMMITTING HALF**
-## (`docs/plan_standing_upkeep.md` §4.7a ①). The pair was the second axis's command
-## (`cultivate` / `sow` / `tame` / `corral`) and its withdrawal, sent by the improvement checkbox's
-## tick and untick.
-##
-## What this sheet keeps is the FORECAST — the rung, what it would PAY once built, and its refusals —
-## which is what a 28px work row could never hold and what makes it the place a rung is JUDGED. (Its
-## COSTS went to the Work tab too; see `_improvement_offer_phrase`.)
 
 ## **THE PLAYER ASKED FOR THE WORK TAB** — the `Work tab` link on an OFFERED rung's line
 ## (`docs/plan_standing_upkeep.md` §4.7a ①). `HudLayer` relays it to `BandPanelController.show_work_tab`;
@@ -126,9 +117,8 @@ var _host: Node = null
 var _herd_assign_controls: VBoxContainer = null
 # The selection card, READ-ONLY: the rect the sheet floats beside (`_compose_anchor_rect`).
 var _tile_panel: PanelCard = null
-## The Band panel (the work strip's row producer) and the shared rung card, set by `Hud` once both exist.
+## The Band panel (the work row's producer), set by `Hud` once it exists.
 var _bandpanel: BandPanelController = null
-var _rung: RungCardController = null
 
 # --- The three retained HudLayer helpers, injected as Callables (see the class header) ---
 # Each is reached through a typed adapter below rather than called raw: `Callable.call` returns
@@ -154,11 +144,6 @@ func chart_crew_target(key: String) -> int:
 ## A priority mark / a stop on a source the band works (#871), relayed through HudLayer to `Main`.
 signal work_priority_requested(payload: Dictionary)
 signal stop_labor_requested(payload: Dictionary)
-## A declared build was STOPPED from the site's own sheet - the build crew control's `Stop building`.
-## Relayed to HudLayer.unqueue_requested (`Main.format_unqueue`), the same edge the work row's in-flight
-## chip uses. Payload `{ faction, x, y, herd_id, material, road, kind, pending_entity }`.
-signal unqueue_requested(payload: Dictionary)
-
 ## The crew each sheet prices its source at: the first-pass guess while the forecast is being struck, the
 ## staffed crew once it has been. A member rather than a parameter because the priced source is reached
 ## from many readouts, and every one of them must price at the same crew.
@@ -205,7 +190,7 @@ var _road_ladder_index: int = -1
 ## forecast.
 var _forecast_query: ForecastQuery = null
 
-# ---- WHAT A LIVE FLOOR DRAG HOLDS (see `_refresh_floor_live` and `_drag_crew_take`) --------------
+# ---- WHAT A LIVE FLOOR DRAG HOLDS (see `_drag_crew_take`) --------------
 #
 # **A DRAG IS THE ONE GESTURE ON THIS PANEL THAT OUTLIVES THE RENDER THAT STARTED IT.** Every other
 # control answers a click by rebuilding the sheet; a drag may not, because the rebuild frees the chart
@@ -244,14 +229,6 @@ var _forage_live_crew_view: Dictionary = {}
 ## the next floor that is genuinely new.
 var _crew_take_drag_asked_at_msec: int = 0
 var _crew_take_drag_asked_key: String = ""
-
-## **THE REFILL A LIVE FLOOR CHANGE RUNS, AND THE FLAG THAT SAYS ONE IS RUNNING.** The builder owns
-## the live-host registry and the closures that fill it, so the refill is published here as a callable
-## rather than reachable as a method; `refresh_compose_sheet` calls it INSTEAD of rebuilding while a
-## drag is live, which is what lets a forecast answer land on a sheet the player is still holding.
-## Empty between drags, and re-set by every rebuild — the nodes the closure names are that rebuild's.
-var _floor_drag_refill: Callable = Callable()
-var _floor_drag_live: bool = false
 
 func set_forecast_query(query: ForecastQuery) -> void:
     _forecast_query = query
@@ -860,7 +837,7 @@ func _walks_to_the_floor(reaches: bool, improvement: String) -> bool:
 ## `per_crew` is the sim's answer to *"what does a crew of N bring down off this herd per turn"* —
 ## `ForecastQuery.KIND_HUNT_CREW_TAKE`'s reply, one row per crew size, threaded in as a PARAMETER
 ## rather than looked up here because this producer is PURE and is called three times per refresh
-## (`_mount_readout`'s emptiness probe, its yields host and its aside) plus once more for the holding
+## (a take's emptiness, its readings and its notes) plus once more for the holding
 ## rate. A lookup at each of those would be four asks for one answer, and the seam's idempotence would
 ## hide the fact that the sheet was composing four questions.
 func _hunt_yield_model(band: Dictionary, herd_raw: Dictionary, floor: float, workers: int,
@@ -995,7 +972,7 @@ func _hunt_yield_model(band: Dictionary, herd_raw: Dictionary, floor: float, wor
     # THE ZERO ACCOUNT IS THE ACCOUNT THE TAKE WAS MEASURED IN — the same choice the degrade branch
     # above makes, so one model's two paths can never state an empty take in two different accounts.
     var account := SourceForecast.YIELD_ACCOUNT_FOOD
-    # THE STEADY STATE RIDES EACH ACCOUNT'S OWN `after`, so `build_yields_row` composes the arrow from
+    # THE STEADY STATE RIDES EACH ACCOUNT'S OWN `after`, composed from
     # the two magnitudes it formats itself and its header keys them. It RESCALES THE SAME WAY the take
     # does — an arrowed row must key both accounts consistently, and a hold rate credited on one axis
     # beside a take credited on two would arrow only half the reading. `yield_rows` drops an `after`
@@ -1099,26 +1076,6 @@ func _hunt_material_rows(herd: Dictionary, band: Dictionary, floor: float, worke
 func _source_overdraws(kind: String, x: int, y: int, herd_id: String) -> bool:
     return bool(_standing_assignment(kind, x, y, herd_id).get("overdraws", false))
 
-## The LOCAL forage patch's live per-turn yield preview — the plant twin of `_local_hunt_preview_bbcode`.
-## Forage is SMOOTH (no whole-animal rhythm — no lumpy carry, no waste), so the line is just the
-## per-turn take + a sustainability verdict: income-green `+2.74 /turn · renewable` when the take is
-## within the patch's Sustain ceiling, WARN-amber `⚠ … — overdraws the patch` when a Surplus/Deplete/
-## Eradicate policy draws it down. Both scaled by the acting band's output multiplier, like the hunt
-## line. "" (no line) when the forecast levers are unknown, so the panel degrades gracefully.
-##
-## **THE WHOLE VECTOR, EACH ACCOUNT ONLY WHEN NON-ZERO (#426).** This read the food account alone,
-## which is the same lie the picker face above it told: a hay meadow previewed `+0.00 /turn ·
-## renewable` — "staff this and get nothing, sustainably" — for a rung that fills the band's fodder
-## store every turn. `SourceForecast.yield_components` is the joiner the worked rows already use, so the composed preview and the row it becomes next turn word the vector alike.
-##
-## **The overdraw verdict is NOT this line's to compose** — it is `LaborAssignment.overdraws`, read off
-## the patch's own standing row. See `_source_overdraws` for what the client used to compute here and
-## why every account of it was wrong.
-func _local_forage_preview_bbcode(band: Dictionary, tile_info: Dictionary, floor: float,
-        workers: int, improvement: String = SourceForecast.IMPROVEMENT_NONE) -> String:
-    return _yield_preview_bbcode(_forage_yield_model(band, tile_info, floor, workers, improvement),
-        HudComposeVocab.LOCAL_FORAGE_OVERDRAW_SUFFIX)
-
 ## The relative slop on a whole-animal count, mirroring `ANIMAL_COUNT_EPSILON` in `core_sim/src/fauna.rs`
 ## (used by `animals_the_pack_seats`, applied DOWNWARD because that rounding is upward: a collection of
 ## exactly three bodies seats three, not four on a last-mantissa-bit overshoot).
@@ -1181,7 +1138,7 @@ const YIELD_MODEL_LIMIT := "binding_limit"
 const YIELD_MODEL_RENEWS := "renews"
 ## Set by `_with_home_rate` when the headline (food, or a working's material) is the caravan's steady
 ## rate home, so the caption can say
-## so (`HudComposeVocab.YIELD_HEADER_ONCE_RUNNING`) instead of `next turn`. Absent everywhere else.
+## so (`JobVocab.ONCE_RUNNING`) instead of `next turn`. Absent everywhere else.
 const YIELD_MODEL_HOME_RATE := "home_rate"
 ## Set by `_with_home_rate` alongside it: the caravan's rot sentence (`HudWorkVocab.rot_line`), or
 ## `""`. Rendered as an amber verdict-style bullet directly under the PER TURN numbers.
@@ -1581,101 +1538,6 @@ func _wordless_take_model(notes: Array[String]) -> Dictionary:
         YIELD_MODEL_NOTES: notes,
     }
 
-## **THE SPECIES CHIP ROW, ITS CONSEQUENCE LINE AND ITS IDLE WARNING** — the whole selective-gather
-## control, mounted as one block so the row and the sentence explaining it cannot be composed apart.
-##
-## `single_pick` is the VERB: foraging takes several plants, cultivating commits the ground to one.
-## The two are the same chips in the same place, so the row's KEY and its consequence line fork on it.
-## **The chips themselves do not**: both modes draw one selected pill per chosen plant, because that
-## is the whole of what a chip has to say, and the difference between them — picking one clears the
-## other — is a thing the pills already show as it happens.
-##
-## `ground_committed` is the crop the PATCH is already committed to (`patch_committed_species`), `""`
-## on ground that is not; `rung_percent` is the composed rung's own meter. On committed ground the lit
-## chip and the line are that crop: the composition sends none there, so `_compose.forage_species()`
-## is `""` and would light nothing and name nothing.
-func _mount_take_chips(target: VBoxContainer, basket: Array[Dictionary],
-        selection: PackedStringArray, single_pick: bool,
-        crop_is_default: bool, crop_rung: String, rebuild: Callable,
-        ground_committed: String, rung_percent: int, offsite_label: String = "") -> void:
-    if basket.is_empty():
-        return
-    var committed := ground_committed if ground_committed != "" else _compose.forage_species()
-    var block := VBoxContainer.new()
-    block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    block.add_child(HudWidgets.alloc_section_label(
-        HudFloraVocab.TAKE_ROW_LABEL_SINGLE if single_pick else HudFloraVocab.TAKE_ROW_LABEL))
-    var chip_entries := _take_chip_entries(basket, selection, single_pick, committed)
-    if ground_committed != "":
-        var reason := HudFloraVocab.TAKE_CHIP_COMMITTED_REASON_FORMAT % _take_display_name(
-            ground_committed, basket)
-        for chip_entry in chip_entries:
-            (chip_entry as Dictionary)[HudWidgets.SPECIES_CHIP_DISABLED_REASON_KEY] = reason
-    block.add_child(HudWidgets.build_species_chips(chip_entries,
-        func(species: String) -> void:
-            if single_pick:
-                # A commit crop is one plant, so a chip WRITES it rather than toggling a set —
-                # re-picking the lit one is a no-op, exactly as re-picking a selected option is.
-                _compose.set_forage_species(species)
-            else:
-                # **THE BASKET'S KEYS, NOT ITS SIZE.** The model needs them at BOTH ends: to expand an
-                # implicit-all before removing the pressed plant (without which pressing one chip moves
-                # every other), and to collapse a fully-ticked selection back to the empty default.
-                _compose.toggle_forage_take_species(species, _take_basket_keys(basket))
-            rebuild.call()))
-    # **THE FORAGE SIDE MOUNTS NO LINE, and the empty answer must not become an empty Label.** A
-    # zero-height hint still spends the block's separation, so the chips would sit over a gap that
-    # nothing draws in. `""` is the whole of the forage answer now (`_take_consequence_note`).
-    var consequence := _take_consequence_note(single_pick, crop_is_default, crop_rung, committed,
-        basket, ground_committed != "")
-    # Off the sites the crop IS picked (the default is a pick), and this order raises the farm of it.
-    if offsite_label != "" and ground_committed == "" and committed != "":
-        consequence = HudFloraVocab.OFFSITE_CREW_LINE_FORMAT % [offsite_label,
-            _take_display_name(committed, basket)]
-    if consequence != "":
-        block.add_child(HudWidgets.alloc_hint_label(consequence))
-    # **THE IDLE WARNING IS NOT WRITTEN HERE, AND NOT BECAUSE IT WAS DROPPED.** It is the crew
-    # stepper's own `max N useful here — more would be idle`, one control up, and that note now moves
-    # with the chips: the cap divides the NARROWED patch's ceiling
-    # (`SourceForecast.max_useful_workers` over `_forage_take_source`), so ticking a scarce plant
-    # lowers the useful count and the stepper says so in the words it already uses for every other way
-    # of running out of useful hands. A second sentence down here would be a second producer of one
-    # verdict — the shape this arc has shipped three defects of — and the two would drift the first
-    # time either moved.
-    target.add_child(block)
-
-## One chip per named plant, written EXACTLY as the tile card writes it — the card's own icon, share
-## and biomass-clause consts, so the two surfaces cannot come to spell one stand two ways.
-func _take_chip_entries(basket: Array[Dictionary], selection: PackedStringArray, single_pick: bool,
-        committed: String) -> Array:
-    var entries: Array = []
-    for entry in basket:
-        var species := String(entry.get("species", ""))
-        if species == "":
-            continue
-        var face := String(FoodIcons.for_crop_role(String(entry.get("role", ""))))
-        if face != "":
-            face += " "
-        face += HudFloraVocab.FLORA_SHARE_FORMAT % [
-            String(entry.get("display_name", "")), int(entry.get("percent", 0))]
-        # **THE BRACKETED NUMBER IS THE WIRE'S OWN**, and an unstated one renders NO clause rather
-        # than a `(0)` — a stand the server quoted no quantity for is not a stand drawn to nothing.
-        if bool(entry.get("has_standing_biomass", false)):
-            face += HudFloraVocab.FLORA_SHARE_BIOMASS_CLAUSE_FORMAT % int(round(
-                float(entry.get("standing_biomass", 0.0))))
-        else:
-            face += HudFloraVocab.TAKE_CHIP_UNKNOWN_BIOMASS
-        # **NO TOOLTIP.** A hover that restates the chip verbatim earns nothing and costs the row it
-        # covers — measured in play, `Tobacco Fields 57% (117)` hovering over the row beneath itself.
-        # The face is already the whole of what this control knows.
-        entries.append({
-            "species": species,
-            "face": face,
-            HudWidgets.SPECIES_CHIP_ROLE_KEY: String(entry.get("role", "")),
-            "state": _take_chip_state(species, selection, single_pick, committed),
-        })
-    return entries
-
 ## The take selection as the CHIPS render it, which is what the model toggles against — a `String`
 ## key per named plant, in the basket's own order.
 func _take_basket_keys(basket: Array[Dictionary]) -> PackedStringArray:
@@ -1685,55 +1547,6 @@ func _take_basket_keys(basket: Array[Dictionary]) -> PackedStringArray:
         if species != "":
             keys.append(species)
     return keys
-
-## **TWO STATES, AND AN EMPTY SELECTION IS EVERY PLANT SELECTED** — that is what it means on the wire,
-## so that is what it draws. A third *default-included* state existed only while a click on one chip
-## could move another; the toggle no longer can, so a settled selection and a picked one are one
-## state. The single-pick side is the same rule with a set of at most one: the committed crop, whether
-## the player named it or the resolver settled it, and nothing else.
-func _take_chip_state(species: String, selection: PackedStringArray, single_pick: bool,
-        committed: String) -> String:
-    if single_pick:
-        return HudFloraVocab.TAKE_STATE_SELECTED if species == committed \
-            else HudFloraVocab.TAKE_STATE_UNSELECTED
-    if selection.is_empty() or selection.has(species):
-        return HudFloraVocab.TAKE_STATE_SELECTED
-    return HudFloraVocab.TAKE_STATE_UNSELECTED
-
-## What committing this ground COSTS, in one sentence — and the sentence exists on the CULTIVATE side
-## only. With nothing picked it NAMES the crop the game would settle on, because silence there is the
-## game choosing for the player without saying so; with a crop picked it says what committing does to
-## the rest of the stand.
-##
-## **FORAGING ANSWERS `""`, and it is a deletion rather than a gap** (`HudFloraVocab`, the consequence
-## block): the two selection sentences restated the chip row directly above them, and the refusal
-## sentence — shown when the last remaining plant was unticked — was verbosity over a fact a player
-## discovers by pressing the chip. The refusal is still ENFORCED in `ComposeState`; it is simply
-## silent, and the chips are not greyed to announce it.
-##
-## ⛔ **AN EMPTY CROP NAMES NOTHING, AND NO LINE IS DRAWN AROUND IT.** Each branch formats a crop name
-## into a sentence; a `""` there renders a sentence ending on a blank (`…committed to .`), so a branch
-## with no name to state answers `""` and the sheet mounts no line.
-func _take_consequence_note(single_pick: bool, crop_is_default: bool,
-        crop_rung: String, committed: String, basket: Array[Dictionary],
-        ground_is_committed: bool) -> String:
-    if not single_pick or committed == "":
-        return ""
-    # Ground already committed to a crop states nothing: the lit (disabled) chip says which crop, and
-    # "Nothing picked" would be false.
-    if ground_is_committed:
-        return ""
-    if crop_is_default:
-        return HudFloraVocab.TAKE_NOTE_CULTIVATE_DEFAULT_FORMAT % _take_display_name(
-            committed, basket)
-    return HudFloraVocab.TAKE_NOTE_CULTIVATE_NARROWED_FORMAT % String(
-        HudComposeVocab.IMPROVEMENT_RUNNING_LABELS.get(crop_rung, crop_rung))
-
-func _take_display_name(species: String, basket: Array[Dictionary]) -> String:
-    for entry in basket:
-        if String(entry.get("species", "")) == species:
-            return String(entry.get("display_name", species))
-    return species
 
 ## One yield model → the one-line BBCode preview, for both webs. Green + `· renewable` inside the
 ## source's own regrowth, WARN-amber with the shared ⚠ and the web's own overdraw clause outside it;
@@ -1907,37 +1720,6 @@ func _improvement_deal_rung(kind: String, source: Dictionary, prefix: String,
         return ""
     return rung
 
-## **THE DEAL, AS THE READOUT'S ONE LABELLED ROW** — what the rung on the table will pay ONCE TENDED
-## / SOWN / TAMED / PENNED. `{}` where there is nothing to state, which `_mount_readout` renders as no
-## block at all rather than an empty well.
-##
-## `payoff_terms` is the CALLER's, already resolved: the plant web substitutes the SELECTED CROP's
-## own payoff and the animal web quotes the herd's, and both sheets resolve it exactly once so the
-## crop picker and this row can never name different crops (issue #419). `""` means the wire quotes
-## no deal for this rung, and no row is then rendered at all — never a fabricated `0.00`, the same
-## rule the bare face formats follow.
-##
-## **THE ROW IS THE PAYOFF TERMS, AND NOTHING SUBTRACTED FROM THEM.** Corral used to append
-## `− N.NN feed` here, quoting `pen_upkeep` against a GROSS `corralYield`; that food-unit pen bill is
-## retired, so `corralYield` is what the pen actually pays and the row states it bare. There is no
-## dangling separator and no empty slot — the term is gone, not blanked. The rung's standing price is
-## WORK and is stated on the work row's `⌃` tooltip, the same place every other rung's is.
-func _improvement_deal_row(kind: String, source: Dictionary, prefix: String, band: Dictionary,
-        rung: String, payoff_terms: String, keeping_note: Dictionary = {}) -> Dictionary:
-    if rung == "" or payoff_terms == "":
-        return {}
-    var label := String(HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS.get(rung, rung))
-    var row := {
-        HudWidgets.IMPROVEMENT_DEAL_ROW_LABEL: label,
-        HudWidgets.IMPROVEMENT_DEAL_ROW_VALUE: payoff_terms,
-    }
-    if not keeping_note.is_empty():
-        row[HudWidgets.IMPROVEMENT_DEAL_ROW_NOTE] = String(keeping_note["text"])
-        # The rung's past-tense word comes off the SAME label the row wears, never a hard-coded one.
-        row[HudWidgets.IMPROVEMENT_DEAL_ROW_NOTE_TIP] = HudComposeVocab.DEAL_ALL_KEEP_TOOLTIP_FORMAT \
-            % [label.trim_prefix(HudComposeVocab.DEAL_LABEL_PAST_PREFIX), label]
-    return row
-
 ## **WHY A DEAL READS ZERO WHEN THE CREW IS ALL KEEPERS** - `{text}` for the clause appended to the
 ## deal row, `{}` when it does not apply. `curve` is the crew curve's `per_crew` rows, `row` the one at
 ## the stepper's `crew`, `take_key` the row's next-rung take (`next_rung_take` on the forage curve,
@@ -2027,133 +1809,6 @@ func _payoff_terms(deal: Dictionary, band: Dictionary) -> String:
 ## `extend_pen_requested` signal and `Main.format_extend_pen` did NOT — the command is unchanged and
 ## only its entry point moved.
 
-# ---- THE FLOOR'S LIVE READINGS (docs/plan_harvest_floor.md §7.3, §7.1, §7.6) --------------------
-#
-# **A DRAG CANNOT REBUILD THE SHEET.** Every other control here answers a click by re-running the
-# whole builder, which `queue_free`s the children — including the control that was clicked. That is
-# harmless for a button and fatal for a DRAG: Godot routes motion to the node that took the press
-# until the button comes up, so freeing the chart mid-drag ends the drag on the first pixel of
-# movement. The chart therefore reports live motion separately from its commit, and every reading that
-# follows the floor lives in its own small host that a live change REFILLS in place. On release the
-# ordinary rebuild runs and everything re-reads.
-#
-# **THE SET IS A REGISTRY, NOT A FIXED PAIR OF KEYS, AND WHAT IT MISSED WAS THE POINT OF THE PANEL.**
-# It held the crew targets and the verdict; the YIELDS ROW — the food and fodder numbers the player is
-# dragging TOWARD — was outside it, so the one reading the gesture is aimed at was the one frozen
-# while the gesture ran, catching up only on release. Reported from play. The rule the registry
-# encodes: anything whose value depends on the floor belongs in it (the yields, both crew targets, the
-# verdict, the idle-crew note and the teaching line), and anything that does not must stay out, or the
-# drag pays for work it does not need.
-#
-# Each entry is the HOST to refill plus the `fill(host, model, workers)` that refills it, so adding a
-# reading is one `_register_live` call rather than a new key, a new type test and a new branch in
-# `_refresh_floor_live`. The registry is passed around rather than held as a member because two sheets
-# build one each and every rebuild makes new nodes; a member would outlive the nodes it names.
-const FLOOR_LIVE_NODE := "node"
-const FLOOR_LIVE_FILL := "fill"
-
-## Register a host that FOLLOWS THE FLOOR, and fill it once. The CALLER owns the node — a crew target
-## sits inline in the crew row, a readout register inside the readout box — so the host is passed in
-## rather than made here.
-func _register_live(hosts: Array, host: Container, model: Dictionary, workers: int,
-        fill: Callable) -> void:
-    hosts.append({FLOOR_LIVE_NODE: host, FLOOR_LIVE_FILL: fill})
-    fill.call(host, model, workers)
-
-## Refill every live host against a model composed at the floor the drag is currently on. Each host is
-## re-checked for validity: a snapshot can rebuild the sheet under a drag, and a stale reference here
-## would be a freed node.
-func _refresh_floor_live(hosts: Array, model: Dictionary, workers: int) -> void:
-    if not bool(model.get("known", false)):
-        return
-    for entry in hosts:
-        var host: Variant = entry.get(FLOOR_LIVE_NODE, null)
-        if not (host is Container and is_instance_valid(host)):
-            continue
-        HudWidgets.clear_children(host as Container)
-        (entry[FLOOR_LIVE_FILL] as Callable).call(host, model, workers)
-
-## **THE WORK STRIP, UNDER THE CREW LABEL** (issue #877) — the same control the Work tab's row of this
-## source wears: the rung mark, the `⌃` / filling chip, the floor glyph, `⚠`, then the crew number and its
-## bar. It replaces the crew line AND the improvement control this sheet used to carry, so the row and the
-## sheet can never disagree: both are built from `BandPanelController.source_strip_row`. A source the band
-## does not work yet shows the strip at a crew of zero.
-##
-## `label_tooltip` is a hover on the SECTION LABEL, `""` for every caller that wants none (the deposit
-## sheets' crew is the TAKE crew while the hands that HOLD a working are a pool on another panel).
-## `warn_line` is a hunt's gear-short sentence. Under the strip, the details the retired
-## inspector carried and this sheet did not: the row's notes, its arrival ticks and the site's bill.
-func _mount_work_strip(parent: VBoxContainer, band: Dictionary, kind: String, x: int, y: int,
-        herd_id: String, material: String, crew_label: String, label_tooltip: String,
-        warn_line: String, priced_crew: int, wire_source: Dictionary = {},
-        offers_rung: bool = true) -> void:
-    var source := _bandpanel.source_strip_row(band, kind, x, y, herd_id, material, wire_source)
-    if source.is_empty():
-        return
-    var row: Dictionary = source["row"]
-    var deposit: Dictionary = source["deposit"]
-    var block := VBoxContainer.new()
-    block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    block.add_theme_constant_override("separation", HudComposeVocab.CREW_ROW_LABEL_SEPARATION)
-    # THE LABEL IS `Crew`, NOT THE NOUN: the number under it counts everyone on the site (`site_crew`),
-    # and the noun now rides the words line beneath, which splits that number by what people are doing.
-    var row_label := HudWidgets.alloc_section_label(HudWorkVocab.SITE_CREW_LABEL)
-    # The meta's VALUE is the crew noun the sheet resolved (`Harvesters`), so a reader can still ask which
-    # noun the sheet is about while the face says `Crew`.
-    row_label.set_meta(HudWidgets.CREW_ROW_LABEL_META, crew_label)
-    HudWidgets.set_label_tooltip(row_label, label_tooltip)
-    block.add_child(row_label)
-    var model := WorkStrip.model_from_row(row)
-    # A sheet that IS the order for a rung (an off-site farm order, whose commit raises the farm) offers no
-    # second `⌃` beside it: the strip still draws the rung mark and the crew.
-    if not offers_rung and String(model.get(WorkStrip.M_LADDER_KIND, "")) == WorkStrip.LADDER_OFFER:
-        model[WorkStrip.M_LADDER_KIND] = WorkStrip.LADDER_NONE
-    var strip := WorkStrip.build(model, _bandpanel.strip_handlers(band, row, deposit, wire_source), true)
-    strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    # The crew the sheet's readout below is PRICED at (the sim's forecast crew on a new source, the
-    # standing one on a worked source), stamped for the harness: the strip itself draws the committed crew.
-    strip.set_meta(HudComposeVocab.SHEET_CREW_NUMBER_META, priced_crew)
-    block.add_child(strip)
-    var hands_line := WorkStrip.build_hands_line(model)
-    if hands_line != null:
-        block.add_child(hands_line)
-    var crew_words := HudWorkVocab.site_crew_words(int(row.get("workers", 0)),
-        int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0)), crew_label)
-    if crew_words != "":
-        var words_line := HudWidgets.build_wrapping_status_part(crew_words, HudStyle.INK_DIM)
-        words_line.set_meta(HudWorkVocab.SITE_CREW_WORDS_META, crew_words)
-        block.add_child(words_line)
-    _mount_row_details(block, row)
-    if warn_line != "":
-        var warn := HudWidgets.build_wrapping_status_part(warn_line, HudStyle.WARN)
-        warn.set_meta(HudComposeVocab.GEAR_SHORT_LINE_META, warn_line)
-        block.add_child(warn)
-    parent.add_child(block)
-
-## **WHAT THE WORK-TAB INSPECTOR SHOWED THAT THE SHEET DID NOT**, now under the strip: the row's own
-## note (the slipping-ground or staffing sentence, inked by its severity), the muted note, the
-## `ArrivalStrip` of upcoming deliveries where the schedule has a gap, and whose build it is where
-## another people holds this source. (The site's tending bill is the crew bar's and the ⚠'s hover.)
-func _mount_row_details(block: VBoxContainer, row: Dictionary) -> void:
-    # ANOTHER PEOPLE'S BUILD on this source: whose it is, in warn ink - nothing here moves that meter and
-    # the strip offers no `⌃` on it, so the sheet says why in the Work row's own words.
-    if String(row.get("foreign_build", "")) != "":
-        block.add_child(HudWidgets.build_wrapping_status_part(String(row.get("foreign_build", "")),
-            HudStyle.WARN))
-    if String(row.get("note", "")) != "":
-        block.add_child(HudWidgets.build_wrapping_status_part(String(row.get("note", "")),
-            HudWorkVocab.note_color(String(row.get("note_severity",
-                HudWorkVocab.NOTE_SEVERITY_WARN)))))
-    if String(row.get("muted_note", "")) != "":
-        block.add_child(HudWidgets.build_wrapping_status_part(String(row.get("muted_note", "")),
-            HudStyle.INK_FAINT))
-    var schedule: PackedFloat32Array = row.get("schedule", PackedFloat32Array())
-    if ArrivalStrip.has_gap(schedule):
-        var arrivals := ArrivalStrip.new()
-        arrivals.set_schedule(schedule, _band_labor.current_turn())
-        block.add_child(arrivals)
-
-
 ## **THE CREW THE SIM WILL STAFF** (#871). On a source the band works it is the snapshot row's own
 ## `workers`; on a new one it is the client's forecast crew (`cap` - the crew that reaches the floor,
 ## already bounded by the hands that can bring the animal down and by the pool) held to the player's
@@ -2202,26 +1857,6 @@ func _previewed_crew(is_working: bool, view: Dictionary, fallback: int) -> int:
 func _preview_curve_pool(pool: int, is_working: bool, view: Dictionary) -> int:
     return maxi(pool, _previewed_crew(is_working, view, 0))
 
-## **THE PREVIEW LINE** under the crew strip: where the crew would come from, amber when no one would.
-## Nothing while the answer is in flight (the idle estimate stands), the failure line if it was refused.
-func _mount_staffing_preview(target: VBoxContainer, is_working: bool, view: Dictionary,
-        verb: String, crew_noun: String, priority: String) -> void:
-    var state := String(view.get("state", ""))
-    if is_working or state == "" or state == ForecastQuery.STATE_PENDING:
-        return
-    if state == ForecastQuery.STATE_FAILED:
-        target.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.FORECAST_FAILED_FORMAT
-            % String(view.get("error", ""))))
-        return
-    var reply: Dictionary = view.get("answer", {})
-    var line := HudComposeVocab.staffing_preview_line(reply, verb, crew_noun, priority,
-        _herd_label_for_id_fn)
-    var label := HudWidgets.build_wrapping_status_part(String(line["text"]),
-        HudStyle.WARN if bool(line["warn"]) else HudStyle.INK_DIM)
-    label.mouse_filter = Control.MOUSE_FILTER_STOP
-    label.tooltip_text = HudComposeVocab.staffing_preview_tooltip(reply, _herd_label_for_id_fn)
-    target.add_child(label)
-
 ## The crew the FIRST pricing pass assumes, before the forecast has said what it is: the whole pool, held
 ## to the Max.
 func _first_pass_crew(pool: int, max_workers: int) -> int:
@@ -2236,37 +1871,12 @@ func _wanted_crew(forecast: Dictionary, pool: int, max_workers: int) -> int:
     return mini(wanted, max_workers) if max_workers > 0 else wanted
 
 
-## **THE PRIORITY SEGMENT AND THE MAX STEPPER** (#871) - the two controls that are the player's whole say
-## over a staffed source's crew. Priority is `High` / `Normal` / `Low` (the work inspector's own picker);
-## the Max is `-` / `+` with `No max` at 0, bounded above by the band's working-age people.
-func _mount_priority_and_max(parent: VBoxContainer, priority: String, max_workers: int, upper: int,
-        on_priority: Callable, on_max: Callable, is_dig_crew: bool = false) -> void:
-    var priority_block := VBoxContainer.new()
-    priority_block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    priority_block.add_theme_constant_override("separation", HudComposeVocab.CREW_ROW_LABEL_SEPARATION)
-    # The hint line is gone from the sheet; its sentence is the label's and every level's hover instead.
-    var priority_label := HudWidgets.alloc_section_label(HudWorkVocab.WORK_INSPECT_PRIORITY)
-    HudWidgets.set_label_tooltip(priority_label, HudWorkVocab.WORK_PRIORITY_HINT)
-    priority_block.add_child(priority_label)
-    priority_block.add_child(HudWidgets.build_work_priority_picker(on_priority, priority, false))
-    parent.add_child(priority_block)
-    # **MAX IS ONE LINE** — the key on the left, the `−  N  +` stepper beside it, the `Kit` field row's shape.
-    var max_row := HBoxContainer.new()
-    max_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    max_row.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    max_row.add_child(HudWidgets.build_field_key(
-        HudWorkVocab.DIG_CREW_STEPPER_LABEL if is_dig_crew else HudWorkVocab.MAX_STEPPER_LABEL))
-    HudWidgets.add_max_stepper(max_row, max_workers, upper, on_max, false,
-        HudDepositVocab.DIG_CREW_MIN if is_dig_crew else 0)
-    parent.add_child(max_row)
-
 ## **A SOURCE THE BAND WORKS IS EDITED LIVE** (#871): its sheet's commit is `Stop working here`, so the
 ## Max, the floor, the kit (and a patch's take selection) re-send the assignment the moment they change,
 ## carrying everything the sheet composes. These three are the commit buttons' own emits, lifted so the
 ## live edit and the first commit cannot send two different lines.
 func _send_hunt_assignment(band: Dictionary, herd_id: String, herd_x: int, herd_y: int,
         needs_hunt: bool) -> void:
-    _note_applied()
     _emit_assign_labor(band, SourceForecast.LABOR_KIND_HUNT,
         HudComposeVocab.NEED_ROW_STANDING_HANDS if needs_hunt else _compose.hunt_max(),
         herd_x, herd_y, herd_id, _compose.hunt_floor(), "", _compose.hunt_improvement(),
@@ -2317,76 +1927,21 @@ func _with_leave_kill(model: Dictionary, party_view: Dictionary, band: Dictionar
     return out
 
 func _send_forage_assignment(band: Dictionary, x: int, y: int) -> void:
-    _note_applied()
     _emit_assign_labor(band, SourceForecast.LABOR_KIND_FORAGE, _compose.forage_max(), x, y, "",
         _compose.forage_floor(), _compose.forage_species(), _compose.forage_improvement(),
         _compose.forage_kit_id(), _compose.forage_take_species())
 
 func _send_deposit_assignment(band: Dictionary, deposit: Dictionary, tile: Vector2i,
         material: String) -> void:
-    _note_applied()
     var named_floor := _compose.deposit_floor() if HudDepositVocab.renews(deposit) \
         else SourceForecast.FLOOR_UNNAMED
     _emit_assign_labor(band, HudConst.LABOR_KIND_EXTRACT, _compose.deposit_max(), tile.x, tile.y, "",
         named_floor, material, SourceForecast.IMPROVEMENT_NONE, _compose.deposit_kit_id())
 
-## **THE COMMIT ROW.** A source the band does not work yet keeps its one commit button. A worked source's
-## sheet edits live, so its row is `Done` (primary, closes the sheet and sends nothing) beside
-## `Stop working here`, with `Applied` above it for a beat after a live edit went out.
-func _mount_commit_row(target: VBoxContainer, assign_btn: Button, is_unassign: bool,
-        on_show_map: Callable = Callable()) -> void:
-    if not is_unassign:
-        target.add_child(assign_btn)
-        return
-    var applied_left_sec := float(_applied_until_msec - Time.get_ticks_msec()) \
-        / HudComposeVocab.MSEC_PER_SECOND
-    if applied_left_sec > 0.0:
-        var applied := Label.new()
-        applied.text = HudComposeVocab.APPLIED_TEXT
-        applied.add_theme_color_override("font_color", HudStyle.HEALTHY)
-        applied.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-        applied.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-        applied.set_meta(HudComposeVocab.APPLIED_META, true)
-        target.add_child(applied)
-        var fade := applied.create_tween()
-        fade.tween_interval(applied_left_sec)
-        fade.tween_property(applied, "modulate:a", 0.0, HudComposeVocab.APPLIED_FADE_SECONDS)
-    # **`Show on map` AT THE LEFT, THE ACTIONS AT THE RIGHT** (issue #877): the camera jump the Work tab's
-    # retired inspector called `Jump to source`. It moves the camera and nothing else, so the sheet
-    # stays open. `Stop working here` (`stop_labor`) drops a working's holding too, so a working's job
-    # carries no second put-down.
-    var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", HudComposeVocab.CREW_ROW_SEPARATION)
-    if on_show_map.is_valid():
-        row.add_child(HudWidgets.build_map_link(on_show_map))
-        var gap := Control.new()
-        gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        row.add_child(gap)
-    var done := Button.new()
-    done.text = HudComposeVocab.DONE_BUTTON
-    done.set_meta(HudComposeVocab.DONE_BUTTON_META, true)
-    HudStyle.apply_button(done, "primary")
-    done.pressed.connect(func() -> void: close_compose_sheet())
-    HudStyle.apply_button(assign_btn, "ghost")
-    row.add_child(done)
-    row.add_child(assign_btn)
-    target.add_child(row)
-
-## When the last live edit's command went out plus the hold: every commit row built before then shows
-## `Applied` (a live edit rebuilds the controls more than once). Zeroed when the sheet closes, so a first
-## commit (which closes the sheet) leaves nothing behind.
-var _applied_until_msec := 0
-
-func _note_applied() -> void:
-    _applied_until_msec = Time.get_ticks_msec() \
-        + int(HudComposeVocab.APPLIED_HOLD_SECONDS * HudComposeVocab.MSEC_PER_SECOND)
-
 ## Relay a priority mark for a source the band already works (`Main.format_work_priority`). The sheet's
 ## priority segment is LIVE on a working source and rides the commit on a new one.
 func _emit_work_priority(band: Dictionary, _kind: String, x: int, y: int, herd_id: String,
         material: String, level: String) -> void:
-    _note_applied()
     work_priority_requested.emit({
         "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
         "band_id": int(band.get("band_id", HudConst.NO_BAND_ID)),
@@ -2405,111 +1960,6 @@ func _emit_stop_labor(band: Dictionary, kind: String, x: int, y: int, herd_id: S
         # Not a command token: `Hud._on_stop_labor_requested` drops THIS source's pending assign by it.
         "pending_entity": int(band.get("entity", -1)),
     })
-
-## **THE READOUT** (§7.1, §7.2, §7.7) — the sheet's bottom half as ONE bounded box with four
-## deliberately different registers, loudest first because that is the reading order:
-##
-##   a. THE YIELDS — what this crew, at this floor, brings home. The answer, and therefore the largest
-##      type on the sheet. `yields_at(floor, crew)` recomposes it, which is what lets it follow a drag.
-##   a2. THE DEAL — what the rung on the table will pay once it stands, as ONE labelled row. It
-##      renders only where there is a rung to state, and it is deliberately OUTSIDE the live registry:
-##      the payoff is quoted at the food peak, so nothing in it moves under a floor drag.
-##   b. THE VERDICT — which of the crew and the floor is binding, with its severity dot.
-##   c. THE ASIDE — the idle-crew note and the floor's own teaching line, under a dashed rule at the
-##      quietest size on the sheet. The teaching line used to stand between the chart and the stepper
-##      as a two-line paragraph, which made the panel's least urgent information one of its loudest
-##      elements.
-##
-## No box at all when there is nothing to put in it — a source with no floor axis AND no priceable
-## take has no readout, rather than an empty well.
-##
-## **EVERY REGISTER IN THIS BOX THAT MOVES WITH THE FLOOR IS LIVE** — which is all of them but the
-## deal, whose exclusion is stated at its mount below. The aside's locked-account line is the case
-## worth stating: anything whose value — or whose PRESENCE — depends on the floor belongs in the
-## live set, and the lock's sentence explains a `—` in the register above it, so raising the floor
-## takes the fodder row away and a sentence resolved once before the render would outlive the mark it
-## answers. The row and its explanation cannot disagree in either direction, and what guarantees that
-## is NOT a single call — this function calls `yields_at` three times per refresh (the emptiness
-## probe, the yields host, the aside). It is that the yield models are PURE and every one of those
-## calls passes IDENTICAL arguments, which `_live_floor` / `_live_reaches` enforce by having one
-## definition apiece.
-func _mount_readout(parent: VBoxContainer, hosts: Array, model: Dictionary, workers: int,
-        yields_at: Callable, labor_kind: String,
-        deal_row: Dictionary = {}) -> void:
-    var known := bool(model.get("known", false))
-    var floor_value := float(model.get("floor", SourceForecast.DEFAULT_HARVEST_FLOOR))
-    if not known and (yields_at.call(floor_value, workers, false) as Dictionary).is_empty():
-        return
-    var column := HudWidgets.build_readout_box(parent)
-    var yields_host := VBoxContainer.new()
-    yields_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    column.add_child(yields_host)
-    # **THE `after` READING IS GATED ON THE SAME WALK THE VERDICT READS**, not on a closed form beside
-    # it. `reached_turn` is what the sentence one line down says out loud ("Reaches the floor in 3
-    # turns"), so a row promising a holding rate under a verdict saying the crew never gets there is
-    # not possible. A source with no chart has no walk and therefore no holding state to promise.
-    _register_live(hosts, yields_host, model, workers,
-        func(host: Container, live: Dictionary, crew: int) -> void:
-            _fill_yields_host(host, yields_at.call(
-                _live_floor(live), crew, _live_reaches(live)), labor_kind))
-    # **THE IMPROVEMENT DEAL — a SIBLING of the yields block, never a row inside its flow.** Two
-    # harness contracts read that flow structurally (the caption is `parent.get_child(index - 1)`;
-    # both webs' take assertions parse the flow's joined text by splitting on an account word), so a
-    # deal term folded in would corrupt both — silently, which is why it has a block and a meta of
-    # its own. See `HudWidgets.IMPROVEMENT_DEAL_META`.
-    #
-    # **IT IS DELIBERATELY OUT OF THE LIVE REGISTRY**, by that registry's own rule: a payoff is a
-    # property of the finished rung, quoted at the food peak, so nothing in it moves under a floor
-    # drag and a host in the set would pay for work it does not need. `{}` renders nothing at all —
-    # a source with no rung on the table has no deal, not an empty one.
-    if not deal_row.is_empty():
-        column.add_child(HudWidgets.build_improvement_deal(
-            String(deal_row.get(HudWidgets.IMPROVEMENT_DEAL_ROW_LABEL, "")),
-            String(deal_row.get(HudWidgets.IMPROVEMENT_DEAL_ROW_VALUE, "")),
-            String(deal_row.get(HudWidgets.IMPROVEMENT_DEAL_ROW_NOTE, "")),
-            String(deal_row.get(HudWidgets.IMPROVEMENT_DEAL_ROW_NOTE_TIP, ""))))
-    if known:
-        var verdict_host := VBoxContainer.new()
-        verdict_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        column.add_child(verdict_host)
-        # **ONLY THE HUNT WEB STATES A SENTENCE HERE** — the smallest of the take's three real limits
-        # (`YIELD_MODEL_LIMIT`). The plant web has no fight, publishes no such key, and this host
-        # stays empty: the floor chart above carries where the stock goes.
-        #
-        # **READ OFF THE SAME `yields_at` ANSWER THE ROWS ARE BUILT FROM**, at this floor and this
-        # crew — the aside's locked-account line's rule, and for its reason: the models are PURE and
-        # both calls pass identical arguments, so the sentence and the numbers it explains cannot be
-        # composed at two different points on the dial.
-        _register_live(hosts, verdict_host, model, workers,
-            func(host: Container, live: Dictionary, crew: int) -> void:
-                var limit: Dictionary = (yields_at.call(_live_floor(live), crew,
-                    _live_reaches(live)) as Dictionary).get(YIELD_MODEL_LIMIT, {})
-                if not limit.is_empty():
-                    host.add_child(HudWidgets.build_verdict_line(limit)))
-    var aside_host := VBoxContainer.new()
-    aside_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    column.add_child(aside_host)
-    _register_live(hosts, aside_host, model, workers,
-        func(host: Container, live: Dictionary, crew: int) -> void:
-            var lines: Array[Dictionary] = []
-            # The floor's own teaching line, whatever zone it is in. A zone with nothing to say answers
-            # `""` in `FLOOR_ZONE_HINTS`.
-            lines.append(HudWidgets.readout_aside_line(HudFormat.floor_hint(
-                _live_floor(live), labor_kind)))
-            # **THE TEACHING RATE, and the one aside line that can be CYAN.** It states what
-            # `learn_multiplier` actually buys — the chart's gradient rail only gestures at it — so
-            # it wears `SIGNAL` while the crew is genuinely earning it, and the aside's own faint ink
-            # when it is naming one of the two ends where nothing is learned. An EMPTY note means
-            # this rung teaches nothing at all, which is a reason to render no line, not a blank one.
-            var teaching: Dictionary = live.get("teaching_note", {})
-            var teaching_text := String(teaching.get("text", ""))
-            if teaching_text != "":
-                lines.append(HudWidgets.readout_aside_line(teaching_text,
-                    HudStyle.SIGNAL if bool(teaching.get("teaching", false))
-                        else HudStyle.INK_FAINT, HudWidgets.READOUT_TEACHING_META))
-            # No block at all, dashed rule included, when there is nothing to say under it.
-            if lines.any(func(entry: Dictionary) -> bool: return String(entry.get("text", "")) != ""):
-                host.add_child(HudWidgets.build_readout_aside(lines)))
 
 ## The floor a live refresh is reading at, and whether its walk REACHES that floor — the two arguments
 ## every `yields_at` call in the readout is made with. One definition apiece, because the yields row and
@@ -2536,57 +1986,6 @@ func _live_reaches(live: Dictionary) -> bool:
     return float(live.get("stock_fraction", 1.0)) \
         <= float(live.get("floor", SourceForecast.DEFAULT_HARVEST_FLOOR)) \
             + SourceForecast.STOCK_FRACTION_EPSILON
-
-## One yields model into the readout's first register. **The overdraw state moves the NUMBER, not just
-## a suffix**: the row is the loudest thing in the box, so a take the source cannot pay forever has to
-## read amber where the player is already looking.
-##
-## **NO `while_building` KEY REACHES THE CAPTION ANY MORE** (`docs/plan_standing_upkeep.md` §2.2).
-## It said *these readings are the DIPPED take*; the build has its own crew, so these are the plain
-## take whether or not a rung is going up. `build_yields_row` resolves the caption from the ROWS,
-## which is the only thing left that can key it.
-func _fill_yields_host(host: Container, model: Dictionary, labor_kind: String) -> void:
-    if model.is_empty():
-        return
-    # **WHAT THIS SHEET MAY NOT STATE, STATED IN WORDS** — a narrowed take whose per-species rates the
-    # wire never sent, and the material account, which is basket-averaged with no per-species twin
-    # behind it. Printing the whole basket's numbers under a narrowed heading is the quote-vs-payout
-    # defect wearing a heading; printing nothing at all teaches that the sheet has no opinion.
-    var notes: Array = model.get(YIELD_MODEL_NOTES, [])
-    var rows: Array = model.get(YIELD_MODEL_ROWS, [])
-    if rows.is_empty():
-        # No numbers to draw — the asides ARE the readout here (a narrowing to cash crops alone, or an
-        # unquotable one). The chart, the crew targets and the verdict above are facts about the LAND
-        # and are unaffected by which plants are ticked.
-        for line in notes:
-            host.add_child(HudWidgets.alloc_hint_label(String(line)))
-        return
-    # **NOTHING LEADS THE BLOCK — THE ROWS DO.** A take estimate used to be mounted here, above the
-    # caption, stating the animals this crew brings down per turn; the binding-limit sentence under
-    # the rows quoted the same rate, so the sheet said it twice with the four accounts in between.
-    var overdraws := bool(model[YIELD_MODEL_OVERDRAW])
-    var renews := bool(model.get(YIELD_MODEL_RENEWS, true))
-    var home_rate := bool(model.get(YIELD_MODEL_HOME_RATE, false))
-    var note := ""
-    if overdraws:
-        note = HudComposeVocab.OVERHUNT_FLAG + " " + String(
-            HudComposeVocab.LOCAL_OVERDRAW_NOTES.get(labor_kind, ""))
-    elif renews:
-        note = SourceForecast.YIELD_RENEWABLE_NOTE
-    var yields_block := HudWidgets.build_yields_row(
-        model[YIELD_MODEL_ROWS],
-        HudStyle.WARN if overdraws else HudStyle.INK,
-        note,
-        HudStyle.WARN if overdraws else HudStyle.HEALTHY,
-        # **PAST THE APRON THE CAPTION NAMES THE RATE HOME.**
-        HudComposeVocab.YIELD_HEADER_ONCE_RUNNING if home_rate else "")
-    host.add_child(yields_block)
-    var rot := String(model.get(YIELD_MODEL_ROT, ""))
-    if rot != "":
-        var rot_row := HudWidgets.build_verdict_line({"severity": SourceForecast.VERDICT_SLOW,
-            "text": rot})
-        rot_row.set_meta(HudWidgets.WORK_PARTY_ROT_META, rot)
-        host.add_child(rot_row)
 
 ## **EVERYTHING A HERD'S HUNT READS**, composed once off the one `ComposeState` (seeding it on a new
 ## source or a new band): the herd's job draws from this answer. `dragging` reads the crew
@@ -3083,234 +2482,6 @@ func _resolve_crop_selection(entries: Array[Dictionary], policy: String, committ
 ## The `extra_rows` hook it rode retired with it: the improvement control mounts nothing beneath
 ## itself on any state now.
 
-func _build_forage_assign_controls(tile_info: Dictionary, target: VBoxContainer) -> void:
-    _build_forage_assign_controls_core(tile_info, target)
-    if target == null or tile_info.is_empty():
-        return
-    var x := int(tile_info.get("x", -1))
-    var y := int(tile_info.get("y", -1))
-    var band := _band_labor.player_band_by_entity(_compose.forage_band())
-    _apply_chief_row_strip(target, band, SourceForecast.LABOR_KIND_FORAGE, x, y, "", {"x": x, "y": y},
-        func() -> void: _build_forage_assign_controls(_live_tile_info(_forage_source_key(tile_info), tile_info), target))
-
-func _build_forage_assign_controls_core(tile_info: Dictionary, target: VBoxContainer) -> void:
-    if target == null:
-        return
-    # A rebuild frees the chart, so whatever drag was on it is over — see `_end_floor_drag`.
-    _end_floor_drag()
-    for child in target.get_children():
-        child.queue_free()
-    if not _forage_compose_available(tile_info):
-        return
-    var reading := _forage_reading(tile_info, false)
-    var x: int = reading["x"]
-    var y: int = reading["y"]
-    var band: Dictionary = reading["band"]
-    var subject_key: String = reading["source_key"]
-    var is_working: bool = reading["is_working"]
-    var take_selection: PackedStringArray = reading["take_selection"]
-    var basket: Array[Dictionary] = reading["basket"]
-    var take_state: Dictionary = reading["take_state"]
-    var take_tile: Dictionary = reading["take_tile"]
-    var committed_species: String = reading["committed_species"]
-    var is_committed: bool = reading["is_committed"]
-    var composed_improvement: String = reading["improvement"]
-    var crew_label: String = reading["crew_label"]
-    var offsite_verb: String = reading["offsite_verb"]
-    var crop_rung: String = reading["crop_rung"]
-    var crop_is_default: bool = reading["crop_is_default"]
-    var preview_view: Dictionary = reading["preview_view"]
-    var kept: bool = reading["kept"]
-    var curve_pool: int = reading["curve_pool"]
-    var ask_crop: String = reading["ask_crop"]
-    var staffed_crew: int = reading["staffed_crew"]
-    # Which band supplies the foragers (above the stepper). Switching re-runs the range check below
-    # for that band.
-    target.add_child(_build_band_picker(band, func(picked: Dictionary) -> void:
-        _compose.set_forage_band(int(picked.get("entity", -1)))
-        _build_forage_assign_controls(_live_tile_info(subject_key, tile_info), target)))
-    # The forage ESCAPEMENT FLOOR — the same control a hunt's job builds (three intent presets plus
-    # the slider between them), default the food peak. Persisted across re-renders; re-seeded from the
-    # band's standing assignment when the tile changes. There is nothing to validate against a list any
-    # more: `ComposeState` clamps the number on the way in, which is the whole of what a floor can be
-    # wrong about.
-    var forage_takes := _forage_floor_takes(take_tile, band)
-    var on_floor_picked := func(floor: float) -> void:
-        _compose.set_forage_floor(floor)
-        if is_working:
-            _send_forage_assignment(band, x, y)
-        _build_forage_assign_controls(_live_tile_info(subject_key, tile_info), target)
-    target.add_child(HudWidgets.build_floor_picker(on_floor_picked, _compose.forage_floor(),
-        forage_takes, HudWorkVocab.POLICY_PICKER_AUTO_COLUMNS))
-    # **THE CHART** — the plant twin of the hunt's, and the same node in the same slot, because
-    # a floor means the same thing on both webs. What differs is what the curve DOES: a patch's
-    # sampled regrowth never goes negative (it reseeds from bare ground), so its projection at floor 0
-    # bottoms out and climbs where a herd's crashes. That asymmetry comes off the wire, not from here.
-    var live_hosts: Array[Dictionary] = []
-    # Priced at the chosen kit, exactly as the hunt's is and for the same reason: the two crew
-    # pills are this model's and the stepper cap is the forecast's, so both sides must know the basket.
-    # **THE CHART IS PRICED ON THE NARROWED PATCH TOO, and that is what keeps its two crew pills
-    # reachable.** Both targets are clickable and both are clamped to the stepper's cap; with the cap
-    # divided from the ticked plants' stand and the pills from the whole basket's, a target would name
-    # a count the `+` refuses — the panel arguing with itself, which this file already records once.
-    # Uniform scaling leaves the stock FRACTION `B/K` untouched, so the curve's shape, the floor's
-    # position on it and the phase bands behind it are exactly the whole patch's; what shrinks is the
-    # absolute biomass, which is the selected plants' stand and is the number the chips state.
-    var chart_model := _forage_chart(reading, take_tile, _compose.forage_floor())
-    _last_chart_model = chart_model
-    if bool(chart_model.get("known", false)):
-        # The plant twin of the hunt's published refill, and it exists for the narrower half of
-        # the same reason: this web asks the query channel nothing, but the seam's `answered` fans out
-        # to EVERY open sheet, so a raid reply landing while a forager drags this chart would rebuild
-        # it and end the drag. A drag is never rebuilt on either web.
-        _floor_drag_refill = func(floor: float) -> void:
-            # **A KEPT PATCH'S CURVE IS FLOOR-DEPENDENT, SO THE DRAG RE-ASKS IT** — the deposit
-            # sheet's rate-limited drag ask; the refill then reads what the seam holds for that floor.
-            if kept:
-                _drag_forage_crew_take(band, take_tile, Array(_compose.forage_take_species()),
-                    _compose.forage_kit_id(), floor, curve_pool, ask_crop)
-            var live_tile := _forage_take_source(_live_tile_info(subject_key, tile_info), take_state)
-            _refresh_floor_live(live_hosts, _forage_chart(reading, live_tile, floor),
-                staffed_crew)
-        target.add_child(HudWidgets.build_floor_chart(chart_model,
-            func(floor: float, committed: bool) -> void:
-                _compose.set_forage_floor(floor)
-                if committed:
-                    _floor_drag_live = false
-                    if is_working:
-                        _send_forage_assignment(band, x, y)
-                    _build_forage_assign_controls(_live_tile_info(subject_key, tile_info), target)
-                else:
-                    _floor_drag_live = true
-                    _floor_drag_refill.call(floor)))
-    # **THE CREW THE SIM WILL STAFF, THEN THE PLAYER'S PRIORITY AND MAX** (#871) - read-only crew number
-    # and bar, then the two controls that are the player's whole say over it.
-    _mount_work_strip(target, band, SourceForecast.LABOR_KIND_FORAGE, x, y, "", "", crew_label, "", "",
-        staffed_crew, tile_info, offsite_verb == "")
-    _mount_priority_and_max(target, _compose.forage_priority(), _compose.forage_max(),
-        int(band.get("working_age", 0)),
-        func(level: String) -> void:
-            _compose.set_forage_priority(level)
-            if is_working:
-                _emit_work_priority(band, SourceForecast.LABOR_KIND_FORAGE, x, y, "", "", level)
-            _build_forage_assign_controls(_live_tile_info(subject_key, tile_info), target),
-        func(n: int) -> void:
-            _compose.set_forage_max(n)
-            if is_working:
-                _send_forage_assignment(band, x, y)
-            _build_forage_assign_controls(_live_tile_info(subject_key, tile_info), target))
-    _mount_staffing_preview(target, is_working, preview_view,
-        HudComposeVocab.STAFFING_PREVIEW_VERB_FORAGE, crew_label, _compose.forage_priority())
-    # **THE KIT ROW, directly under the crew stepper and above the readout** — the forage web's half of
-    # the picker. There is no honesty gate here: the plant web has no estimate table quoted at one kit,
-    # so the readout below is composed from the patch's own terms at any selection. What the kit DOES
-    # move is the gatherer's carry tier, which the hint line under the picker states at this band's
-    # real basket condition rather than at the roster's fresh number.
-    var forage_kits: Array = reading["kits"]
-    var forage_default_kit: String = reading["default_kit"]
-    var forage_kit_id: String = reading["kit_id"]
-    # ⛔ **THE CREW IS HANDED ON HERE, AND ITS ABSENCE MADE THE FORAGE SHEET MUTE.** This call omitted
-    # it, so `crew` defaulted to `KIT_CREW_UNCOMPOSED` and `shortfall_line` fell back to the published
-    # `workersOnQuotedJob` — which is `0` on a sheet where nobody is assigned yet — and returned `""`
-    # on EVERY forage sheet, however short the band was. The hunt row one screen up had always passed
-    # `_compose.hunt_max()`, so the two webs looked identical in the producer and diverged at the
-    # mount. Reported from play as *"in the forage image you say nothing."*
-    _mount_kit_row(target, forage_kits, KitRoster.JOB_FORAGE, forage_kit_id, forage_default_kit, band,
-        func(picked: String) -> void:
-            _compose.set_forage_kit_id(picked)
-            if is_working:
-                _send_forage_assignment(band, x, y)
-            _build_forage_assign_controls(_live_tile_info(subject_key, tile_info), target),
-        {}, "", staffed_crew, _band_labor.forage_assignment_of(band, x, y))
-    # **THE SPECIES CHIPS — what this crew carries home**, standing where the retired crop picker stood
-    # and doing both of that control's jobs: on a plain gather it narrows the TAKE (multi-select, the
-    # selective gather); with a rung composed it is the COMMIT crop (single-select), which is the same
-    # decision the crop list used to make, back on the sheet because it is now inseparable from what
-    # the crew is picking up this turn.
-    #
-    # It mounts BELOW the kit row and ABOVE the improvement control, so the sheet reads
-    # band → floor → crew → kit → what we carry home → what we are building → the terms.
-    var single_pick := composed_improvement != SourceForecast.IMPROVEMENT_NONE or offsite_verb != ""
-    _mount_take_chips(target, basket, take_selection, single_pick,
-        crop_is_default, crop_rung,
-        func() -> void:
-            if is_working:
-                _send_forage_assignment(band, x, y)
-            _build_forage_assign_controls(_live_tile_info(subject_key, tile_info), target),
-        committed_species if is_committed else "",
-        HudFormat.progress_percent(SourceForecast.improvement_progress(tile_info,
-            HudComposeVocab.FORAGE_FORECAST_PREFIX, crop_rung)),
-        DetailFormat.offsite_crop_label(tile_info) if offsite_verb != "" else "")
-    # **THE WORK PARTY, PAST THE APRON** — the hunt's section on the plant web, asked with the
-    # take selection the chips above just stated (empty = the whole basket), so narrowing the take
-    # re-prices what arrives home. It is AFTER the chips because the take is part of its question.
-    var party_view: Dictionary = reading["party_view"]
-    if bool(reading["past_apron"]):
-        _mount_work_party_section(target, party_view)
-    # **A WORKING PATCH OFFERS `Stop working here`, A NEW ONE ITS VERB** (#871): the count slot is a Max,
-    # so zero is "no Max" and never an unassign - a staffed row ends only by `stop_labor`.
-    var is_unassign := is_working
-    var deal := _forage_deal(reading)
-    var deal_rung: String = deal["rung"]
-    var deal_payoff: String = deal["payoff"]
-    var deal_keeping: Dictionary = deal["keeping"]
-    # **THE READOUT** — the take, the rung's payoff, the verdict, and the idle-crew
-    # note + teaching line, in one bounded box (§7.1, §7.2). The take is recomposed from the LIVE
-    # floor, which is what lets the numbers the player is dragging toward move while the drag runs.
-    _mount_readout(target, live_hosts, chart_model, staffed_crew,
-        func(floor_value: float, crew: int, reaches: bool) -> Dictionary:
-            return _with_home_rate(_forage_yield_model(band, take_tile, floor_value, crew,
-                composed_improvement, reaches, take_state), party_view,
-                SourceForecast.YIELD_ACCOUNT_FOOD, true),
-        SourceForecast.LABOR_KIND_FORAGE,
-        _improvement_deal_row(SourceForecast.LABOR_KIND_FORAGE, tile_info,
-            HudComposeVocab.FORAGE_FORECAST_PREFIX, band, deal_rung, deal_payoff, deal_keeping))
-    # ⛔ **NO RANGE REFUSAL ON THIS SHEET ANY MORE** (`docs/plan_civilization_steps.md` §One work
-    # party). A patch past the SELECTED band's work range used to disable the commit behind the
-    # retired `_mount_work_range_refusal`, because the sim lapsed a far forage crew with no warning
-    # (#650). The work party removed that lapse — the crew posts a party and walks the take home — so
-    # the refusal would now forbid the very assignment the caravan exists to make. The deposit sheets
-    # lost theirs for the same reason: a far working posts the same caravan.
-    # A dead button is always explained (the `+` stepper's cap note is the precedent) — but only when
-    # the cap note has not already said it, so the panel never states one fact twice.
-    # **NO KEEPING ROW** (`docs/plan_standing_upkeep.md` §2.5) — a tended patch or a Field is held by
-    # the band's `agriculture` role, not by a crew on this sheet. What this patch's share of that pool
-    # covers, and where it falls short, is stated on the land card's `Keeping:` / `At risk:` rows.
-    var assign_btn := Button.new()
-    # The commit verb follows the crew noun the stepper above just asked for — `Forage` for foragers,
-    # `Tend` for tenders — keyed off the ONE resolved label, exactly as the hunt web's noop hint is.
-    assign_btn.set_meta(HudWidgets.COMPOSE_COMMIT_META, true)
-    assign_btn.text = HudComposeVocab.STOP_WORKING_BUTTON if is_unassign \
-        else HudFloraVocab.OFFSITE_COMMIT_FORMAT % [offsite_verb.capitalize(),
-            DetailFormat.offsite_crop_label(tile_info)] if offsite_verb != "" \
-        else String(HudComposeVocab.PLANT_ASSIGN_BUTTONS.get(crew_label, ""))
-    HudStyle.apply_button(assign_btn, "primary")
-    # Off the sites a crew with no crop to name is a refused command, so the button waits for one.
-    var needs_crop := offsite_verb != "" and _compose.forage_species() == ""
-    assign_btn.disabled = needs_crop and not is_unassign
-    if needs_crop and not is_unassign:
-        assign_btn.tooltip_text = HudFloraVocab.OFFSITE_NEEDS_CROP_HINT
-    # **ONE COMMAND, AND IT IS `assign_labor`** — the plant twin of the hunt's note. The CROP
-    # rides it as its `species` token exactly as before, which is why moving the declaration out did
-    # not strand the crop picker: the crop is part of the assignment, not part of the verb.
-    assign_btn.pressed.connect(func() -> void:
-        if is_unassign:
-            _emit_stop_labor(band, SourceForecast.LABOR_KIND_FORAGE, x, y, "")
-            close_compose_sheet()
-            return
-        # **THE SELECTION RIDES EVERY COMMIT, IN FULL, NEVER AS A DELTA.** Re-issuing `assign_labor`
-        # without a `take:` token CLEARS the selection sim-side, exactly as it clears the floor and the
-        # commit crop — so the sheet has to restate what it is composing on every press, and the empty
-        # answer (the whole basket) is what makes a composition that never touched the chips emit the
-        # byte-identical line it emitted before they existed.
-        _send_forage_assignment(band, x, y)
-        if _compose.forage_priority() != HudWorkVocab.WORK_PRIORITY_NORMAL:
-            _emit_work_priority(band, SourceForecast.LABOR_KIND_FORAGE, x, y, "", "",
-                _compose.forage_priority())
-        close_compose_sheet())
-    _mount_commit_row(target, assign_btn, is_unassign, func() -> void:
-        _bandpanel.show_source_on_map(SourceForecast.LABOR_KIND_FORAGE, x, y, ""))
-
 ## **WHAT BOTH THE GATHER SHEET AND THE PATCH'S JOB READ**: seeds the composition, asks the sim its
 ## questions and answers the crew, the forecast and the crop. `dragging` re-asks the floor-bound curve.
 func _forage_reading(tile_info: Dictionary, dragging: bool) -> Dictionary:
@@ -3605,7 +2776,7 @@ func _forage_deal(reading: Dictionary) -> Dictionary:
 ## ⛔ **RETIRED — `_mount_work_range_refusal`, THE STATIONARY WEBS' RANGE GATE** (issue #650). It
 ## refused a patch or a working past the band's `band_work_range`, because the sim lapsed such a crew
 ## with nothing but an event-log line. The work party retired that lapse web by web — forage first,
-## then wood and stone — so every sheet now mounts `_mount_work_party_section` past the apron instead,
+## then wood and stone — so a job now states its party past the apron instead,
 ## and a refusal would forbid the assignment the caravan exists to make.
 
 ## Wrap-aware hex distance from `band`'s own tile to `(x, y)`, or `-1` where the grid cannot answer.
@@ -3683,40 +2854,6 @@ const WORK_PARTY_LEAVE_KILL_SUFFIX := ":leave_kill"
 ## The work-party subject key's material suffix — `x,y:wood` — so the two workings on one hex are two
 ## subjects and neither reads the other's reply.
 const WORK_PARTY_DEPOSIT_KEY_FORMAT := "%s:%s"
-
-## **THE WORK PARTY'S SECTION** — ONE line: how far the source is and when the first load gets home
-## (`work_party_section_lines`). What arrives per turn is the PER TURN box's headline, and what rots
-## on the walk is that box's amber bullet. Every figure is the reply's; nothing is re-derived here.
-##
-## **IT RENDERS NOTHING WHERE THE SIM SAYS THERE IS NO PARTY** (`posts_a_party: false`) even though
-## the client measured this source past the apron — the sim's answer outranks the client's geometry.
-## An empty view (a crew of 0, no seam) renders nothing either.
-##
-## It carries `HudWidgets.WORK_PARTY_SECTION_META` on its host, and each line
-## `HudWidgets.WORK_PARTY_LINE_META` with its own text, so a harness reads what was drawn.
-func _mount_work_party_section(target: VBoxContainer, view: Dictionary) -> void:
-    if view.is_empty():
-        return
-    var state := String(view.get("state", ForecastQuery.STATE_PENDING))
-    var answer: Dictionary = view.get("answer", {})
-    if state == ForecastQuery.STATE_READY and not bool(answer.get("posts_a_party", false)):
-        return
-    var host := VBoxContainer.new()
-    host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    host.set_meta(HudWidgets.WORK_PARTY_SECTION_META, true)
-    host.add_child(HudWidgets.alloc_section_label(HudComposeVocab.WORK_PARTY_SECTION_LABEL))
-    var lines: Array[String] = []
-    if state == ForecastQuery.STATE_PENDING:
-        lines.append(HudComposeVocab.WORK_PARTY_PENDING)
-    elif state != ForecastQuery.STATE_READY:
-        lines.append(HudComposeVocab.FORECAST_FAILED_FORMAT % String(view.get("error", "")))
-    else:
-        lines = work_party_section_lines(answer)
-    for text in lines:
-        var line := HudWidgets.alloc_hint_label(text)
-        line.set_meta(HudWidgets.WORK_PARTY_LINE_META, text)
-        host.add_child(line)
-    target.add_child(host)
 
 ## **PAST THE APRON THE HEADLINE FOOD FIGURE IS THE RATE ARRIVING HOME** — the query's `rate_home`,
 ## which is the `netRateHome` the committed row will print the turn after commit. A compose sheet
@@ -3888,7 +3025,6 @@ func close_compose_sheet() -> void:
 ## only place either composition ends, so clearing the pair leaves no way for the other web's stale
 ## dial to survive into a later session.
 func _on_compose_sheet_closed() -> void:
-    _applied_until_msec = 0
     _compose.clear_composing()
     _compose.reset_forage_source()
     _compose.reset_hunt_source()
@@ -3896,17 +3032,7 @@ func _on_compose_sheet_closed() -> void:
     # outlives its sheet is a promise nothing in the game is keeping.
     _compose.reset_deposit_source()
     _compose.reset_tile_source()
-    _end_floor_drag()
     refresh_drawer_actions()
-
-## **THE GESTURE IS OVER — and a drag flag that outlives its chart is worse than no flag at all**,
-## because `refresh_compose_sheet` would then refill a set of freed hosts forever and the sheet would
-## stop answering snapshots. So it is cleared at every point a drag can end WITHOUT a release: the
-## sheet closing, and either builder running (the rebuild frees the chart, which is exactly what ends
-## a drag). The release itself clears it inline, before the rebuild it triggers.
-func _end_floor_drag() -> void:
-    _floor_drag_live = false
-    _floor_drag_refill = Callable()
 
 ## The rect the sheet floats beside: the selection card, so the subject list + standing summary it
 ## is editing stay readable. A zero rect (card hidden) makes the sheet hug the viewport margin.
@@ -4085,38 +3211,8 @@ func _build_order_sheet(kind: String, target: VBoxContainer) -> void:
     else:
         BandOrdersSheets.build_material_chief(target, ctx, order, kind, _herd_label_for_id)
 
-## The strip (and the disabled controls) a hunt / gather sheet wears for a row under the chief's order.
-## `source_kind` is `hunt` / `forage`; `address` names the row for a release / claim.
-func _apply_chief_row_strip(target: VBoxContainer, band: Dictionary, source_kind: String,
-        x: int, y: int, herd_id: String, address: Dictionary, rebuild: Callable) -> void:
-    if _orders == null or band.is_empty():
-        return
-    var info := _orders.order_for_source(band, source_kind, x, y, herd_id)
-    if info.is_empty():
-        return
-    var ctx := _orders_ctx(band, rebuild)
-    var strip := BandOrdersSheets.row_strip(ctx, info, source_kind, address)
-    var live: Array = []
-    for child in target.get_children():
-        if not child.is_queued_for_deletion():
-            live.append(child)
-    if live.is_empty():
-        return
-    target.add_child(strip)
-    # Under the `Band:` picker, which is the first live child.
-    target.move_child(strip, (live[0] as Node).get_index() + 1)
-    if bool(info["chief_owned"]):
-        var keep: Array = [HudWorkVocab.WORK_STRIP_META, BandOrdersSheets.META_ROW_STRIP,
-            HudComposeVocab.DONE_BUTTON_META, HudComposeVocab.SHOW_ON_MAP_META]
-        for i in range(1, live.size()):
-            BandOrdersSheets.disable_node(live[i], keep,
-                HudOrdersVocab.CHIEF_ROW_DISABLED_TIP_FORMAT % HudOrdersVocab.who_verb(band, "sets"))
-            # `Stop working here` is a hand command the sim refuses on his row.
-            BandOrdersSheets.hide_meta(live[i], HudWidgets.COMPOSE_COMMIT_META)
-
-func set_work_strip_sources(band_panel: BandPanelController, rung_card: RungCardController) -> void:
+func set_band_panel(band_panel: BandPanelController) -> void:
     _bandpanel = band_panel
-    _rung = rung_card
 
 ## **OPEN THE SHEET OF A SOURCE THE PLAYER JUST CLICKED ON THE WORK TAB** (issue #877). The row has
 ## already selected the source (the land, or the herd), so the subject is resolved off the selection:
@@ -4152,27 +3248,6 @@ func open_tribe_tile_sheet(tribe_id: int, x: int, y: int, branch: String) -> voi
     _tile_tribe_id = tribe_id
     open_tile_compose(tile_info, branch)
     _tile_tribe_pin = HudTribeVocab.NO_TRIBE
-
-func open_forage_compose(tile_info: Dictionary) -> void:
-    if not _forage_compose_available(tile_info):
-        return
-    _ensure_compose_sheet()
-    _compose.set_composing(ComposeState.KIND_FORAGE, _forage_source_key(tile_info))
-    var subject := String(tile_info.get("food_module_label", "")).strip_edges()
-    if subject == "":
-        subject = HudFormat.food_module_label(String(tile_info.get("food_module", "")))
-    # The eyebrow names the crew the sheet is about to staff, through the SAME resolver the stepper
-    # inside it uses — `ASSIGN FORAGERS` on wild ground, `ASSIGN TENDERS` on a Tended Patch or a Field.
-    var offsite_label := "" if String(tile_info.get("patch_committed_species", "")).strip_edges() != "" \
-        else DetailFormat.offsite_crop_label(tile_info)
-    var eyebrow := HudFloraVocab.OFFSITE_SHEET_EYEBROW_FORMAT % offsite_label if offsite_label != "" \
-        else HudComposeVocab.COMPOSE_SHEET_EYEBROW_FORMAT % HudFormat.plant_crew_label(
-            tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX).to_lower()
-    var content := _compose_sheet.open(
-        eyebrow,
-        subject, _compose.subject(), _compose_anchor_rect(), _above_box.has_area())
-    _build_forage_assign_controls(tile_info, content)
-    refresh_drawer_actions()
 
 ## A snapshot arrived: re-render the OPEN sheet in place against the fresh subject. It must NOT
 ## close — `reapply_selection` runs every turn and closing would make the sheet unusable under
@@ -4404,32 +3479,21 @@ func _deposit_crew_take_ask(band: Dictionary, deposit: Dictionary, kit_id: Strin
         },
     }
 
-## **A REFRESH ALONE IS NOT ENOUGH, AND THAT IS THE WHOLE REASON THIS IS ITS OWN METHOD.** Both
-## builders ADOPT the overlay's declaration into the composition — `if composed_improvement !=
-## _compose.<web>_improvement(): set_<web>_improvement(...)`, which is what lets a `⌃` press flip an
-## open sheet on the same frame — so by the time the drop lands, the rung the player never ticked is
-## the sheet's own composed verb and `_declared_or_composed` honours it forever. The adoption is
-## withdrawn here and the sheet then re-renders into the OFFER.
-##
-## **IT IS WITHDRAWN ONLY WHERE IT IS THIS SHEET'S SUBJECT AND THIS RUNG**, so a rung the player
-## ticked on the sheet themselves, or a sheet standing on another source, is untouched — the failed
-## command names one entry and may undo exactly that one, which is `drop_pending_assign`'s own rule
-## one layer up. A build the METERS say is running is re-adopted by the rebuild, correctly: that one
-## is a fact about the source rather than a declaration anybody can withdraw.
+## **A REFRESH ALONE IS NOT ENOUGH.** A job ADOPTS the overlay's declaration into the composition, so
+## after the drop the rung would stay composed and the job would go on forecasting a build. The
+## adoption is withdrawn here, only for this source and this rung.
 ##
 ## `improvement` empty (an ordinary crew rollback, which declares nothing) is a plain refresh.
-func withdraw_declaration(kind: String, x: int, y: int, _herd_id: String,
+func withdraw_declaration(kind: String, x: int, y: int, herd_id: String,
         improvement: String) -> void:
-    if improvement != SourceForecast.IMPROVEMENT_NONE and is_compose_sheet_open():
-        match _compose.kind():
-            ComposeState.KIND_FORAGE:
-                var tile_info := _selection.tile_info()
-                if kind == SourceForecast.LABOR_KIND_FORAGE \
-                        and _forage_source_key(tile_info) == _compose.subject() \
-                        and int(tile_info.get("x", -1)) == x \
-                        and int(tile_info.get("y", -1)) == y \
-                        and _compose.forage_improvement() == improvement:
-                    _compose.set_forage_improvement(SourceForecast.IMPROVEMENT_NONE)
+    if improvement != SourceForecast.IMPROVEMENT_NONE:
+        if kind == SourceForecast.LABOR_KIND_FORAGE \
+                and _compose.forage_key() == _forage_source_key({"x": x, "y": y}) \
+                and _compose.forage_improvement() == improvement:
+            _compose.set_forage_improvement(SourceForecast.IMPROVEMENT_NONE)
+        elif kind == SourceForecast.LABOR_KIND_HUNT and _compose.hunt_key() == herd_id \
+                and _compose.hunt_improvement() == improvement:
+            _compose.set_hunt_improvement(SourceForecast.IMPROVEMENT_NONE)
     refresh_compose_sheet()
 
 ## > #### ⛔ `may_close` IS FALSE FOR A FORECAST ANSWER, AND THAT IS A CORRECTNESS RULE
@@ -4451,33 +3515,11 @@ func withdraw_declaration(kind: String, x: int, y: int, _herd_id: String,
 ## > selection: the builders take the subject from `_selection`, so a rebuild there would compose the
 ## > sheet for the wrong herd — or, on an empty selection, for no herd at all. The sheet keeps the
 ## > frame it has, which is the honest answer to an answer it cannot place.
-## > #### ⛔ A LIVE FLOOR DRAG IS REFILLED, NEVER REBUILT — including by a forecast answer
-## >
-## > A rebuild `queue_free`s the chart, and Godot routes motion to the node that took the press, so a
-## > sheet rebuilt mid-drag ends the drag on the next pixel. That was harmless while a drag put no
-## > questions on the socket: nothing could answer during one. **The drag-time re-ask made it
-## > reachable on purpose** — the whole point is that an answer lands WHILE the player is still
-## > holding the chart — and `answered` arrives here.
-## >
-## > So a live drag takes the refill the builder published instead (`_floor_drag_refill`), at the floor
-## > the drag is currently on. Every reading that follows the floor is in the live registry, so the
-## > refill lands the new answer in exactly the hosts a rebuild would have redrawn — minus the chart,
-## > which is the one node that must survive.
 func refresh_compose_sheet(may_close: bool = true) -> void:
     job_data_changed.emit()
     if not is_compose_sheet_open():
         return
-    if _floor_drag_live and _floor_drag_refill.is_valid():
-        _floor_drag_refill.call(_compose.forage_floor())
-        return
     match _compose.kind():
-        ComposeState.KIND_FORAGE:
-            if _forage_source_key(_selection.tile_info()) != _compose.subject() \
-                    or not _forage_compose_available(_selection.tile_info()):
-                if may_close:
-                    close_compose_sheet()
-                return
-            _build_forage_assign_controls(_selection.tile_info(), _compose_sheet.content())
         ComposeState.KIND_ORDER:
             var order_band := _band_labor.player_band_by_entity(_order_sheet_band)
             if order_band.is_empty() or HudOrdersVocab.order_of(order_band, _compose.subject()).is_empty():
@@ -4546,8 +3588,6 @@ func _note_door_selection() -> void:
 func open_door_meta() -> String:
     if is_compose_sheet_open():
         match _compose.kind():
-            ComposeState.KIND_FORAGE:
-                return HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_FORAGE, _compose.subject())
             ComposeState.KIND_TILE:
                 return HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_TILE,
                     _tile_branch_of_key(_compose.subject()))
@@ -5246,12 +4286,11 @@ func _build_tile_assign_controls(tile_info: Dictionary, branch: String, target: 
         else:
             _send_first_build(band, x, y, branch, verb)
         close_compose_sheet())
-    _mount_commit_row(target, commit, false)
+    target.add_child(commit)
 
 ## **A BAND'S FIRST BUILD HERE, WITH NO LIMIT ON ITS CREW**: `assign_labor <f> <band> tile <branch> <x> <y> 0` (a staffed row at 0 has
 ## no Max - the sim sends the workers - and declares the branch's first rung), then the explicit `build <verb> <f> <x> <y>` naming it.
 func _send_first_build(band: Dictionary, x: int, y: int, branch: String, verb: String) -> void:
-    _note_applied()
     _emit_assign_labor(band, HudConst.LABOR_KIND_TILE, 0, x, y, "", SourceForecast.FLOOR_UNNAMED, branch)
     tile_improvement_requested.emit({
         "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)), "improvement": verb, "x": x, "y": y})
@@ -5429,7 +4468,6 @@ func _keeping_band(bands: Array, x: int, y: int, branch: String) -> Dictionary:
 
 ## A band looks after it: the no-limit crew line, the same one the build sheet sends (the improvement stands, so nothing is declared).
 func _send_workers_band(band: Dictionary, x: int, y: int, branch: String) -> void:
-    _note_applied()
     _emit_assign_labor(band, HudConst.LABOR_KIND_TILE, 0, x, y, "", SourceForecast.FLOOR_UNNAMED, branch)
 
 ## Whom a nobody's store is looked after for: a tribe id, else a band's entity (`_page_who_band`).
@@ -5513,7 +4551,7 @@ func _emit_tribe_command(ctx: Dictionary, action: String, branch: String, x: int
         "branch": branch, "x": x, "y": y, "rung": rung,
     })
 
-## The tile crew sheet's strip, mounted exactly as `_mount_work_strip` mounts a source's: the strip model
+## The tile crew sheet's strip: the strip model
 ## off the Work tab's row producer, its handlers the board's own (the chip opens `open_tile_track`).
 func _mount_tile_strip(parent: VBoxContainer, band: Dictionary, x: int, y: int, branch: String,
         tribe: Dictionary = {}, fill: bool = true) -> void:

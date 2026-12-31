@@ -31,37 +31,6 @@ const TEACHING_LESSON_NEEDLE := "Teaching"
 ## Every use of it is a NEGATIVE — see `chapters/improvements.gd` and `chapters/herd_improve.gd`.
 const TEACHING_BUILD_NEEDLE := "Building at ×"
 
-## Is this rung the SELECTED one? Read off the `normal` stylebox's fill, which `HudStyle.apply_button`
-## writes from the variant — `BUTTON_PRIMARY_BG` is the one marker of "this is the chosen rung". It is
-## read here rather than the `disabled` box because a rung can now be selected AND gated at once
-## (issue #420): Godot then DRAWS the disabled box, but the variant the button was styled with is
-## still recorded on `normal`, so this answers "which rung is lit?" in both states.
-static func rung_is_selected(btn: Button) -> bool:
-	if btn == null:
-		return false
-	var box := btn.get_theme_stylebox("normal")
-	return box is StyleBoxFlat \
-		and (box as StyleBoxFlat).bg_color.is_equal_approx(HudStyle.BUTTON_PRIMARY_BG)
-
-## The READOUT's yields row as one string — every Label in it, joined. The row is found by
-## `HudWidgets.YIELDS_ROW_META`, its identity: its face is a flow of Labels at three sizes (the
-## number, the unit + its route, the take's qualifier), so there is no single `text` to match and a
-## needle search across the sheet would find whichever Label happened to hold it. "" when no readout
-## rendered, which fails a `contains` assertion rather than satisfying it.
-static func yields_text(root: Node) -> String:
-	var row := Q.find_meta_node(root, HudWidgets.YIELDS_ROW_META)
-	return " ".join(face_lines(row)) if row != null else ""
-
-## **DOES ANY READING STATE A `now → after` TRANSITION?** — asked of the row's own faces, through the
-## same glyph the widget draws (`SourceForecast.YIELD_AFTER_GLYPH`, which `YIELD_AFTER_FORMAT` is
-## written in terms of), so the mark looked for and the mark rendered are one string.
-##
-## It is the ROW's half of a claim the caption cannot make alone: a sheet whose caption dropped
-## `now → after` while the readings kept their arrows is exactly the mismatch the two used to be
-## composed separately enough to produce, and a header assertion passes right through it.
-static func yields_show_a_transition(root: Node) -> bool:
-	return yields_text(root).contains(SourceForecast.YIELD_AFTER_GLYPH)
-
 ## ONE ACCOUNT'S NUMBER out of the yields row — the reading beside the unit `account` names, or
 ## `YIELDS_ACCOUNT_ABSENT` when that account renders no row at all. The two answers are different
 ## claims, and both matter here: a locked account still HAS a row (unit kept, number replaced by the
@@ -83,47 +52,6 @@ static func yields_account_number(root: Node, account: String) -> String:
 			return lines[0]
 	return YIELDS_ACCOUNT_ABSENT
 
-## The READOUT's IMPROVEMENT-DEAL block as one string — its key and its value joined, so the payoff
-## row reads `ONCE TENDED 1.39 food`. Found by `HudWidgets.IMPROVEMENT_DEAL_META`, its identity: the
-## row is a key/value Label pair at two sizes carrying live numbers, so there is no single `text` to
-## match — and a needle search across the sheet would find whichever register happened to hold the
-## same magnitude.
-##
-## "" when no deal block rendered, which is a REAL reading and half of what every payoff assertion is
-## made of: "the payoff left the face" also passes on a sheet that lost the payoff altogether, so a
-## claim about the face's absence must be paired with a `contains` here, which "" fails.
-static func improvement_deal_text(root: Node) -> String:
-	var block := Q.find_meta_node(root, HudWidgets.IMPROVEMENT_DEAL_META)
-	return " ".join(face_lines(block)) if block != null else ""
-
-## What `improvement_deal_value` answers when no deal block rendered. A SENTINEL, not "": an absent
-## block and a row whose value is empty are different findings, and a claim comparing the deal's
-## magnitude against another register must fail loudly on the first rather than parse `""` into a
-## `0.0` that happens to satisfy it.
-const DEAL_ROW_ABSENT := "<row absent>"
-
-## The deal row's VALUE ALONE — the payoff terms without their key. It takes NO key parameter,
-## because the block is exactly one row: a key argument with one possible value is the same
-## unused-API liability the builder's collapsed array parameter was.
-static func improvement_deal_value(root: Node) -> String:
-	var block := Q.find_meta_node(root, HudWidgets.IMPROVEMENT_DEAL_META)
-	if block == null:
-		return DEAL_ROW_ABSENT
-	var lines := face_lines(block)
-	return lines[1] if lines.size() >= 2 else DEAL_ROW_ABSENT
-
-## HOW MANY ROWS the deal block renders — `0` when it does not render at all.
-##
-## **IT EXISTS TO PIN A REMOVAL.** The block briefly carried a second row stating the crew's undipped
-## take, and it went because the baseline is visible by simply unticking the box — and because on a
-## crew that saturates the source the dip costs nothing, so the row printed the SAME numbers as the
-## headline directly above it, under a crew note saying each carries half as much. No text assertion
-## can catch that coming back: a re-added baseline row satisfies every `contains` claim on this
-## block, and its numbers are legitimate. The COUNT is the claim.
-static func improvement_deal_rows(root: Node) -> int:
-	var block := Q.find_meta_node(root, HudWidgets.IMPROVEMENT_DEAL_META)
-	return block.get_child_count() if block != null else 0
-
 ## Every magnitude-looking token in `text`, as strings — the tokens a reader would compare between
 ## two registers of the readout. Deliberately textual: what matters is whether the same NUMBER
 ## appears twice on screen, which is a claim about what is printed rather than about two floats.
@@ -134,44 +62,12 @@ static func magnitudes_in(text: String) -> Array[String]:
 			found.append(token)
 	return found
 
-## **DOES THE DEAL ROW REPEAT A NUMBER THE YIELDS ROW ALREADY PRINTS?** The defect that retired the
-## baseline row: at a crew that saturates the source the dip costs nothing, so the undipped take and
-## the dipped headline were the same figure printed twice, one under a caption saying they differ.
-## Asked here rather than in each chapter so the two webs cannot answer it differently.
-##
-## `false` when either register is absent — a missing block cannot repeat anything, and the callers
-## pin its presence separately.
-static func deal_repeats_a_yields_number(root: Node) -> bool:
-	var deal := improvement_deal_value(root)
-	if deal == DEAL_ROW_ABSENT:
-		return false
-	var takes := magnitudes_in(yields_text(root))
-	for magnitude in magnitudes_in(deal):
-		if takes.has(magnitude):
-			return true
-	return false
-
 ## The aside's LOCKED-ACCOUNT line alone, by its own meta — the twin of `teaching_line`, and separate
 ## for the same reason: its siblings move with the floor while this one does not, so a whole-aside
 ## comparison is satisfied by them and testifies about this sentence in neither direction.
 static func locked_account_line(root: Node) -> String:
 	var node := Q.find_meta_node(root, HudWidgets.READOUT_LOCKED_ACCOUNT_META)
 	return (node as Label).text if node is Label else ""
-
-## The readout's HEADER — the caption over the yields row, carrying the unit and (when the readings
-## state one) the key to their arrow. It is the row's SIBLING, not a Label inside it, which is what
-## keeps `yields_text` reading only the numbers: asserting "the unit is not repeated per account"
-## against a string that included the header would pass on a row that repeated nothing and a header
-## that said everything. "" when no readout rendered.
-static func yields_header(root: Node) -> String:
-	var row := Q.find_meta_node(root, HudWidgets.YIELDS_ROW_META)
-	if row == null or row.get_parent() == null:
-		return ""
-	var index := row.get_index()
-	if index <= 0:
-		return ""
-	var caption := row.get_parent().get_child(index - 1)
-	return (caption as Label).text if caption is Label else ""
 
 ## The CREW ROW's label — `HUNTERS` / `HERDERS` / `FORAGERS`, the crew noun the sheet resolved off the
 ## composed improvement axis. By meta rather than by text, because the sheet's EYEBROW two rows above
@@ -184,13 +80,6 @@ static func yields_header(root: Node) -> String:
 static func readout_aside_text(root: Node) -> String:
 	var block := Q.find_meta_node(root, HudWidgets.READOUT_ASIDE_META)
 	return " ".join(face_lines(block)) if block != null else ""
-
-## The teaching line ALONE, by its own meta. Its aside siblings move with the floor too, so a
-## whole-aside comparison is satisfied by them and cannot testify about this sentence — proven, by
-## blanking the note and watching the aside-wide form still pass.
-static func teaching_line(root: Node) -> String:
-	var node := Q.find_meta_node(root, HudWidgets.READOUT_TEACHING_META)
-	return (node as Label).text if node is Label else ""
 
 static func crew_row_label(root: Node) -> String:
 	# The face reads `Crew`; the meta's value is the crew NOUN the sheet resolved, which is what these
@@ -255,11 +144,6 @@ static func face_lines(root: Node) -> Array[String]:
 ## that draws no crew, so a sheet that never opened fails an equality claim rather than satisfying it.
 const STEPPER_VALUE_ABSENT := -1
 
-static func stepper_value(root: Node) -> int:
-	var number := Q.find_live_meta_node(root, HudComposeVocab.SHEET_CREW_NUMBER_META)
-	return STEPPER_VALUE_ABSENT if number == null \
-		else int(number.get_meta(HudComposeVocab.SHEET_CREW_NUMBER_META))
-
 ## **THE MAX STEPPER'S VALUE AS DRAWN** (#871) - the number on the sheet's `Max` stepper, `0` for `No max`,
 ## `STEPPER_VALUE_ABSENT` where the sheet draws none. Read off the value Label's meta, and asserted against
 ## its text by `max_stepper_text`.
@@ -279,27 +163,8 @@ static func gear_short_line(root: Node) -> String:
 	return "" if line == null else String(line.get_meta(HudComposeVocab.GEAR_SHORT_LINE_META))
 
 
-## **HOW MANY STEPPERS THIS SHEET MOUNTS**, counted by the `−` faces `HudWidgets.add_max_stepper`
-## builds. The answer is ONE on every compose sheet in the game (`COMPOSE_STEPPERS_PER_SHEET`) - the
-## sheet's MAX stepper (#871), the crew itself being the sim's - and
-## asserting the COUNT rather than the absence of a named row is what catches a per-source build
-## control re-added under any meta, any label or none at all (§3.1).
+## The one stepper a job's crew has is its Max (#871); the crew itself is the sim's.
 const COMPOSE_STEPPERS_PER_SHEET := 1
-
-## **IT SKIPS A SUBTREE ALREADY QUEUED FOR DELETION, AND THAT IS LOAD-BEARING.** Every control edit
-## rebuilds the compose block and `queue_free`s the previous one, which stays IN THE TREE until the
-## frame ends — so a count taken between a rebuild and the next settle reads every generation still
-## standing (measured at THREE on a state that had re-composed twice). A caller that had to remember
-## to settle first would be one forgotten `await` from a silently wrong number.
-static func stepper_count(root: Node) -> int:
-	if root == null or root.is_queued_for_deletion():
-		return 0
-	var found := 0
-	if root is Button and (root as Button).text == Spine.COMPOSE_STEPPER_MINUS_FACE:
-		found += 1
-	for child in root.get_children():
-		found += stepper_count(child)
-	return found
 
 ## How many characters of a detail card's BBCode `detail_excerpt` returns around the key it found —
 ## enough to carry the row's whole value cell into the run log, short enough not to swallow the rows

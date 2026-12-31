@@ -21,7 +21,6 @@ extends RefCounted
 # Which source kind the open compose sheet is composing. Aliased back onto `HudLayer` as
 # `COMPOSE_KIND_*` so every existing reference works.
 const KIND_NONE := ""
-const KIND_FORAGE := "forage"
 ## …and the two deposit branches' (issue #650). ONE kind for both, because what a sheet composes is
 ## a CREW on a working and the branch decides only the noun on the button: a `KIND_FORESTRY` beside a
 ## `KIND_EXTRACTION` would be two identical groups keyed apart by a word.
