@@ -37,9 +37,13 @@ const ACT_STEP := "step"
 
 # ---- column order: lower first ------------------------------------------------
 const RANK_DANGER := 0
-const RANK_WORKED := 1
-const RANK_BUILDABLE := 2
-const RANK_PLAIN := 3
+## Something amiss that is not yet danger: said first after it, in plain ink.
+const RANK_WARNING := 1
+const RANK_WORKED := 2
+const RANK_BUILDABLE := 3
+const RANK_PLAIN := 4
+## The stores not yet built, last.
+const RANK_BUILD := 5
 
 const MAX_COLUMNS := 5
 const MAX_COLUMNS_SMALL := 4
@@ -49,10 +53,13 @@ const MAX_COLUMN_PITCH := 267.24
 const COLUMN_GAP := 10.0
 
 # ---- layout, px inside the panel (Job.dc.html) --------------------------------
+## The text block's top in a full panel, which the words' own heights are written against.
+const CONTENT_TEXT_TOP := ScreenLayout.PANEL_HEIGHT - ScreenLayout.TEXT_HEIGHT
 const HEADING_TOP := 164.0
 const HEADING_HEIGHT := 40.0
 const HEADING_GAP := 26
-const QUIET_PULL := -8
+## Between one quiet word's comma and the next word.
+const QUIET_GAP := 6
 const VERB_TOP := 160.0
 const VERB_HEIGHT := 48.0
 const VERB_GAP := 24
@@ -64,7 +71,7 @@ const FIGURE_ROW := 36.0
 const EXTRA_ROW := 18.0
 const BAR_PAD := 4.0
 const BAR_INSET := 24.0
-const FIGURE_SIDE_GAP := 10
+const FIGURE_SIDE_GAP := 6
 const COLUMN_ROW_GAP := 0
 const PIP_ROW := 18.0
 const STEPPER_ROW := 44.0
@@ -89,8 +96,26 @@ const UNEXPLORED := "Unexplored"
 const REMEMBERED := "remembered"
 const UP_TO := "up to %s"
 const OF := "of %s"
-const HERE := "%d here"
-const NONE_BUILT := "none built"
+const HERE := "here"
+const HAND := "hand"
+const HANDS := "hands"
+const SIDE_JOIN := ", "
+## A rate at one decimal, as the panel states every rate.
+const RATE := "%+.1f"
+const RATE_FOOD := "%s food"
+const RATE_GOOD := "%s %s"
+const STORED := "%s of %s %s"
+const UNIT_FOOD := "food"
+const UNIT_GOODS := "goods"
+## The one column of the stores not yet built.
+const BUILD := "Build"
+const BRANCH_FOOD_STORES := "food_stores"
+const BUILD_LINKS := {"food_stores": "a food store", "goods_stores": "a goods store"}
+## Habitability ratings that are not words for ground by themselves.
+const HABITABILITY_WORDS := {"harsh": "harsh land", "hostile": "hostile land"}
+const AT_WAR := "at war with you"
+## The site category that names the hex.
+const LANDMARK := "landmark"
 const LOST_IN_ONE := "lost in 1 turn"
 const LOST_IN := "lost in %d turns"
 const LOST_NOW := "lost this turn"
@@ -109,7 +134,7 @@ const CLIMATE_JOIN := ", "
 ## What stands between the band and the degrees in the climate chip's words.
 const CLIMATE_SEPARATOR := " · "
 const PLANTS_JOIN := "%s and %s"
-const NO_MAX := "no max"
+const NO_MAX := "no limit"
 const NAME_GRAZING := "Grazing"
 const NAME_PLANTS := "Plants"
 const NAME_ROAD := "Road"
@@ -156,12 +181,15 @@ const MOVE := "Move"
 # herd
 const HERD := "Herd"
 ## The ecology phase that is said quietly; any other is said in danger ink.
+const PHASE_COLLAPSING := "collapsing"
 const PHASE_THRIVING := "thriving"
-## Beside the name of a predator hunting the herd.
-const EATING := "eating them"
-const LAND_FEEDS := "of %d the land feeds"
-const LAND_FEEDS_SHORT := "of %d"
+## Said of a predator hunting the herd, by its own name.
+const EATING := "%s are eating them"
+const PACK_SUFFIX := " Pack"
+const LAND_FEEDS := "of %s the land feeds"
+const LAND_FEEDS_SHORT := "of %s"
 const COULD_GIVE := "Could give"
+const GIVES := "Gives"
 const FIGHTS_BACK := "Fights back"
 const OF_THE_TIME := "of the time"
 const COULD_BECOME := "Could become"
@@ -183,6 +211,5 @@ const CREW_BUILDING := "building"
 const NEED_OUT := "out"
 const NEED_WAITING := "hunts when needed"
 const NEEDS_KEEPERS := "needs %d"
-const FOOD_PLUS := "%s food"
 const HUNT := "Hunt"
 const HERDERS := "Herders"

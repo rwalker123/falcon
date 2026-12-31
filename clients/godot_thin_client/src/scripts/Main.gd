@@ -4126,8 +4126,7 @@ static func forward_screen_layout(layout: ScreenLayoutController, map: Node, doc
     if layout == null:
         return
     if map != null and map.has_method("set_clear_rect"):
-        var covers: Array[Rect2] = [layout.events_rect(), layout.panel_solid_rect()]
-        map.call("set_clear_rect", layout.rect(ScreenLayout.CLEAR), covers)
+        map.call("set_clear_rect", layout.rect(ScreenLayout.CLEAR), layout.covered_rects())
     if map != null and map.has_method("set_work_bar_room"):
         map.call("set_work_bar_room", layout.work_bar_room(), layout.panel_shown(),
             layout.rect(ScreenLayout.CORNER))

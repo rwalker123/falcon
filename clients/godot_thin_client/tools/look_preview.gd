@@ -89,7 +89,7 @@ func _shoot(backdrop: Texture2D, pixels: Vector2i, blur: bool) -> void:
 	glass.set_pane(&"events", events, GlassLayer.events_fades(events.size.y))
 	glass.set_pane(&"corner", corner, GlassLayer.corner_fades())
 	# A detail card over the busiest part of the map, where the blur has something to show.
-	var card := Rect2(canvas * Vector2(0.34, 0.4), Vector2(ScreenLayout.SHEET_WIDTH, canvas.y * 0.3))
+	var card := Rect2(canvas * Vector2(0.34, 0.4), Vector2(ScreenLayout.CARD_TEXT_WIDTH, canvas.y * 0.3))
 	glass.set_pane(&"card", card, GlassLayer.solid_fades())
 	_at(root, LookStyle.heading("Glass over the map"), card.position + Vector2(20, 8))
 	_at(root, LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET,

@@ -3984,6 +3984,7 @@ func _tile_info_at(col: int, row: int) -> Dictionary:
 	if discovered_site_lookup.has(tile_key):
 		var wsite: Dictionary = discovered_site_lookup[tile_key]
 		info["site_name"] = String(wsite.get("display_name", ""))
+		info["site_category"] = String(wsite.get("category", ""))
 	if tile_habitability.has(tile_key):
 		info["habitability"] = float(tile_habitability[tile_key])
 	if tile_temperature.has(tile_key):

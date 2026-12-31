@@ -14,12 +14,18 @@ signal panel_allowed_changed(allowed: bool)
 const EVENTS_PANE := &"events"
 ## The pane behind the small map and the orb.
 const CORNER_PANE := &"corner"
+const MAP_WORD := "Map"
+## The word's distance in from the corner's edge.
+const MAP_LINK_INSET := 24.0
 
 var _host: CanvasLayer = null
 var _glass: GlassLayer = null
 var _corner: Control = null
 ## The small map and its zoom rail, which the small layout hides while the panel is open.
 var _nav: Control = null
+## `Map`, above the orb, where the small map is put away; pressing it shows the map until pressed again.
+var _map_link: Button = null
+var _map_asked := false
 var _turn: Control = null
 ## The stage screen showing has no room beside the small map, which hides until it goes.
 var _map_yields := false
@@ -29,6 +35,7 @@ var _events_height := 0.0
 var _events_glass := false
 var _card_shown := false
 var _panel_open := false
+var _panel_columns := true
 var _stage_showing := false
 var _rects: Dictionary = {}
 var _queued := false
@@ -43,6 +50,14 @@ func setup(host: CanvasLayer, corner: Control, nav: Control, turn: Control) -> v
 	_glass.name = "Glass"
 	_host.add_child(_glass)
 	_host.move_child(_glass, 0)
+	_map_link = LookStyle.link(MAP_WORD, Callable(), LookStyle.LINK_SIZE)
+	_map_link.name = "MapLink"
+	_map_link.focus_mode = Control.FOCUS_NONE
+	_map_link.visible = false
+	_map_link.pressed.connect(func() -> void:
+		_map_asked = not _map_asked
+		request())
+	_host.add_child(_map_link)
 	_corner.minimum_size_changed.connect(request)
 	_corner.visibility_changed.connect(request)
 	_host.get_viewport().size_changed.connect(request)
@@ -74,11 +89,25 @@ func set_panel_open(open: bool) -> void:
 	_panel_open = open
 	request()
 
+## Whether the panel's subject has columns: without any it is only its heading strip.
+func set_panel_columns(columns: bool) -> void:
+	if columns == _panel_columns:
+		return
+	_panel_columns = columns
+	request()
+
 ## The detail card stands at the left of the room, and the work bar keeps to the right of it.
 func set_card_shown(shown: bool) -> void:
 	if shown == _card_shown:
 		return
 	_card_shown = shown
+	request()
+
+## The hex or what is picked on it changed: the small map goes away again.
+func close_map() -> void:
+	if not _map_asked:
+		return
+	_map_asked = false
 	request()
 
 func set_stage_showing(showing: bool) -> void:
@@ -139,7 +168,11 @@ func panel_solid_rect() -> Rect2:
 func work_bar_room() -> Rect2:
 	var room := rect(ScreenLayout.ROOM)
 	if panel_shown():
-		room.size.y = maxf(rect(ScreenLayout.PANEL).position.y - room.position.y, 0.0)
+		# Over the painting when a panel docked along the top leaves less than the bar's height above it.
+		var above := rect(ScreenLayout.PANEL).position.y - room.position.y
+		var needed := WorkBar.BAR_HEIGHT + WorkBar.PANEL_CLEARANCE
+		var to_words := rect(ScreenLayout.PANEL_TEXT).position.y - room.position.y
+		room.size.y = maxf(maxf(above, minf(needed, to_words)), 0.0)
 	var sheet := rect(ScreenLayout.SHEET)
 	if _card_shown and sheet.has_area():
 		var right := room.end.x
@@ -150,6 +183,29 @@ func work_bar_room() -> Rect2:
 ## The events rows as drawn. Empty while they are hidden.
 func events_rect() -> Rect2:
 	return rect(ScreenLayout.EVENTS) if _events_height > 0.0 else Rect2()
+
+## The parts that hide a hex from the map: the events with their fading foot, the panel's words and the
+## open detail card.
+func covered_rects() -> Array[Rect2]:
+	var events := events_rect()
+	if events.has_area() and _events_glass:
+		events.size.y += GlassLayer.EVENTS_FOOT
+	var card := rect(ScreenLayout.SHEET) if _card_shown else Rect2()
+	return [events, panel_solid_rect(), card]
+
+## The bottom panel's glass: solid under all of its words, and to its own edge where a docked panel
+## stands against that edge.
+func panel_fades() -> Dictionary:
+	var panel := rect(ScreenLayout.PANEL)
+	var text := rect(ScreenLayout.PANEL_TEXT)
+	var room := rect(ScreenLayout.ROOM)
+	var wide := maxf(panel.size.x, 1.0)
+	var canvas := _host.get_viewport().get_visible_rect().size
+	var against_left := room.position.x > 0.0
+	var against_right := room.end.x < canvas.x and is_equal_approx(panel.end.x, room.end.x)
+	return GlassLayer.bottom_panel_fades((text.position.x - panel.position.x) / wide,
+		(text.end.x - panel.position.x) / wide, (text.position.y - panel.position.y) / maxf(panel.size.y, 1.0),
+		against_left, against_right)
 
 func glass() -> GlassLayer:
 	return _glass
@@ -170,13 +226,24 @@ func apply_now() -> void:
 		var edge := int(reservation["edge"])
 		insets[edge] = float(insets.get(edge, 0.0)) + float(reservation["size"])
 	# A bottom band dock parks the small map and the orb in its own rail, which empties the corner.
+	var covered := false
 	if _nav.get_parent() == _corner:
-		_nav.visible = not (ScreenLayout.is_small(canvas) and panel_shown()) \
-			and not (_stage_showing and _map_yields)
+		covered = ScreenLayout.is_small(canvas) and panel_shown()
+		_nav.visible = not (covered and not _map_asked) and not (_stage_showing and _map_yields)
+	if not covered:
+		_map_asked = false
+	_map_link.visible = covered and _corner.visible
+	var link_size := _map_link.get_combined_minimum_size() if _map_link.visible else Vector2.ZERO
 	var corner_size := _corner.get_combined_minimum_size() if _corner.visible else Vector2.ZERO
-	var rects := ScreenLayout.compute(canvas, insets, _events_height, corner_size, panel_shown())
-	_corner.position = (rects[ScreenLayout.CORNER] as Rect2).position
-	_corner.size = (rects[ScreenLayout.CORNER] as Rect2).size
+	# The link stands in the corner's own room, above what is in it.
+	corner_size.y += link_size.y
+	var rects := ScreenLayout.compute(canvas, insets, _events_height, corner_size, panel_shown(),
+		_card_shown, _panel_columns, GlassLayer.EVENTS_FOOT if _events_glass else 0.0)
+	var stand := rects[ScreenLayout.CORNER] as Rect2
+	_corner.position = stand.position + Vector2(0.0, link_size.y)
+	_corner.size = stand.size - Vector2(0.0, link_size.y)
+	_map_link.position = Vector2(stand.end.x - link_size.x - MAP_LINK_INSET, stand.position.y)
+	_map_link.size = link_size
 	_rects = rects
 	_hold_wheel()
 	_apply_events_pane()
@@ -207,4 +274,5 @@ func _apply_events_pane() -> void:
 		_glass.clear_pane(EVENTS_PANE)
 		return
 	var pane := Rect2(rows.position, rows.size + Vector2(0.0, GlassLayer.EVENTS_FOOT))
-	_glass.set_pane(EVENTS_PANE, pane, GlassLayer.events_fades(pane.size.y))
+	_glass.set_pane(EVENTS_PANE, pane,
+		GlassLayer.events_fades(pane.size, ScreenLayout.text_inset(is_small())))

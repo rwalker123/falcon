@@ -361,6 +361,14 @@ func _child_instance_ids(node: Node) -> Array:
 
 ## The face text of the chip at `index` in the pinned chip strip (each chip is a PanelContainer whose
 ## first child is its Label).
+## The bottom panel's `Scout` link, which is the one a player hovers.
+func _panel_scout() -> Button:
+	var word := String(HudComposeVocab.verb_for_id(HudComposeVocab.VERB_SCOUT)[HudComposeVocab.VERB_KEY_TOOLTIP])
+	for child in (h._hud.find_child("Verbs", true, false) as Control).get_children():
+		if child is Button and (child as Button).text == word:
+			return child as Button
+	return null
+
 func _chip_text(strip: Node, index: int) -> String:
 	if strip == null or index < 0 or index >= strip.get_child_count():
 		return ""
@@ -591,7 +599,10 @@ func _assert_greyed_verbs_say_why(panel: BandCityPanel, roster: Array) -> void:
 				% [verb_id, button.tooltip_text if button != null else "<none>"],
 			button != null and not button.disabled
 				and button.tooltip_text == String(verb[HudComposeVocab.VERB_KEY_TOOLTIP]))
-	var scout := _verb_button(h._hud.allocation_panel, HudComposeVocab.VERB_SCOUT)
+	# The panel reads the selected unit, which a snapshot reapplies with the band's new rows.
+	h._hud.reapply_selection("unit", band)
+	await h._settle()
+	var scout := _panel_scout()
 	var shown := ""
 	if scout != null:
 		# ⛔ **THE CLOCK RUNS FOR THE HOVER, AND ONLY FOR IT.** The harness freezes `Engine.time_scale`,
@@ -925,9 +936,7 @@ func _chip_ink(strip: Node, index: int) -> Color:
 	var chip := strip.get_child(index)
 	if chip.get_child_count() == 0:
 		return Color()
-	# The chip's face is a row of an optional warn art and the Label; the Label is its last child.
-	var row := chip.get_child(0)
-	var label := row.get_child(row.get_child_count() - 1) as Label if row.get_child_count() > 0 else null
+	var label := chip.get_child(0) as Label
 	return label.get_theme_color("font_color") if label != null else Color()
 
 ## The hover text of the chip at `index` in the pinned chip strip (the tooltip lives on the chip's
@@ -1750,11 +1759,11 @@ func run(harness) -> void:
 	# clause, every line of the summary on the row's hover -- crew count, rate, the overstaff note.
 	var standing_text := String(h._hud.tile_detail.text)
 	var standing_hover: String = DoorQ.hover_text(h._hud, HudFloraVocab.FORAGING_KEY)
-	h._assert_hud("the Foraging row says the hex's crew in words, and the over-take warning in WARN ink (%s)"
+	h._assert_hud("the Foraging row says the hex's crew in words, and no warning mark for the over-take (%s)"
 			% DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY),
-		DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY) == "4" + HudSelectionVocab.DOOR_WARN_SUFFIX
+		DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY) == "4"
 			and DoorQ.mark_state(h._hud, HudFloraVocab.FORAGING_KEY).get("crewed", false) == true
-			and DoorQ.warn_mark_in_warn_ink(h._hud, HudFloraVocab.FORAGING_KEY))
+			and not DoorQ.row_markup(h._hud, HudFloraVocab.FORAGING_KEY).contains(SymbolSprites.WARN_GLYPH))
 	DoorQ.assert_marks(h, "tile_panel_standing", [HudFloraVocab.FORAGING_KEY])
 	h._assert_hud("…its hover opens with the summary: crew and rate (%s)" % standing_hover,
 		standing_hover.split("\n")[0].contains("4 ") and standing_hover.split("\n")[0].contains("+2.74"))
@@ -2111,8 +2120,8 @@ func run(harness) -> void:
 		h._hud._selectioncard._tile_chip_slots == LETHAL_CHIP_SLOTS)
 	h._assert_hud("…the face carries the ⚠ ahead of the band and the reading it is struck from",
 		_chip_text(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LETHAL_COLD_CLIMATE_CHIP)
-	h._assert_hud("…and that ⚠ is the warn ART, tinted DANGER, not the glyph text",
-		Q.has_symbol_art(h._hud.tile_chips.get_child(LETHAL_CHIP_SLOTS.find("climate")), SymbolSprites.KEY_WARN)
+	h._assert_hud("…and the card draws no warning mark beside it, neither art nor glyph",
+		not Q.has_symbol_art(h._hud.tile_chips.get_child(LETHAL_CHIP_SLOTS.find("climate")), SymbolSprites.KEY_WARN)
 			and not Q.has_label_containing(h._hud.tile_chips.get_child(LETHAL_CHIP_SLOTS.find("climate")),
 				SymbolSprites.WARN_GLYPH))
 	h._assert_hud("…and it wears DANGER, the palette this chip once refused on principle",

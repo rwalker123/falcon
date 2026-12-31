@@ -289,3 +289,15 @@ static func cards_text(hud: Node) -> String:
 	for card in popover_cards(hud):
 		out += texts_under(card)
 	return out
+
+## The bottom panel's verb link for one of `acts` (`HudLandPanelVocab.ACT_*`), showing now; `null` without one.
+static func panel_verb(root: Node, acts: Array) -> Button:
+	var row := root.find_child("Verbs", true, false) as Control
+	if row == null or not row.is_visible_in_tree():
+		return null
+	for child in row.get_children():
+		var button := child as Button
+		if button != null and button.visible and not button.is_queued_for_deletion() \
+				and acts.has((button.get_meta(LandPanel.ACTION_META, {}) as Dictionary).get(HudLandPanelVocab.ACTION, "")):
+			return button
+	return null

@@ -31,8 +31,8 @@ const LAYER_INDEX := 104
 const ROW_HEIGHT := float(LookStyle.HIT_HEIGHT)
 const PAD_TOP := 8.0
 const PAD_BOTTOM := 8.0
-## Where the words start and stop inside the events rect: clear of the pane's faded sides.
-const TEXT_INSET := 72.0
+## Where the words stop inside the events rect, clear of the pane's faded side; they start at the panel
+## text's left edge (`ScreenLayout.text_inset`).
 const TEXT_RIGHT := 20.0
 const ROW_ITEM_SEPARATION := 10
 const LINK_SEPARATION := 16
@@ -186,6 +186,7 @@ var _root: Control
 var _panel: PanelContainer
 var _column: VBoxContainer
 var _rows: VBoxContainer
+var _inset: MarginContainer
 var _more_button: Button
 var _more_count: Label
 var _log: VBoxContainer
@@ -715,6 +716,8 @@ func set_layout(rect: Rect2, small: bool) -> void:
 		return
 	_layout_rect = rect
 	_small = small
+	if _inset != null:
+		_inset.add_theme_constant_override("margin_left", int(ScreenLayout.text_inset(small)))
 	_apply_layout()
 	_render()
 
@@ -795,8 +798,9 @@ func _build() -> void:
 	_root.add_child(_panel)
 
 	var inset := MarginContainer.new()
+	_inset = inset
 	inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inset.add_theme_constant_override("margin_left", int(TEXT_INSET))
+	inset.add_theme_constant_override("margin_left", int(ScreenLayout.text_inset(_small)))
 	inset.add_theme_constant_override("margin_right", int(TEXT_RIGHT))
 	_panel.add_child(inset)
 
@@ -943,7 +947,7 @@ func _shown_count() -> int:
 
 ## The words' width inside the events rect.
 func _row_width() -> float:
-	return maxf(_rect().size.x - TEXT_INSET - TEXT_RIGHT, 0.0)
+	return maxf(_rect().size.x - ScreenLayout.text_inset(_small) - TEXT_RIGHT, 0.0)
 
 func _render_bar() -> void:
 	for child in _rows.get_children():
@@ -961,7 +965,7 @@ func _render_bar() -> void:
 	else:
 		rows = _bar_rows()
 		for event in rows:
-			_rows.add_child(_make_event_row(event, _row_width()))
+			_rows.add_child(_make_event_row(event, _row_width(), true))
 		# Empty slots hold the height on a quiet turn.
 		for _i in range(_shown_count() - rows.size()):
 			var slot := Control.new()
@@ -976,7 +980,7 @@ func _render_bar() -> void:
 	_more_button.queue_redraw()
 	_more_count.visible = hidden > 0
 	_more_count.text = HudEventVocab.MORE_FORMAT % hidden
-	_more_count.add_theme_color_override("font_color", LookStyle.DANGER if hot else LookStyle.QUIET)
+	_more_count.add_theme_color_override("font_color", LookStyle.QUIET)
 
 func _make_message_row(text: String) -> Control:
 	var label := _make_label(text, ROW_FONT_SIZE, LookStyle.QUIET)
@@ -985,7 +989,8 @@ func _make_message_row(text: String) -> Control:
 
 ## One event: what happened, the turn quiet after it, what else it says, and its links. It is as wide
 ## as its words, so the map keeps the rest of the strip.
-func _make_event_row(event: Dictionary, row_width: float) -> Control:
+## `in_bar` is a row on the map's top, which keeps only the headline where that is already a sentence.
+func _make_event_row(event: Dictionary, row_width: float, in_bar: bool = false) -> Control:
 	var row := PanelContainer.new()
 	row.name = "EventRow"
 	row.mouse_force_pass_scroll_events = false
@@ -1004,15 +1009,19 @@ func _make_event_row(event: Dictionary, row_width: float) -> Control:
 	line.add_child(label)
 	var stamp := _make_label(_turn_stamp(int(event["tick"])), TURN_FONT_SIZE, LookStyle.QUIET)
 	stamp.name = "EventTurn"
+	# This turn's events carry no turn tag.
+	stamp.visible = stamp.text != ""
 	line.add_child(stamp)
 
 	# THE PHRASE, never the raw tokens — see `detail_phrase`. Some labels already say everything their
 	# tokens do: `HudEventVocab.LABEL_ONLY_KINDS`.
 	var detail := "" if HudEventVocab.LABEL_ONLY_KINDS.has(String(event.get("kind", ""))) \
 		else detail_phrase(String(event["detail"]), String(event.get("kind", "")))
+	if _is_settle_site(event) or (in_bar and _is_sentence(_row_label(event))):
+		detail = ""
 	var links := _row_links(event)
 
-	var spent := natural_label_width(stamp) + ROW_ITEM_SEPARATION
+	var spent := natural_label_width(stamp) + ROW_ITEM_SEPARATION if stamp.visible else 0.0
 	for extra: Control in links:
 		spent += ROW_ITEM_SEPARATION + (_natural_link_width(extra) if extra is Button \
 			else natural_label_width(extra))
@@ -1219,10 +1228,19 @@ func _label_color(event: Dictionary) -> Color:
 		return LookStyle.QUIET
 	return LookStyle.INK
 
+## `""` for this turn's events, else the turn it happened.
 func _turn_stamp(tick: int) -> String:
-	if tick < 0:
-		return HudEventVocab.TURN_STAMP_UNKNOWN
-	return HudEventVocab.TURN_STAMP_FORMAT % tick
+	if tick < 0 or tick >= _current_turn:
+		return ""
+	return HudEventVocab.ROW_TURN_FORMAT % tick
+
+static func _is_sentence(headline: String) -> bool:
+	return headline.split(" ", false).size() >= HudEventVocab.SENTENCE_WORDS
+
+func _is_settle_site(event: Dictionary) -> bool:
+	return String(event.get("kind", "")) == HudEventVocab.KIND_SITE_DISCOVERED \
+		and _detail_token(String(event.get("detail", "")), HudEventVocab.DETAIL_CATEGORY_KEY) \
+			== HudEventVocab.CATEGORY_SETTLE_SITE
 
 ## The row's label with the sim's id-spelled band name swapped for the CLIENT's, when the event
 ## carries a `band=` token naming a band the roster knows. Resolved here rather than at ingest so a
@@ -1242,6 +1260,8 @@ func _row_label(event: Dictionary) -> String:
 	var label := String(event["label"])
 	var raw_label := label
 	var detail := String(event["detail"])
+	if _is_settle_site(event):
+		return HudEventVocab.SETTLE_SITE_LABEL % label
 	# "<name>, a Civic Leader, has risen in <place>" reads here as "... has risen in <place> and joined the pool".
 	if String(event.get("kind", "")) == HudLeaderVocab.EVENT_ROSE:
 		for article: String in HudLeaderVocab.EVENT_ROSE_ARTICLES:

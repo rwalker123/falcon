@@ -23,6 +23,15 @@ dock when taller than its room; a heading naming the land or the picked thing wi
 and the panel's ✕; condition chips as quiet words on one wrapping line, a danger one in the danger colour; roster rows
 as names, the picked one in full ink, with no borders.
 
+## The card in the new look
+
+`DetailCardLook` re-inks what the card's builders draw and takes out what the bottom panel already says.
+The card shows no state square, row icon, activity mark, hexagon, warning glyph, `▸`, `(1)` count,
+pointer line, `Position` row or verb button; their nodes are built and hidden, so the builders patch them
+as before. The list of what is on the hex shows only where there is more than one thing. Old warn and
+healthy inks are the quiet ink. Pip glyph rows are drawn as the new look's pips (`MeterBarArt.pips_bbcode`).
+`Extend pen` stays: nothing else carries it.
+
 ## The land row and the Foraging row count everyone on the site
 
 The land row's count and the Foraging door's crew are `HudWorkVocab.site_crew` — the hex's foragers plus the

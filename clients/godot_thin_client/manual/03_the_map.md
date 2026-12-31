@@ -58,17 +58,17 @@ Click a hex and a panel rises along the foot of the map, over a painting of that
 
 Its heading names what you have selected. When more than one thing is on the hex, the others stand beside it in fainter letters: click a name to select it, or click the hex again. The land's name is followed by a few words about it.
 
-Under the heading are up to five columns, each one job or thing on the hex: the plants, wood, stone, stores, a sacred site, a road, grazing, a herd. A column whose job is in danger comes first and is written in red (*lost in 2 turns*, *10 sleds short*). What does not fit stands behind **N more**.
+Under the heading are up to five columns, each one job or thing on the hex: the plants, wood, stone, stores, a sacred site, a road, grazing, a herd. A column whose job is in danger comes first and is written in red (*lost in 2 turns*, *10 sleds short*). What does not fit stands behind **N more**. Stores you could build and have not stand together under **Build**.
 
-- **The big figure** is how many people work it, and the words beside it say what is there.
+- **The big figure** is how many people work it, with what they bring a turn beside it (*11 hands, +6.8 food*). Where nobody works it, the figure is what is there (*30 here*).
 - **A herd or pen your people work** has its own **Hunters** or **Herders** column, apart from the animals.
 - **Click a column's name** to choose who works it.
 - **At most − +** sets the most people your band may put on that job. It shows when one band works the job and you send its people yourself.
 - **Point at a column** for the rest of what is known about it.
 
-Selecting your band shows its people, hands free, food, morale and output, with **move it**, **scout**, **send a trade party** and **found a new band** beside its name. A herd shows its size, what it could give and what it could become, with **Hunt**. Another people's band or army shows only what you know of it.
+Selecting your band shows its people, hands free, food, morale and output, with **Move**, **Scout**, **Trade** and **Split** beside its name. A herd shows its size, what it gives (or could give, when nobody works it) and what it could become, with **Hunt**; a herd a predator is eating says so in red. Another people's band or army shows only what you know of it.
 
-Click the heading to open the **details card** above the panel, with everything about the hex: every fact, the list of what is there, and the orders for the one you picked. An underlined name opens more about it, and *3 work here* says how many people are on it. Click the heading again, press the card's **✕**, or press **Esc**, to close it. A hex where the cold or heat kills says so first, in red.
+Click the heading to open the **details card** above the panel, with the rest about the hex: its facts, the list of what is there when there is more than one thing, and any order you are filling in. An underlined name opens more about it, and *3 work here* says how many people are on it. Click the heading again, press the card's **✕**, or press **Esc**, to close it. A hex where the cold or heat kills says so first, in red. A great peak is named for itself. On a small screen the panel puts the small map away: press **Map**, above the turn orb, to see it.
 
 On ground you only remember, the panel says *remembered* and gives what the ground can hold, not what is there now. On unexplored ground it says *Unexplored*.
 

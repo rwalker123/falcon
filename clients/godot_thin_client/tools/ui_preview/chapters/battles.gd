@@ -43,8 +43,9 @@ func _assert_clear_of_hud(what: String, card: Control) -> void:
 	var room: Rect2 = h._hud.center_room.get_global_rect()
 	h._assert_hud("%s: the card sits in the gap between the docks (%s in %s)" % [what, rect, room],
 		rect.position.x >= room.position.x - 0.5 and rect.end.x <= room.end.x + 0.5)
-	h._assert_hud("%s: it clears the left dock" % what,
-		not rect.intersects(h._hud.left_dock_region.get_global_rect()))
+	# The left dock holds the detail card alone, so it covers nothing while that is shut.
+	h._assert_hud("%s: it clears the left dock" % what, not h._hud.tile_panel.is_visible_in_tree()
+		or not rect.intersects(h._hud.tile_panel.get_global_rect()))
 	h._assert_hud("%s: it clears the right dock" % what,
 		not rect.intersects(h._hud.right_dock_region.get_global_rect()))
 	var ground := (card.find_child("*Card", true, false) as PanelContainer)

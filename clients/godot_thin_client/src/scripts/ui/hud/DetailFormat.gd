@@ -3183,7 +3183,8 @@ static func flora_composition_lines(
     var biomass := _flora_biomass_split(entries, stock)
     for index in entries.size():
         var entry: Dictionary = entries[index]
-        var face := HudFloraVocab.FLORA_SHARE_FORMAT % [String(entry["display_name"]), int(entry["percent"])]
+        var face := HudFloraVocab.FLORA_SHARE_FORMAT % [LandPanelModel.sentence_case(String(entry["display_name"])),
+            int(entry["percent"])]
         # A STRIPPED patch prints shares alone rather than three zeros: 38% of nothing is a
         # true statement about the stand, `(0)` three times is noise about the same fact.
         if stock > 0.0:
@@ -3512,7 +3513,7 @@ static func sacred_ground_run(tile_info: Dictionary, font: Font = null, font_siz
 ## The Height row's value as BBCode: the drawn bar filled `value / HEIGHT_VALUE_MAX` in the value ink, then the number.
 static func height_run(value: int, font: Font = null, font_size: int = 0) -> String:
     var fraction := clampf(float(value) / float(HudDisclosureVocab.HEIGHT_VALUE_MAX), 0.0, 1.0)
-    return "%s [color=#%s]%d[/color]" % [MeterBarArt.bbcode([[HudStyle.INK, MeterBarArt.fill_px(fraction)]], font, font_size),
+    return "%s [color=#%s]%d[/color]" % [MeterBarArt.bbcode([[LookStyle.STRAW, MeterBarArt.fill_px(fraction)]], font, font_size),
         HudStyle.INK_HEX, value]
 
 ## The row's hover: who honours the ground, or that none of the player's bands does.

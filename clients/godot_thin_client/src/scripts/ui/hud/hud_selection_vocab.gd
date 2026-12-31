@@ -161,6 +161,8 @@ const SUBJECT_DIVIDER_HEIGHT := 1.0
 
 # A selected PLAYER band's detail lives in the dockable Band/City panel, so its drawer here would
 # otherwise be a blank gap. Say where it went instead.
+## The head of the band detail's place row (`BandDetailLines`), which the card drops.
+const POSITION_ROW := "Position:"
 const BAND_PANEL_POINTER_TEXT := "Labor allocation is in the Band / City panel."
 
 # …but a band's ORDERS are map actions, and the player is already on the map with this hex open, so

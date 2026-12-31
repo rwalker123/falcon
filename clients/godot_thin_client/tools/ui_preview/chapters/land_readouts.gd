@@ -97,7 +97,7 @@ func _assert_food_layer_rows() -> void:
 	for row in unstated:
 		if _flora_row_has_species_icon(row):
 			species_rows += 1
-		if row.contains("Hay Grass"):
+		if row.contains("Hay grass"):
 			hay_has_icon = _flora_row_has_role_icon(row, role_px) or _flora_row_has_species_icon(row)
 			hay_holds_slot = row.begins_with(
 				DetailFormat.MORALE_BREAKDOWN_INDENT + _expected_blank_slot(role_px) + " ")

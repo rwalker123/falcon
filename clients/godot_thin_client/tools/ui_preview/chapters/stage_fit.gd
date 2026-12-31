@@ -29,7 +29,8 @@ const ProductionChapter := preload("res://tools/ui_preview/chapters/production_o
 
 ## The real room: a 1920x1080 window with the band panel docked left at its own width, and the region that leaves.
 const REAL_WINDOW := Vector2i(1920, 1080)
-const REAL_ROOM_WIDTH := 624.0
+## (The left column is the detail card's, its faded edge included.)
+const REAL_ROOM_WIDTH := 572.0
 ## Where the knowledge checks park the list, and how many knowledges they leave finished so the rest are learning.
 ## The strip check's room: wide enough for every tab, then the share of its own width it is narrowed to.
 const STRIP_ROOM_WIDE := 1200.0

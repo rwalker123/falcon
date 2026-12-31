@@ -5016,9 +5016,12 @@ func build_herd_drawer_actions(herd: Dictionary) -> void:
         return
     _clear_herd_drawer()
     if available:
-        _herd_assign_controls.add_child(_build_compose_open_button(
+        var open_button := _build_compose_open_button(
             noun, herd_id, func() -> void: open_herd_compose(_live_herd(herd_id, herd)),
-            summary_model))
+            summary_model)
+        # The bottom panel's verb and crew column open the same sheet, so the card shows no button.
+        open_button.visible = false
+        _herd_assign_controls.add_child(open_button)
     _herd_drawer_shape = shape
 
 ## Free the herd drawer-actions and forget its shape, so the next build always rebuilds.

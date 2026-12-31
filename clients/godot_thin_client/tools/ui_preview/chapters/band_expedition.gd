@@ -50,7 +50,6 @@ const FOREIGN_POSITION_DETAIL_KEY := "Position"
 # …and the coordinates that row must carry, spelled out rather than composed from the fixture's `pos`
 # through the producer's own format: an expectation re-derived through the code under test can only
 # agree with itself.
-const FOREIGN_POSITION_VALUE := "(71, 18)"
 
 ## What `_pen_keeper_band_fixture`'s ledger must come out at, written down rather than recomputed:
 ## income 5.88 (forage 0.48 + the pen's 5.40) − the people's 1.15, and NOTHING for the animals. The
@@ -1074,8 +1073,8 @@ func _heart_states() -> void:
 		Q.label_containing(host, "Drifting away") == HEART_DRIFTING_LINE)
 	h._assert_hud("…and no Bond meter in its place", not Q.has_label_containing(host, "Bond "))
 	var drifting := _find_label_with_text(host, HEART_DRIFTING_LINE)
-	h._assert_hud("…the drifting line is amber",
-		drifting != null and drifting.get_theme_color("font_color") == HudStyle.WARN)
+	h._assert_hud("…the drifting line is in the quiet ink",
+		drifting != null and drifting.get_theme_color("font_color") == LookStyle.QUIET)
 
 	var lone := _heart_band_fixture(false, 1.0, 0, 0.0)
 	host = await _show_heart_band(lone)
@@ -1263,8 +1262,9 @@ const BELIEFS_FLIPPED_TRADITIONAL := 0.27
 ## The row text, spelled as LITERALS — a needle composed through the format under test can only
 ## agree with itself.
 ## (The parsed text runs a table row's key and value cells together, so the key abuts the value.)
-const BELIEFS_TIED_ROW := "Beliefs ▸devout · traditional"
-const BELIEFS_FLIPPED_ROW := "Beliefs ▸secular · revisionist"
+# The name and the value are two table cells, which the plain read joins.
+const BELIEFS_TIED_ROW := "Beliefsdevout · traditional"
+const BELIEFS_FLIPPED_ROW := "Beliefssecular · revisionist"
 const BELIEFS_TIED_TOOLTIP := "Devout 0.4, traditional 0.3. Its sacred site draws it toward devout, traditional ways."
 const BELIEFS_FLIPPED_TOOLTIP := "Secular 0.2, revisionist 0.3. Its sacred site draws it toward secular, revisionist ways."
 const BELIEFS_UNTIED_TOOLTIP := "Devout 0.4, traditional 0.3. No sacred site draws it yet."
@@ -1984,9 +1984,9 @@ func _break_away_states() -> void:
 	h._assert_hud("a band flagged at risk reads `Beliefs … %s`" % BREAK_AWAY_CLAUSE_ROW,
 		risky_vitals.contains(HudDisclosureVocab.DETAIL_ROW_BELIEFS)
 		and risky_vitals.contains(BREAK_AWAY_CLAUSE_ROW))
-	h._assert_hud("…the clause is in the WARNING ink",
+	h._assert_hud("…the clause is in the quiet ink",
 		String(h._hud.occupant_detail.text).contains("[color=#%s]%s[/color]" % [
-			HudStyle.WARN_HEX, HudDisclosureVocab.BELIEFS_BREAK_AWAY_CLAUSE]))
+			DetailCardLook.recolor_hex(HudStyle.WARN_HEX), HudDisclosureVocab.BELIEFS_BREAK_AWAY_CLAUSE]))
 	var hover_meta := HudDisclosureVocab.ROW_HOVER_META_PREFIX + HudDisclosureVocab.DETAIL_ROW_BELIEFS
 	h._hud.occupant_detail.meta_hover_started.emit(hover_meta)
 	h._assert_hud("…and the Beliefs hover gains the break-away sentence",
@@ -3372,8 +3372,8 @@ func _render_foreign_beside_own_state() -> void:
 	# to have counted a larder it cannot see.
 	var drawer: String = h._hud.occupant_detail.text
 	var position_row := Readout.detail_excerpt(drawer, FOREIGN_POSITION_DETAIL_KEY)
-	h._assert_hud("the rival's drawer states its Position — \"%s\"" % position_row,
-		position_row.contains(FOREIGN_POSITION_VALUE))
+	h._assert_hud("the rival's drawer states no Position, the card's heading carrying the hex — \"%s\"" % position_row,
+		not drawer.contains(HudSelectionVocab.POSITION_ROW))
 	h._assert_hud("…and no Food row, the wire carrying no larder for it",
 		Readout.detail_excerpt(drawer, HudDisclosureVocab.DETAIL_ROW_FOOD)
 			== Readout.DETAIL_EXCERPT_ABSENT)

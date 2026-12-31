@@ -88,3 +88,19 @@ Same painter, same warm late light, camera height, distant soft hills and dark f
 == land0, land1 (two takes) ==
 Reference: none
 A wide painted landscape seen from a low hill, late autumn afternoon in a prehistoric river valley, for the top of a strategy game panel. Left third: a ploughed alluvial field with rows of leafy green wild tuber plants in dark soil, five small people in hide clothing bending to harvest. Right third: a loose stand of bare and golden trees with fallen branches, a few people bundling deadfall wood. Middle distance: a braided river, pale reeds. Far distance: low blue hills fading into warm haze. The lower quarter of the picture is dark, simple foreground earth and grass falling into deep shadow, so it can fade to near-black. Painterly hand-painted strategy game art like Civilization VI, readable shapes, rich natural colour, soft light from the upper left, no black outlines. No writing, no letters, no symbols, no border, no frame.
+
+== camp ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same warm late light, camera height, distant soft hills and dark foreground as the reference, but with a small prehistoric camp on the grass: about ten low tents of hide over bent poles spread across the middle distance from left to right, a few cooking fires with thin smoke, hide drying frames, some thirty small people in simple hide clothing sitting, carrying wood and working. No houses, no roofs of tile or thatch, no fences, no fields, no modern things, no writing, no border. The lower quarter fades to dark simple earth and grass in deep shadow. Painterly hand-painted strategy game art, no black outlines.
+
+== village ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same warm late light, camera height, distant soft hills and dark foreground as the reference, but with a small early farming village on the grass: about fifteen low round and oblong huts of mud and wattle with thick straw thatch, spread across the middle distance from left to right, thin cooking smoke, a few woven storage baskets on low stilts, a short stretch of brushwood fence, some forty small people in simple hide and woven clothes. No tiled roofs, no stone houses, no towers, no modern things, no writing, no border. The lower quarter fades to dark simple earth and grass in deep shadow. Painterly hand-painted strategy game art, no black outlines.
+
+== tundra ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same camera height, distant soft hills and dark foreground as the reference, but a different place: cold northern tundra. Low rolling ground of grey-green moss, rust-red dwarf shrubs, pale lichen and scattered grey stones across the whole width, small dark meltwater pools, only a few thin patches of old snow in the hollows, low bare hills in cold haze, soft dim daylight with a little warm light low on the horizon. Nobody there, no animals, no trees, no buildings, not a snow field. The lower quarter fades to dark mossy earth in deep shadow. Painterly hand-painted strategy game art, no black outlines, no writing, no border.
+
+== sheep_pen ==
+Reference: e7b218b5-ee0f-4410-b350-49dd8d459875
+Same painter, same warm late light, camera height, distant soft hills and dark foreground as the reference, but with a simple prehistoric stock pen on the grass: a long rough fence of split poles and woven brushwood running across the middle distance, inside it a flock of about thirty small brown horned wild sheep standing and grazing, two people in hide clothing leaning on the fence at the right. No houses, no barns, no white fluffy modern sheep, no modern things, no writing, no border. The lower quarter fades to dark simple earth and grass in deep shadow. Painterly hand-painted strategy game art, no black outlines.

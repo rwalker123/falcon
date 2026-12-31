@@ -945,6 +945,14 @@ const DETAIL_NUMERIC_FORMAT := "%s %s"
 
 # ---- row words -------------------------------------------------------------
 const TURN_STAMP_FORMAT := "T%d"
+## The events' own turn tag, on rows older than this turn.
+const ROW_TURN_FORMAT := "turn %d"
+## A headline of this many words or more is a sentence, and needs no detail after it on the bar.
+const SENTENCE_WORDS := 4
+const KIND_SITE_DISCOVERED := "site_discovered"
+const DETAIL_CATEGORY_KEY := "category"
+const CATEGORY_SETTLE_SITE := "settle_site"
+const SETTLE_SITE_LABEL := "Good place to settle: %s"
 ## A client-side note has no sim turn behind it, so it wears the turn the client last saw — and
 ## before the first snapshot there is none. That case prints this instead of a fabricated `T0`.
 const TURN_STAMP_UNKNOWN := "T—"

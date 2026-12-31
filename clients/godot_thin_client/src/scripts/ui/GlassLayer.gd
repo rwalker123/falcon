@@ -15,6 +15,8 @@ const FADE_SECONDS := 0.2
 const AXIS_X := "x"
 const AXIS_Y := "y"
 const ALPHA_PARAM := "pane_alpha"
+## The share of the way down to the words at which the bottom panel's glass is already solid.
+const PANEL_SOLID_SHARE := 0.88
 ## The events pane is solid to this many px above its foot.
 const EVENTS_FOOT := 64.0
 
@@ -44,17 +46,32 @@ static func solid_fades() -> Dictionary:
 		_axis(0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0))
 
 
-## The bottom panel: faded at both sides, and from nothing at the top to solid under the painting.
-static func bottom_panel_fades() -> Dictionary:
-	return fades(_axis(0.0, 0.0, 0.11, 1.0, 0.86, 1.0, 1.0, 0.0),
-		_axis(0.0, 0.0, 0.42, 1.0, 1.0, 1.0, 1.0, 1.0))
+## The bottom panel: solid from its words' left edge to their right edge (`lead`, `tail`) and from just
+## above them (`text_top`), all as fractions of the pane; faded outside, except against a docked panel.
+static func bottom_panel_fades(lead: float, tail: float, text_top: float, solid_left: bool,
+		solid_right: bool) -> Dictionary:
+	var from := clampf(lead, 0.0, 1.0)
+	var to := clampf(tail, from, 1.0)
+	var solid_at := clampf(text_top * PANEL_SOLID_SHARE, 0.0, 1.0)
+	return fades(_axis(0.0, 1.0 if solid_left or from <= 0.0 else 0.0, from, 1.0, to, 1.0,
+			1.0, 1.0 if solid_right or to >= 1.0 else 0.0),
+		_axis(0.0, 0.0, solid_at, 1.0, 1.0, 1.0, 1.0, 1.0))
 
 
-## The events at the top: faded at both sides and over the last `EVENTS_FOOT` px.
-static func events_fades(height: float) -> Dictionary:
-	var solid_to := clampf(1.0 - EVENTS_FOOT / maxf(height, 1.0), 0.0, 1.0)
-	return fades(_axis(0.0, 0.0, 0.09, 1.0, 0.76, 1.0, 1.0, 0.0),
+## The events at the top: faded in up to their words, faded out on the right and over the last
+## `EVENTS_FOOT` px.
+static func events_fades(pane: Vector2, lead: float) -> Dictionary:
+	var solid_to := clampf(1.0 - EVENTS_FOOT / maxf(pane.y, 1.0), 0.0, 1.0)
+	return fades(_axis(0.0, 0.0, clampf(lead / maxf(pane.x, 1.0), 0.0, 1.0), 1.0, 0.76, 1.0, 1.0, 0.0),
 		_axis(0.0, 1.0, solid_to, 1.0, 1.0, 0.0, 1.0, 0.0))
+
+
+## The detail card: solid at the left and top, faded over the last `fade` px on the right and at the foot.
+static func card_fades(pane: Vector2, fade: float) -> Dictionary:
+	var right := clampf(1.0 - fade / maxf(pane.x, 1.0), 0.0, 1.0)
+	var foot := clampf(1.0 - fade / maxf(pane.y, 1.0), 0.0, 1.0)
+	return fades(_axis(0.0, 1.0, right, 1.0, 1.0, 0.0, 1.0, 0.0),
+		_axis(0.0, 1.0, foot, 1.0, 1.0, 0.0, 1.0, 0.0))
 
 
 ## A pane standing in the bottom right corner: faded on the left and on top.

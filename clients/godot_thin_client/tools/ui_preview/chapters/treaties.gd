@@ -342,11 +342,11 @@ func _sheet_states(panel: BandCityPanel) -> void:
 	h._assert_hud("sheet: …titled with the people", text.contains(HudDealingsVocab.TREATY_SHEET_TITLE_FORMAT % DEALINGS.BRACK_PEOPLE))
 	_assert_no_send_choices("road", form)
 	var send := Q.find_meta_node(form, HudDealingsVocab.TREATY_SEND_META) as Button
-	h._assert_hud("sheet: Propose is greyed with no term, and the reason is in amber beside it",
+	h._assert_hud("sheet: Propose is greyed with no term, and the reason stands beside it in the quiet ink",
 		send != null and send.disabled and send.text == HudDealingsVocab.TREATY_PROPOSE_BUTTON
 			and send.tooltip_text == HudDealingsVocab.TREATY_NEEDS_TERMS
 			and _find_label(form, HudDealingsVocab.TREATY_NEEDS_TERMS) != null
-			and _find_label(form, HudDealingsVocab.TREATY_NEEDS_TERMS).get_theme_color("font_color") == HudStyle.WARN)
+			and _find_label(form, HudDealingsVocab.TREATY_NEEDS_TERMS).get_theme_color("font_color") == LookStyle.QUIET)
 	var road: CheckBox = _fx._check_named(form, HudDealingsVocab.SHEET_TREATY_ROAD)
 	if road != null:
 		road.button_pressed = true

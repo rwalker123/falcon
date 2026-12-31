@@ -99,7 +99,8 @@ func _check_layout(canvas: Vector2, insets: Dictionary, open: bool) -> void:
 		_expect(not text.intersects(corner_rect),
 			"%s: panel text %s meets the corner %s" % [at, text, corner_rect])
 	elif open:
-		_expect(corner_rect.end.y <= maxf(panel.position.y, corner_rect.size.y),
+		# Above the panel, or at the room's top where the room has no more than that; never on a top dock.
+		_expect(corner_rect.end.y <= maxf(panel.position.y, room.position.y + corner_rect.size.y),
 			"%s: the orb %s does not stand above the panel %s" % [at, corner_rect, panel])
 	_expect(sheet.end.y <= text.position.y and sheet.size.y > 0.0,
 		"%s: sheet %s meets the panel's heading line %.0f" % [at, sheet, text.position.y])

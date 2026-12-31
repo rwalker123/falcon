@@ -53,6 +53,23 @@ static func bbcode(stretches: Array, font: Font = null, size: int = 0) -> String
 	var height := height_for(font, size)
 	return HudDisclosureVocab.METER_BAR_IMG_FORMAT % [HudDisclosureVocab.METER_BAR_LENGTH_PX, height, path_for(stretches, height)]
 
+## The pips of the new look (`LookStyle.LookPips`) as an inline image, for a row of a RichTextLabel.
+static func pips_bbcode(filled: int, count: int) -> String:
+	var width := count * int(LookStyle.PIP_SIZE.x) + maxi(count - 1, 0) * int(LookStyle.PIP_GAP)
+	var height := int(LookStyle.PIP_SIZE.y)
+	var key := "pips%s%d%s%d" % [KEY_SEPARATOR, filled, KEY_SEPARATOR, count]
+	if not _cache.has(key):
+		var img := Image.create_empty(width, height, false, Image.FORMAT_RGBA8)
+		for i in range(count):
+			img.fill_rect(Rect2i(i * int(LookStyle.PIP_SIZE.x + LookStyle.PIP_GAP), 0,
+				int(LookStyle.PIP_SIZE.x), height), LookStyle.PIP_ON if i < filled else LookStyle.TRACK)
+		var texture := ImageTexture.create_from_image(img)
+		var path := PATH_PREFIX + key + PATH_SUFFIX
+		texture.take_over_path(path)
+		_textures.append(texture)
+		_cache[key] = path
+	return HudDisclosureVocab.METER_BAR_IMG_FORMAT % [width, height, String(_cache[key])]
+
 ## The registered path of the bar for `stretches` at `height`.
 static func path_for(stretches: Array, height: int) -> String:
 	var parts: Array[String] = []

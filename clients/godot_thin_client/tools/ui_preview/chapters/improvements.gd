@@ -289,8 +289,9 @@ const BUILD_CREW_UNDIPPED_TAKE := "0.96"
 ## longer exists. The caller spells the expected value from the shipped format, so the claim stays
 ## about which of the four hazard states this is and what colour it wears.
 func _rung_value_markup(value: String, hex: String) -> String:
-	return "[color=#%s]%s[/color]" % [hex, SymbolSprites.swap_glyph_hex(
-		DetailFormat.rung_badge_markup(value), hex)]
+	# As the card draws it: its inks, and no warning glyph.
+	return DetailCardLook.recolor("[color=#%s]%s[/color]" % [hex, SymbolSprites.swap_glyph_hex(
+		DetailFormat.rung_badge_markup(value), hex)])
 
 ## **ONE RUNG ROW'S VALUE AT A GIVEN PUBLISHED TURN ANSWER**, asked of the producer over a source
 ## dict carrying nothing but that answer and this chapter's meter — the shape that reaches the states
@@ -1155,7 +1156,7 @@ func run(harness) -> void:
 	# branch tints the WHOLE line, so the markup is the claim: silence and neutral ink are both
 	# failures here, and only asserting the colour separates ∞-the-warning from the larder runway's
 	# ∞, which draws the identical glyph for the opposite news.
-	h._assert_hud("a committed crew AT the rate reads ∞ on the card's own row, in WARN ink",
+	h._assert_hud("a committed crew AT the rate reads ∞ on the card's own row, in the quiet ink",
 		never_row.contains(_rung_value_markup(_holding_value(), HudStyle.WARN_HEX)))
 	# …and the row still carries its METER, because the crew is ON this one. Without the percentage
 	# the frame is satisfied by the unstarted state, which is a different fact with a different
@@ -1186,7 +1187,7 @@ func run(harness) -> void:
 	# holding row's amber — which is the schema's promised red/yellow split existing on the wire and
 	# nowhere on screen.
 	h._assert_hud("a committed crew UNDER the rate reads ∞ AND *losing ground*, in DANGER ink",
-		rotting_row.contains(_rung_value_markup(_rotting_value(), DetailCardLook.recolor_hex(HudStyle.DANGER_HEX))))
+		rotting_row.contains(_rung_value_markup(_rotting_value(), HudStyle.DANGER_HEX)))
 	# **THE NEGATIVE THAT NAMES THE DEFECT.** Silence is what shipped, and a positive claim above
 	# passes on a card that renders BOTH rows — so the holding row's exact value must be absent from
 	# this frame, or the two sentinels are still being rendered as one answer.
@@ -1242,7 +1243,7 @@ func run(harness) -> void:
 	await h._save("tile_meter_blocked")
 	var blocked_row = h._hud.tile_detail.text
 	print("ui_preview: meter blocked  %s" % Readout.detail_excerpt(blocked_row, CULTIVATION_ROW_KEY))
-	h._assert_hud("a queue standing on a refusing gate reads BLOCKED, marked, in WARN ink",
+	h._assert_hud("a queue standing on a refusing gate reads BLOCKED, marked, in the quiet ink",
 		blocked_row.contains(_rung_value_markup(_blocked_value(), HudStyle.WARN_HEX)))
 	# **THE NEGATIVE THAT KEEPS THE FIVE ANSWERS FIVE.** A client that had not followed the fourth
 	# sentinel maps it to *no answer* and renders the STALLED hazard — a plausible-looking marked row
@@ -1506,8 +1507,8 @@ func run(harness) -> void:
 	var goods_only_row: String = h._hud.tile_detail.text
 	print("ui_preview: goods short, hands paid  %s"
 		% Readout.detail_excerpt(goods_only_row, CULTIVATION_ROW_KEY))
-	h._assert_hud("…so the tended row carries the hazard mark alone, with no state word",
-		Readout.detail_excerpt(goods_only_row, CULTIVATION_ROW_KEY).contains(
+	h._assert_hud("…so the tended row carries no state word, and the card no hazard mark",
+		not Readout.detail_excerpt(goods_only_row, CULTIVATION_ROW_KEY).contains(
 				HudSelectionVocab.RUNG_HAZARD_GLYPH)
 			and not Readout.detail_excerpt(goods_only_row, CULTIVATION_ROW_KEY).contains(
 				HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD))
@@ -1848,8 +1849,8 @@ func _a_declared_build_with_no_builders_says_so() -> void:
 	# **WORD AND TINT IN ONE NEEDLE**, the treatment the building/reverting A/B takes: the row was not
 	# merely missing, and a version of it in the build's own neutral ink would be the same lie.
 	h._assert_hud("a declared build with no builders states its rung row at a meter of ZERO",
-		Readout.art_to_glyph(h._hud.tile_detail.text).contains("[color=#%s]%s[/color]" % [
-			HudStyle.WARN_HEX, DetailFormat.BUILD_UNSTARTED_VALUE]))
+		Readout.art_to_glyph(h._hud.tile_detail.text).contains(DetailCardLook.recolor("[color=#%s]%s[/color]" % [
+			HudStyle.WARN_HEX, DetailFormat.BUILD_UNSTARTED_VALUE])))
 	# **AND IT IS TOLD FROM AN OFFER IN WORDS.** The declaration used to render as RUNNING — a meter at
 	# 0% with no way back off it, reported from play — and then as a TICKED checkbox, whose tick was
 	# the only thing separating a queued rung from an unqueued one. §4.7a ① retired the box, so the
@@ -2064,8 +2065,8 @@ func _a_rung_that_slipped_is_building_again() -> void:
 	# whose keeping is short reads `🌾 Tended 100% ⚠` — the mark alone; the row's hover (asserted below)
 	# is what says what is happening to it.
 	var slipped_card: String = h._hud.tile_detail.text
-	h._assert_hud("…and the land card marks the rung beside its meter with the hazard glyph, not a bill",
-		Readout.detail_excerpt(slipped_card, CULTIVATION_ROW_KEY).contains(HudSelectionVocab.RUNG_HAZARD_GLYPH)
+	h._assert_hud("…and the land card states the rung without a hazard glyph or a bill",
+		not Readout.detail_excerpt(slipped_card, CULTIVATION_ROW_KEY).contains(HudSelectionVocab.RUNG_HAZARD_GLYPH)
 		and not Readout.detail_excerpt(slipped_card, CULTIVATION_ROW_KEY).contains(
 			HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD)
 			and not slipped_card.contains(UPKEEP_POOL_NEEDLE)
@@ -2312,7 +2313,7 @@ func _both_live_meters_get_their_own_row() -> void:
 		not Readout.detail_excerpt(abandoned_card, CULTIVATION_ROW_KEY).contains(RUNG_TURNS_NEEDLE))
 	# …and the POSITIVE beside it, or "prints nothing" would satisfy the negative: the row states its
 	# own condition instead, marked, because this patch's keeping is short.
-	h._assert_hud("…and states its OWN condition instead — reverting, marked, in WARN ink",
+	h._assert_hud("…and states its OWN condition instead — reverting, marked, in the quiet ink",
 		abandoned_card.contains(_rung_value_markup(_reverting_value(), HudStyle.WARN_HEX)))
 
 ## The Field meter and the sim's answer for it on `tile_two_meters_live`. Deliberately DIFFERENT from

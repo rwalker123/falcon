@@ -9,6 +9,8 @@ extends RefCounted
 
 const PATH := "path"
 const FOCUS_Y := "focus_y"
+## How light the picture is drawn, `1.0` as it is.
+const SHADE := "shade"
 
 ## The jobs that bring people into a picture. Pass the ones worked on the hex; an unworked hex gets an
 ## empty ground.
@@ -38,6 +40,10 @@ const AUROCHS := "aurochs"
 const BOAR := "boar"
 const PEN := "pen"
 const CITY := "city"
+const CAMP := "camp"
+const VILLAGE := "village"
+const TUNDRA := "tundra"
+const SHEEP_PEN := "sheep_pen"
 const GUARD := "guard"
 const RIVAL := "rival"
 const GRANARY := "granary"
@@ -47,8 +53,13 @@ const FOCUS := {
 	SEA: 0.55, LAKESIDE: 0.55, MARSH: 0.55, FOREST: 0.55, TAIGA: 0.55, DESERT: 0.55,
 	MOUNTAIN: 0.55, VOLCANIC: 0.55, FLOODPLAIN: 0.55, STEPPE: 0.52, SNOW: 0.55, HILLS: 0.50,
 	EMMER: 0.55, RIVER_GARDEN: 0.55, GARDEN: 0.55, AUROCHS: 0.59, BOAR: 0.59, PEN: 0.58,
-	CITY: 0.56, GUARD: 0.59, RIVAL: 0.58, GRANARY: 0.55,
+	CITY: 0.56, GUARD: 0.59, RIVAL: 0.58, GRANARY: 0.55, CAMP: 0.47, VILLAGE: 0.47, TUNDRA: 0.50,
+	SHEEP_PEN: 0.51,
 }
+## Paintings too bright to stand under the words as they are.
+const SHADES := {SNOW: 0.75}
+## A settlement stage id to its picture; a stage not named here, or unknown, is a camp.
+const STAGES := {"camp": CAMP, "village": VILLAGE, "town": CITY, "ward": CITY, "city": CITY}
 
 const GROUND := "ground"
 ## terrain id -> the empty ground, and the picture of it being worked for each job that has one.
@@ -73,8 +84,8 @@ const TERRAIN := {
 	17: {GROUND: STEPPE},  # semi_arid_scrub
 	18: {GROUND: DESERT},  # salt_flat
 	19: {GROUND: DESERT},  # oasis_basin
-	20: {GROUND: SNOW},  # tundra
-	21: {GROUND: STEPPE},  # periglacial_steppe
+	20: {GROUND: TUNDRA},  # tundra
+	21: {GROUND: TUNDRA},  # periglacial_steppe
 	22: {GROUND: SNOW},  # glacier
 	23: {GROUND: SNOW},  # seasonal_snowfield
 	24: {GROUND: STEPPE, JOB_QUARRY: HILLS, JOB_FARM: GARDEN},  # rolling_hills
@@ -97,7 +108,7 @@ const JOB_ORDER: Array[StringName] = [JOB_FARM, JOB_QUARRY]
 
 ## Species keys (`FoodIcons.species_key_for`) with a picture, wild and penned.
 const HERDS := {"aurochs": AUROCHS, "boar": BOAR}
-const PENS := {"aurochs": PEN}
+const PENS := {"aurochs": PEN, "sheep": SHEEP_PEN, "goat": SHEEP_PEN, "ibex": SHEEP_PEN}
 
 static var _cache: Dictionary = {}
 
@@ -120,9 +131,9 @@ static func for_herd(species: String, penned: bool) -> Dictionary:
 	return _painting(String(table.get(FoodIcons.species_key_for(species), "")))
 
 
-## A band or ward, the player's or another people's: the same camp.
-static func for_band(_own: bool) -> Dictionary:
-	return _painting(CITY)
+## A band or ward, the player's or another people's, by the settlement stage it is seen at.
+static func for_band(stage_id: String) -> Dictionary:
+	return _painting(String(STAGES.get(stage_id, CAMP)))
 
 
 ## A party travels over any ground and has no picture of its own.
@@ -157,4 +168,4 @@ static func _painting(file: String) -> Dictionary:
 	var path := PAINTING_PATH_FORMAT % file
 	if not ResourceLoader.exists(path):
 		return {}
-	return {PATH: path, FOCUS_Y: float(FOCUS[file])}
+	return {PATH: path, FOCUS_Y: float(FOCUS[file]), SHADE: float(SHADES.get(file, 1.0))}

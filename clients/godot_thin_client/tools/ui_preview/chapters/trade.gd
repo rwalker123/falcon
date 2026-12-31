@@ -1101,6 +1101,7 @@ func _click_cargo_control(needle: String, control: String) -> void:
 		button is Button and not (button as Button).disabled)
 	if not (button is Button) or (button as Button).disabled:
 		return
+	await _bring_into_view(button as Control)
 	var viewport: Viewport = h.get_viewport()
 	var point := InputProbe.canvas_to_window(viewport, h.get_window(),
 		button.get_global_rect().get_center())
@@ -1446,6 +1447,7 @@ func _open_grades(good_needle: String) -> void:
 	h._assert_hud("the %s good offers a grade disclosure" % good_needle, toggle != null)
 	if toggle == null:
 		return
+	await _bring_into_view(toggle)
 	var viewport: Viewport = h.get_viewport()
 	var point := InputProbe.canvas_to_window(viewport, h.get_window(),
 		toggle.get_global_rect().get_center())
@@ -1454,6 +1456,15 @@ func _open_grades(good_needle: String) -> void:
 	InputProbe.press_left(viewport, point)
 	InputProbe.release_left(viewport, point)
 	await h._settle()
+
+## The card scrolls once the sheet outgrows it, and a real click lands only on what is showing.
+func _bring_into_view(control: Control) -> void:
+	var at := control.get_parent()
+	while at != null:
+		if at is ScrollContainer:
+			(at as ScrollContainer).ensure_control_visible(control)
+			await h.get_tree().process_frame
+		at = at.get_parent()
 
 ## The disclosure on the good whose line names `good_needle`, or `null`.
 func _grades_toggle(good_needle: String) -> Button:

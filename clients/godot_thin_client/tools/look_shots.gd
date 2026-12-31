@@ -6,6 +6,7 @@ extends Node
 ## Why it works this way: `.claude/rules/client/harness-look-shots.md`.
 
 const MAIN_SCENE := preload("res://src/Main.tscn")
+const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const UiScalerScript := preload("res://src/scripts/ui_scaler.gd")
 const TAG := "look_shots"
 const FAIL_FORMAT := "%s: FAIL — %s"
@@ -51,9 +52,23 @@ const KINDS: Array[String] = [
 	NOTHING, "worked_farm", "several_jobs", "wood_or_stone", "bare_land", "water", "own_band",
 	"wild_herd", "pen", "store", "sacred_site", "rival_band", "remembered", "unexplored",
 	DETAIL_CARD, "detail_card_band", "detail_card_herd", "detail_card_rival", COLUMN_SHEET,
+	"canned_food", "canned_morale", "canned_farm_lost", "canned_starving_pen", "canned_rival_army",
+	"canned_remembered",
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY,
 ]
+## The danger set: states a new game does not hold. Each picture is the live map with canned facts fed to
+## the panel over the selection named here.
+const CANNED_ON := {"canned_food": "own_band", "canned_morale": "own_band", "canned_farm_lost": "worked_farm",
+	"canned_starving_pen": "wild_herd", "canned_rival_army": "bare_land", "canned_remembered": "several_jobs"}
+const CANNED_FOOD_TURNS := 3.0
+const CANNED_MORALE := 0.12
+const CANNED_OUTPUT := 0.6
+const CANNED_DISCONTENT := 0.5
+const CANNED_GRACE := 2
+const CANNED_ARMY := {"unit": 9001, "faction": 9, "unit_name": "Reed Spears", "side": "rival",
+	"kind": "army", "in_sight": true, "size_low": 40, "size_high": 70, "has_strength": true,
+	"strength_low": 2400, "strength_high": 4100, "certainty": 0.6, "last_seen_turn": 0}
 ## What the click has to end on for a kind that is an occupant; every other kind wants the land.
 const OCCUPANT_OF := {
 	"own_band": "unit", "rival_band": "unit", "wild_herd": "herd", "pen": "herd",
@@ -200,6 +215,9 @@ func _find_selections() -> Dictionary:
 	for card: String in CARD_OF:
 		if found.has(CARD_OF[card]):
 			found[card] = found[CARD_OF[card]]
+	for canned: String in CANNED_ON:
+		if found.has(CANNED_ON[canned]):
+			found[canned] = found[CANNED_ON[canned]]
 	return found
 
 
@@ -277,7 +295,7 @@ func _store_tiles(snapshot: Dictionary) -> Dictionary:
 
 func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	if tile != NONE:
-		var subject := String(CARD_OF.get(kind, kind))
+		var subject := String(CARD_OF.get(kind, CANNED_ON.get(kind, kind)))
 		_select(tile, String(OCCUPANT_OF.get(subject, LAND)), subject)
 	await _settle()
 	_clear_the_screen()
@@ -287,6 +305,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	elif kind == COLUMN_SHEET:
 		_press_first_door(hud)
 	await _settle()
+	if CANNED_ON.has(kind):
+		_feed_canned(hud, kind)
 	# A pane that has just appeared fades in by the clock, and frames can run faster than it.
 	await get_tree().create_timer(PANE_FADE_WAIT).timeout
 	await _settle()
@@ -304,6 +324,43 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	hud.close_detail_card()
 	if kind == RIVAL_ARMY:
 		_press_escape()
+
+
+## Hand the panel the facts of a state this map does not hold.
+func _feed_canned(hud: HudLayer, kind: String) -> void:
+	var controller := hud.get("_landpanel") as LandPanelController
+	var selection := hud.get("_selection") as HudSelectionState
+	var facts: Dictionary = controller._facts.duplicate(true)
+	match kind:
+		"canned_food":
+			var hungry: Dictionary = selection.unit().duplicate(true)
+			hungry["turns_of_food"] = CANNED_FOOD_TURNS
+			facts = controller._unit_facts(hungry)
+		"canned_morale":
+			var low: Dictionary = selection.unit().duplicate(true)
+			low.merge({"morale": CANNED_MORALE, "output_multiplier": CANNED_OUTPUT,
+				"discontent_fraction": CANNED_DISCONTENT}, true)
+			facts = controller._unit_facts(low)
+		"canned_farm_lost":
+			var columns: Array = facts.get("columns", [])
+			for index in columns.size():
+				var column: Dictionary = columns[index]
+				if String(column["id"]) != "forage":
+					continue
+				columns[index] = LandPanelModel.job_column({"id": "forage", "name": column["name"],
+					"name_short": column["name_short"], "crew": maxi(String(column["figure"]).to_int(), 1), "lost": CANNED_GRACE,
+					"name_action": column["name_action"], "stepper": column["stepper"]})
+		"canned_starving_pen":
+			facts = controller._herd_facts(HerdFx.starving_pen_herd_fixture())
+		"canned_rival_army":
+			facts = controller._army_facts(CANNED_ARMY)
+		"canned_remembered":
+			var tile: Dictionary = selection.tile_info().duplicate(true)
+			tile["visibility_state"] = HudConst.VISIBILITY_DISCOVERED
+			facts = controller._land_facts(tile)
+	controller._facts = facts
+	(hud.get("_layout") as ScreenLayoutController).set_panel_columns(not (facts.get("columns", []) as Array).is_empty())
+	controller._place()
 
 
 ## The render time of a frame with the panel open on `tile`, and with it closed, printed per size.

@@ -139,39 +139,24 @@ func _render_people_marks(tile_info: Dictionary) -> void:
 func _people_mark(people: int, hex: Vector2i, link: bool) -> Control:
 	if not link:
 		return _people_label(people)
-	var color := WarnOffPlaces.people_color(people)
-	var button := Button.new()
+	var button := LookStyle.link(FactionMark.faction_name(people), Callable(), HudWarnVocab.NAME_CHIP_FONT_SIZE)
+	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(item, WarnOffPlaces.people_color(people))
 	button.name = HudWarnVocab.NAME_CHIP_PREFIX + str(people)
-	button.text = FactionMark.faction_name(people)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.tooltip_text = HudWarnVocab.NAME_TIP
-	HudStyle.apply_link_button(button, color)
+	button.focus_mode = Control.FOCUS_NONE
 	button.set_meta(DetailCardLook.OWN_DRESS_META, true)
-	button.add_theme_font_size_override("font_size", HudWarnVocab.NAME_CHIP_FONT_SIZE)
-	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(item, color)
-	# The shared link's own boxes, with room for the hex before the name.
-	for item in ["normal", "hover", "pressed", "focus"]:
-		var room := button.get_theme_stylebox(item).duplicate() as StyleBox
-		room.content_margin_left = HudStyle.LINK_PADDING_X + WarnHexMark.MARK_SIZE.x + HudWarnVocab.HEADER_GAP
-		button.add_theme_stylebox_override(item, room)
-	var outline := WarnHexMark.outline_of(people)
-	outline.size = WarnHexMark.MARK_SIZE
-	button.add_child(outline)
-	button.resized.connect(func() -> void:
-		outline.position = Vector2(HudStyle.LINK_PADDING_X, (button.size.y - outline.size.y) * 0.5))
 	button.pressed.connect(func() -> void: people_mark_pressed.emit(people, hex))
 	return button
 
-## The name of a people that works here but shares nothing with us: their hex outline and the name in their colour, with no
+## The name of a people that works here but shares nothing with us: in their colour, with no
 ## hand cursor, no hover and no tip.
 func _people_label(people: int) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.name = HudWarnVocab.NAME_CHIP_PREFIX + str(people)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_theme_constant_override("separation", HudWarnVocab.HEADER_GAP)
-	row.add_child(WarnHexMark.outline_of(people))
 	var label := Label.new()
 	label.name = "Name"
 	label.text = FactionMark.faction_name(people)
@@ -337,31 +322,18 @@ func _make_chip(text: String, tint: Color, tooltip: String = "") -> PanelContain
 	_fill_chip(chip, text, tint)
 	return chip
 
-## The chip's face: one row of an optional leading `warn` ART and the Label. A face led by the warning
-## glyph (`CHIP_CLIMATE_LETHAL_PREFIX`) draws the art, tinted the chip's own ink, in the glyph's place
-## (art OR glyph, never both; a missing art keeps the glyph text). The full model string stays on the
-## chip as `CHIP_TEXT_META` so a reader sees the same face with or without the art.
+## The chip's face: its words alone, the warning glyph left to the ink. The full model string stays on the
+## chip as `CHIP_TEXT_META`.
 func _fill_chip(chip: PanelContainer, text: String, tint: Color) -> void:
 	for child in chip.get_children():
 		chip.remove_child(child)
 		child.queue_free()
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", SymbolSprites.MARK_GAP_PX)
-	var face := text
-	var ink := DetailCardLook.color(tint)
-	if text.begins_with(HudSelectionVocab.CHIP_CLIMATE_LETHAL_PREFIX):
-		var warn_art := SymbolSprites.warn_rect(HudSelectionVocab.CHIP_FONT_SIZE, ink)
-		if warn_art != null:
-			row.add_child(warn_art)
-			face = text.trim_prefix(HudSelectionVocab.CHIP_CLIMATE_LETHAL_PREFIX)
 	var label := Label.new()
-	label.text = face
+	label.text = text.trim_prefix(HudSelectionVocab.CHIP_CLIMATE_LETHAL_PREFIX)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_color_override("font_color", ink)
+	label.add_theme_color_override("font_color", DetailCardLook.color(tint))
 	label.add_theme_font_size_override("font_size", HudSelectionVocab.CHIP_FONT_SIZE)
-	row.add_child(label)
-	chip.add_child(row)
+	chip.add_child(label)
 	chip.set_meta(CHIP_TEXT_META, text)
 
 ## True when the hex's LIVE contents (occupants, workable sources) are unknowable right now — a
@@ -569,6 +541,8 @@ func _rebuild_subject_list() -> void:
 	var keys: Array = []
 	for descriptor in descriptors:
 		keys.append(descriptor["key"])
+	_show_list(descriptors.filter(func(row: Dictionary) -> bool:
+		return not ["header", "hint"].has(String(row["kind"]))).size() > 1)
 	# Membership (the ordered set of row identities + their structural flags) unchanged → patch every
 	# row in place, so a per-snapshot restate updates names/sizes/dots/selection without freeing the
 	# Buttons (whose `pressed` bindings we keep intact). A band/herd entering or leaving the hex — or a
@@ -582,6 +556,13 @@ func _rebuild_subject_list() -> void:
 	for descriptor in descriptors:
 		_subject_list.add_child(_build_subject_row(descriptor))
 	_subject_row_keys = keys
+
+## The list of what is on the hex, and its divider, stand only where there is more than one thing to pick.
+func _show_list(shown: bool) -> void:
+	_subject_list.visible = shown
+	var divider := _subject_list.get_node_or_null("../SubjectDivider") as Control
+	if divider != null:
+		divider.visible = shown
 
 ## The ordered subject-row descriptors: the LAND first, then a `Bands (N)` sub-group and a
 ## `Wildlife (N)` sub-group, then the unseen-hint. Each carries a stable `key` — the row's identity
@@ -671,7 +652,7 @@ func _build_land_row(tile_info: Dictionary) -> Button:
 	var glyph := _land_row_glyph(tile_info)
 	var button := _make_roster_button(selected)
 	var row := _make_roster_row(selected, dot_color)
-	var terrain_label := String(tile_info.get("terrain_label", "Unknown"))
+	var terrain_label := LandPanelModel.sentence_case(String(tile_info.get("terrain_label", "Unknown")))
 	# The mark is its OWN child ahead of the name, never a prefix fused into it (issue #439): a
 	# texture cannot live inside a `Label.text`, and the name label is the row IDENTITY, which
 	# must carry the name alone so the meta beside it goes on absorbing the slack.
@@ -700,7 +681,8 @@ func _update_land_row(button: Button, tile_info: Dictionary) -> void:
 	var patch_phase := String(tile_info.get("patch_ecology_phase", "")).strip_edges()
 	_set_row_dot(button, _ecology_tier_color(patch_phase) if patch_phase != "" else HudStyle.INK_FAINT)
 	_set_row_icon(button, _land_row_sprite(tile_info), _land_row_glyph(tile_info), selected)
-	_set_row_name(button, String(tile_info.get("terrain_label", "Unknown")), selected)
+	_set_row_name(button,
+		LandPanelModel.sentence_case(String(tile_info.get("terrain_label", "Unknown"))), selected)
 	_set_row_meta(button, _land_row_meta(tile_info))
 	_set_row_activity_mark(button, _land_row_activity(tile_info))
 	# The count is everyone on the site; the hover says what they are doing.
@@ -887,7 +869,7 @@ func _build_battle_row(row_data: Dictionary, lit: bool) -> Button:
 	var row := _make_roster_row(lit, HudStyle.DANGER)
 	row.add_child(_row_icon(null, HudSelectionVocab.BATTLE_ROW_GLYPH, lit))
 	row.add_child(_elastic_name_label(String(row_data["title"]), lit))
-	row.add_child(_fixed_count_label(HudStageVocab.REOPEN_LABEL))
+	row.add_child(_fixed_count_label(HudStageVocab.REOPEN_LABEL.trim_suffix(" ▸")))
 	button.add_child(row)
 	var captured: Dictionary = row_data
 	button.pressed.connect(func() -> void: _on_battle_row_pressed(captured))
@@ -895,7 +877,8 @@ func _build_battle_row(row_data: Dictionary, lit: bool) -> Button:
 
 func _roster_group_header(title: String, count: int) -> Label:
 	var label := Label.new()
-	label.text = "%s (%d)" % [title, count]
+	# One of a kind says so by being there.
+	label.text = title if count == 1 else "%s (%d)" % [title, count]
 	label.add_theme_color_override("font_color", LookStyle.QUIET)
 	label.add_theme_font_size_override("font_size", HudSelectionVocab.ROSTER_HEADER_FONT_SIZE)
 	return label
@@ -1074,7 +1057,7 @@ func _hunt_workers_on_herd(herd_id: String) -> int:
 	var bands: Array = _band_labor.player_bands() if not _band_labor.player_bands().is_empty() else [_band_labor.player_band()]
 	for band_variant in bands:
 		if band_variant is Dictionary and not (band_variant as Dictionary).is_empty():
-			total += int(_band_labor.workers_for_hunt(band_variant, herd_id))
+			total += int(_band_labor.effective_hunt_workers(band_variant, herd_id))
 	return total
 
 ## A roster row's clickable Button shell: selected rows read as "primary", others
@@ -1106,6 +1089,8 @@ func _make_roster_row(selected: bool, dot_color: Color) -> HBoxContainer:
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dot.color = dot_color
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The card's rows are their words: no state square, icon or work mark is drawn.
+	dot.visible = false
 	row.add_child(dot)
 	# Stash the accent + dot so an in-place row update can reach them without indexing children.
 	row.set_meta("accent", accent)
@@ -1168,9 +1153,11 @@ func _roster_row_ink(selected: bool) -> Color:
 ## neutral `◈`; that mark is GONE, and the rule outlived it because every emoji fallback owes it.)
 ## Bundled ART takes no colour — a marker sprite is drawn untinted (`HudWidgets.build_marker_icon`).
 func _row_icon(texture: Texture2D, glyph: String, selected: bool) -> Control:
-	return HudWidgets.build_marker_icon(texture, glyph,
+	var icon := HudWidgets.build_marker_icon(texture, glyph,
 		HudSelectionVocab.ROSTER_ROW_ICON_BOX, HudSelectionVocab.ROSTER_ROW_ICON_FONT_SIZE,
 		_roster_row_ink(selected))
+	icon.visible = false
+	return icon
 
 ## The land row's site art, resolved from the SAME `(module, is_hunt, terrain_id)` triple its emoji
 ## is — so the two can never disagree about which site this is. `""` module ⇒ no art, and its glyph
@@ -1300,6 +1287,11 @@ func _roster_meta_label(text: String) -> Label:
 ## in: it can, but the COUNT cannot. `meta_label` is stashed only when the meta existed at build
 ## time, so a newly-huntable herd would draw the hunt mark with no number beside it.
 func _roster_activity_mark(activity: String) -> Control:
+	var mark := _activity_mark_node(activity)
+	mark.visible = false
+	return mark
+
+func _activity_mark_node(activity: String) -> Control:
 	var key := activity.strip_edges().to_lower()
 	if key == "":
 		return HudWidgets.build_marker_icon(null, "", 0.0,

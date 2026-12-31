@@ -102,7 +102,6 @@ const KIND_DEPOSIT_AT := Vector2i(73, 20)
 const KIND_LAND_AT := Vector2i(74, 20)
 const FARMS_AMONG_MANY := 3
 ## How far, in pixels, the hex mark's centre may sit from the centre of the name beside it.
-const MARK_CENTRE_TOLERANCE := 1.5
 ## The tolerance on the place icon's box.
 const ICON_BOX_TOLERANCE := 1.0
 ## The width tolerance between the picture buttons of one row.
@@ -582,8 +581,8 @@ func _name_marks(band: Dictionary) -> void:
 	h._assert_hud("name: the tile card's title line carries %s" % THEIR_NAME, mark != null and mark.text.strip_edges() == THEIR_NAME)
 	h._assert_hud("name: it wears that people's colour", mark != null
 		and mark.get_theme_color("font_color") == WarnOffPlaces.people_color(THEIRS))
-	h._assert_hud("name: it lights up under the mouse, with a hand cursor", mark != null
-		and mark.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND and mark.get_theme_stylebox("hover") is StyleBoxFlat)
+	h._assert_hud("name: it is an underlined link, with a hand cursor", mark is LookStyle.LookLink
+		and mark.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND)
 	h._assert_hud("name: its hover says what it opens", mark != null and mark.tooltip_text == HudWarnVocab.NAME_TIP)
 	h._assert_hud("name: it is on the title row, not in the drawer", mark != null and mark.get_parent().name == "CardHeaderRow")
 	h._assert_hud("name: the drawer has no warn-off lines any more", h._hud.find_child("WarnOffLines", true, false) == null)
@@ -622,9 +621,7 @@ func _name_marks(band: Dictionary) -> void:
 	await h._settle()
 	h._assert_hud("name: two peoples on a hex are two names", _mark(THEIRS) != null and _mark(THEIRS_TWO) != null
 		and _mark(THEIRS_TWO).get_theme_color("font_color") == WarnOffPlaces.people_color(THEIRS_TWO))
-	var hex_mark := _mark(THEIRS).get_child(0) as Control
-	var drift := absf(hex_mark.get_global_rect().get_center().y - _mark(THEIRS).get_global_rect().get_center().y)
-	h._assert_hud("name: the hex sits on the text's line, %.1f px off (<= %.1f)" % [drift, MARK_CENTRE_TOLERANCE], drift <= MARK_CENTRE_TOLERANCE)
+	h._assert_hud("name: no hexagon stands beside it", _mark(THEIRS).get_child_count() == 0)
 	await h._save("warn_name_two_peoples")
 	# A herd standing on the hex counts.
 	var herd := FixtureHerd.assign_preview_herd(HERD_ID, HERD_SPECIES, "thriving", 0.3)

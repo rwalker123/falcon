@@ -31,8 +31,10 @@ const BAR_HEIGHT := 52.0
 const LEFT_WIDTH := 150.0
 const CHIP_WIDTH := 96.0
 const CHIP_GAP := 6.0
-## A chip narrower than this cannot hold its figures: the bar is hidden rather than drawn squeezed.
+## A chip narrower than this cannot hold its figures, and shows its icon and hands alone.
 const CHIP_MIN_WIDTH := 64.0
+## The icon-and-hands chip. Narrower than this and the bar is hidden rather than drawn squeezed.
+const CHIP_COMPACT_WIDTH := 52.0
 const EYE_WIDTH := 34.0
 const SECTION_GAP := 8.0
 ## Clear of the build stamp that rides the bottom edge, and of the screen edges the minimap and the turn
@@ -221,38 +223,54 @@ static func width_for(chips: int) -> float:
 	return PAD * 2.0 + LEFT_WIDTH + SECTION_GAP + float(chips) * CHIP_WIDTH \
 		+ float(maxi(chips - 1, 0)) * CHIP_GAP + SECTION_GAP + EYE_WIDTH
 
+## The bar's width without the band's name and total.
+static func bare_width_for(chips: int) -> float:
+	return width_for(chips) - LEFT_WIDTH - SECTION_GAP
+
 ## Place the bar bottom-centre of `bounds`, `clearance` off its foot, beside `avoid` (what stands in the
 ## corner) when the two would meet, and lay out every child off the same arithmetic.
 func place(bounds: Rect2, clearance: float = BOTTOM_CLEARANCE, avoid: Rect2 = Rect2()) -> void:
 	if _kinds.is_empty():
 		return
-	var width := minf(width_for(_kinds.size()), maxf(bounds.size.x - SIDE_CLEARANCE * 2.0, 0.0))
-	var at := Vector2(bounds.position.x + (bounds.size.x - width) * 0.5,
-		bounds.end.y - BAR_HEIGHT - clearance)
-	if avoid.has_area() and Rect2(at, Vector2(width, BAR_HEIGHT)).intersects(avoid):
-		var left := bounds.position.x + SIDE_CLEARANCE
-		width = minf(width, maxf(avoid.position.x - SIDE_CLEARANCE - left, 0.0))
+	var count := _kinds.size()
+	var room := maxf(bounds.size.x - SIDE_CLEARANCE * 2.0, 0.0)
+	var left := bounds.position.x + SIDE_CLEARANCE
+	var top := bounds.end.y - BAR_HEIGHT - clearance
+	var wanted := minf(width_for(count), room)
+	var centred := Rect2(bounds.position.x + (bounds.size.x - wanted) * 0.5, top, wanted, BAR_HEIGHT)
+	var beside := avoid.has_area() and centred.intersects(avoid)
+	if beside:
+		room = minf(room, maxf(avoid.position.x - SIDE_CLEARANCE - left, 0.0))
+	# A narrow bar drops the name and total first, then each chip's rate and staffed bar.
+	var named := room >= width_for(count)
+	var width := width_for(count) if named else minf(bare_width_for(count), room)
+	var at := Vector2(bounds.position.x + (bounds.size.x - width) * 0.5, top)
+	if beside:
 		at.x = maxf(minf(at.x, avoid.position.x - SIDE_CLEARANCE - width), left)
-	# Beside an open detail card a small window can have no room for the bar; it returns when there is.
-	canvas_layer.visible = width >= width_for(_kinds.size()) - float(_kinds.size()) * (CHIP_WIDTH - CHIP_MIN_WIDTH)
+	var chip_w := CHIP_WIDTH
+	if not named:
+		chip_w = minf((width - bare_width_for(count)) / float(count) + CHIP_WIDTH, CHIP_WIDTH)
+	var compact := chip_w < CHIP_MIN_WIDTH
+	canvas_layer.visible = chip_w >= CHIP_COMPACT_WIDTH
 	position = at
 	size = Vector2(width, BAR_HEIGHT)
 	_rect = Rect2(position, size)
 	_background.position = Vector2.ZERO
 	_background.size = size
 	var x := PAD
-	_stage_icon.position = Vector2(x, (BAR_HEIGHT - STAGE_ICON_SIDE) * 0.5)
-	_stage_icon.size = Vector2(STAGE_ICON_SIDE, STAGE_ICON_SIDE)
-	var text_x := x + (STAGE_ICON_SIDE + SECTION_GAP * 0.5 if _stage_icon.visible else 0.0)
-	var text_w := LEFT_WIDTH - (text_x - x)
-	_name_label.position = Vector2(text_x, PAD * 0.5 + NAME_TOP_NUDGE)
-	_name_label.size = Vector2(text_w, BAR_HEIGHT * 0.5 - NAME_TOP_NUDGE)
-	_total_label.position = Vector2(text_x, BAR_HEIGHT * 0.5)
-	_total_label.size = Vector2(text_w, BAR_HEIGHT * 0.5 - PAD * 0.5)
-	x += LEFT_WIDTH + SECTION_GAP
-	var chip_w := (width - PAD * 2.0 - LEFT_WIDTH - SECTION_GAP * 2.0 - EYE_WIDTH
-		- float(maxi(_kinds.size() - 1, 0)) * CHIP_GAP) / float(_kinds.size())
-	chip_w = minf(chip_w, CHIP_WIDTH)
+	_stage_icon.visible = named and _stage_icon.texture != null
+	_name_label.visible = named
+	_total_label.visible = named
+	if named:
+		_stage_icon.position = Vector2(x, (BAR_HEIGHT - STAGE_ICON_SIDE) * 0.5)
+		_stage_icon.size = Vector2(STAGE_ICON_SIDE, STAGE_ICON_SIDE)
+		var text_x := x + (STAGE_ICON_SIDE + SECTION_GAP * 0.5 if _stage_icon.visible else 0.0)
+		var text_w := LEFT_WIDTH - (text_x - x)
+		_name_label.position = Vector2(text_x, PAD * 0.5 + NAME_TOP_NUDGE)
+		_name_label.size = Vector2(text_w, BAR_HEIGHT * 0.5 - NAME_TOP_NUDGE)
+		_total_label.position = Vector2(text_x, BAR_HEIGHT * 0.5)
+		_total_label.size = Vector2(text_w, BAR_HEIGHT * 0.5 - PAD * 0.5)
+		x += LEFT_WIDTH + SECTION_GAP
 	for i in range(_kinds.size()):
 		var chip := _chips[i]
 		chip.position = Vector2(x, PAD * 0.5)
@@ -263,6 +281,10 @@ func place(bounds: Rect2, clearance: float = BOTTOM_CLEARANCE, avoid: Rect2 = Re
 		(parts["icon"] as TextureRect).size = Vector2(ICON_SIDE, ICON_SIDE)
 		(parts["hands"] as Label).position = Vector2(ICON_SIDE + CHIP_ROW_GAP, CHIP_HANDS_TOP)
 		(parts["hands"] as Label).size = Vector2(chip_w - ICON_SIDE - CHIP_LABEL_TRAIL, ICON_SIDE + HANDS_HEIGHT_EXTRA)
+		(parts["rate"] as Label).visible = not compact
+		var staffed := not compact and bool(_kinds[i][WorkOverlayModel.KIND_HAS_WANTED])
+		(parts["track"] as ColorRect).visible = staffed
+		(parts["fill"] as ColorRect).visible = staffed
 		(parts["track"] as ColorRect).position = Vector2(CHIP_PAD, ICON_SIDE + CHIP_ROW_GAP)
 		(parts["track"] as ColorRect).size = Vector2(chip_w - CHIP_PAD * 2.0, STAFFED_BAR_HEIGHT)
 		var kind: Dictionary = _kinds[i]

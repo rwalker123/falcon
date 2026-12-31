@@ -49,7 +49,7 @@ var _band: ColorRect = null
 var _blocker: Control = null
 ## Holds the words at the panel's own coordinates, inside `_blocker`.
 var _content: Control = null
-var _heading_row: HBoxContainer = null
+var _heading_row: Control = null
 var _verb_row: HBoxContainer = null
 var _close: Button = null
 var _columns: Array[Column] = []
@@ -82,9 +82,10 @@ func _init() -> void:
 	_content.name = "Content"
 	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_blocker.add_child(_content)
-	_heading_row = HBoxContainer.new()
+	# Placed by hand: the names and the quiet words stand on one baseline, which a box would not give.
+	_heading_row = Control.new()
 	_heading_row.name = "Heading"
-	_heading_row.add_theme_constant_override("separation", V.HEADING_GAP)
+	_heading_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_content.add_child(_heading_row)
 	_verb_row = HBoxContainer.new()
 	_verb_row.name = "Verbs"
@@ -131,14 +132,21 @@ func place(panel: Rect2, text: Rect2) -> void:
 	var top := text.position.y - panel.position.y
 	_blocker.position = Vector2(0.0, top)
 	_blocker.size = Vector2(panel.size.x, maxf(panel.size.y - top, 0.0))
-	_content.position = Vector2(0.0, -top)
+	# The words are written at the full panel's own heights, so a shorter panel moves them up as one.
+	_content.position = Vector2(0.0, -V.CONTENT_TEXT_TOP)
 	var box := Rect2(V.PAINTING_BOX.position,
 		Vector2(minf(V.PAINTING_BOX.size.x, panel.size.x - V.PAINTING_BOX.position.x), V.PAINTING_BOX.size.y))
 	_art.size = box.size
 	_band.position = Vector2(box.position.x, V.BAND_TOP)
 	_band.size = Vector2(box.size.x, maxf(box.end.y - V.BAND_TOP, 0.0))
 	(_band.material as ShaderMaterial).set_shader_parameter("pane_size", _band.size)
+	_art.visible = _has_painting_room()
 	_layout_model()
+
+
+## A panel cut down to its text shows no painting.
+func _has_painting_room() -> bool:
+	return size.y >= ScreenLayout.PANEL_HEIGHT
 
 
 ## How many columns the text holds at the layout's limit.
@@ -177,11 +185,23 @@ func _layout_model() -> void:
 		(node as BaseButton).focus_mode = Control.FOCUS_NONE
 
 
+## Where a word's baseline falls in a button `height` tall.
+static func _baseline_in(height: float, font: Font, size_px: int) -> float:
+	# A button is never lower than its line of type, whatever height it was given.
+	return (maxf(height, font.get_height(size_px)) - font.get_height(size_px)) * 0.5 + font.get_ascent(size_px)
+
+
+## The one baseline of the heading line: its names', which the quiet words and the verbs stand on.
+static func _heading_baseline() -> float:
+	return V.HEADING_TOP + _baseline_in(V.HEADING_HEIGHT, LookStyle.heading_font(), LookStyle.HEADING_SIZE)
+
+
 # ---- painting ---------------------------------------------------------------
 
 func _set_painting(painting: Dictionary) -> void:
 	var path := String(painting.get(HudPaintingVocab.PATH, ""))
-	_band.visible = path != ""
+	var shade := float(painting.get(HudPaintingVocab.SHADE, 1.0))
+	_band.visible = path != "" and _has_painting_room()
 	if path == _painting_path:
 		if not _paintings.is_empty():
 			_frame_painting(_paintings.back(), float(painting.get(HudPaintingVocab.FOCUS_Y, 0.5)))
@@ -195,6 +215,7 @@ func _set_painting(painting: Dictionary) -> void:
 	var picture := TextureRect.new()
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	picture.texture = HudPaintingVocab.texture(path)
+	picture.self_modulate = Color(shade, shade, shade)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_SCALE
 	_art.add_child(picture)
@@ -257,7 +278,8 @@ func _set_verbs(verbs: Array) -> float:
 		active.visible = bool(verb.get("active", false))
 	var width := _verb_row.get_combined_minimum_size().x
 	var verbs_end := _close.position.x - V.CLOSE_GAP
-	_verb_row.position = Vector2(verbs_end - width, V.VERB_TOP)
+	_verb_row.position = Vector2(verbs_end - width,
+		roundf(_heading_baseline() - _baseline_in(V.VERB_HEIGHT, LookStyle.text_font(), LookStyle.VERB_SIZE)))
 	_verb_row.size = Vector2(width, V.VERB_HEIGHT)
 	return verbs_end - width
 
@@ -288,42 +310,60 @@ func _press(button: Control) -> void:
 func _set_heading(width: float) -> void:
 	var parts: Array = []
 	var names: Array = _model.get("names", [])
-	# A deadly warning keeps its room: the names give way before it does.
+	# A danger word keeps its room. To make it: the other names give way, then "N more" (the card lists
+	# everything), then a word's long form, which goes to its hover.
 	var held := 0.0
 	for quiet: Dictionary in _model.get("quiet", []):
 		if quiet.get("tone", LookStyle.Tone.QUIET) == LookStyle.Tone.DANGER:
 			held += _heading_width({"text": quiet["text"], "big": false}) + V.HEADING_GAP
-			break
 	if names.size() > 1:
 		var shown := _names_that_fit(names, width - held)
 		for index in shown:
 			var entry: Dictionary = names[index]
 			var lit := bool(entry.get("lit", false))
 			parts.append({"text": String(entry["text"]), "action": (_model.get("heading_action", {}) if lit
-				else entry.get("action", {})), "tone": LookStyle.Tone.INK if lit else LookStyle.Tone.OFF,
+				else entry.get("action", {})), "tone": LookStyle.Tone.INK if lit else LookStyle.Tone.QUIET,
 				"tooltip": String(entry.get("tooltip", "")), "big": true})
-		if shown.size() < names.size():
+		var lit_row := 0.0
+		for part: Dictionary in parts:
+			lit_row += _heading_width(part) + V.HEADING_GAP
+		var more_width := _heading_width({"text": V.MORE % (names.size() - shown.size()), "big": true})
+		if shown.size() < names.size() and lit_row + more_width + held <= width:
 			parts.append({"text": V.MORE % (names.size() - shown.size()), "action": {V.ACTION: V.ACT_MORE},
-				"tone": LookStyle.Tone.OFF, "tooltip": "", "big": true})
+				"tone": LookStyle.Tone.QUIET, "tooltip": "", "big": true})
 	else:
 		parts.append({"text": String(_model.get("heading", "")), "action": _model.get("heading_action", {}),
 			"tone": LookStyle.Tone.INK, "tooltip": "", "big": true})
 	var used := 0.0
 	for part: Dictionary in parts:
 		used += _heading_width(part) + V.HEADING_GAP
+	var tight := used + held > width
+	# The quiet words read as one comma-joined list.
+	var listed := 0
 	for quiet: Dictionary in _model.get("quiet", []):
 		var part := {"text": String(quiet["text"]), "action": quiet.get("action", {}),
 			"tone": quiet.get("tone", LookStyle.Tone.QUIET), "tooltip": String(quiet.get("tooltip", "")),
 			"big": false}
+		if tight and quiet.has("short"):
+			part["text"] = String(quiet["short"])
+			part["tooltip"] = "%s\n%s" % [quiet["text"], part["tooltip"]]
 		var wide := _heading_width(part)
 		if used + wide > width:
 			break
+		if listed > 0:
+			var before: Dictionary = parts.back()
+			used += _heading_width({"text": V.CLIMATE_JOIN.strip_edges(), "big": false})
+			before["text"] = String(before["text"]) + V.CLIMATE_JOIN.strip_edges()
+			before["joined"] = true
+		listed += 1
 		used += wide + V.HEADING_GAP
 		parts.append(part)
 	while _heading_row.get_child_count() > parts.size():
 		var extra := _heading_row.get_child(_heading_row.get_child_count() - 1)
 		_heading_row.remove_child(extra)
 		extra.queue_free()
+	var baseline := _heading_baseline()
+	var x := 0.0
 	for index in parts.size():
 		var part: Dictionary = parts[index]
 		var button: Button = null
@@ -333,6 +373,12 @@ func _set_heading(width: float) -> void:
 			button = _make_heading_button()
 			_heading_row.add_child(button)
 		_dress_heading(button, part)
+		button.size = Vector2(_heading_width(part), V.HEADING_HEIGHT)
+		var big := bool(part["big"])
+		var own := _baseline_in(V.HEADING_HEIGHT, LookStyle.heading_font() if big else LookStyle.text_font(),
+			LookStyle.HEADING_SIZE if big else LookStyle.SIDE_SIZE)
+		button.position = Vector2(x, roundf(baseline - V.HEADING_TOP - own))
+		x += button.size.x + (V.QUIET_GAP if bool(part.get("joined", false)) else V.HEADING_GAP)
 	_heading_row.position = Vector2(_text_left, V.HEADING_TOP)
 	_heading_row.size = Vector2(maxf(width, 0.0), V.HEADING_HEIGHT)
 
@@ -402,7 +448,10 @@ func _dress_heading(button: Button, part: Dictionary) -> void:
 # ---- columns ------------------------------------------------------------------
 
 func _set_columns(columns: Array, more: int) -> void:
-	var pitch := minf(V.MAX_COLUMN_PITCH, _text_width / maxf(float(columns.size()), 1.0))
+	# "N more" stands on the column names' row, so the columns keep clear of its width.
+	var more_width := _set_more(more)
+	var room := _text_width - (more_width + V.COLUMN_GAP if more_width > 0.0 else 0.0)
+	var pitch := minf(V.MAX_COLUMN_PITCH, room / maxf(float(columns.size()), 1.0))
 	while _columns.size() < columns.size():
 		var column := Column.new()
 		column.pressed.connect(func(action: Dictionary, source: Control) -> void:
@@ -417,28 +466,28 @@ func _set_columns(columns: Array, more: int) -> void:
 		var width := pitch - V.COLUMN_GAP
 		column.position = Vector2(_text_left + pitch * index, V.COLUMN_TOP)
 		column.show_column(columns[index], width)
-	_set_more(more, pitch, columns.size())
 
 
 var _more: Button = null
 
-## "N more" stands at the foot of the last column's side of the row.
-func _set_more(more: int, pitch: float, shown: int) -> void:
+## "N more" at the right end of the names' row, under `✕`; answers its width, `0` when there is none.
+func _set_more(more: int) -> float:
 	if _more == null:
 		_more = LookStyle.link("", Callable(), LookStyle.LINK_SIZE)
 		_more.name = "More"
 		_more.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_more.custom_minimum_size.y = V.NAME_ROW
 		_more.pressed.connect(_press.bind(_more))
 		_content.add_child(_more)
 	_more.visible = more > 0
 	if more <= 0:
-		return
+		return 0.0
 	_more.text = V.MORE % more
 	_more.set_meta(ACTION_META, {V.ACTION: V.ACT_MORE})
 	var width := _more.get_combined_minimum_size().x
-	var right := minf(_text_left + _text_width, _text_left + pitch * shown + width)
-	_more.position = Vector2(right - width, size.y - V.STEPPER_ROW)
-	_more.size = Vector2(width, V.STEPPER_ROW)
+	_more.position = Vector2(_text_left + _text_width - width, V.COLUMN_TOP)
+	_more.size = Vector2(width, V.NAME_ROW)
+	return width
 
 
 ## One column: name, figure with its side words, a bar, pips or stepper, and a note.
@@ -460,6 +509,7 @@ class Column:
 	var _stepper_word: Label = null
 	var _stepper: LookStyle.LookStepper = null
 	var _note: Label = null
+	var _links: VBoxContainer = null
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -469,6 +519,10 @@ class Column:
 		_name.clip_text = true
 		_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_name.custom_minimum_size.y = V.NAME_ROW
+		# Quiet, so the figure under it leads; the underline still says it opens.
+		for colour in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
+				"font_hover_pressed_color", "font_disabled_color"]:
+			_name.add_theme_color_override(colour, LookStyle.QUIET)
 		_name.pressed.connect(func() -> void:
 			var action: Dictionary = _data.get("name_action", {})
 			if not action.is_empty():
@@ -482,11 +536,19 @@ class Column:
 		_figure = LookStyle.figure()
 		_figure_row.add_child(_figure)
 		_side = LookStyle.text(LookStyle.SIDE_SIZE)
-		_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_side.size_flags_vertical = Control.SIZE_SHRINK_END
 		_side.clip_text = true
 		_side.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		_figure_row.add_child(_side)
+		# The words stand on the figure's baseline: down by the difference of the two faces' ascents.
+		var drop := MarginContainer.new()
+		drop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		drop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		drop.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		drop.add_theme_constant_override("margin_top", roundi(
+			LookStyle.strong_font().get_ascent(LookStyle.FIGURE_SIZE)
+			- LookStyle.text_font().get_ascent(LookStyle.SIDE_SIZE)))
+		drop.add_child(_side)
+		_figure.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		_figure_row.add_child(drop)
 		_bar_slot = Control.new()
 		_bar_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_bar_slot.custom_minimum_size.y = V.EXTRA_ROW
@@ -496,6 +558,7 @@ class Column:
 		_stepper_row.add_theme_constant_override("separation", V.STEPPER_WORD_GAP)
 		add_child(_stepper_row)
 		_stepper_word = LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET, V.AT_MOST)
+		_stepper_word.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_stepper_row.add_child(_stepper_word)
 		_stepper = LookStyle.stepper()
 		_stepper.lowered.connect(func() -> void: _step(-1))
@@ -504,7 +567,32 @@ class Column:
 		_note = LookStyle.text(LookStyle.NOTE_SIZE)
 		_note.clip_text = true
 		_note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		add_child(_note)
+		_links = VBoxContainer.new()
+		_links.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_links.add_theme_constant_override("separation", V.COLUMN_ROW_GAP)
+		add_child(_links)
+
+	## One link a line, under the name.
+	func _set_links(links: Array) -> void:
+		_links.visible = not links.is_empty()
+		while _links.get_child_count() > links.size():
+			var extra := _links.get_child(_links.get_child_count() - 1)
+			_links.remove_child(extra)
+			extra.queue_free()
+		for index in links.size():
+			if index >= _links.get_child_count():
+				var made := LookStyle.link("", Callable(), LookStyle.SIDE_SIZE)
+				made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+				made.custom_minimum_size.y = V.NAME_ROW
+				made.pressed.connect(func() -> void:
+					pressed.emit(made.get_meta(LandPanel.ACTION_META, {}), made))
+				_links.add_child(made)
+			var button := _links.get_child(index) as Button
+			button.text = String(links[index]["text"])
+			button.tooltip_text = String(links[index].get("tooltip", ""))
+			button.set_meta(LandPanel.ACTION_META, links[index].get("action", {}))
 
 	static func _fits(control: Control, text: String, width: float) -> bool:
 		return control.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
@@ -535,7 +623,6 @@ class Column:
 		_name.custom_minimum_size.x = width
 		# A name with nothing to open is plain ink with no underline.
 		_name.disabled = not openable
-		_name.add_theme_color_override("font_disabled_color", LookStyle.INK)
 		_name.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if openable else Control.CURSOR_ARROW
 		_name.focus_mode = Control.FOCUS_ALL if openable else Control.FOCUS_NONE
 		_name.tooltip_text = String(data.get("name_tooltip", "")) if String(data.get("name_tooltip", "")) != "" else tip
@@ -601,7 +688,9 @@ class Column:
 				V.LOWER_WHY, V.RAISE_WHY)
 		_note.text = note
 		_note.visible = note != ""
-		_note.custom_minimum_size.x = width
+		_set_links(data.get("links", []))
+		# With no bar over it the line stands where a stepper would, at its height.
+		_note.custom_minimum_size = Vector2(width, 0.0 if _bar_slot.visible else LookStyle.STEPPER_HIT.y)
 		_note.add_theme_color_override("font_color", LookStyle.color_of(data.get("note_tone", LookStyle.Tone.INK)))
 		_hover(_note, tip if tip != "" else note)
 		reset_size()

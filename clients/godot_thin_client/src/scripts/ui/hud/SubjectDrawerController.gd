@@ -240,11 +240,14 @@ func _render_army_drawer() -> void:
         var force := _ensure_force_card()
         force.render(members, _band_labor.current_turn(), camp, _recon_of(lead, unit))
         force.visible = true
+        # Attack and Send recon are the bottom panel's.
+        force.actions.visible = false
         _subject_fit_last_height = -1.0
         return
     var card := _ensure_enemy_card()
     card.render(army, _band_labor.current_turn(), camp, _recon_of(army, unit))
     card.visible = true
+    card.actions.visible = false
     # The action row's height moves the room the body may take, and the body's own height may not have changed.
     _subject_fit_last_height = -1.0
 
@@ -1635,14 +1638,10 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
             _bandpanel.render_band(_selection.unit())
         if _herd_assign_controls != null:
             _herd_assign_controls.visible = false
-        # The drawer is now VISIBLE furniture rather than a hidden card, so an empty one reads as a
-        # rendering fault. Point at where the band's detail actually went instead of leaving a gap.
-        _occupant_detail.visible = true
-        _occupant_detail.text = DetailCardLook.recolor(
-            DetailFormat.detail_bbcode([HudSelectionVocab.BAND_PANEL_POINTER_TEXT]))
-        # The band's orders that stay HERE (§18): the verb row, the Band panel's own list. Player
-        # resident bands only — this branch is already player-band-gated, and a foreign band's orders
-        # aren't ours.
+        # The band's detail is the Band panel's and its orders are the bottom panel's, so the card adds
+        # neither; a pending verb's form is mounted under this host.
+        _occupant_detail.visible = false
+        _occupant_detail.text = ""
         _build_band_verb_actions()
         return
     # Herd / expedition / non-player band (or no-panel fallback) → the Occupants card drawer,
@@ -1676,6 +1675,9 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
             _band_labor.working_floor_hunt(String(_selection.herd().get("id", ""))),
             _band_labor.builder_label(RungQuotes.builder_band(_selection.herd())),
             _band_labor.builder_label(int(_selection.herd().get("heading_for_band", HudConst.NO_BAND_ID))))
+    # The heading line says where this is.
+    if not ctx.value_runs and not ctx.door_metas:
+        lines = lines.filter(func(line: String) -> bool: return not line.begins_with(HudSelectionVocab.POSITION_ROW))
     _occupant_detail.text = DetailCardLook.recolor(DetailFormat.detail_bbcode(lines, ctx))
     # …and the animal web's half of the same hover, on the drawer that describes one herd.
     DetailFormat.wire_row_hovers(_occupant_detail, ctx)
@@ -1728,7 +1730,10 @@ func _build_band_verb_actions() -> void:
         return
     _clear_allocation_panel()
     _allocation_panel.visible = true
-    _allocation_panel.add_child(_make_band_verb_row(_selection.unit()))
+    var row := _make_band_verb_row(_selection.unit())
+    # The bottom panel carries these verbs, so the card does not show them.
+    row.visible = false
+    _allocation_panel.add_child(row)
 
 ## **THE VERB ROW — built from the SAME list the Band panel's action bar registers**
 ## (`HudComposeVocab.BAND_VERBS`), in the same order, with the same face (`BandCityPanel.make_icon_button`),
@@ -1828,4 +1833,6 @@ func _build_expedition_panel(expedition: Dictionary) -> void:
     recall_btn.disabled = returning
     recall_btn.pressed.connect(func() -> void: _bandpanel.confirm_recall_expedition(expedition))
     actions.add_child(recall_btn)
+    # The bottom panel carries both.
+    actions.visible = false
     _allocation_panel.add_child(actions)

@@ -6,6 +6,7 @@ extends RefCounted
 ## weapons and Readiness read, followed by recon with its orders, at the gates, lost from sight (the card faded, no Attack, no
 ## Send recon), and a close army whose Readiness alone is still unread.
 
+const Q := preload("res://tools/ui_preview/node_query.gd")
 const EXPECTED_CHECKPOINTS := 28
 
 const StoryFx := preload("res://tools/ui_preview/chapters/camp_story_fixtures.gd")
@@ -48,6 +49,10 @@ const FOLLOWED_READINESS := 0.9
 const CLOSE_READINESS := 0.62
 const CLOSE_WOUNDED := 2
 const GATES_AWAY := 1
+
+## What each card button's name stands for among the panel's verbs.
+const VERB_ACTS := {"ArmyAttackButton": [HudLandPanelVocab.ACT_ATTACK],
+	"ArmyReconButton": [HudLandPanelVocab.ACT_RECON, HudLandPanelVocab.ACT_RECON_RECALL]}
 
 var h
 
@@ -248,7 +253,7 @@ func run(harness) -> void:
 	h._assert_hud("force card: the units not made out fold into one dashed row saying not enough to judge",
 		_fnode("CantMakeOut") != null and _ftext("UnknownTitle") == HudArmyVocab.FORCE_UNKNOWN_ROW_TITLE
 		and _ftext("UnknownRange") == HudArmyVocab.ENEMY_STRENGTH_UNKNOWN)
-	h._assert_hud("force card: Attack and Send recon are pinned under the body",
+	h._assert_hud("force card: Attack and Send recon stand in the panel",
 		_faction("ArmyAttackButton") != null and _faction("ArmyReconButton") != null)
 	h._assert_hud("force card: a force whose units are all made out is titled by the leader they share",
 		ForceCard.title_of(_force(force_tile, true)) == "Fen Host")
@@ -355,10 +360,7 @@ func _ftext(node_name: String) -> String:
 	return all[0] if not all.is_empty() else ""
 
 func _faction(node_name: String) -> Button:
-	var row := h._hud.find_child("ForceActions", true, false) as Control
-	if row == null or not row.is_visible_in_tree():
-		return null
-	return row.find_child(node_name, true, false) as Button
+	return _action(node_name)
 
 ## The x a row's content starts at, measured from the card's left (the indent spacer's width is the depth).
 func _indent_of(node_name: String) -> float:
@@ -390,20 +392,14 @@ func _card() -> Control:
 
 ## A button of the pinned action row, which lives under the drawer's scrolling body and not in the card; null when the row
 ## is hidden (an army out of sight).
+## Attack and Send recon are the bottom panel's; the card's own row is not drawn.
 func _action(node_name: String) -> Button:
-	var row := h._hud.find_child("EnemyArmyActions", true, false) as Control
-	if row == null or not row.is_visible_in_tree():
-		return null
-	return row.find_child(node_name, true, false) as Button
+	return Q.panel_verb(h._hud, VERB_ACTS[node_name])
 
-## The action row sits OUTSIDE the scrolling body, directly under it, and inside the window: Attack is never below the fold.
+## The verbs stand in the panel on screen, so they are never below a fold.
 func _actions_pinned() -> bool:
-	var row := h._hud.find_child("EnemyArmyActions", true, false) as Control
-	var scroll := h._hud.find_child("SubjectScroll", true, false) as ScrollContainer
-	if row == null or scroll == null or not row.is_visible_in_tree():
-		return false
-	return not scroll.is_ancestor_of(row) and row.get_global_rect().position.y >= scroll.get_global_rect().end.y - 1.0 \
-		and row.get_global_rect().end.y <= row.get_viewport_rect().size.y
+	var button := _action("ArmyReconButton")
+	return button != null and h.get_viewport().get_visible_rect().encloses(button.get_global_rect())
 
 func _node(node_name: String, root_name: String = "") -> Node:
 	var card := _card()

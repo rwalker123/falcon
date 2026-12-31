@@ -1130,6 +1130,10 @@ func _ready() -> void:
     _warn_places.places_view_changed.connect(func(view: Dictionary) -> void: places_view_changed.emit(view))
     _warn_places.place_tile_requested.connect(func(x: int, y: int, clear: Rect2) -> void: place_tile_requested.emit(x, y, clear))
     _band_labor.changed.connect(_on_labor_changed_for_places)
+    # An order not yet answered shows on the panel at once.
+    _band_labor.changed.connect(func(_reason: StringName) -> void:
+        if _landpanel != null:
+            _landpanel.request_refresh())
     _build_dealing_asks()
     _bandpanel.warn_places_requested.connect(func(people: int, source: Dictionary) -> void:
         _warn_places.open_for(people, source))

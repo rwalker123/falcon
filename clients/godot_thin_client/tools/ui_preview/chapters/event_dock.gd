@@ -1889,7 +1889,7 @@ func _pointer_states(event_dock: EventDockPanel) -> void:
 	event_dock.set_expanded(false)
 	await h._settle()
 	row_rect = (event_dock._rows.get_child(0) as Control).get_global_rect()
-	var bare := Vector2(event_dock._root.get_global_rect().position.x + EventDockPanel.TEXT_INSET * 0.5,
+	var bare := Vector2(event_dock._root.get_global_rect().position.x + ScreenLayout.text_inset(false) * 0.5,
 		row_rect.get_center().y)
 	h._assert_hud("…while the rest of the strip lets the map have the press",
 		await _preview_press_reaches_map(_canvas_to_window(bare)))
@@ -1947,10 +1947,9 @@ func _long_row_states(event_dock: EventDockPanel) -> void:
 		_work_link_row_count(event_dock) == 1)
 	var short_row := _preview_dock_row_line(event_dock, SHORT_DETAIL_LABEL)
 	if short_row != null:
-		var short_detail := short_row.get_node_or_null("EventDetail") as Label
-		h._assert_hud("a short detail is drawn in full",
-			short_detail != null and short_detail.size.x + CO_EDGE_RECT_EPSILON
-				>= EventDockPanel.natural_label_width(short_detail))
+		h._assert_hud("a headline that is a sentence has no tail on the bar, and the hover holds it",
+			short_row.get_node_or_null("EventDetail") == null
+				and (short_row.get_parent() as Control).tooltip_text.contains(event_dock.detail_phrase(SHORT_DETAIL, "died")))
 	event_dock.set_expanded(true)
 	await h._settle()
 	await h._save("event_dock_long_detail_log")

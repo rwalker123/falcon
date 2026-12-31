@@ -871,7 +871,7 @@ const STORE_LINE_SPOILING := STORE_LINE + " · 3 spoiled"
 const STORE_LINE_OUT := STORE_LINE + " · out of reach"
 ## The tile card's form: no `stored`, the rest of the clauses identical.
 const CARD_LINE := STORE_PAIR
-const CARD_LINE_WARN := STORE_PAIR + " ⚠"
+const CARD_LINE_WARN := STORE_PAIR
 const PIT_NAME := "Storage pit"
 const SHELF_LIFE_TURNS := 6.0
 const OTHER_PEOPLES_BAND_ID_OFFSET := 900
@@ -907,7 +907,7 @@ func _store_card_markup(band: Dictionary, row: Dictionary, held: Array) -> Strin
 	return Readout.art_to_glyph(String(h._hud.tile_detail.text))
 
 func _warn_value(markup: String, value: String) -> bool:
-	return markup.contains("[color=#%s]%s" % [HudStyle.WARN_HEX, value])
+	return markup.contains("[color=#%s]%s" % [DetailCardLook.recolor_hex(HudStyle.WARN_HEX), value])
 
 func _plain_value(markup: String, value: String) -> bool:
 	return markup.contains("[color=#%s]%s" % [DetailCardLook.recolor_hex(HudStyle.INK_HEX), value])
@@ -987,19 +987,19 @@ func _store_reach_claims() -> void:
 	var held := [{"rung": "food_stores:storage_pit", "keeping": "dry", "shelf_life_turns": SHELF_LIFE_TURNS}]
 	var near := await _store_card_markup(band, _store_row(true, own_id, true, 0.0), held)
 	var near_hover := _reason_text(STORES_BRANCH)
-	h._assert_hud("tile card, in reach: `Storage pit  14 / 400`, the store's name the key, no WARN ink",
+	h._assert_hud("tile card, in reach: `Storage pit  14 / 400`, the store's name the key, not the quiet ink",
 		near.contains(PIT_NAME) and _plain_value(near, CARD_LINE) and not near.contains("Food stores")
 			and not near.contains("⚠") and not near.contains("out of reach") and not near.contains("stored") and not _warn_value(near, CARD_LINE))
 	h._assert_hud("tile card, in reach: the row is still a door", _is_door(STORES_BRANCH))
 	await h._save("tile_store_in_reach")
 	var far := await _store_card_markup(band, _store_row(true, own_id, false, 0.0), held)
 	var far_hover := _reason_text(STORES_BRANCH)
-	h._assert_hud("tile card, out of reach: the pair plus ⚠, WARN ink, no words",
+	h._assert_hud("tile card, out of reach: the pair alone in the quiet ink, no words",
 		far.contains(PIT_NAME) and far.contains(CARD_LINE_WARN) and _warn_value(far, CARD_LINE)
 			and not far.contains("out of reach"))
 	await h._save("tile_store_out_of_reach")
 	var spoiled_card := await _store_card_markup(band, _store_row(true, own_id, true, SPOILED_THIS_TURN), held)
-	h._assert_hud("tile card, spoiling in reach: the pair plus ⚠, WARN ink, the spoiled line on the hover",
+	h._assert_hud("tile card, spoiling in reach: the pair in the quiet ink, the spoiled line on the hover",
 		spoiled_card.contains(CARD_LINE_WARN) and _warn_value(spoiled_card, CARD_LINE)
 			and not spoiled_card.contains("spoiled") and _reason_text(STORES_BRANCH).contains(HudWorkVocab.STORE_SPOILED_HOVER_FORMAT % 3))
 	# -- the hover

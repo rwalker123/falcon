@@ -8,7 +8,9 @@ extends Node
 signal close_requested
 
 const PANE := &"detail_card"
-const PADDING := Vector2(16, 12)
+## One wheel notch, as a share of what the card shows.
+const WHEEL_PAGE_SHARE := 0.125
+const PADDING_Y := 12
 const HEADING_SEPARATION := 12
 const CHIP_GAP := Vector2i(16, 2)
 ## Buttons this never re-dresses: they carry a mark of their own inside their padding.
@@ -16,11 +18,18 @@ const OWN_DRESS_META := &"detail_look_own_dress"
 const DRESSED_META := &"detail_look_dressed"
 const STEPPER_GLYPHS: Array[String] = ["+", "-", "−"]
 
+static var _warn_art: Array = []
+static var _rule: Array = []
+static var _pips: Array = []
+static var _caret: Array = []
+
 var _card: PanelCard = null
 var _glass: GlassLayer = null
 var _beside: Label = null
 var _close: Button = null
 var _pane_rect := Rect2()
+var _width := 0.0
+var _inset := 0.0
 var _dress_queued := false
 
 
@@ -28,17 +37,26 @@ func setup(card: PanelCard, glass: GlassLayer) -> void:
 	_card = card
 	_glass = glass
 	card.theme = LookStyle.theme()
-	card.custom_minimum_size.x = ScreenLayout.SHEET_WIDTH
-	var box := StyleBoxEmpty.new()
-	box.content_margin_left = PADDING.x
-	box.content_margin_right = PADDING.x
-	box.content_margin_top = PADDING.y
-	box.content_margin_bottom = PADDING.y
-	card.add_theme_stylebox_override("panel", box)
+	stand_in(ScreenLayout.TEXT_INSET + ScreenLayout.CARD_TEXT_WIDTH + ScreenLayout.CARD_FADE,
+		ScreenLayout.TEXT_INSET)
 	_dress_header()
 	_dress_body()
 	card.get_tree().node_added.connect(_on_node_added)
 	queue_dress()
+
+
+## Take `width`, with the words starting `inset` in from the left (the panel text's edge) and stopping
+## short of the faded side.
+func stand_in(width: float, inset: float) -> void:
+	_width = width
+	_inset = inset
+	_card.custom_minimum_size.x = width
+	var box := StyleBoxEmpty.new()
+	box.content_margin_left = inset
+	box.content_margin_right = ScreenLayout.CARD_FADE
+	box.content_margin_top = PADDING_Y
+	box.content_margin_bottom = PADDING_Y
+	_card.add_theme_stylebox_override("panel", box)
 
 
 func _dress_header() -> void:
@@ -62,12 +80,42 @@ func _dress_header() -> void:
 	_close = LookStyle.close_button(func() -> void: close_requested.emit())
 	_close.name = "CardClose"
 	_close.focus_mode = Control.FOCUS_NONE
-	# A wheel over the card never zooms the map under it.
-	_card.mouse_force_pass_scroll_events = false
+	# A wheel over the card scrolls it and never zooms the map under it.
+	_card.gui_input.connect(_on_card_input)
 	_close.set_meta(OWN_DRESS_META, true)
 	row.add_child(_close)
 	# The people marks are added after it; the close stays last.
 	row.child_order_changed.connect(_keep_close_last)
+
+
+## The wheel and the trackpad over the card move its dock's scroll, at its ends and when it all fits too.
+func _on_card_input(event: InputEvent) -> void:
+	var step := 0.0
+	var button := event as InputEventMouseButton
+	var pan := event as InputEventPanGesture
+	if button != null and (button.button_index == MOUSE_BUTTON_WHEEL_UP
+			or button.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		if button.pressed:
+			var way := -1.0 if button.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
+			step = way * (button.factor if button.factor > 0.0 else 1.0)
+	elif pan != null:
+		step = pan.delta.y
+	else:
+		return
+	_card.accept_event()
+	if step == 0.0:
+		return
+	# The card's room is its dock's scroll, and a long subject scrolls inside the card: the first of the
+	# two with anywhere left to go takes the notch.
+	var inner := _card.find_child("SubjectScroll", true, false) as ScrollContainer
+	for scroll: ScrollContainer in [_scroll_above(_card), inner]:
+		if scroll == null or not scroll.is_visible_in_tree():
+			continue
+		var bar := scroll.get_v_scroll_bar()
+		var at := scroll.scroll_vertical
+		scroll.scroll_vertical += roundi(step * bar.page * WHEEL_PAGE_SHARE)
+		if scroll.scroll_vertical != at:
+			return
 
 
 func _keep_close_last() -> void:
@@ -96,7 +144,7 @@ func set_heading(title: String, beside: String) -> void:
 	var label := _card.find_child("CardTitle", true, false) as Label
 	var wide := label.get_theme_font("font").get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		label.get_theme_font_size("font_size")).x
-	var room := ScreenLayout.SHEET_WIDTH - PADDING.x * 2.0 - LookStyle.CLOSE_HIT.x - HEADING_SEPARATION * 2.0 \
+	var room := _width - _inset - ScreenLayout.CARD_FADE - LookStyle.CLOSE_HIT.x - HEADING_SEPARATION * 2.0 \
 		- LookStyle.text_font().get_string_size(beside, HORIZONTAL_ALIGNMENT_LEFT, -1, LookStyle.SIDE_SIZE).x
 	label.custom_minimum_size.x = ceilf(minf(wide + 1.0, maxf(room, 0.0)))
 	label.tooltip_text = title if wide > room else ""
@@ -115,11 +163,14 @@ func _process(_delta: float) -> void:
 		var scroll := _scroll_above(_card)
 		if scroll != null:
 			rect = rect.intersection(scroll.get_global_rect())
+	# The glass runs on under the words to fade, so no word stands in the faded part.
+	if rect.has_area():
+		rect.size.y += ScreenLayout.CARD_FADE
 	if rect == _pane_rect:
 		return
 	_pane_rect = rect
 	if rect.has_area():
-		_glass.set_pane(PANE, rect)
+		_glass.set_pane(PANE, rect, GlassLayer.card_fades(rect.size, ScreenLayout.CARD_FADE))
 	else:
 		_glass.clear_pane(PANE)
 
@@ -145,6 +196,8 @@ static func color(old: Color) -> Color:
 		return LookStyle.INK
 	if old == HudStyle.DANGER:
 		return LookStyle.DANGER
+	if old == HudStyle.WARN or old == HudStyle.HEALTHY:
+		return LookStyle.QUIET
 	return old
 
 
@@ -157,10 +210,43 @@ static func recolor(markup: String) -> String:
 		[HudStyle.INK_FAINT.to_html(false), LookStyle.OFF],
 		[HudStyle.SIGNAL_HEX, LookStyle.INK],
 		[HudStyle.DANGER_HEX, LookStyle.DANGER],
+		[HudStyle.WARN_HEX, LookStyle.QUIET],
+		[HudStyle.HEALTHY_HEX, LookStyle.QUIET],
 	]
 	for swap: Array in swaps:
 		out = out.replace("=#" + String(swap[0]), "=#" + (swap[1] as Color).to_html(false))
+	return _plain(out)
+
+
+## `markup` without the old card's marks: the warning glyph and its art, "▸", the short rule inside the
+## detail, and rows of pip glyphs, which are drawn as the meters are.
+static func _plain(markup: String) -> String:
+	var out := _sub(markup, _warn_art, "\\[img=[^\\]]*\\]%s\\[/img\\] ?" % SymbolSprites.SPRITE_PATHS[SymbolSprites.KEY_WARN], "")
+	out = _sub(out, _rule, "\\[font_size=%d\\]\\[color=#\\w+\\]\\s*%s+\\[/color\\]\\[/font_size\\]\n?"
+		% [DetailFormat.BREAKDOWN_DIVIDER_FONT_SIZE, DetailFormat.BREAKDOWN_DIVIDER_GLYPH], "")
+	for mark: String in [HudSelectionVocab.RUNG_HAZARD_GLYPH + " ", " " + HudSelectionVocab.RUNG_HAZARD_GLYPH,
+			HudSelectionVocab.RUNG_HAZARD_GLYPH]:
+		out = out.replace(mark, "")
+	# The space before a caret goes with it only where no word follows.
+	out = _sub(out, _caret, " %s(?=\\n|\\[/|$)|%s ?" % [DetailFormat.BREAKDOWN_CARET_CLOSED,
+		DetailFormat.BREAKDOWN_CARET_CLOSED], "")
+	if _pips.is_empty():
+		_pips.append(RegEx.create_from_string("[%s%s]+" % [HudFormat.CHIEF_BAR_FILLED_GLYPH,
+			HudFormat.CHIEF_BAR_EMPTY_GLYPH]))
+	var found := (_pips[0] as RegEx).search_all(out)
+	for i in range(found.size() - 1, -1, -1):
+		var run := found[i].get_string()
+		out = out.substr(0, found[i].get_start()) \
+			+ MeterBarArt.pips_bbcode(run.count(HudFormat.CHIEF_BAR_FILLED_GLYPH), run.length()) \
+			+ out.substr(found[i].get_end())
 	return out
+
+
+## `cache` holds the pattern once compiled.
+static func _sub(text: String, cache: Array, pattern: String, with: String) -> String:
+	if cache.is_empty():
+		cache.append(RegEx.create_from_string(pattern))
+	return (cache[0] as RegEx).sub(text, with, true)
 
 
 static func recolor_hex(hex: String) -> String:
@@ -213,6 +299,8 @@ static func _dress_text(control: Control, size_item: String, color_item: String)
 
 ## A word button is a link; a stepper's side and a picker keep their shape in the new ink.
 static func _dress_button(button: Button) -> void:
+	# No press on the card takes the keyboard from the game's own keys.
+	button.focus_mode = Control.FOCUS_NONE
 	_dress_text(button, "font_size", "font_color")
 	if button.has_meta(OWN_DRESS_META) or button is LookStyle.LookLink:
 		return

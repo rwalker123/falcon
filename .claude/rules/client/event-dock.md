@@ -19,6 +19,12 @@ to keep closed.
 | `ui/EventDockPanel.gd` / `src/ui/EventDockPanel.tscn` | The **events** CanvasLayer (104): rows at the top left of the room, the log behind "All events". See "Where the events stand" |
 | `ui/hud/hud_event_vocab.gd` (`HudEventVocab`) | The importance model, as an ALL-`const` vocabulary leaf (`hud-modules.md`): `RUNG_BY_KIND` · `CHANNEL_BY_KIND` · `DETAIL_STATUS_RUNG` (the `status=` token sets a row's rung, the only override above `RUNG_BY_KIND`) · `DETAIL_STATUS_WORK_LINK` + `WORK_TAB_LINK_TEXT` (which of those tokens offers the Work-tab jump) · `DETAIL_FLOOR` (the three player settings as a floor on the rung ladder) · **`IGNORED_KINDS`** (the kinds the dock drops at ingest — see "A kind the dock IGNORES") plus the two client-minted kinds `KIND_SYSTEM` / `KIND_COMMAND_ECHO` and the dock's word tables. It reads nothing, so it cannot enter a class-load cycle |
 
+## What a row says
+
+A row from this turn carries no turn tag; an older one says `turn 7`. A bar row whose headline is a
+sentence (`SENTENCE_WORDS` words or more) has no detail after it: the hover and the log hold it. A
+settle site found reads `Good place to settle: <name>`.
+
 ## Three questions, kept apart
 
 Collapsing any two of them is what turns a notification system into one undifferentiated stream, so

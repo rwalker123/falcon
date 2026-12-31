@@ -23,7 +23,7 @@ const SELECTED_WASH := Color(INK, 0.14)
 const UNDERLINE := Color(INK, 0.42)
 const TRACK := Color(INK, 0.24)
 ## Bar fills: straw for the plenty, red for the short part.
-const STRAW := Color("e9c46a")
+const STRAW := Color("e6d3ac")
 const SHORT := Color("d24e31")
 const PIP_ON := Color("e6d3ac")
 

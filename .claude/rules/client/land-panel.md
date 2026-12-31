@@ -39,6 +39,11 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 size of what stands in the corner and whether the panel is open. A new surface reads a rect from it
 and places nothing itself; the band-dock rules in `Main.gd` are not extended for it.
 
+- **The detail card never lies over the painting.** It ends at the panel's top edge and scrolls; where there
+  is not room for that (and always in the small layout) the panel drops its painting while the card is open.
+- **The events, the card and the panel's words share one left edge** (`ScreenLayout.text_inset`).
+- **The small layout with the panel open puts the small map behind the word `Map`** above the orb; a new pick
+  puts it away again.
 - **The work bar keeps beside the open detail card** (`set_card_shown`, `work_bar_room`).
 - **`small` is the canvas under 1600x900**, so a high Interface scale reaches the small layout too.
 - **A short room costs painting, not text.** The panel is 336 high at most and its text block keeps
@@ -92,6 +97,18 @@ column's tooltip, or in the card.
   it. Builders with nobody hunting read `building` beside the figure. A hunt by need has no stepper (the server holds
   its count at 0) and says `out` or `hunts when needed`. A pen's `Feed` column is how well fed and where from.
 - **A deadly climate is the first word of the heading line**, in the danger colour, over land, bands and parties.
+- **The heading line's quiet words are one comma-joined lower-case list, no word twice.** A people's, a
+  site's and a leader's name keep their capitals. Every danger word keeps its room. What gives way for it, in order:
+  the other names, `N more` (the card lists everything), then the climate's reading, which goes to hover.
+  A landmark hex is headed by the wonder's name, with the terrain first among the words.
+- **Red is for real danger only**: food under the critical runway, critical morale, a place being lost, a
+  deadly climate, a kit shortfall, a people at war with us, a predator on the herd.
+- **A worked job leads with hands** (`11 hands, +6.8 food`); one nobody works leads with what is there
+  (`30 here`, `90 of 100`). A column too narrow drops `hands` first. The standing amount of a worked job
+  is on hover and in the card. A store with hands on it says what it holds on the line below.
+- **Stores not built are one `Build` column** of links, only those the hex takes today.
+- **A worked herd `Gives` its real rate**; one nobody works `Could give`.
+- **Rates have one decimal, stocks are whole with thousands separated**, and a stepper at 0 reads `no limit`.
 - **The words and figures take the mouse.** They are children of the panel's `STOP` blocker, so a click, wheel or
   right press on them never reaches the map; the painting above lets it through. No panel button takes focus.
 - **The panel reads its facts once a snapshot** (`request_refresh`), also while a stage screen hides it, and reads
@@ -102,7 +119,8 @@ column's tooltip, or in the card.
   and the note moves to the hover.
 - **A name or side that does not fit** has a short form (`name_short`, `side_short`); the whole one
   is on hover.
-- **Columns are ordered** danger, worked, open to work, the rest.
+- **Columns are ordered** danger, warning, worked, open to work, plain facts, `Build` last. `N more` stands on
+  the names' row under the `✕`. A subject with no columns leaves only the heading strip.
 - **The model is rebuilt on a snapshot and the view patches nodes in place**, so a hover survives.
 - **A compose sheet with the detail card hidden** anchors on the band panel's card
   (`DrawerComposeController`).
@@ -131,4 +149,7 @@ the middle of the panel's strip.
   ground has none.
 - **People appear only for work done on the hex.** `hills`, `emmer`, `land0` and `land1` show workers
   and are reached only through `for_land`'s `jobs`.
-- **`pen.webp` shows aurochs**, so only an aurochs pen wears it.
+- **`pen.webp` shows aurochs**, so only an aurochs pen wears it; sheep, goats and ibex wear `sheep_pen`.
+- **A band wears its settlement stage** (`camp`, `village`, `city` for a town or city; `camp` when unknown).
+- **A food store wears `granary`** where nothing else is worked on the hex.
+- **`snow` is drawn darker** (`SHADES`), not a second file.
