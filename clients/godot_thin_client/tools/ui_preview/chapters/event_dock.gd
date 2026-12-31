@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 176
+const EXPECTED_CHECKPOINTS := 181
 
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
@@ -978,6 +978,14 @@ const SHORT_DETAIL_LABEL := "An elder died of cold in Windhollow"
 
 const SHORT_DETAIL := "cause=cold"
 
+## The bar's own states: a turn, a failed order whose headline is a sentence, a headline said twice.
+const BAR_TURN := 7
+const BAR_FAILED := "Work the ground failed"
+const BAR_TWICE := "Scouts home"
+const BAR_OTHER := "Trade done"
+const BAR_WHY := "Nobody stands near enough."
+const BAR_ROWS := 2
+
 ## …and a MEDIUM one, which is the row that pins "not trimmed": long enough that the old hard 210px
 ## column would have ellipsised it, short enough that a default-width strip can pay for it in full.
 ## The long row cannot make that claim — see the walk.
@@ -1716,6 +1724,7 @@ func run(harness) -> void:
 
 	await _battle_focus_states(event_dock)
 	await _pinned_states(event_dock)
+	await _bar_words(event_dock)
 
 	h._hud.screen_layout_changed.disconnect(push_layout)
 	event_dock.queue_free()
@@ -1744,6 +1753,44 @@ func _pinned_states(event_dock: EventDockPanel) -> void:
 	await h._settle()
 	h._assert_hud("…and once the log has been opened the newest leads again (%s)" % _leading_message(event_dock),
 		_leading_message(event_dock) == newest)
+
+## ---- WHAT A ROW ON THE BAR SAYS -----------------------------------------------------------------
+func _bar_words(event_dock: EventDockPanel) -> void:
+	event_dock.set_expanded(false)
+	event_dock.set_recent_count(BAR_ROWS)
+	event_dock.set_detail_level(HudEventVocab.RUNG_ROUTINE)
+	event_dock.reset()
+	var turn := BAR_TURN
+	h.MAIN_SCRIPT.apply_event_dock_frame(event_dock, {"turn": turn, "command_events": [
+		{"tick": turn, "kind": "scout", "faction": 0, "label": BAR_OTHER, "detail": BAR_WHY, "seq": 1},
+		{"tick": turn, "kind": "hunt", "faction": 0, "label": BAR_FAILED, "detail": BAR_WHY, "seq": 2},
+		{"tick": turn, "kind": "scout", "faction": 0, "label": BAR_TWICE, "detail": BAR_WHY, "seq": 3},
+		{"tick": turn, "kind": "scout", "faction": 0, "label": BAR_TWICE, "detail": BAR_WHY, "seq": 4},
+	]}, false)
+	await h._settle()
+	var drawn := _bar_labels(event_dock)
+	h._assert_hud("two alike in a turn are one line, and the next different one takes the other (%s)" % [drawn],
+		drawn == [BAR_TWICE, BAR_FAILED])
+	h._assert_hud("…with both still counted behind the rows (%s)" % event_dock._more_count.text,
+		event_dock._more_count.text == HudEventVocab.MORE_FORMAT % 2)
+	var failed := _preview_dock_row_line(event_dock, BAR_FAILED)
+	h._assert_hud("a failed order says why on the bar, however long its headline",
+		failed != null and failed.get_node_or_null("EventDetail") != null)
+	var short_row := _preview_dock_row_line(event_dock, BAR_TWICE)
+	var why := short_row.get_node_or_null("EventDetail") as Label if short_row != null else null
+	h._assert_hud("a short headline's detail is drawn whole (%s)" % [why.text if why != null else "-"],
+		why != null and why.text == BAR_WHY and why.size.x >= EventDockPanel.natural_label_width(why) - 1.0)
+	h.MAIN_SCRIPT.apply_event_dock_frame(event_dock, {"turn": turn + 1}, true)
+	await h._settle()
+	var tags: Array = event_dock._rows.find_children("EventTurn", "Label", true, false) \
+		.filter(func(tag: Label) -> bool: return tag.visible).map(func(tag: Label) -> String: return tag.text)
+	h._assert_hud("the turn going up tags last turn's rows with it (%s)" % [tags],
+		tags.size() == BAR_ROWS
+			and tags.all(func(text: String) -> bool: return text == HudEventVocab.ROW_TURN_FORMAT % turn))
+
+func _bar_labels(event_dock: EventDockPanel) -> Array:
+	return event_dock._rows.find_children("EventMessage", "Label", true, false) \
+		.map(func(label: Label) -> String: return label.text)
 
 func _leading_message(event_dock: EventDockPanel) -> String:
 	var row := event_dock._rows.get_child(0)

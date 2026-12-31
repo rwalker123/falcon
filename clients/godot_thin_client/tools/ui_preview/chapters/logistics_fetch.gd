@@ -1199,8 +1199,9 @@ func _store_page_states() -> void:
 	h._assert_hud("a store being built reads `Storehouse  40%%` on one line (%s / %s)" % [str(raising_lines), _card_wrap()],
 		raising_lines.size() == 1 and String(raising_lines[0]).replace(NBSP, " ").contains("40%") and _card_wrap().x == _card_wrap().y)
 	await _card(tribe_band, [], HOUSE_X, HOUSE_Y)
-	h._assert_hud("with no store the row stays under the branch's name (%s)" % str(h._hud._drawer._land_lines),
-		not h._hud._drawer._land_lines.filter(func(line: String) -> bool: return line.begins_with("Goods stores")).is_empty())
+	h._assert_hud("with no store the hex offers one under `Build` (%s)" % str(h._hud._drawer._land_lines),
+		h._hud._drawer._land_lines.any(func(line: String) -> bool:
+			return line.begins_with(HudLandPanelVocab.BUILD) and line.contains(HudLandPanelVocab.BUILD_LINKS[GOODS_BRANCH])))
 	await _card(tribe_band, [tribe_store], HOUSE_X, HOUSE_Y)
 	# A TRIBE STORE, looked after: title, owner and workers, reach, chip, goals, Fetch and Stop.
 	var capture := _capture_commands()
@@ -1455,9 +1456,11 @@ func _build_sheet_states() -> void:
 	h._assert_hud("…and no lone number under the picker, no strip row of marks where there is no chip (%s)" % text,
 		not Array(text.split(" | ")).any(func(part: String) -> bool: return part.is_valid_int())
 		and _find_all_meta(sheet, HudWorkVocab.WORK_STRIP_CREW_META).is_empty())
-	h._assert_hud("a hex with no store reads `No store` on the card for either branch (%s)" % str(h._hud._drawer._land_lines),
-		h._hud._drawer._land_lines.any(func(line: String) -> bool: return line.begins_with("Goods stores") and line.ends_with("No store"))
-		and h._hud._drawer._land_lines.any(func(line: String) -> bool: return line.begins_with("Food stores") and line.ends_with("No store")))
+	var build_rows: Array = h._hud._drawer._land_lines.filter(
+		func(line: String) -> bool: return line.begins_with(HudLandPanelVocab.BUILD))
+	h._assert_hud("a hex with no store offers both on one `Build` row (%s)" % [build_rows],
+		build_rows.size() == 1 and String(build_rows[0]).contains(HudLandPanelVocab.BUILD_LINKS[GOODS_BRANCH])
+			and String(build_rows[0]).contains(HudLandPanelVocab.BUILD_LINKS[FOOD_BRANCH]))
 	await h._save("store_build_sheet")
 	var commit := Q.find_meta_node(sheet, HudWidgets.COMPOSE_COMMIT_META) as Button
 	_press(commit)

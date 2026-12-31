@@ -137,6 +137,7 @@ var _log_window_turns: int = LOG_WINDOW_TURNS
 ## The events rect `ScreenLayout` gave (`set_layout`), and whether the screen is a small one. Empty
 ## until a layout arrives, when the block works it out from its own viewport.
 var _layout_rect := Rect2()
+var _under_card := false
 var _small := false
 var _published_height := HEIGHT_UNPUBLISHED
 var _published_glass := true
@@ -319,6 +320,8 @@ func set_retention_turns(turns: int) -> void:
 func set_current_turn(turn: int) -> void:
 	if turn > _current_turn:
 		_current_turn = turn
+		# Rows already drawn are now an earlier turn's, and say so.
+		_render()
 
 ## `band_id` → the client's own name for that band, pushed from the HUD's roster each snapshot.
 ## The sim writes a positional `Band <BandId>` into a demographic event's label because the snapshot
@@ -671,7 +674,7 @@ func _newest_first(a: Dictionary, b: Dictionary) -> bool:
 ## Sets `_pinned_order` as a side effect, which is what `_render_bar` tints the held row from.
 func _bar_rows() -> Array[Dictionary]:
 	_pinned_order = -1
-	var pool := _visible_events()
+	var pool := _folded(_visible_events())
 	var rows: Array[Dictionary] = []
 	if pool.is_empty():
 		return rows
@@ -698,6 +701,17 @@ func _bar_rows() -> Array[Dictionary]:
 	_pinned_order = alert_order
 	return pinned_rows
 
+## `pool` with one line for each headline of a turn: a second of the same is counted and listed, not drawn.
+func _folded(pool: Array[Dictionary]) -> Array[Dictionary]:
+	var said := {}
+	var out: Array[Dictionary] = []
+	for event in pool:
+		var line := "%d|%s" % [int(event["tick"]), _row_label(event)]
+		if not said.has(line):
+			said[line] = true
+			out.append(event)
+	return out
+
 ## The distinct turns present in the visible pool, newest first.
 func _visible_turns(pool: Array[Dictionary]) -> Array[int]:
 	var turns: Array[int] = []
@@ -710,7 +724,10 @@ func _visible_turns(pool: Array[Dictionary]) -> Array[int]:
 # ---- public controls -------------------------------------------------------
 
 ## Where the events stand (`ScreenLayout.EVENTS`, its height ignored) and whether the screen is small.
-func set_layout(rect: Rect2, small: bool) -> void:
+func set_layout(rect: Rect2, small: bool, under_card: bool = false) -> void:
+	if under_card != _under_card:
+		_under_card = under_card
+		_apply_root_visible()
 	if rect.position == _layout_rect.position and is_equal_approx(rect.size.x, _layout_rect.size.x) \
 			and small == _small:
 		return
@@ -720,6 +737,11 @@ func set_layout(rect: Rect2, small: bool) -> void:
 		_inset.add_theme_constant_override("margin_left", int(ScreenLayout.text_inset(small)))
 	_apply_layout()
 	_render()
+
+## The collapsed rows give way to a detail card that stands over them; the open log does not.
+func _apply_root_visible() -> void:
+	if _root != null:
+		_root.visible = not _suppressed and not (_under_card and not _expanded)
 
 ## The depth the collapsed block takes from the top of the room: 0 while hidden. The open log floats
 ## over the map, so opening it moves nothing.
@@ -732,7 +754,7 @@ func set_suppressed(suppressed: bool) -> void:
 		return
 	_suppressed = suppressed
 	if _root != null:
-		_root.visible = not _suppressed
+		_apply_root_visible()
 	_apply_layout()
 	_save_prefs()
 
@@ -751,6 +773,7 @@ func set_expanded(expanded: bool) -> void:
 	if _expanded:
 		_alert_seen = true
 		_log_window_turns = LOG_WINDOW_TURNS
+	_apply_root_visible()
 	_apply_layout()
 	_render()
 
@@ -1017,7 +1040,9 @@ func _make_event_row(event: Dictionary, row_width: float, in_bar: bool = false) 
 	# tokens do: `HudEventVocab.LABEL_ONLY_KINDS`.
 	var detail := "" if HudEventVocab.LABEL_ONLY_KINDS.has(String(event.get("kind", ""))) \
 		else detail_phrase(String(event["detail"]), String(event.get("kind", "")))
-	if _is_settle_site(event) or (in_bar and _is_sentence(_row_label(event))):
+	# A failed order's why is the line's point, however long its headline.
+	var failed := _row_label(event).ends_with(HudEventVocab.FAILED_SUFFIX)
+	if _is_settle_site(event) or (in_bar and not failed and _is_sentence(_row_label(event))):
 		detail = ""
 	var links := _row_links(event)
 

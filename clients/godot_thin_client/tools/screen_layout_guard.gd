@@ -23,12 +23,23 @@ const INSET_CASES: Array = [
 	{SIDE_LEFT: DOCK_FOLDED}, {SIDE_RIGHT: DOCK_FOLDED},
 	{SIDE_TOP: DOCK_FOLDED}, {SIDE_BOTTOM: DOCK_FOLDED},
 ]
-## Events blocks (two rows and the link; one row in the small layout) and corners (small map over
-## orb; the orb alone).
+## Events blocks (two rows and the link; one row in the small layout).
 const EVENTS_NORMAL := 124.0
 const EVENTS_SMALL := 86.0
-const CORNER_WHOLE := Vector2(236, 300)
-const CORNER_ORB := Vector2(136, 136)
+## The corner's parts as the game draws them: the small map and its rail, the turn orb, the gap between them
+## and the word `Map`.
+const CORNER_NAV := Vector2(296, 164)
+const CORNER_TURN := Vector2(116, 128)
+const CORNER_GAP := 4.0
+const MAP_WORD_SIZE := Vector2(36, 44)
+## The panel with columns and without, and the detail card shut and open.
+const PANEL_CASES: Array = [
+	{"open": false, "card": false, "columns": true}, {"open": true, "card": false, "columns": true},
+	{"open": true, "card": false, "columns": false}, {"open": true, "card": true, "columns": true},
+	{"open": true, "card": true, "columns": false},
+]
+## A card lower than this cannot show a form; a room under it is all the card can have.
+const CARD_USABLE := 300.0
 const MIN_CLEAR := Vector2(320, 240)
 
 const BASE := Vector2(1920, 1080)
@@ -54,8 +65,9 @@ func _ready() -> void:
 	_check_factors()
 	for canvas in CANVASES:
 		for insets: Dictionary in INSET_CASES:
-			for open in [false, true]:
-				_check_layout(canvas, insets, open)
+			for state: Dictionary in PANEL_CASES:
+				for map_asked in [false, true]:
+					_check_layout(canvas, insets, state, map_asked)
 	print("%s: %s (%d checks)" % [TAG, "PASS" if _failures == 0 else "%d failure(s)" % _failures, _checks])
 	get_tree().quit(0 if _failures == 0 else 1)
 
@@ -74,12 +86,14 @@ func _check_factors() -> void:
 			"factor_for(%s, %.2f) is %.4f, not %.4f" % [row[0], row[1], got, row[2]])
 
 
-func _check_layout(canvas: Vector2, insets: Dictionary, open: bool) -> void:
+func _check_layout(canvas: Vector2, insets: Dictionary, state: Dictionary, map_asked: bool) -> void:
+	var open: bool = state["open"]
+	var card: bool = state["card"]
 	var small := ScreenLayout.is_small(canvas)
-	var corner := CORNER_ORB if small and open else CORNER_WHOLE
 	var events_height := EVENTS_SMALL if small else EVENTS_NORMAL
-	var layout := ScreenLayout.compute(canvas, insets, events_height, corner, open)
-	var at := "%s insets %s open %s" % [canvas, insets, open]
+	var layout := ScreenLayout.compose(canvas, insets, events_height, CORNER_NAV, CORNER_TURN, CORNER_GAP,
+		MAP_WORD_SIZE, map_asked, open, card, state["columns"])
+	var at := "%s insets %s %s map %s" % [canvas, insets, state, map_asked]
 	var screen := Rect2(Vector2.ZERO, canvas)
 	for key in [ScreenLayout.ROOM, ScreenLayout.EVENTS, ScreenLayout.PANEL, ScreenLayout.PANEL_TEXT,
 			ScreenLayout.CORNER, ScreenLayout.SHEET, ScreenLayout.CLEAR]:
@@ -92,18 +106,22 @@ func _check_layout(canvas: Vector2, insets: Dictionary, open: bool) -> void:
 	var sheet: Rect2 = layout[ScreenLayout.SHEET]
 	var clear: Rect2 = layout[ScreenLayout.CLEAR]
 	var room: Rect2 = layout[ScreenLayout.ROOM]
+	var fills: bool = layout[ScreenLayout.CARD_FILLS]
 	_expect(room.encloses(panel), "%s: panel %s leaves the room %s" % [at, panel, room])
 	_expect(panel.size.x <= ScreenLayout.PANEL_WIDTH and text.size.x > 0.0,
 		"%s: panel %s, text %s" % [at, panel, text])
-	if not small:
+	if open and not fills:
 		_expect(not text.intersects(corner_rect),
 			"%s: panel text %s meets the corner %s" % [at, text, corner_rect])
-	elif open:
-		# Above the panel, or at the room's top where the room has no more than that; never on a top dock.
-		_expect(corner_rect.end.y <= maxf(panel.position.y, room.position.y + corner_rect.size.y),
-			"%s: the orb %s does not stand above the panel %s" % [at, corner_rect, panel])
-	_expect(sheet.end.y <= text.position.y and sheet.size.y > 0.0,
-		"%s: sheet %s meets the panel's heading line %.0f" % [at, sheet, text.position.y])
+	if layout[ScreenLayout.MAP_OFFERED] and map_asked:
+		_expect(corner_rect.end.y <= text.position.y,
+			"%s: the opened map %s reaches into the panel's words %s" % [at, corner_rect, text])
+	if card:
+		_expect(sheet.size.y >= minf(CARD_USABLE, room.size.y),
+			"%s: the card %s is too low to use in %s" % [at, sheet, room])
+		if not fills:
+			_expect(sheet.end.y <= text.position.y,
+				"%s: sheet %s meets the panel's heading line %.0f" % [at, sheet, text.position.y])
 	_expect(clear.size.x >= MIN_CLEAR.x and clear.size.y >= MIN_CLEAR.y,
 		"%s: clear %s is under %s" % [at, clear, MIN_CLEAR])
 	_expect(bool(layout[ScreenLayout.SMALL]) == small, "%s: small flag" % at)

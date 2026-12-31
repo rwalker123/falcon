@@ -139,6 +139,11 @@ static func row_markup(hud: Node, key: String, nth: int = 0) -> String:
 ## The plain text of the row's MARK cell (BBCode tags stripped, spaces trimmed).
 static func mark_cell_text(hud: Node, key: String, nth: int = 0) -> String:
 	var cells := row_markup(hud, key, nth).split("[/cell]")
+	# A card too narrow for a mark column says the crew after the value, in the value's own cell.
+	if cells.size() > 1:
+		var inline := RegEx.create_from_string("\\d+ works? here.*$").search(_plain(String(cells[1])))
+		if inline != null:
+			return inline.get_string()
 	if cells.size() < 3:
 		return ""
 	return _plain(String(cells[2]))
@@ -183,7 +188,8 @@ static func mark_text(hud: Node, key: String, nth: int = 0) -> String:
 	var said := DetailFormat.crew_words(count).replace(NBSP, " ")
 	if not words.begins_with(said):
 		return "?" + words
-	var rest := words.trim_prefix(said).strip_edges()
+	# The warning word after the count is `mark_cell_text`'s to check.
+	var rest := words.trim_prefix(said).trim_prefix(", " + HudSelectionVocab.WARN_WORD_TOO_MANY).strip_edges()
 	return str(count) + (" " + rest if rest != "" else "")
 
 ## True when the warn glyph is wrapped in the WARN ink.

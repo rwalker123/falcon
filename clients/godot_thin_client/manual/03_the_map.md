@@ -58,7 +58,7 @@ Click a hex and a panel rises along the foot of the map, over a painting of that
 
 Its heading names what you have selected. When more than one thing is on the hex, the others stand beside it in fainter letters: click a name to select it, or click the hex again. The land's name is followed by a few words about it.
 
-Under the heading are up to five columns, each one job or thing on the hex: the plants, wood, stone, stores, a sacred site, a road, grazing, a herd. A column whose job is in danger comes first and is written in red (*lost in 2 turns*, *10 sleds short*). What does not fit stands behind **N more**. Stores you could build and have not stand together under **Build**.
+Under the heading are up to five columns, each one job or thing on the hex: the plants, wood, stone, stores, a sacred site, a road, grazing, a herd. A column whose job is in danger comes first and is written in red (*lost in 2 turns*, *10 sleds short*). A job that only needs a look says so in plain letters: *slipping*, *too many* hands, a store *out of reach*, *food spoiling*. What does not fit stands behind **N more**. Stores you could build and have not stand together under **Build**.
 
 - **The big figure** is how many people work it, with what they bring a turn beside it (*11 hands, +6.8 food*). Where nobody works it, the figure is what is there (*30 here*).
 - **A herd or pen your people work** has its own **Hunters** or **Herders** column, apart from the animals.

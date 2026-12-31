@@ -2694,13 +2694,12 @@ func _apply_screen_layout() -> void:
     _refit_floating_cards()
     screen_layout_changed.emit()
 
-## The left column's detail card starts under the events, which stand in the room's top left, and under
-## a band panel docked over the top edge.
+## The left column's detail card starts at the layout's `sheet` top: under the events, or over them when
+## the room is short, and always under a band panel docked over the top edge.
 func _apply_left_column_top_clearance() -> void:
     if left_dock_region == null:
         return
-    var head := _layout.rect(ScreenLayout.EVENTS).end.y if _layout.events_height() > 0.0 \
-        else _layout.rect(ScreenLayout.ROOM).position.y
+    var head := _layout.rect(ScreenLayout.SHEET).position.y
     var clearance := maxf(head - _inset_top, 0.0)
     if _left_dock_margin_top == RIGHT_DOCK_MARGIN_UNCAPTURED:
         _left_dock_margin_top = left_dock_region.get_theme_constant(LEFT_DOCK_MARGIN_TOP)

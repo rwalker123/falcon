@@ -28,6 +28,8 @@ var _glass: GlassLayer = null
 var _beside: Label = null
 var _close: Button = null
 var _pane_rect := Rect2()
+## How far the events' fade reaches down over the card (`0` with no events above it).
+var _head_fade := 0.0
 var _width := 0.0
 var _inset := 0.0
 var _dress_queued := false
@@ -153,10 +155,17 @@ func set_heading(title: String, beside: String) -> void:
 
 # ---- the glass ----------------------------------------------------------------
 
+func set_head_fade(px: float) -> void:
+	if px != _head_fade:
+		_head_fade = px
+		_pane_rect = Rect2()
+
+
 ## The pane follows the card wherever the dock puts it.
 func _process(_delta: float) -> void:
 	if _card == null:
 		return
+	_tidy_divider()
 	var rect := Rect2()
 	if _card.is_visible_in_tree():
 		rect = _card.get_global_rect()
@@ -170,9 +179,21 @@ func _process(_delta: float) -> void:
 		return
 	_pane_rect = rect
 	if rect.has_area():
-		_glass.set_pane(PANE, rect, GlassLayer.card_fades(rect.size, ScreenLayout.CARD_FADE))
+		_glass.set_pane(PANE, rect, GlassLayer.card_fades(rect.size, ScreenLayout.CARD_FADE, _head_fade))
 	else:
 		_glass.clear_pane(PANE)
+
+
+## No hairline with nothing under it.
+func _tidy_divider() -> void:
+	var list := _card.find_child("SubjectList", true, false) as Control
+	var divider := _card.find_child("SubjectDivider", true, false) as Control
+	var body := _card.find_child("SubjectBody", true, false) as Control
+	if list == null or divider == null or body == null:
+		return
+	var wanted := list.visible and body.get_combined_minimum_size().y > 0.0
+	if divider.visible != wanted:
+		divider.visible = wanted
 
 
 static func _scroll_above(node: Node) -> ScrollContainer:

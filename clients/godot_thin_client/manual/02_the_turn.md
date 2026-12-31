@@ -28,7 +28,7 @@ When there are other peoples in the world, the turn waits until every seat is re
 
 ## The event dock
 
-The event dock (toggle with **R**) is the running record of what happened. Its newest lines sit at the top left of the map; **All events** opens the rest. A line from an earlier turn says which (*turn 7*); point at a line for its details. It has two channels: **World**, for things in the game, and **System**, for messages about the game itself. Choose how much it shows:
+The event dock (toggle with **R**) is the running record of what happened. Its newest lines sit at the top left of the map; **All events** opens the rest. A line from an earlier turn says which (*turn 7*); point at a line for its details. An order that failed says why on its line. Two lines alike from one turn show once. It has two channels: **World**, for things in the game, and **System**, for messages about the game itself. Choose how much it shows:
 
 - **Alerts only** — only what needs attention
 - **Notable** — the default

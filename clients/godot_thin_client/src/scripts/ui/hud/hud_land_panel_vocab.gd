@@ -73,6 +73,8 @@ const BAR_PAD := 4.0
 const BAR_INSET := 24.0
 const FIGURE_SIDE_GAP := 6
 const COLUMN_ROW_GAP := 0
+const UNDER_TUCK_TOP := -5
+const UNDER_TUCK_FOOT := -10
 const PIP_ROW := 18.0
 const STEPPER_ROW := 44.0
 const STEPPER_TOP_PULL := -3
@@ -213,3 +215,5 @@ const NEED_WAITING := "hunts when needed"
 const NEEDS_KEEPERS := "needs %d"
 const HUNT := "Hunt"
 const HERDERS := "Herders"
+## …of a pen going hungry.
+const SEND_HERDERS := "Send herders"

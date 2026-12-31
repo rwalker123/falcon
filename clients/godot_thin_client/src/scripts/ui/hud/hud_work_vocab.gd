@@ -3388,7 +3388,11 @@ static func stored_line(improvement: Dictionary, for_card: bool = false) -> Stri
     if for_card:
         # The card's own hazard idiom (`Tended 92% ⚠`): the pair, then the mark; the words ride the hover.
         var pair := STORED_PAIR_FORMAT % [stored_amount(improvement), capacity]
-        return pair + STORE_CARD_HAZARD_SUFFIX if stored_line_is_warn(improvement) else pair
+        if not stored_line_is_warn(improvement):
+            return pair
+        var word := LandPanelModel.lost_words(turns_until_lost(improvement)) if falls_in(improvement) \
+            else store_warn_word(improvement)
+        return pair + STORE_CARD_HAZARD_SUFFIX + ("" if word == "" else " " + word)
     if falls_in(improvement):
         return falls_in_text(improvement)
     var text := WORK_ROW_STORED_FORMAT % [stored_amount(improvement), capacity]
@@ -3404,6 +3408,14 @@ static func store_out_of_reach(improvement: Dictionary) -> bool:
     return int(roundf(float(improvement.get("store_capacity", 0.0)))) > 0 \
         and bool(improvement.get("has_store_owner", false)) \
         and not bool(improvement.get("store_in_reach", false))
+
+## What is amiss with a store short of falling in, `""` where nothing is.
+static func store_warn_word(improvement: Dictionary) -> String:
+    if store_out_of_reach(improvement):
+        return HudSelectionVocab.WARN_WORD_OUT_OF_REACH
+    if not is_goods_store(improvement) and int(roundf(float(improvement.get("store_spoiled", 0.0)))) > 0:
+        return HudSelectionVocab.WARN_WORD_SPOILING
+    return ""
 
 ## Whether the stored line reads WARN: a loss this turn or an owner out of reach. The producer says so;
 ## no surface guesses from the text.

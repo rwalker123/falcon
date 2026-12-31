@@ -39,9 +39,11 @@ const RIVAL_ARMY := "rival_army"
 ## The detail card open over a hex with several jobs, and a compose sheet hung from a column of the panel.
 const DETAIL_CARD := "detail_card"
 const COLUMN_SHEET := "column_sheet"
+## The `Split` form, opened from the panel's own verb.
+const SPLIT_FORM := "split_form"
 ## The detail card over one subject: the picture's name to the selection it is opened on.
 const CARD_OF := {"detail_card_band": "own_band", "detail_card_herd": "wild_herd",
-	"detail_card_rival": "rival_band"}
+	"detail_card_rival": "rival_band", "split_form": "own_band"}
 ## The sizes whose frame time is taken, with the panel over the map and without it, and over how many frames.
 const TIMED_SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(3840, 1050)]
 const TIMED_FRAMES := 240
@@ -51,7 +53,7 @@ const USEC_PER_MSEC := 1000.0
 const KINDS: Array[String] = [
 	NOTHING, "worked_farm", "several_jobs", "wood_or_stone", "bare_land", "water", "own_band",
 	"wild_herd", "pen", "store", "sacred_site", "rival_band", "remembered", "unexplored",
-	DETAIL_CARD, "detail_card_band", "detail_card_herd", "detail_card_rival", COLUMN_SHEET,
+	DETAIL_CARD, "detail_card_band", "detail_card_herd", "detail_card_rival", COLUMN_SHEET, SPLIT_FORM,
 	"canned_food", "canned_morale", "canned_farm_lost", "canned_starving_pen", "canned_rival_army",
 	"canned_remembered",
 	# Last: it opens the order of battle, which is closed again after its picture.
@@ -300,7 +302,9 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	await _settle()
 	_clear_the_screen()
 	var hud: HudLayer = _main.get("hud")
-	if kind == DETAIL_CARD or CARD_OF.has(kind):
+	if kind == SPLIT_FORM:
+		_press_verb(hud, HudComposeVocab.VERB_SPLIT)
+	elif kind == DETAIL_CARD or CARD_OF.has(kind):
 		hud.set_detail_card_open(true)
 	elif kind == COLUMN_SHEET:
 		_press_first_door(hud)
@@ -400,6 +404,18 @@ func _clear_the_screen() -> void:
 	var hud: HudLayer = _main.get("hud")
 	hud.stage().reset()
 	(hud.get("_telling") as TellingPanel).visible = false
+
+
+## Press one of the panel's band verbs, found by the word it wears.
+func _press_verb(hud: HudLayer, verb_id: StringName) -> void:
+	var word := String(HudComposeVocab.verb_for_id(verb_id)[HudComposeVocab.VERB_KEY_TOOLTIP])
+	var view: LandPanel = (hud.get("_landpanel") as LandPanelController).view
+	for child in view.find_child("Verbs", true, false).get_children():
+		var button := child as Button
+		if button != null and button.text == word and not button.disabled:
+			button.pressed.emit()
+			return
+	_fail("no '%s' verb to press on this band" % word)
 
 
 ## Press the first column name that opens a sheet.

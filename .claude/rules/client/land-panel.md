@@ -50,7 +50,11 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
   176 from the foot, so the heading line stays put under a bottom-docked band panel.
 - **`clear` never falls below 320x240**, and then lies under the events or the panel. A bottom or top
   dock at 720 high leaves less room than the panel and a map view need together.
-- **The detail card rises over the events** rather than shrink below `SHEET_MIN_HEIGHT`.
+- **The detail card rises over the events** rather than stand lower than `CARD_MIN_HEIGHT` (the collapsed
+  rows are then hidden). Where even that leaves less, the card takes the whole room and the panel is not drawn
+  until the card closes; its foot is then not faded, and it scrolls to the form of an open verb.
+- **The corner never meets the panel's words**: where it cannot stand above them, the words, verbs and ✕ end to
+  its left, and `Map` is offered only where the opened map fits above them.
 - **The small layout's text ends at the room's right edge less 20**, or at the panel's edge when the
   panel is narrower than the room.
 - `cargo xtask screen-layout-guard` checks every canvas and dock edge, and `UiScaler`'s size rule.
@@ -103,9 +107,17 @@ column's tooltip, or in the card.
   A landmark hex is headed by the wonder's name, with the terrain first among the words.
 - **Red is for real danger only**: food under the critical runway, critical morale, a place being lost, a
   deadly climate, a kit shortfall, a people at war with us, a predator on the herd.
-- **A worked job leads with hands** (`11 hands, +6.8 food`); one nobody works leads with what is there
-  (`30 here`, `90 of 100`). A column too narrow drops `hands` first. The standing amount of a worked job
-  is on hover and in the card. A store with hands on it says what it holds on the line below.
+- **A job's figure line is its hands, a comma and one thing**: the danger (`lost in 2 turns`, `1 axe short`, red),
+  else the warning word, else what it is doing (`building, 3 turns`), else what it brings (`+6.8 food`). What that
+  pushes out is in the hover; a pair too long for the column puts the second part on the line under. One nobody
+  works leads with what is there (`30 here`, `90 of 100`), a paused build reads `0 building`, and a store with
+  hands on it says what it holds on the line below.
+- **The column has 124 px under the heading line.** With the second part on its own line the note loses its
+  stepper-height box; with a stepper under it too, that line gives up the spare height round its letters
+  (`UNDER_TUCK_TOP`/`UNDER_TUCK_FOOT`), so the figures stay level with their neighbours.
+- **Warning words are main ink, never a glyph** (`HudSelectionVocab.WARN_WORD_*`): `slipping` (a rung going back with
+  nothing yet to lose, or short of a good), `too many`, `out of reach`, `food spoiling`. The card's matching rows say
+  the same words.
 - **Stores not built are one `Build` column** of links, only those the hex takes today.
 - **A worked herd `Gives` its real rate**; one nobody works `Could give`.
 - **Rates have one decimal, stocks are whole with thousands separated**, and a stepper at 0 reads `no limit`.
@@ -115,6 +127,10 @@ column's tooltip, or in the card.
   again when `panel_allowed_changed` fires.
 - **The stepper sets the row's Max** through `BandPanelController.set_source_max`, and shows only
   where one band of the player's works the job and no chief runs it.
+- **Only one `N more`**: the columns' own outranks the heading's.
+- **A herd's phase goes unsaid only when thriving** under predators or in a starving pen, whose verb reads
+  `Send herders`. The Hunters / Herders hover carries the standing summary of the hunt.
+- **A rival's strength has a bar only beside our own figure.**
 - **A column has one line under the figure.** A stepper takes the place of the bar and the note,
   and the note moves to the hover.
 - **A name or side that does not fit** has a short form (`name_short`, `side_short`); the whole one

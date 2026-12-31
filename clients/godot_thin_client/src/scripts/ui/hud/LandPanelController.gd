@@ -12,6 +12,9 @@ const FP = HudComposeVocab.FORAGE_FORECAST_PREFIX
 
 var view: LandPanel = null
 
+## Frames between a verb press and its form standing where it will.
+const FORM_SETTLE_FRAMES := 3
+
 var _hud: CanvasLayer = null
 var _layout: ScreenLayoutController = null
 var _selection: HudSelectionState = null
@@ -35,6 +38,8 @@ var _item_names: Dictionary = {}
 var _card_open := false
 ## The card was opened to hold a band verb's form, and closes when the form goes.
 var _card_from_verb := false
+## The verb whose form the open card has been scrolled to.
+var _form_shown := ""
 ## How many times the facts were read and the panel laid out; a harness reads both.
 var refresh_count := 0
 var place_count := 0
@@ -143,6 +148,7 @@ func refresh() -> void:
 	var open := not _selection.tile_info().is_empty()
 	_layout.set_panel_open(open)
 	_sync_card()
+	_follow_form()
 	refresh_count += 1
 	# The facts are read even while a stage screen hides the panel, so closing it never shows old ones.
 	if open:
@@ -165,7 +171,7 @@ func refresh() -> void:
 func _place() -> void:
 	if view == null:
 		return
-	var shown := not _selection.tile_info().is_empty() and _layout.panel_shown()
+	var shown := not _selection.tile_info().is_empty() and _layout.panel_drawn()
 	view.visible = shown
 	_sync_card()
 	if not shown:
@@ -187,13 +193,51 @@ func _sync_card() -> void:
 	if not shown:
 		return
 	var sheet := _layout.rect(ScreenLayout.SHEET)
-	var bottom := (_dock.get_parent() as Control).get_global_rect().end.y
+	var bottom := minf((_dock.get_parent() as Control).get_global_rect().end.y,
+		_dock.get_viewport_rect().size.y)
 	var margin := _dock_bottom_margin
 	if sheet.has_area():
-		# The words stop a fade's depth above the card's foot; the glass fades over that depth.
-		margin = maxi(int(bottom - sheet.end.y + ScreenLayout.CARD_FADE), _dock_bottom_margin)
+		# The words stop a fade's depth above the card's foot; the glass fades over that depth. A card that
+		# takes the whole room ends at a docked panel or the screen, and keeps the depth for its words. The
+		# two margins never add to more than the room, or the row would grow a little at every refresh.
+		var fade := 0.0 if _layout.card_fills() else ScreenLayout.CARD_FADE
+		margin = maxi(int(bottom - sheet.end.y + fade), _dock_bottom_margin)
+		margin = mini(margin, maxi(int(bottom - sheet.position.y - ScreenLayout.CARD_FADE), 0))
 		_card_look.stand_in(sheet.size.x, ScreenLayout.text_inset(_layout.is_small()))
+		_card_look.set_head_fade(0.0 if _layout.card_over_events() or _layout.events_rect().size.y <= 0.0
+			else GlassLayer.EVENTS_FOOT)
 	_dock.add_theme_constant_override("margin_bottom", margin)
+
+
+## A verb's form opens under the card's own facts, so a short card is scrolled down to it.
+func _follow_form() -> void:
+	var mission := _compose.verb_mission() if _card_open and _compose.has_verb() else ""
+	if mission == _form_shown:
+		return
+	_form_shown = mission
+	if mission != "":
+		_scroll_to_form()
+
+
+func _scroll_to_form() -> void:
+	# The form is laid out, and the card stood in its new rect, over the next frames.
+	for _frame in FORM_SETTLE_FRAMES:
+		await _tile_panel.get_tree().process_frame
+	# Only where the card has the whole room, whose head the heading and the list would otherwise fill.
+	if not _layout.card_fills():
+		return
+	var form: Control = null
+	for node: Node in _tile_panel.find_children("*", "Control", true, false):
+		if node.has_meta(HudWidgets.VERB_FORM_META) and (node as Control).is_visible_in_tree():
+			form = node as Control
+	var at: Node = form.get_parent() if form != null else null
+	# A snapshot may rebuild the form between two frames; the scroll stops there.
+	while at != null and is_instance_valid(form):
+		var scroll := at as ScrollContainer
+		if scroll != null:
+			scroll.scroll_vertical += int(form.global_position.y - scroll.global_position.y)
+			await _tile_panel.get_tree().process_frame
+		at = at.get_parent()
 
 
 # ---- facts --------------------------------------------------------------------
@@ -362,7 +406,8 @@ func _ground_words(tile: Dictionary) -> Array:
 		out.append(_quiet(String(chips["site"])))
 	for tag: String in String(chips.get("tags", "")).to_lower().split(V.CLIMATE_JOIN, false):
 		out.append(_quiet(tag))
-	if chips.has("habitability"):
+	var water := (int(tile.get("tags_mask", 0)) & MapView.PASTURE_WATER_TAG) != 0
+	if chips.has("habitability") and not water:
 		var rating := String(chips["habitability"]).to_lower()
 		out.append(_quiet(String(V.HABITABILITY_WORDS.get(rating, rating))))
 	return out
@@ -444,9 +489,10 @@ func _assignment(band: Dictionary, kind: String, x: int, y: int, herd_id: String
 ## (only for a job exactly one band works and the player crews).
 func _job_rows(kind: String, x: int, y: int, herd_id: String, material: String,
 		never_renews: bool) -> Dictionary:
-	var out := {"kit_short": "", "chief": "", "stepper": {}}
+	var out := {"kit_short": "", "chief": "", "stepper": {}, "wasted": false}
 	var bands := _bands_on(kind, x, y, herd_id, material)
 	var by_need := false
+	var chief_owned := false
 	for band: Dictionary in bands:
 		by_need = by_need or bool(band_need_row(band, kind, herd_id))
 		var assignment := _assignment(band, kind, x, y, herd_id, material)
@@ -454,10 +500,14 @@ func _job_rows(kind: String, x: int, y: int, herd_id: String, material: String,
 			assignment.get(SourceForecast.ASSIGNMENT_KIT_TOE_KEY, []) as Array, _item_names)
 		if out["kit_short"] == "" and not short.is_empty():
 			out["kit_short"] = HudOrdersVocab.kit_items_text(short)
-		if out["chief"] == "" and bool(assignment.get(HudOrdersVocab.ROW_CHIEF_OWNED_KEY, false)):
-			out["chief"] = V.SENDS_THEM % _chief_sends(band)
+		out["wasted"] = out["wasted"] or _dcc.row_overstaffed(assignment, kind)
+		if bool(assignment.get(HudOrdersVocab.ROW_CHIEF_OWNED_KEY, false)):
+			chief_owned = true
+			# Said of hands that are there to be sent.
+			if out["chief"] == "" and int(assignment.get("workers", 0)) > 0:
+				out["chief"] = V.SENDS_THEM % _chief_sends(band)
 	# A need row holds no standing workers, so there is no count to set.
-	if bands.size() != 1 or out["chief"] != "" or by_need:
+	if bands.size() != 1 or chief_owned or by_need:
 		return out
 	var band: Dictionary = bands[0]
 	var key := _band_labor.pending_key(kind, x, y, herd_id, material)
@@ -510,9 +560,9 @@ func _brings(kind: String, x: int, y: int, herd_id: String, material: String = "
 		return V.RATE_FOOD % LandPanelModel.rate(food)
 	var goods: Dictionary = {}
 	for band: Dictionary in _bands_on(kind, x, y, herd_id, material):
-		var assignment := _assignment(band, kind, x, y, herd_id, material)
-		if not bool(assignment.get("has_yield", false)):
-			continue
+		var assignment := _assignment(band, kind, x, y, herd_id, material).duplicate()
+		if not assignment.has("has_yield"):
+			assignment["has_yield"] = assignment.has("actual_yield")
 		var readout := SourceForecast.source_yield_readout(assignment, kind,
 			HudDepositVocab.published_useful_cutters(assignment))
 		for row: Dictionary in readout.get("material_rows", []):
@@ -528,6 +578,15 @@ func _brings(kind: String, x: int, y: int, herd_id: String, material: String = "
 
 func _whole(value: float) -> String:
 	return HudArmyVocab.grouped(roundi(value))
+
+
+## The warning word of a worked source: a rung going back with nothing yet to lose, else hands past what
+## the take needs.
+func _warn_word(src: Dictionary, prefix: String, wasted: bool) -> String:
+	var slipping := SourceForecast.is_under_kept(src, prefix) or DetailFormat.rung_material_is_short(src, prefix)
+	if slipping and _lost_turns(src, prefix) < 0:
+		return HudSelectionVocab.WARN_WORD_SLIPPING
+	return HudSelectionVocab.WARN_WORD_TOO_MANY if wasted else ""
 
 
 func _lost_turns(src: Dictionary, prefix: String) -> int:
@@ -555,7 +614,8 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 		return {}
 	var name := LandPanelModel.sentence_case(_plant_name(tile))
 	if remembered:
-		return LandPanelModel.column("forage", name, {"figure": V.UP_TO % _whole(capacity)})
+		return LandPanelModel.column("forage", name,
+			{"name_short": _plant_short_name(tile), "figure": V.UP_TO % _whole(capacity)})
 	var crew := _card.forage_site_crew(tile)
 	var open := _dcc.forage_door_open(tile)
 	var rows := _job_rows(SourceForecast.LABOR_KIND_FORAGE, x, y, "", "", false)
@@ -581,6 +641,7 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 		"name_short": _plant_short_name(tile), "crew": crew, "stock": building,
 		"amount": _whole(float(tile.get("patch_biomass", 0.0))), "amount_side": V.OF % _whole(capacity),
 		"brings": _brings(SourceForecast.LABOR_KIND_FORAGE, x, y, ""),
+		"warn": _warn_word(tile, FP, bool(rows["wasted"])),
 		"lost": _lost_turns(tile, FP), "kit_short": rows["kit_short"], "note": note,
 		"name_action": door, "stepper": rows["stepper"],
 		"tooltip": HudFormat.join_tooltip_lines(tip_lines)})
@@ -647,6 +708,7 @@ func _deposit_column(working: Dictionary, remembered: bool) -> Dictionary:
 	return LandPanelModel.job_column({"id": id, "name": name, "crew": crew, "amount": _whole(stock),
 		"amount_side": amount_side,
 		"brings": _brings(HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material), "lost": lost,
+		"warn": _warn_word(working, P, bool(rows["wasted"])),
 		"kit_short": rows["kit_short"], "note": note, "name_action": door, "stepper": rows["stepper"],
 		"tooltip": HudFormat.join_tooltip_lines(tip_lines)})
 
@@ -680,12 +742,12 @@ func _store_columns(tile: Dictionary) -> Array:
 		var side := String(model["rung_name"])
 		var amount := ""
 		var amount_side := ""
-		var warned := false
+		var warn := ""
 		var lost := -1
 		var tip := String(model.get("crew_words", ""))
 		if not store.is_empty():
 			var held: Dictionary = store["improvement"]
-			warned = HudWorkVocab.stored_line_is_warn(held)
+			warn = HudWorkVocab.store_warn_word(held)
 			tip = HudWorkVocab.store_card_hover(held, String(store["owner_name"]), float(store["shelf_life"]))
 			if int(held.get("store_capacity", 0.0)) > 0:
 				amount = HudArmyVocab.grouped(HudWorkVocab.stored_amount(held))
@@ -697,10 +759,9 @@ func _store_columns(tile: Dictionary) -> Array:
 		# With hands on it, what it holds stands under them.
 		var column := LandPanelModel.job_column({"id": "store:%s" % branch, "name": row_key, "crew": crew,
 			"amount": amount, "amount_side": amount_side, "note": side if crew > 0 and amount != "" else "",
-			"stock": "" if amount != "" else side, "lost": lost, "name_action": door, "tooltip": tip})
+			"stock": "" if amount != "" else LandPanelModel.lower_first(side), "lost": lost, "warn": warn,
+			"keeps_amount": true, "name_action": door, "tooltip": tip})
 		column["name_tooltip"] = HudTileVocab.refusal_hover(model["refusal"]) if door.is_empty() else ""
-		if warned and lost < 0:
-			column["rank"] = V.RANK_WARNING
 		out.append(column)
 	if not links.is_empty():
 		out.append(LandPanelModel.column("build", V.BUILD, {"links": links, "rank": V.RANK_BUILD}))
@@ -813,7 +874,8 @@ func _unit_facts(unit: Dictionary) -> Dictionary:
 		"figure": V.PERCENT % roundi(output * 100.0),
 		"note": V.LOW_MORALE if why_morale else "",
 		"note_tone": LookStyle.Tone.DANGER if morale_low else LookStyle.Tone.QUIET,
-		"rank": V.RANK_WARNING if why_morale else V.RANK_PLAIN}))
+		# Its usual place, moved up only when morale is what the player has to act on.
+		"rank": V.RANK_WARNING if why_morale and morale_low else V.RANK_PLAIN}))
 	var verbs: Array = []
 	var band_entity := int(unit.get("entity", -1))
 	for verb: Dictionary in HudComposeVocab.BAND_VERBS:
@@ -951,22 +1013,24 @@ func _sighted_columns(units: Array, camp: Dictionary, turn: int) -> Array:
 	var strength := LandPanelModel.column("strength", V.STRENGTH, {"side": V.UNKNOWN})
 	if strength_known:
 		var mine := int(camp.get(HudArmyVocab.ENEMY_RECON_STRENGTH_KEY, -1))
-		var ceiling := float(maxi(strength_high, mine))
 		strength = LandPanelModel.column("strength", V.STRENGTH, {
 			"figure": HudArmyVocab.grouped_range(strength_low, strength_high),
-			"bar": LandPanelModel.bar(strength_high, ceiling,
-				float(mine) if mine >= 0 else LookStyle.BAR_NO_MARK),
+			# A bar says how theirs stands to ours, so there is none without ours.
+			"bar": {} if mine < 0
+				else LandPanelModel.bar(strength_high, float(maxi(strength_high, mine)), float(mine)),
+			"keep_bar_row": true,
 			"note": "" if mine < 0 else V.RIVAL_STRENGTH % [
 				String(camp.get(HudArmyVocab.ENEMY_RECON_NAME_KEY, V.RIVAL_STRENGTH_CAMP)), HudArmyVocab.grouped(mine)]})
 	var columns: Array = [strength,
-		_plain("soldiers", V.SOLDIERS, HudArmyVocab.grouped_range(low, high), arms)]
+		LandPanelModel.column("soldiers", V.SOLDIERS,
+			{"figure": HudArmyVocab.grouped_range(low, high), "note": arms, "keep_bar_row": true})]
 	var state := V.STATE
 	var word := readiness
 	if tired:
 		word = HudArmyVocab.READINESS_CHIP_TIRED
 	if word != "" or wounded:
 		columns.append(LandPanelModel.column("state", state, {"side": word,
-			"note": V.WOUNDED if wounded else ""}))
+			"note": V.WOUNDED if wounded else "", "keep_bar_row": true}))
 	var in_sight := bool(lead.get("in_sight", true))
 	columns.append(LandPanelModel.column("sure", V.HOW_SURE, {
 		"pips": {"filled": roundi(clampf(certainty, 0.0, 1.0) * LookStyle.PIP_COUNT), "count": LookStyle.PIP_COUNT},
@@ -990,10 +1054,11 @@ func _herd_facts(selected: Dictionary) -> Dictionary:
 	var phase := String(herd.get("ecology_phase", "")).strip_edges().to_lower()
 	var quiet: Array = []
 	var predator := DetailFormat.predator_display_name(herd, P, _band_labor.world_herds())
+	var starving := RungQuotes.is_enclosed(herd) and PenStatus.is_starving(PenStatus.fed_fraction(herd))
 	if predator != "":
-		# Said instead of how the herd is doing.
 		quiet.append(_quiet(V.EATING % _plural_species(predator), LookStyle.Tone.DANGER))
-	elif phase != "":
+	# Only a thriving herd goes unsaid: under predators, or with its feed in danger.
+	if phase != "" and not (phase == V.PHASE_THRIVING and (predator != "" or starving)):
 		# Red only for a herd being lost.
 		var low := phase == V.PHASE_COLLAPSING
 		quiet.append(_quiet(DetailFormat.ecology_phase_label(phase).trim_prefix("⚠ ").to_lower(),
@@ -1041,11 +1106,18 @@ func _herd_facts(selected: Dictionary) -> Dictionary:
 	var verbs: Array = []
 	# A worked herd is opened by its workers' name, so the heading line does not say it twice.
 	if _dcc.herd_compose_available(herd) and workers.is_empty():
-		verbs.append(_verb(V.HERDERS if _dcc.herd_is_managed(herd) else V.HUNT,
+		var word: String = V.HUNT
+		if _dcc.herd_is_managed(herd):
+			word = V.SEND_HERDERS if starving else V.HERDERS
+		verbs.append(_verb(word,
 			{V.ACTION: V.ACT_HERD, "herd": herd_id}, true, "",
 			_dcc.is_compose_sheet_open() and _compose.kind() == ComposeState.KIND_HERD))
+	var painting := HudPaintingVocab.for_herd(String(herd.get("label", species)), RungQuotes.is_enclosed(herd))
+	# A pen whose animal has no painting stands on its ground's.
+	if painting.is_empty() and RungQuotes.is_enclosed(herd):
+		painting = HudPaintingVocab.for_land(int(_selection.tile_info().get("terrain_id", -1)))
 	return {"kind": V.KIND_HERD, "heading": species, "quiet": quiet, "columns": columns, "verbs": verbs,
-		"painting": HudPaintingVocab.for_herd(String(herd.get("label", species)), RungQuotes.is_enclosed(herd))}
+		"painting": painting}
 
 
 ## The people on a herd or pen (`{}` when none of our bands holds a row on it): hands, what a pen needs, who
@@ -1058,7 +1130,9 @@ func _herd_workers(herd: Dictionary, herd_id: String, crew: int, rows: Dictionar
 	if crew <= 0 and not held and not bool(by_need["need"]):
 		return {}
 	var needed := int(herd.get("herders_needed", 0))
-	var lines: Array[String] = [_card.herd_site_words(herd)]
+	# The standing summary: too many hunters, a take past the regrowth, an upkeep good short.
+	var lines: Array[String] = [_card.herd_site_words(herd),
+		String(_dcc.herd_standing_facts(herd_id).get("hover", ""))]
 	var note := String(rows["chief"])
 	if needed > 0:
 		var needs := V.NEEDS_KEEPERS % needed
@@ -1071,6 +1145,7 @@ func _herd_workers(herd: Dictionary, herd_id: String, crew: int, rows: Dictionar
 	var job := {"id": "workers",
 		"name": HudComposeVocab.HERD_CREW_LABEL if _dcc.herd_is_managed(herd) else HudComposeVocab.HUNT_CREW_LABEL,
 		"crew": crew, "held": held, "kit_short": rows["kit_short"], "note": note, "name_action": door,
+		"warn": _warn_word(herd, P, bool(rows["wasted"])), "lost": _lost_turns(herd, P),
 		"stepper": rows["stepper"], "tooltip": HudFormat.join_tooltip_lines(lines)}
 	# Builders with nobody hunting: the figure is theirs, and says so.
 	if crew > 0 and _card.herd_site_hunters(herd) <= 0:

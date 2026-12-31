@@ -943,9 +943,15 @@ func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
         _add_row_hover(ctx, DetailFormat.SACRED_GROUND_ROW, DetailFormat.sacred_sources_sentence(tile_info))
         if not belief_model.is_empty() and bool(belief_model["door"]):
             segs.append([sacred_start, lines.size(), LAND_GROUP_BRANCH])
+    # Stores nobody has started, on ground that takes one, share one `Build` row of links.
+    var links: Array[String] = []
     for model in models:
         var row_key := String(model["row_key"])
         if row_key == DetailFormat.SACRED_GROUND_ROW:
+            continue
+        if _is_unstarted_store(tile_info, model):
+            links.append(DetailFormat.door_wrap(HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_TILE,
+                String(model["branch"])), "[u]%s[/u]" % HudLandPanelVocab.BUILD_LINKS[String(model["branch"])]))
             continue
         var branch_start := lines.size()
         var base_line := "%s: %s" % [row_key, String(model["rung_name"])]
@@ -960,6 +966,16 @@ func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
                 String(store["owner_name"]), float(store["shelf_life"])))
         if bool(model["door"]):
             segs.append([branch_start, lines.size(), LAND_GROUP_BRANCH])
+    if not links.is_empty():
+        segs.append([lines.size(), lines.size() + 1, LAND_GROUP_BRANCH])
+        lines.append("%s: %s" % [HudLandPanelVocab.BUILD, HudLandPanelVocab.SIDE_JOIN.join(links)])
+
+## A store branch with nothing built, nobody on it and a sheet to start one from here.
+func _is_unstarted_store(tile_info: Dictionary, model: Dictionary) -> bool:
+    var branch := String(model["branch"])
+    return HudLandPanelVocab.BUILD_LINKS.has(branch) and bool(model["door"]) and int(model["crew"]) <= 0 \
+        and _own_store_at(tile_info, branch).is_empty() and _band_labor.tile_improvement_at(
+            int(tile_info.get("x", -1)), int(tile_info.get("y", -1)), branch).is_empty()
 
 ## The roster's item names, for the card's goods.
 var _item_names: Dictionary = {}
@@ -1216,6 +1232,9 @@ func _tile_terrain_lines(tile_info: Dictionary,
                         else HudWorkVocab.site_crew(cutters, cutting_builders),
                     bool(working_facts.get("warn", false)))
                 mark["recount"] = func() -> int: return _deposit_crew(working)
+                mark["word"] = _drawercompose.standing_overstaff_word(HudConst.LABOR_KIND_EXTRACT,
+                    HudDepositVocab.tile_of(working).x, HudDepositVocab.tile_of(working).y,
+                    HudDepositVocab.material_of(working))
                 mark["hover_key"] = HudDepositVocab.material_label(working)
                 mark["words"] = working_words
                 mark["rewords"] = func() -> String: return _deposit_words(working)
@@ -1326,6 +1345,8 @@ func _tile_terrain_lines(tile_info: Dictionary,
         if ctx != null:
             ctx.door_crews[lines.size()] = {
                 "crew": forage_crew, "warn": bool(forage_facts.get("warn", false)),
+                "word": _drawercompose.standing_overstaff_word(SourceForecast.LABOR_KIND_FORAGE,
+                    int(tile_info.get("x", -1)), int(tile_info.get("y", -1)), ""),
                 "recount": func() -> int: return _crew_on_forage(tile_info),
                 "hover_key": HudFloraVocab.FORAGING_KEY, "words": forage_words,
                 "rewords": func() -> String: return _forage_words(tile_info)}

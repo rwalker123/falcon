@@ -10,7 +10,7 @@ extends RefCounted
 ## every later frame would carry.
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 300
+const EXPECTED_CHECKPOINTS := 301
 ## A scroll offset past the end of any card; the scroll clamps it.
 const SCROLL_END := 100000
 
@@ -25,12 +25,15 @@ const VictoryChapter := preload("res://tools/ui_preview/chapters/victory_choice.
 const StoryFx := preload("res://tools/ui_preview/chapters/camp_story_fixtures.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const ProductionChapter := preload("res://tools/ui_preview/chapters/production_overlay.gd")
 
 ## The real room: a 1920x1080 window with the band panel docked left at its own width, and the region that leaves.
 const REAL_WINDOW := Vector2i(1920, 1080)
 ## (The left column is the detail card's, its faded edge included.)
 const REAL_ROOM_WIDTH := 572.0
+## …and what a stage screen itself gets there, the card being away while it is open.
+const REAL_OPEN_WIDTH := 1132.0
 ## Where the knowledge checks park the list, and how many knowledges they leave finished so the rest are learning.
 ## The strip check's room: wide enough for every tab, then the share of its own width it is narrowed to.
 const STRIP_ROOM_WIDE := 1200.0
@@ -585,14 +588,22 @@ func _real_room(stage: StageController) -> void:
 	var canvas: Vector2i = h._canvas_size
 	h._canvas_size = REAL_WINDOW
 	await _reserve(BandCityPanel.PANEL_WIDTH)
+	h._show_tile(BaseFx.food_tile_fixture())
+	h._hud.set_detail_card_open(true)
+	await h._settle()
 	var room: Rect2 = stage.region().get_global_rect()
-	h._assert_hud("room: 1920x1080 with the band panel docked left leaves %.0f (%.0f)"
+	h._assert_hud("room: 1920x1080, the band panel docked left and the card open leave %.0f (%.0f)"
 			% [REAL_ROOM_WIDTH, room.size.x], is_equal_approx(room.size.x, REAL_ROOM_WIDTH))
 	_stage_knowledge()
 	h._hud.open_knowledge_panel()
 	await h._settle()
 	await h._settle()
 	_assert_inside("room knowledge", _knowledge_panel())
+	# A stage screen puts the panel and the card away, so the column the card held is its room too.
+	var open_room: Rect2 = stage.region().get_global_rect()
+	h._assert_hud("room: with the knowledge screen open the card is away and the screen has %.0f (%.0f)"
+			% [REAL_OPEN_WIDTH, open_room.size.x],
+		not h._hud.tile_panel.is_visible_in_tree() and is_equal_approx(open_room.size.x, REAL_OPEN_WIDTH))
 	await h._save("stage_room_knowledge_list")
 	await _knowledge_kit._press_tab(AREA_FOOD)
 	_assert_inside("room knowledge area", _knowledge_panel())

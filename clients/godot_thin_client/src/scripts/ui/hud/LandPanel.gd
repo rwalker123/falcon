@@ -328,7 +328,8 @@ func _set_heading(width: float) -> void:
 		for part: Dictionary in parts:
 			lit_row += _heading_width(part) + V.HEADING_GAP
 		var more_width := _heading_width({"text": V.MORE % (names.size() - shown.size()), "big": true})
-		if shown.size() < names.size() and lit_row + more_width + held <= width:
+		# Never a second "N more" beside the columns' own.
+		if shown.size() < names.size() and lit_row + more_width + held <= width and int(_model.get("more", 0)) == 0:
 			parts.append({"text": V.MORE % (names.size() - shown.size()), "action": {V.ACTION: V.ACT_MORE},
 				"tone": LookStyle.Tone.QUIET, "tooltip": "", "big": true})
 	else:
@@ -502,6 +503,9 @@ class Column:
 	var _figure_row: HBoxContainer = null
 	var _figure: Label = null
 	var _side: Label = null
+	var _tail: Label = null
+	var _tail_under: Label = null
+	var _under_box: MarginContainer = null
 	var _bar_slot: Control = null
 	var _bar: LookStyle.LookBar = null
 	var _pips: LookStyle.LookPips = null
@@ -546,9 +550,25 @@ class Column:
 		drop.add_theme_constant_override("margin_top", roundi(
 			LookStyle.strong_font().get_ascent(LookStyle.FIGURE_SIZE)
 			- LookStyle.text_font().get_ascent(LookStyle.SIDE_SIZE)))
-		drop.add_child(_side)
+		var words := HBoxContainer.new()
+		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		words.add_theme_constant_override("separation", V.FIGURE_SIDE_GAP)
+		words.add_child(_side)
+		_tail = LookStyle.text(LookStyle.SIDE_SIZE)
+		_tail.clip_text = true
+		_tail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_tail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.add_child(_tail)
+		drop.add_child(words)
 		_figure.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		_figure_row.add_child(drop)
+		_tail_under = LookStyle.text(LookStyle.NOTE_SIZE)
+		_tail_under.clip_text = true
+		_tail_under.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_under_box = MarginContainer.new()
+		_under_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_under_box.add_child(_tail_under)
+		add_child(_under_box)
 		_bar_slot = Control.new()
 		_bar_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_bar_slot.custom_minimum_size.y = V.EXTRA_ROW
@@ -645,6 +665,8 @@ class Column:
 				_side.text = ""
 				note = side
 		_side.add_theme_color_override("font_color", LookStyle.color_of(data.get("side_tone", LookStyle.Tone.INK)))
+		var under := _set_tail(String(data.get("tail", "")), data.get("tail_tone", LookStyle.Tone.INK),
+			width - figure_width, tip)
 		_figure_row.visible = figure != "" or side != ""
 		_hover(_side, tip if tip != "" else side)
 		_hover(_figure, tip)
@@ -661,7 +683,8 @@ class Column:
 				note = ""
 				_hover(_side, tip)
 				_hover(_figure, tip)
-		_bar_slot.visible = not (bar.is_empty() and pips.is_empty())
+		_bar_slot.visible = not (bar.is_empty() and pips.is_empty()) \
+			or (bool(data.get("keep_bar_row", false)) and not under)
 		if not bar.is_empty():
 			if _bar == null:
 				_bar = LookStyle.bar(0.0, 1.0)
@@ -693,7 +716,40 @@ class Column:
 		_note.custom_minimum_size = Vector2(width, 0.0 if _bar_slot.visible else LookStyle.STEPPER_HIT.y)
 		_note.add_theme_color_override("font_color", LookStyle.color_of(data.get("note_tone", LookStyle.Tone.INK)))
 		_hover(_note, tip if tip != "" else note)
+		# A second warning line takes its room from the other rows' spare height, or the column would pass
+		# the panel's foot.
+		if under:
+			_note.custom_minimum_size.y = 0.0
+		# With a stepper under it too, the warning line gives up the spare height round its letters.
+		var tucked := under and not stepper.is_empty()
+		_under_box.visible = under
+		_under_box.add_theme_constant_override("margin_top", V.UNDER_TUCK_TOP if tucked else 0)
+		_under_box.add_theme_constant_override("margin_bottom", V.UNDER_TUCK_FOOT if tucked else 0)
 		reset_size()
+
+	## `tail` after the words beside the figure; where the two do not fit, on the line under. Returns
+	## whether it went under.
+	func _set_tail(tail: String, tone: LookStyle.Tone, room: float, tip: String) -> bool:
+		var beside := "%s," % _side.text
+		var wide := _side.get_theme_font("font")
+		var size_px := _side.get_theme_font_size("font_size")
+		var fits := tail != "" and wide.get_string_size(beside, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x \
+			+ V.FIGURE_SIDE_GAP + wide.get_string_size(tail, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x <= room
+		if tail != "":
+			_side.text = beside
+		# Unclipped beside its tail, so it takes its own width; alone it takes the row.
+		_side.clip_text = not fits
+		_side.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if fits \
+			else TextServer.OVERRUN_TRIM_ELLIPSIS
+		_side.size_flags_horizontal = Control.SIZE_FILL if fits else Control.SIZE_EXPAND_FILL
+		_tail.visible = fits
+		_tail.text = tail if fits else ""
+		_tail_under.visible = tail != "" and not fits
+		_tail_under.text = "" if fits else tail
+		for label: Label in [_tail, _tail_under]:
+			label.add_theme_color_override("font_color", LookStyle.color_of(tone))
+			_hover(label, tip if tip != "" else tail)
+		return _tail_under.visible
 
 	func _hover(label: Label, text: String) -> void:
 		label.tooltip_text = text

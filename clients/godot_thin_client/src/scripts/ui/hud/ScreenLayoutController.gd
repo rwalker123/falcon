@@ -7,6 +7,8 @@ extends RefCounted
 ## Inputs coalesce into one pass a frame.
 
 signal layout_changed
+## The detail card has just opened, which may cover the selected hex.
+signal card_opened
 ## A stage screen came or went: the bottom panel hides while one is showing.
 signal panel_allowed_changed(allowed: bool)
 
@@ -101,6 +103,8 @@ func set_card_shown(shown: bool) -> void:
 	if shown == _card_shown:
 		return
 	_card_shown = shown
+	if shown:
+		card_opened.emit()
 	request()
 
 ## The hex or what is picked on it changed: the small map goes away again.
@@ -124,6 +128,16 @@ func panel_allowed() -> bool:
 ## The panel is up: asked for, and no stage screen over it.
 func panel_shown() -> bool:
 	return _panel_open and not _stage_showing
+
+## The panel is drawn: up, and not given up to a card that needs the whole room.
+func panel_drawn() -> bool:
+	return panel_shown() and not card_fills()
+
+func card_fills() -> bool:
+	return bool(_rects.get(ScreenLayout.CARD_FILLS, false))
+
+func card_over_events() -> bool:
+	return bool(_rects.get(ScreenLayout.CARD_OVER_EVENTS, false))
 
 ## `room` cut so a stage screen keeps off the corner: beside the small map while that leaves a wide
 ## surface, otherwise above the turn orb alone, with the small map hidden while the screen shows.
@@ -158,7 +172,7 @@ func is_small() -> bool:
 
 ## The part of the panel that hides the map and takes the mouse: the heading line down. Empty when closed.
 func panel_solid_rect() -> Rect2:
-	if not panel_shown():
+	if not panel_drawn():
 		return Rect2()
 	var panel := rect(ScreenLayout.PANEL)
 	var top := rect(ScreenLayout.PANEL_TEXT).position.y
@@ -167,7 +181,7 @@ func panel_solid_rect() -> Rect2:
 ## The room the map's work bar stands at the foot of: the whole room, or the part above the panel.
 func work_bar_room() -> Rect2:
 	var room := rect(ScreenLayout.ROOM)
-	if panel_shown():
+	if panel_drawn():
 		# Over the painting when a panel docked along the top leaves less than the bar's height above it.
 		var above := rect(ScreenLayout.PANEL).position.y - room.position.y
 		var needed := WorkBar.BAR_HEIGHT + WorkBar.PANEL_CLEARANCE
@@ -190,8 +204,10 @@ func covered_rects() -> Array[Rect2]:
 	var events := events_rect()
 	if events.has_area() and _events_glass:
 		events.size.y += GlassLayer.EVENTS_FOOT
+	if card_over_events():
+		events = Rect2()
 	var card := rect(ScreenLayout.SHEET) if _card_shown else Rect2()
-	return [events, panel_solid_rect(), card]
+	return [events, panel_solid_rect(), card, _corner_pane_rect()]
 
 ## The bottom panel's glass: solid under all of its words, and to its own edge where a docked panel
 ## stands against that edge.
@@ -226,19 +242,22 @@ func apply_now() -> void:
 		var edge := int(reservation["edge"])
 		insets[edge] = float(insets.get(edge, 0.0)) + float(reservation["size"])
 	# A bottom band dock parks the small map and the orb in its own rail, which empties the corner.
-	var covered := false
-	if _nav.get_parent() == _corner:
-		covered = ScreenLayout.is_small(canvas) and panel_shown()
-		_nav.visible = not (covered and not _map_asked) and not (_stage_showing and _map_yields)
-	if not covered:
+	var nav := Vector2.ZERO
+	if _corner.visible and _nav.get_parent() == _corner and not (_stage_showing and _map_yields):
+		nav = _nav.get_combined_minimum_size()
+	var turn := Vector2.ZERO
+	if _corner.visible and _turn.get_parent() == _corner:
+		turn = _turn.get_combined_minimum_size()
+	var rects := ScreenLayout.compose(canvas, insets, _events_height, nav, turn,
+		_corner.get_theme_constant("separation"), _map_link.get_combined_minimum_size(), _map_asked,
+		panel_shown(), _card_shown, _panel_columns, GlassLayer.EVENTS_FOOT if _events_glass else 0.0)
+	var offered := bool(rects[ScreenLayout.MAP_OFFERED])
+	if not offered:
 		_map_asked = false
-	_map_link.visible = covered and _corner.visible
-	var link_size := _map_link.get_combined_minimum_size() if _map_link.visible else Vector2.ZERO
-	var corner_size := _corner.get_combined_minimum_size() if _corner.visible else Vector2.ZERO
-	# The link stands in the corner's own room, above what is in it.
-	corner_size.y += link_size.y
-	var rects := ScreenLayout.compute(canvas, insets, _events_height, corner_size, panel_shown(),
-		_card_shown, _panel_columns, GlassLayer.EVENTS_FOOT if _events_glass else 0.0)
+	if _nav.get_parent() == _corner:
+		_nav.visible = bool(rects[ScreenLayout.NAV_SHOWN])
+	_map_link.visible = offered
+	var link_size := _map_link.get_combined_minimum_size() if offered else Vector2.ZERO
 	var stand := rects[ScreenLayout.CORNER] as Rect2
 	_corner.position = stand.position + Vector2(0.0, link_size.y)
 	_corner.size = stand.size - Vector2(0.0, link_size.y)
@@ -259,18 +278,24 @@ func _hold_wheel() -> void:
 
 ## The pane runs from the room's bottom right corner, solid from the corner's own top left.
 func _apply_corner_pane() -> void:
-	var stand := rect(ScreenLayout.CORNER)
-	if not _corner.visible or not stand.has_area():
+	var pane := _corner_pane_rect()
+	if not pane.has_area():
 		_glass.clear_pane(CORNER_PANE)
 		return
+	_glass.set_pane(CORNER_PANE, pane, GlassLayer.corner_fades())
+
+func _corner_pane_rect() -> Rect2:
+	var stand := rect(ScreenLayout.CORNER)
+	if _corner == null or not _corner.visible or not stand.has_area():
+		return Rect2()
 	var end := rect(ScreenLayout.ROOM).end
 	var pane_size := (end - stand.position) / (Vector2.ONE - GlassLayer.CORNER_LEAD)
-	_glass.set_pane(CORNER_PANE, Rect2(end - pane_size, pane_size), GlassLayer.corner_fades())
+	return Rect2(end - pane_size, pane_size)
 
 
 func _apply_events_pane() -> void:
 	var rows := events_rect()
-	if rows.size.y <= 0.0 or not _events_glass:
+	if rows.size.y <= 0.0 or not _events_glass or card_over_events():
 		_glass.clear_pane(EVENTS_PANE)
 		return
 	var pane := Rect2(rows.position, rows.size + Vector2(0.0, GlassLayer.EVENTS_FOOT))

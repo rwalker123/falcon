@@ -67,11 +67,13 @@ static func events_fades(pane: Vector2, lead: float) -> Dictionary:
 
 
 ## The detail card: solid at the left and top, faded over the last `fade` px on the right and at the foot.
-static func card_fades(pane: Vector2, fade: float) -> Dictionary:
+## Under the events its top `head` px fade in as theirs fade out, so the two read as one sheet.
+static func card_fades(pane: Vector2, fade: float, head: float = 0.0) -> Dictionary:
+	var top := clampf(head / maxf(pane.y, 1.0), 0.0, 1.0)
 	var right := clampf(1.0 - fade / maxf(pane.x, 1.0), 0.0, 1.0)
 	var foot := clampf(1.0 - fade / maxf(pane.y, 1.0), 0.0, 1.0)
 	return fades(_axis(0.0, 1.0, right, 1.0, 1.0, 0.0, 1.0, 0.0),
-		_axis(0.0, 1.0, foot, 1.0, 1.0, 0.0, 1.0, 0.0))
+		_axis(0.0, 1.0 if head <= 0.0 else 0.0, top, 1.0, maxf(foot, top), 1.0, 1.0, 0.0))
 
 
 ## A pane standing in the bottom right corner: faded on the left and on top.

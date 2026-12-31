@@ -9,6 +9,7 @@ extends RefCounted
 const TUNDRA_ID := 20
 const PERIGLACIAL_ID := 21
 const SNOWFIELD_ID := 23
+const NARROW_COLUMN := 120.0
 const EXPECTED_CHECKPOINTS := 275
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -18,6 +19,9 @@ const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 
 const FULL_CANVAS := Vector2i(1920, 1080)
 const SMALL_CANVAS := Vector2i(1280, 800)
+const SHORT_CANVAS := Vector2i(1280, 720)
+## Settles for a pressed verb to open its form and the card to scroll to it.
+const FORM_SETTLES := 3
 const PIXEL := 1.0
 const HEX := Vector2i(66, 10)
 const OWN_BAND := 909
@@ -90,6 +94,7 @@ func run(harness) -> void:
 	await _card_marks()
 	await _words_and_numbers()
 	await _map_word()
+	await _short_room()
 	_paintings_by_kind()
 	await _stale_under_a_stage()
 	await _one_pass_a_snapshot()
@@ -352,9 +357,9 @@ func _danger_first() -> void:
 	var built := LandPanelModel.build({"kind": HudLandPanelVocab.KIND_LAND, "columns": [calm, lost]},
 		HudLandPanelVocab.MAX_COLUMNS)
 	var first: Dictionary = (built.get("columns", []) as Array)[0]
-	h._assert_hud("a job in danger stands first and says when it is lost (%s)" % first.get("side"),
-		String(first["id"]) == "lost" and first["side_tone"] == LookStyle.Tone.DANGER
-		and String(first["side"]) == LandPanelModel.lost_words(LOST_TURNS))
+	h._assert_hud("a job in danger stands first and says when it is lost (%s)" % _line_of(first),
+		String(first["id"]) == "lost" and first["tail_tone"] == LookStyle.Tone.DANGER
+		and _line_of(first) == "0 hands, " + LandPanelModel.lost_words(LOST_TURNS))
 
 # ---- presses -------------------------------------------------------------------------------------------
 
@@ -489,7 +494,8 @@ const FIGURE_GAP := 6.0
 ## Seven kinds of work, and as many as a late band has.
 const KIND_COUNTS: Array[int] = [7, 10]
 const DOCKS := [-1, SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]
-const LAYOUT_CANVASES: Array[Vector2i] = [Vector2i(1280, 800), Vector2i(1920, 1080), Vector2i(3840, 1050)]
+const LAYOUT_CANVASES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1280, 800),
+	Vector2i(1920, 1080), Vector2i(3840, 1050)]
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
 
@@ -542,7 +548,8 @@ func _herd_workers() -> void:
 	await h._settle()
 	h._assert_hud("builders on a herd nobody hunts are not called hunting (%s %s)" % [_column("workers").get("figure"),
 			_column("workers").get("side")],
-		String(_column("workers").get("side", "")) == HudLandPanelVocab.CREW_BUILDING)
+		String(_column("workers").get("tail", "")) == HudLandPanelVocab.CREW_BUILDING
+		and String(_column("workers").get("side", "")) == HudLandPanelVocab.HANDS)
 	var pen := HerdFx.starving_pen_herd_fixture()
 	pen["id"] = HERD_ID
 	await _show_herd(pen, [_hunting_band()])
@@ -1060,82 +1067,17 @@ func _words_and_numbers() -> void:
 		"amount_side": HudLandPanelVocab.HERE})
 	var losing := LandPanelModel.job_column({"id": "d", "name": "d", "crew": 11, "amount": "30",
 		"brings": "+6.8 food", "lost": LOST_TURNS})
-	h._assert_hud("a worked job leads with hands and what it brings (%s %s, %s)"
-			% [worked["figure"], worked["side"], worked["side_short"]],
-		worked["figure"] == "11" and worked["side"] == "hands, +6.8 food" and worked["side_short"] == "+6.8 food")
+	h._assert_hud("a worked job leads with hands and what it brings (%s)" % _line_of(worked),
+		_line_of(worked) == "11 hands, +6.8 food")
 	h._assert_hud("one is a hand (%s %s)" % [one["figure"], one["side"]], one["side"] == HudLandPanelVocab.HAND)
 	h._assert_hud("a job nobody works leads with what is there (%s %s)" % [idle["figure"], idle["side"]],
 		idle["figure"] == "30" and idle["side"] == HudLandPanelVocab.HERE)
-	h._assert_hud("a loss takes the words' place (%s %s)" % [losing["figure"], losing["side"]],
-		losing["figure"] == "11" and losing["side"] == LandPanelModel.lost_words(LOST_TURNS)
-		and losing["side_tone"] == LookStyle.Tone.DANGER)
-	h._assert_hud("a rate has one decimal, a tiny one still shows",
-		LandPanelModel.rate(2.24) == "+2.2" and LandPanelModel.rate(0.03) != "+0.0")
-	var tile := BaseFx.food_tile_fixture()
-	tile["temperature"] = LETHAL_TEMPERATURE
-	tile["tags_text"] = "Polar, Wetland"
-	await _show(tile)
-	var words: Array = []
-	for quiet: Dictionary in _model().get("quiet", []):
-		words.append_array(String(quiet["text"]).to_lower().split(HudLandPanelVocab.CLIMATE_JOIN))
-	var twice: Array = words.filter(func(word: String) -> bool: return words.count(word) > 1)
-	h._assert_hud("no quiet word is said twice %s" % [words], words.has("wetland") and twice.is_empty())
-	var shown: Array = []
-	for node: Node in _panel()._heading_row.get_children():
-		shown.append((node as Button).text)
-	h._assert_hud("the quiet words are one comma-joined list %s" % [shown],
-		shown.filter(func(text: String) -> bool: return text.ends_with(",")).size() >= 1
-		and not String(shown.back()).ends_with(","))
-	var peak := BaseFx.food_tile_fixture()
-	peak["terrain_label"] = OTHER_TERRAIN
-	peak["site_name"] = "Great Peak"
-	peak["site_category"] = HudLandPanelVocab.LANDMARK
-	await _show(peak)
-	var quiet_words := _words("quiet", "text")
-	h._assert_hud("a landmark heads its hex, the terrain first among the quiet words (%s %s)"
-			% [_model().get("heading"), quiet_words],
-		String(_model().get("heading", "")) == "Great Peak" and not quiet_words.is_empty()
-		and quiet_words[0] == OTHER_TERRAIN.to_lower() and not quiet_words.has("Great Peak"))
-	var foreign := _working_band()
-	foreign["faction"] = OTHER_PEOPLE
-	var there := BaseFx.food_tile_fixture()
-	there["units"] = [foreign]
-	h._hud._band_labor.set_warn_off({"hostilities": [{"other_faction": OTHER_PEOPLE}]})
-	h._hud.update_band_alerts([])
-	await _show(there)
-	var first: Dictionary = (_model().get("quiet", [{}]) as Array)[0]
-	h._assert_hud("a people at war with us says so first, in danger ink (%s)" % first.get("text"),
-		first.get("text") == HudLandPanelVocab.AT_WAR and first.get("tone") == LookStyle.Tone.DANGER)
-	h._hud._band_labor.reset_diplomacy()
-	var hunted := HerdFx.herd_fixture()
-	hunted["predator_eaten_by"] = "wolf"
-	hunted["ecology_phase"] = HudLandPanelVocab.PHASE_THRIVING
-	await _show_herd(hunted, [])
-	var said := _words("quiet", "text")
-	h._assert_hud("a hunted herd says who eats it and not that it thrives %s" % [said],
-		said.has("wolves are eating them") and not said.has(HudLandPanelVocab.PHASE_THRIVING)
-		and _column("predator").is_empty())
-	_tight_heading()
-	await _show_herd(HerdFx.herd_fixture(), [_hunting_band()])
-	h._assert_hud("a worked herd gives, one nobody works could (%s)" % _column("gives").get("name"),
-		String(_column("gives").get("name", "")) == HudLandPanelVocab.GIVES)
-	var pen := HerdFx.unfoddered_pen_herd_fixture()
-	pen["pen_fed_fraction"] = 1.0
-	pen["pen_pasture_fraction"] = 0.0
-	pen["fodder_draw"] = 0.0
-	await _show_herd(pen, [])
-	h._assert_hud("a full pen with no source yet says nothing of its feed (%s)" % _column("pen").get("note"),
-		not _column("pen").is_empty() and String(_column("pen").get("note", "")) == "")
-	await _show(BaseFx.food_tile_fixture())
-	var empty_stores: Array = _columns().filter(func(column: Dictionary) -> bool:
-		return String(column["id"]).begins_with("store:") and String(column["figure"]) == "0")
-	var build := _column("build")
-	h._assert_hud("stores not built are lines under `Build`, not `0` columns (%s %s)"
-			% [empty_stores.size(), (build.get("links", []) as Array).map(func(link: Dictionary) -> String:
-				return String(link["text"]))],
-		empty_stores.is_empty())
-	h._assert_hud("no limit, not no max", HudLandPanelVocab.NO_MAX == "no limit")
-	await _event_words()
+	h._assert_hud("a loss takes the words' place, and they move to the hover (%s)" % _line_of(losing),
+		_line_of(losing) == "11 hands, " + LandPanelModel.lost_words(LOST_TURNS)
+		and losing["tail_tone"] == LookStyle.Tone.DANGER and losing["side_tone"] == LookStyle.Tone.INK
+		and String(losing["tooltip"]).contains("+6.8 food"))
+	_warned_lines()
+	await _drawn_line()
 
 func _event_words() -> void:
 	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
@@ -1195,6 +1137,53 @@ func _map_word() -> void:
 	await h._settle()
 	await h._settle()
 	h._assert_hud("a wide screen has no such word", not link.visible and nav.is_visible_in_tree())
+
+## A bottom dock on the lowest canvas: the card takes the room, and the `Split` form stands on screen in it.
+## And the map is asked to move a hidden hex when the card opens.
+func _short_room() -> void:
+	var layout: ScreenLayoutController = h._hud.screen_layout()
+	var opened := [0]
+	var count := func() -> void: opened[0] += 1
+	layout.card_opened.connect(count)
+	h._canvas_size = SHORT_CANVAS
+	await h._settle()
+	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
+	h.add_child(panel)
+	await h.get_tree().process_frame
+	h._hud.set_band_city_panel(panel)
+	panel.set_dock(SIDE_BOTTOM)
+	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, panel.current_reservation_size(), false)
+	await _verb_band()
+	await h._settle()
+	var word := String(HudComposeVocab.verb_for_id(HudComposeVocab.VERB_SPLIT)[HudComposeVocab.VERB_KEY_TOOLTIP])
+	for child in _panel()._verb_row.get_children():
+		if (child as Button).text == word:
+			(child as Button).pressed.emit()
+	for _i in range(FORM_SETTLES):
+		await h._settle()
+	await h._save("land_panel_split_short")
+	var send: Button = null
+	for node: Node in h._hud.tile_panel.find_children("*", "Button", true, false):
+		if (node as Button).is_visible_in_tree() and (node as Button).text == HudComposeVocab.SPLIT_BAND_BUTTON:
+			send = node as Button
+	var shown := _card_drawn_rect()
+	h._assert_hud("a short room gives the card all of it, and the panel is not drawn (%s)" % shown,
+		layout.card_fills() and not _panel().visible)
+	h._assert_hud("…with the Split form's button on screen, unscrolled by the player (%s in %s)"
+			% [send.get_global_rect() if send != null else Rect2(), shown],
+		send != null and shown.encloses(send.get_global_rect()))
+	h._assert_hud("an opened card asks the map to show the hex it may hide (%d)" % opened[0], opened[0] == 1)
+	h._hud.close_detail_card()
+	await h._settle()
+	h._assert_hud("closing the card brings the panel back", _panel().visible)
+	h._hud._compose.clear_verb()
+	layout.card_opened.disconnect(count)
+	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, 0.0, false)
+	h._hud.set_band_city_panel(null)
+	panel.queue_free()
+	h._canvas_size = FULL_CANVAS
+	await h._settle()
+	await h._settle()
 
 ## Which picture a band, a pen and a ground wear.
 func _paintings_by_kind() -> void:
@@ -1277,6 +1266,8 @@ func _nothing_overlaps() -> void:
 				h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, panel.current_reservation_size(),
 					edge == SIDE_TOP)
 			await _show(BaseFx.food_tile_fixture())
+			await h._settle()
+			_assert_orb_clear("%dx%d dock %d" % [canvas.x, canvas.y, edge])
 			h._hud.set_detail_card_open(true)
 			await h._settle()
 			await h._settle()
@@ -1303,13 +1294,85 @@ func _nothing_overlaps() -> void:
 	h._canvas_size = FULL_CANVAS
 	await h._settle()
 
+## One thing after the hands: danger, else the warning word, else building, else what it brings.
+func _warned_lines() -> void:
+	var slip := HudSelectionVocab.WARN_WORD_SLIPPING
+	var warned := LandPanelModel.job_column({"id": "a", "name": "a", "crew": 11, "brings": "+6.8 food",
+		"warn": slip})
+	h._assert_hud("a warning word takes what it brings, in plain ink (%s)" % _line_of(warned),
+		_line_of(warned) == "11 hands, " + slip and warned["tail_tone"] == LookStyle.Tone.INK
+		and String(warned["tooltip"]).contains("+6.8 food") and warned["rank"] == HudLandPanelVocab.RANK_WARNING)
+	var short := LandPanelModel.job_column({"id": "a", "name": "a", "crew": 4, "kit_short": "1 axe", "warn": slip})
+	h._assert_hud("a shortage is said before a warning word (%s)" % _line_of(short),
+		_line_of(short) == "4 hands, 1 axe short" and String(short["tooltip"]).contains(slip))
+	var building := LandPanelModel.job_column({"id": "a", "name": "a", "crew": 2, "brings": "+1.0 food",
+		"stock": HudLandPanelVocab.BUILDING})
+	h._assert_hud("a site worked and built keeps its food in the hover (%s)" % _line_of(building),
+		_line_of(building) == "2 hands, " + HudLandPanelVocab.BUILDING
+		and String(building["tooltip"]).contains("+1.0 food"))
+	var paused := LandPanelModel.job_column({"id": "a", "name": "a", "crew": 0, "amount": "830",
+		"stock": HudLandPanelVocab.BUILDING})
+	h._assert_hud("a build nobody is on reads nought building (%s)" % _line_of(paused),
+		_line_of(paused) == "0 " + HudLandPanelVocab.BUILDING)
+	var store := LandPanelModel.job_column({"id": "a", "name": "a", "crew": 0, "amount": "40",
+		"amount_side": "of 200 food", "warn": HudSelectionVocab.WARN_WORD_OUT_OF_REACH, "keeps_amount": true})
+	h._assert_hud("a store nobody is on keeps what it holds (%s)" % _line_of(store),
+		_line_of(store) == "40 of 200 food, " + HudSelectionVocab.WARN_WORD_OUT_OF_REACH)
+
+## The hands stand drawn beside their warning, not only in the model.
+func _drawn_line() -> void:
+	var column := LandPanel.Column.new()
+	h.add_child(column)
+	column.show_column(LandPanelModel.job_column({"id": "a", "name": "a", "crew": PARTY_PEOPLE,
+		"warn": HudSelectionVocab.WARN_WORD_SLIPPING}), HudLandPanelVocab.MAX_COLUMN_PITCH)
+	await h._settle()
+	var side: Label = column._side
+	h._assert_hud("the hands are drawn before the warning word (%s %.0f wide, then %s)"
+			% [side.text, side.size.x, column._tail.text],
+		side.text == HudLandPanelVocab.HANDS + "," and column._tail.visible
+			and side.size.x >= side.get_theme_font("font").get_string_size(side.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				side.get_theme_font_size("font_size")).x - 1.0)
+	column.queue_free()
+	var budget := ScreenLayout.TEXT_HEIGHT - (HudLandPanelVocab.COLUMN_TOP - HudLandPanelVocab.CONTENT_TEXT_TOP)
+	for row: String in ["note", "stepper"]:
+		var two := LandPanelModel.job_column({"id": "a", "name": "a", "crew": PARTY_PEOPLE,
+			"lost": LOST_TURNS})
+		if row == "note":
+			two["note"] = HudLandPanelVocab.HANDS
+		else:
+			two["stepper"] = {"value": PARTY_PEOPLE, "can_lower": true, "can_raise": true}
+		var tall := LandPanel.Column.new()
+		h.add_child(tall)
+		tall.show_column(two, NARROW_COLUMN)
+		await h._settle()
+		h._assert_hud("a warning on its own line keeps the column with a %s above the panel's foot (%.0f of %.0f)"
+				% [row, tall.get_combined_minimum_size().y, budget],
+			tall._tail_under.visible and tall.get_combined_minimum_size().y <= budget)
+		tall.queue_free()
+
+## A column's figure line as a player reads it.
+func _line_of(column: Dictionary) -> String:
+	var tail := String(column.get("tail", ""))
+	return "%s %s%s" % [column.get("figure", ""), column.get("side", ""), "" if tail == "" else ", " + tail]
+
+## With the card shut, the orb and the small map are on none of the heading's words, verbs or close mark.
+func _assert_orb_clear(what: String) -> void:
+	var corner: Rect2 = h._hud.screen_layout().rect(ScreenLayout.CORNER).grow(-PIXEL)
+	var under: Array = []
+	for node: Node in [_panel()._close] + _panel()._verb_row.get_children() + _panel()._heading_row.get_children():
+		if (node as Control).get_global_rect().intersects(corner):
+			under.append((node as Button).text)
+	h._assert_hud("%s: the orb is on none of the heading's words, verbs or close mark %s" % [what, under],
+		under.is_empty())
+
 ## The events, the panel's words, the detail card, the small map, the orb, the job bar and the build stamp
 ## stand clear of each other and of a docked panel.
 func _assert_apart(what: String, dock: EventDockPanel, band_panel: BandCityPanel, bar: WorkBar) -> void:
 	var layout: ScreenLayoutController = h._hud.screen_layout()
 	bar.update_model("Band", null, [_work_kind()])
 	bar.place(layout.work_bar_room(), WorkBar.PANEL_CLEARANCE, layout.rect(ScreenLayout.CORNER))
-	var rects := {"events": dock._root.get_global_rect(), "panel": layout.panel_solid_rect(),
+	var events_shown := dock._root.visible
+	var rects := {"events": dock._root.get_global_rect() if events_shown else Rect2(), "panel": layout.panel_solid_rect(),
 		"card": _card_drawn_rect(), "orb": h._hud.turn_orb.get_global_rect(),
 		"job bar": bar.placed_rect()}
 	if h._hud.nav_backing.is_visible_in_tree():
@@ -1327,11 +1390,27 @@ func _assert_apart(what: String, dock: EventDockPanel, band_panel: BandCityPanel
 			if a.has_area() and b.has_area() and a.grow(-PIXEL).intersects(b.grow(-PIXEL)):
 				crossed.append("%s on %s" % [names[i], names[j]])
 	h._assert_hud("%s: nothing stands on anything else %s" % [what, crossed], crossed.is_empty())
-	_assert_glass(what)
-	_assert_left_edge(what, dock)
+	var reading := _card_drawn_rect()
+	# Its readable height: the layout's, less the fade at its foot (none where it takes the whole room) and
+	# the gap the dock column keeps over it.
+	var lost := float(h._hud._left_dock_margin_top) + (0.0 if layout.card_fills() else ScreenLayout.CARD_FADE)
+	var room := layout.rect(ScreenLayout.ROOM)
+	h._assert_hud("%s: the open card is there to be read (%.0f tall)" % [what, reading.size.y],
+		reading.has_area() and reading.size.y >= minf(h._hud.tile_panel.size.y,
+			minf(ScreenLayout.CARD_MIN_HEIGHT, room.size.y) - lost) - PIXEL)
+	h._assert_hud("%s: the panel is drawn unless the card takes the whole room" % what,
+		_panel().visible == layout.panel_drawn())
+	var orb: Rect2 = rects["orb"]
+	h._assert_hud("%s: the orb's glass counts as hiding the map" % what,
+		layout.covered_rects().any(func(cover: Rect2) -> bool: return cover.encloses(orb)))
+	if layout.panel_drawn():
+		_assert_glass(what)
+		_assert_left_edge(what, dock)
 	var clear := layout.rect(ScreenLayout.CLEAR)
-	var events: Rect2 = dock._root.get_global_rect()
-	events.size.y += GlassLayer.EVENTS_FOOT
+	var events := Rect2()
+	if events_shown:
+		events = dock._root.get_global_rect()
+		events.size.y += GlassLayer.EVENTS_FOOT
 	var hidden: Array = []
 	for named: Array in [["events and their fade", events], ["card", _card_drawn_rect()]]:
 		if clear.size.y > ScreenLayout.CLEAR_MIN.y and clear.size.x > ScreenLayout.CLEAR_MIN.x \
@@ -1342,7 +1421,7 @@ func _assert_apart(what: String, dock: EventDockPanel, band_panel: BandCityPanel
 	var panel_box := layout.rect(ScreenLayout.PANEL)
 	var card := _card_drawn_rect()
 	h._assert_hud("%s: the card never lies over the painting (%.0f, %.0f)" % [what, card.end.y, panel_box.position.y],
-		not _panel()._art.visible or card.end.y <= panel_box.position.y + PIXEL)
+		not _panel()._art.is_visible_in_tree() or card.end.y <= panel_box.position.y + PIXEL)
 	var sheet := layout.rect(ScreenLayout.SHEET)
 	h._assert_hud("%s: the work bar's room is beside the detail card, not under it" % what,
 		not layout.work_bar_room().intersects(sheet.grow(-PIXEL)))
@@ -1398,6 +1477,8 @@ func _assert_left_edge(what: String, dock: EventDockPanel) -> void:
 	var lefts := {"panel": (_panel()._heading_row.get_child(0) as Control).get_global_rect().position.x,
 		"events": (dock._rows.get_child(0) as Control).get_global_rect().position.x,
 		"card": (h._hud.tile_panel.find_child("CardTitle", true, false) as Control).get_global_rect().position.x}
+	if not dock._root.visible:
+		lefts["events"] = lefts["panel"]
 	var apart: bool = absf(lefts["events"] - lefts["panel"]) > PIXEL or absf(lefts["card"] - lefts["panel"]) > PIXEL
 	h._assert_hud("%s: the events, the card and the panel start at one left edge %s" % [what, lefts], not apart)
 

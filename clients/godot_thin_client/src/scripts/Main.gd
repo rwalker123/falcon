@@ -4128,10 +4128,10 @@ static func forward_screen_layout(layout: ScreenLayoutController, map: Node, doc
     if map != null and map.has_method("set_clear_rect"):
         map.call("set_clear_rect", layout.rect(ScreenLayout.CLEAR), layout.covered_rects())
     if map != null and map.has_method("set_work_bar_room"):
-        map.call("set_work_bar_room", layout.work_bar_room(), layout.panel_shown(),
+        map.call("set_work_bar_room", layout.work_bar_room(), layout.panel_drawn(),
             layout.rect(ScreenLayout.CORNER))
     if dock != null and dock.has_method("set_layout"):
-        dock.call("set_layout", layout.rect(ScreenLayout.EVENTS), layout.is_small())
+        dock.call("set_layout", layout.rect(ScreenLayout.EVENTS), layout.is_small(), layout.card_over_events())
 
 ## Tell the Band panel which HUD columns its card must keep clear of.
 ##
@@ -4441,6 +4441,11 @@ func _connect_event_dock() -> void:
     if hud != null and hud.has_signal("screen_layout_changed") and not hud.is_connected(
             "screen_layout_changed", Callable(self, "_on_screen_layout_changed")):
         hud.connect("screen_layout_changed", Callable(self, "_on_screen_layout_changed"))
+    # An opened detail card may hide the hex it is about.
+    if hud != null and hud.has_method("screen_layout") and map_view.has_method("centre_covered_selection"):
+        var card_opened: Signal = hud.screen_layout().card_opened
+        if not card_opened.is_connected(map_view.centre_covered_selection):
+            card_opened.connect(map_view.centre_covered_selection)
     # The dock's one PER-ROW signal: the `Work tab` link on a cut, dropped or narrowed labor row.
     if event_dock.has_signal("band_work_tab_requested") and not event_dock.is_connected(
             "band_work_tab_requested", Callable(self, "_on_event_dock_band_work_tab_requested")):

@@ -4970,6 +4970,30 @@ func deposit_standing_facts(working: Dictionary) -> Dictionary:
         float(standing.get("floor", HudDepositVocab.ROW_FLOOR_UNSTATED)))
     return facts
 
+## …and a herd's: what the hover says of the hunt or herding on it. `{}` where no band holds a row.
+func herd_standing_facts(herd_id: String) -> Dictionary:
+    var standing := _standing_assignment(SourceForecast.LABOR_KIND_HUNT, -1, -1, herd_id)
+    if standing.is_empty():
+        return {}
+    var noun := HudComposeVocab.HERD_CREW_LABEL \
+        if herd_is_managed(_band_labor.find_world_herd(herd_id)) else HudComposeVocab.HUNT_CREW_LABEL
+    return _door_facts_of(_standing_summary_model(standing, SourceForecast.LABOR_KIND_HUNT, noun.to_lower()))
+
+## Whether a row holds more hands than its take needs (the overstaff note's own test).
+func row_overstaffed(assignment: Dictionary, kind: String) -> bool:
+    if kind == SourceForecast.LABOR_KIND_HUNT \
+            and (bool(assignment.get("move_with_herd", false)) or _assignment_leaves_kill(assignment)):
+        return false
+    return SourceForecast.crew_is_wasted(int(assignment.get("workers", 0)),
+        _overstaff_note_ceiling(assignment, kind))
+
+## `too many` where the standing row at this source holds more hands than the take needs, else `""`.
+func standing_overstaff_word(kind: String, x: int, y: int, material: String) -> String:
+    var standing := _standing_assignment_extract(x, y, material) if kind == HudConst.LABOR_KIND_EXTRACT \
+        else _standing_assignment(kind, x, y, "")
+    return HudSelectionVocab.WARN_WORD_TOO_MANY \
+        if not standing.is_empty() and row_overstaffed(standing, kind) else ""
+
 ## A standing-summary model as a door row's facts. **The hover carries EVERY line the retired control
 ## drew**, in the order it drew them: the summary text, the overstaff / material-short note, the muted
 ## note, then the readout's own tooltip. The `⚠` rides the row's crew clause (`warn`).

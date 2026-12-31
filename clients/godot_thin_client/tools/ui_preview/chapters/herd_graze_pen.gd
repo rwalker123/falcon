@@ -756,15 +756,14 @@ func run(harness) -> void:
 	# is only ever *am I short*, which is the shed sentence and the rung row's own mark.
 	h._assert_hud("an under-kept herd prints no sentence about it: the mark and its hover carry the news",
 		not _lines_any_contain(under_lines, "drifting off")
-		and not _lines_any_contain(under_lines, "Under-herded")
-		and not _lines_any_contain(under_lines, HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD))
-	# **THE ROW IS THE MARK ALONE** — no `drifting`, no `slipping` — and the remedy on the row's hover
+		and not _lines_any_contain(under_lines, "Under-herded"))
+	# **THE ROW IS THE MARK AND `slipping`** (the mark is stripped in the card's look) — and the remedy on the row's hover
 	# is the Husbandry note rather than the Agriculture one. The two
 	# webs' pair is asserted together, since one picker answering both is a wrong answer that looks
 	# like a right one.
-	h._assert_hud("…and the built rung reads a bare ⚠, with what is lost and the hands wanted on its hover",
+	h._assert_hud("…and the built rung reads `slipping`, with what is lost and the hands wanted on its hover",
 		_line_with_key(under_lines, DetailFormat.HUSBANDRY_ROW).ends_with(
-			HudSelectionVocab.RUNG_HAZARD_GLYPH)
+			"%s %s" % [HudSelectionVocab.RUNG_HAZARD_GLYPH, HudSelectionVocab.WARN_WORD_SLIPPING])
 		and not _line_with_key(under_lines, DetailFormat.HUSBANDRY_ROW).contains(
 			HudSelectionVocab.RUNG_UNDER_KEPT_ANIMAL_WORD)
 		and _herd_under_kept_hover(_under_herded_herd_fixture())

@@ -264,6 +264,8 @@ class LookLink:
 			left = 0.0
 		elif alignment == HORIZONTAL_ALIGNMENT_RIGHT:
 			left = size.x - wide
+		# A list's comma is not part of the word underlined.
+		wide = font.get_string_size(text.trim_suffix(","), HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).x
 		var baseline := (size.y - font.get_height(size_px)) * 0.5 + font.get_ascent(size_px)
 		var y := roundf(baseline + UNDERLINE_GAP) + UNDERLINE_WIDTH * 0.5
 		var ink := INK if is_hovered() else UNDERLINE

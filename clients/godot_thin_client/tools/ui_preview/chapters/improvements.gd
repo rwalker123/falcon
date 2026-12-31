@@ -1507,11 +1507,11 @@ func run(harness) -> void:
 	var goods_only_row: String = h._hud.tile_detail.text
 	print("ui_preview: goods short, hands paid  %s"
 		% Readout.detail_excerpt(goods_only_row, CULTIVATION_ROW_KEY))
-	h._assert_hud("…so the tended row carries no state word, and the card no hazard mark",
+	h._assert_hud("…so the tended row says `slipping`, and the card no hazard mark",
 		not Readout.detail_excerpt(goods_only_row, CULTIVATION_ROW_KEY).contains(
 				HudSelectionVocab.RUNG_HAZARD_GLYPH)
-			and not Readout.detail_excerpt(goods_only_row, CULTIVATION_ROW_KEY).contains(
-				HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD))
+			and Readout.detail_excerpt(goods_only_row, CULTIVATION_ROW_KEY).contains(
+				HudSelectionVocab.WARN_WORD_SLIPPING))
 	# **THE NEGATIVE, on the same tile with the goods covered** — without it every claim above is
 	# satisfied by a card that marks every built rung.
 	var goods_paid := goods_only.duplicate(true)
@@ -2065,10 +2065,10 @@ func _a_rung_that_slipped_is_building_again() -> void:
 	# whose keeping is short reads `🌾 Tended 100% ⚠` — the mark alone; the row's hover (asserted below)
 	# is what says what is happening to it.
 	var slipped_card: String = h._hud.tile_detail.text
-	h._assert_hud("…and the land card states the rung without a hazard glyph or a bill",
+	h._assert_hud("…and the land card says the rung is slipping, without a hazard glyph or a bill",
 		not Readout.detail_excerpt(slipped_card, CULTIVATION_ROW_KEY).contains(HudSelectionVocab.RUNG_HAZARD_GLYPH)
-		and not Readout.detail_excerpt(slipped_card, CULTIVATION_ROW_KEY).contains(
-			HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD)
+		and Readout.detail_excerpt(slipped_card, CULTIVATION_ROW_KEY).contains(
+			HudSelectionVocab.WARN_WORD_SLIPPING)
 			and not slipped_card.contains(UPKEEP_POOL_NEEDLE)
 			and not slipped_card.contains(RETIRED_AT_RISK_ROW_NEEDLE))
 	# **…AND IT NAMES THE ROLE THAT PAYS, which is the sentence the map's `⚠` cannot carry** (§4.6b).

@@ -15,7 +15,7 @@ const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 94
+const EXPECTED_CHECKPOINTS := 97
 
 var h
 
@@ -24,6 +24,7 @@ const BAND_ID := 9301
 const OTHER_BAND_ID := 9302
 const TILE_X := 33
 const TILE_Y := 9
+const DoorQ := preload("res://tools/ui_preview/door_query.gd")
 const STORE_BRANCH := "goods_stores"
 const PIT_BRANCH := "food_stores"
 const STORAGE := "storage"
@@ -774,13 +775,35 @@ func _groundwork_tab() -> void:
 	await h._save("work_groundwork_stores")
 
 func _card(band: Dictionary, row: Dictionary) -> String:
-	_stage(band, [row])
+	return await _card_on(band, [row])
+
+func _card_on(band: Dictionary, rows: Array) -> String:
+	_stage(band, rows)
 	h._show_tile({"x": TILE_X, "y": TILE_Y, "terrain_label": "Alluvial Plain", "tags_text": "none",
 		"visibility_state": "active", "habitability": 0.5, "temperature": 12.0, "relative_height": 6})
 	await h._settle()
 	var squeeze := RegEx.new()
 	squeeze.compile("[ \\t]+")
 	return squeeze.sub(String(h._hud.tile_detail.get_parsed_text()).replace(NBSP, " "), " ", true)
+
+## Ground that takes both stores and has neither: one `Build` row, both links on it, each opening its sheet.
+func _unstarted_stores(band: Dictionary) -> void:
+	var markup := await _card_on(band, [])
+	h._assert_hud("two stores nobody has started are one `Build` row (%s)" % markup,
+		markup.contains(HudLandPanelVocab.BUILD) and not markup.contains("No store") and not markup.contains("No roof"))
+	var metas := DoorQ.all_metas(h._hud)
+	var food := HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_TILE, PIT_BRANCH)
+	var goods := HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_TILE, STORE_BRANCH)
+	h._assert_hud("…with a link for each (%s)" % [metas],
+		metas.has(food) and metas.has(goods)
+		and markup.contains(HudLandPanelVocab.BUILD_LINKS[PIT_BRANCH])
+		and markup.contains(HudLandPanelVocab.BUILD_LINKS[STORE_BRANCH]))
+	h._hud.tile_detail.meta_clicked.emit(goods)
+	await h._settle()
+	h._assert_hud("…and the goods link opens the goods store's sheet",
+		h._hud._compose.kind() == ComposeState.KIND_TILE and h._hud._compose.subject().ends_with(STORE_BRANCH))
+	h._hud.close_compose_sheet()
+	await h._settle()
 
 ## The store page on the tile the card last showed: its text (labels and buttons), left open for the caller to close.
 func _page() -> String:
@@ -914,6 +937,9 @@ func _work_rows_and_cards() -> void:
 		(raised as Node).queue_free()
 	host.queue_free()
 	await _groundwork_tab()
+	var unbuilt_band := band.duplicate(true)
+	unbuilt_band["labor_assignments"] = []
+	await _unstarted_stores(unbuilt_band)
 
 	# THE TILE CARD.
 	# An abandoned store has nobody on it: no band here crews the tile and no tribe work stands on it.

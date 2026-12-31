@@ -240,8 +240,9 @@ func _tile_chip_descriptors(tile_info: Dictionary) -> Array:
 		return out
 	if tile_info.has("habitability"):
 		var habitability := float(tile_info["habitability"])
+		# Quiet ink for every rating, as on the panel: only ground that kills is red.
 		out.append({"key": "habitability", "text": TileHabitability.rating_for(habitability),
-			"tint": TileHabitability.color_for(habitability), "tooltip": ""})
+			"tint": HudStyle.INK_DIM, "tooltip": ""})
 	# **THE CLIMATE CHIP IS ALSO THE LETHAL WARNING** (issue #614). One temperature, one pill: the band
 	# name and the death rate are two readings of the SAME number, and that number is already on this
 	# face, so the warning is a prefix + `DANGER` here rather than a second chip beside it. See
@@ -268,6 +269,14 @@ func _tile_chip_descriptors(tile_info: Dictionary) -> Array:
 				"tint": HudStyle.DANGER if climate_lethal else HudStyle.INK_DIM,
 				"tooltip": _survivability_tooltip(climate_temperature) if climate_lethal else ""})
 	var tags_text := String(tile_info.get("tags_text", "")).strip_edges()
+	# A tag the climate word already says (`Polar`) is not said twice.
+	if tile_info.has("temperature") and TileClimate.has_bands():
+		var band := TileClimate.band_for(float(tile_info["temperature"])).to_lower()
+		var kept: Array[String] = []
+		for tag: String in tags_text.split(HudSelectionVocab.CHIP_TAGS_SEPARATOR, false):
+			if tag.to_lower() != band:
+				kept.append(tag)
+		tags_text = HudSelectionVocab.CHIP_TAGS_SEPARATOR.join(PackedStringArray(kept))
 	if tags_text != "" and tags_text.to_lower() != HudSelectionVocab.CHIP_TAGS_NONE:
 		out.append({"key": "tags", "text": tags_text, "tint": HudStyle.INK_DIM, "tooltip": ""})
 	var site_name := String(tile_info.get("site_name", "")).strip_edges()
@@ -669,6 +678,7 @@ func _build_land_row(tile_info: Dictionary) -> Button:
 	# one column of drawn marks down the whole subject list (issue #249).
 	var mark := _roster_activity_mark(_land_row_activity(tile_info))
 	row.add_child(mark)
+	_hide_nought(meta_label)
 	button.add_child(row)
 	button.pressed.connect(_on_land_row_selected)
 	_store_row_refs(button, row, name_label, meta_label, mark, icon)
@@ -684,9 +694,15 @@ func _update_land_row(button: Button, tile_info: Dictionary) -> void:
 	_set_row_name(button,
 		LandPanelModel.sentence_case(String(tile_info.get("terrain_label", "Unknown"))), selected)
 	_set_row_meta(button, _land_row_meta(tile_info))
+	_hide_nought(button.get_meta("meta_label") if button.has_meta("meta_label") else null)
 	_set_row_activity_mark(button, _land_row_activity(tile_info))
 	# The count is everyone on the site; the hover says what they are doing.
 	button.tooltip_text = forage_site_words(tile_info)
+
+## No bare `0` beside a name: the count is drawn once there is someone to count.
+func _hide_nought(label: Variant) -> void:
+	if label is Label:
+		(label as Label).visible = (label as Label).text != HudSelectionVocab.LAND_META_WORKERS_FORMAT % 0
 
 ## The land row's meta, shortest true form: the foragers on this hex · else that the patch is
 ## unworked · else that there is nothing to gather here.
@@ -984,6 +1000,7 @@ func _build_herd_row(herd: Dictionary) -> Button:
 	var mark := _roster_activity_mark(_herd_row_activity(herd))
 	row.add_child(mark)
 	button.tooltip_text = _with_site_words(label, _herd_site_words(herd))
+	_hide_nought(meta_label)
 	button.add_child(row)
 	button.pressed.connect(_on_roster_row_selected.bind("herd", herd_id))
 	_store_row_refs(button, row, name_label, meta_label, mark, icon)
@@ -1000,6 +1017,7 @@ func _update_herd_row(button: Button, herd: Dictionary) -> void:
 	_set_row_icon(button, FaunaSprites.for_herd(label), glyph, selected)
 	_set_row_name(button, String(herd.get("species", label)), selected)
 	_set_row_meta(button, _herd_row_meta(herd))
+	_hide_nought(button.get_meta("meta_label") if button.has_meta("meta_label") else null)
 	_set_row_activity_mark(button, _herd_row_activity(herd))
 	button.tooltip_text = _with_site_words(label, _herd_site_words(herd))
 
@@ -1007,7 +1025,7 @@ func _update_herd_row(button: Button, herd: Dictionary) -> void:
 ## its staffing, anything else states nothing. A huntable herd with nobody on it states the ZERO,
 ## parallel to the staffed form (and to the land row's own zero), so "nobody is working this" reads
 ## at a glance. The meta is the COUNT ALONE since issue #249 — the hunt mark is the row's own
-## trailing node, not part of this string — so the row reads `0` under a drawn bow. A NON-huntable
+## trailing node, not part of this string — and a zero is not drawn (`_hide_nought`). A NON-huntable
 ## herd is not a source at all, so it earns no meta — exactly as a module-less tile earns no worker
 ## meta.
 ## A row's hover with the site's split under its name.

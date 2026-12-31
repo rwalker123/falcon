@@ -949,6 +949,8 @@ const TURN_STAMP_FORMAT := "T%d"
 const ROW_TURN_FORMAT := "turn %d"
 ## A headline of this many words or more is a sentence, and needs no detail after it on the bar.
 const SENTENCE_WORDS := 4
+## How the sim ends the headline of an order it refused (`command_failure_summary`).
+const FAILED_SUFFIX := " failed"
 const KIND_SITE_DISCOVERED := "site_discovered"
 const DETAIL_CATEGORY_KEY := "category"
 const CATEGORY_SETTLE_SITE := "settle_site"

@@ -325,6 +325,14 @@ const RUNG_UNDER_KEPT_FORMAT := "%s %s"
 # built rung row; the map's attention row (`BandOverlayRenderer._food_attention_text`) still wears them.
 const RUNG_UNDER_KEPT_PLANT_WORD := "slipping"
 
+## The warning words the land panel and the card's rows share, said in plain ink.
+const WARN_WORD_SLIPPING := "slipping"
+## How the decoder joins a hex's tags into `tags_text`.
+const CHIP_TAGS_SEPARATOR := ", "
+const WARN_WORD_TOO_MANY := "too many"
+const WARN_WORD_OUT_OF_REACH := "out of reach"
+const WARN_WORD_SPOILING := "food spoiling"
+
 const RUNG_UNDER_KEPT_ANIMAL_WORD := "drifting"
 
 # **HAZARD: staffed EXACTLY AT the rung's rate** (`SourceForecast.BUILD_TURNS_HOLDS`, the wire's own

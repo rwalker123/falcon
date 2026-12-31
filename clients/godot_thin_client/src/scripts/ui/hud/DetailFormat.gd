@@ -1306,6 +1306,9 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
                     value_run = hover_wrap(row_key, value_run, context)
                 if not context.disclosures.has(row_key):
                     key_run = hover_wrap(row_key, key_run, context)
+            # A table starts each column half its separation in: the card's names stand on the title's edge.
+            if context.fill_h_separation > 0.0:
+                cell_open = cell_open.replace("[cell", "[cell padding=%d,0,0,0" % roundi(-context.fill_h_separation * 0.5))
             if not fills:
                 out += "%s%s[/cell]%s%s[/cell]" % [cell_open, key_run, value_cell_open, value_run]
                 continue
@@ -1507,6 +1510,12 @@ static func door_mark(crew_info: Dictionary) -> Dictionary:
         return {"bbcode": "", "lead_plain": ""}
     var plain := crew_words(crew)
     var text := "[color=#%s]%s[/color]" % [HudStyle.INK_DIM_HEX, plain]
+    # The warning word, in main ink.
+    var word := String(crew_info.get("word", ""))
+    if word != "":
+        var said := (", " + word).replace(" ", HudDisclosureVocab.DOOR_MARK_NBSP)
+        plain += said
+        text += "[color=#%s]%s[/color]" % [HudStyle.INK_HEX, said]
     if bool(crew_info.get("warn", false)):
         var warn := HudSelectionVocab.DOOR_WARN_SUFFIX.replace(" ", HudDisclosureVocab.DOOR_MARK_NBSP)
         plain += warn
@@ -2048,7 +2057,8 @@ static func rung_row_value(src: Dictionary, prefix: String, improvement: String,
             # (the `At risk:` retirement above) and the state word that briefly replaced them is gone
             # too — the sentence is the row's HOVER (`note_under_kept_hover`), and the warning ink keys
             # off the glyph (`rung_value_hex`), so nothing here needs a word.
-            return HudSelectionVocab.RUNG_UNDER_KEPT_FORMAT % [face, HudSelectionVocab.RUNG_HAZARD_GLYPH]
+            return HudSelectionVocab.RUNG_UNDER_KEPT_FORMAT % [face, "%s %s"
+                % [HudSelectionVocab.RUNG_HAZARD_GLYPH, HudSelectionVocab.WARN_WORD_SLIPPING]]
         return face
     if declared_rung == improvement and progress <= BUILD_METER_EMPTY:
         return BUILD_UNSTARTED_VALUE

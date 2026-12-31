@@ -1161,6 +1161,7 @@ var _pan_slack_low := Vector2.ZERO
 var _pan_slack_high := Vector2.ZERO
 ## The glide that brings a selected hex out from under the panels: the wait for the layout to settle,
 ## the tween, the move it is making and how much of it is done.
+var _glide_centred := false
 var _glide_frames := 0
 var _glide_tween: Tween = null
 var _glide_move := Vector2.ZERO
@@ -6037,7 +6038,13 @@ func set_clear_rect(clear: Rect2, covers: Array[Rect2] = []) -> void:
 ## Never called for a snapshot.
 func glide_selection_into_view() -> void:
 	_cancel_glide()
+	_glide_centred = false
 	_glide_frames = GLIDE_SETTLE_FRAMES
+
+## The detail card opened: a hex it hides moves to the middle of what is left to see.
+func centre_covered_selection() -> void:
+	glide_selection_into_view()
+	_glide_centred = true
 
 func _cancel_glide() -> void:
 	_glide_frames = 0
@@ -6059,11 +6066,20 @@ func _start_glide() -> void:
 	if not covered:
 		return
 	var area := _view_clear()
+	# A cover in the area's own corner (the orb's glass) cuts it short on that side.
+	for cover in _covers:
+		var local := _clear_local(cover) if cover.has_area() else Rect2()
+		if local.intersects(box) and local.intersects(area) and local.position.x > area.position.x:
+			area.size.x = local.position.x - area.position.x
 	_glide_move = Vector2.ZERO
+	if _glide_centred:
+		_glide_move = area.get_center() - centre
 	for axis in [Vector2.AXIS_X, Vector2.AXIS_Y]:
 		var low := area.position[axis] - box.position[axis]
 		var high := area.end[axis] - box.end[axis]
 		# `low` is at or under zero and `high` at or over it when the hex is already between the edges.
+		if _glide_centred:
+			continue
 		if low > 0.0:
 			_glide_move[axis] = low
 		elif high < 0.0:

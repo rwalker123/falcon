@@ -28,7 +28,10 @@ as names, the picked one in full ink, with no borders.
 `DetailCardLook` re-inks what the card's builders draw and takes out what the bottom panel already says.
 The card shows no state square, row icon, activity mark, hexagon, warning glyph, `▸`, `(1)` count,
 pointer line, `Position` row or verb button; their nodes are built and hidden, so the builders patch them
-as before. The list of what is on the hex shows only where there is more than one thing. Old warn and
+as before. Food and goods stores nobody has started are one `Build` row of two links
+(`_is_unstarted_store`). Habitability is quiet ink, a tag the climate word already says is dropped, a count of `0`
+beside a name is not drawn, and the divider hides with nothing under it. Each table key cell is pulled left by half
+the column separation, so rows start on the title's edge. The list of what is on the hex shows only where there is more than one thing. Old warn and
 healthy inks are the quiet ink. Pip glyph rows are drawn as the new look's pips (`MeterBarArt.pips_bbcode`).
 `Extend pen` stays: nothing else carries it.
 

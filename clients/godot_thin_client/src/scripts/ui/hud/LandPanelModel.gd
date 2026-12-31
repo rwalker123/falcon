@@ -5,8 +5,8 @@ extends RefCounted
 ## `LandPanelController` gathered; the answer is
 ## `{kind, heading, heading_action, quiet, names, verbs, columns, more, painting}`.
 ##
-## A column is `{id, name, name_action, figure, figure_tone, side, side_tone, bar, pips, note, note_tone,
-## stepper, links, tooltip, rank}`; `bar` is `{value, max, mark, tone}`, `pips` is `{filled, count}`, `stepper` is
+## A column is `{id, name, name_action, figure, figure_tone, side, side_tone, tail, tail_tone, bar, pips,
+## note, note_tone, stepper, links, tooltip, rank}` (`tail` follows `side` after a comma); `bar` is `{value, max, mark, tone}`, `pips` is `{filled, count}`, `stepper` is
 ## `{value, can_lower, can_raise, action}`. A missing part is `""` or `{}`.
 
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
@@ -45,6 +45,7 @@ static func column(id: String, name: String, parts: Dictionary = {}) -> Dictiona
 	var out := {
 		"id": id, "name": name, "name_short": "", "name_action": {}, "name_tooltip": "",
 		"figure": "", "figure_tone": LookStyle.Tone.INK, "side": "", "side_short": "", "side_tone": LookStyle.Tone.INK,
+		"tail": "", "tail_tone": LookStyle.Tone.INK, "keep_bar_row": false,
 		"bar": {}, "pips": {}, "note": "", "note_tone": LookStyle.Tone.INK, "stepper": {}, "links": [],
 		"tooltip": "", "rank": V.RANK_PLAIN,
 	}
@@ -88,11 +89,13 @@ static func work_rank(danger: bool, crew: int, openable: bool) -> int:
 	return V.RANK_BUILDABLE if openable else V.RANK_PLAIN
 
 
-## A job's column. A worked one leads with its hands: the danger, else what it is doing (`stock`), else
-## `hands` with what it brings a turn (`brings`). One nobody works leads with what is there (`amount`,
-## `amount_side`). `job` is `{id, name, name_short, crew, has_crew, amount, amount_side, stock, brings,
-## lost, kit_short, note, name_action, stepper, tooltip, held}`; `lost` is the turns left, or -1 when
-## nothing is being lost.
+## A job's column. A worked one reads `<n> hands`, then **one** thing after a comma: the danger if there is
+## one (lost, short of kit), else the warning word, else what it is doing (`stock`), else what it brings a
+## turn (`brings`). What that pushes out goes in the hover. One nobody works leads with what is there
+## (`amount`, `amount_side`), except a paused build (`0 building`) and, unless it `keeps_amount` (a store),
+## one with something to warn of. `job` is `{id, name, name_short, crew, has_crew, keeps_amount, amount,
+## amount_side, stock, brings, warn, lost, kit_short, note, name_action, stepper, tooltip, held}`; `lost`
+## is the turns left, or -1 when nothing is being lost.
 static func job_column(job: Dictionary) -> Dictionary:
 	var lost := int(job.get("lost", -1))
 	var short := String(job.get("kit_short", ""))
@@ -101,37 +104,48 @@ static func job_column(job: Dictionary) -> Dictionary:
 	var stock := String(job.get("stock", ""))
 	var brings := String(job.get("brings", ""))
 	var amount := String(job.get("amount", ""))
-	var worked := has_crew and (crew > 0 or amount == "")
-	var side := stock
-	var side_short := ""
-	if worked and stock == "":
-		side = V.HAND if crew == 1 else V.HANDS
-		if brings != "":
-			side_short = brings
-			side += V.SIDE_JOIN + brings
-	elif not worked and stock == "":
-		side = String(job.get("amount_side", ""))
-	var tone := LookStyle.Tone.INK
+	var warn := String(job.get("warn", ""))
+	var danger := ""
 	if lost >= 0:
-		side = lost_words(lost)
-		side_short = ""
-		tone = LookStyle.Tone.DANGER
+		danger = lost_words(lost)
 	elif short != "":
-		side = V.SHORT % short
-		side_short = ""
-		tone = LookStyle.Tone.DANGER
+		danger = V.SHORT % short
+	var told := danger if danger != "" else warn
+	var worked := has_crew and (crew > 0 or amount == "" or stock != ""
+		or (told != "" and not bool(job.get("keeps_amount", false))))
+	var side := ""
+	var tail := told
+	if worked and crew == 0 and stock != "" and told == "":
+		side = stock
+	elif worked:
+		side = V.HAND if crew == 1 else V.HANDS
+		if tail == "":
+			tail = stock if stock != "" else brings
+	else:
+		side = stock if stock != "" else String(job.get("amount_side", ""))
+	var displaced: Array[String] = []
+	for word: String in [warn, stock, brings]:
+		if word != "" and word != tail and word != side:
+			displaced.append(word)
+	var tooltip := String(job.get("tooltip", ""))
+	if not displaced.is_empty():
+		var lines: Array[String] = displaced.duplicate()
+		lines.append(tooltip)
+		tooltip = HudFormat.join_tooltip_lines(lines)
+	var tone := LookStyle.Tone.DANGER if danger != "" else LookStyle.Tone.INK
 	var openable: bool = not (job.get("name_action", {}) as Dictionary).is_empty()
 	var figure := ""
 	if has_crew:
 		figure = str(crew) if worked else amount
+	var rank := work_rank(danger != "", maxi(crew, int(bool(job.get("held", false)))), openable)
+	if danger == "" and warn != "":
+		rank = V.RANK_WARNING
 	return column(String(job["id"]), String(job["name"]), {
 		"name_short": String(job.get("name_short", "")),
-		"figure": figure,
-		"side": side, "side_short": side_short, "side_tone": tone,
+		"figure": figure, "side": side, "tail": tail, "tail_tone": tone,
 		"note": String(job.get("note", "")),
 		"name_action": job.get("name_action", {}), "stepper": job.get("stepper", {}),
-		"tooltip": String(job.get("tooltip", "")),
-		"rank": work_rank(tone == LookStyle.Tone.DANGER, maxi(crew, int(bool(job.get("held", false)))), openable),
+		"tooltip": tooltip, "rank": rank,
 	})
 
 

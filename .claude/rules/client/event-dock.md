@@ -22,7 +22,9 @@ to keep closed.
 ## What a row says
 
 A row from this turn carries no turn tag; an older one says `turn 7`. A bar row whose headline is a
-sentence (`SENTENCE_WORDS` words or more) has no detail after it: the hover and the log hold it. A
+sentence (`SENTENCE_WORDS` words or more) has no detail after it: the hover and the log hold it, except on a
+refused order (`FAILED_SUFFIX`), which always says why. Two events of a turn with one headline are one row
+(`_folded`), both still counted by `N more` and listed in the log. A
 settle site found reads `Good place to settle: <name>`.
 
 ## Three questions, kept apart

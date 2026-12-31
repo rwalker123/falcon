@@ -158,6 +158,10 @@ func _row_order_claims(tile: Dictionary, sacred_is_door: bool, tag: String) -> v
 	var ctx: DetailFormat.Context = card["ctx"]
 	var rule := lines.find(DetailFormat.BREAKDOWN_DIVIDER_LINE)
 	var door_indices: Array = ctx.door_metas.keys()
+	# The `Build` row's links are doors inside one line of the block.
+	for i in lines.size():
+		if String(lines[i]).begins_with(HudLandPanelVocab.BUILD + ":"):
+			door_indices.append(i)
 	door_indices.sort()
 	var contiguous := not door_indices.is_empty()
 	for i in range(door_indices.size()):
@@ -232,14 +236,27 @@ func _store_keyed_by_name() -> bool:
 
 ## Is the branch's row on the card at all (door or readout)?
 func _row_present(branch: String) -> bool:
+	if _build_link(branch) != "":
+		return true
 	return String(h._hud.tile_detail.text).contains("[color=#%s]%s[/color]" % [
 		DetailCardLook.recolor_hex(HudStyle.INK_DIM_HEX), _row_key(branch)])
 
 func _is_door(branch: String) -> bool:
-	return DoorQ.is_door(h._hud, _row_key(branch))
+	return _build_link(branch) != "" or DoorQ.is_door(h._hud, _row_key(branch))
 
 func _press_door(branch: String) -> bool:
+	var link := _build_link(branch)
+	if link != "":
+		h._hud.tile_detail.meta_clicked.emit(link)
+		return true
 	return DoorQ.press(h._hud, _row_key(branch))
+
+## A store nobody has started is a link on the `Build` row: its door meta, `""` where it has a row of its own.
+func _build_link(branch: String) -> String:
+	if not HudLandPanelVocab.BUILD_LINKS.has(branch) or not String(h._hud.tile_detail.text).contains(
+			"[u]%s[/u]" % HudLandPanelVocab.BUILD_LINKS[branch]):
+		return ""
+	return HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_TILE, branch)
 
 ## The row's hover (what the greyed amber reason line used to say).
 func _reason_text(branch: String) -> String:
@@ -372,9 +389,9 @@ func run(harness) -> void:
 	h._assert_hud("with both lessons known the card carries one door per tile branch", _door_count() == 2)
 	h._assert_hud("…the dead's row is the belief branch's door",
 		_row_key(BELIEF_BRANCH) == DetailFormat.SACRED_GROUND_ROW and _is_door(BELIEF_BRANCH))
-	h._assert_hud("…the store row is keyed by the catalog's branch name and reads the standing rung",
-		_row_key(STORES_BRANCH) == "Food stores" and _is_door(STORES_BRANCH)
-			and String(h._hud.tile_detail.text).contains("No store") and not String(h._hud.tile_detail.text).contains("Unstored"))
+	h._assert_hud("…a store nobody has started is a link under `Build`, not a row saying there is none",
+		_build_link(STORES_BRANCH) != "" and not String(h._hud.tile_detail.text).contains("No store")
+			and not String(h._hud.tile_detail.text).contains("Unstored"))
 	h._assert_hud("…the retired foot buttons are gone from the scene",
 		not _foot_stack_exists())
 	_row_order_claims(_tile(BELIEF_PRESENT), true, "a sacred-ground door")
@@ -604,7 +621,9 @@ func _foot_stack_exists() -> bool:
 
 ## The wash, hover and selected claims, on the Sacred site and store doors (the rows of this chapter's card).
 func _door_state_claims() -> void:
-	_stage(_band(CREW_NONE, CREW_NONE), [], 1.0, 1.0)
+	# A pit on the hex, so the store has a row of its own to wash and mark.
+	var pit := [_improvement_row(STORES_BRANCH, "food_stores:storage_pit")]
+	_stage(_band(CREW_NONE, CREW_NONE), pit, 1.0, 1.0)
 	h._show_tile(_tile(BELIEF_PRESENT))
 	await h._settle()
 	var ancestors := _row_key(BELIEF_BRANCH)
@@ -669,7 +688,7 @@ func _door_state_claims() -> void:
 	h._hud.close_compose_sheet()
 	await h._settle()
 	# -- standing facts: the crew rides the row, and the hover carries the refusal-free row sentence
-	_stage(_band(CREW_TWO, CREW_NONE), [], 1.0, 1.0)
+	_stage(_band(CREW_TWO, CREW_NONE), pit, 1.0, 1.0)
 	h._show_tile(_tile(BELIEF_PRESENT))
 	await h._settle()
 	h._assert_hud("a crew on the belief branch is counted in words on the Sacred site row (%s)"
@@ -994,9 +1013,9 @@ func _store_reach_claims() -> void:
 	await h._save("tile_store_in_reach")
 	var far := await _store_card_markup(band, _store_row(true, own_id, false, 0.0), held)
 	var far_hover := _reason_text(STORES_BRANCH)
-	h._assert_hud("tile card, out of reach: the pair alone in the quiet ink, no words",
-		far.contains(PIT_NAME) and far.contains(CARD_LINE_WARN) and _warn_value(far, CARD_LINE)
-			and not far.contains("out of reach"))
+	h._assert_hud("tile card, out of reach: the pair and the words `out of reach`",
+		far.contains(PIT_NAME) and far.contains(CARD_LINE_WARN)
+			and far.contains(HudSelectionVocab.WARN_WORD_OUT_OF_REACH))
 	await h._save("tile_store_out_of_reach")
 	var spoiled_card := await _store_card_markup(band, _store_row(true, own_id, true, SPOILED_THIS_TURN), held)
 	h._assert_hud("tile card, spoiling in reach: the pair in the quiet ink, the spoiled line on the hover",

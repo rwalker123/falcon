@@ -14,6 +14,13 @@ const SHEET := "sheet"
 const CLEAR := "clear"
 ## `true` under `SMALL_BELOW`.
 const SMALL := "small"
+## `true` while the open card takes the whole room and the panel is not drawn.
+const CARD_FILLS := "card_fills"
+## `true` while the open card stands over the events, which give way to it.
+const CARD_OVER_EVENTS := "card_over_events"
+## Of `compose`: whether the word `Map` is offered, and whether the small map stands in the corner.
+const MAP_OFFERED := "map_offered"
+const NAV_SHOWN := "nav_shown"
 
 ## A canvas narrower or lower than this uses the small-screen layout.
 const SMALL_BELOW := Vector2(1600, 900)
@@ -39,8 +46,9 @@ const CARD_TEXT_WIDTH := 400.0
 const CARD_FADE := 64.0
 ## Between the detail card's foot and the panel's heading line, where the panel is only its text.
 const SHEET_GAP := 12.0
-## A card squeezed lower than this stands over the events instead.
-const SHEET_MIN_HEIGHT := 200.0
+## The least height a card's form is usable at (the Split form). Under it above the panel, the card takes the
+## whole room; under it below the events, it stands over them.
+const CARD_MIN_HEIGHT := 300.0
 ## The map always keeps at least this to be seen in, over the panels if it must.
 const CLEAR_MIN := Vector2(320, 240)
 
@@ -71,7 +79,7 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 	# The panel is its text alone with no columns to show a painting over, and under an open card that has
 	# no room above the whole panel.
 	var card_needs_room := card_open and (small
-		or room.size.y - PANEL_HEIGHT - events.size.y < SHEET_MIN_HEIGHT)
+		or room.size.y - PANEL_HEIGHT - events.size.y < CARD_MIN_HEIGHT)
 	var strip := panel_open and (not columns or card_needs_room)
 	var text_height := TEXT_HEIGHT if columns or not panel_open else STRIP_TEXT_HEIGHT
 	var panel_height := minf(text_height + STRIP_LEAD if strip else PANEL_HEIGHT, room.size.y)
@@ -79,8 +87,15 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 		minf(PANEL_WIDTH, room.size.x), panel_height)
 	var heading_y := maxf(panel.end.y - text_height, panel.position.y)
 
+	# The card never lies over the painting: it ends at the panel's top, or above a text-only panel.
+	# (With the card shut and the panel filling the room, its rect is measured to the heading line.)
+	var card_foot := heading_y - SHEET_GAP if strip or (not card_open and panel.position.y <= room.position.y) \
+		else panel.position.y
+	var card_fills := card_open and panel_open and card_foot - room.position.y < CARD_MIN_HEIGHT
+	var panel_drawn := panel_open and not card_fills
+
 	var corner_at := room.end - corner
-	if small and panel_open:
+	if small and panel_drawn:
 		# Beside a tall panel docked along the top it stands over the painting, never over that panel.
 		corner_at.y = maxf(panel.position.y - corner.y, room.position.y)
 	var corner_rect := Rect2(corner_at.max(Vector2.ZERO), corner.min(canvas))
@@ -91,24 +106,24 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 		text_right = minf(room.end.x - SMALL_TEXT_RIGHT, panel.end.x)
 	else:
 		text_right = minf(text_left + TEXT_WIDTH, panel.end.x)
-		if corner.x > 0.0 and corner.y > 0.0 and corner_rect.end.y > heading_y:
-			text_right = minf(text_right, corner_rect.position.x - TEXT_CORNER_GAP)
+	# A corner that cannot stand above the words stands beside them.
+	if corner.x > 0.0 and corner.y > 0.0 and corner_rect.end.y > heading_y:
+		text_right = minf(text_right, corner_rect.position.x - TEXT_CORNER_GAP)
 	var panel_text := Rect2(text_left, heading_y, maxf(text_right - text_left, 0.0),
 		panel.end.y - heading_y)
 
-	# The card never lies over the painting: it ends at the panel's top, or above a text-only panel.
-	# (With the card shut and the panel filling the room, its rect is measured to the heading line.)
-	var card_foot := heading_y - SHEET_GAP if strip or (not card_open and panel.position.y <= room.position.y) \
-		else panel.position.y
 	var sheet_foot := maxf(card_foot if panel_open else heading_y - SHEET_GAP, room.position.y)
-	var sheet_top := maxf(minf(events.end.y, sheet_foot - SHEET_MIN_HEIGHT), room.position.y)
+	var sheet_top := maxf(minf(events.end.y, sheet_foot - CARD_MIN_HEIGHT), room.position.y)
+	if card_fills:
+		sheet_top = room.position.y
+		sheet_foot = room.end.y
 	var sheet := Rect2(room.position.x, sheet_top,
 		minf(text_inset(small) + CARD_TEXT_WIDTH + CARD_FADE, room.size.x), sheet_foot - sheet_top)
 
 	# What hides the map: the events and their fading foot, an open card, and the panel's words.
 	var clear_left := sheet.end.x if card_open else room.position.x
 	var clear_top := events.end.y + (events_foot if events_height > 0.0 else 0.0)
-	var clear_foot := heading_y if panel_open else room.end.y
+	var clear_foot := heading_y if panel_drawn else room.end.y
 	var clear := Rect2(clear_left, clear_top, maxf(room.end.x - clear_left, 0.0),
 		maxf(clear_foot - clear_top, 0.0))
 	var want := clear.size.max(CLEAR_MIN).min(canvas)
@@ -123,7 +138,36 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 		SHEET: sheet,
 		CLEAR: clear,
 		SMALL: small,
+		CARD_FILLS: card_fills,
+		CARD_OVER_EVENTS: card_open and events.size.y > 0.0 and sheet_top < events.end.y,
 	}
+
+
+## `compute` with the corner built from its parts: `turn` (the orb) under `nav` (the small map and its rail),
+## `separation` apart, either one ZERO when it is not in the corner. In the small layout with the panel drawn the
+## small map is put away behind the word `Map` (`link`), shown only when `map_asked`; the word is offered only
+## where the opened map stands wholly above the panel's words.
+static func compose(canvas: Vector2, insets: Dictionary, events_height: float, nav: Vector2, turn: Vector2,
+		separation: float, link: Vector2, map_asked: bool, panel_open: bool, card_open: bool = false,
+		columns: bool = true, events_foot: float = 0.0) -> Dictionary:
+	# Where the words and the card stand, which the corner does not decide.
+	var bare := compute(canvas, insets, events_height, Vector2.ZERO, panel_open, card_open, columns, events_foot)
+	var covered := is_small(canvas) and panel_open and not bool(bare[CARD_FILLS]) and nav.y > 0.0
+	var offered := false
+	if covered:
+		var full := nav.y + turn.y + separation + link.y
+		offered = full <= (bare[PANEL_TEXT] as Rect2).position.y - (bare[ROOM] as Rect2).position.y
+	var shown := nav.y > 0.0 and (not covered or (offered and map_asked))
+	var corner := turn
+	if shown:
+		corner = Vector2(maxf(nav.x, turn.x), nav.y + turn.y + (separation if turn.y > 0.0 else 0.0))
+	# The word stands in the corner's own room, above what is in it.
+	if offered:
+		corner = Vector2(maxf(corner.x, link.x), corner.y + link.y)
+	var rects := compute(canvas, insets, events_height, corner, panel_open, card_open, columns, events_foot)
+	rects[MAP_OFFERED] = offered
+	rects[NAV_SHOWN] = shown
+	return rects
 
 
 static func is_small(canvas: Vector2) -> bool:
