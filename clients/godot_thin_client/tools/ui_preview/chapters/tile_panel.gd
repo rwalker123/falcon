@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 151
+const EXPECTED_CHECKPOINTS := 154
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -1612,49 +1612,65 @@ func run(harness) -> void:
 	h._assert_hud("the Assign button opens the compose sheet", h._hud.is_compose_sheet_open())
 	await h._save("tile_panel_compose_forage")
 
-	# tile_panel_compose_herd — the herd sheet for a band beyond its apron: the ordinary hunt sheet,
-	# with its work-party section, must survive the move to the sheet intact.
+	# tile_panel_compose_herd — the herd's job for a band beyond its apron, with its party section.
+	h._hud._drawercompose.close_compose_sheet()
 	h._hud._band_labor._player_bands = [BandFx.hunt_distance_bands()[1]]   # only the FAR band
 	h._hud._band_labor._player_band = h._hud._band_labor._player_bands[0]
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(HerdFx.hunt_distance_herd())
-	h._compose_herd(HerdFx.hunt_distance_herd())
+	h._job_herd(HerdFx.hunt_distance_herd())
 	await h._settle()
 	await h._save("tile_panel_compose_herd")
 
-	# tile_panel_compose_gated — a LOCKED rung inside the sheet: 🐄 Corral greyed AND its gate reasons
-	# rendered right beside it. The reasons explain the greyed button, so they had to travel WITH the
-	# picker; a reason left behind in the drawer would explain a button that is no longer there.
+	# tile_panel_compose_gated — a LOCKED rung on the job's ladder: 🐄 Corral with no press, and why.
 	h._hud.update_intensification([{"faction": 0, "knowledges": {"cultivation": 1.0, "herding": 1.0, "seed_selection": 0.0, "penning": 0.35}}])
+	h._hud._jobs.close()
 	h._hud._band_labor._player_bands = []
 	h._hud._band_labor._player_band = BandFx.band_fixture()
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(HerdFx.corral_locked_herd_fixture())
-	h._compose_herd(HerdFx.corral_locked_herd_fixture())
+	h._job_herd(HerdFx.corral_locked_herd_fixture())
 	await h._settle()
 	await h._save("tile_panel_compose_gated")
 
 	# ---- BEHAVIOURAL ASSERTIONS (§17) -----------------------------------------------------------
+	# A SNAPSHOT MUST NOT CLOSE THE HERD'S JOB, and one that swaps the herd must.
+	h._assert_hud("precondition: the herd's job is open before the snapshot", h._hud.is_job_open())
+	h._hud.reapply_selection("herd", HerdFx.corral_locked_herd_fixture())
+	await h._settle()
+	h._assert_hud("a snapshot re-render leaves the herd's job OPEN", h._hud.is_job_open())
+	h._hud.reapply_selection("herd", HerdFx.raid_boar_herd())   # a DIFFERENT herd id
+	await h._settle()
+	h._assert_hud("a snapshot that swaps the herd closes its job", not h._hud.is_job_open())
+	h._hud._band_labor._player_band = BandFx.forage_range_bands()[0]
+	h._hud._compose.reset_forage_source()
+	h._hud._compose.set_forage_band(-1)
+	h._show_tile(BaseFx.food_tile_fixture())
+	h._compose_forage(BaseFx.food_tile_fixture())
+	await h._settle()
+
 	# (2) A SNAPSHOT MUST NOT CLOSE THE SHEET. `reapply_selection` runs every turn; closing on it
 	# would make the sheet unusable under autoplay. Driven through the real per-snapshot path — the
 	# same `reapply_selection("herd", …)` Main replays from MapView's payload — with the sheet open.
-	h._assert_hud("precondition: the herd sheet is open before the snapshot",
+	h._assert_hud("precondition: the forage sheet is open before the snapshot",
 		h._hud.is_compose_sheet_open())
-	h._hud.reapply_selection("herd", HerdFx.corral_locked_herd_fixture())
+	h._hud.reapply_selection("tile", BaseFx.food_tile_fixture())
 	await h._settle()
 	h._assert_hud("a snapshot re-render leaves the compose sheet OPEN",
 		h._hud.is_compose_sheet_open())
 	# …and the SAME refresh DOES close it when the subject it is composing is gone. This half is what
 	# proves the half above is not vacuous: the refresh really ran and chose to keep the sheet.
-	h._hud.reapply_selection("herd", HerdFx.raid_boar_herd())   # a DIFFERENT herd id
+	var elsewhere := BaseFx.food_tile_fixture()
+	elsewhere["x"] = int(elsewhere["x"]) + 1
+	h._hud.reapply_selection("tile", elsewhere)
 	await h._settle()
 	h._assert_hud("a snapshot that swaps the subject closes the sheet",
 		not h._hud.is_compose_sheet_open())
-	# Re-open on the herd the targeting assertion below needs.
-	h._show_herd(HerdFx.corral_locked_herd_fixture())
-	h._compose_herd(HerdFx.corral_locked_herd_fixture())
+	# Re-open on the patch the targeting assertion below needs.
+	h._show_tile(BaseFx.food_tile_fixture())
+	h._compose_forage(BaseFx.food_tile_fixture())
 	await h._settle()
 
 	# (3) STARTING A TARGETING FLOW CLOSES THE SHEET — a floating sheet over the map while the player
@@ -1670,10 +1686,10 @@ func run(harness) -> void:
 	# sheet on top of it (the drawer stays clickable during targeting, so this is a state the client
 	# really reaches). Both-true is the only configuration that can tell the ORDER apart: with the
 	# sheet open alone, any ordering answers "compose_sheet".
-	h._show_herd(HerdFx.corral_locked_herd_fixture())
-	h._compose_herd(HerdFx.corral_locked_herd_fixture())
+	h._show_tile(BaseFx.food_tile_fixture())
+	h._compose_forage(BaseFx.food_tile_fixture())
 	h._hud._targeting.begin_move_band()
-	h._compose_herd(HerdFx.corral_locked_herd_fixture())
+	h._compose_forage(BaseFx.food_tile_fixture())
 	await h._settle()
 	h._assert_hud("precondition: a sheet and targeting are BOTH active",
 		h._hud.is_compose_sheet_open() and h._hud.is_targeting_active())
@@ -1698,8 +1714,8 @@ func run(harness) -> void:
 	# on a wheel tick would throw the composition away mid-read. Driven through the REAL handler by
 	# emitting the catcher's own `gui_input`, and paired with the left-click half, which is what proves
 	# the wheel half is not vacuous (i.e. that click-outside dismissal still works at all).
-	h._show_herd(HerdFx.corral_locked_herd_fixture())
-	h._compose_herd(HerdFx.corral_locked_herd_fixture())
+	h._show_tile(BaseFx.food_tile_fixture())
+	h._compose_forage(BaseFx.food_tile_fixture())
 	await h._settle()
 	h._assert_hud("precondition: the sheet is open before the wheel tick",
 		h._hud.is_compose_sheet_open())
@@ -2316,6 +2332,8 @@ const LONG_ARMY_ROW_META := "long_army_row"
 func _assert_long_army_name_keeps_count(h, own_army: Dictionary) -> void:
 	# The card gives way to a stage screen, so the rows are measured with none showing.
 	h._hud.stage().reset()
+	# A hidden card is never laid out, and a job opened by an earlier state shuts it.
+	h._open_detail_card()
 	await h._settle()
 	var list: VBoxContainer = h._hud._selectioncard._subject_list
 	var row_data := own_army.duplicate()

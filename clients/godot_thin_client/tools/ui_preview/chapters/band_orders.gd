@@ -11,11 +11,12 @@ extends RefCounted
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
 const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
-const EXPECTED_CHECKPOINTS := 89
+const EXPECTED_CHECKPOINTS := 93
 
 var h
 var _workings
@@ -231,6 +232,12 @@ func _job_verbs() -> Array:
 		out.append(String(verb["word"]))
 	return out
 
+## How many of the job's heading words and verbs carry `sentence` as their hover, on whichever of the
+## big view and the panel is up.
+func _hovers_saying(sentence: String) -> int:
+	var shown: Control = h._hud._jobs.view if h._hud._jobs.is_big_open() else h._hud._landpanel.view
+	return JobReadout.tooltips(shown).count(sentence)
+
 ## Every note line of the job's big view.
 func _job_notes() -> Array:
 	var out: Array = []
@@ -388,6 +395,8 @@ func _wood_sheets() -> void:
 	h._assert_hud("a chief's stand says who sends them, not the whole order (%s)"
 			% [h._hud._jobs.model().get("quiet", [])],
 		str(h._hud._jobs.model().get("quiet", [])).contains("Orrin sends them"))
+	h._assert_hud("…the words and `Crew it yourself` naming the wood order on their hovers",
+		_hovers_saying("Orrin cuts this stand for the wood order.") == 2)
 	h._assert_hud("…with `Crew it yourself` and no Stop (%s)" % [_job_verbs()],
 		_job_verbs() == ["Crew it yourself"])
 	h._assert_hud("…and nothing else to press in its columns", _job_controls() == 0)
@@ -414,6 +423,8 @@ func _wood_sheets() -> void:
 	await _open_deposit(_workings._wood_working(_workings.WOOD_OVER_CUT))
 	await h._save("band_orders_wood_stand_yours")
 	h._assert_hud("a player's stand offers `Let Orrin` (%s)" % [_job_verbs()], _job_verbs().has("Let Orrin"))
+	h._assert_hud("…saying he could cut it for him",
+		_hovers_saying("Orrin could cut this stand for you.") == 1)
 	h._assert_hud("…over a live job", _job_controls() > 0 and _job_verbs().has("Stop"))
 	_sent.clear()
 	_job_press("Let Orrin")
@@ -639,6 +650,8 @@ func _hunt_sheets() -> void:
 	h._assert_hud("a chief's hunt says he sends them (%s)" % [quiet], str(quiet).contains("Orrin sends them"))
 	h._assert_hud("…and those words open his order", quiet.any(func(q: Dictionary) -> bool:
 		return String((q.get("action", {}) as Dictionary).get(JobVocab.OP, "")) == JobVocab.OP_ORDER))
+	h._assert_hud("…the words and `Crew it yourself` naming the food order on their hovers",
+		_hovers_saying("Orrin hunts this for the food order.") == 2)
 	_sent.clear()
 	h._assert_hud("Crew it yourself is live", _job_press(JobVocab.CREW_YOURSELF))
 	h._assert_hud("…and releases that herd (got `%s`)" % _last_line(),
@@ -650,6 +663,8 @@ func _hunt_sheets() -> void:
 	await h._save("band_orders_hunt_yours")
 	h._assert_hud("a player's hunt row is offered to him (%s)" % [_job_verbs()],
 		_job_verbs().has("Let Orrin"))
+	h._assert_hud("…`Let Orrin` saying he could hunt it for the food order",
+		_hovers_saying("Orrin could hunt this for the food order.") == 1)
 	_sent.clear()
 	_job_press("Let Orrin")
 	h._assert_hud("Let Orrin claims that herd (got `%s`)" % _last_line(),

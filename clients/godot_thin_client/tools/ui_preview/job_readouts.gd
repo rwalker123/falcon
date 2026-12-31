@@ -111,3 +111,55 @@ static func max_stepper(view: BigView) -> LookStyle.LookStepper:
 		if child is LookStyle.LookStepper and (child as CanvasItem).visible:
 			return child as LookStyle.LookStepper
 	return null
+
+## Every visible line of the big view's section of `kind`, joined; `""` where it draws none.
+static func section_text(view: BigView, kind: String) -> String:
+	var section := view.section(kind)
+	return "" if section == null or not section.visible else " ".join(lines(section))
+
+## The Improve row named `name` (name, pays, cost and what else it asks, press), joined; `""` where the
+## ladder draws no such rung.
+static func improve_row(view: BigView, name: String) -> String:
+	var section := view.section(J.S_IMPROVE)
+	var rows := null if section == null else section.find_child("Rows", true, false)
+	if rows == null:
+		return ""
+	for row in rows.get_children():
+		var cells := lines(row)
+		if not cells.is_empty() and cells[0] == name:
+			return " ".join(cells)
+	return ""
+
+## How many steppers stand under `node`.
+static func steppers(node: Node) -> int:
+	if node == null or (node is CanvasItem and not (node as CanvasItem).visible):
+		return 0
+	var count := 1 if node is LookStyle.LookStepper else 0
+	for child in node.get_children():
+		count += steppers(child)
+	return count
+
+## The crew section's heading (`Hands`, `Herders`), `""` where the job draws no crew.
+static func crew_title(view: BigView) -> String:
+	var section := view.section(J.S_CREW)
+	var figure := null if section == null else section.find_child("Figure", true, false)
+	return "" if figure == null else (figure.get_parent().get_child(0) as Label).text
+
+## The Kit section's rows as `{name, disabled, hover}`, one per kit listed; `[]` where it draws none.
+static func kit_rows(view: BigView) -> Array:
+	var section := view.section(J.S_KIT)
+	var rows := null if section == null else section.find_child("Rows", true, false)
+	var out: Array = []
+	if rows == null:
+		return out
+	for row in rows.get_children():
+		var button := row.get_child(0).get_child(0) as Button
+		out.append({"name": button.text, "disabled": button.disabled, "hover": button.tooltip_text})
+	return out
+
+## The one row whose kit name begins with `name`, `{}` where the job does not list it.
+static func kit_row(view: BigView, name: String) -> Dictionary:
+	for row: Dictionary in kit_rows(view):
+		if String(row["name"]).begins_with(name):
+			return row
+	return {}

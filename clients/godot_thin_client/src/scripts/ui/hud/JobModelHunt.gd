@@ -178,7 +178,7 @@ static func _quiet(gathered: Dictionary) -> Array:
 		out.append({"text": JobModel.far_words(distance, {})})
 	if bool(f["chief_owned"]):
 		out.append({"text": J.LEADER_SENDS % JobModel.leader_says(band, "sends"),
-			"action": JobModel.action(J.OP_ORDER)})
+			"tooltip": _hunt_sentence(f, true), "action": JobModel.action(J.OP_ORDER)})
 	elif bool(f["is_working"]):
 		out.append({"text": J.YOU_SEND})
 	if _leaving(f):
@@ -200,16 +200,22 @@ static func _leaving(f: Dictionary) -> bool:
 static func _verbs(f: Dictionary) -> Array:
 	var band: Dictionary = f["band"]
 	if bool(f["row_is_chiefs"]):
-		return [{"word": J.CREW_YOURSELF, "action": JobModel.action(J.OP_RELEASE)}]
+		return [{"word": J.CREW_YOURSELF, "tooltip": _hunt_sentence(f, true),
+			"action": JobModel.action(J.OP_RELEASE)}]
 	var out: Array = []
 	if not (f["order_info"] as Dictionary).is_empty():
-		out.append({"word": J.LET_LEADER % HudOrdersVocab.who_lower(band),
+		out.append({"word": J.LET_LEADER % HudOrdersVocab.who_lower(band), "tooltip": _hunt_sentence(f, false),
 			"action": JobModel.action(J.OP_CLAIM)})
 	if bool(f["is_working"]):
 		out.append({"word": J.STOP, "action": JobModel.action(J.OP_STOP)})
 	else:
 		out.append({"word": J.START, "action": JobModel.action(J.OP_START)})
 	return out
+
+
+static func _hunt_sentence(f: Dictionary, chiefs: bool) -> String:
+	return BandOrdersSheets.row_sentence(f["band"], String((f["order_info"] as Dictionary).get("kind", "")),
+		SourceForecast.LABOR_KIND_HUNT, chiefs)
 
 
 # ---- panel columns ---------------------------------------------------------------

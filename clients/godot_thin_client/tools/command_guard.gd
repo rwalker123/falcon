@@ -64,6 +64,8 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 ## The world's kit roster, shared with both preview harnesses — one roster, one set of ids, so the
 ## `kit <id>` token this guard emits is the token those frames are read against.
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
 ## **THE OUTFITTING ORDER THE CARD COMMITS.** The material half is a pick list of one and the kit half
 ## a pre-fill of one, because what this guard reads off the line is the BAND TOKEN — a longer order
@@ -623,23 +625,29 @@ func _drive_split_band() -> void:
 	_hud._bandpanel._on_split_band_pressed(_band_fixture(), SPLIT_WORKERS)
 	await _settle()
 
-## **A HERD PAST THE APRON COMMITS `assign_labor`** — the herd drawer's sheet, pressed on a herd
+## **A HERD PAST THE APRON COMMITS `assign_labor`** — the herd's job, `Start` pressed on a herd
 ## beyond the band's `band_work_range` (`docs/plan_civilization_steps.md` §One work party). The gate
-## proves the far sheet emits the ordinary hunt line the real parser takes.
+## proves the far job emits the ordinary hunt line the real parser takes.
 ##
 ## **TWO OPENS**, for the reason the kit drives state: the first is the source change (which drops the
-## composed kit so the herd's own default stands), the second re-renders so the commit's `pressed`
-## closure carries the kit written between them.
+## composed kit so the herd's own default stands), the second draws the job on the kit written between
+## them.
 func _drive_far_herd_assign_labor() -> void:
 	var herd := _far_herd_fixture()
+	# The job stands in the hex's panel, so the herd is selected on its hex.
+	herd["tile_info"] = {"x": FAR_HERD_X, "y": FAR_HERD_Y, "visibility_state": "active"}
 	_hud.show_herd_selection(herd)
 	await _settle()
-	_hud._drawercompose.open_herd_compose(herd)
+	_hud._drawercompose.open_herd_job(String(herd["id"]))
 	await _settle()
 	_hud._compose.set_hunt_kit_id(BandFx.KIT_ID_NONE)
-	_hud._drawercompose.open_herd_compose(herd)
+	_hud._drawercompose.open_herd_job(String(herd["id"]))
+	_hud._jobs.open_big()
 	await _settle()
-	_press_meta_button(_hud, HudWidgets.COMPOSE_COMMIT_META, "far herd compose")
+	if not JobReadout.press(_hud._jobs.view, JobVocab.START):
+		_fail("far herd job: no `%s` to press" % JobVocab.START)
+	await _settle()
+	_hud._jobs.close()
 	await _settle()
 
 ## `assign_labor` with the KIT TAIL, on ALL THREE grammars. The drive
@@ -1623,7 +1631,7 @@ const ASSIGN_LABOR_UNKNOWN_ROLE := "stonemason"
 const ASSIGN_LABOR_GRAMMAR_DRIVES := 13
 
 ## …and the BARE `builders` line beside its tailed one — the exact line the pool's `+` emits — plus the
-## FAR HERD's commit (`_drive_far_herd_assign_labor`), the hunt line a sheet past the apron sends.
+## FAR HERD's commit (`_drive_far_herd_assign_labor`), the hunt line a job past the apron sends.
 const ASSIGN_LABOR_BARE_DRIVES := 1
 
 ## What `EXPECTED_KINDS` must say for `assign_labor`. Spelled here because a `const` initializer

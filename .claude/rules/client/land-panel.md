@@ -183,6 +183,7 @@ sheet.
   where it prints as zero, and nothing while the answer is awaited.
   The next turns' sum counts what is cut at the working, and says `cut there`.
 - **Esc** steps back one thing: big view, job, hex.
+- **A map pick closes the big view**, which covers the map; the job stays.
 
 ### A herd's job
 

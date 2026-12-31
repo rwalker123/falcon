@@ -14,7 +14,9 @@ const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
-const Q := preload("res://tools/ui_preview/node_query.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 ## The test tree's one transcription of the sim's rung derivation: a fixture states its standing
 ## rung off its own flags through this, and re-stamps after any mutation of them.
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
@@ -127,11 +129,12 @@ func _building_herd_fixture() -> Dictionary:
 ## The band gentling it: standing ON the herd (distance 0 ≤ reach → the LOCAL branch, the only one
 ## that carries an improvement), `output_multiplier` 1.0 so the rendered numbers ARE the model's, and
 ## idle hands well clear of the composed crew so the frame measures the dip and not the labor ceiling.
+## It hunts the herd already, so the rung's `Cancel` is a real build in flight.
 ## **STAMPED WITH A `band_id`** (`BandFx.with_band_id`) — a band holding `NO_BAND_ID` asks NOTHING on
 ## the query channel, so a sheet composed over one renders the crew-take PENDING line in place of its
 ## whole readout, on a HUD that is behaving correctly. It was the raid forecasts' rule and it is the
 ## resident take's now, which is what brought this locally-authored band under it.
-func _building_herd_band_fixture() -> Dictionary:
+func _building_herd_band_fixture(improvement: String = SourceForecast.IMPROVEMENT_TAME) -> Dictionary:
 	return BandFx.with_band_id({
 		"name": "Ravensgate", "id": "Ravensgate", "entity": 846, "faction": 0, "size": 90,
 		"current_x": 66, "current_y": 10, "pos": [66, 10],
@@ -139,7 +142,10 @@ func _building_herd_band_fixture() -> Dictionary:
 		"work_range": 2, "max_expedition_party_size": 8,
 		"hunt_per_worker_provisions": 0.8,
 		"output_multiplier": 1.0,
-		"activity": "hunt", "labor_assignments": [],
+		"activity": "hunt", "labor_assignments": [{
+			"kind": "hunt", "workers": HERD_DIP_CREW, "fauna_id": "game_runner_09",
+			"floor": HERD_DIP_FLOOR, "improvement": improvement, "target_x": 66, "target_y": 10,
+		}],
 	})
 
 const TAME_STANDING_BUILDERS := 3
@@ -165,75 +171,52 @@ func run(harness) -> void:
 	h._hud._band_labor._player_bands = [_tame_standing_band_fixture()]
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(HerdFx.taming_herd_fixture())
-	h._compose_herd(HerdFx.taming_herd_fixture())
+	var job: BigView = h._job_herd(HerdFx.taming_herd_fixture())
 	await h._settle()
 	await h._save("improvement_running_animal")
-	var tame_box = ForageFx.find_improvement_control(h._hud._drawercompose._compose_sheet, "tame")
-	# **A RUNNING BUILD IS A STATE, as Cultivate is** (`docs/plan_standing_upkeep.md` §2.4). It was a
-	# checked, live `CheckBox` whose uncheck sent `abandon_improvement`; the verb is derived from the
-	# meter now, so there is no stored intent to clear. **Asserted by STATE, not by type** — every
-	# state of this control is a `Label` since §4.7a ①, so the type says nothing on its own.
+	var taming := HerdFx.taming_herd_fixture()
+	# **A RUNNING BUILD IS A STATE, as Cultivate is** (`docs/plan_standing_upkeep.md` §2.4): the rung's
+	# row offers its `Cancel` and nothing else.
+	var tame_press := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME)
 	h._assert_hud("a running Tame renders the RUNNING state, as Cultivate does",
-		tame_box != null
-			and String(tame_box.get_meta(ForageFx.IMPROVEMENT_STATE_META, ""))
-				== ForageFx.IMPROVEMENT_STATE_RUNNING)
-	# **THE SAME PAIR ITS PLANT TWIN CARRIES, on the web that shares the control.** The payoff is off
-	# both sheets' faces and in both readouts; asserting only the absence would pass on a sheet that
-	# had lost the payoff too, which is why the second half names where it went.
-	h._assert_hud("…with no payoff on its face, exactly as the plant web has none",
-		not ForageFx.improvement_face(h._hud._drawercompose._compose_sheet, "tame")
-			.contains(ForageFx.IMPROVEMENT_PAYOFF_NEEDLE))
-	h._assert_hud("…and the terms in the PER TURN readout, under this rung's ONCE TAMED key",
-		Readout.improvement_deal_text(h._hud._drawercompose._compose_sheet).contains(
-			String(HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS[
-				SourceForecast.IMPROVEMENT_TAME]).to_upper()))
-	# The animal web's half of the one-row claim — see its plant twin on `improvement_running_plant`
-	# for why a `contains` cannot make it and the count must.
-	h._assert_hud("…as the block's ONLY row on this web too",
-		Readout.improvement_deal_rows(h._hud._drawercompose._compose_sheet) == 1)
-	h._assert_hud("…repeating no magnitude the yields row already states",
-		not Readout.deal_repeats_a_yields_number(h._hud._drawercompose._compose_sheet))
+		tame_press != null and tame_press.text == JobVocab.CANCEL)
+	var tame_row := JobReadout.improve_row(job, _rung_name(SourceForecast.IMPROVEMENT_TAME, taming))
+	h._assert_hud("…with no payoff on its row, exactly as the plant web has none",
+		tame_row != "" and not tame_row.contains(ForageFx.IMPROVEMENT_PAYOFF_NEEDLE))
+	var once_lines := _once_lines(job)
+	h._assert_hud("…and the terms in the notes, under this rung's ONCE TAMED key",
+		once_lines.size() == 1 and once_lines[0].to_lower().begins_with(String(
+			HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS[SourceForecast.IMPROVEMENT_TAME]).to_lower()))
+	h._assert_hud("…as the ONLY payoff line on this web too", once_lines.size() == 1)
+	var take_words := JobReadout.section_text(job, JobVocab.S_TURNS)
+	h._assert_hud("…repeating no magnitude the take already states",
+		once_lines.size() == 1 and take_words != ""
+			and not _repeats_a_number(once_lines[0], take_words))
 	# KNOWN LESSON + A BUILD IN FLIGHT, on the animal web: Herding is complete for this faction, and the
 	# BUILDING half that used to survive it retired with the floor's term on the build rate
 	# (`docs/plan_standing_upkeep.md` §2.2). The aside goes silent. Both halves, for the reason the
 	# plant twin states.
-	h._assert_hud("a known lesson is not taught again on the hunt sheet either",
-		not Readout.teaching_line(h._hud._drawercompose._compose_sheet).contains(Readout.TEACHING_LESSON_NEEDLE))
+	h._assert_hud("a known lesson is not taught again on the herd's job either",
+		not JobReadout.has_text(job, Readout.TEACHING_LESSON_NEEDLE))
 	h._assert_hud("…and no BUILD half survives it here either, as on the plant sheet",
-		not Readout.teaching_line(h._hud._drawercompose._compose_sheet).contains(Readout.TEACHING_BUILD_NEEDLE))
-	h._assert_hud("a running Tame mounts its BUILDERS stepper — the lever the uncheck used to be",
-		Readout.stepper_count(h._hud._drawercompose._compose_sheet)
-			== Readout.COMPOSE_STEPPERS_PER_SHEET)
+		not JobReadout.has_text(job, Readout.TEACHING_BUILD_NEEDLE))
+	h._assert_hud("a running Tame keeps the one crew stepper and mounts none on the ladder",
+		JobReadout.max_stepper(job) != null
+			and JobReadout.steppers(job.section(JobVocab.S_IMPROVE)) == 0)
 	# **THE GEAR HALF OF THE ESTIMATE IS THE KIT'S, so its claims live with the kit** — the frames and
 	# the saturation assertions are `chapters/compose_rungs.gd`'s `_kit_swap_turn_estimate_states`,
 	# which is where a roster carrying the handling kit is staged. Nothing here states a gear term:
 	# this chapter's band is on the stalking kit, which arms nobody for a build.
-	# **THE SUPPRESSED FLOOR WALK, on the web whose model composes its `after` a different way.** The
-	# hunt model rescales a quantised take into every account it pays, so its holding rate is built by
-	# code the plant model shares none of — a gate added to one web only would leave this sheet
-	# stacking the floor walk under the `ONCE TAMED` row exactly as the reported plant frame did.
-	# Caption AND readings, for the reason the plant twin states.
-	# **THE HUNT WEB'S CAPTION CARRIES ONE MORE CLAUSE, AND IT IS NOT THE DIP'S.** The take estimate
-	# above these readings states a BAND; the readings themselves are single numbers, being fixed
-	# conversions of one carried biomass, so the caption is what says which point of that band they are
-	# quoted at (`HudComposeVocab.YIELD_HEADER_AT_LIKELY_SUFFIX`). The retired third state — *per turn ·
-	# while building* — is still absent, which is what this claim is about, and the equality is what
-	# keeps it a claim: a caption that grew the dip clause back would fail it as loudly as ever.
-	h._assert_hud("a composed Tame's caption states the plain per-turn unit — there is no dip left to key",
-		Readout.yields_header(h._hud._drawercompose._compose_sheet)
-			== (SourceForecast.YIELD_ROW_HEADER
-				+ HudComposeVocab.YIELD_HEADER_AT_LIKELY_SUFFIX).to_upper())
-	h._assert_hud("…over readings that draw no arrow either",
-		not Readout.yields_show_a_transition(h._hud._drawercompose._compose_sheet))
+	h._assert_hud("a composed Tame's take states the plain per-turn unit — there is no dip left to key",
+		take_words.ends_with(JobVocab.A_TURN))
+	h._assert_hud("…over figures that draw no arrow either",
+		not take_words.contains(SourceForecast.YIELD_AFTER_GLYPH))
 	# **THE HERD FORM, which is the one a shared branch gets wrong.** `unqueue` names a SOURCE, and its
 	# two shapes are told apart exactly as the sim's parser tells them apart — two integer tokens are a
 	# TILE, one token is a HERD id — so a formatter that reused the tile rule would send coordinates
 	# here. The split outlived both of the walk-away forms this probe has had.
-	await h._assert_walk_away_emits(SourceForecast.LABOR_KIND_HUNT, HudConst.LABOR_POLICY_TAME,
-		"unqueue %d %s" % [HudConst.PLAYER_FACTION_ID,
-			String(HerdFx.taming_herd_fixture()["id"])],
-		{"faction": HudConst.PLAYER_FACTION_ID, "x": 70, "y": 17,
-			"herd_id": String(HerdFx.taming_herd_fixture()["id"])})
+	await _assert_job_walk_away(job, "unqueue %d %s" % [HudConst.PLAYER_FACTION_ID,
+		String(HerdFx.taming_herd_fixture()["id"])])
 
 	# State 442-tame-done — the animal DONE state, and **THE ONE ASYMMETRY THAT SURVIVES** (spec §4):
 	# a fully tamed herd's ◎ Pastoral label carries NO upkeep, because a pastoral herd still grazes.
@@ -242,20 +225,21 @@ func run(harness) -> void:
 	var tamed_herd := HerdFx.fully_tamed_herd_fixture()
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(tamed_herd)
-	h._compose_herd(tamed_herd)
+	job = h._job_herd(tamed_herd)
 	await h._settle()
 	await h._save("improvement_done_animal")
-	var pastoral_label = ForageFx.find_improvement_control(h._hud._drawercompose._compose_sheet, "tame")
+	var pastoral_row := JobReadout.improve_row(job,
+		_rung_name(SourceForecast.IMPROVEMENT_TAME, tamed_herd))
+	job = h._job_herd(tamed_herd)
 	h._assert_hud("a finished Tame renders the DONE state",
-		pastoral_label != null and String(pastoral_label.get_meta(
-			ForageFx.IMPROVEMENT_STATE_META, "")) == ForageFx.IMPROVEMENT_STATE_DONE)
-	h._assert_hud("…and carries NO upkeep clause on its face",
-		pastoral_label != null
-		and not ForageFx.improvement_face(h._hud._drawercompose._compose_sheet,
-			HudConst.LABOR_POLICY_TAME).contains(UPKEEP_NEEDLE))
+		(pastoral_row.ends_with(JobVocab.DONE_WORD) or pastoral_row.ends_with(
+			" %s" % JobVocab.NOW_WORD))
+			and JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME) == null)
+	h._assert_hud("…and carries NO upkeep clause on its row",
+		pastoral_row != "" and not pastoral_row.contains(UPKEEP_NEEDLE))
+	var corral_press := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_CORRAL)
 	h._assert_hud("…with the next rung, Corral, OFFERED beneath it",
-		String(ForageFx.improvement_state(h._hud._drawercompose._compose_sheet, "corral"))
-			== ForageFx.IMPROVEMENT_STATE_OFFERED)
+		corral_press != null and corral_press.text == JobVocab.BUILD)
 
 	# State 442-corral-done — the OTHER half of the pair, and **the two frames now MATCH.** The penned
 	# 🐄 label used to end `· N.NN fodder/turn upkeep` while the pastoral ◎ one did not, and that
@@ -268,16 +252,16 @@ func run(harness) -> void:
 	h._hud._band_labor._player_bands = [BandFx.band_fixture()]
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(HerdFx.domesticated_herd_fixture())
-	h._compose_herd(HerdFx.domesticated_herd_fixture())
+	job = h._job_herd(HerdFx.domesticated_herd_fixture())
 	await h._settle()
 	await h._save("improvement_done_penned")
-	var penned_label = ForageFx.find_improvement_control(h._hud._drawercompose._compose_sheet, "corral")
+	var penned_row := JobReadout.improve_row(job,
+		_rung_name(SourceForecast.IMPROVEMENT_CORRAL, HerdFx.domesticated_herd_fixture()))
 	h._assert_hud("a finished Corral renders the DONE state",
-		penned_label != null and String(penned_label.get_meta(
-			ForageFx.IMPROVEMENT_STATE_META, "")) == ForageFx.IMPROVEMENT_STATE_DONE)
+		(penned_row.ends_with(JobVocab.DONE_WORD) or penned_row.ends_with(JobVocab.NOW_WORD))
+			and JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_CORRAL) == null)
 	h._assert_hud("…and carries NO upkeep clause either — a pen bills the larder for nothing",
-		not ForageFx.improvement_face(h._hud._drawercompose._compose_sheet,
-			SourceForecast.IMPROVEMENT_CORRAL).contains(UPKEEP_NEEDLE))
+		penned_row != "" and not penned_row.contains(UPKEEP_NEEDLE))
 
 	# ---- THE BUILDING HERD: THE TAKE THE BUILD DOES **NOT** MOVE ---------------------------------
 	# **THE DIP IS RETIRED, AND THIS PAIR IS THE CLAIM THAT REPLACED IT**
@@ -290,6 +274,9 @@ func run(harness) -> void:
 	# only a claim if the same fixture at the same crew is rendered both ways, and every number below
 	# is recomposed from the herd's own wire terms rather than written down.
 	var dip_herd := ForageFx.floorify(_building_herd_fixture())
+	# The wire's mark of a declared build, without which no rung offers its `Cancel`.
+	var queued_key := HudComposeVocab.BARE_FORECAST_PREFIX + SourceForecast.FORECAST_IS_QUEUED_KEY
+	dip_herd[queued_key] = true
 	var prior_dip_band = h._hud._band_labor.player_band()
 	var prior_dip_bands = h._hud._band_labor._player_bands
 	h._hud._band_labor._player_band = _building_herd_band_fixture()
@@ -309,49 +296,58 @@ func run(harness) -> void:
 	var bare_face := SourceForecast.format_magnitude(float(bare_take["delivered"]))
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(dip_herd)
-	h._compose_herd(dip_herd, HERD_DIP_CREW, HERD_DIP_FLOOR, SourceForecast.IMPROVEMENT_TAME)
+	job = h._job_herd(dip_herd)
+	# A worked herd states its row's rates; holding the floor dial is what puts the FORECAST up.
+	_hold_floor(job, HERD_DIP_FLOOR)
 	await h._settle()
 	await h._save("herd_build_crew")
-	var dip_sheet = h._hud._drawercompose._compose_sheet
-	# (1) A BUILD REALLY IS IN FLIGHT — the control in its RUNNING state, not a stale verb, which is
-	# a different bug wearing the same numbers. Read off the state meta rather than the node type: a
-	# running control and a done one are both Labels now, and this claim is about which.
-	var dip_box = ForageFx.find_improvement_control(dip_sheet, SourceForecast.IMPROVEMENT_TAME)
-	h._assert_hud("the sheet is visibly BUILDING — a running Tame, not a stale verb",
-		dip_box != null and String(dip_box.get_meta(ForageFx.IMPROVEMENT_STATE_META, ""))
-			== ForageFx.IMPROVEMENT_STATE_RUNNING)
+	# (1) A BUILD REALLY IS IN FLIGHT — the rung offering its `Cancel`, not a stale verb, which is a
+	# different bug wearing the same numbers.
+	var dip_press := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME)
+	h._assert_hud("the job is visibly BUILDING — a running Tame, not a stale verb",
+		dip_press != null and dip_press.text == JobVocab.CANCEL)
 	h._assert_hud("…staffed by the composed TAKE crew (%d), which is the crew the take is priced for"
-		% HERD_DIP_CREW, Readout.stepper_value(dip_sheet) == HERD_DIP_CREW)
+		% HERD_DIP_CREW, JobReadout.hands(job) == HERD_DIP_CREW)
 	# (2) **THE TAKE IS THE UNDIPPED ONE.** Four hunters land the whole body they would land with no
 	# build running at all — that is what "the build has its own crew" MEANS at the readout.
+	var dip_take := JobReadout.section_text(job, JobVocab.S_TURNS)
 	h._assert_hud("the take is the plain one (%s food/turn) — the build takes nothing off it" % bare_face,
-		Readout.yields_text(dip_sheet).contains(bare_face))
-	# (3) **THE BUILD STATES ITS OWN CREW, ON ITS OWN CONTROL.** The stepper is the second allocation;
-	# without it the verb would carry no count and the sim would be told to staff nobody.
-	h._assert_hud("…and the build carries a crew row of its own beneath the verb",
-		Readout.stepper_count(dip_sheet) == Readout.COMPOSE_STEPPERS_PER_SHEET)
+		dip_take.contains(bare_face))
+	# (3) **ONE CREW ROW, AND NONE ON THE LADDER** (§3.1): a per-source build control re-added under
+	# any label would mount a stepper there.
+	h._assert_hud("…and the ladder carries no crew row of its own beneath the verb",
+		JobReadout.max_stepper(job) != null
+			and JobReadout.steppers(job.section(JobVocab.S_IMPROVE)) == 0)
 	# (4) **AND THE CREW ROW CLAIMS NO CARRY PENALTY.** The retired note read
-	# "— building this rung, each carries 50% as much"; a sheet that still said so would be describing
+	# "— building this rung, each carries 50% as much"; a job that still said so would be describing
 	# arithmetic the sim no longer does.
-	h._assert_hud("the crew row states the plain label alone, with no carry penalty beside it",
-		not Readout.crew_row_label(dip_sheet).contains("%"))
+	var crew_words := JobReadout.section_text(job, JobVocab.S_CREW)
+	h._assert_hud("the crew section states no carry penalty",
+		crew_words != "" and not crew_words.contains("%"))
 
 	# State herd_build_crew_none — THE SAME HERD AT THE SAME CREW WITH NO BUILD IN FLIGHT. Under the
 	# dip this frame was the control that proved the take had moved; it is now the control that proves
 	# it did NOT, which is the same pair asked the opposite question.
-	h._hud._compose.set_hunt_improvement(SourceForecast.IMPROVEMENT_NONE)
-	h._hud._compose.set_hunt_max(HERD_DIP_CREW)
-	h._hud._drawercompose.open_herd_compose(dip_herd)
+	h._hud._jobs.close()
+	dip_herd[queued_key] = false
+	h._hud._band_labor._player_band = _building_herd_band_fixture(SourceForecast.IMPROVEMENT_NONE)
+	h._hud._band_labor._player_bands = [h._hud._band_labor.player_band()]
+	h._show_herd(dip_herd)
+	job = h._job_herd(dip_herd)
+	_hold_floor(job, HERD_DIP_FLOOR)
 	await h._settle()
 	await h._save("herd_build_crew_none")
-	var bare_sheet = h._hud._drawercompose._compose_sheet
+	h._assert_hud("…and the ladder offers no `Cancel` with no build running",
+		JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME) == null
+			or JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME).text != JobVocab.CANCEL)
+	var bare_take_words := JobReadout.section_text(job, JobVocab.S_TURNS)
 	h._assert_hud("the same crew lands the same %s food/turn with no build running" % bare_face,
-		Readout.yields_text(bare_sheet).contains(bare_face))
-	# **THE TWO SHEETS AGREE ON THE TAKE, WHICH A `contains` PAIR ALONE CANNOT SAY.** Compared as
+		bare_take_words.contains(bare_face))
+	# **THE TWO JOBS AGREE ON THE TAKE, WHICH A `contains` PAIR ALONE CANNOT SAY.** Compared as
 	# rendered text rather than as two recompositions of one oracle: an implementation that dipped one
 	# side would satisfy both `contains` claims above if the dip happened to round to the same face.
 	h._assert_hud("…and the two readouts state the SAME take, which is the whole of the claim",
-		Readout.yields_text(bare_sheet) == Readout.yields_text(dip_sheet))
+		bare_take_words == dip_take)
 	# (5) **THE OVERDRAW GATE IS GONE — the ⚠ is `LaborAssignment.overdraws` and nothing else.** This
 	# used to assert that the client's own drawdown walk answered alike with a build and without one;
 	# there is no client-side walk left to answer, so the claim is retired rather than restated. What
@@ -371,7 +367,7 @@ func run(harness) -> void:
 	h._hud._band_labor._player_band = _tame_standing_band_fixture()
 	h._hud._band_labor._player_bands = [_tame_standing_band_fixture()]
 	h._show_herd(penned_herd)
-	h._compose_herd(penned_herd)
+	h._job_herd(penned_herd)
 	await h._settle()
 	await h._save("herd_floor_destination")
 	# **AND THE DRAWER'S OWN COMPANION TO IT.** `What taming is buying` states this herd's LIVE ceiling
@@ -440,3 +436,59 @@ func run(harness) -> void:
 	h._assert_hud("a pen that would carry nothing states its zero, a reading and not an absence (got '%s')"
 		% barren_hover, barren_hover.contains("Corralled would carry 0 on this ground"))
 	h._hud._compose.reset_hunt_source()
+	h._hud._jobs.close()
+
+func _hold_floor(job: BigView, floor: float) -> void:
+	job.action_requested.emit(JobModel.action(JobVocab.OP_FLOOR, {"value": floor, "committed": false}), job)
+
+func _rung_name(verb: String, herd: Dictionary) -> String:
+	return DetailFormat.rung_badge_word(verb, herd, HudComposeVocab.BARE_FORECAST_PREFIX)
+
+## The job's `Once <rung>: <payoff>` lines.
+func _once_lines(job: BigView) -> Array[String]:
+	var out: Array[String] = []
+	for line: String in JobReadout.lines(job):
+		for label: String in HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS.values():
+			if line.to_lower().begins_with(label.to_lower() + ":"):
+				out.append(line)
+	return out
+
+## Whether any decimal figure of `terms` is printed in `take` too.
+func _repeats_a_number(terms: String, take: String) -> bool:
+	var taken := Readout.magnitudes_in(take.replace("+", " ").replace(",", " "))
+	for magnitude: String in Readout.magnitudes_in(terms.replace(",", " ")):
+		if taken.has(magnitude):
+			return true
+	return false
+
+## **THE HERD JOB'S WALK-AWAY.** A crew press sends no improvement order at all; the rung's `Cancel`
+## is what withdraws, and transmits `want_line`.
+func _assert_job_walk_away(job: BigView, want_line: String) -> void:
+	var declared: Array[Dictionary] = []
+	var withdrawn: Array[Dictionary] = []
+	var assigned: Array[Dictionary] = []
+	var declare_sink := func(p: Dictionary) -> void: declared.append(p)
+	var withdraw_sink := func(p: Dictionary) -> void: withdrawn.append(p)
+	var assign_sink := func(p: Dictionary) -> void: assigned.append(p)
+	h._hud.improvement_requested.connect(declare_sink)
+	h._hud.unqueue_requested.connect(withdraw_sink)
+	h._hud.assign_labor_requested.connect(assign_sink)
+	var max_step := JobReadout.max_stepper(job)
+	if max_step != null:
+		(max_step.raise_button if not max_step.raise_button.disabled else max_step.lower_button).pressed.emit()
+	await h._settle()
+	h._assert_hud("a crew press on the herd's job sends its assignment and no improvement order",
+		not assigned.is_empty() and declared.is_empty() and withdrawn.is_empty())
+	var cancel := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME)
+	if cancel != null:
+		cancel.pressed.emit()
+	await h._settle()
+	h._hud.improvement_requested.disconnect(declare_sink)
+	h._hud.unqueue_requested.disconnect(withdraw_sink)
+	h._hud.assign_labor_requested.disconnect(assign_sink)
+	var line := "" if withdrawn.is_empty() \
+		else String(MAIN_SCRIPT.format_unqueue(withdrawn[0]).get("line", ""))
+	h._assert_hud("`Cancel` on the running rung transmits `%s` (got `%s`)" % [want_line, line],
+		declared.is_empty() and line == want_line)
+	# The assignment's OPTIMISTIC pending entry would tint every later frame's rows.
+	h._hud._band_labor._pending_labor.clear()

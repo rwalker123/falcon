@@ -1296,6 +1296,10 @@ func _ready() -> void:
     _drawercompose.deposit_job_requested.connect(_jobs.open)
     _drawercompose.herd_job_requested.connect(_jobs.open_herd)
     _jobs.hex_wanted.connect(func() -> void: selection_in_sight_requested.emit())
+    # A map pick needs the map the big view covers; the job itself stays in the bottom panel.
+    _targeting.targeting_changed.connect(func(info: Dictionary) -> void:
+        if not info.is_empty():
+            _jobs.close_big())
     _drawercompose.job_data_changed.connect(_landpanel.request_refresh)
     # The selection drawer's Food/Morale labels are click-to-expand breakdown disclosures.
     _disclosures.wire_label(occupant_detail)

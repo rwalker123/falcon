@@ -124,6 +124,21 @@ static func material_offer(ctx: Dictionary, material: String) -> Control:
     return offer_strip(band, HudOrdersVocab.OFFER_MATERIAL_FORMAT % [HudOrdersVocab.who(band), material],
         button)
 
+## What the leader has to do with one row, in words: `<Leader> hunts this for the food order.` on a chief's
+## row, `<Leader> could hunt this for the food order.` on the player's; a working (`extract`) reads as the
+## stand sentences.
+static func row_sentence(band: Dictionary, kind: String, source_kind: String, chiefs: bool) -> String:
+    var verb := String((HudOrdersVocab.ROW_VERBS.get(kind, {}) as Dictionary).get(_verb_key(source_kind), "works"))
+    var is_stand := source_kind == HudConst.LABOR_KIND_EXTRACT
+    if chiefs:
+        return (HudOrdersVocab.STRIP_STAND_FORMAT if is_stand else HudOrdersVocab.STRIP_ROW_FORMAT) \
+            % HudOrdersVocab.who_verb(band, verb) + HudOrdersVocab.STRIP_ROW_LINK_FORMAT % kind \
+            + HudOrdersVocab.STRIP_ROW_END
+    var base_verb := verb.trim_suffix("s")
+    if is_stand:
+        return HudOrdersVocab.OFFER_STAND_FORMAT % [HudOrdersVocab.who(band), base_verb] + HudOrdersVocab.STRIP_ROW_END
+    return HudOrdersVocab.OFFER_ROW_FORMAT % [HudOrdersVocab.who(band), base_verb, kind]
+
 ## The strip over a hunt / gather sheet. A chief's row: `<Leader> hunts this for the food order.` with
 ## `Crew it yourself`; a player's: `<Leader> could hunt this for the food order.` with `Hand it to`.
 static func row_strip(ctx: Dictionary, order_info: Dictionary, source_kind: String, address: Dictionary) -> Control:

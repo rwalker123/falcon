@@ -1,12 +1,12 @@
 extends RefCounted
 
 ## THE HUNT JOB: a herd's job in the bottom panel and its big view, state by state, with the command strings
-## each press sends compared with the hunt sheet's for the same press.
+## each press sends compared with the command line the server takes.
 ##
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 101
+const EXPECTED_CHECKPOINTS := 103
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
@@ -14,7 +14,21 @@ const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
-const Sheets := preload("res://src/scripts/ui/hud/BandOrdersSheets.gd")
+
+## The command lines these presses send, as the server's parser reads them.
+const LINE_STOP := "stop_labor 0 4931 game_deer_07"
+const LINE_FLOOR_EVERYTHING_KEPT := "assign_labor 0 4931 hunt game_deer_07 1.0 0"
+const LINE_START_LEARN := "assign_labor 0 4931 hunt game_deer_07 0.8 1"
+const LINE_START_LEARN_PRIORITY := "work_priority 0 4931 game_deer_07 low"
+const LINE_START_LEAVE_KILL := "assign_labor 0 4931 hunt game_deer_07 0.0 0 leave_kill"
+const LINE_START_FOLLOW := "assign_labor 0 4931 hunt game_deer_07 0.5 0 follow"
+const LINE_START_OTHER_BAND := "assign_labor 0 4932 hunt game_deer_07 0.5 0"
+const LINE_KIT_NONE := "assign_labor 0 4931 hunt game_deer_07 0.5 0 kit none"
+const LINE_MAX_ONE := "assign_labor 0 4931 hunt game_deer_07 0.5 1"
+const LINE_PRIORITY_HIGH := "work_priority 0 4931 game_deer_07 high"
+const LINE_RELEASE := "band_order 0 4931 food release game_deer_07"
+const LINE_CLAIM := "band_order 0 4931 food claim game_deer_07"
+const LINE_EXTEND_PEN := "extend_pen 0 66 10"
 
 var h
 
@@ -48,7 +62,7 @@ func run(harness) -> void:
 	await _managed()
 	await _follows_and_steps()
 	await _band_picker()
-	await _sheet_strings()
+	await _command_strings()
 	await _numbers()
 	_job_words()
 	_unwire()
@@ -222,23 +236,6 @@ func _sent() -> String:
 	return " | ".join(PackedStringArray(_lines))
 
 
-## The hunt sheet's commit for the same composition, its lines alone.
-func _sheet_commit(band: Dictionary, herd: Dictionary, dial: Callable = Callable()) -> Array[String]:
-	await _stand(band, herd)
-	h._compose_herd(herd)
-	if dial.is_valid():
-		dial.call()
-		h._hud._drawercompose.open_herd_compose(herd)
-	await h._settle()
-	var button := Q.compose_commit_button(h._hud._drawercompose._compose_sheet)
-	if button != null:
-		button.pressed.emit()
-	await h._settle()
-	var out := _lines.duplicate()
-	h._hud.close_compose_sheet()
-	return out
-
-
 # ---- states ---------------------------------------------------------------------
 
 func _worked_wild() -> void:
@@ -280,7 +277,7 @@ func _worked_wild() -> void:
 	await h._save("job_hunt_worked_big")
 	h._hud._jobs.close_big()
 
-	# Each press on a hunted herd sends at once, the sheet's own line.
+	# Each press on a hunted herd sends at once.
 	_lines = []
 	await _floor_to(SourceForecast.FLOOR_MAX)
 	var floor_line := _sent()
@@ -302,17 +299,9 @@ func _worked_wild() -> void:
 	var stop_line := _sent()
 	h._assert_hud("Stop sends stop_labor (%s)" % stop_line, stop_line.begins_with("stop_labor "))
 
-	# …and the sheet sends the same strings for the same presses.
-	var sheet_stop: Array[String] = await _sheet_commit(band, herd)
-	h._assert_hud("Stop is the sheet's own line (%s)" % " | ".join(PackedStringArray(sheet_stop)),
-		" | ".join(PackedStringArray(sheet_stop)) == stop_line)
-	await _stand(band, herd)
-	h._compose_herd(herd)
-	h._hud._compose.set_hunt_floor(SourceForecast.FLOOR_MAX)
-	h._hud._drawercompose._send_hunt_assignment(band, id, BAND_TILE.x, BAND_TILE.y, false)
-	var sheet_floor := _sent()
-	h._hud.close_compose_sheet()
-	h._assert_hud("the floor line is the sheet's own (%s)" % sheet_floor, sheet_floor == floor_line)
+	h._assert_hud("Stop is the line the server takes (%s)" % stop_line, stop_line == LINE_STOP)
+	h._assert_hud("the floor line is the server's own (%s)" % floor_line,
+		floor_line == LINE_FLOOR_EVERYTHING_KEPT)
 
 
 func _new_near() -> void:
@@ -344,12 +333,8 @@ func _new_near() -> void:
 	var started := _sent()
 	h._assert_hud("Start sends the assignment, then the priority (%s)" % started,
 		_lines.size() == 2 and _lines[0].begins_with("assign_labor ") and _lines[1].contains("low"))
-	var sheet := await _sheet_commit(band, herd, func() -> void:
-		h._hud._compose.set_hunt_floor(SourceForecast.floor_for_preset("learn"))
-		h._hud._compose.set_hunt_max(1)
-		h._hud._compose.set_hunt_priority("low"))
-	h._assert_hud("Start is the sheet's own pair of lines (%s)" % " | ".join(PackedStringArray(sheet)),
-		" | ".join(PackedStringArray(sheet)) == started)
+	h._assert_hud("Start is the server's own pair of lines (%s)" % started,
+		started == " | ".join(PackedStringArray([LINE_START_LEARN, LINE_START_LEARN_PRIORITY])))
 
 
 func _new_far() -> void:
@@ -381,11 +366,7 @@ func _new_far() -> void:
 	await _verb(Job.START)
 	var started := _sent()
 	h._assert_hud("Start carries the leave-the-kill token (%s)" % started, started.contains("leave"))
-	var sheet := await _sheet_commit(band, herd, func() -> void:
-		h._hud._compose.set_hunt_floor(SourceForecast.FLOOR_MIN)
-		h._hud._compose.set_hunt_leave_kill(true))
-	h._assert_hud("…the sheet's own line (%s)" % " | ".join(PackedStringArray(sheet)),
-		" | ".join(PackedStringArray(sheet)) == started)
+	h._assert_hud("…the server's own line (%s)" % started, started == LINE_START_LEAVE_KILL)
 
 
 func _cannot_hurt() -> void:
@@ -426,10 +407,7 @@ func _migratory() -> void:
 	await _verb(Job.START)
 	var started := _sent()
 	h._assert_hud("Start on a need hunt carries `follow` (%s)" % started, started.ends_with(" follow"))
-	var sheet := await _sheet_commit(band, herd, func() -> void:
-		h._hud._compose.set_hunt_move_with_herd(true))
-	h._assert_hud("…the sheet's own line (%s)" % " | ".join(PackedStringArray(sheet)),
-		" | ".join(PackedStringArray(sheet)) == started)
+	h._assert_hud("…the server's own line (%s)" % started, started == LINE_START_FOLLOW)
 
 	var followed := _band(BAND_TILE, id, true, {"row": {"move_with_herd": true, "workers": 0,
 		"muster_crew": 2}})
@@ -582,35 +560,11 @@ func _band_picker() -> void:
 	_lines = []
 	await _verb(Job.START)
 	var started := _sent()
-	await _stand(near, herd)
-	h._hud._band_labor._player_bands = [near, other]
-	h._compose_herd(herd)
-	h._hud._compose.set_hunt_band(BAND_ENTITY + 1)
-	h._hud._drawercompose.open_herd_compose(herd)
-	await h._settle()
-	var button := Q.compose_commit_button(h._hud._drawercompose._compose_sheet)
-	if button != null:
-		button.pressed.emit()
-	await h._settle()
-	h._assert_hud("…and Start sends the sheet's line for that band (%s / %s)" % [started, _sent()],
-		started != "" and started == _sent())
-	h._hud.close_compose_sheet()
+	h._assert_hud("…and Start sends the assignment for that band (%s)" % started,
+		started == LINE_START_OTHER_BAND)
 
 
-# ---- the sheet's own strings, press for press -------------------------------------
-
-## The hunt sheet's widgets pressed by `act` over a fresh sheet; the lines they sent.
-func _sheet_press(band: Dictionary, herd: Dictionary, act: Callable) -> String:
-	await _stand(band, herd)
-	h._compose_herd(herd)
-	await h._settle()
-	_lines = []
-	act.call(h._hud._drawercompose._compose_sheet)
-	await h._settle()
-	var out := _sent()
-	h._hud.close_compose_sheet()
-	return out
-
+# ---- the command strings, press for press -----------------------------------------
 
 func _job_press(band: Dictionary, herd: Dictionary, act: Callable) -> String:
 	await _stand(band, herd)
@@ -620,58 +574,40 @@ func _job_press(band: Dictionary, herd: Dictionary, act: Callable) -> String:
 	return _sent()
 
 
-func _same(what: String, job_line: String, sheet_line: String) -> void:
-	h._assert_hud("%s is the sheet's own line (%s / %s)" % [what, job_line, sheet_line],
-		job_line != "" and job_line == sheet_line)
+func _same(what: String, job_line: String, server_line: String) -> void:
+	h._assert_hud("%s is the line the server takes (%s / %s)" % [what, job_line, server_line],
+		job_line == server_line)
 
 
-func _sheet_strings() -> void:
+func _command_strings() -> void:
 	var herd := _herd()
 	var id := String(herd["id"])
 	var band := _band(BAND_TILE, id, true)
 
-	var picked := {"name": ""}
 	var job_kit := await _job_press(band, herd, func() -> void:
 		var pick: Dictionary = _col("kit")["pick"]
-		await _press(pick["next"])
-		for row: Dictionary in _section(Job.S_KIT).get("rows", []):
-			if bool(row["chosen"]):
-				picked["name"] = String(row["name"]))
-	var sheet_kit := await _sheet_press(band, herd, func(sheet: Node) -> void:
-		var picker := Q.find_meta_node(sheet, KitRoster.KIT_PICKER_META) as OptionButton
-		for index in picker.item_count:
-			if picker.get_item_text(index).contains(String(picked["name"])):
-				picker.item_selected.emit(index)
-				return)
-	_same("the kit", job_kit, sheet_kit)
+		await _press(pick["next"]))
+	_same("the kit", job_kit, LINE_KIT_NONE)
 
 	var job_max := await _job_press(band, herd, func() -> void: await _max_step(1))
-	var sheet_max := await _sheet_press(band, herd, func(sheet: Node) -> void:
-		Q.find_max_button(sheet, HudWorkVocab.MAX_STEPPER_RAISE_ARIA).pressed.emit())
-	_same("Max", job_max, sheet_max)
+	_same("Max", job_max, LINE_MAX_ONE)
 
 	var job_priority := await _job_press(band, herd, func() -> void:
 		await _press((_col("priority")["choices"] as Array)[2]["meta"]))
-	var sheet_priority := await _sheet_press(band, herd, func(sheet: Node) -> void:
-		_priority_button(sheet, "high").pressed.emit())
-	_same("priority", job_priority, sheet_priority)
+	_same("priority", job_priority, LINE_PRIORITY_HIGH)
 
 	var orders := [{"kind": "food", "target": 10, "priority": "normal", "chief_owned": true, "draw": 1.0,
 		"on_hand": 2.0}]
 	var led := _band(BAND_TILE, id, true, {"row": {"chief_owned": true, "order_kind": "food"},
 		"band": {"leader_kind": 1, "leader_name": "Rowan", "band_orders": orders}})
 	var job_release := await _job_press(led, herd, func() -> void: await _verb(Job.CREW_YOURSELF))
-	var sheet_release := await _sheet_press(led, herd, func(sheet: Node) -> void:
-		(Q.find_meta_node(sheet, String(Sheets.META_RELEASE)) as Button).pressed.emit())
-	_same("release", job_release, sheet_release)
+	_same("release", job_release, LINE_RELEASE)
 
 	var mine := _band(BAND_TILE, id, true, {"band": {"leader_kind": 1, "leader_name": "Rowan",
 		"band_orders": orders}})
 	var job_claim := await _job_press(mine, herd, func() -> void:
 		await _press(_model()["verbs"][0]["action"]))
-	var sheet_claim := await _sheet_press(mine, herd, func(sheet: Node) -> void:
-		(Q.find_meta_node(sheet, String(Sheets.META_CLAIM)) as Button).pressed.emit())
-	_same("claim", job_claim, sheet_claim)
+	_same("claim", job_claim, LINE_CLAIM)
 
 	var pen := HerdFx.domesticated_herd_fixture()
 	pen.merge({"x": BAND_TILE.x, "y": BAND_TILE.y, "keeping": KEEPING}, true)
@@ -690,17 +626,8 @@ func _sheet_strings() -> void:
 		if button != null:
 			button.pressed.emit()
 	await h._settle()
-	_same("Extend the pen", job_extend, _sent())
-
-
-func _priority_button(root: Node, level: String) -> Button:
-	if root is Button and String(root.get_meta(HudWorkVocab.WORK_PRIORITY_RUNG_META, "")) == level:
-		return root as Button
-	for child in root.get_children():
-		var found := _priority_button(child, level)
-		if found != null:
-			return found
-	return null
+	_same("Extend the pen", job_extend, LINE_EXTEND_PEN)
+	_same("the ring card's Extend", _sent(), LINE_EXTEND_PEN)
 
 
 func _first_button(root: Node) -> Button:
@@ -822,6 +749,16 @@ func _numbers() -> void:
 	h._assert_hud("…no rung is lost, no row is named and the hover's repeats are gone (%s)" % _notes(),
 		not _notes().contains("is lost") and not _notes().contains("this row")
 		and not _notes().contains("Penned herd") and not _notes().contains("It eats from"))
+	h._hud._jobs.open_big()
+	await h._settle()
+	var stood: bool = h._hud._jobs.is_big_open()
+	h._hud._targeting.begin_move_band()
+	await h._settle()
+	h._assert_hud("a map pick puts the big view away and keeps the job",
+		stood and h._hud.is_targeting_active() and not h._hud._jobs.is_big_open() and h._hud._jobs.is_open())
+	h._hud.cancel_active_targeting()
+	h._hud._jobs.open_big()
+	await h._settle()
 	h._assert_hud("…and a managed herd states no limit off the forecast",
 		not _notes().contains("stand above your floor"))
 	var whole := str(_model())

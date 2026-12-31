@@ -574,7 +574,9 @@ func _fill_kit(root: Control, data: Dictionary) -> void:
 		var row: Dictionary = rows[index]
 		var line := box.get_child(index)
 		(line.get_child(0) as LookStyle.LookChoices).set_words([{"word": row["name"], "chosen": row["chosen"],
-			"enabled": row["enabled"], "meta": row["action"], "tooltip": row["tooltip"]}])
+			"enabled": row["enabled"], "meta": row["action"], "tooltip": row["tooltip"],
+			# A kit that cannot work this herd says why where it cannot be picked.
+			"reason": row["tooltip"]}])
 		var items: Array = row["items"]
 		var holder := line.get_child(1) as HFlowContainer
 		_trim(holder, items.size())

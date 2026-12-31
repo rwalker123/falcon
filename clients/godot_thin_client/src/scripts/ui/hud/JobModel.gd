@@ -101,8 +101,10 @@ static func _quiet(gathered: Dictionary) -> Array:
 	out.append({"text": HudFormat.band_name(band),
 		"action": action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {}})
 	if bool(f["chief_owned"]):
-		out.append({"text": J.LEADER_SENDS % leader_says(band, "sends") if bool(f["row_is_chiefs"]) \
+		var chiefs := bool(f["row_is_chiefs"])
+		out.append({"text": J.LEADER_SENDS % leader_says(band, "sends") if chiefs \
 			else J.LEADER_KEEPS % [leader_says(band, "keeps"), f["material"]],
+			"tooltip": _stand_sentence(f, true) if chiefs else "",
 			"action": action(J.OP_ORDER)})
 	elif bool(f["is_working"]):
 		out.append({"text": J.YOU_SEND})
@@ -118,15 +120,21 @@ static func leader_says(band: Dictionary, verb: String) -> String:
 static func _verbs(f: Dictionary) -> Array:
 	var band: Dictionary = f["band"]
 	if bool(f["row_is_chiefs"]):
-		return [{"word": J.CREW_YOURSELF, "action": action(J.OP_RELEASE)}]
+		return [{"word": J.CREW_YOURSELF, "tooltip": _stand_sentence(f, true), "action": action(J.OP_RELEASE)}]
 	var out: Array = []
 	if bool(f["chief_owned"]) and bool(f["has_row"]):
-		out.append({"word": J.LET_LEADER % HudOrdersVocab.who_lower(band), "action": action(J.OP_CLAIM)})
+		out.append({"word": J.LET_LEADER % HudOrdersVocab.who_lower(band), "tooltip": _stand_sentence(f, false),
+			"action": action(J.OP_CLAIM)})
 	if bool(f["is_working"]):
 		out.append({"word": J.STOP, "action": action(J.OP_STOP)})
 	else:
 		out.append({"word": J.START, "action": action(J.OP_START)})
 	return out
+
+
+## A working's order is the material's.
+static func _stand_sentence(f: Dictionary, chiefs: bool) -> String:
+	return BandOrdersSheets.row_sentence(f["band"], String(f["material"]), HudConst.LABOR_KIND_EXTRACT, chiefs)
 
 
 # ---- panel columns ---------------------------------------------------------------
