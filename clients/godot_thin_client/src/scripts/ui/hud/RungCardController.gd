@@ -245,6 +245,13 @@ func open_deposit_track(band: Dictionary, deposit: Dictionary, cutters: int,
     _popup.popup(_anchor_rect(anchor))
 
 ## The site halves a deposit's `unqueue` names: the `(tile, material)` pair off the `deposits` row.
+## `Build` on a working's next step, and `Cancel` on the one in hand: the track's two presses.
+func declare_deposit(band: Dictionary, deposit: Dictionary, verb: String) -> void:
+    _emit_deposit_declaration(band, deposit, verb)
+
+func cancel_deposit(band: Dictionary, deposit: Dictionary) -> void:
+    emit_unqueue(band, _deposit_unqueue_model(deposit))
+
 func _deposit_unqueue_model(deposit: Dictionary) -> Dictionary:
     var tile := HudDepositVocab.tile_of(deposit)
     return {"x": tile.x, "y": tile.y, "herd_id": "", "material": HudDepositVocab.material_of(deposit),

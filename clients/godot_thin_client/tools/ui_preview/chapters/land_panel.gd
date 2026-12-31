@@ -1803,7 +1803,7 @@ func _type_and_rows() -> void:
 	await h._settle()
 	await _verb_band()
 	free = _panel().column_control("free")
-	var more: Button = _panel()._more
+	var more: Control = _panel()._pager
 	var close: Button = _panel()._close
 	var first: Button = free._name
 	var on_note: Array = []
@@ -1811,8 +1811,8 @@ func _type_and_rows() -> void:
 		var control := _panel().column_control(String(column["id"]))
 		if control.get_global_rect().intersects(more.get_global_rect()):
 			on_note.append(column["id"])
-	h._assert_hud("`N more` stands on the names' row under the close mark, on no column (%s %s %s)"
-			% [more.get_global_rect(), first.global_position.y, on_note], more.visible and on_note.is_empty()
+	h._assert_hud("the column pager stands on the names' row under the close mark, on no column (%s %s %s)"
+			% [more.get_global_rect(), first.global_position.y, on_note], more != null and more.visible and on_note.is_empty()
 		and absf(more.global_position.y - first.global_position.y) <= PIXEL
 		and absf(more.get_global_rect().end.x - close.get_global_rect().end.x) <= PIXEL)
 	h._canvas_size = FULL_CANVAS

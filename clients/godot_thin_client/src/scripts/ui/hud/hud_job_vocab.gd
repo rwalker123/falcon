@@ -1,0 +1,138 @@
+extends RefCounted
+
+## Words and measures of the one-job panel and its big view (`JobModel`, `JobController`, `BigView`,
+## `JobFloorChart`). Canvas px.
+
+# ---- the presses ------------------------------------------------------------
+const OP := "op"
+const OP_BIG := "open_big"
+const OP_CLOSE_BIG := "close_big"
+const OP_BACK := "back"
+const OP_STEP := "step"
+const OP_FLOOR := "floor"
+const OP_PRIORITY := "priority"
+const OP_MAX := "max"
+const OP_KIT := "kit"
+const OP_KIT_STEP := "kit_step"
+const OP_BAND := "band"
+const OP_START := "start"
+const OP_STOP := "stop"
+const OP_RELEASE := "release"
+const OP_CLAIM := "claim"
+const OP_ORDER := "order"
+const OP_BUILD := "build"
+const OP_CANCEL := "cancel"
+const SECTION_WHO := "who"
+
+# ---- section kinds ----------------------------------------------------------
+const KIND := "kind"
+const S_CHART := "chart"
+const S_LEFT := "left"
+const S_TURNS := "turns"
+const S_NOTES := "notes"
+const S_CREW := "crew"
+const S_PAINTING := "painting"
+const S_IMPROVE := "improve"
+const S_KIT := "kit"
+const S_PARTY := "party"
+const S_WHO := "who"
+const SIDE := "side"
+
+# ---- words ------------------------------------------------------------------
+const HANDS := "Hands"
+const STAND := "Leave standing"
+const LEFT := "Left"
+const KIT := "Kit"
+const PRIORITY := "Priority"
+const IMPROVE := "Improve"
+const PARTY := "The party"
+const WHO := "Who"
+const AT_MOST := "at most"
+const EVERYTHING := "Everything"
+const BEST := "Best"
+const LEARNING := "Learning"
+## The three settings by `SourceForecast.FLOOR_PRESETS` name, in the order they are offered.
+const FLOOR_WORDS := {"strip": EVERYTHING, "peak": BEST, "learn": LEARNING}
+const NOW := "%d%% now"
+const LEAVE_PERCENT := "%d%%"
+const STOCK_OF := "of %s"
+const IN_REACH := "%s in reach"
+const EQUIPPED := "of %d equipped"
+const NO_KIT := "No kit"
+const OF_ITEMS := "%d of %d %s"
+const START := "Start"
+const STOP := "Stop"
+const CREW_YOURSELF := "Crew it yourself"
+const LET_LEADER := "Let %s"
+const YOU_SEND := "you send them"
+const LEADER_SENDS := "%s them"
+const HAND_IT := "Hand it to %s"
+const BUILD := "Build"
+const CANCEL := "Cancel"
+const NOW_WORD := "now"
+const DEFAULT_KIT := "The usual kit here."
+const SETTLES := "%s %s a turn once it settles."
+const DONE_WORD := "done"
+const NO_NEXT := "nothing further"
+const PRIORITY_ORDER := ["low", "normal", "high"]
+const NEXT_TURNS := 20
+const NEXT_TITLE := "Next %d turns"
+const NEXT_ONE := "Next turn"
+const NEXT_SUM := "+%s %s"
+const NEXT_AXIS := "next"
+const GROWS := "grows %s %s a turn at best"
+const TAKE := "+%s %s"
+const AWAY := "%s hexes"
+const ONE_AWAY := "1 hex"
+const PLURAL_SUFFIX := "s"
+const IDLE_HANDS := "%d free"
+const HERE := "here"
+
+# ---- the chart --------------------------------------------------------------
+const CHART_SIZE := Vector2(600, 290)
+const CHART_LABEL_ROW := 26.0
+const CHART_TOP_BASELINE := 18.0
+const CHART_FOOT_GAP := 5.0
+const CHART_OVERHANG := 8.0
+## The tallest the hump stands of the plot.
+const CHART_HUMP := 0.92
+const CHART_STEPS := 60
+const CHART_AREA_ALPHA := 0.14
+const CHART_CURVE_WIDTH := 2.0
+const CHART_FLOOR_WIDTH := 4.0
+const CHART_DOT := 6.0
+const CHART_NOW := "%d%% now"
+const CHART_LEAVE := "leave %d%%"
+
+# ---- the big view -----------------------------------------------------------
+const COLUMN_WIDTH := 600.0
+const COLUMN_GAP := 64.0
+## Two columns give up width down to this, and close the gap and margins, before they stack.
+const COLUMN_MIN_WIDTH := 500.0
+const COLUMN_SMALL_GAP := 36.0
+const PAD_TOP := 22.0
+const PAD_SIDE := 56.0
+const PAD_SMALL_SIDE := 24.0
+const HEADING_FONT := 48
+const HEADING_ROW := 66.0
+const SECTION_GAP := 22.0
+const TITLE_FONT := 28
+const ROW_GAP := 8
+const BARS_HEIGHT := 150.0
+const BAR_GAP := 3.0
+const BAR_LABEL_ROW := 22.0
+const PAINTING_HEIGHT := 190.0
+const LEFT_BAR_HEIGHT := 44.0
+const IMPROVE_ROW := 52.0
+const IMPROVE_NAME_WIDTH := 158.0
+const IMPROVE_PAYS_WIDTH := 150.0
+const KIT_ROW := 52.0
+const KIT_NAME_WIDTH := 188.0
+const WHO_CELL_WIDTH := 104.0
+const ITEM_WIDTH := 144.0
+const ITEM_BAR_HEIGHT := 7.0
+const DOT := 7.0
+## Panel column widths, as the boards space them.
+const PANEL_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority": 196.0, "improve": 196.0}
+## …and what a column's own controls need, below which the next column goes to the next page.
+const PANEL_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0}

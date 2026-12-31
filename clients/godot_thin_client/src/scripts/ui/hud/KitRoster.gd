@@ -396,7 +396,7 @@ const JOB_EXTRACT := "extract"
 ## The key a `deposits` row lists the kits it offers under, in roster order — `none` never among them.
 const WORKING_OFFERED_KITS_KEY := "offered_kit_ids"
 
-## **THE KITS A DEPOSIT SHEET OFFERS: THE WORKING'S `offered_kit_ids` AND `none`** (issue #663). The sim
+## **THE KITS A DEPOSIT JOB OFFERS: THE WORKING'S `offered_kit_ids` AND `none`** (issue #663). The sim
 ## publishes the list per working (`["sledding", "woodcutting"]` on wood, `["sledding", "stonework"]` on
 ## stone), so the client decides nothing about which kit suits which ground. Returns the ROSTER with
 ## every `extract` kit the working does not offer dropped; an itemless kit (`none`, the job's fallback)
@@ -1533,9 +1533,21 @@ static func hint_markup(kits: Array, kit: Dictionary, band: Dictionary, job: Str
 ## going through the role fork, and so the harnesses can drive the three coverage states directly.
 static func shortfall_line(kits: Array, kit: Dictionary, band: Dictionary, job: String,
 		crew: int = KIT_CREW_UNCOMPOSED, row: Dictionary = {}) -> String:
+	var found := coverage(kit, band, job, crew, row)
+	if found.is_empty() or int(found[COVERAGE_HELD]) >= int(found[COVERAGE_CREW]):
+		return ""
+	return shortfall_sentence(kit, int(found[COVERAGE_HELD]), int(found[COVERAGE_CREW]))
+
+const COVERAGE_HELD := "held"
+const COVERAGE_CREW := "crew"
+
+## How many of `crew` this kit outfits, `{held, crew}` — `{}` where it carries nothing, the band states no
+## count, or there is nobody to outfit. `shortfall_line` and the job's `N of M equipped` read this.
+static func coverage(kit: Dictionary, band: Dictionary, job: String,
+		crew: int = KIT_CREW_UNCOMPOSED, row: Dictionary = {}) -> Dictionary:
 	var items := kit_item_ids(kit)
 	if items.is_empty():
-		return ""
+		return {}
 	# **THE COMMITTED ROW IS MATCHED ON THE KIT IT IS PRICED AT** — a picker mid-change is composing
 	# something the sim has not priced yet, and the pair it published describes the old choice.
 	var committed := {}
@@ -1547,10 +1559,9 @@ static func shortfall_line(kits: Array, kit: Dictionary, band: Dictionary, job: 
 		# ⛔ **SHORT IS THE ROW'S TABLE OF EQUIPMENT, NOT `held < crew`.** Hands the row does not
 		# claim kit for work bare by design, so a row whose every CLAIMED line is filled is not short
 		# however many of its hands hold nothing (`row_toe_is_short`).
-		if int(committed[ROW_COVERAGE_SHORT_KEY]) <= 0 or not row_toe_is_short(row):
-			return ""
-		return shortfall_sentence(kit, int(committed[ROW_COVERAGE_HELD_KEY]),
-			int(committed[ROW_COVERAGE_CREW_KEY]))
+		var full: bool = int(committed[ROW_COVERAGE_SHORT_KEY]) <= 0 or not row_toe_is_short(row)
+		return {COVERAGE_HELD: int(committed[ROW_COVERAGE_CREW_KEY]) if full
+			else int(committed[ROW_COVERAGE_HELD_KEY]), COVERAGE_CREW: int(committed[ROW_COVERAGE_CREW_KEY])}
 	var on_job := crew
 	# **A CREW IS BEING COMPOSED** — so the store is counted against it, and the units already out with
 	# the band's committed rows are not part of the store this party can draw on. A host with no
@@ -1575,7 +1586,7 @@ static func shortfall_line(kits: Array, kit: Dictionary, band: Dictionary, job: 
 		var item_id := String(item_variant)
 		var owned := DetailFormat.kit_units_owned(band, item_id)
 		if owned == DetailFormat.KIT_UNITS_UNSTATED:
-			return ""
+			return {}
 		var free := maxi(owned - _published_workers_holding(band, item_id) + released, 0) \
 			if net_committed else owned
 		if held < 0 or free < held:
@@ -1585,13 +1596,10 @@ static func shortfall_line(kits: Array, kit: Dictionary, band: Dictionary, job: 
 			# rows carrying the item, which is what the sim divided its own `workersHolding` against.
 			on_job = maxi(on_job, _published_on_quoted_job(band, item_id))
 	if on_job <= 0 or held < 0:
-		return ""
+		return {}
 	# **CAPPED AT THE CREW**: five spears and one hunter is `1 of 1`, never `5 of 1` — the question is
 	# how much of THIS party is outfitted, not how deep the store is.
-	var covered := mini(held, on_job)
-	if covered >= on_job:
-		return ""
-	return shortfall_sentence(kit, covered, on_job)
+	return {COVERAGE_HELD: mini(held, on_job), COVERAGE_CREW: on_job}
 
 
 ## ⛔ **THE BAND'S GEAR STATE FOR ONE KIT, AS A CACHE KEY TERM** — `spears=9@17|sled=17@17`, or `""`

@@ -3,22 +3,27 @@ extends RefCounted
 
 ## **What the land panel says**, data in and a Dictionary out: no nodes, no controllers. `facts` is what
 ## `LandPanelController` gathered; the answer is
-## `{kind, heading, heading_action, quiet, names, verbs, columns, more, painting}`.
+## `{kind, heading, heading_action, heading_step, quiet, names, verbs, columns, more, page, pages, painting}`.
+## `heading_step` is `{prev, next}` actions for `‹ name ›`; `more` counts the columns off this page.
 ##
 ## A column is `{id, name, name_action, figure, figure_tone, side, side_tone, tail, tail_tone, bar, pips,
 ## note, note_tone, stepper, links, tooltip, rank}` (`tail` follows `side` after a comma); `bar` is `{value, max, mark, tone}`, `pips` is `{filled, count}`, `stepper` is
-## `{value, can_lower, can_raise, action}`. A missing part is `""` or `{}`.
+## `{value, can_lower, can_raise, action}`. `choices` is `[{word, chosen, enabled, reason, meta}]`, `pick` is
+## `{label, can_step, can_open, prev, next, open, tooltip}`, `drag` the action an adjustable bar mark sends
+## (with `value` 0..1 and `committed`). `align_foot` keeps the figure and bar rows so what is under them
+## stands on the common line. A missing part is `""`, `[]` or `{}`.
 
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 
 
 ## `column_limit` is how many columns the width holds.
-static func build(facts: Dictionary, column_limit: int) -> Dictionary:
+static func build(facts: Dictionary, column_limit: int, page: int = 0, room: float = 0.0) -> Dictionary:
 	var model := {
 		"kind": String(facts.get("kind", "")),
 		"heading": String(facts.get("heading", "")),
 		"heading_action": facts.get("heading_action", {}),
 		"quiet": facts.get("quiet", []),
+		"heading_step": facts.get("heading_step", {}),
 		"names": facts.get("names", []),
 		"verbs": facts.get("verbs", []),
 		"columns": [],
@@ -34,9 +39,26 @@ static func build(facts: Dictionary, column_limit: int) -> Dictionary:
 	var sorted: Array = []
 	for index: int in order:
 		sorted.append(columns[index])
-	var limit := maxi(column_limit, 0)
-	model["more"] = maxi(sorted.size() - limit, 0)
-	model["columns"] = sorted.slice(0, limit)
+	var limit := maxi(column_limit, 1)
+	# Columns that carry their own width stand as many to a page as fit it, narrowed by `WIDTH_MIN_SCALE`.
+	var sized := room > 0.0 and not sorted.is_empty() and float(sorted[0].get("width", 0.0)) > 0.0
+	var starts: Array[int] = [0]
+	var used := 0.0
+	for index in sorted.size():
+		var wide: float = maxf(float(sorted[index].get("width", 0.0)) * V.WIDTH_MIN_SCALE,
+			float(sorted[index].get("min_width", 0.0)))
+		var full: bool = used + wide > room if sized else index - starts.back() >= limit
+		if full and index > starts.back():
+			starts.append(index)
+			used = 0.0
+		used += wide
+	var pages := starts.size()
+	var shown := clampi(page, 0, pages - 1)
+	var until := starts[shown + 1] if shown + 1 < pages else sorted.size()
+	model["columns"] = sorted.slice(starts[shown], until)
+	model["more"] = sorted.size() - (model["columns"] as Array).size()
+	model["page"] = shown
+	model["pages"] = pages
 	return model
 
 
@@ -47,6 +69,7 @@ static func column(id: String, name: String, parts: Dictionary = {}) -> Dictiona
 		"figure": "", "figure_tone": LookStyle.Tone.INK, "side": "", "side_short": "", "side_tone": LookStyle.Tone.INK,
 		"tail": "", "tail_tone": LookStyle.Tone.INK, "keep_bar_row": false,
 		"bar": {}, "pips": {}, "note": "", "note_tone": LookStyle.Tone.INK, "stepper": {}, "links": [],
+		"choices": [], "pick": {}, "drag": {}, "align_foot": false, "width": 0.0, "min_width": 0.0,
 		"tooltip": "", "rank": V.RANK_PLAIN,
 	}
 	out.merge(parts, true)

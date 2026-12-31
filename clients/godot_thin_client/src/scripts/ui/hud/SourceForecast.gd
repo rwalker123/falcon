@@ -2915,20 +2915,23 @@ static func project_stock(samples: PackedFloat32Array, biomass: float, capacity:
     var series := PackedFloat32Array()
     var reached := PROJECTION_REACHED_NONE
     if capacity <= 0.0:
-        return {"series": series, "reached_turn": reached, "settled_fraction": 0.0}
+        return {"series": series, "takes": PackedFloat32Array(), "reached_turn": reached,
+            "settled_fraction": 0.0}
     var stock := clampf(biomass, 0.0, capacity)
     var start_fraction := stock / capacity
     var floor_fraction := clamp_floor(floor)
     # What this crew can move in one turn: the smaller of what it CARRIES and what it REACHES.
     var crew_take := minf(maxf(carry_total, 0.0), maxf(engage_total, 0.0))
+    var takes := PackedFloat32Array()
     series.push_back(start_fraction)
     for turn in range(PROJECTION_HORIZON_TURNS):
         # REGROW — the curve's own answer at this stock, sign and all. A negative sample is a decline
         # the crew did not cause and cannot stop.
         stock = clampf(stock + regrowth_at(samples, stock / capacity), 0.0, capacity)
         # TAKE — the escapement room, capped by what the crew can carry and reach.
-        stock = maxf(0.0, stock - minf(crew_take,
-            maxf(0.0, stock - floor_fraction * capacity)))
+        var take := minf(crew_take, maxf(0.0, stock - floor_fraction * capacity))
+        takes.push_back(take)
+        stock = maxf(0.0, stock - take)
         var fraction := stock / capacity
         series.push_back(fraction)
         if reached == PROJECTION_REACHED_NONE \
@@ -2937,6 +2940,7 @@ static func project_stock(samples: PackedFloat32Array, biomass: float, capacity:
             reached = turn + 1
     return {
         "series": series,
+        "takes": takes,
         "reached_turn": reached,
         "settled_fraction": series[series.size() - 1],
     }

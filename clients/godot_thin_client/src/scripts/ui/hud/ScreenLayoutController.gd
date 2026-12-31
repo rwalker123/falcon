@@ -17,6 +17,7 @@ signal panel_allowed_changed(allowed: bool)
 const EVENTS_PANE := &"events"
 ## The pane behind the small map and the orb.
 const CORNER_PANE := &"corner"
+const BIG_PANE := &"big"
 const MAP_WORD := "Map"
 ## The word's distance in from the corner's edge.
 const MAP_LINK_INSET := 24.0
@@ -41,6 +42,7 @@ var _card_shown := false
 ## The player's own open state of the card, which a stage screen hiding it does not change.
 var _card_asked := false
 var _panel_open := false
+var _big_open := false
 var _panel_columns := true
 var _stage_showing := false
 var _rects: Dictionary = {}
@@ -105,6 +107,18 @@ func set_panel_columns(columns: bool) -> void:
 ## The detail card stands at the left of the room, and the work bar keeps to the right of it.
 ## `shown` is whether it is drawn, `asked` whether the player has it open: `card_opened` / `card_closed`
 ## speak of the second alone.
+## The big view of one job: the panel, the card and the events give way to it.
+func set_big_open(open: bool) -> void:
+	if open == _big_open:
+		return
+	_big_open = open
+	apply_now()
+
+
+func big_open() -> bool:
+	return _big_open and not _stage_showing
+
+
 func set_card_shown(shown: bool, asked: bool) -> void:
 	if asked != _card_asked:
 		_card_asked = asked
@@ -141,7 +155,7 @@ func panel_shown() -> bool:
 
 ## The panel is drawn: up, and not given up to a card that needs the whole room.
 func panel_drawn() -> bool:
-	return panel_shown() and not card_fills()
+	return panel_shown() and not card_fills() and not big_open()
 
 func card_shown() -> bool:
 	return _card_shown
@@ -221,6 +235,10 @@ func covered_rects() -> Array[Rect2]:
 		events = Rect2()
 	var card := rect(ScreenLayout.SHEET) if _card_shown else Rect2()
 	var panel := rect(ScreenLayout.PANEL_HIDES) if panel_drawn() else Rect2()
+	if big_open():
+		events = Rect2()
+		card = Rect2()
+		panel = rect(ScreenLayout.BIG)
 	return [events, panel, card, _corner_solid_rect()]
 
 ## The solid part of the corner's glass, and a little around it: its faded lead hides no hex.
@@ -271,13 +289,15 @@ func apply_now() -> void:
 		turn = _turn.get_combined_minimum_size()
 	var rects := ScreenLayout.compose(canvas, insets, _events_height, nav, turn,
 		_corner.get_theme_constant("separation"), _map_link.get_combined_minimum_size(), _map_asked,
-		panel_shown(), _card_shown, _panel_columns, GlassLayer.EVENTS_FOOT if _events_glass else 0.0)
+		panel_shown(), _card_shown, _panel_columns, GlassLayer.EVENTS_FOOT if _events_glass else 0.0,
+		big_open())
 	var offered := bool(rects[ScreenLayout.MAP_OFFERED])
 	if not offered:
 		_map_asked = false
 	if _nav.get_parent() == _corner:
 		_nav.visible = bool(rects[ScreenLayout.NAV_SHOWN])
 	_map_link.visible = offered
+	_apply_big(bool(rects[ScreenLayout.SMALL]))
 	var link_size := _map_link.get_combined_minimum_size() if offered else Vector2.ZERO
 	var stand := rects[ScreenLayout.CORNER] as Rect2
 	_corner.position = stand.position + Vector2(0.0, link_size.y)
@@ -288,6 +308,7 @@ func apply_now() -> void:
 	_hold_wheel()
 	_apply_events_pane()
 	_apply_corner_pane()
+	_apply_big_pane()
 	layout_changed.emit()
 
 ## A wheel over the small map, its rail or the orb stops there: it does not zoom the map under the corner.
@@ -314,9 +335,25 @@ func _corner_pane_rect() -> Rect2:
 	return Rect2(end - pane_size, pane_size)
 
 
+## The small layout has no corner under the big view.
+func _apply_big(small: bool) -> void:
+	var hide := big_open() and small
+	_turn.modulate.a = 0.0 if hide else 1.0
+	_turn.process_mode = Node.PROCESS_MODE_DISABLED if hide else Node.PROCESS_MODE_INHERIT
+
+
+func _apply_big_pane() -> void:
+	var pane := rect(ScreenLayout.BIG)
+	if not big_open() or not pane.has_area():
+		_glass.clear_pane(BIG_PANE)
+		return
+	var fade := 0.0 if pane.end.x >= rect(ScreenLayout.ROOM).end.x else ScreenLayout.CARD_FADE
+	_glass.set_pane(BIG_PANE, pane, GlassLayer.side_fades(pane.size, fade), GlassLayer.BIG_OPACITY)
+
+
 func _apply_events_pane() -> void:
 	var rows := events_rect()
-	if rows.size.y <= 0.0 or not _events_glass or card_over_events():
+	if rows.size.y <= 0.0 or not _events_glass or card_over_events() or big_open():
 		_glass.clear_pane(EVENTS_PANE)
 		return
 	var pane := Rect2(rows.position, rows.size + Vector2(0.0, GlassLayer.EVENTS_FOOT))

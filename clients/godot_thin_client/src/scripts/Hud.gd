@@ -500,6 +500,7 @@ var _bandorders: BandOrdersController = null
 var _drawer: SubjectDrawerController = null
 ## The bottom panel over the map, and the detail card's open state.
 var _landpanel: LandPanelController = null
+var _jobs: JobController = null
 var _warn_off: WarnOffController = null
 var _warn_places: WarnPlacesController = null
 # The BAND/EXPEDITION ATTENTION PRODUCERS + orb jump-routing (HUD decomposition). Owns the OTHER half
@@ -1284,6 +1285,13 @@ func _ready() -> void:
         "banddetail": _banddetail, "camp": _camp_story, "battles": _battles, "targeting": _targeting,
         "tile_panel": tile_panel, "dock": left_dock_region})
     _drawercompose.door_selection_changed.connect(_landpanel.request_refresh)
+    # THE ONE-JOB PANEL: a job fills the land panel, and its big view stands over the map.
+    _jobs = JobController.new()
+    _jobs.setup({"hud": self, "layout": _layout, "selection": _selection, "drawercompose": _drawercompose,
+        "rung": _rungcard, "bandpanel": _bandpanel, "topbar": _topbar, "landpanel": _landpanel})
+    _landpanel.jobs = _jobs
+    _drawercompose.deposit_job_requested.connect(_jobs.open)
+    _drawercompose.job_data_changed.connect(_landpanel.request_refresh)
     # The selection drawer's Food/Morale labels are click-to-expand breakdown disclosures.
     _disclosures.wire_label(occupant_detail)
     # Re-cap the drawer whenever its content changes SIZE, whoever changed it — a stepper tick, a
@@ -2070,6 +2078,8 @@ func update_equipment_config(config_json: Variant) -> void:
     _bandpanel.set_item_display_names(_loadout.item_display_names())
     _drawer.set_item_display_names(_loadout.item_display_names())
     _landpanel.set_item_names(_loadout.item_display_names())
+    if _jobs != null:
+        _jobs.set_item_names(_loadout.item_display_names())
     _supply.set_item_names(_loadout.item_display_names())
     _supply.set_item_count_names(_loadout.item_count_names())
     HudOrdersVocab.set_item_words(_loadout.item_display_names(), _loadout.item_count_names())
@@ -2286,7 +2296,7 @@ func _emit_assign_labor(band: Dictionary, kind: String, workers: int, x: int, y:
     var material := species if kind == HudConst.LABOR_KIND_EXTRACT \
         or kind == HudConst.LABOR_KIND_TILE or kind == HudConst.LABOR_KIND_BAND else ""
     # ⛔ **A SHEET THAT OFFERED NO DIAL NAMES NO FLOOR, AND THE COMMAND THEN CARRIES NO TOKEN**
-    # (issue #650). `SourceForecast.FLOOR_UNNAMED` arrives from the deposit sheet's finite arm and from
+    # (issue #650). `SourceForecast.FLOOR_UNNAMED` arrives from a finite working's job and from
     # nowhere else; what an omitted token MEANS is the sim's to answer, and on ground that never renews
     # it answers `STRIP_IT_BARE` rather than the shared default — so substituting the default here is
     # exactly the conservation choice nobody made.
@@ -3067,6 +3077,20 @@ func is_detail_card_open() -> bool:
 
 func close_detail_card() -> void:
     set_detail_card_open(false)
+
+func is_job_open() -> bool:
+    return _jobs != null and _jobs.is_open()
+
+func close_job() -> void:
+    if _jobs != null:
+        _jobs.close()
+
+func is_job_big_open() -> bool:
+    return _jobs != null and _jobs.is_big_open()
+
+func close_job_big() -> void:
+    if _jobs != null:
+        _jobs.close_big()
 
 func is_land_panel_open() -> bool:
     return _landpanel != null and _landpanel.is_panel_open()

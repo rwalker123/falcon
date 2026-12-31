@@ -149,6 +149,11 @@ func _has_painting_room() -> bool:
 	return size.y >= ScreenLayout.PANEL_HEIGHT
 
 
+## The words' width, in px.
+func text_width() -> float:
+	return _text_width
+
+
 ## How many columns the text holds at the layout's limit.
 func column_limit(small: bool) -> int:
 	var most := V.MAX_COLUMNS_SMALL if small else V.MAX_COLUMNS
@@ -179,7 +184,7 @@ func _layout_model() -> void:
 	_set_painting(_model.get("painting", {}))
 	var verbs_left := _set_verbs(_model.get("verbs", []))
 	_set_heading(verbs_left - _text_left - V.HEADING_GAP)
-	_set_columns(_model.get("columns", []), int(_model.get("more", 0)))
+	_set_columns(_model.get("columns", []), int(_model.get("page", 0)), int(_model.get("pages", 1)))
 	# A press on the panel never takes the keyboard from the map.
 	for node: Node in _content.find_children("*", "BaseButton", true, false):
 		(node as BaseButton).focus_mode = Control.FOCUS_NONE
@@ -328,13 +333,17 @@ func _set_heading(width: float) -> void:
 		for part: Dictionary in parts:
 			lit_row += _heading_width(part) + V.HEADING_GAP
 		var more_width := _heading_width({"text": V.MORE % (names.size() - shown.size()), "big": true})
-		# Never a second "N more" beside the columns' own.
-		if shown.size() < names.size() and lit_row + more_width + held <= width and int(_model.get("more", 0)) == 0:
+		if shown.size() < names.size() and lit_row + more_width + held <= width:
 			parts.append({"text": V.MORE % (names.size() - shown.size()), "action": {V.ACTION: V.ACT_MORE},
 				"tone": LookStyle.Tone.QUIET, "tooltip": "", "big": true})
 	else:
+		var step: Dictionary = _model.get("heading_step", {})
+		if not step.is_empty():
+			parts.append(_arrow_part(LookStyle.PREV_GLYPH, step.get("prev", {})))
 		parts.append({"text": String(_model.get("heading", "")), "action": _model.get("heading_action", {}),
-			"tone": LookStyle.Tone.INK, "tooltip": "", "big": true})
+			"tone": LookStyle.Tone.INK, "tooltip": String(_model.get("heading_tooltip", "")), "big": true})
+		if not step.is_empty():
+			parts.append(_arrow_part(LookStyle.NEXT_GLYPH, step.get("next", {})))
 	var used := 0.0
 	for part: Dictionary in parts:
 		used += _heading_width(part) + V.HEADING_GAP
@@ -382,6 +391,11 @@ func _set_heading(width: float) -> void:
 		x += button.size.x + (V.QUIET_GAP if bool(part.get("joined", false)) else V.HEADING_GAP)
 	_heading_row.position = Vector2(_text_left, V.HEADING_TOP)
 	_heading_row.size = Vector2(maxf(width, 0.0), V.HEADING_HEIGHT)
+
+
+static func _arrow_part(glyph: String, action: Dictionary) -> Dictionary:
+	return {"text": glyph, "action": action, "tone": LookStyle.Tone.QUIET, "tooltip": "", "big": true,
+		"plain": true}
 
 
 func _heading_width(part: Dictionary) -> float:
@@ -443,16 +457,22 @@ func _dress_heading(button: Button, part: Dictionary) -> void:
 	button.mouse_default_cursor_shape = Control.CURSOR_ARROW if action.is_empty() \
 		else Control.CURSOR_POINTING_HAND
 	button.tooltip_text = String(part.get("tooltip", ""))
+	(button as LookStyle.LookLink).plain = bool(part.get("plain", false))
 	button.queue_redraw()
 
 
 # ---- columns ------------------------------------------------------------------
 
-func _set_columns(columns: Array, more: int) -> void:
-	# "N more" stands on the column names' row, so the columns keep clear of its width.
-	var more_width := _set_more(more)
-	var room := _text_width - (more_width + V.COLUMN_GAP if more_width > 0.0 else 0.0)
+func _set_columns(columns: Array, page: int, pages: int) -> void:
+	# The pager stands on the column names' row, so the columns keep clear of its width.
+	var pager_width := _set_pager(page, pages)
+	var room := _text_width - (pager_width + V.COLUMN_GAP if pager_width > 0.0 else 0.0)
 	var pitch := minf(V.MAX_COLUMN_PITCH, room / maxf(float(columns.size()), 1.0))
+	var total := 0.0
+	for data: Dictionary in columns:
+		total += float(data.get("width", 0.0))
+	var scale := minf(room / total, 1.0) if total > 0.0 else 0.0
+	var at := _text_left
 	while _columns.size() < columns.size():
 		var column := Column.new()
 		column.pressed.connect(func(action: Dictionary, source: Control) -> void:
@@ -464,30 +484,43 @@ func _set_columns(columns: Array, more: int) -> void:
 		column.visible = index < columns.size()
 		if not column.visible:
 			continue
-		var width := pitch - V.COLUMN_GAP
-		column.position = Vector2(_text_left + pitch * index, V.COLUMN_TOP)
-		column.show_column(columns[index], width)
+		var own := float(columns[index].get("width", 0.0))
+		var step := maxf(own * scale, float(columns[index].get("min_width", 0.0))) if own > 0.0 else pitch
+		column.position = Vector2(at, V.COLUMN_TOP)
+		column.show_column(columns[index], step - V.COLUMN_GAP)
+		at += step
 
 
-var _more: Button = null
+var _pager: HBoxContainer = null
 
-## "N more" at the right end of the names' row, under `✕`; answers its width, `0` when there is none.
-func _set_more(more: int) -> float:
-	if _more == null:
-		_more = LookStyle.link("", Callable(), LookStyle.LINK_SIZE)
-		_more.name = "More"
-		_more.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_more.custom_minimum_size.y = V.NAME_ROW
-		_more.pressed.connect(_press.bind(_more))
-		_content.add_child(_more)
-	_more.visible = more > 0
-	if more <= 0:
+## `‹ 1 of 2 ›` at the right end of the names' row, under `✕`; answers its width, `0` when there is none.
+func _set_pager(page: int, pages: int) -> float:
+	if _pager == null:
+		_pager = HBoxContainer.new()
+		_pager.name = "Pager"
+		_pager.add_theme_constant_override("separation", LookStyle.PICK_GAP)
+		for direction: int in [-1, 1]:
+			var arrow := LookStyle.link(LookStyle.PREV_GLYPH if direction < 0 else LookStyle.NEXT_GLYPH,
+				Callable(), LookStyle.STEPPER_GLYPH_SIZE)
+			arrow.plain = true
+			arrow.custom_minimum_size = Vector2(LookStyle.STEPPER_HIT.x * 0.6, V.NAME_ROW)
+			arrow.set_meta(ACTION_META, {V.ACTION: V.ACT_PAGE, "direction": direction})
+			arrow.pressed.connect(_press.bind(arrow))
+			_pager.add_child(arrow)
+		var words := LookStyle.text(LookStyle.LINK_SIZE, LookStyle.Tone.QUIET)
+		words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_pager.add_child(words)
+		_pager.move_child(words, 1)
+		_content.add_child(_pager)
+	_pager.visible = pages > 1
+	if pages <= 1:
 		return 0.0
-	_more.text = V.MORE % more
-	_more.set_meta(ACTION_META, {V.ACTION: V.ACT_MORE})
-	var width := _more.get_combined_minimum_size().x
-	_more.position = Vector2(_text_left + _text_width - width, V.COLUMN_TOP)
-	_more.size = Vector2(width, V.NAME_ROW)
+	(_pager.get_child(1) as Label).text = V.PAGE_OF % [page + 1, pages]
+	LookStyle.set_link_enabled(_pager.get_child(0) as Button, page > 0)
+	LookStyle.set_link_enabled(_pager.get_child(2) as Button, page < pages - 1)
+	var width := _pager.get_combined_minimum_size().x
+	_pager.position = Vector2(_text_left + _text_width - width, V.COLUMN_TOP)
+	_pager.size = Vector2(width, V.NAME_ROW)
 	return width
 
 
@@ -514,6 +547,8 @@ class Column:
 	var _stepper: LookStyle.LookStepper = null
 	var _note: Label = null
 	var _links: VBoxContainer = null
+	var _choices: LookStyle.LookChoices = null
+	var _pick: LookStyle.LookPick = null
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -592,6 +627,15 @@ class Column:
 		_note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		add_child(_note)
+		_choices = LookStyle.choices(LookStyle.NOTE_SIZE)
+		_choices.picked.connect(func(meta: Variant) -> void: pressed.emit(meta, _choices))
+		add_child(_choices)
+		_pick = LookStyle.pick()
+		_pick.stepped.connect(func(direction: int) -> void:
+			var pick: Dictionary = _data.get("pick", {})
+			pressed.emit(pick.get("prev" if direction < 0 else "next", {}), self))
+		_pick.opened.connect(func() -> void: pressed.emit((_data.get("pick", {}) as Dictionary).get("open", {}), self))
+		add_child(_pick)
 		_links = VBoxContainer.new()
 		_links.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_links.add_theme_constant_override("separation", V.COLUMN_ROW_GAP)
@@ -687,12 +731,23 @@ class Column:
 				note = ""
 				_hover(_side, tip)
 				_hover(_figure, tip)
+		var align := bool(data.get("align_foot", false))
+		if align:
+			_figure_row.visible = true
 		_bar_slot.visible = not (bar.is_empty() and pips.is_empty()) \
-			or (bool(data.get("keep_bar_row", false)) and not under)
+			or ((bool(data.get("keep_bar_row", false)) or align) and not under)
 		if not bar.is_empty():
 			if _bar == null:
 				_bar = LookStyle.bar(0.0, 1.0)
+				_bar.asked.connect(func(fraction: float, committed: bool) -> void:
+					var drag: Dictionary = (_data.get("drag", {}) as Dictionary).duplicate()
+					if drag.is_empty():
+						return
+					drag["value"] = fraction
+					drag["committed"] = committed
+					pressed.emit(drag, self))
 				_bar_slot.add_child(_bar)
+			_bar.set_adjustable(not (data.get("drag", {}) as Dictionary).is_empty())
 			_bar.set_values(float(bar["value"]), float(bar["max"]), float(bar["mark"]), bar["tone"])
 			_bar.position = Vector2(0.0, V.BAR_PAD - (LookStyle.BAR_MARK_SIZE.y - LookStyle.BAR_HEIGHT) * 0.5)
 			_bar.custom_minimum_size.x = minf(LookStyle.BAR_WIDTH, width - V.BAR_INSET)
@@ -720,6 +775,15 @@ class Column:
 			_stepper.set_value(str(value) if value > 0 else V.NO_MAX)
 			_stepper.set_bounds(bool(stepper["can_lower"]), bool(stepper["can_raise"]),
 				V.LOWER_WHY, V.RAISE_WHY)
+		var choices: Array = data.get("choices", [])
+		_choices.visible = not choices.is_empty()
+		_choices.set_words(choices)
+		var pick: Dictionary = data.get("pick", {})
+		_pick.visible = not pick.is_empty()
+		if not pick.is_empty():
+			_pick.set_pick(String(pick.get("label", "")), bool(pick.get("can_step", false)),
+				bool(pick.get("can_open", false)))
+			_pick.name_button.tooltip_text = String(pick.get("tooltip", ""))
 		_note.text = note
 		_note.visible = note != ""
 		_set_links(data.get("links", []))

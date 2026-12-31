@@ -425,15 +425,15 @@ func _gui_input(event: InputEvent) -> void:
 		if button.pressed:
 			_dragging = true
 			grab_focus()
-			_emit_from_y(button.position.y, false)
+			_emit_from_point(button.position, false)
 		elif _dragging:
 			_dragging = false
 			# COMMIT on release — the rebuild this triggers frees this node, which is precisely why
 			# it cannot happen while the drag is live.
-			_emit_from_y(button.position.y, true)
+			_emit_from_point(button.position, true)
 		accept_event()
 	elif event is InputEventMouseMotion and _dragging:
-		_emit_from_y((event as InputEventMouseMotion).position.y, false)
+		_emit_from_point((event as InputEventMouseMotion).position, false)
 		accept_event()
 	elif event is InputEventKey and (event as InputEventKey).pressed:
 		_handle_key(event as InputEventKey)
@@ -455,6 +455,10 @@ func _handle_key(key: InputEventKey) -> void:
 		_:
 			return
 	accept_event()
+
+## Which floor a point on the chart names: its height here, its place along the stock in `JobFloorChart`.
+func _emit_from_point(point: Vector2, committed: bool) -> void:
+	_emit_from_y(point.y, committed)
 
 func _emit_from_y(local_y: float, committed: bool) -> void:
 	var plot := _plot_rect()

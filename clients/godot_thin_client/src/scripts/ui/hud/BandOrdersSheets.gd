@@ -184,13 +184,16 @@ static func _verb_key(source_kind: String) -> String:
         return "extract"
     return "forage"
 
+static func no_row_words(band: Dictionary, material: String) -> String:
+    var format := HudOrdersVocab.NO_ROW_NOTE_COUNCIL_FORMAT if HudOrdersVocab.is_council(band) \
+        else HudOrdersVocab.NO_ROW_NOTE_FORMAT
+    return format % [HudOrdersVocab.who(band), material, HudOrdersVocab.PLAYER_VERBS.get(material, "work")]
+
 ## The dim line on a tile sheet with no stand of the chief's or the player's on it, under a chief-owned
 ## material order: `Orrin keeps wood — what you cut here counts toward his order.`
 static func no_row_note(band: Dictionary, material: String) -> Label:
-    var format := HudOrdersVocab.NO_ROW_NOTE_COUNCIL_FORMAT if HudOrdersVocab.is_council(band) \
-        else HudOrdersVocab.NO_ROW_NOTE_FORMAT
-    var label := BandOrdersView.text(format % [HudOrdersVocab.who(band), material,
-        HudOrdersVocab.PLAYER_VERBS.get(material, "work")], HudOrdersVocab.LINE_FONT_SIZE, HudStyle.INK_DIM, true)
+    var label := BandOrdersView.text(no_row_words(band, material), HudOrdersVocab.LINE_FONT_SIZE,
+        HudStyle.INK_DIM, true)
     label.set_meta(META_NO_ROW_NOTE, material)
     return label
 

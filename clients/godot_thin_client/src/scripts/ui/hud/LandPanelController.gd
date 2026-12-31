@@ -11,6 +11,11 @@ const P = HudComposeVocab.BARE_FORECAST_PREFIX
 const FP = HudComposeVocab.FORAGE_FORECAST_PREFIX
 
 var view: LandPanel = null
+## Set once both exist; a job draws through this panel.
+var jobs: JobController = null
+
+var _page := 0
+var _page_hex := Vector2i(-1, -1)
 
 ## Frames between a verb press and its form standing where it will.
 const FORM_SETTLE_FRAMES := 3
@@ -121,6 +126,8 @@ func set_card_open(open: bool) -> void:
 
 ## `✕`: the panel and the card close and the hex is let go.
 func close_panel() -> void:
+	if jobs != null:
+		jobs.close()
 	_card_open = false
 	_card_from_verb = false
 	_dcc.close_compose_sheet()
@@ -154,7 +161,17 @@ func refresh() -> void:
 	refresh_count += 1
 	# The facts are read even while a stage screen hides the panel, so closing it never shows old ones.
 	if open:
+		var tile_now := _selection.tile_info()
+		var hex := Vector2i(int(tile_now.get("x", -1)), int(tile_now.get("y", -1)))
+		if hex != _page_hex:
+			_page_hex = hex
+			_page = 0
 		_facts = _gather()
+		if jobs != null and jobs.holds_selection():
+			# The ground's own heading, not the card's lit subject, names the hex in the job's quiet words.
+			var job_facts := jobs.panel_facts(_land_facts(_selection.tile_info()))
+			if not job_facts.is_empty():
+				_facts = job_facts
 		_layout.set_panel_columns(not (_facts.get("columns", []) as Array).is_empty())
 		var tile := _selection.tile_info()
 		var picked := [tile.get("x", -1), tile.get("y", -1), _selection.subject(),
@@ -183,7 +200,8 @@ func _place() -> void:
 	var panel := _layout.rect(ScreenLayout.PANEL)
 	view.place(panel, _layout.rect(ScreenLayout.PANEL_TEXT))
 	_layout.glass().set_pane(V.PANE, panel, _layout.panel_fades())
-	view.show_model(LandPanelModel.build(_facts, view.column_limit(_layout.is_small())))
+	view.show_model(LandPanelModel.build(_facts, view.column_limit(_layout.is_small()), _page,
+		view.text_width()))
 
 
 ## The card stands in the layout's `sheet` rect, only while it is asked for.
@@ -1241,6 +1259,13 @@ func _herd_next(herd: Dictionary) -> Dictionary:
 # ---- presses ------------------------------------------------------------------
 
 func _on_action(action: Dictionary, source: Control) -> void:
+	if String(action.get(V.ACTION, "")) == V.ACT_JOB:
+		jobs.on_action(action, source)
+		return
+	if String(action.get(V.ACTION, "")) == V.ACT_PAGE:
+		_page = maxi(_page + int(action["direction"]), 0)
+		_place()
+		return
 	match String(action.get(V.ACTION, "")):
 		V.ACT_MORE:
 			set_card_open(not _card_open if bool(action.get("toggle", false)) else true)

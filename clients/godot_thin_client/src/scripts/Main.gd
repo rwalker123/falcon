@@ -1791,7 +1791,7 @@ static func format_assign_labor(payload: Dictionary) -> Dictionary:
             # **THE KIT RIDES THE TAIL AS A NAMED PAIR** (issue #663), after the worker count, on
             # `_kit_token`'s own omission rule. The grammar lifts `kit <id>` out of the tail before the
             # positional `[floor] <workers>` is read, so it never competes with the optional floor.
-            # The deposit sheet mounts a real picker (the working's offered kits beside `none`), so a
+            # A deposit job offers a real picker (the working's offered kits beside `none`), so a
             # selection with no token to ride would be a choice this line silently dropped. An ABSENT
             # token means *the working's own derived kit* to the sim, so the payload's
             # `default_kit_id` is the WORKING's own `default_kit_id` (`Hud._emit_assign_labor` passes
@@ -3846,6 +3846,8 @@ const ESC_KNOWLEDGE_DETAIL := "knowledge_detail"
 ## order of battle's INNER steps (a rename, a chooser, the muster list, a send mode); the view itself leaves by Back.
 const ESC_STAGE_BACK := "stage_back"
 const ESC_DETAIL_CARD := "detail_card"
+const ESC_JOB_BIG := "job_big"
+const ESC_JOB := "job"
 const ESC_LAND_PANEL := "land_panel"
 const ESC_PAUSE := "pause"
 
@@ -3853,7 +3855,8 @@ static func escape_claimant(pause_open: bool, compose_open: bool, targeting: boo
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
         stage_open: bool = false, order_of_battle_open: bool = false,
         supply_sheet_open: bool = false, leader_sheet_open: bool = false,
-        detail_card_open: bool = false, land_panel_open: bool = false) -> String:
+        detail_card_open: bool = false, land_panel_open: bool = false,
+        job_big_open: bool = false, job_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if compose_open:
@@ -3874,6 +3877,11 @@ static func escape_claimant(pause_open: bool, compose_open: bool, targeting: boo
         return ESC_KNOWLEDGE_DETAIL
     if stage_open:
         return ESC_STAGE_BACK
+    # One job steps back one thing at a time: its big view, then the job, then the hex.
+    if job_big_open:
+        return ESC_JOB_BIG
+    if job_open:
+        return ESC_JOB
     # The land panel goes in two steps: its detail card, then the panel and the hex.
     if detail_card_open:
         return ESC_DETAIL_CARD
@@ -3900,7 +3908,9 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")),
             hud != null and hud.has_method("is_leader_sheet_open") and bool(hud.call("is_leader_sheet_open")),
             hud != null and hud.has_method("is_detail_card_open") and bool(hud.call("is_detail_card_open")),
-            hud != null and hud.has_method("is_land_panel_open") and bool(hud.call("is_land_panel_open")))
+            hud != null and hud.has_method("is_land_panel_open") and bool(hud.call("is_land_panel_open")),
+            hud != null and hud.has_method("is_job_big_open") and bool(hud.call("is_job_big_open")),
+            hud != null and hud.has_method("is_job_open") and bool(hud.call("is_job_open")))
         match claimant:
             ESC_RESUME:
                 # A nested menu surface (the Manuals reader) closes first; the menu itself only
@@ -3934,6 +3944,12 @@ func _unhandled_input(event: InputEvent) -> void:
                 get_viewport().set_input_as_handled()
             ESC_STAGE_BACK:
                 hud.call("stage_back")
+                get_viewport().set_input_as_handled()
+            ESC_JOB_BIG:
+                hud.call("close_job_big")
+                get_viewport().set_input_as_handled()
+            ESC_JOB:
+                hud.call("close_job")
                 get_viewport().set_input_as_handled()
             ESC_DETAIL_CARD:
                 hud.call("close_detail_card")
@@ -4131,7 +4147,8 @@ static func forward_screen_layout(layout: ScreenLayoutController, map: Node, doc
         map.call("set_work_bar_room", layout.work_bar_room(), layout.panel_drawn(),
             layout.rect(ScreenLayout.CORNER), layout.card_shown())
     if dock != null and dock.has_method("set_layout"):
-        dock.call("set_layout", layout.rect(ScreenLayout.EVENTS), layout.is_small(), layout.card_over_events())
+        dock.call("set_layout", layout.rect(ScreenLayout.EVENTS), layout.is_small(),
+            layout.card_over_events() or layout.big_open())
 
 ## Tell the Band panel which HUD columns its card must keep clear of.
 ##

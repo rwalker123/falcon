@@ -19,21 +19,14 @@ The sim side is `.claude/rules/core_sim/extraction.md`, which is authoritative f
 on the wire MEANS, and `docs/plan_extraction.md` is the design of record. This file is what the client
 does with them. Read the sim one first — most of the traps here are its traps, arriving one layer out.
 
-> #### Since #877 a working's row and sheet wear the work strip, and the inspector is gone
+> #### A working opens as a job, not a sheet
 >
-> A Groundwork row opens the working's compose sheet on a click (`band-city-panel.md` → "THE WORK
-> STRIP"). That retired the row's inspector (`_build_working_inspector`, `_work_inspector_height`), the
-> sheet's **pointer line** and offer line (`_build_deposit_offer_line`) and the sheet's crew-split
-> sentence. The ladder slot on the row and on the sheet is the strip's chip; both open the deposit track
-> through `RungCardController.open_deposit_track`. The track's declarations
-> (`_emit_deposit_declaration`) live on `RungCardController`, and `BandPanelController` relays its
-> signals. **The deposit sheet's action row is `Show on map` · `Done` · `Stop working here`**, and the
-> deposit ladder card has no put-down row: `stop_labor` drops a working's holding through the same
-> `drop_holding_and_cancel_ring` the retired `Stop holding this working` used, so the client sends no
-> `abandon_working` at all (the server verb, its parser and `command_guard`'s drive of
-> `Main.format_abandon_working` remain as grammar).
-> Where the sections below name the retired controls they describe the design the strip replaced; the
-> `(tile, material)` pairing rules they state still hold at every emitter.
+> A working's doors (the tile card's row, the land panel's column, the Work tab's row) open its **job** in
+> the bottom panel and big view (`land-panel.md` → "One job"). `DrawerComposeController` keeps the facts and
+> the sends (`deposit_facts` and the `deposit_*` calls); `JobModel` words them. The ladder's declarations
+> are `RungCardController.declare_deposit` / `cancel_deposit`. `Stop` sends `stop_labor`, which drops the
+> holding, so the client sends no `abandon_working`. **Where a section below says "the sheet" of a working,
+> it is the job**; the arithmetic it states is the job's.
 
 ## Key scripts
 
@@ -496,77 +489,25 @@ Every other arm of that dispatch compares against a literal row key. A working's
 and `DetailFormat.Context.deposit_rows` is how the producer says which keys it wrote. `row_tooltips`
 one field up is the same shape for the same reason: only the producer knows.
 
-## THE TWO COMPOSE SHEETS — the forage sheet's spine, and one of them has the dial
+## THE DEPOSIT JOB
 
-⛔ **AND NOT THE ROAD LADDER CARD'S SHAPE, WHICH IS WHAT THE POPUP WAS.** A working is worked, so the
-thing the player is composing is a CREW — which is exactly what a compose sheet is for. A deposit has
-no stance, no policy ceiling and no take-species chooser, and **the sheet with those elements ABSENT
-is the right shape**; a Window with a stepper in it was a fourth one.
+A working is worked, so what the player composes is a crew. A deposit takes one material: no species, no
+stance, no policy ceiling.
 
-⛔ **THE ESCAPEMENT FLOOR IS NO LONGER ONE OF THE ABSENCES, AND IT IS NOT ABSENT ON ONE BRANCH AND
-PRESENT ON THE OTHER EITHER** (issue #650). Every `extract` row carries a floor — the sim deliberately
-does not fork — and the FORK IS THE CLIENT'S: the dial is offered where `HudDepositVocab.renews` is
-true and nowhere else, because rock does not come back and *leave half the seam* on a quarry means
-never getting half the seam. So the forestry sheet grew the three intent presets over the draggable
-chart, the renewing half of the EXTRACTION branch grew them too (a flint scatter is `extraction` and
-renews), and a finite seam keeps exactly the shape it had.
-
-Top to bottom, with `_build_deposit_assign_controls` the one builder:
-
-1. **the `Band:` picker**, through the compose sheet's own `_build_band_picker`, so `Band:` here and
-   `Band:` there line their value controls up at one declared key width. The actor defaults through
-   the shared `_band_working_source` ladder, asked with the `(tile, material)` pair.
-2. **the FLOOR PRESETS over the DRAGGABLE CHART, on a working that renews and on no other** — the
-   SHARED `HudWidgets.build_floor_picker` / `build_floor_chart` fed a `SourceForecast.floor_chart_model`,
-   the same three builders the forage sheet mounts, so a floor means the same thing on a wood as on a
-   patch. **The chart IS the dial**, so a finite seam draws neither: a disabled or empty one would be
-   furniture explaining an absence.
-3. **the crew row** through `_mount_crew_row`, its section label the branch's crew noun uppercased.
-   **The two CREW-TARGET PILLS arrive with the dial and with nothing else** — both are answers about a
-   FLOOR (*clear it now* / *hold it after*), so a finite seam passes an EMPTY model and
-   `_mount_crew_row`'s own `known` gate drops them rather than a branch here. That mount's trailing
-   `label_tooltip` carries `CARD_CREW_HINT`, the sheet's one place to say that these hands CUT and the
-   hands that HOLD are a pool on another panel.
-4. **the `Kit` row** through `_mount_kit_row`, at `KitRoster.JOB_EXTRACT`. The roster's `extract`
-   job lists the **Sled kit** (`sledding`, a sled alone — the floor rungs are picked up, no axe
-   needed), the **Woodcutting kit** (`woodcutting`, sled + axe) and the **Stone kit** (`stonework`,
-   sled + wedges) beside `none`, so the row is a real picker and its selection moves the take (issue
-   #663). ⛔ **A SHEET OFFERS ITS WORKING'S `offered_kit_ids` AND `none`, AND NOTHING ELSE** — the sim
-   publishes the list per row (`sledding, woodcutting` on wood; `sledding, stonework` on stone), and
-   `KitRoster.extract_kits_for_working` drops every `extract` kit off the roster that the list does
-   not name, so the Stone kit is absent from a wood's picker rather than greyed. `none` is never on
-   the list and rides beside it as the job's fallback.
-   ⛔ **THE DEFAULT IS THE WORKING'S FIRST, THE JOB'S SECOND.** Every
-   `deposits` row publishes its own `default_kit_id`, which follows the rung it holds: `sledding` on
-   deadfall and gathering, `woodcutting` on felling and coppice, `stonework` on a quarry. The deposit is passed to the kit row as its SOURCE, so
-   `KitRoster.default_kit_for` — the one precedence the hunt sheet's per-herd default already rides
-   (`labor-ui.md` → "THE SHEET OPENS ON THE KIT **THIS QUARRY** WANTS") — answers both the opening
-   selection and the `(default)` mark off it; `JOB_EXTRACT` is in its `SOURCE_DEFAULT_KIT_JOBS`.
-   ⛔ **THE COMPOSED KIT IS DROPPED ON A SOURCE CHANGE**, in the branch that calls
-   `begin_deposit_source`, for `reset_hunt_kit`'s reason: every render writes the resolved id back,
-   so a `woodcutting` left standing reads as the player's own choice on the next rock and outranks
-   its own default. The job-level `defaultExtractKitId` (decoded `default_extract_kit_id`) stands behind
-   a working that states none, as the job's hunt default stands behind a herd. ⛔ **THE CREW IS HANDED
-   ON**: omitting it is what made the forage sheet's shortfall line mute for the whole life of that
-   line. **Past the apron the WORK PARTY section follows it** — see "⛔ A FAR WORKING IS AN ORDINARY
-   FAR SOURCE".
-5. ⛔ **NO SPECIES CHIPS** — a deposit takes one material by construction.
-6. **the improvement POINTER LINE**, in the retired-`_emit_improvement` pattern and through the SAME
-   `HudWidgets.build_improvement_control` the forage sheet's offered rung uses: `⛏ Quarry this rock
-   from the Work tab.` / `🌲 Coppice this stand from the Work tab.`, with `Work tab` a live `[url]`.
-   The VERB comes off the **next rung's** catalog entry and the ground's noun off the branch's own
-   table. ⛔ **THE SHEET EMITS NO IMPROVEMENT VERB** — `assign_labor` is the only command it sends,
-   which is the shipped contract and is not being reopened. Where the band works nothing here the line
-   takes its UNWORKED arm (*Send diggers here first, then …*), the sim's rule being that an
-   improvement verb reaches only bands already working the source.
-7. **the readout box** — the take with the MATERIAL as the account name (and `next turn · now →
-   after` where there is a floor to settle at), the DEAL as its own `IMPROVEMENT_DEAL_META` block, the
-   VERDICT, and — on a finite seam — the runway under the dashed rule.
-8. **the commit button** — `Cut` / `Dig` at a crew above zero, `Unassign` at zero on a working this
-   band holds, dead with a hint at zero on one it does not. **No range refusal** — a far working posts
-   a party. The forage sheet's two zero-crew cases, verbatim. It sends
-   `assign_labor <f> <b> extract <x> <y> <material> [floor] <n> [kit <id>]` — the floor only where a
-   dial was offered, the kit only where it differs from `defaultExtractKitId`.
+- **The floor dial is offered where `HudDepositVocab.renews` is true and nowhere else** (issue #650). Every
+  `extract` row carries a floor, so the fork is the client's. A renewing working has the chart, the presets
+  `Everything` · `Best` · `Learning` and `Leave standing`; a finite seam has `Left`, the stock and what is in
+  reach, and sends `FLOOR_UNNAMED`.
+- **The band** defaults through the shared `_band_working_source` ladder, asked with the `(tile, material)` pair.
+- **Hands** are capped by the player's Max (`at most`); a stone working's Max is at least one.
+- **A working offers its `offered_kit_ids` and `No kit`, and nothing else** (issue #663).
+  `KitRoster.extract_kits_for_working` drops every other `extract` kit. **The default is the working's
+  (`default_kit_id`), then the job's** (`KitRoster.default_kit_for`), and a composed kit is dropped when the
+  source changes.
+- **`Improve`** lists the branch's ladder with `Build` and `Cancel`; the next step states what it pays.
+- **`Start`** sends `assign_labor <f> <b> extract <x> <y> <material> [floor] <n> [kit <id>]`, then the
+  priority where it is not Normal. The floor rides only where a dial was offered, the kit only where it
+  differs from `defaultExtractKitId`. There is no range refusal: a far working posts a party.
 
 ### ⛔ A FAR WORKING IS AN ORDINARY FAR SOURCE — the range gate is retired
 

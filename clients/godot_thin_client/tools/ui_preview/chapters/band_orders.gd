@@ -215,7 +215,49 @@ func _last_line() -> String:
 
 func _open_deposit(working: Dictionary) -> void:
 	h._hud._drawercompose.close_compose_sheet()
-	h._hud._drawercompose.open_deposit_compose(working)
+	h._hud._jobs.close()
+	var tile: Dictionary = _workings._workings_tile([working])
+	tile["x"] = working["tile_x"]
+	tile["y"] = working["tile_y"]
+	h._show_tile(tile)
+	await h._settle()
+	h._hud._jobs.open(h._hud._drawercompose.deposit_subject_key(working))
+	await h._settle()
+
+func _job_verbs() -> Array:
+	var out: Array = []
+	for verb: Dictionary in h._hud._jobs.model().get("verbs", []):
+		out.append(String(verb["word"]))
+	return out
+
+## Every note line of the job's big view.
+func _job_notes() -> Array:
+	var out: Array = []
+	for section: Dictionary in h._hud._jobs.model().get("sections", []):
+		for line: Dictionary in section.get("lines", []):
+			out.append(String(line["text"]))
+	return out
+
+func _job_says(needle: String) -> bool:
+	return _job_notes().any(func(line: String) -> bool: return line.contains(needle))
+
+## The panel columns that take a press: a stepper or a choice.
+func _job_controls() -> int:
+	var count := 0
+	for column: Dictionary in h._hud._jobs.model().get("columns", []):
+		if not (column.get("stepper", {}) as Dictionary).is_empty() \
+				or not (column.get("choices", []) as Array).is_empty():
+			count += 1
+	return count
+
+## Press a verb or a note's link by its word, on the panel or the big view.
+func _job_press(word: String) -> bool:
+	for root: Node in [h._hud._landpanel.view, h._hud._jobs.view]:
+		var button: Button = _workings._button_under(root, word)
+		if button != null:
+			button.pressed.emit()
+			return true
+	return false
 
 # ---- Stone ----------------------------------------------------------------------------------------
 
@@ -250,15 +292,18 @@ func _stone_sheets() -> void:
 	# The player's stone.
 	var mine := chief_band(false)
 	_push(mine)
-	_open_deposit(_workings._stone_working(_workings.STONE_TAKE))
+	await _open_deposit(_workings._stone_working(_workings.STONE_TAKE))
+	h._hud._jobs.open_big()
 	await h._settle()
 	await h._save("band_orders_stone_yours")
-	h._assert_hud("the player's stone shows the offer strip", _has_text("Orrin could keep stone on hand for you."))
-	h._assert_hud("…over today's Assign diggers sheet", _find_meta(_sheet(), HudWidgets.COMPOSE_COMMIT_META) != null)
+	h._assert_hud("the player's stone shows the offer", _job_says("Orrin could keep stone on hand for you."))
+	h._assert_hud("…beside the job's own `Stop` or `Start` (%s)" % [_job_verbs()],
+		_job_verbs().has("Stop") or _job_verbs().has("Start"))
 	_sent.clear()
-	h._assert_hud("Hand it to Orrin is live", _press(BandOrdersSheets.META_CLAIM))
+	h._assert_hud("Hand it to Orrin is live", _job_press("Hand it to Orrin"))
 	h._assert_hud("…and sends `claim` (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d stone claim" % int(mine["band_id"]))
+	h._hud._jobs.close()
 
 func _find_priority_button(level: String) -> Button:
 	return _find_priority(_sheet(), level)
@@ -334,72 +379,46 @@ func _wood_sheets() -> void:
 	h._assert_hud("stands that regrow too little draw the amber line",
 		_has_text("⚠ Stands in reach regrow 0.7 wood a turn"))
 
-	# 2. The tile's own sheet on a stand the chief works.
+	# 2. The job on a stand the chief works.
 	_push(band)
 	_sent.clear()
-	_open_deposit(_workings._wood_working(_workings.WOOD_OVER_CUT))
-	await h._settle()
+	await _open_deposit(_workings._wood_working(_workings.WOOD_OVER_CUT))
 	await h._save("band_orders_wood_stand_chief")
-	h._assert_hud("a chief's stand opens the Assign sheet, not the whole order",
-		not _has_text("Orrin keeps wood on hand") and _has_text("Orrin cuts this stand for"))
-	h._assert_hud("…with `Crew this stand yourself` and no Stop working here",
-		_find_meta(_sheet(), BandOrdersSheets.META_RELEASE) is Button
-		and (_find_meta(_sheet(), BandOrdersSheets.META_RELEASE) as Button).text == "Crew this stand yourself"
-		and not _commit_visible())
-	h._assert_hud("…every other control disabled", _has_disabled_button())
-	_press(BandOrdersSheets.META_RELEASE)
+	h._assert_hud("a chief's stand says who sends them, not the whole order (%s)"
+			% [h._hud._jobs.model().get("quiet", [])],
+		str(h._hud._jobs.model().get("quiet", [])).contains("Orrin sends them"))
+	h._assert_hud("…with `Crew it yourself` and no Stop (%s)" % [_job_verbs()],
+		_job_verbs() == ["Crew it yourself"])
+	h._assert_hud("…and nothing else to press in its columns", _job_controls() == 0)
+	_job_press("Crew it yourself")
 	h._assert_hud("…and releasing the stand sends its tile (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d wood release %d %d" % [bid, wx, wy])
 
-	# 3. An empty site under the chief's order: today's sheet, Cut live, one dim line.
+	# 3. An empty site under the chief's order: a live job, one line.
 	var empty: Dictionary = _workings._wood_working(_workings.WOOD_OVER_CUT)
 	empty["tile_x"] = 24
 	empty["tile_y"] = 16
-	_open_deposit(empty)
+	await _open_deposit(empty)
+	h._hud._jobs.open_big()
 	await h._settle()
 	await h._save("band_orders_wood_site_empty")
-	h._assert_hud("an empty site shows the dim line",
-		_has_text("Orrin keeps wood — what you cut here counts toward his order."))
-	h._assert_hud("…with the commit live and no strip", _commit_visible() and not _commit_disabled()
-		and _find_meta(_sheet(), BandOrdersSheets.META_ROW_STRIP) == null)
+	h._assert_hud("an empty site says hand work counts (%s)" % [_job_notes()],
+		_job_says("Orrin keeps wood — what you cut here counts toward his order."))
+	h._assert_hud("…with `Start` and no offer (%s)" % [_job_verbs()], _job_verbs() == ["Start"])
+	h._hud._jobs.close()
 
-	# 4. A stand the player holds under the chief's order: dashed offer, sheet fully live.
+	# 4. A stand the player holds under the chief's order: the offer, the job fully live.
 	var mine := _band_with_player_wood_stand()
 	_push(mine)
-	_open_deposit(_workings._wood_working(_workings.WOOD_OVER_CUT))
-	await h._settle()
+	await _open_deposit(_workings._wood_working(_workings.WOOD_OVER_CUT))
 	await h._save("band_orders_wood_stand_yours")
-	h._assert_hud("a player's stand offers `Orrin could cut this stand for you`",
-		_has_text("Orrin could cut this stand for you"))
-	h._assert_hud("…over a fully live sheet", _commit_visible() and not _commit_disabled())
+	h._assert_hud("a player's stand offers `Let Orrin` (%s)" % [_job_verbs()], _job_verbs().has("Let Orrin"))
+	h._assert_hud("…over a live job", _job_controls() > 0 and _job_verbs().has("Stop"))
 	_sent.clear()
-	_press(BandOrdersSheets.META_CLAIM)
-	h._assert_hud("…and Hand it to Orrin sends `claim` with the tile (got `%s`)" % _last_line(),
+	_job_press("Let Orrin")
+	h._assert_hud("…and it sends `claim` with the tile (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d wood claim %d %d" % [int(mine["band_id"]), wx, wy])
-
-func _commit_button() -> Button:
-	var node := _find_meta(_sheet(), HudWidgets.COMPOSE_COMMIT_META)
-	return node as Button if node is Button else null
-
-func _commit_visible() -> bool:
-	var button := _commit_button()
-	return button != null and button.visible
-
-func _commit_disabled() -> bool:
-	var button := _commit_button()
-	return button == null or button.disabled
-
-func _has_disabled_button(node: Node = null) -> bool:
-	if node == null:
-		node = _sheet()
-	if node.is_queued_for_deletion():
-		return false
-	if node is BaseButton and (node as BaseButton).disabled:
-		return true
-	for child in node.get_children():
-		if _has_disabled_button(child):
-			return true
-	return false
+	h._hud._jobs.close()
 
 # ---- Food and fodder --------------------------------------------------------------------------------
 

@@ -1,0 +1,685 @@
+class_name BigView
+extends Control
+
+## **One job made large**: a heading line (the name, quiet words, the verbs, `✕`) over sections in two
+## columns, one where the room is under two, scrolling. It draws `JobModel`'s `sections` and reports
+## presses; it decides nothing. Nodes are patched in place, so a snapshot under the pointer does not
+## rebuild what is being pressed or dragged.
+
+signal action_requested(action: Dictionary, source: Control)
+signal closed
+
+const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
+const ACTION_META := &"job_action"
+## A section's kind, on its root; a harness finds sections by it.
+const SECTION_META := &"job_section"
+const CHART_META := &"job_chart"
+
+var _small := false
+var _model: Dictionary = {}
+var _heading: Label = null
+var _quiet: HBoxContainer = null
+var _verbs: HBoxContainer = null
+var _close: Button = null
+var _scroll: ScrollContainer = null
+var _grid: HBoxContainer = null
+var _columns: Array[VBoxContainer] = []
+## Section kind to its root, kept across snapshots.
+var _sections: Dictionary = {}
+
+
+func _init() -> void:
+	name = "BigView"
+	theme = LookStyle.theme()
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_force_pass_scroll_events = false
+	_heading = LookStyle.heading()
+	_heading.add_theme_font_size_override("font_size", J.HEADING_FONT)
+	_heading.name = "Heading"
+	add_child(_heading)
+	_quiet = _row("Quiet", J.ROW_GAP * 2)
+	add_child(_quiet)
+	_verbs = _row("Verbs", V.VERB_GAP)
+	add_child(_verbs)
+	_close = LookStyle.close_button(func() -> void: closed.emit())
+	_close.name = "Close"
+	_close.focus_mode = Control.FOCUS_NONE
+	add_child(_close)
+	_scroll = ScrollContainer.new()
+	_scroll.name = "Scroll"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_scroll)
+	_grid = HBoxContainer.new()
+	_grid.add_theme_constant_override("separation", int(J.COLUMN_GAP))
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_grid)
+	for index in 2:
+		var column := _stack(J.SECTION_GAP)
+		column.name = "Column%d" % index
+		column.custom_minimum_size.x = J.COLUMN_WIDTH
+		_grid.add_child(column)
+		_columns.append(column)
+
+
+static func _row(node_name: String, gap: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = node_name
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", gap)
+	return row
+
+
+static func _stack(gap: float) -> VBoxContainer:
+	var stack := VBoxContainer.new()
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_theme_constant_override("separation", int(gap))
+	return stack
+
+
+## Stand in `rect` (screen px).
+func place(rect: Rect2, small: bool) -> void:
+	_small = small
+	position = rect.position
+	size = rect.size
+	_layout()
+
+
+func show_job(model: Dictionary) -> void:
+	_model = model
+	_layout()
+
+
+func model() -> Dictionary:
+	return _model
+
+
+## The root of the section of `kind`, `null` when the job has none.
+func section(kind: String) -> Control:
+	var found: Control = _sections.get(kind)
+	return found if found != null and found.visible else null
+
+
+## Scroll `kind` into view, after the layout has settled.
+func show_section(kind: String) -> void:
+	if kind == "":
+		return
+	await get_tree().process_frame
+	var found := section(kind)
+	if found != null:
+		_scroll.ensure_control_visible(found)
+
+
+## The margins and the gap between the columns: the boards' own where two columns fit so, else tight.
+func _spacing() -> Vector2:
+	var roomy := Vector2(J.PAD_SIDE, J.COLUMN_GAP)
+	if not _small and size.x >= J.COLUMN_MIN_WIDTH * 2.0 + roomy.x * 2.0 + roomy.y:
+		return roomy
+	return Vector2(J.PAD_SMALL_SIDE, J.COLUMN_SMALL_GAP)
+
+
+func _layout() -> void:
+	if _model.is_empty() or size.x <= 0.0:
+		return
+	var spacing := _spacing()
+	var pad := spacing.x
+	var gap := spacing.y
+	var two := size.x >= J.COLUMN_MIN_WIDTH * 2.0 + gap + pad * 2.0
+	var width := minf(size.x - pad * 2.0, J.COLUMN_WIDTH * 2.0 + gap) if two \
+		else minf(size.x - pad * 2.0, J.COLUMN_WIDTH)
+	(_columns[0].get_parent() as Control).add_theme_constant_override("separation", roundi(gap))
+	var under := _set_heading(pad, width)
+	_scroll.position = Vector2(pad, J.PAD_TOP + J.HEADING_ROW + under)
+	_scroll.size = Vector2(minf(size.x - pad, width + gap), maxf(size.y - _scroll.position.y, 0.0))
+	_set_sections(two, width, gap)
+
+
+## Answers the height the quiet words take under the heading, 0 where they fit beside it.
+func _set_heading(pad: float, width: float) -> float:
+	_heading.text = String(_model.get("title", ""))
+	_heading.position = Vector2(pad, J.PAD_TOP)
+	_heading.size = _heading.get_combined_minimum_size()
+	var right := pad + width
+	_close.position = Vector2(right - LookStyle.CLOSE_HIT.x, J.PAD_TOP)
+	_patch_links(_verbs, _model.get("verbs", []), LookStyle.VERB_SIZE, "word")
+	var verbs_width := _verbs.get_combined_minimum_size().x
+	_verbs.position = Vector2(_close.position.x - V.CLOSE_GAP - verbs_width, J.PAD_TOP)
+	_verbs.size = Vector2(verbs_width, LookStyle.HIT_HEIGHT)
+	_patch_links(_quiet, _model.get("quiet", []), LookStyle.SIDE_SIZE, "text")
+	var from := _heading.position.x + _heading.size.x + V.HEADING_GAP
+	var room := maxf(_verbs.position.x - from - V.HEADING_GAP, 0.0)
+	var wraps := _quiet.get_combined_minimum_size().x > room
+	_quiet.position = Vector2(pad, J.PAD_TOP + J.HEADING_ROW) if wraps \
+		else Vector2(from, J.PAD_TOP + J.HEADING_FONT * 0.3)
+	_quiet.size = Vector2(width if wraps else room, LookStyle.HIT_HEIGHT)
+	return LookStyle.HIT_HEIGHT if wraps else 0.0
+
+
+## A row of words, each a link where it carries an action.
+func _patch_links(row: HBoxContainer, entries: Array, size_px: int, word_key: String) -> void:
+	_trim(row, entries.size())
+	for index in entries.size():
+		if index >= row.get_child_count():
+			row.add_child(_link(size_px))
+		var entry: Dictionary = entries[index]
+		var button := row.get_child(index) as LookStyle.LookLink
+		var action: Dictionary = entry.get("action", {})
+		button.text = String(entry[word_key])
+		button.set_meta(ACTION_META, action)
+		button.disabled = action.is_empty()
+		button.plain = action.is_empty()
+		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if action.is_empty() \
+			else Control.CURSOR_POINTING_HAND
+		var ink := LookStyle.QUIET if word_key == "text" else LookStyle.INK
+		for colour in ["font_color", "font_hover_color", "font_disabled_color", "font_pressed_color"]:
+			button.add_theme_color_override(colour, ink)
+		button.queue_redraw()
+
+
+func _link(size_px: int) -> Button:
+	var button := LookStyle.link("", Callable(), size_px)
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(func() -> void: _press(button))
+	return button
+
+
+func _press(button: Control) -> void:
+	var action: Dictionary = button.get_meta(ACTION_META, {})
+	if not action.is_empty():
+		action_requested.emit(action, button)
+
+
+static func _trim(box: Container, count: int) -> void:
+	while box.get_child_count() > count:
+		var extra := box.get_child(box.get_child_count() - 1)
+		box.remove_child(extra)
+		extra.queue_free()
+
+
+# ---- sections -------------------------------------------------------------------
+
+func _set_sections(two: bool, width: float, gap: float) -> void:
+	_columns[1].visible = two
+	var column_width := minf((width - gap) * 0.5, J.COLUMN_WIDTH) if two else width
+	for column in _columns:
+		column.custom_minimum_size.x = column_width
+	var seen := {}
+	var order := [0, 0]
+	for data: Dictionary in _model.get("sections", []):
+		var kind := String(data[J.KIND])
+		var root: Control = _sections.get(kind)
+		if root == null:
+			root = _make_section(kind)
+			_sections[kind] = root
+		var side := int(data[J.SIDE]) if two else 0
+		var home := _columns[side]
+		if root.get_parent() != home:
+			if root.get_parent() != null:
+				root.get_parent().remove_child(root)
+			home.add_child(root)
+		home.move_child(root, mini(order[side], home.get_child_count() - 1))
+		order[side] += 1
+		root.visible = true
+		_fill(root, data, column_width)
+		seen[kind] = true
+	for kind: String in _sections:
+		if not seen.has(kind):
+			(_sections[kind] as Control).visible = false
+
+
+func _make_section(kind: String) -> Control:
+	var root := _stack(J.ROW_GAP)
+	root.set_meta(SECTION_META, kind)
+	root.name = kind.capitalize().replace(" ", "")
+	return root
+
+
+## The child of `root` named `key`, made by `maker` the first time.
+static func _part(root: Node, key: String, maker: Callable) -> Control:
+	var found := root.get_node_or_null(NodePath(key))
+	if found == null:
+		found = maker.call()
+		found.name = key
+		root.add_child(found)
+	return found as Control
+
+
+func _title(root: Node, words: String, right: String = "") -> void:
+	var row := _part(root, "Title", func() -> Control:
+		var made := _row("Title", J.ROW_GAP)
+		var title := LookStyle.heading()
+		title.add_theme_font_size_override("font_size", J.TITLE_FONT)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		made.add_child(title)
+		var aside := LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET)
+		aside.size_flags_vertical = Control.SIZE_SHRINK_END
+		made.add_child(aside)
+		return made)
+	(row.get_child(0) as Label).text = words
+	(row.get_child(1) as Label).text = right
+
+
+func _wrapped(label: Label) -> Label:
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = 1.0
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return label
+
+
+func _fill(root: Control, data: Dictionary, width: float) -> void:
+	match String(data[J.KIND]):
+		J.S_CHART:
+			_fill_chart(root, data, width)
+		J.S_LEFT:
+			_fill_left(root, data, width)
+		J.S_TURNS:
+			_fill_turns(root, data, width)
+		J.S_NOTES:
+			_fill_notes(root, data)
+		J.S_CREW:
+			_fill_crew(root, data)
+		J.S_PAINTING:
+			_fill_painting(root, data, width)
+		J.S_IMPROVE:
+			_fill_improve(root, data)
+		J.S_KIT:
+			_fill_kit(root, data)
+		J.S_PARTY:
+			_title(root, String(data["title"]))
+			_fill_notes(root, data)
+		J.S_WHO:
+			_fill_who(root, data)
+
+
+func _fill_chart(root: Control, data: Dictionary, width: float) -> void:
+	_title(root, String(data["title"]), String(data["note"]))
+	var chart := _part(root, "Chart", func() -> Control:
+		var made := JobFloorChart.new()
+		made.set_meta(CHART_META, true)
+		made.floor_changed.connect(func(value: float, committed: bool) -> void:
+			var action := JobModel.action(J.OP_FLOOR, {"value": value, "committed": committed})
+			action_requested.emit(action, made))
+		return made) as JobFloorChart
+	chart.custom_minimum_size = Vector2(minf(J.CHART_SIZE.x, width), J.CHART_SIZE.y)
+	chart.mouse_filter = Control.MOUSE_FILTER_STOP if bool(data["enabled"]) else Control.MOUSE_FILTER_IGNORE
+	chart.focus_mode = Control.FOCUS_ALL if bool(data["enabled"]) else Control.FOCUS_NONE
+	chart.set_model((data["model"] as Dictionary).duplicate())
+	var row := _part(root, "Choices", func() -> Control:
+		var made := _row("Choices", J.ROW_GAP * 2)
+		var choices := LookStyle.choices()
+		choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choices.picked.connect(func(meta: Variant) -> void: action_requested.emit(meta, choices))
+		made.add_child(choices)
+		var stepper := LookStyle.stepper()
+		stepper.lowered.connect(func() -> void: _step_floor(stepper, -1))
+		stepper.raised.connect(func() -> void: _step_floor(stepper, 1))
+		made.add_child(stepper)
+		return made)
+	(row.get_child(0) as LookStyle.LookChoices).set_words(data["choices"])
+	var stepper := row.get_child(1) as LookStyle.LookStepper
+	var value := float(data["value"])
+	stepper.visible = bool(data["stepper"])
+	stepper.set_meta(ACTION_META, value)
+	stepper.set_value(J.LEAVE_PERCENT % SourceForecast.floor_percent(value))
+	stepper.set_bounds(value > SourceForecast.FLOOR_MIN, value < SourceForecast.FLOOR_MAX)
+
+
+func _step_floor(stepper: LookStyle.LookStepper, direction: int) -> void:
+	var value := SourceForecast.clamp_floor(float(stepper.get_meta(ACTION_META, 0.0))
+		+ direction * SourceForecast.FLOOR_STEP)
+	action_requested.emit(JobModel.action(J.OP_FLOOR, {"value": value, "committed": true}), stepper)
+
+
+func _fill_left(root: Control, data: Dictionary, width: float) -> void:
+	_title(root, String(data["title"]), "")
+	var figure := _part(root, "Figure", func() -> Control:
+		var made := _row("Figure", J.ROW_GAP)
+		made.add_child(LookStyle.figure())
+		made.add_child(LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET))
+		return made)
+	(figure.get_child(0) as Label).text = String(data["value"])
+	(figure.get_child(1) as Label).text = String(data["of"])
+	var bar := _part(root, "Bar", func() -> Control: return LeftBar.new()) as LeftBar
+	bar.custom_minimum_size = Vector2(minf(J.CHART_SIZE.x, width), J.LEFT_BAR_HEIGHT)
+	bar.set_values(float(data["stock"]), float(data["reachable"]), float(data["capacity"]))
+	var note := _part(root, "Note", func() -> Control: return LookStyle.text(LookStyle.NOTE_SIZE,
+		LookStyle.Tone.QUIET)) as Label
+	note.text = String(data["note"])
+
+
+func _fill_turns(root: Control, data: Dictionary, width: float) -> void:
+	_title(root, String(data["title"]), String(data["sum"]))
+	var bars := _part(root, "Bars", func() -> Control: return TurnBars.new()) as TurnBars
+	bars.custom_minimum_size = Vector2(minf(J.CHART_SIZE.x, width), J.BARS_HEIGHT + J.BAR_LABEL_ROW * 2.0)
+	bars.set_values(data["values"])
+
+
+func _fill_notes(root: Control, data: Dictionary) -> void:
+	var lines: Array = data["lines"]
+	var box := _part(root, "Lines", func() -> Control: return _stack(J.ROW_GAP)) as VBoxContainer
+	_trim(box, lines.size())
+	for index in lines.size():
+		if index >= box.get_child_count():
+			var made := _stack(0)
+			made.add_child(_wrapped(LookStyle.text(LookStyle.NOTE_SIZE)))
+			var link := _link(LookStyle.LINK_SIZE)
+			link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			made.add_child(link)
+			box.add_child(made)
+		var line: Dictionary = lines[index]
+		var label := box.get_child(index).get_child(0) as Label
+		label.text = String(line["text"])
+		label.add_theme_color_override("font_color", LookStyle.color_of(line["tone"]))
+		label.tooltip_text = String(line.get("tooltip", ""))
+		label.mouse_filter = Control.MOUSE_FILTER_PASS if label.tooltip_text != "" else Control.MOUSE_FILTER_IGNORE
+		var button := box.get_child(index).get_child(1) as Button
+		var link_data: Dictionary = line.get("link", {})
+		button.visible = not link_data.is_empty()
+		button.text = String(link_data.get("word", ""))
+		button.set_meta(ACTION_META, link_data.get("action", {}))
+
+
+func _fill_crew(root: Control, data: Dictionary) -> void:
+	var row := _part(root, "Crew", func() -> Control:
+		# `Priority` goes under `Hands` in a narrow column.
+		var made := HFlowContainer.new()
+		made.name = "Crew"
+		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		made.add_theme_constant_override("h_separation", int(J.COLUMN_GAP))
+		made.add_theme_constant_override("v_separation", int(J.SECTION_GAP))
+		var hands := _stack(J.ROW_GAP)
+		var title := LookStyle.heading()
+		title.add_theme_font_size_override("font_size", J.TITLE_FONT)
+		title.text = J.HANDS
+		hands.add_child(title)
+		var figure := _row("Figure", J.ROW_GAP)
+		figure.add_child(LookStyle.figure())
+		figure.add_child(LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET))
+		var most := LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET, J.AT_MOST)
+		figure.add_child(most)
+		var stepper := LookStyle.stepper()
+		stepper.lowered.connect(func() -> void: _step_max(stepper, -1))
+		stepper.raised.connect(func() -> void: _step_max(stepper, 1))
+		figure.add_child(stepper)
+		hands.add_child(figure)
+		hands.add_child(LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))
+		made.add_child(hands)
+		var priority := _stack(J.ROW_GAP)
+		var heading := LookStyle.heading()
+		heading.add_theme_font_size_override("font_size", J.TITLE_FONT)
+		heading.text = J.PRIORITY
+		priority.add_child(heading)
+		var choices := LookStyle.choices()
+		choices.picked.connect(func(meta: Variant) -> void: action_requested.emit(meta, choices))
+		priority.add_child(choices)
+		priority.add_child(LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET))
+		made.add_child(priority)
+		return made)
+	var hands := row.get_child(0)
+	var figure := hands.get_child(1)
+	(figure.get_child(0) as Label).text = String(data["figure"])
+	(figure.get_child(1) as Label).text = String(data["take"])
+	var stepper_data: Dictionary = data["stepper"]
+	var stepper := figure.get_child(3) as LookStyle.LookStepper
+	(figure.get_child(2) as Label).visible = not stepper_data.is_empty()
+	stepper.visible = not stepper_data.is_empty()
+	if not stepper_data.is_empty():
+		var value := int(stepper_data["value"])
+		stepper.set_meta(ACTION_META, stepper_data["action"])
+		stepper.set_value(str(value) if value > 0 else V.NO_MAX)
+		stepper.set_bounds(bool(stepper_data["can_lower"]), bool(stepper_data["can_raise"]),
+			V.LOWER_WHY, V.RAISE_WHY)
+	(hands.get_child(2) as Label).text = String(data["words"])
+	var priority := row.get_child(1)
+	var choices := priority.get_child(1) as LookStyle.LookChoices
+	choices.set_words(data["priority"])
+	choices.visible = not (data["priority"] as Array).is_empty()
+	var word := priority.get_child(2) as Label
+	word.text = String(data["priority_word"])
+	word.visible = not choices.visible
+
+
+func _step_max(stepper: LookStyle.LookStepper, direction: int) -> void:
+	var action: Dictionary = (stepper.get_meta(ACTION_META, {}) as Dictionary).duplicate()
+	if action.is_empty():
+		return
+	action["direction"] = direction
+	action_requested.emit(action, stepper)
+
+
+func _fill_painting(root: Control, data: Dictionary, width: float) -> void:
+	var picture := _part(root, "Picture", func() -> Control:
+		var made := TextureRect.new()
+		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		made.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		made.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		return made) as TextureRect
+	var painting: Dictionary = data["painting"]
+	var path := String(painting.get(HudPaintingVocab.PATH, ""))
+	root.visible = path != ""
+	picture.custom_minimum_size = Vector2(width, J.PAINTING_HEIGHT)
+	picture.texture = HudPaintingVocab.texture(path) if path != "" else null
+
+
+func _fill_improve(root: Control, data: Dictionary) -> void:
+	_title(root, String(data["title"]))
+	var rows: Array = data["rows"]
+	var box := _part(root, "Rows", func() -> Control: return _stack(0)) as VBoxContainer
+	_trim(box, rows.size())
+	for index in rows.size():
+		if index >= box.get_child_count():
+			var made := _stack(0)
+			var line := _row("Line", J.ROW_GAP * 2)
+			line.custom_minimum_size.y = J.IMPROVE_ROW
+			var dot := Dot.new()
+			line.add_child(dot)
+			for cell_width in [J.IMPROVE_NAME_WIDTH, J.IMPROVE_PAYS_WIDTH, 0.0]:
+				var cell := LookStyle.text(LookStyle.SIDE_SIZE)
+				cell.custom_minimum_size.x = cell_width
+				cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				cell.mouse_filter = Control.MOUSE_FILTER_PASS
+				if cell_width <= 0.0:
+					_wrapped(cell)
+				line.add_child(cell)
+			line.add_child(_link(LookStyle.LINK_SIZE))
+			made.add_child(line)
+			made.add_child(_stack(0))
+			box.add_child(made)
+		var row: Dictionary = rows[index]
+		var line := box.get_child(index).get_child(0)
+		(line.get_child(0) as Dot).set_current(bool(row["current"]))
+		var tip := String(row["tooltip"])
+		var cells := [String(row["name"]), String(row["pays"]), String(row["cost"])]
+		for i in cells.size():
+			var cell := line.get_child(i + 1) as Label
+			cell.text = cells[i]
+			cell.tooltip_text = tip
+		var button := line.get_child(4) as Button
+		button.visible = String(row["word"]) != ""
+		button.text = String(row["word"])
+		button.tooltip_text = tip
+		button.set_meta(ACTION_META, JobModel.action(J.OP_CANCEL if bool(row["building"]) else J.OP_BUILD,
+			{"verb": row["verb"]}) if button.visible else {})
+		var asides: Array = row["asides"]
+		var under := box.get_child(index).get_child(1) as VBoxContainer
+		_trim(under, asides.size())
+		for i in asides.size():
+			if i >= under.get_child_count():
+				under.add_child(_wrapped(LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET)))
+			var aside := under.get_child(i) as Label
+			aside.text = String(asides[i]["text"])
+			aside.add_theme_color_override("font_color",
+				LookStyle.DANGER if bool(asides[i]["warn"]) else LookStyle.QUIET)
+
+
+func _fill_kit(root: Control, data: Dictionary) -> void:
+	_title(root, String(data["title"]))
+	var rows: Array = data["rows"]
+	var box := _part(root, "Rows", func() -> Control: return _stack(0)) as VBoxContainer
+	_trim(box, rows.size())
+	for index in rows.size():
+		if index >= box.get_child_count():
+			var made := _row("Line", J.ROW_GAP * 2)
+			made.custom_minimum_size.y = J.KIT_ROW
+			var choices := LookStyle.choices()
+			choices.custom_minimum_size.x = J.KIT_NAME_WIDTH
+			choices.picked.connect(func(meta: Variant) -> void: action_requested.emit(meta, choices))
+			made.add_child(choices)
+			# Items wrap under one another where the column is narrow.
+			var flow := HFlowContainer.new()
+			flow.name = "Items"
+			flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			flow.mouse_filter = Control.MOUSE_FILTER_PASS
+			flow.add_theme_constant_override("h_separation", J.ROW_GAP * 2)
+			flow.add_theme_constant_override("v_separation", J.ROW_GAP)
+			made.add_child(flow)
+			box.add_child(made)
+		var row: Dictionary = rows[index]
+		var line := box.get_child(index)
+		(line.get_child(0) as LookStyle.LookChoices).set_words([{"word": row["name"], "chosen": row["chosen"],
+			"enabled": row["enabled"], "meta": row["action"], "tooltip": row["tooltip"]}])
+		var items: Array = row["items"]
+		var holder := line.get_child(1) as HFlowContainer
+		_trim(holder, items.size())
+		for i in items.size():
+			if i >= holder.get_child_count():
+				var item := _stack(2)
+				item.custom_minimum_size.x = J.ITEM_WIDTH
+				item.add_child(LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))
+				item.add_child(LookStyle.bar(0.0, 1.0))
+				holder.add_child(item)
+			var short: bool = int(items[i]["held"]) < int(items[i]["crew"])
+			var words := holder.get_child(i).get_child(0) as Label
+			words.text = String(items[i]["text"])
+			words.add_theme_color_override("font_color", LookStyle.DANGER if short else LookStyle.QUIET)
+			(holder.get_child(i).get_child(1) as LookStyle.LookBar).set_values(float(items[i]["held"]),
+				float(items[i]["crew"]), LookStyle.BAR_NO_MARK,
+				LookStyle.Tone.DANGER if short else LookStyle.Tone.INK)
+	var short_line := _part(root, "Short", func() -> Control: return _wrapped(LookStyle.text(
+		LookStyle.NOTE_SIZE, LookStyle.Tone.DANGER))) as Label
+	short_line.text = String(data["short"])
+	short_line.visible = short_line.text != ""
+
+
+func _fill_who(root: Control, data: Dictionary) -> void:
+	_title(root, String(data["title"]))
+	var rows: Array = data["rows"]
+	var box := _part(root, "Rows", func() -> Control: return _stack(0)) as VBoxContainer
+	_trim(box, rows.size())
+	for index in rows.size():
+		if index >= box.get_child_count():
+			var made := _row("Line", J.ROW_GAP * 2)
+			var choices := LookStyle.choices()
+			choices.custom_minimum_size.x = J.KIT_NAME_WIDTH
+			choices.picked.connect(func(meta: Variant) -> void: action_requested.emit(meta, choices))
+			made.add_child(choices)
+			for i in 2:
+				var cell := LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET)
+				cell.custom_minimum_size.x = J.WHO_CELL_WIDTH
+				cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				made.add_child(cell)
+			box.add_child(made)
+		var row: Dictionary = rows[index]
+		var line := box.get_child(index)
+		(line.get_child(0) as LookStyle.LookChoices).set_words([{"word": row["name"], "chosen": row["chosen"],
+			"meta": row["action"]}])
+		(line.get_child(1) as Label).text = String(row["idle"])
+		(line.get_child(2) as Label).text = String(row["distance"])
+
+
+## The next turns' takes as bars, the first and the changes labelled.
+class TurnBars:
+	extends Control
+
+	var _values: Array = []
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_values(values: Array) -> void:
+		_values = values.duplicate()
+		queue_redraw()
+
+	func values() -> Array:
+		return _values
+
+	func _draw() -> void:
+		var count := _values.size()
+		if count == 0:
+			return
+		var top := 0.0
+		for value: float in _values:
+			top = maxf(top, value)
+		var font := LookStyle.strong_font()
+		var pitch := (size.x + J.BAR_GAP) / float(maxi(count, 1))
+		var foot := size.y - J.BAR_LABEL_ROW
+		var height := foot - J.BAR_LABEL_ROW
+		var last_labelled := ""
+		var last_x := -INF
+		for i in count:
+			var value: float = _values[i]
+			var tall := height * value / top if top > 0.0 else 0.0
+			var x := pitch * i
+			draw_rect(Rect2(x, foot - tall, maxf(pitch - J.BAR_GAP, 1.0), tall), LookStyle.STRAW)
+			var text := DetailFormat.format_trimmed(value, 1)
+			var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, LookStyle.NOTE_SIZE).x
+			if (i == 0 or i == count - 1 or text != last_labelled) and x >= last_x + J.BAR_GAP * 2.0:
+				var at := clampf(x, 0.0, maxf(size.x - wide, 0.0))
+				draw_string(font, Vector2(at, foot - tall - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+					LookStyle.NOTE_SIZE, LookStyle.INK)
+				last_x = at + wide
+				last_labelled = text
+			if i == 0 or (i + 1) % 5 == 0:
+				var axis := J.NEXT_AXIS if i == 0 else str(i + 1)
+				var axis_wide := font.get_string_size(axis, HORIZONTAL_ALIGNMENT_LEFT, -1.0, LookStyle.NOTE_SIZE).x
+				draw_string(LookStyle.text_font(), Vector2(clampf(x, 0.0, size.x - axis_wide), size.y - 4.0), axis,
+					HORIZONTAL_ALIGNMENT_LEFT, -1.0, LookStyle.NOTE_SIZE, LookStyle.QUIET)
+
+
+## Stone left: the part in reach solid, the rest dim, of the whole the ground first held.
+class LeftBar:
+	extends Control
+
+	var _stock := 0.0
+	var _reach := 0.0
+	var _capacity := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_values(stock: float, reachable: float, capacity: float) -> void:
+		_stock = stock
+		_reach = reachable
+		_capacity = capacity
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), LookStyle.TRACK)
+		if _capacity <= 0.0:
+			return
+		draw_rect(Rect2(0.0, 0.0, size.x * clampf(_stock / _capacity, 0.0, 1.0), size.y),
+			Color(LookStyle.STRAW, 0.45))
+		draw_rect(Rect2(0.0, 0.0, size.x * clampf(_reach / _capacity, 0.0, 1.0), size.y), LookStyle.STRAW)
+
+
+## A step's mark: filled gold where the working stands on it, a ring elsewhere.
+class Dot:
+	extends Control
+
+	var _current := false
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(J.DOT * 2.0, J.DOT * 2.0)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_current(current: bool) -> void:
+		_current = current
+		queue_redraw()
+
+	func _draw() -> void:
+		var at := size * 0.5
+		if _current:
+			draw_circle(at, J.DOT, LookStyle.GOLD)
+		else:
+			draw_arc(at, J.DOT - 1.0, 0.0, TAU, 24, LookStyle.QUIET, 2.0, true)

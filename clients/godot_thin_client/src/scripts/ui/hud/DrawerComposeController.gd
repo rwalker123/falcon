@@ -224,7 +224,7 @@ var _hunt_live_crew_take: Array = []
 ## since a failure and a round trip still in flight are different sentences.
 var _hunt_live_crew_view: Dictionary = {}
 
-## **THE DEPOSIT SHEET'S CREW CURVE VIEW** (`ForecastQuery.KIND_DEPOSIT_CREW_TAKE`, issue #663) — the
+## **A DEPOSIT JOB'S CREW CURVE VIEW** (`ForecastQuery.KIND_DEPOSIT_CREW_TAKE`, issue #663) — the
 ## seam's answer at the floor the sheet is composing at, whether that is the committed floor (set by
 ## the build) or a floor a live drag is on (set by `_drag_deposit_crew_take`). Every gear-bearing
 ## figure on the sheet is read out of it, so a drag's refill and a rebuild read one member.
@@ -1755,7 +1755,7 @@ func _yield_preview_bbcode(model: Dictionary, overdraw_suffix: String) -> String
 func _build_band_picker(selected_band: Dictionary, on_pick: Callable,
         tribe: Dictionary = {}) -> HBoxContainer:
     # **A TRIBE STANDS IN FOR ITS MEMBERS** on the cards that start a shared work (`tribe` carries `tribe_id`,
-    # `on_tribe`, `on_fold`); the hunt / forage / deposit sheets pass none, so a source stays a band's.
+    # `on_tribe`, `on_fold`); the hunt / forage sheets and the deposit job pass none, so a source stays a band's.
     if not tribe.is_empty() and TribePicker.has_tribe(_band_labor.current_player_bands()):
         return TribePicker.build_row(_band_labor.current_player_bands(), selected_band,
             int(tribe.get("tribe_id", HudTribeVocab.NO_TRIBE)), _tribe_picker_open,
@@ -2342,7 +2342,7 @@ func _mount_commit_row(target: VBoxContainer, assign_btn: Button, is_unassign: b
         fade.tween_property(applied, "modulate:a", 0.0, HudComposeVocab.APPLIED_FADE_SECONDS)
     # **`Show on map` AT THE LEFT, THE ACTIONS AT THE RIGHT** (issue #877): the camera jump the Work tab's
     # retired inspector called `Jump to source`. It moves the camera and nothing else, so the sheet
-    # stays open. `Stop working here` (`stop_labor`) drops a working's holding too, so a working's sheet
+    # stays open. `Stop working here` (`stop_labor`) drops a working's holding too, so a working's job
     # carries no second put-down.
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", HudComposeVocab.CREW_ROW_SEPARATION)
@@ -4457,7 +4457,8 @@ func open_source_sheet(kind: String, x: int, y: int, herd_id: String, material: 
                     working = candidate
             if working.is_empty():
                 working = _band_labor.find_deposit(x, y, material)
-            open_deposit_compose(working)
+            if not working.is_empty():
+                _open_deposit_job(_deposit_source_key(working))
         HudConst.LABOR_KIND_TILE:
             # The branch rides the `material` slot, as it does in `pending_key`.
             open_tile_compose(_selection.tile_info(), material)
@@ -4599,7 +4600,7 @@ func _crew_take_view(band: Dictionary, herd_id: String, kit_id: String, floor: f
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     var workers := _hunt_curve_cap(band, herd_id, max_workers)
     # **NO HANDS TO PRICE ASKS NOTHING AND IS NOT WAITING ON ANYTHING** - an answered, EMPTY curve (the
-    # deposit sheet's rule): `PENDING` here read the "Costing..." line forever over a question never put.
+    # deposit job's rule): `PENDING` here read the "Costing..." line forever over a question never put.
     if workers <= 0:
         return {"state": ForecastQuery.STATE_READY, "answer": {}, "error": ""}
     var subject := ForecastQuery.subject_of(ForecastQuery.KIND_HUNT_CREW_TAKE, band_id, herd_id)
@@ -4799,14 +4800,13 @@ func withdraw_declaration(kind: String, x: int, y: int, herd_id: String,
 ## > refill lands the new answer in exactly the hosts a rebuild would have redrawn — minus the chart,
 ## > which is the one node that must survive.
 func refresh_compose_sheet(may_close: bool = true) -> void:
+    job_data_changed.emit()
     if not is_compose_sheet_open():
         return
     if _floor_drag_live and _floor_drag_refill.is_valid():
         var live_floor := _compose.forage_floor()
         if _compose.kind() == ComposeState.KIND_HERD:
             live_floor = _compose.hunt_floor()
-        elif _compose.kind() == ComposeState.KIND_DEPOSIT:
-            live_floor = _compose.deposit_floor()
         _floor_drag_refill.call(live_floor)
         return
     match _compose.kind():
@@ -4824,17 +4824,6 @@ func refresh_compose_sheet(may_close: bool = true) -> void:
                     close_compose_sheet()
                 return
             _build_herd_assign_controls(_selection.herd(), _compose_sheet.content())
-        ComposeState.KIND_DEPOSIT:
-            # **THE WORKING IS RE-RESOLVED OFF THE SELECTED TILE**, never held: a snapshot restates
-            # every figure on this sheet, and a captured row would quote the turn the sheet opened.
-            # A hex that no longer carries this material — the selection moved — is the sheet's
-            # subject being GONE, which is exactly what `may_close` is for.
-            var working := _live_deposit(_compose.subject(), {})
-            if working.is_empty() or not _deposit_compose_available(working):
-                if may_close:
-                    close_compose_sheet()
-                return
-            _build_deposit_assign_controls(working, _compose_sheet.content())
         ComposeState.KIND_ORDER:
             var order_band := _band_labor.player_band_by_entity(_order_sheet_band)
             if order_band.is_empty() or HudOrdersVocab.order_of(order_band, _compose.subject()).is_empty():
@@ -4878,6 +4867,10 @@ func refresh_drawer_actions() -> void:
 # `door_selection_changed` when the answer moved.
 
 ## The open sheet / road card changed, so the land card's selected wash should follow.
+## A working's job is asked for (`JobController` opens it in the bottom panel).
+signal deposit_job_requested(subject_key: String)
+## What a job reads may have moved: a forecast answered, or a command is pending or rolled back.
+signal job_data_changed
 signal door_selection_changed
 
 ## The meta last announced, so an unchanged answer (every snapshot's refresh) costs no redraw.
@@ -4897,8 +4890,6 @@ func open_door_meta() -> String:
         match _compose.kind():
             ComposeState.KIND_FORAGE:
                 return HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_FORAGE, _compose.subject())
-            ComposeState.KIND_DEPOSIT:
-                return HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_DEPOSIT, _compose.subject())
             ComposeState.KIND_TILE:
                 return HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_TILE,
                     _tile_branch_of_key(_compose.subject()))
@@ -4910,6 +4901,11 @@ func open_door_meta() -> String:
 ## Open the sheet a door row stands for. **Everything is re-resolved off the LIVE selection at press
 ## time** (`_live_tile_info` / `_live_deposit`, the retired buttons' own rule), so a door whose row was
 ## drawn a turn ago opens against this turn's figures. `anchor` is the control a road card hangs under.
+## One working's job opens in the bottom panel, not in a sheet.
+func _open_deposit_job(subject_key: String) -> void:
+    close_compose_sheet()
+    deposit_job_requested.emit(subject_key)
+
 func open_door(meta: String, anchor: Control) -> void:
     var parts := HudDisclosureVocab.parse_door_meta(meta)
     if parts.is_empty():
@@ -4921,7 +4917,7 @@ func open_door(meta: String, anchor: Control) -> void:
         HudDisclosureVocab.DOOR_KIND_FORAGE:
             open_forage_compose(_live_tile_info(subject, tile))
         HudDisclosureVocab.DOOR_KIND_DEPOSIT:
-            open_deposit_compose(_live_deposit(subject, {}))
+            _open_deposit_job(subject)
         HudDisclosureVocab.DOOR_KIND_ROAD:
             _open_road_ladder(tile, int(subject), anchor)
         HudDisclosureVocab.DOOR_KIND_TILE:
@@ -4931,7 +4927,7 @@ func open_door(meta: String, anchor: Control) -> void:
 func forage_door_open(tile_info: Dictionary) -> bool:
     return _forage_compose_available(tile_info)
 
-## Does a working's row open its deposit sheet? The retired deposit button's own gate.
+## Does a working's row open its job?
 func deposit_door_open(working: Dictionary) -> bool:
     return _deposit_compose_available(working)
 
@@ -5982,94 +5978,17 @@ func _deposit_compose_available(deposit: Dictionary) -> bool:
         return false
     return HudDepositVocab.crew_noun(HudDepositVocab.branch_of(deposit)) != ""
 
-## **OPEN THE SHEET ON ONE WORKING.** The eyebrow names the crew this branch staffs
-## (`ASSIGN FORESTERS` / `ASSIGN DIGGERS`) and the TITLE beside it is the ground's own terrain label —
-## the slot the food-module label fills for a forage patch. **The material is not repeated there**:
-## the crew noun already says which of the hex's two workings this sheet is about.
-func open_deposit_compose(deposit: Dictionary) -> void:
-    if not _deposit_compose_available(deposit):
-        return
-    _ensure_compose_sheet()
-    var subject_key := _deposit_source_key(deposit)
-    _compose.set_composing(ComposeState.KIND_DEPOSIT, subject_key)
-    var branch := HudDepositVocab.branch_of(deposit)
-    var content := _compose_sheet.open(
-        HudComposeVocab.COMPOSE_SHEET_EYEBROW_FORMAT
-            % HudDepositVocab.crew_noun(branch).to_lower(),
-        String(_selection.tile_info().get("terrain_label", "")).strip_edges(),
-        subject_key, _compose_anchor_rect(), _above_box.has_area())
-    _build_deposit_assign_controls(deposit, content)
-    refresh_drawer_actions()
-
-## **THE SHEET, TOP TO BOTTOM** — the forage sheet's spine, with the elements a working has no concept
-## for simply ABSENT and the escapement dial offered on the half of them that grows back:
-##
-##   1. the `Band:` picker, unchanged;
-##   2. **the floor presets over the draggable chart — ONLY WHERE THE GROUND GROWS BACK**
-##      (`HudDepositVocab.renews`). Rock does not come back, so *leave half the seam* on a quarry
-##      means never getting half the seam; a finite sheet keeps exactly the shape it had, no presets
-##      and no chart, and the chart IS the dial so there is nothing to draw beside them. **The sim
-##      does not fork here** — every `extract` row carries a floor — so this fork is the client's, and
-##      it is the same `regrowth_rate > 0` one every other surface in this arc takes;
-##   3. the crew row, capped at what the working can actually use;
-##   4. the `Kit` row, with the crew handed on;
-##   5. ⛔ **NO SPECIES CHIPS** — a deposit takes one material by construction;
-##   6. the improvement POINTER line, whose `Work tab` is a live link;
-##   7. the readout box;
-##   8. the commit button.
-func _build_deposit_assign_controls(deposit: Dictionary, target: VBoxContainer) -> void:
-    _build_deposit_assign_controls_core(deposit, target)
-    if target == null or deposit.is_empty() or _orders == null:
-        return
-    var tile := HudDepositVocab.tile_of(deposit)
-    var material := HudDepositVocab.material_of(deposit)
-    var band := _band_labor.player_band_by_entity(_compose.deposit_band())
-    var order := HudOrdersVocab.order_of(band, material)
-    if band.is_empty() or order.is_empty() or not HudOrdersVocab.is_chief_owned(order):
-        return
-    var subject_key := _deposit_source_key(deposit)
-    var rebuild := func() -> void: _build_deposit_assign_controls(_live_deposit(subject_key, deposit), target)
-    var row := _band_labor.extract_assignment_of(band, tile.x, tile.y, material)
-    var chiefs := HudOrdersVocab.row_is_chiefs(row)
-    var info := {"kind": material, "chief_owned": chiefs, "order": order}
-    var ctx := _orders_ctx(band, rebuild)
-    var mounted: Control
-    if chiefs or not row.is_empty():
-        mounted = BandOrdersSheets.row_strip(ctx, info, HudConst.LABOR_KIND_EXTRACT, {"x": tile.x, "y": tile.y})
-    else:
-        mounted = BandOrdersSheets.no_row_note(band, material)
-    var live: Array = []
-    for child in target.get_children():
-        if not child.is_queued_for_deletion():
-            live.append(child)
-    if live.is_empty():
-        return
-    target.add_child(mounted)
-    # Under the `Band:` picker, which is the first live child.
-    target.move_child(mounted, (live[0] as Node).get_index() + 1)
-    if chiefs:
-        var keep: Array = [HudWorkVocab.WORK_STRIP_META, BandOrdersSheets.META_ROW_STRIP,
-            HudComposeVocab.DONE_BUTTON_META, HudComposeVocab.SHOW_ON_MAP_META]
-        for i in range(1, live.size()):
-            BandOrdersSheets.disable_node(live[i], keep,
-                HudOrdersVocab.CHIEF_STAND_DISABLED_TIP_FORMAT % HudOrdersVocab.who_verb(band, "sets"))
-            BandOrdersSheets.hide_meta(live[i], HudWidgets.COMPOSE_COMMIT_META)
-
-func _build_deposit_assign_controls_core(deposit: Dictionary, target: VBoxContainer) -> void:
-    if target == null:
-        return
-    # A rebuild frees whatever the sheet held, so any drag on it is over — the forage builder's rule.
-    _end_floor_drag()
-    for child in target.get_children():
-        child.queue_free()
-    if not _deposit_compose_available(deposit):
-        return
+## **EVERYTHING ONE WORKING'S JOB SHOWS** — the data the panel and the big view draw, composed off the one
+## `ComposeState` (seeding it on a new source or a new band). `{}` where the working cannot be worked.
+## `dragging` reads the curve on the drag's rate limit instead of asking it at once.
+func deposit_facts(subject_key: String, dragging: bool = false) -> Dictionary:
+    var deposit := _live_deposit(subject_key, {})
+    if deposit.is_empty() or not _deposit_compose_available(deposit):
+        return {}
     var tile := HudDepositVocab.tile_of(deposit)
     var material := HudDepositVocab.material_of(deposit)
     var branch := HudDepositVocab.branch_of(deposit)
-    var crew_label := HudDepositVocab.crew_noun(branch)
-    var subject_key := _deposit_source_key(deposit)
-    # The band the sheet DEFAULTS to: whoever already cuts this working, else the shared ladder's
+    # The band the job DEFAULTS to: whoever already cuts this working, else the shared ladder's
     # answer. `_band_working_source`'s own contract, asked through the `(tile, material)` pair.
     var resolved := _band_working_source(func(candidate: Dictionary) -> bool:
         return _band_labor.has_extract_row(candidate, tile.x, tile.y, material))
@@ -6077,57 +5996,30 @@ func _build_deposit_assign_controls_core(deposit: Dictionary, target: VBoxContai
     if source_changed:
         _compose.begin_deposit_source(subject_key,
             int(resolved.get("entity", ComposeState.NO_BAND_ENTITY)))
-        # **THE COMPOSED KIT IS DROPPED ON A SOURCE CHANGE** (issue #663) — the hunt sheet's
-        # `reset_hunt_kit` rule: every render writes the RESOLVED id back, so a `woodcutting` resolved
-        # on a wood would read as the player's own choice on the next rock and outrank that
-        # working's own `default_kit_id`.
+        # **THE COMPOSED KIT IS DROPPED ON A SOURCE CHANGE** (issue #663) — every read writes the
+        # RESOLVED id back, so one working's kit would outrank the next one's own `default_kit_id`.
         _compose.set_deposit_kit_id(KitRoster.NO_KIT_ID)
     var band := _band_labor.player_band_by_entity(_compose.deposit_band())
     if band.is_empty():
         band = resolved
         _compose.set_deposit_band(int(band.get("entity", ComposeState.NO_BAND_ENTITY)))
-    # **THE ACTOR BAND CHANGING RE-SEEDS THE CREW, exactly as the SOURCE changing does** — the forage
-    # sheet's rule and for its reason: a composition is a statement about ONE band's standing row, so
-    # the previous band's count surviving a pick turns the commit into an Unassign.
+    # **THE ACTOR BAND CHANGING RE-SEEDS THE CREW, exactly as the SOURCE changing does**: a composition
+    # is a statement about ONE band's standing row.
     var band_entity := int(band.get("entity", ComposeState.NO_BAND_ENTITY))
     if source_changed or _compose.deposit_seeded_band() != band_entity:
-        # ⛔ **THE FLOOR SEEDS FROM THE ASSIGNMENT, NEVER FROM `DepositState.floor`** — `labor-ui.md`'s
-        # crop rule, and for its reason. That wire field is the SOURCE's reading, kept at the deepest
-        # floor ANY band cutting this working named, so a sheet seeded from it silently adopts another
-        # band's order; and on ground nobody has opened it reads `0`, which is *strip it bare*.
+        # ⛔ **THE FLOOR SEEDS FROM THE ASSIGNMENT, NEVER FROM `DepositState.floor`**: that wire field is
+        # the deepest floor ANY band named, and reads `0` (strip it bare) on ground nobody has opened.
         _compose.seed_deposit(_band_labor.effective_extract_max(band, tile.x, tile.y, material),
             _band_labor.floor_for_extract(band, tile.x, tile.y, material))
         _compose.set_deposit_priority(HudWorkVocab.work_priority_of(
             _band_labor.extract_assignment_of(band, tile.x, tile.y, material).get("priority", "")))
-        # **AND THE KIT SEEDS FROM THE ROW** — see `_standing_kit_id`.
         _compose.set_deposit_kit_id(_standing_kit_id(band, _band_labor.pending_key(
             HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material)))
     var current := _band_labor.effective_extract_workers(band, tile.x, tile.y, material)
     var working_row := _band_labor.extract_assignment_of(band, tile.x, tile.y, material)
     var is_working := _band_labor.has_extract_row(band, tile.x, tile.y, material)
     var crew_pool := _band_labor.source_crew_pool_extract(band, tile.x, tile.y, material)
-    target.add_child(_build_band_picker(band, func(picked: Dictionary) -> void:
-        _compose.set_deposit_band(int(picked.get("entity", ComposeState.NO_BAND_ENTITY)))
-        _build_deposit_assign_controls(_live_deposit(subject_key, deposit), target)))
-    # **A BAND WITH A LEADER HAS AN ORDER FOR THIS MATERIAL** (#860): when it is the PLAYER's, today's
-    # sheet wears the `could keep it for you` strip. When it is the chief's the sheet is today's sheet
-    # too, and the wrapper `_build_deposit_assign_controls` mounts the per-stand strip over it.
-    var sheet_title := String(_selection.tile_info().get("terrain_label", "")).strip_edges()
-    var material_order := HudOrdersVocab.order_of(band, material)
-    if _orders != null and not material_order.is_empty() and not HudOrdersVocab.is_chief_owned(material_order):
-        var orders_ctx := _orders_ctx(band, func() -> void:
-            _build_deposit_assign_controls(_live_deposit(subject_key, deposit), target))
-        target.add_child(BandOrdersSheets.material_offer(orders_ctx, material))
-    _compose_sheet.set_header(HudComposeVocab.COMPOSE_SHEET_EYEBROW_FORMAT % crew_label.to_lower(),
-        sheet_title)
-    # **THE KIT IS RESOLVED UP HERE AND MOUNTED BELOW** — the crew curve is asked AT this kit, and the
-    # floor chart's drag re-asks it, so the id has to exist before either. See the kit row below for
-    # the picker's own rules (issue #663).
-    #
-    # ⛔ **THE PICKER OFFERS THIS WORKING'S `offered_kit_ids` AND `none`, AND NOTHING ELSE.** The sim
-    # publishes the list per row (the Sled kit and the branch's own kit — `woodcutting` beside it on a
-    # wood, `stonework` on stone), so the other branch's kit, whose tool does nothing here, is never
-    # offered; `none` rides beside the list as the job's fallback.
+    # ⛔ **THE PICKER OFFERS THIS WORKING'S `offered_kit_ids` AND `none`, AND NOTHING ELSE** (#663).
     var kits := KitRoster.extract_kits_for_working(_band_labor.kits(), deposit)
     var default_kit := _band_labor.default_kit_id(KitRoster.JOB_EXTRACT)
     var kit_id := KitRoster.resolve_selection(kits, KitRoster.JOB_EXTRACT, default_kit,
@@ -6136,30 +6028,15 @@ func _build_deposit_assign_controls_core(deposit: Dictionary, target: VBoxContai
     var ladder := HudDepositVocab.deposit_ladder(
         _topbar.deposit_rungs() if _topbar != null else [])
     var next_entry := HudDepositVocab.ladder_next_entry(ladder, deposit)
-    # ⛔ **THE DIAL IS OFFERED ONLY WHERE THE GROUND GROWS BACK.** `renews` is this arc's one fork and
-    # every surface in it takes the same one; the sim deliberately does not fork, so a finite working
-    # carries a floor on its row and is simply never asked for one here.
+    # ⛔ **THE DIAL IS OFFERED ONLY WHERE THE GROUND GROWS BACK**, and the floor the COMMAND carries is
+    # `FLOOR_UNNAMED` where none was offered (#650), so `handle_assign_labor` sees no floor named.
     var offers_floor := HudDepositVocab.renews(deposit)
     var floor_value := _compose.deposit_floor() if offers_floor \
         else SourceForecast.DEFAULT_HARVEST_FLOOR
-    # ⛔ **THE FLOOR THE COMMAND CARRIES IS A DIFFERENT ANSWER FROM THE ONE THIS SHEET COMPOSES AT**
-    # (issue #650). Every reading above is struck at `floor_value`, which on a finite working is the
-    # food peak standing in for a dial nobody was offered — inert, because `composed_floor` discards a
-    # crew floor on ground that never renews. What may NOT be inert is the wire: sending the default
-    # makes `handle_assign_labor` see a floor the player NAMED, so `unnamed_deposit_floor` — the whole
-    # sim-side fork for this case — never fires and the row stores a conservation choice nobody made.
-    # `FLOOR_UNNAMED` is the sentinel for *the sheet offered no dial*, and `offers_floor` is the ONE
-    # reading of that fact on this sheet.
     var named_floor := _compose.deposit_floor() if offers_floor else SourceForecast.FLOOR_UNNAMED
-    # ⛔ **THE CREW CURVE — THE ONE SOURCE OF EVERY GEAR-BEARING FIGURE ON THIS SHEET** (issue #663).
-    # NEXT TURN, `N of M <kit> available` and the `once felled` deal are all READ off this reply at the
-    # stepper's crew; none is composed here. It is asked at the floor the COMMAND would store — the dial
-    # on a renewing working, `FLOOR_MIN` on a finite one, where an unnamed floor is stored as *strip it
-    # bare* — and at the band's whole pool, so one round trip answers every stepper position.
     var ask_floor := _compose.deposit_floor() if offers_floor else SourceForecast.FLOOR_MIN
-    # **A WORKING THE BAND DOES NOT HOLD YET IS PRICED OFF THE SIM'S DRY RUN** (the hunt sheet's rule).
     # A never-renewing dig is worked by exactly its Max in heads, so the Max is raised to the dig floor
-    # BEFORE the ask - the sim refuses a dig without a count.
+    # BEFORE the ask — the sim refuses a dig without a count.
     _compose.clamp_deposit_max(maxi(int(band.get("working_age", 0)), 0))
     if not offers_floor:
         _compose.raise_deposit_max_to(HudDepositVocab.DIG_CREW_MIN)
@@ -6167,200 +6044,121 @@ func _build_deposit_assign_controls_core(deposit: Dictionary, target: VBoxContai
     if not is_working:
         preview_view = _staffing_preview_view(band, {
             "source_kind": ForecastQuery.WORK_PARTY_SOURCE_EXTRACT, "x": tile.x, "y": tile.y,
-            "material": material}, "extract:" + _deposit_source_key(deposit), kit_id, ask_floor,
+            "material": material}, "extract:" + subject_key, kit_id, ask_floor,
             _compose.deposit_priority(), _compose.deposit_max())
     var curve_pool := _preview_curve_pool(crew_pool, is_working, preview_view)
-    _deposit_live_crew_view = _deposit_crew_take_view(band, deposit, kit_id, ask_floor, curve_pool)
+    if dragging:
+        _drag_deposit_crew_take(band, deposit, kit_id, ask_floor, curve_pool)
+    else:
+        _deposit_live_crew_view = _deposit_crew_take_view(band, deposit, kit_id, ask_floor, curve_pool)
     var curve_view := _deposit_live_crew_view
     var curve_ready := String(curve_view.get("state", ForecastQuery.STATE_PENDING)) \
         == ForecastQuery.STATE_READY
     var curve_reply: Dictionary = curve_view.get("answer", {})
-    # ⛔ **THE CURVE'S `in_range` IS A FLAG AND NOTHING HERE READS IT.** A far working's reply carries
-    # the real take at the source (the crew posts a work party rather than being dropped), so no
-    # reading on this sheet is hidden, zeroed or disabled by distance.
-    # ⛔ **THE CAP IS THE SMALLER OF THE BAND'S HANDS AND WHAT THE WORKING CAN USE, AND IT IS RESOLVED
-    # BEFORE THE CHART — the order is load-bearing** (the forage sheet's own finding). A crew takes
-    # `min(crew × rate, the room above the composed floor)` in a turn, so a hand beyond that quotient
-    # carries nothing home; the chart, both crew targets and the verdict are then all read against a
-    # count the stepper below will not clamp away.
+    # ⛔ **THE CAP IS THE SMALLER OF THE BAND'S HANDS AND THE CURVE'S PLATEAU** (#663).
     var cap := crew_pool
-    # ⛔ **THE "USEFUL" CAP IS THE CURVE'S PLATEAU** (issue #663) — where more hands stop buying take,
-    # off the rows the sim priced WITH the band's kit. A bare quotient would divide the room by the
-    # bare per-worker rate, which a geared crew out-cuts; with no curve in hand (pending or refused)
-    # there is no gear-bearing answer and the pool alone bounds the stepper.
     var useful := HudDepositVocab.CUTTERS_UNCAPPED
     if curve_ready:
         useful = HudDepositVocab.curve_useful_cutters(curve_reply)
     var capped_by_seam := useful != HudDepositVocab.CUTTERS_UNCAPPED and useful < cap
     if capped_by_seam:
         cap = maxi(useful, 0)
-    var seam_note := HudDepositVocab.CUTTERS_CAP_NOTE_FORMAT % [cap, crew_label.to_lower()] \
-        if capped_by_seam else ""
-    # **THE MAX IS CLAMPED TO THE BAND'S WORKING-AGE PEOPLE** (#871), and the crew is the sim's: the
-    # snapshot row's `workers` on a working the band holds, else the curve's useful cutters held to the Max.
-    _compose.clamp_deposit_max(maxi(int(band.get("working_age", 0)), 0))
-    # ⛔ **A SEAM THAT NEVER RENEWS HAS NO `No max`** - the sim works it with exactly its Max in heads, so
-    # a Max of 0 staffs nobody. The floor is raised AFTER the clamp (a band of no working-age people still
-    # shows 1).
-    var is_dig_crew := not offers_floor
-    if is_dig_crew:
-        _compose.raise_deposit_max_to(HudDepositVocab.DIG_CREW_MIN)
+    var crew_label := HudDepositVocab.crew_noun(branch)
     var staffed_crew := _previewed_crew(is_working, preview_view,
         _staffed_crew_of(is_working, current, cap, _compose.deposit_max()))
-    var live_hosts: Array[Dictionary] = []
-    # **THE FLOOR PRESETS, THROUGH THE SHARED PICKER**, with each preset's own per-turn take on its
-    # hover — the same builder and the same metric shape the forage sheet's picker wears.
-    if offers_floor:
-        target.add_child(HudWidgets.build_floor_picker(func(picked: float) -> void:
-            _compose.set_deposit_floor(picked)
-            if is_working:
-                _send_deposit_assignment(band, deposit, tile, material)
-            _build_deposit_assign_controls(_live_deposit(subject_key, deposit), target),
-            floor_value, _deposit_floor_takes(deposit),
-            HudWorkVocab.POLICY_PICKER_AUTO_COLUMNS))
-    # **THE CHART — the SHARED instrument, fed a working through `HudDepositVocab.forecast_source`.**
-    # A deposit's sampled curve never goes negative (there is no Allee term), so its projection has the
-    # patch's shape rather than the herd's; that asymmetry comes off the wire, not from here.
     var chart_model := _deposit_chart_model(deposit, ladder, floor_value, staffed_crew) \
         if offers_floor else {}
     _last_chart_model = chart_model
-    if bool(chart_model.get("known", false)):
-        # A live drag may NOT rebuild the sheet — freeing the chart mid-drag ends the drag on the
-        # first pixel of movement — so every reading that follows the floor is refilled in place.
-        _floor_drag_refill = func(dragged: float) -> void:
-            # **THE CURVE IS FLOOR-DEPENDENT, SO THE DRAG RE-ASKS IT** — rate-limited, exactly as the
-            # hunt sheet's drag does; the refill below then reads whatever the seam holds for the
-            # dragged floor, which is PENDING until that answer lands.
-            _drag_deposit_crew_take(band, deposit, kit_id, dragged, curve_pool)
-            _refresh_floor_live(live_hosts, _deposit_chart_model(
-                _live_deposit(subject_key, deposit), ladder, dragged, staffed_crew),
-                staffed_crew)
-        target.add_child(HudWidgets.build_floor_chart(chart_model,
-            func(dragged: float, committed: bool) -> void:
-                _compose.set_deposit_floor(dragged)
-                if committed:
-                    _floor_drag_live = false
-                    if is_working:
-                        _send_deposit_assignment(band, deposit, tile, material)
-                    _build_deposit_assign_controls(_live_deposit(subject_key, deposit), target)
-                else:
-                    _floor_drag_live = true
-                    _floor_drag_refill.call(dragged)))
-    # **THE CREW THE SIM WILL STAFF, THEN THE PLAYER'S PRIORITY AND MAX** (#871). The section label is
-    # the branch's crew noun and its hover says the crew is the TAKE crew, because a player who staffed it
-    # expecting the standing bill to be met would watch the working go back anyway.
-    _mount_work_strip(target, band, HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material,
-        crew_label, HudDepositVocab.CARD_CREW_HINT, "", staffed_crew, deposit)
-    _mount_priority_and_max(target, _compose.deposit_priority(), _compose.deposit_max(),
-        int(band.get("working_age", 0)),
-        func(level: String) -> void:
-            _compose.set_deposit_priority(level)
-            if is_working:
-                _emit_work_priority(band, HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "",
-                    material, level)
-            _build_deposit_assign_controls(_live_deposit(subject_key, deposit), target),
-        func(n: int) -> void:
-            _compose.set_deposit_max(n)
-            if is_working:
-                _send_deposit_assignment(band, deposit, tile, material)
-            _build_deposit_assign_controls(_live_deposit(subject_key, deposit), target),
-        is_dig_crew)
-    _mount_staffing_preview(target, is_working, preview_view,
-        HudComposeVocab.STAFFING_PREVIEW_VERB_EXTRACT, crew_label, _compose.deposit_priority())
-    if capped_by_seam:
-        target.add_child(HudWidgets.alloc_hint_label(seam_note))
-    # **THE KIT ROW** (issue #663). The roster's `extract` job lists the Woodcutting kit (sled + axe)
-    # and the Stone kit (sled + wedges) beside `none`, and the picker offers only this working's own,
-    # so the selection moves the take and rides the commit as `kit <id>` — see the commit button below.
-    # On a FAR working the sled is also what each porter packs the take home on, which the work
-    # party's forecast below prices at the picked kit.
-    #
-    # ⛔ **THE DEFAULT IS THE WORKING'S OWN FIRST.** Each `deposits` row publishes the kit the rung it
-    # holds wants (`default_kit_id` — `sledding` on deadfall and gathering, `woodcutting` on felling
-    # and coppice, `stonework` on a quarry), so the deposit
-    # is passed as the SOURCE and `KitRoster.default_kit_for` — the one precedence — answers both the
-    # opening selection and the `(default)` mark off it, exactly as a herd's does on the hunt sheet;
-    # the wire's job-level `defaultExtractKitId` stands behind a working that states none.
-    #
-    # ⛔ **THE CREW IS HANDED ON**, because omitting it is what made the forage sheet's shortfall line
-    # mute for the whole life of that line: `crew` then defaults to `KIT_CREW_UNCOMPOSED` and the
-    # shortfall falls back to the published `workersOnQuotedJob`, which is `0` on a sheet where
-    # nobody is assigned yet.
-    #
-    # ⛔ **THE AVAILABLE LINE IS THE HUNT'S AND THE FORAGE'S, UNCHANGED.** An extract row claims its
-    # WHOLE kit wherever it works — the Woodcutting kit is a sled AND an axe on every rung — so the line
-    # is `KitRoster.shortfall_line`'s ordinary reading: complete outfits (the scarcest of the kit's
-    # items) against the crew being composed, with the band's committed row on this working handed in
-    # so its published `kitWorkersHolding` answers for the committed crew and its own gear is handed
-    # back when it is re-composed.
-    _mount_kit_row(target, kits, KitRoster.JOB_EXTRACT, kit_id, default_kit, band,
-        func(picked: String) -> void:
-            _compose.set_deposit_kit_id(picked)
-            if is_working:
-                _send_deposit_assignment(band, deposit, tile, material)
-            _build_deposit_assign_controls(_live_deposit(subject_key, deposit), target),
-        deposit, "", staffed_crew,
-        _band_labor.extract_assignment_of(band, tile.x, tile.y, material))
-    var curve_row_at_crew := HudDepositVocab.curve_row(curve_reply, staffed_crew) \
-        if curve_ready else {}
-    # **THE WORK PARTY, PAST THE APRON** — the hunt and forage sheets' own section, asked of the
-    # working's `(tile, material)` pair. A far wood or quarry posts the same caravan as a far patch:
-    # nothing about wood or stone is special, so nothing here forks. The floor it is asked at is the
-    # one the committed row will carry — the player's dial where one was offered, else the bare-strip
-    # floor the sim resolves an unnamed floor to on ground that never renews.
     var party_view := {}
     if _is_past_apron(band, tile.x, tile.y):
         party_view = _work_party_view(band, ForecastQuery.WORK_PARTY_SOURCE_EXTRACT, "",
             tile.x, tile.y, [], kit_id, staffed_crew,
             named_floor if offers_floor else SourceForecast.FLOOR_MIN, material)
-        _mount_work_party_section(target, party_view)
-    # **A WORKING OFFERS `Stop working here`, A NEW ONE ITS VERB** (#871) - see the forage sheet.
-    var is_unassign := is_working
-    # **THE READOUT** — what this crew brings home next turn (and what it settles at once the seam
-    # reaches the floor), what the next rung would pay once it stands, the verdict the branch turns
-    # on, and the runway under the dashed rule.
-    _mount_deposit_readout(target, live_hosts, deposit, ladder, next_entry, chart_model,
-        staffed_crew, curve_reply, curve_row_at_crew, party_view)
-    # **THE LOAD WAITING AT THE SITE** - what the crew has dug that is not yet on the road home.
-    var dig_load_line := HudWorkVocab.dig_load_line(working_row, material) if is_working else ""
-    if dig_load_line != "":
-        var dig_load_label := HudWidgets.alloc_hint_label(dig_load_line)
-        dig_load_label.set_meta(HudWorkVocab.DIG_LOAD_LINE_META, dig_load_line)
-        target.add_child(dig_load_label)
-    # ⛔ **NO RANGE REFUSAL** — the forage sheet's retirement, one web over. A working past the picked
-    # band's work range posts a work party (the section above) rather than lapsing its crew, so a
-    # refusal would forbid the very assignment the caravan exists to make.
-    # A dead button is always explained, the `+` stepper's cap note being the precedent.
-    var assign_btn := Button.new()
-    assign_btn.set_meta(HudWidgets.COMPOSE_COMMIT_META, true)
-    assign_btn.text = HudComposeVocab.STOP_WORKING_BUTTON if is_unassign \
-        else HudDepositVocab.commit_verb(branch)
-    HudStyle.apply_button(assign_btn, "primary")
-    # ⛔ **ONE COMMAND, AND IT IS `assign_labor <f> <b> extract <x> <y> <material> [floor] <n>`.** The
-    # material rides the `species` token — the slot the sim's own `extract` arm reads it from and half
-    # the optimistic overlay's key — and the FLOOR is a validated number in forage's own position and
-    # forage's own decimal precision, the stance words being refused by name at parse.
-    #
-    # **A FINITE WORKING SENDS NO FLOOR AT ALL, because it was never asked** — `named_floor` is
-    # `FLOOR_UNNAMED` there and `Main`'s extract arm drops the token, leaving the sim to answer what
-    # silence means on ground that never renews. A renewing working rides the player's own dial.
-    #
-    # **THE KIT RIDES IT** (issue #663): the picker above offers the working's own take kit and
-    # `none`, and a selection the line dropped would be a choice the sim never heard.
-    # `Main._kit_token` renders it, omitted only where it equals the working's own default.
-    assign_btn.pressed.connect(func() -> void:
-        if is_unassign:
-            _emit_stop_labor(band, HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material)
-            close_compose_sheet()
-            return
-        _send_deposit_assignment(band, deposit, tile, material)
-        if _compose.deposit_priority() != HudWorkVocab.WORK_PRIORITY_NORMAL:
-            _emit_work_priority(band, HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material,
-                _compose.deposit_priority())
-        close_compose_sheet())
-    _mount_commit_row(target, assign_btn, is_unassign, func() -> void:
-        _bandpanel.show_source_on_map(HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, ""))
+    var order := HudOrdersVocab.order_of(band, material)
+    var chief_owned := _orders != null and not order.is_empty() and HudOrdersVocab.is_chief_owned(order)
+    return {
+        "deposit": deposit, "tile": tile, "material": material, "branch": branch,
+        "crew_label": crew_label, "subject_key": subject_key, "band": band,
+        "is_working": is_working, "working_row": working_row, "crew_pool": crew_pool,
+        "kits": kits, "default_kit": default_kit, "kit_id": kit_id, "ladder": ladder,
+        "next_entry": next_entry, "offers_floor": offers_floor, "floor": floor_value,
+        "preview_view": preview_view, "curve_view": curve_view, "curve_ready": curve_ready,
+        "curve_reply": curve_reply, "staffed_crew": staffed_crew,
+        "cap_note": HudDepositVocab.CUTTERS_CAP_NOTE_FORMAT % [cap, crew_label.to_lower()] \
+            if capped_by_seam else "",
+        "chart": chart_model, "party_view": party_view,
+        "max": _compose.deposit_max(), "priority": _compose.deposit_priority(),
+        "has_orders": _orders != null and not order.is_empty(), "chief_owned": chief_owned,
+        "row_is_chiefs": chief_owned and HudOrdersVocab.row_is_chiefs(working_row),
+        "has_row": not working_row.is_empty(),
+    }
 
+## The dial moving under the pointer: the composition only, nothing sent.
+func deposit_drag_floor(floor: float) -> void:
+    _compose.set_deposit_floor(floor)
+
+## Each preset's take, for its hover.
+func deposit_floor_hovers(facts: Dictionary) -> Dictionary:
+    var out := {}
+    var takes := _deposit_floor_takes(facts["deposit"])
+    for preset in takes:
+        out[preset] = String((takes[preset] as Dictionary).get("full", ""))
+    return out
+
+## **THE PRESSES.** A working the band holds sends each change at once; a new one keeps it until
+## `deposit_start`. All of them read the composition `deposit_facts` wrote.
+func deposit_set_floor(facts: Dictionary, floor: float) -> void:
+    _compose.set_deposit_floor(floor)
+    if bool(facts["is_working"]):
+        _send_deposit_assignment(facts["band"], facts["deposit"], facts["tile"], facts["material"])
+
+func deposit_set_priority(facts: Dictionary, level: String) -> void:
+    _compose.set_deposit_priority(level)
+    if bool(facts["is_working"]):
+        var tile: Vector2i = facts["tile"]
+        _emit_work_priority(facts["band"], HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "",
+            facts["material"], level)
+
+func deposit_set_max(facts: Dictionary, count: int) -> void:
+    _compose.set_deposit_max(count)
+    if bool(facts["is_working"]):
+        _send_deposit_assignment(facts["band"], facts["deposit"], facts["tile"], facts["material"])
+
+func deposit_set_kit(facts: Dictionary, kit_id: String) -> void:
+    _compose.set_deposit_kit_id(kit_id)
+    if bool(facts["is_working"]):
+        _send_deposit_assignment(facts["band"], facts["deposit"], facts["tile"], facts["material"])
+
+func deposit_set_band(entity: int) -> void:
+    _compose.set_deposit_band(entity)
+
+## `Start`: the assignment, then its priority where it is not Normal.
+func deposit_start(facts: Dictionary) -> void:
+    var tile: Vector2i = facts["tile"]
+    _send_deposit_assignment(facts["band"], facts["deposit"], tile, facts["material"])
+    if _compose.deposit_priority() != HudWorkVocab.WORK_PRIORITY_NORMAL:
+        _emit_work_priority(facts["band"], HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "",
+            facts["material"], _compose.deposit_priority())
+
+## Drops what was composed for a working, as closing a sheet does.
+func deposit_forget() -> void:
+    _compose.reset_deposit_source()
+
+func deposit_stop(facts: Dictionary) -> void:
+    var tile: Vector2i = facts["tile"]
+    _emit_stop_labor(facts["band"], HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", facts["material"])
+
+## `Crew it yourself` takes this stand back from the leader; `Let the elders` gives it.
+func deposit_release(facts: Dictionary) -> void:
+    var tile: Vector2i = facts["tile"]
+    _orders.send_release(facts["band"], facts["material"], {"x": tile.x, "y": tile.y})
+
+func deposit_claim(facts: Dictionary, whole: bool = false) -> void:
+    var tile: Vector2i = facts["tile"]
+    _orders.send_claim(facts["band"], facts["material"], {} if whole else {"x": tile.x, "y": tile.y})
+
+func deposit_open_order(facts: Dictionary) -> void:
+    _orders.open_sheet(facts["band"], facts["material"])
 
 ## **THE WORKING'S CHART MODEL — the SHARED instrument, composed ONCE per render and once per drag.**
 ##
@@ -6413,6 +6211,42 @@ func _deposit_floor_takes(deposit: Dictionary) -> Dictionary:
                     deposit, SourceForecast.floor_for_preset(preset)),
             }])
     return takes
+
+## The bands that could work a working: `{entity, name, idle, distance}` (distance in tiles).
+func deposit_bands(tile: Vector2i) -> Array:
+    var rows: Array = []
+    for band_variant in _band_labor.current_player_bands():
+        var band: Dictionary = band_variant
+        rows.append({"entity": int(band.get("entity", ComposeState.NO_BAND_ENTITY)),
+            "name": HudFormat.band_name(band), "idle": _band_labor.effective_idle(band),
+            "distance": _apron_distance(band, tile.x, tile.y)})
+    return rows
+
+## The staffing preview's line and hover (`{text, warn, tip}`), `{}` while there is nothing to say.
+func deposit_preview_line(facts: Dictionary) -> Dictionary:
+    var view: Dictionary = facts["preview_view"]
+    var state := String(view.get("state", ""))
+    if bool(facts["is_working"]) or state == "" or state == ForecastQuery.STATE_PENDING:
+        return {}
+    if state == ForecastQuery.STATE_FAILED:
+        return {"text": HudComposeVocab.FORECAST_FAILED_FORMAT % String(view.get("error", "")),
+            "warn": true, "tip": ""}
+    var reply: Dictionary = view.get("answer", {})
+    var line := HudComposeVocab.staffing_preview_line(reply, HudComposeVocab.STAFFING_PREVIEW_VERB_EXTRACT,
+        facts["crew_label"], _compose.deposit_priority(), _herd_label_for_id_fn)
+    line["tip"] = HudComposeVocab.staffing_preview_tooltip(reply, _herd_label_for_id_fn)
+    return line
+
+## The take this crew brings next turn, as `_deposit_yield_model` rows (`model`, at the working) and with
+## the caravan's home rate put on the headline (`home`).
+func deposit_yield(facts: Dictionary) -> Dictionary:
+    var chart: Dictionary = facts["chart"]
+    var known := bool(chart.get("known", false))
+    var material: String = facts["material"]
+    var model := _deposit_yield_model(facts["deposit"],
+        _live_floor(chart) if known else SourceForecast.FLOOR_MIN, facts["staffed_crew"],
+        _live_reaches(chart) if known else false, facts["curve_view"])
+    return {"model": model, "home": _with_home_rate(model, facts["party_view"], material)}
 
 ## **WHAT THIS CREW CARRIES HOME NEXT TURN, AND WHAT IT SETTLES AT** — the deposit's answer in the
 ## shared `YIELD_MODEL_*` shape, so the readout's first register is filled by `_fill_yields_host`
@@ -6475,122 +6309,6 @@ func _deposit_yield_model(deposit: Dictionary, floor: float, crew: int,
                 > HudDepositVocab.sustainable_take_of(deposit)
             and HudDepositVocab.can_reach_below_peak(deposit, floor),
     }
-
-## **THE DEPOSIT'S YIELDS, AND ON A FAR WORKING BOTH OF ITS FIGURES.** `_with_home_rate` puts the
-## caravan's rate ARRIVING HOME on the headline — the forage and hunt sheets' own substitution, in the
-## working's material and under `once running · per turn` — and the crew curve's take AT THE WORKING
-## (`model`'s own material row, what the crew cuts there each turn) rides one line beneath it
-## (`HudDepositVocab.DEPOSIT_TAKE_AT_SOURCE_FORMAT`). The two differ by what the road carries, and the
-## sheet states both. Inside the apron `party_view` is `{}`, the substitution is the identity and no
-## second line is drawn.
-func _fill_deposit_yields(host: Container, model: Dictionary, party_view: Dictionary,
-        material: String) -> void:
-    var home := _with_home_rate(model, party_view, material)
-    _fill_yields_host(host, home, HudConst.LABOR_KIND_EXTRACT)
-    if not bool(home.get(YIELD_MODEL_HOME_RATE, false)):
-        return
-    for row_variant in model.get(YIELD_MODEL_ROWS, []):
-        var row: Dictionary = row_variant
-        if String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) != material:
-            continue
-        var line := HudWidgets.alloc_hint_label(HudDepositVocab.DEPOSIT_TAKE_AT_SOURCE_FORMAT % [
-            SourceForecast.format_magnitude(float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0))),
-            material])
-        line.set_meta(HudDepositVocab.DEPOSIT_TAKE_AT_SOURCE_META, true)
-        host.add_child(line)
-
-## **THE READOUT BOX, BUILT DIRECTLY RATHER THAN THROUGH `_mount_readout`, AND STILL.**
-##
-## ⛔ **THAT MOUNT DROPS THE VERDICT ON A MODEL THAT IS NOT `known`, which is every FINITE seam.** A
-## quarry publishes an all-zero curve — a live reading, *this does not grow* — so there is no
-## projection to walk and the shared mount would render the box and then silently omit the one
-## sentence the whole branch turns on. This assembles the same four shared widgets in the same order
-## and the same registers, and takes the verdict from the walk where there IS one and from
-## `HudDepositVocab.deposit_verdict` where there is not.
-##
-## The caption is `next turn` unless a `now → after` pair is on the row, which
-## `SourceForecast.yield_row_header` decides from the rows themselves.
-func _mount_deposit_readout(target: VBoxContainer, hosts: Array, deposit: Dictionary,
-        ladder: Array[Dictionary], next_entry: Dictionary, model: Dictionary, crew: int,
-        curve_reply: Dictionary, curve_row_at_crew: Dictionary,
-        party_view: Dictionary = {}) -> void:
-    var column := HudWidgets.build_readout_box(target)
-    var known := bool(model.get("known", false))
-    var tile := HudDepositVocab.tile_of(deposit)
-    # **PAST THE APRON THE HEADLINE IS THE RATE ARRIVING HOME**, in the working's own MATERIAL —
-    # `_with_home_rate`'s substitution, the forage and hunt sheets' own. Inside the apron `party_view`
-    # is `{}` and it is the identity.
-    var material := HudDepositVocab.material_of(deposit)
-    # **THE BAND'S OWN `extract` ROW, resolved once for every reading that needs a rate the working
-    # has not paid out yet.** See `HudDepositVocab`'s three-state table.
-    var assignment := _standing_assignment_extract(tile.x, tile.y,
-        HudDepositVocab.material_of(deposit))
-    var yields_host := VBoxContainer.new()
-    yields_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    column.add_child(yields_host)
-    if known:
-        # **THE VIEW IS READ OFF THE LIVE MEMBER, NOT CAPTURED** — a drag re-asks at the dragged
-        # floor and writes `_deposit_live_crew_view`, so the refill states that floor's take (or that
-        # it is waiting) rather than the committed floor's.
-        _register_live(hosts, yields_host, model, crew,
-            func(host: Container, live: Dictionary, count: int) -> void:
-                _fill_deposit_yields(host, _deposit_yield_model(deposit, _live_floor(live),
-                    count, _live_reaches(live), _deposit_live_crew_view), party_view, material))
-    else:
-        # No dial, no walk, no holding state to promise — the take alone.
-        _fill_deposit_yields(yields_host, _deposit_yield_model(deposit,
-            SourceForecast.FLOOR_MIN, crew, false, _deposit_live_crew_view), party_view,
-            material)
-    # **THE DEAL — ITS OWN BLOCK, NEVER A ROW INSIDE THE YIELDS FLOW.** Two harness contracts read
-    # that flow structurally, so a deal term folded in would corrupt both silently; it is
-    # `HudWidgets.IMPROVEMENT_DEAL_META`'s own block for that reason. It is deliberately OUT of the
-    # live registry, the shared mount's own rule: a payoff is a property of the finished rung and
-    # nothing in it moves under a floor drag.
-    var deal_label := HudDepositVocab.deal_label(next_entry)
-    # **THE FIGURE IS THE CREW CURVE'S `next_rung_take` AT THE STEPPER'S CREW** (issue #663) — gear
-    # included, and absent while the curve is in flight, past the top of the branch, or out of range
-    # (the caller hands an empty row for all three).
-    var deal_value := HudDepositVocab.deal_value(next_entry, deposit, curve_reply,
-        curve_row_at_crew)
-    if deal_label != "" and deal_value != "":
-        column.add_child(HudWidgets.build_improvement_deal(deal_label, deal_value))
-    # **A CHARTED SHEET STATES NO VERDICT SENTENCE** — the floor chart above the take already draws
-    # where the stock goes. A curveless / finite deposit draws no chart, so `deposit_verdict` is the
-    # only reach figure it has and is mounted here.
-    if not known:
-        var verdict_host := VBoxContainer.new()
-        verdict_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        column.add_child(verdict_host)
-        verdict_host.add_child(HudWidgets.build_verdict_line(
-            HudDepositVocab.deposit_verdict(deposit, ladder, assignment)))
-    var aside_host := VBoxContainer.new()
-    aside_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    column.add_child(aside_host)
-    if known:
-        _register_live(hosts, aside_host, model, crew,
-            func(host: Container, live: Dictionary, _count: int) -> void:
-                var lines: Array[Dictionary] = []
-                lines.append(HudWidgets.readout_aside_line(HudFormat.floor_hint(
-                    _live_floor(live), HudConst.LABOR_KIND_EXTRACT)))
-                # **THE TEACHING RATE, and the one aside line that can be CYAN.** It states what
-                # `learn_multiplier` buys, at the floor the SIM prices the lesson at — the dial's own
-                # value, not the composed one. An EMPTY note is a rung that teaches nothing at all,
-                # which is a reason to render no line rather than a blank one.
-                var teaching: Dictionary = live.get("teaching_note", {})
-                var teaching_text := String(teaching.get("text", ""))
-                if teaching_text != "":
-                    lines.append(HudWidgets.readout_aside_line(teaching_text,
-                        HudStyle.SIGNAL if bool(teaching.get("teaching", false))
-                            else HudStyle.INK_FAINT, HudWidgets.READOUT_TEACHING_META))
-                host.add_child(HudWidgets.build_readout_aside(lines)))
-    else:
-        # **THE RUNWAY, on the branch that has one** — and it honours all three states: the published
-        # count where a turn has resolved, this crew's `reachable ÷ rate` where one has been committed
-        # and nothing cut yet, and *nobody is cutting it* where there is no crew at all.
-        var aside := HudDepositVocab.runway_aside(deposit, assignment)
-        if aside != "":
-            aside_host.add_child(HudWidgets.build_readout_aside(
-                [HudWidgets.readout_aside_line(aside)]))
 
 ## The STANDING-SUMMARY child-slot structure shared by both drawers: `[has_summary, warn, has_note,
 ## has_muted]` — the full set of optional summary child slots, so any structural change (summary

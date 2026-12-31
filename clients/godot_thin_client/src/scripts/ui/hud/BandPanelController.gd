@@ -3473,7 +3473,7 @@ func _build_extract_row(band: Dictionary, model: Dictionary) -> PanelContainer:
     row.mouse_filter = Control.MOUSE_FILTER_STOP
     row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
     row.tooltip_text = _workings_roster_tooltip(band, model, cutters)
-    # A click opens the working's sheet, as a forage or hunt row's does (issue #877).
+    # A click opens the working's job, as a forage or hunt row opens its sheet (issue #877).
     row.gui_input.connect(func(event: InputEvent) -> void:
         if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
             _open_source_sheet(model))

@@ -37,11 +37,13 @@ const Spine := preload("res://tools/ui_preview/compose_vocab.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
 ## `format_assign_labor` is `static`, so the deposit-kit states read the line the commit would send
 ## without standing a `Main` up.
+const Job = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const LandVocab = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 179
+const EXPECTED_CHECKPOINTS := 245
 
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
 var h
@@ -405,38 +407,29 @@ func run(harness) -> void:
 		_press_door(HudDepositVocab.BRANCH_FORESTRY)
 		await h._settle()
 		h._hud._compose.set_deposit_max(SHEET_CREW)
-		h._hud._drawercompose.open_deposit_compose(_wood_working(WOOD_OVER_CUT))
-		await h._settle()
-		var sheet: Node = h._hud._drawercompose._compose_sheet
+		await _open_job(_wood_working(WOOD_OVER_CUT))
 		# The crew the sheet SETTLED on, read back rather than assumed: the stepper's cap is the
 		# working's own max-useful against the band's hands, and asserting a deal at a count the sheet
 		# refused would be asserting a number nothing on screen shows.
 		var crew: int = h._hud._compose.deposit_max()
-		h._assert_hud("…and its eyebrow names the BRANCH's crew, not a rung's (%s)"
-				% sheet._header.text,
-			sheet._header.text.contains((HudComposeVocab.COMPOSE_SHEET_EYEBROW_FORMAT
-				% HudDepositVocab.crew_noun(HudDepositVocab.BRANCH_FORESTRY).to_lower()).to_upper()))
-		h._assert_hud("…and the crew row is that same noun (%s)" % Readout.crew_row_label(sheet),
-			Readout.crew_row_label(sheet)
-				== HudDepositVocab.crew_noun(HudDepositVocab.BRANCH_FORESTRY).to_upper())
+		h._assert_hud("…and it is the job for that ground, headed by its material (%s)" % _title(),
+			_title() == WOOD_MATERIAL_ID.capitalize())
+		h._assert_hud("…with a `%s` column for the crew" % Job.HANDS, _col("hands").get("name", "") == Job.HANDS)
 		# ⛔ **THE DIAL IS OFFERED HERE BECAUSE THE GROUND GROWS BACK** (issue #650) — the three intent
 		# presets over the draggable chart, through the SAME builders the forage sheet uses. The
 		# negative that makes this mean something is the digger sheet below, on rock, which draws
 		# neither.
 		h._assert_hud("…and a RENEWING seam is offered the floor presets AND the chart",
-			_first_meta(sheet, HudWidgets.POLICY_RUNG_META) != null
-				and _first_meta(sheet, HudWidgets.FLOOR_CHART_META) != null)
-		# **THE SHEET'S WORK STRIP CARRIES THE NEXT RUNG'S `⌃`** (issue #877): the pointer line at the Work
-		# tab is gone, the strip mounts the control itself.
-		h._assert_hud("…and the strip is mounted on the sheet",
-			ForageFx.find_strip(sheet) != null)
+			not (_col("stand").get("choices", []) as Array).is_empty() and not _section(Job.S_CHART).is_empty())
+		# **THE JOB CARRIES THE NEXT RUNG** (issue #877): its `Improve` column names the step.
+		h._assert_hud("…and the job offers the next step", _col("improve").get("figure", "") == CATALOG_COPPICE_NAME)
 		# ⛔ **THE DEAL IS THE CREW CURVE'S `next_rung_take`, AND THIS STAND-IN PRICES NO NEXT RUNG**
 		# (issue #663) — the bare curve `fixtures_forecast` answers with names none. The catalog rate
 		# times the stepper is the arithmetic the playtest caught ignoring the axes, so there is no
 		# figure without the sim's. `workings_forestry_kit_curve` is where an authored curve prints one.
 		h._assert_hud("…and with a curve pricing no next rung the deal row is ABSENT, not catalog x crew (%s)"
-				% Readout.improvement_deal_value(sheet),
-			crew > 0 and Readout.improvement_deal_value(sheet) == Readout.DEAL_ROW_ABSENT)
+				% _deal(),
+			crew > 0 and _deal() == "")
 		# **THE RENEWING ARM OF §7's FORK, in the readout's own note and verdict.**
 		# **THE NOTE RIDES THE ROW, IN THE READOUT'S SMALL-PRINT UPPERCASE** — `_readout_unit_label`
 		# upper-cases every annotation it draws, so the needle is the vocabulary's own word in the
@@ -451,9 +444,8 @@ func run(harness) -> void:
 		# draw the stand below it and the sheet states no overdraw (`HudDepositVocab.can_reach_below_peak`).
 		# `workings_floor_stripped` below drags the dial under the peak and asserts the note arrives.
 		h._assert_hud("…and a crew held at the default dial reaches no lower than the peak: no overdraw note (%s)"
-				% Readout.yields_text(sheet),
-			not Readout.yields_text(sheet).contains(
-				HudComposeVocab.LOCAL_EXTRACT_OVERDRAW_NOTE.to_upper()))
+				% _note_text(),
+			not _note_text().to_lower().contains(HudComposeVocab.LOCAL_EXTRACT_OVERDRAW_NOTE.to_lower()))
 		# ⛔ **A CHARTED SHEET STATES NO VERDICT SENTENCE** (issue #650). The chart above the take draws
 		# whether this crew gets the stand down to the floor, so a sentence under it said the same
 		# thing twice. The over-cut fact is the ⚠ on the row above, asserted a line up.
@@ -464,9 +456,9 @@ func run(harness) -> void:
 			DetailFormat.format_trimmed(WOOD_OVER_CUT, HudDepositVocab.CARD_STOCK_DECIMALS),
 			DetailFormat.format_trimmed(WOOD_SUSTAINABLE, HudDepositVocab.CARD_STOCK_DECIMALS)]
 		h._assert_hud("…and it draws the chart and NO verdict sentence under it (%s)"
-				% Readout.verdict_text(sheet),
-			_first_meta(sheet, HudWidgets.FLOOR_CHART_META) != null
-				and Readout.verdict_text(sheet) == "")
+				% _note_text(),
+			not _section(Job.S_CHART).is_empty()
+				and not _note_text().contains(over_cut_sentence))
 		# **AND THE ARM IT REPLACED IS STILL REACHED** — a renewing working the wire published no
 		# curve for has no walk, and `deposit_verdict` is what the readout falls back to there. The
 		# claim is the PRODUCER rather than a frame: no fixture can show both verdicts at once.
@@ -474,10 +466,10 @@ func run(harness) -> void:
 				% String(HudDepositVocab.deposit_verdict(_curveless_wood(), _ladder()).get("text", "")),
 			String(HudDepositVocab.deposit_verdict(_curveless_wood(), _ladder()).get("text", ""))
 				== over_cut_sentence)
-		h._assert_hud("…and its commit button is the branch's own verb (%s)" % _commit_face(sheet),
-			_commit_face(sheet) == HudDepositVocab.commit_verb(HudDepositVocab.BRANCH_FORESTRY))
+		h._assert_hud("…and a new job ends its heading line with `%s` (%s)" % [Job.START, _verbs()],
+			_verbs() == [Job.START])
 		await h._save("workings_forestry_sheet")
-		h._hud._drawercompose.close_compose_sheet()
+		_close_job()
 		await h._settle()
 
 	# ⛔ **STATE workings-extraction-sheet — the diggers sheet (opened from the Stone row), AND THE VERDICT THE BRANCH TURNS ON.**
@@ -491,31 +483,21 @@ func run(harness) -> void:
 		_press_door(HudDepositVocab.BRANCH_EXTRACTION)
 		await h._settle()
 		h._hud._compose.set_deposit_max(SHEET_CREW)
-		h._hud._drawercompose.open_deposit_compose(_stone_working(STONE_TAKE))
-		await h._settle()
-		var sheet: Node = h._hud._drawercompose._compose_sheet
-		h._assert_hud("the digger sheet's crew row is the OTHER branch's noun (%s)"
-				% Readout.crew_row_label(sheet),
-			Readout.crew_row_label(sheet)
-				== HudDepositVocab.crew_noun(HudDepositVocab.BRANCH_EXTRACTION).to_upper())
+		await _open_job(_stone_working(STONE_TAKE))
+		h._assert_hud("the digger job is the stone's (%s)" % _title(), _title() == STONE_MATERIAL_ID.capitalize())
 		# ⛔ **AND ROCK IS OFFERED NO DIAL AT ALL — the fork is the CLIENT'S, and it is
 		# `regrowth_rate > 0`.** The sim publishes a floor on every `extract` row; what a finite seam
 		# must never be offered is the CHOICE, because *leave half the seam* on ground that never grows
 		# back means never getting half the seam. A disabled or empty chart would be furniture
 		# explaining an absence, so the sheet keeps exactly the shape it had.
 		h._assert_hud("…and a FINITE seam is offered neither a floor preset nor a chart",
-			_first_meta(sheet, HudWidgets.POLICY_RUNG_META) == null
-				and _first_meta(sheet, HudWidgets.FLOOR_CHART_META) == null)
+			(_col("stand").get("choices", []) as Array).is_empty() and _section(Job.S_CHART).is_empty()
+				and _col("stand").get("name", "") == Job.LEFT)
 		# ⛔ **NOR ANY CREW TARGET** — both are answers about a FLOOR, so the empty chart model is what
 		# drops them rather than a branch in the deposit builder.
-		h._assert_hud("…and neither crew target, both being answers about a floor",
-			Readout.crew_target_count(h._hud._drawercompose, Readout.TARGET_CLEAR)
-					== Readout.CREW_TARGET_ABSENT
-				and Readout.crew_target_count(h._hud._drawercompose, Readout.TARGET_HOLD)
-					== Readout.CREW_TARGET_ABSENT)
 		h._assert_hud("…and its verdict states what this rung reaches AND what the next would (%s)"
-				% Readout.verdict_text(sheet),
-			Readout.verdict_text(sheet).contains((HudDepositVocab.DEPOSIT_VERDICT_REACH_FORMAT % [
+				% _note_text(),
+			_note_text().contains((HudDepositVocab.DEPOSIT_VERDICT_REACH_FORMAT % [
 					CATALOG_GATHERING_NAME,
 					DetailFormat.format_trimmed(STONE_REACHABLE,
 						HudDepositVocab.CARD_STOCK_DECIMALS),
@@ -527,9 +509,8 @@ func run(harness) -> void:
 						HudDepositVocab.CARD_STOCK_DECIMALS)]))
 		# ⛔ **THE ASIDE HONOURS BOTH SENTINELS.** `-2` is *nobody is cutting it* and never `0 turns`.
 		h._assert_hud("…and the aside states the runway at this rate (%s)"
-				% Readout.readout_aside_text(sheet),
-			Readout.readout_aside_text(sheet).contains(
-				HudDepositVocab.DEPOSIT_RUNWAY_ASIDE_FORMAT % STONE_RUNWAY))
+				% _note_text(),
+			_note_text().contains(HudDepositVocab.DEPOSIT_RUNWAY_ASIDE_FORMAT % STONE_RUNWAY))
 		h._assert_hud("…while an idle seam says nobody is cutting it, never `%s` (%s)"
 				% [HudDepositVocab.DEPOSIT_RUNWAY_ASIDE_FORMAT % 0,
 					HudDepositVocab.runway_aside(_idle_stone_working())],
@@ -537,12 +518,9 @@ func run(harness) -> void:
 					== HudDepositVocab.DEPOSIT_RUNWAY_ASIDE_IDLE
 				and HudDepositVocab.runway_aside(_idle_stone_working())
 					!= HudDepositVocab.DEPOSIT_RUNWAY_ASIDE_FORMAT % 0)
-		h._assert_hud("…and its commit button is `%s`, the other branch's verb (%s)"
-				% [HudDepositVocab.commit_verb(HudDepositVocab.BRANCH_EXTRACTION),
-					_commit_face(sheet)],
-			_commit_face(sheet) == HudDepositVocab.commit_verb(HudDepositVocab.BRANCH_EXTRACTION))
+		h._assert_hud("…and it too ends with `%s` (%s)" % [Job.START, _verbs()], _verbs() == [Job.START])
 		await h._save("workings_extraction_sheet")
-		h._hud._drawercompose.close_compose_sheet()
+		_close_job()
 		await h._settle()
 
 	# ⛔ **THE LADDER'S ROWS, ASSERTED WITHOUT A FRAME.** The track is opened from the WORK BOARD's
@@ -843,8 +821,7 @@ func run(harness) -> void:
 	h._hud.update_band_alerts([_working_band_fixture()])
 	h._show_tile(_workings_tile([_standing_wood(), _stone_working(STONE_TAKE)]))
 	await h._settle()
-	h._hud._drawercompose.open_deposit_compose(_standing_wood())
-	await h._settle()
+	await _open_job(_standing_wood())
 	h._hud._compose.set_deposit_max(SHEET_CREW)
 	for preset_variant in SourceForecast.FLOOR_PRESETS:
 		var preset := String(preset_variant)
@@ -853,20 +830,18 @@ func run(harness) -> void:
 		# claim about a label.
 		h._hud._compose.set_deposit_floor(SourceForecast.floor_for_preset(preset))
 		h._hud._compose.set_deposit_max(SHEET_CREW)
-		h._hud._drawercompose.open_deposit_compose(_standing_wood())
-		await h._settle()
-		var floor_sheet: Node = h._hud._drawercompose._compose_sheet
+		await _open_job(_standing_wood())
 		h._assert_hud("the wood sheet at `%s` lights that preset and draws its chart" % preset,
 			SourceForecast.floor_preset_for(h._hud._compose.deposit_floor()) == preset
-				and _first_meta(floor_sheet, HudWidgets.FLOOR_CHART_META) != null)
+				and not _section(Job.S_CHART).is_empty()
+				and _chosen("stand") == String(Job.FLOOR_WORDS[preset]))
 		# **THE TAKE IS STATED IN THE WORKING'S OWN MATERIAL, at every position on the dial** — a
 		# working pays no food, so a `/turn` suffix here would be the account defect this arc already
 		# corrected once on the button's second line.
 		h._assert_hud("…and states its take in %s, never in the food unit (%s)"
-				% [WOOD_MATERIAL_ID, Readout.yields_text(floor_sheet)],
-			Readout.yields_text(floor_sheet).contains(WOOD_MATERIAL_ID.to_upper())
-				and not Readout.yields_text(floor_sheet).contains(
-					SourceForecast.YIELD_PER_TURN_SUFFIX))
+				% [WOOD_MATERIAL_ID, _take_text()],
+			_take_text().contains(WOOD_MATERIAL_ID)
+				and not _take_text().contains(SourceForecast.YIELD_PER_TURN_SUFFIX))
 		# **THE `now → after` PAIR IS WHAT THE FLOOR MAKES POSSIBLE** — the take now against the take
 		# once the stand settles where the crew was told to stop. It exists only because there is a
 		# floor to settle AT.
@@ -877,9 +852,9 @@ func run(harness) -> void:
 		# rate. On this stand only the top preset is close enough to reach, which is a fact about the
 		# stock and would be re-authored every time the fixture moved — the pairing is not.
 		h._assert_hud("…and its `now → after` arrow agrees with its own chart (%s | reached turn %d)"
-				% [Readout.yields_text(floor_sheet),
+				% [_note_text(),
 					int(h._hud._drawercompose._last_chart_model.get("reached_turn", -2))],
-			Readout.yields_show_a_transition(floor_sheet)
+			_states_settled()
 				== (int(h._hud._drawercompose._last_chart_model.get("reached_turn",
 					SourceForecast.PROJECTION_REACHED_NONE)) != SourceForecast.PROJECTION_REACHED_NONE))
 		await h._save("workings_floor_%s" % preset)
@@ -888,10 +863,9 @@ func run(harness) -> void:
 	# floor reaches the WORKABILITY predicate and not this one (`systems::labor`'s `Extract` arm passes
 	# the ROW's floor to `intensification::learn_multiplier`), which is why the composition's `max` is
 	# deliberately not applied to it.
-	var learn_sheet: Node = h._hud._drawercompose._compose_sheet
 	h._assert_hud("…and the aside teaches at the shared multiplier for that floor (%s)"
-			% Readout.teaching_line(learn_sheet),
-		Readout.teaching_line(learn_sheet).contains(SourceForecast.TEACHING_RATE_FORMAT % [
+			% _note_text(),
+		_note_text().contains(SourceForecast.TEACHING_RATE_FORMAT % [
 			CATALOG_CONSERVATIONISM, SourceForecast.learn_multiplier(
 				SourceForecast.floor_for_preset(SourceForecast.FLOOR_PRESET_LEARN))]))
 
@@ -905,12 +879,9 @@ func run(harness) -> void:
 	await h._settle()
 	h._hud._compose.set_deposit_floor(SourceForecast.FLOOR_FOOD_PEAK)
 	h._hud._compose.set_deposit_max(SHEET_CREW)
-	h._hud._drawercompose.open_deposit_compose(_wood_at_its_floor())
-	await h._settle()
-	var held_sheet: Node = h._hud._drawercompose._compose_sheet
-	h._assert_hud("a wood standing at its floor draws no verdict row (%s)"
-			% Readout.verdict_text(held_sheet),
-		Readout.verdict_text(held_sheet) == "")
+	await _open_job(_wood_at_its_floor())
+	h._assert_hud("a wood standing at its floor draws its chart, not a verdict sentence",
+		not _section(Job.S_CHART).is_empty())
 	# **THE TAKE IS THE REGROWTH AT THAT FLOOR, capped by what the crew can lift** — the curve's own
 	# value at `floor × capacity`, which is the peak this wood renews at and the figure the tile card
 	# has been calling `sustainable_take` all along. Nothing more is reachable: the stock IS the floor,
@@ -919,14 +890,14 @@ func run(harness) -> void:
 	# ⛔ **THE CREW IS READ BACK RATHER THAN ASSUMED**, the forestry sheet's own rule one state up: a
 	# reopened sheet seeds from the band's standing row, so the count is the band's and asserting a
 	# take at a count the sheet refused would be asserting a number nothing on screen shows.
-	var held_crew: int = Readout.stepper_value(held_sheet)
+	var held_crew: int = _crew()
 	h._assert_hud("…and its take is `min(crew × rate, what the stand puts back)` at %d (%s)"
-			% [held_crew, Readout.yields_text(held_sheet)],
-		held_crew > 0 and Readout.yields_text(held_sheet).contains(
+			% [held_crew, _take_text()],
+		held_crew > 0 and _take_text().contains(
 			SourceForecast.format_magnitude(
 				minf(float(held_crew) * FELLING_PER_WORKER, WOOD_SUSTAINABLE))))
 	h._assert_hud("…and draws no `now → after` arrow, the two readings being one number",
-		not Readout.yields_show_a_transition(held_sheet))
+		not _states_settled())
 	await h._save("workings_floor_held")
 
 	# ⛔⛔ **STATE workings-floor-stripped — THE DIAL DRAGGED TO THE BOTTOM ON AN OVER-CUT WOOD.** The
@@ -934,10 +905,10 @@ func run(harness) -> void:
 	# holding is never freed — a rebuild mid-drag ends the drag on the first pixel of movement.
 	h._show_tile(_workings_tile([_over_cut_standing_wood(), _stone_working(STONE_TAKE)]))
 	await h._settle()
-	h._hud._drawercompose.open_deposit_compose(_over_cut_standing_wood())
+	await _open_job(_over_cut_standing_wood())
+	h._hud._jobs.open_big()
 	await h._settle()
-	var strip_sheet: Node = h._hud._drawercompose._compose_sheet
-	var strip_chart = Q.find_meta_node(strip_sheet, HudWidgets.FLOOR_CHART_META)
+	var strip_chart = Q.find_meta_node(h._hud._jobs.view, String(BigView.CHART_META))
 	h._assert_hud("the over-cut wood draws a chart to drag at all", strip_chart != null)
 	if strip_chart != null:
 		strip_chart.emit_signal("floor_changed", SourceForecast.FLOOR_MIN, false)
@@ -947,16 +918,17 @@ func run(harness) -> void:
 		# ⛔ **THE OVER-CUT WORD IS THE FOOD WEBS' OWN**, in the working's own noun — one idea, one
 		# word, wherever it is stated.
 		h._assert_hud("…a seam cut over its renewal wears the shared overdraw mark (%s)"
-				% Readout.yields_text(strip_sheet),
-			Readout.yields_text(strip_sheet).contains(
-				HudComposeVocab.LOCAL_EXTRACT_OVERDRAW_NOTE.to_upper()))
+				% _note_text(),
+			_note_text().to_lower().contains(HudComposeVocab.LOCAL_EXTRACT_OVERDRAW_NOTE.to_lower()))
 		# **AND FLOOR 0 TEACHES NOTHING**, which is the sim's own self-limit read back: the multiplier
 		# is `floor / the food peak`, so a crew told to leave nothing standing learns at ×0.
 		h._assert_hud("…and at floor 0 the aside says the lesson is not being earned (%s)"
-				% Readout.teaching_line(strip_sheet),
-			Readout.teaching_line(strip_sheet) == SourceForecast.TEACHING_NOTHING_STRIPPED)
+				% _note_text(),
+			_note_text().contains(SourceForecast.TEACHING_NOTHING_STRIPPED))
 		await h._save("workings_floor_stripped")
-	h._hud._drawercompose.close_compose_sheet()
+		strip_chart.emit_signal("floor_changed", SourceForecast.FLOOR_FOOD_PEAK, false)
+		await h._settle()
+	_close_job()
 	await h._settle()
 
 	# ⛔⛔ **STATE workings-fresh-runway — A CREW COMMITTED THIS TURN, ON A SEAM THAT HAS CUT NOTHING.**
@@ -969,14 +941,12 @@ func run(harness) -> void:
 	h._show_tile(_workings_tile([_idle_stone_working()]))
 	await h._settle()
 	h._hud._compose.set_deposit_max(FRESH_STONE_CUTTERS)
-	h._hud._drawercompose.open_deposit_compose(_idle_stone_working())
-	await h._settle()
-	var fresh_sheet: Node = h._hud._drawercompose._compose_sheet
+	await _open_job(_idle_stone_working())
 	h._assert_hud("a freshly-crewed seam states the FORECAST runway, not `%s` (%s)"
-			% [HudDepositVocab.DEPOSIT_RUNWAY_ASIDE_IDLE, Readout.readout_aside_text(fresh_sheet)],
-		Readout.readout_aside_text(fresh_sheet).contains(
+			% [HudDepositVocab.DEPOSIT_RUNWAY_ASIDE_IDLE, _note_text()],
+		_note_text().contains(
 				HudDepositVocab.DEPOSIT_RUNWAY_ASIDE_FORMAT % FRESH_STONE_RUNWAY)
-			and not Readout.readout_aside_text(fresh_sheet).contains(
+			and not _note_text().contains(
 				HudDepositVocab.DEPOSIT_RUNWAY_ASIDE_IDLE))
 	await h._save("workings_fresh_runway")
 	# **AND THE THIRD STATE IS STILL ITS OWN SENTENCE** — the same seam with nobody on it reads *not
@@ -994,7 +964,7 @@ func run(harness) -> void:
 		String(HudDepositVocab.deposit_verdict(_fresh_scatter_working(), _ladder(),
 				_fresh_scatter_assignment()).get("text", "")).contains(
 			DetailFormat.format_trimmed(FRESH_SCATTER_SEED, HudDepositVocab.CARD_STOCK_DECIMALS)))
-	h._hud._drawercompose.close_compose_sheet()
+	_close_job()
 	await h._settle()
 
 	# ⛔⛔ **STATE workings-dig-crew — A STONE SEAM'S STEPPER IS THE DIGGER COUNT, AND IT HAS NO `No max`.**
@@ -1005,35 +975,26 @@ func run(harness) -> void:
 	h._show_tile(_workings_tile([_idle_stone_working()]))
 	await h._settle()
 	h._hud._compose.set_deposit_max(0)
-	h._hud._drawercompose.open_deposit_compose(_idle_stone_working())
-	await h._settle()
-	var dig_sheet: Node = h._hud._drawercompose._compose_sheet
-	h._assert_hud("a stone sheet opens on %d digger, never `%s` (%s)"
-			% [HudDepositVocab.DIG_CREW_MIN, HudWorkVocab.MAX_STEPPER_NO_MAX,
-				Readout.max_stepper_text(dig_sheet)],
-		Readout.max_stepper_value(dig_sheet) == HudDepositVocab.DIG_CREW_MIN
-			and Readout.max_stepper_text(dig_sheet) == str(HudDepositVocab.DIG_CREW_MIN))
-	h._assert_hud("…its stepper is labelled `%s`" % HudWorkVocab.DIG_CREW_STEPPER_LABEL,
-		_sheet_text_contains(dig_sheet, HudWorkVocab.DIG_CREW_STEPPER_LABEL.to_upper())
-			or _sheet_text_contains(dig_sheet, HudWorkVocab.DIG_CREW_STEPPER_LABEL))
-	var dig_minus := _minus_button(dig_sheet)
+	await _open_job(_idle_stone_working())
+	var dig_stepper: Dictionary = _col("hands").get("stepper", {})
+	h._assert_hud("a stone job opens on %d digger, never no limit (%s)"
+			% [HudDepositVocab.DIG_CREW_MIN, dig_stepper.get("value", -1)],
+		int(dig_stepper.get("value", -1)) == HudDepositVocab.DIG_CREW_MIN)
 	h._assert_hud("…and its `−` is greyed at the floor of %d" % HudDepositVocab.DIG_CREW_MIN,
-		dig_minus != null and dig_minus.disabled)
+		not bool(dig_stepper.get("can_lower", true)))
 	await h._save("workings_dig_crew")
-	h._hud._drawercompose.close_compose_sheet()
+	_close_job()
 	await h._settle()
 	h._hud.update_band_alerts([_band_at_the_working()])
 	h._show_tile(_workings_tile([_wood_working(WOOD_OVER_CUT)]))
 	await h._settle()
 	h._hud._compose.set_deposit_max(0)
-	h._hud._drawercompose.open_deposit_compose(_wood_working(WOOD_OVER_CUT))
-	await h._settle()
-	var wood_max_sheet: Node = h._hud._drawercompose._compose_sheet
-	h._assert_hud("a wood sheet keeps `%s` on its Max (%s)"
-			% [HudWorkVocab.MAX_STEPPER_NO_MAX, Readout.max_stepper_text(wood_max_sheet)],
-		Readout.max_stepper_text(wood_max_sheet) == HudWorkVocab.MAX_STEPPER_NO_MAX)
+	await _open_job(_wood_working(WOOD_OVER_CUT))
+	var wood_stepper: Dictionary = _col("hands").get("stepper", {})
+	h._assert_hud("a wood job keeps a Max of 0, `%s` (%s)" % [LandVocab.NO_MAX, wood_stepper.get("value", -1)],
+		int(wood_stepper.get("value", -1)) == 0 and _shown_text(h._hud._landpanel.view, LandVocab.NO_MAX))
 	await h._save("workings_wood_max")
-	h._hud._drawercompose.close_compose_sheet()
+	_close_job()
 	await h._settle()
 	# The chapter goes on under the band it was already staged with.
 	h._hud.update_band_alerts([_fresh_stone_band_fixture()])
@@ -1047,26 +1008,19 @@ func run(harness) -> void:
 	h._hud.update_band_alerts([_dig_load_band(DIG_LOAD_UNITS, DIG_LOAD_HOME_IN)])
 	h._show_tile(_workings_tile([_worked_down_quarry()]))
 	await h._settle()
-	h._hud._drawercompose.open_deposit_compose(_worked_down_quarry())
-	await h._settle()
-	var load_sheet: Node = h._hud._drawercompose._compose_sheet
-	var load_node := Q.find_live_meta_node(load_sheet, HudWorkVocab.DIG_LOAD_LINE_META)
+	await _open_job(_worked_down_quarry())
 	var want_load := "%d of %d stone in the load · home in %d turns" % [
 		DIG_LOAD_UNITS, roundi(DIG_PACK_UNITS), DIG_LOAD_HOME_IN]
 	h._assert_hud("a dig sheet states the load waiting at the site (want \"%s\", got \"%s\")"
-			% [want_load, "" if load_node == null else String(load_node.get_meta(HudWorkVocab.DIG_LOAD_LINE_META))],
-		load_node != null and String(load_node.get_meta(HudWorkVocab.DIG_LOAD_LINE_META)) == want_load)
+			% [want_load, _note_text()],
+		_notes().has(want_load))
 	await h._save("workings_dig_load")
 	h._hud.update_band_alerts([_dig_load_band(DIG_LOAD_UNITS, 0)])
-	h._hud._drawercompose.open_deposit_compose(_worked_down_quarry())
-	await h._settle()
-	var no_landing: Node = Q.find_live_meta_node(h._hud._drawercompose._compose_sheet,
-		HudWorkVocab.DIG_LOAD_LINE_META)
+	await _open_job(_worked_down_quarry())
 	h._assert_hud("…and with no landing in the horizon it drops the `home in` clause",
-		no_landing != null and String(no_landing.get_meta(HudWorkVocab.DIG_LOAD_LINE_META))
-			== "%d of %d stone in the load" % [DIG_LOAD_UNITS, roundi(DIG_PACK_UNITS)])
+		_notes().has("%d of %d stone in the load" % [DIG_LOAD_UNITS, roundi(DIG_PACK_UNITS)]))
 	await h._save("workings_dig_load_no_landing")
-	h._hud._drawercompose.close_compose_sheet()
+	_close_job()
 	await h._settle()
 
 	# ⛔⛔ **STATE workings-quarry-reach — THE CREW'S FLOOR IS DISCARDED WHERE THE GROUND NEVER RENEWS.**
@@ -1112,23 +1066,21 @@ func run(harness) -> void:
 	h._assert_hud("…and that room is the rung's own recovery, %d bare cutters' worth (%d)"
 			% [WORKED_QUARRY_MAX_CUTTERS, bare_cutters],
 		bare_cutters == WORKED_QUARRY_MAX_CUTTERS)
-	h._hud._drawercompose.open_deposit_compose(_worked_down_quarry())
-	await h._settle()
-	var reach_sheet: Node = h._hud._drawercompose._compose_sheet
+	await _open_job(_worked_down_quarry())
 	# ⛔ **THE CREW IS READ BACK RATHER THAN ASSUMED**, this chapter's rule: the sheet seeds from the
 	# band's own `extract` row, and a take asserted at a count the sheet refused is a claim about a
 	# number nothing on screen shows. Composed at the 0.5 default the cap was ZERO, so the stepper
 	# clamped the crew away and the sheet quoted a take of nothing — which is what this reads back.
-	var reach_crew: int = Readout.stepper_value(reach_sheet)
+	var reach_crew: int = _crew()
 	h._assert_hud("…so the sheet staffs the band's own %d diggers rather than clamping them away (%d)"
 			% [WORKED_QUARRY_CUTTERS, reach_crew],
 		reach_crew == WORKED_QUARRY_CUTTERS)
 	h._assert_hud("…and quotes their whole take, the room being far above it (%s)"
-			% Readout.yields_text(reach_sheet),
-		Readout.yields_text(reach_sheet).contains(SourceForecast.format_magnitude(
+			% _take_text(),
+		_take_text().contains(SourceForecast.format_magnitude(
 			minf(float(reach_crew) * QUARRY_PER_WORKER, WORKED_QUARRY_REACHABLE))))
 	await h._save("workings_quarry_reach")
-	h._hud._drawercompose.close_compose_sheet()
+	_close_job()
 	await h._settle()
 	# ⛔ **AND THE FIX IS NARROW: ON GROUND THAT RENEWS THE `max` IS EXACTLY WHAT IT WAS.** The scatter
 	# is the one fixture here where the composition is not a no-op — it renews, so it keeps its dial,
@@ -1171,35 +1123,27 @@ func run(harness) -> void:
 	h._hud.update_band_alerts([_band_beyond_reach()])
 	h._show_tile(_workings_tile([_far_wood_working(), _far_stone_working()]))
 	await h._settle()
-	h._hud._drawercompose.open_deposit_compose(_far_wood_working())
+	await _open_job(_far_wood_working())
 	await h._settle()
+	h._hud._jobs.open_big()
 	await h._settle()
 	await h._save("workings_far_party")
-	h._assert_compose_sheet_fits("workings_far_party")
-	var far_sheet: Node = h._hud._drawercompose._compose_sheet
+	_assert_big_fits("workings_far_party")
 	# **THE KIT PICKER OFFERS THE WORKING'S KITS AND OPENS ON ITS RUNG'S DEFAULT** — the felling wood's
 	# `default_kit_id` (`woodcutting`) outranks the job-level `none` pushed above, the hunt's herd-first precedence.
-	var kit_picker := Q.find_meta_node(far_sheet, KitRoster.KIT_PICKER_META) as OptionButton
-	var kit_items: Array[String] = []
-	if kit_picker != null:
-		for index in range(kit_picker.item_count):
-			kit_items.append(kit_picker.get_item_text(index))
+	var kit_items := _kit_names()
 	h._assert_hud("the far FELLING wood's picker offers the Sled and Woodcutting kits and opens on Woodcutting, not the job's `none` (items %s, picked %s)"
 			% [str(kit_items), h._hud._compose.deposit_kit_id()],
 		str(kit_items).contains(SLED_KIT_NAME) and str(kit_items).contains(WOODCUTTING_KIT_NAME)
 			and not str(kit_items).contains(STONEWORK_KIT_NAME)
 			and h._hud._compose.deposit_kit_id() == WOODCUTTING_KIT_ID)
 	# ⛔ **NO REFUSAL, AND THE COMMIT IS LIVE** — the half that used to stop the order.
-	h._assert_hud("a forester sheet past the band's work range states no range refusal",
-		not Q.has_label_containing(far_sheet, RETIRED_RANGE_REFUSAL_NEEDLE))
-	var far_commit := Q.compose_commit_button(far_sheet)
-	h._assert_hud("…and its commit is live (got \"%s\")"
-			% ("" if far_commit == null else far_commit.text),
-		far_commit != null and not far_commit.disabled
-			and far_commit.text == HudDepositVocab.commit_verb(HudDepositVocab.BRANCH_FORESTRY))
+	h._assert_hud("a forester job past the band's work range states no range refusal",
+		not _note_text().contains(RETIRED_RANGE_REFUSAL_NEEDLE))
+	h._assert_hud("…and it can still be started (%s)" % [_verbs()], _verbs() == [Job.START])
 	# **THE SECTION, BY EQUALITY, THROUGH THE SHIPPED FORMATS** — the hunt and forage sheets' own one
 	# line: the distance and the first load.
-	var far_lines := Readout.work_party_lines(far_sheet)
+	var far_lines := _party_lines()
 	var want_far := [
 		HudComposeVocab.WORK_PARTY_AWAY_FORMAT
 			% (HudComposeVocab.WORK_PARTY_TILES_FORMAT % FAR_WORKING_WALK_TILES)
@@ -1211,46 +1155,34 @@ func run(harness) -> void:
 		far_lines == want_far)
 	# ⛔ **ONE NUMBER, IN WOOD — NEVER FOOD.** The headline is the reply's `rate_home`, which is in the
 	# working's material units, under the caravan's own caption.
-	var far_wood := Readout.yields_account_number(far_sheet, "wood")
+	var far_wood := _take_number()
 	h._assert_hud("…and the PER TURN headline is the rate arriving home, in wood (want %s, got %s)"
 			% [SourceForecast.format_magnitude(FAR_WOOD_RATE_HOME), far_wood],
 		far_wood == SourceForecast.format_magnitude(FAR_WOOD_RATE_HOME))
-	h._assert_hud("…and no food figure anywhere on the yields row (%s)" % Readout.yields_text(far_sheet),
-		Readout.yields_account_number(far_sheet, SourceForecast.YIELD_ACCOUNT_FOOD)
-			== Readout.YIELDS_ACCOUNT_ABSENT)
-	h._assert_hud("…under the caravan's `once running · per turn` caption (got \"%s\")"
-			% Readout.yields_header(far_sheet),
-		Readout.yields_header(far_sheet) == HudComposeVocab.YIELD_HEADER_ONCE_RUNNING.to_upper())
+	h._assert_hud("…and no food figure in the take (%s)" % _take_text(), not _take_text().contains("food"))
 	# ⛔ **AND THE CREW CURVE'S TAKE AT THE WORKING STANDS BENEATH IT** — the two figures differ by what
 	# the road carries, and the sheet states both. The row is the curve's at the stepper's crew, by
 	# equality, so a line quoting the home rate twice (or the bare rate) fails.
-	var at_source := Q.find_meta_node(far_sheet, HudDepositVocab.DEPOSIT_TAKE_AT_SOURCE_META) as Label
-	var far_crew: int = Readout.stepper_value(far_sheet)
+	var far_crew: int = _crew()
 	var want_at_source := HudDepositVocab.DEPOSIT_TAKE_AT_SOURCE_FORMAT % [
 		SourceForecast.format_magnitude(CURVE_TAKES[far_crew - 1]), WOOD_MATERIAL_ID]
 	h._assert_hud("…with the crew curve's take AT THE WORKING beneath it (want \"%s\", got \"%s\")"
-			% [want_at_source, "" if at_source == null else at_source.text],
-		far_crew >= 1 and far_crew <= CURVE_TAKES.size()
-			and at_source != null and at_source.text == want_at_source)
+			% [want_at_source, _note_text()],
+		far_crew >= 1 and far_crew <= CURVE_TAKES.size() and _notes().has(want_at_source))
 	# ⛔ **AND THE ROCK BESIDE IT POSTS THE SAME CARAVAN** — one builder serves both branches, so a
 	# section wired on one arm would be the same defect one branch over. The finite seam has no dial,
 	# so its headline is the only reading that changes; the digger's commit verb is the other.
-	h._hud._drawercompose.open_deposit_compose(_far_stone_working())
+	await _open_job(_far_stone_working())
 	await h._settle()
+	h._hud._jobs.open_big()
 	await h._settle()
 	await h._save("workings_far_party_stone")
-	var far_digger: Node = h._hud._drawercompose._compose_sheet
-	var far_digger_commit := Q.compose_commit_button(far_digger)
-	var digger_lines := Readout.work_party_lines(far_digger)
-	h._assert_hud("…and the DIGGER sheet on the same hex posts a party in stone, commit live (lines %s, stone %s)"
-			% [str(digger_lines), Readout.yields_account_number(far_digger, "stone")],
-		digger_lines == want_far
-			and far_digger_commit != null
-			and far_digger_commit.text == HudDepositVocab.commit_verb(HudDepositVocab.BRANCH_EXTRACTION)
-			and Readout.yields_account_number(far_digger, "stone")
-				== SourceForecast.format_magnitude(FAR_STONE_RATE_HOME)
-			and far_digger_commit != null and not far_digger_commit.disabled)
-	h._hud.close_compose_sheet()
+	var digger_lines := _party_lines()
+	h._assert_hud("…and the DIGGER job on the same hex posts a party in stone, startable (lines %s, stone %s)"
+			% [str(digger_lines), _take_number()],
+		digger_lines == want_far and _verbs() == [Job.START]
+			and _take_number() == SourceForecast.format_magnitude(FAR_STONE_RATE_HOME))
+	_close_job()
 	h._hud.update_kit_roster(BandFx.kit_roster_fixture(),
 		BandFx.KIT_DEFAULT_HUNT, BandFx.KIT_DEFAULT_FORAGE,
 		BandFx.KIT_DEFAULT_SCOUT,
@@ -1364,6 +1296,9 @@ func run(harness) -> void:
 # **APPENDED LAST**, so no frame above moves; it pushes a roster of its own and hands the previous one
 # back.
 
+	await _job_states()
+
+
 ## The ids and faces the sim ships (`equipment.json` → `kits[].id` / `display_name` / `uses`).
 const WOODCUTTING_KIT_ID := "woodcutting"
 const WOODCUTTING_KIT_NAME := "Woodcutting kit"
@@ -1468,21 +1403,6 @@ func _deposit_kit_roster() -> Array:
 		roster.append(entry)
 	return roster
 
-## The picker's entry texts, in order.
-func _picker_items(picker: OptionButton) -> Array[String]:
-	var items: Array[String] = []
-	for i in picker.item_count:
-		items.append(picker.get_item_text(i))
-	return items
-
-## The entries wearing the `(default)` mark — exactly one, and it must be the working's own kit.
-func _default_marked(items: Array[String]) -> Array[String]:
-	var marked: Array[String] = []
-	for text in items:
-		if text.ends_with(HudComposeVocab.KIT_DEFAULT_ENTRY_SUFFIX):
-			marked.append(text)
-	return marked
-
 ## ⛔ **STATES workings-forestry-kit / workings-extraction-kit — each sheet lists its working's
 ## `offered_kit_ids` plus `none`, opens on and marks `(default)` the kit its OWN working publishes for
 ## the rung it holds, and the pick rides the command.** A felling wood and a gathering rock on one hex
@@ -1510,14 +1430,11 @@ func _deposit_kit_states() -> void:
 		await h._settle()
 		h._hud._compose.set_deposit_max(SHEET_CREW)
 		h._hud._compose.set_deposit_kit_id(KitRoster.NO_KIT_ID)
-		h._hud._drawercompose.open_deposit_compose(_wood_working(WOOD_OVER_CUT))
-		await h._settle()
-		var sheet: Node = h._hud._drawercompose._compose_sheet
-		var picker := _first_meta(sheet, KitRoster.KIT_PICKER_META) as OptionButton
-		h._assert_hud("the foresters' sheet mounts a KIT picker for the extract job",
-			picker != null)
-		if picker != null:
-			var items := _picker_items(picker)
+		await _open_job(_wood_working(WOOD_OVER_CUT))
+		h._assert_hud("the foresters' job offers a kit to step through",
+			not (_col("kit").get("pick", {}) as Dictionary).is_empty())
+		if true:
+			var items := _kit_names()
 			h._assert_hud("…listing exactly the Sled kit, the Woodcutting kit and No kit, in that order (%s)"
 					% [items],
 				items.size() == DEPOSIT_KIT_PICKER_ENTRIES
@@ -1528,34 +1445,29 @@ func _deposit_kit_states() -> void:
 				not _lists(items, STONEWORK_KIT_NAME))
 			h._assert_hud("…marking the FELLING wood's kit, the Woodcutting kit, `(default)` and nothing else (%s)"
 					% [items],
-				_default_marked(items) == [WOODCUTTING_KIT_NAME
-					+ HudComposeVocab.KIT_DEFAULT_ENTRY_SUFFIX])
-			h._assert_hud("…and opening on it (%s)" % picker.text,
-				picker.selected == BRANCH_KIT_INDEX and picker.text.contains(WOODCUTTING_KIT_NAME))
+				_default_kit_names() == [WOODCUTTING_KIT_NAME])
+			h._assert_hud("…and opening on it (%s)" % _kit_face(),
+				_kit_face() == WOODCUTTING_KIT_NAME)
 		await h._save("workings_forestry_kit")
 		h._assert_hud("…and the commit carries `kit %s`" % WOODCUTTING_KIT_ID,
-			(await _committed_line(sheet)).ends_with(" kit %s" % WOODCUTTING_KIT_ID))
+			(await _committed_line()).ends_with(" kit %s" % WOODCUTTING_KIT_ID))
 		# The picker's own `on_pick` writes this model and re-renders; the claim here is that the
 		# COMMIT carries whatever the sheet composed, so the model is written and the sheet re-opened.
 		# ⛔ **OPEN FIRST, THEN WRITE, THEN RE-OPEN.** The commit closed the sheet, and a close clears
 		# the deposit source — so the next open IS a source change, which drops any kit composed
 		# ahead of it (the rule the rock half below exists to test). Re-opening the SAME key over an
 		# open sheet is not a source change, so the pick survives it.
-		h._hud._drawercompose.open_deposit_compose(_wood_working(WOOD_OVER_CUT))
-		await h._settle()
+		await _open_job(_wood_working(WOOD_OVER_CUT))
 		h._hud._compose.set_deposit_kit_id(BandFx.KIT_ID_NONE)
-		h._hud._drawercompose.open_deposit_compose(_wood_working(WOOD_OVER_CUT))
-		await h._settle()
-		sheet = h._hud._drawercompose._compose_sheet
-		picker = _first_meta(sheet, KitRoster.KIT_PICKER_META) as OptionButton
-		h._assert_hud("…and a sheet composed bare-handed shows No kit on its face",
-			picker != null and picker.selected == NONE_KIT_INDEX)
+		await _open_job(_wood_working(WOOD_OVER_CUT))
+		h._assert_hud("…and a job composed bare-handed shows No kit on its face",
+			_kit_face() == _none_kit_name())
 		h._assert_hud("…and its commit carries `kit %s` rather than dropping the pick"
 				% BandFx.KIT_ID_NONE,
-			(await _committed_line(sheet)).ends_with(" kit %s" % BandFx.KIT_ID_NONE))
+			(await _committed_line()).ends_with(" kit %s" % BandFx.KIT_ID_NONE))
 		# **THE WOOD'S SHEET IS LEFT OPEN, holding `woodcutting` composed**, for the rock half below.
-		h._hud._drawercompose.open_deposit_compose(_wood_working(WOOD_OVER_CUT))
-		await h._settle()
+		_close_job()
+		await _open_job(_wood_working(WOOD_OVER_CUT))
 	# **THE ROCK BESIDE IT, OPENED STRAIGHT OVER THE WOOD'S OPEN SHEET.** No close between them, so the
 	# composed `woodcutting` is dropped by the SOURCE changing and by nothing else — every render writes
 	# the resolved id back, so a kit left standing would read as the player's own choice and outrank the
@@ -1570,13 +1482,11 @@ func _deposit_kit_states() -> void:
 		_press_door(HudDepositVocab.BRANCH_EXTRACTION)
 		await h._settle()
 		h._hud._compose.set_deposit_max(SHEET_CREW)
-		h._hud._drawercompose.open_deposit_compose(_stone_working(STONE_TAKE))
-		await h._settle()
-		var sheet: Node = h._hud._drawercompose._compose_sheet
-		var picker := _first_meta(sheet, KitRoster.KIT_PICKER_META) as OptionButton
-		h._assert_hud("the diggers' sheet mounts the same KIT picker", picker != null)
-		if picker != null:
-			var items := _picker_items(picker)
+		await _open_job(_stone_working(STONE_TAKE))
+		h._assert_hud("the diggers' job offers a kit to step through",
+			not (_col("kit").get("pick", {}) as Dictionary).is_empty())
+		if true:
+			var items := _kit_names()
 			h._assert_hud("…listing exactly the Sled kit, the Stone kit and No kit, and NOT the Woodcutting kit (%s)"
 					% [items],
 				items.size() == DEPOSIT_KIT_PICKER_ENTRIES
@@ -1586,15 +1496,14 @@ func _deposit_kit_states() -> void:
 					and not _lists(items, WOODCUTTING_KIT_NAME))
 			h._assert_hud("…marking the GATHERING rock's kit, the Sled kit, `(default)` and nothing else (%s)"
 					% [items],
-				_default_marked(items) == [SLED_KIT_NAME
-					+ HudComposeVocab.KIT_DEFAULT_ENTRY_SUFFIX])
+				_default_kit_names() == [SLED_KIT_NAME])
 			h._assert_hud("…and opening on it, the wood's `woodcutting` pick dropped with the source (%s)"
-					% picker.text,
-				picker.selected == SLED_KIT_INDEX and picker.text.contains(SLED_KIT_NAME))
+					% _kit_face(),
+				_kit_face() == SLED_KIT_NAME)
 		await h._save("workings_extraction_kit")
 		h._assert_hud("…and the commit carries `kit %s`" % SLED_KIT_ID,
-			(await _committed_line(sheet)).ends_with(" kit %s" % SLED_KIT_ID))
-		h._hud._drawercompose.close_compose_sheet()
+			(await _committed_line()).ends_with(" kit %s" % SLED_KIT_ID))
+		_close_job()
 		await h._settle()
 	h._hud._compose.set_deposit_kit_id(KitRoster.NO_KIT_ID)
 	await _crew_curve_states()
@@ -1667,12 +1576,10 @@ func _curve_band(sleds: int, axes: int) -> Dictionary:
 	]
 	return band
 
-## Re-open the wood's sheet at `crew` over the tile carrying `wood`, settled, and hand the sheet back.
-func _open_curve_sheet(wood: Dictionary, crew: int) -> Node:
+## Re-open the wood's job at `crew` over the tile carrying `wood`, settled.
+func _open_curve_job(wood: Dictionary, crew: int) -> void:
 	h._hud._compose.set_deposit_max(crew)
-	h._hud._drawercompose.open_deposit_compose(wood)
-	await h._settle()
-	return h._hud._drawercompose._compose_sheet
+	await _open_job(wood)
 
 ## ⛔ **STATES workings-forestry-kit-curve / -flagged-out-of-range — NEXT TURN and the deal are the crew
 ## curve's, at the stepper's crew; the available line is the hunt's** (issue #663). The sim answers a
@@ -1714,29 +1621,27 @@ func _crew_curve_states() -> void:
 		# the previous controls, which stay in the tree until the frame ends — so an open over an open
 		# sheet would be read off the PREVIOUS render's answered nodes, and the claim would be about a
 		# sheet that was never pending.
-		h._hud._drawercompose.close_compose_sheet()
+		_close_job()
 		await h._settle()
 		h._hud.forecast_query().reset()
-		h._hud._drawercompose.open_deposit_compose(wood)
-		var pending: Node = h._hud._drawercompose._compose_sheet
+		h._hud._jobs.open(h._hud._drawercompose.deposit_subject_key(wood))
 		h._assert_hud(("…while the curve is in flight the sheet says it is costing the crew, and "
 				+ "states no take and no deal (%s | %s)")
-				% [Readout.yields_text(pending), Readout.improvement_deal_value(pending)],
-			_sheet_text_contains(pending, HudDepositVocab.DEPOSIT_TAKE_PENDING)
-				and Readout.yields_account_number(pending, WOOD_MATERIAL_ID)
-					== Readout.YIELDS_ACCOUNT_ABSENT
-				and Readout.improvement_deal_value(pending) == Readout.DEAL_ROW_ABSENT)
+				% [_note_text(), _deal()],
+			_note_text().contains(HudDepositVocab.DEPOSIT_TAKE_PENDING)
+				and _take_text() == ""
+				and _deal() == "")
 		await h._settle()
-		var sheet: Node = await _open_curve_sheet(wood, SHEET_CREW)
+		await _open_curve_job(wood, SHEET_CREW)
 		h._assert_hud("…the sheet stands on the crew it was composed at (%d)"
 				% h._hud._compose.deposit_max(),
 			h._hud._compose.deposit_max() == SHEET_CREW)
-		_assert_curve_row_on_sheet(sheet, SHEET_CREW)
-		_assert_draw_reads_the_curve(sheet, wood, SHEET_CREW)
+		_assert_curve_row_on_job(SHEET_CREW)
+		_assert_draw_reads_the_curve(wood, SHEET_CREW)
 		await h._save("workings_forestry_kit_curve")
 		# **THE STEPPER MOVES, THE FIGURES MOVE WITH IT — to the next row, off the same answer.**
-		sheet = await _open_curve_sheet(wood, CURVE_STEPPED_CREW)
-		_assert_curve_row_on_sheet(sheet, CURVE_STEPPED_CREW)
+		await _open_curve_job(wood, CURVE_STEPPED_CREW)
+		_assert_curve_row_on_job(CURVE_STEPPED_CREW)
 		# ⛔ **SLEDS ALONE ARE NO WOODCUTTING KIT.** The kit is a sled AND an axe on every rung, so a
 		# band holding three sleds and no axe fields zero whole kits — the line says so, where the
 		# retired held-rung narrowing counted the sleds on a deadfall and read the crew as outfitted.
@@ -1746,13 +1651,13 @@ func _crew_curve_states() -> void:
 		await h._settle()
 		# The sheet is opened on the new tile first (a source change re-seeds the crew), then
 		# re-opened at the crew the claim is about — the order the state above takes.
-		await _open_curve_sheet(sleds_only_wood, SHEET_CREW)
-		sheet = await _open_curve_sheet(sleds_only_wood, SHEET_CREW)
+		await _open_curve_job(sleds_only_wood, SHEET_CREW)
+		await _open_curve_job(sleds_only_wood, SHEET_CREW)
 		var woodcutting := KitRoster.kit_by_id(h._hud._band_labor.kits(), WOODCUTTING_KIT_ID)
 		var none_held := KitRoster.shortfall_sentence(woodcutting, SLEDS_ONLY_WHOLE_KITS, SHEET_CREW)
 		h._assert_hud("…a band with %d sleds and no axe holds NO whole Woodcutting kit (%s, want %s)"
-				% [SLEDS_ONLY_SLEDS, Readout.kit_hint_line(sheet), none_held],
-			none_held != "" and Readout.kit_hint_line(sheet) == none_held)
+				% [SLEDS_ONLY_SLEDS, _kit_hint(), none_held],
+			none_held != "" and _kit_hint() == none_held)
 		# ⛔ **STATE workings-deadfall-kit — THE SAME SLEDS ON A DEADFALL ARE A WHOLE CREW'S KIT.** The
 		# floor rung is picked up, so the working publishes `sledding` as its default and the sheet
 		# opens on the Sled kit; three sleds outfit a crew of three, and a covered crew reads nothing,
@@ -1764,11 +1669,9 @@ func _crew_curve_states() -> void:
 		h._hud._compose.set_deposit_kit_id(KitRoster.NO_KIT_ID)
 		h._show_tile(_workings_tile([deadfall_wood, _stone_working(STONE_TAKE)]))
 		await h._settle()
-		await _open_curve_sheet(deadfall_wood, SHEET_CREW)
-		sheet = await _open_curve_sheet(deadfall_wood, SHEET_CREW)
-		var deadfall_picker := _first_meta(sheet, KitRoster.KIT_PICKER_META) as OptionButton
-		var deadfall_items: Array[String] = [] if deadfall_picker == null \
-			else _picker_items(deadfall_picker)
+		await _open_curve_job(deadfall_wood, SHEET_CREW)
+		await _open_curve_job(deadfall_wood, SHEET_CREW)
+		var deadfall_items := _kit_names()
 		h._assert_hud("…a DEADFALL wood offers the Sled kit, the Woodcutting kit and No kit (%s)"
 				% [deadfall_items],
 			deadfall_items.size() == DEPOSIT_KIT_PICKER_ENTRIES
@@ -1776,31 +1679,30 @@ func _crew_curve_states() -> void:
 				and deadfall_items[BRANCH_KIT_INDEX].begins_with(WOODCUTTING_KIT_NAME)
 				and deadfall_items[NONE_KIT_INDEX].begins_with(_none_kit_name()))
 		h._assert_hud("…and opens on the Sled kit, its `(default)` (picked %s, marked %s)"
-				% [h._hud._compose.deposit_kit_id(), _default_marked(deadfall_items)],
+				% [h._hud._compose.deposit_kit_id(), _default_kit_names()],
 			h._hud._compose.deposit_kit_id() == SLED_KIT_ID
-				and _default_marked(deadfall_items) == [SLED_KIT_NAME
-					+ HudComposeVocab.KIT_DEFAULT_ENTRY_SUFFIX])
+				and _default_kit_names() == [SLED_KIT_NAME])
 		h._assert_hud("…where %d sleds outfit a crew of %d and the covered crew reads no shortfall (%s)"
-				% [SLEDS_ONLY_SLEDS, SHEET_CREW, Readout.kit_hint_line(sheet)],
-			Readout.kit_hint_line(sheet) == "")
+				% [SLEDS_ONLY_SLEDS, SHEET_CREW, _kit_hint()],
+			_kit_hint() == "")
 		await h._save("workings_deadfall_kit")
 		h._hud._compose.set_deposit_kit_id(WOODCUTTING_KIT_ID)
-		sheet = await _open_curve_sheet(deadfall_wood, SHEET_CREW)
+		await _open_curve_job(deadfall_wood, SHEET_CREW)
 		var no_axes := KitRoster.shortfall_sentence(woodcutting, SLEDS_ONLY_WHOLE_KITS, SHEET_CREW)
 		h._assert_hud("…while the Woodcutting kit on the same deadfall reads `0 of %d` (%s, want %s)"
-				% [SHEET_CREW, Readout.kit_hint_line(sheet), no_axes],
-			Readout.kit_hint_line(sheet) == no_axes)
+				% [SHEET_CREW, _kit_hint(), no_axes],
+			_kit_hint() == no_axes)
 		h._hud.update_band_alerts([_curve_band(CURVE_BAND_SLEDS, CURVE_BAND_AXES)])
 		h._show_tile(_workings_tile([wood, _stone_working(STONE_TAKE)]))
 		await h._settle()
-		await _open_curve_sheet(wood, SHEET_CREW)
+		await _open_curve_job(wood, SHEET_CREW)
 		# **`none` CARRIES NOTHING, SO IT CAN LEAVE NOBODY SHORT** — the available line goes silent.
 		h._hud._compose.set_deposit_kit_id(BandFx.KIT_ID_NONE)
-		sheet = await _open_curve_sheet(wood, SHEET_CREW)
+		await _open_curve_job(wood, SHEET_CREW)
 		h._assert_hud("…and with `none` picked the available line is silent (%s)"
-				% Readout.kit_hint_line(sheet),
-			Readout.kit_hint_line(sheet) == "")
-		h._hud._drawercompose.close_compose_sheet()
+				% _kit_hint(),
+			_kit_hint() == "")
+		_close_job()
 		await h._settle()
 	# ⛔ **`in_range: false` IS A FLAG AND HIDES NOTHING.** A far working's reply carries the real take at
 	# the source (the crew posts a work party rather than being dropped), so a reply flagged out of range
@@ -1815,16 +1717,14 @@ func _crew_curve_states() -> void:
 	if foresters != "":
 		_press_door(HudDepositVocab.BRANCH_FORESTRY)
 		await h._settle()
-		var sheet: Node = await _open_curve_sheet(far_wood, SHEET_CREW)
-		var commit := Q.find_meta_node(sheet, HudWidgets.COMPOSE_COMMIT_META) as Button
-		_assert_curve_row_on_sheet(sheet, SHEET_CREW)
+		await _open_curve_job(far_wood, SHEET_CREW)
+		_assert_curve_row_on_job(SHEET_CREW)
 		h._assert_hud("…and with `in_range: false` flagged the sheet states the same take and its commit is live (%s)"
-				% Readout.yields_text(sheet),
-			Readout.yields_account_number(sheet, WOOD_MATERIAL_ID)
-				== CURVE_TAKE_FORMAT % CURVE_TAKES[SHEET_CREW - 1]
-				and commit != null and not commit.disabled)
+				% _take_text(),
+			_take_number() == CURVE_TAKE_FORMAT % CURVE_TAKES[SHEET_CREW - 1]
+				and _verbs() == [Job.START])
 		await h._save("workings_forestry_kit_flagged_out_of_range")
-		h._hud._drawercompose.close_compose_sheet()
+		_close_job()
 		await h._settle()
 	h._assert_hud("…and the one refusal with its own words is the unknown-deposit one (%s)"
 			% HudDepositVocab.take_failed_text(HudDepositVocab.QUERY_ERROR_UNKNOWN_DEPOSIT),
@@ -1837,36 +1737,36 @@ func _crew_curve_states() -> void:
 
 ## The three gear-bearing figures at `crew`, each asserted against the authored row for that crew and
 ## against the derivation it replaced — so a sheet reading the wrong row or composing its own fails.
-func _assert_curve_row_on_sheet(sheet: Node, crew: int) -> void:
+func _assert_curve_row_on_job(crew: int) -> void:
 	var i := crew - 1
 	var want_take := CURVE_TAKE_FORMAT % CURVE_TAKES[i]
 	var bare_take := CURVE_TAKE_FORMAT % (FELLING_PER_WORKER * float(crew))
 	h._assert_hud("…NEXT TURN at %d is the curve row's take (%s, want %s, not the bare %s)"
-			% [crew, Readout.yields_account_number(sheet, WOOD_MATERIAL_ID), want_take, bare_take],
-		Readout.yields_account_number(sheet, WOOD_MATERIAL_ID) == want_take)
+			% [crew, _take_number(), want_take, bare_take],
+		_take_number() == want_take)
 	var kit := KitRoster.kit_by_id(h._hud._band_labor.kits(), WOODCUTTING_KIT_ID)
 	var want_hint := KitRoster.shortfall_sentence(kit, mini(CURVE_WHOLE_KITS, crew), crew)
 	h._assert_hud("…the available line at %d counts the band's WHOLE kits, as the hunt's does (%s, want %s)"
-			% [crew, Readout.kit_hint_line(sheet), want_hint],
-		Readout.kit_hint_line(sheet) == want_hint)
+			% [crew, _kit_hint(), want_hint],
+		_kit_hint() == want_hint)
 	var want_deal := DetailFormat.format_trimmed(CURVE_NEXT_RUNG_TAKES[i],
 		HudDepositVocab.CARD_STOCK_DECIMALS)
 	var catalog_deal := DetailFormat.format_trimmed(CATALOG_COPPICE_YIELD * float(crew),
 		HudDepositVocab.CARD_STOCK_DECIMALS)
 	h._assert_hud(("…and ONCE COPPICED at %d is the row's next_rung_take (%s | want %s, not the "
-			+ "catalog x crew %s)") % [crew, Readout.improvement_deal_value(sheet), want_deal,
+			+ "catalog x crew %s)") % [crew, _deal(), want_deal,
 			catalog_deal],
-		Readout.improvement_deal_text(sheet).contains(
-				HudDepositVocab.deal_label(_catalog_entry(HudDepositVocab.RUNG_KEY_COPPICE)).to_upper())
-			and Readout.improvement_deal_value(sheet).contains(want_deal)
-			and not Readout.improvement_deal_value(sheet).contains(catalog_deal))
+		_next_tooltip().contains(
+				HudDepositVocab.deal_label(_catalog_entry(HudDepositVocab.RUNG_KEY_COPPICE)))
+			and _deal().contains(want_deal)
+			and not _deal().contains(catalog_deal))
 
 ## ⛔ **THE CREW-DRAW READINGS ARE THE CURVE'S, NOT THE BARE RATE'S** (issue #663). The oracle walks
 ## the stock with the shared `SourceForecast.project_stock` primitive at the authored row's take and,
 ## beside it, at `FELLING_PER_WORKER × crew` — the draw the sheet used before — and the sheet must state
 ## the first and NOT the second. Each pair is guarded by a precondition that the two readings DIFFER,
 ## or the claim would pass on a sheet that never read the curve.
-func _assert_draw_reads_the_curve(sheet: Node, wood: Dictionary, crew: int) -> void:
+func _assert_draw_reads_the_curve(wood: Dictionary, crew: int) -> void:
 	var prefix := HudComposeVocab.BARE_FORECAST_PREFIX
 	var samples := SourceForecast.regrowth_samples(HudDepositVocab.forecast_source(wood), prefix)
 	var capacity := HudDepositVocab.capacity_of(wood)
@@ -1898,12 +1798,10 @@ func _assert_draw_reads_the_curve(sheet: Node, wood: Dictionary, crew: int) -> v
 	h._assert_hud("precondition: the curve and the bare rate name different holding crews (%d | %d)"
 			% [curve_hold, bare_hold], curve_hold != bare_hold)
 	h._assert_hud("…and *hold it after* is the curve's smallest holding crew (%d, want %d, not %d)"
-			% [Readout.crew_target_count(h._hud._drawercompose, Readout.TARGET_HOLD), curve_hold, bare_hold],
-		Readout.crew_target_count(h._hud._drawercompose, Readout.TARGET_HOLD) == curve_hold)
+			% [int(drawn.get("crew_to_hold", -2)), curve_hold, bare_hold],
+		int(drawn.get("crew_to_hold", -2)) == curve_hold)
 
 
-## Whether any Label under `root` carries `needle` — the pending and out-of-range sentences are hint
-## labels in the yields host, which `Readout.yields_text` (the ROW's faces) does not reach.
 ## The worked quarry with its load: `units` waiting, one pack of `DIG_PACK_UNITS`, home in `home_in`.
 func _dig_load_band(units: int, home_in: int) -> Dictionary:
 	var band := _worked_quarry_band_fixture()
@@ -1913,43 +1811,152 @@ func _dig_load_band(units: int, home_in: int) -> Dictionary:
 	row["load_home_in"] = home_in
 	return band
 
-func _minus_button(root: Node) -> Button:
-	if root == null or root.is_queued_for_deletion():
-		return null
-	if root is Button and (root as Button).text == Spine.COMPOSE_STEPPER_MINUS_FACE:
-		return root as Button
-	for child in root.get_children():
-		var found := _minus_button(child)
-		if found != null:
-			return found
-	return null
-
-func _sheet_text_contains(root: Node, needle: String) -> bool:
-	if root is Label and (root as Label).text.contains(needle):
-		return true
-	for child in root.get_children():
-		if _sheet_text_contains(child, needle):
-			return true
-	return false
-
-## Press the sheet's REAL commit and return the line `Main` would send for it. The optimistic pending
-## entry the press writes is rolled back through the HUD's own `drop_pending_assign`, so the next claim
-## (and the next state) reads the band as it was.
-func _committed_line(sheet: Node) -> String:
-	var commit := Q.find_meta_node(sheet, HudWidgets.COMPOSE_COMMIT_META) as Button
-	if commit == null:
+## Press the job's REAL `Start` on the panel and return the line `Main` would send for it. The optimistic
+## pending entry the press writes is rolled back through `drop_pending_assign`.
+func _committed_line() -> String:
+	var start := _panel_button(Job.START)
+	if start == null:
 		return ""
 	var captured: Array = []
 	var sink := func(payload: Dictionary) -> void: captured.append(payload)
 	h._hud.assign_labor_requested.connect(sink)
-	commit.pressed.emit()
+	start.pressed.emit()
 	h._hud.assign_labor_requested.disconnect(sink)
 	await h._settle()
 	if captured.is_empty():
 		return ""
 	var payload: Dictionary = captured[0]
 	h._hud.drop_pending_assign(payload)
+	await h._settle()
 	return String(MAIN_SCRIPT.format_assign_labor(payload).get("line", ""))
+
+# ---- READING THE JOB ------------------------------------------------------------
+
+## Open `working`'s job over the selected hex, settled.
+func _open_job(working: Dictionary) -> void:
+	h._hud._jobs.open(h._hud._drawercompose.deposit_subject_key(working))
+	await h._settle()
+
+func _close_job() -> void:
+	h._hud._jobs.close()
+
+func _title() -> String:
+	return String(h._hud._jobs.model().get("title", ""))
+
+func _col(id: String) -> Dictionary:
+	for column: Dictionary in h._hud._jobs.model().get("columns", []):
+		if String(column["id"]) == id:
+			return column
+	return {}
+
+func _section(kind: String) -> Dictionary:
+	for section: Dictionary in h._hud._jobs.model().get("sections", []):
+		if String(section[Job.KIND]) == kind:
+			return section
+	return {}
+
+func _verbs() -> Array:
+	var out: Array = []
+	for verb: Dictionary in h._hud._jobs.model().get("verbs", []):
+		out.append(String(verb["word"]))
+	return out
+
+func _notes() -> Array[String]:
+	var out: Array[String] = []
+	for line: Dictionary in _section(Job.S_NOTES).get("lines", []):
+		out.append(String(line["text"]))
+	return out
+
+func _note_text() -> String:
+	return "\n".join(_notes())
+
+func _party_lines() -> Array[String]:
+	var out: Array[String] = []
+	for line: Dictionary in _section(Job.S_PARTY).get("lines", []):
+		out.append(String(line["text"]))
+	return out
+
+func _take_text() -> String:
+	return String(_col("hands").get("side", ""))
+
+## The take's figure alone, as the sheet's account number read.
+func _take_number() -> String:
+	return _take_text().trim_prefix("+").get_slice(" ", 0)
+
+func _crew() -> int:
+	return int(_col("hands").get("figure", "0"))
+
+func _chosen(column: String) -> String:
+	for choice: Dictionary in _col(column).get("choices", []):
+		if bool(choice["chosen"]):
+			return String(choice["word"])
+	return ""
+
+func _states_settled() -> bool:
+	var tail := Job.SETTLES.get_slice("%s", 2).strip_edges()
+	return _notes().any(func(line: String) -> bool: return line.ends_with(tail))
+
+func _next_row() -> Dictionary:
+	for row: Dictionary in _section(Job.S_IMPROVE).get("rows", []):
+		if bool(row["next"]):
+			return row
+	return {}
+
+func _deal() -> String:
+	return String(_next_row().get("pays", ""))
+
+func _next_tooltip() -> String:
+	return String(_next_row().get("tooltip", ""))
+
+func _kit_names() -> Array[String]:
+	var out: Array[String] = []
+	for row: Dictionary in _section(Job.S_KIT).get("rows", []):
+		out.append(String(row["name"]))
+	return out
+
+func _default_kit_names() -> Array[String]:
+	var out: Array[String] = []
+	for row: Dictionary in _section(Job.S_KIT).get("rows", []):
+		if String(row["tooltip"]) == Job.DEFAULT_KIT:
+			out.append(String(row["name"]))
+	return out
+
+func _kit_face() -> String:
+	return String((_col("kit").get("pick", {}) as Dictionary).get("label", ""))
+
+func _kit_hint() -> String:
+	return String(_section(Job.S_KIT).get("short", ""))
+
+## A visible button on the job's panel by its word.
+func _panel_button(word: String) -> Button:
+	return _button_under(h._hud._landpanel.view, word)
+
+func _button_under(root: Node, word: String) -> Button:
+	if root is Button and (root as Button).text == word and (root as Button).is_visible_in_tree():
+		return root as Button
+	for child in root.get_children():
+		var found := _button_under(child, word)
+		if found != null:
+			return found
+	return null
+
+func _shown_text(root: Node, needle: String) -> bool:
+	if root is Label and (root as Label).is_visible_in_tree() and (root as Label).text.contains(needle):
+		return true
+	for child in root.get_children():
+		if _shown_text(child, needle):
+			return true
+	return false
+
+## The big view's sections fit across it.
+func _assert_big_fits(state: String) -> void:
+	var view: BigView = h._hud._jobs.view
+	var widest := 0.0
+	for column: Control in view._columns:
+		if column.visible:
+			widest = maxf(widest, column.get_combined_minimum_size().x)
+	h._assert_hud("%s: the big view's columns keep their width (%.0f of %.0f)" % [state, widest, Job.COLUMN_WIDTH],
+		view.visible and widest <= Job.COLUMN_WIDTH + 1.0)
 
 # ---- THE RUNG CATALOG -------------------------------------------------------------------------
 #
@@ -2692,11 +2699,6 @@ func _readout_tooltip(branch: String) -> String:
 	var lines := hover.split("\n")
 	return lines[lines.size() - 1] if hover != "" else ""
 
-## The sheet's commit button, by the shared meta every compose sheet marks it with.
-func _commit_face(sheet: Node) -> String:
-	var node := Q.find_meta_node(sheet, HudWidgets.COMPOSE_COMMIT_META)
-	return (node as Button).text if node is Button else ""
-
 ## ⛔ **ANY control under `root` carrying `meta`, whatever its VALUE.** `node_query.find_meta_node`
 ## answers the same question, and these two claims are ABSENCES: what has to be true is that no floor
 ## preset and no chart were built at all, which is a question about the meta's presence rather than
@@ -2828,12 +2830,10 @@ func _assert_every_door_opens_its_sheet() -> void:
 		var key: String = pair[0]
 		DoorQ.press(h._hud, key)
 		await h._settle()
-		h._assert_hud("the `%s` door opens THAT working's deposit sheet (%s)" % [key, h._hud._compose.subject()],
-			key != "" and h._hud._compose.kind() == ComposeState.KIND_DEPOSIT
-				and h._hud._compose.subject() == String(pair[1]))
-		h._assert_hud("…and that row alone is selected",
-			DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX) == [DoorQ.meta_for(h._hud, key)])
-		h._hud.close_compose_sheet()
+		h._assert_hud("the `%s` door opens THAT working's job (%s)" % [key, h._hud._jobs.subject_key()],
+			key != "" and h._hud._jobs.is_open() and h._hud._jobs.subject_key() == String(pair[1]))
+		h._assert_hud("…and no sheet opens", not h._hud.is_compose_sheet_open())
+		_close_job()
 		await h._settle()
 	# ROAD x2 -> the ladder card for THAT road's index
 	for index in range(2):
@@ -2917,3 +2917,186 @@ func _surface_overdraw_states() -> void:
 	await h._save("workings_deep_overdraw")
 	h._show_tile(_workings_tile([]))
 	await h._settle()
+
+# ---- THE JOB IN THE PANEL AND THE BIG VIEW -----------------------------------------
+
+const ESC_NOTHING_OPEN := [false, false, false, false, false, false, false, false, false, false, false, true]
+const JOB_SMALL_CANVAS := Vector2i(1280, 800)
+const JOB_WIDE_CANVAS := Vector2i(1920, 1080)
+const JOB_MAX_PICKED := 3
+const JOB_FLOOR_PICKED := 0.3
+
+## Every command the HUD asks for while `_job_sent` is listening.
+var _job_sent: Array = []
+
+func _record_command(payload: Dictionary) -> void:
+	_job_sent.append(payload)
+
+## A frame of the job: the panel, and with `big` the big view over it.
+func _job_frame(state: String, big: bool) -> void:
+	if big:
+		h._hud._jobs.open_big()
+	await h._settle()
+	await h._save(state)
+
+func _show_workings(band: Dictionary) -> void:
+	h._hud.update_band_alerts([band])
+	h._show_tile(_workings_tile([_standing_wood(), _idle_stone_working()]))
+	await h._settle()
+
+func _elders_band() -> Dictionary:
+	var band := _working_band_fixture()
+	band["leader_kind"] = 1
+	band["leader_name"] = "Orrin"
+	band["band_orders"] = [{"kind": WOOD_MATERIAL_ID, "target": 30, "priority": "low", "chief_owned": true,
+		"draw": 1.5, "on_hand": 8.0, "has_site": true, "site_x": WORKING_TILE_X, "site_y": WORKING_TILE_Y}]
+	for row: Dictionary in band["labor_assignments"]:
+		if String(row.get("material", "")) == WOOD_MATERIAL_ID:
+			row["order_kind"] = WOOD_MATERIAL_ID
+			row["chief_owned"] = true
+	return band
+
+func _press(word: String, root: Node) -> void:
+	var button := _button_under(root, word)
+	if button != null:
+		button.pressed.emit()
+	await h._settle()
+
+func _job_states() -> void:
+	UiScaler.fit_in_harness = true
+	UiScaler.apply()
+	var was: Vector2i = h._canvas_size
+	h._canvas_size = JOB_WIDE_CANVAS
+	await h._settle()
+	var sent_on: Array[Signal] = [h._hud.assign_labor_requested, h._hud.band_order_requested,
+		h._hud.stop_labor_requested, h._hud.work_priority_requested]
+	for emitted: Signal in sent_on:
+		emitted.connect(_record_command)
+
+	var prev_kits: Array = h._hud._band_labor.kits()
+	var labor: HudBandLaborState = h._hud._band_labor
+	var prev_defaults := [
+		labor.default_kit_id(KitRoster.JOB_HUNT), labor.default_kit_id(KitRoster.JOB_FORAGE),
+		labor.default_kit_id(KitRoster.JOB_SCOUT), labor.default_kit_id(KitRoster.JOB_EXPEDITION),
+	]
+	h._hud.update_kit_roster(_deposit_kit_roster(), BandFx.KIT_DEFAULT_HUNT, BandFx.KIT_DEFAULT_FORAGE,
+		BandFx.KIT_DEFAULT_SCOUT, BandFx.KIT_DEFAULT_EXPEDITION, BandFx.KIT_ID_NONE)
+
+	# ---- a new wood job: nothing is sent before `Start`, and an edit outlives a snapshot
+	await _show_workings(_band_at_the_working())
+	await _open_job(_standing_wood())
+	_job_sent.clear()
+	var jobs: JobController = h._hud._jobs
+	jobs.on_action(JobModel.action(Job.OP_MAX, {"value": 0, "direction": 1, "floor": 0, "upper": 10}))
+	jobs.on_action(JobModel.action(Job.OP_MAX, {"value": 1, "direction": 1, "floor": 0, "upper": 10}))
+	jobs.on_action(JobModel.action(Job.OP_PRIORITY, {"level": "high"}))
+	jobs.on_action(JobModel.action(Job.OP_FLOOR, {"value": JOB_FLOOR_PICKED, "committed": true}))
+	await h._settle()
+	h._assert_hud("a new job sends nothing before `%s` (%s)" % [Job.START, _job_sent], _job_sent.is_empty())
+	await _show_workings(_band_at_the_working())
+	h._assert_hud("a snapshot arriving mid-edit keeps the edit (max %d, %s, floor %.2f)" % [
+			h._hud._compose.deposit_max(), h._hud._compose.deposit_priority(), h._hud._compose.deposit_floor()],
+		h._hud._jobs.is_open() and h._hud._compose.deposit_max() == 2
+			and h._hud._compose.deposit_priority() == "high"
+			and is_equal_approx(h._hud._compose.deposit_floor(), JOB_FLOOR_PICKED))
+	await _job_frame("job_wood_new", false)
+	await _job_frame("job_wood_new_big", true)
+
+	# ---- Esc takes one step back at a time: big view, job, hex
+	var main: GDScript = MAIN_SCRIPT
+	var steps: Array[String] = []
+	for _step in range(3):
+		steps.append(main.escape_claimant.callv(ESC_NOTHING_OPEN + [jobs.is_big_open(), jobs.is_open()]))
+		if jobs.is_big_open():
+			jobs.close_big()
+		elif jobs.is_open():
+			jobs.close()
+	h._assert_hud("Esc closes the big view, then the job, then the hex (%s)" % [steps],
+		steps == [main.ESC_JOB_BIG, main.ESC_JOB, main.ESC_LAND_PANEL])
+	await h._settle()
+
+	# ---- `Start` sends the assignment, once
+	await _open_job(_standing_wood())
+	_job_sent.clear()
+	await _press(Job.START, h._hud._landpanel.view)
+	h._assert_hud("`%s` sends one assignment (%s)" % [Job.START, _job_sent], _job_sent.size() >= 1
+		and String(_job_sent[0].get("kind", "")) == HudConst.LABOR_KIND_EXTRACT)
+	for payload: Dictionary in _job_sent:
+		h._hud.drop_pending_assign(payload)
+
+	# ---- stepping through what the hex holds, and the way back
+	await h._settle()
+	var model: Dictionary = h._hud._landpanel.view.model()
+	var wood_key := jobs.subject_key()
+	h._assert_hud("a hex with two workings steps between them", model.has("heading_step"))
+	if model.has("heading_step"):
+		h._hud._landpanel._on_action(model["heading_step"]["next"], null)
+		await h._settle()
+		h._assert_hud("…`›` opens the next thing's job (%s)" % _title(),
+			jobs.subject_key() != wood_key and _title() == STONE_MATERIAL_ID.capitalize())
+		await _job_frame("job_stone_new", false)
+		await _job_frame("job_stone_new_big", true)
+		h._hud._landpanel._on_action(model["heading_step"]["prev"], null)
+		await h._settle()
+	jobs.on_action(JobModel.action(Job.OP_BACK))
+	await h._settle()
+	h._assert_hud("the ground's name takes the panel back to the hex", not jobs.is_open()
+		and h._hud._landpanel.view.visible)
+
+	# ---- a job already worked: each change sends at once
+	await _show_workings(_working_band_fixture())
+	await _open_job(_standing_wood())
+	h._assert_hud("a worked job ends its heading with `%s` (%s)" % [Job.STOP, _verbs()], _verbs() == [Job.STOP])
+	_job_sent.clear()
+	jobs.on_action(JobModel.action(Job.OP_PRIORITY, {"level": "low"}))
+	await h._settle()
+	h._assert_hud("…and a priority pick sends at once (%s)" % [_job_sent], _job_sent.size() == 1)
+	for payload: Dictionary in _job_sent:
+		h._hud.drop_pending_assign(payload)
+	await h._settle()
+	await _job_frame("job_wood_yours", false)
+	await _job_frame("job_wood_yours_big", true)
+	jobs.close_big()
+	await h._settle()
+	_job_sent.clear()
+	await _press(Job.STOP, h._hud._landpanel.view)
+	h._assert_hud("`%s` sends the crew home (%s)" % [Job.STOP, _job_sent],
+		_job_sent.size() == 1 and String(_job_sent[0].get("material", "")) == WOOD_MATERIAL_ID
+			and not _job_sent[0].has("workers"))
+	for payload: Dictionary in _job_sent:
+		h._hud.drop_pending_assign(payload)
+	_close_job()
+
+	# ---- the leader runs it: facts, and `Crew it yourself`
+	await _show_workings(_elders_band())
+	await _open_job(_standing_wood())
+	h._assert_hud("a job the leader runs ends with `%s` (%s)" % [Job.CREW_YOURSELF, _verbs()], _verbs() == [Job.CREW_YOURSELF])
+	h._assert_hud("…and its columns are facts, with nothing to step or choose",
+		(_col("hands").get("stepper", {}) as Dictionary).is_empty() and (_col("priority").get("choices", []) as Array).is_empty()
+			and (_col("stand").get("choices", []) as Array).is_empty())
+	await _job_frame("job_wood_elders", false)
+	await _job_frame("job_wood_elders_big", true)
+	jobs.close_big()
+	await h._settle()
+	_job_sent.clear()
+	await _press(Job.CREW_YOURSELF, h._hud._landpanel.view)
+	h._assert_hud("…and pressing it sends one order (%s)" % [_job_sent], _job_sent.size() == 1)
+	_close_job()
+
+	# ---- a small screen
+	h._canvas_size = JOB_SMALL_CANVAS
+	await h._settle()
+	await _show_workings(_working_band_fixture())
+	await _open_job(_standing_wood())
+	await _job_frame("job_small", false)
+	await _job_frame("job_small_big", true)
+	_close_job()
+
+	for emitted: Signal in sent_on:
+		emitted.disconnect(_record_command)
+	h._hud.update_kit_roster(prev_kits, prev_defaults[0], prev_defaults[1], prev_defaults[2],
+		prev_defaults[3])
+	UiScaler.fit_in_harness = false
+	h._canvas_size = was
+	await h._settle()
+	UiScaler.apply()

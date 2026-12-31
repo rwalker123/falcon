@@ -70,6 +70,7 @@ func _ready() -> void:
 			for state: Dictionary in PANEL_CASES:
 				for map_asked in [false, true]:
 					_check_layout(canvas, insets, state, map_asked)
+				_check_big(canvas, insets, state)
 	print("%s: %s (%d checks)" % [TAG, "PASS" if _failures == 0 else "%d failure(s)" % _failures, _checks])
 	get_tree().quit(0 if _failures == 0 else 1)
 
@@ -86,6 +87,33 @@ func _check_factors() -> void:
 		var got: float = UiScalerScript.factor_for(row[0], BASE, row[1])
 		_expect(absf(got - float(row[2])) <= FACTOR_TOLERANCE,
 			"factor_for(%s, %.2f) is %.4f, not %.4f" % [row[0], row[1], got, row[2]])
+
+
+## The big view over the same states: inside the room, clear of the corner, the whole room when small,
+## and nothing else drawn under it.
+func _check_big(canvas: Vector2, insets: Dictionary, state: Dictionary) -> void:
+	var small := ScreenLayout.is_small(canvas)
+	var layout := ScreenLayout.compose(canvas, insets, EVENTS_SMALL if small else EVENTS_NORMAL,
+		CORNER_NAV, CORNER_TURN, CORNER_GAP, MAP_WORD_SIZE, false, state["open"], state["card"],
+		state["columns"], 0.0, true)
+	var at := "%s insets %s %s big" % [canvas, insets, state]
+	var screen := Rect2(Vector2.ZERO, canvas)
+	var room: Rect2 = layout[ScreenLayout.ROOM]
+	var big: Rect2 = layout[ScreenLayout.BIG]
+	var corner_rect: Rect2 = layout[ScreenLayout.CORNER]
+	var clear: Rect2 = layout[ScreenLayout.CLEAR]
+	_expect(big.has_area() and room.encloses(big), "%s: big %s leaves the room %s" % [at, big, room])
+	if small:
+		_expect(big.is_equal_approx(room), "%s: big %s is not the whole room %s" % [at, big, room])
+		_expect(not bool(layout[ScreenLayout.NAV_SHOWN]), "%s: the small map stands under the big view" % at)
+	else:
+		_expect(not big.intersects(corner_rect), "%s: big %s meets the corner %s" % [at, big, corner_rect])
+		_expect(screen.encloses(corner_rect), "%s: corner %s is not inside the canvas" % [at, corner_rect])
+	_expect((layout[ScreenLayout.EVENTS] as Rect2).size == Vector2.ZERO
+		and (layout[ScreenLayout.SHEET] as Rect2).size == Vector2.ZERO,
+		"%s: events or card are still placed" % at)
+	_expect(screen.encloses(clear) and clear.size.x >= MIN_CLEAR.x and clear.size.y >= MIN_CLEAR.y,
+		"%s: clear %s is under %s" % [at, clear, MIN_CLEAR])
 
 
 func _check_layout(canvas: Vector2, insets: Dictionary, state: Dictionary, map_asked: bool) -> void:

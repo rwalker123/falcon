@@ -1,0 +1,507 @@
+class_name JobModel
+extends RefCounted
+
+## **What one job says**, data in and a Dictionary out: no nodes. `gathered` is what `JobController`
+## read; the answer is `{title, quiet, verbs, columns, sections}`. `columns` are `LandPanelModel` columns;
+## `sections` is the big view, each `{kind, side, ...}` with `side` 0 the left column and 1 the right.
+
+const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
+
+
+static func action(op: String, extra: Dictionary = {}) -> Dictionary:
+	var out := {V.ACTION: V.ACT_JOB, J.OP: op}
+	out.merge(extra)
+	return out
+
+
+## `gathered`: `facts` (`deposit_facts`), `take` (`deposit_yield`), `strip` (`WorkStrip` model), `track`
+## (`RungLadder.deposit_track` rows), `deal` (the next rung's take, `""` for none), `preview`, `bands`,
+## `items` (item display names), `ground`, `ladder_name`.
+static func deposit(gathered: Dictionary) -> Dictionary:
+	var f: Dictionary = gathered["facts"]
+	var deposit: Dictionary = f["deposit"]
+	var material: String = f["material"]
+	var band: Dictionary = f["band"]
+	var facts_only: bool = f["row_is_chiefs"]
+	var chart: Dictionary = f["chart"]
+	var take := _take_of(gathered["take"], material)
+	var kit := _kit(gathered)
+	var columns := [
+		_hands_column(gathered, take, facts_only),
+		_stand_column(f, chart, facts_only),
+		_kit_column(gathered, kit, facts_only),
+		_priority_column(f, facts_only),
+		_improve_column(gathered, facts_only),
+	]
+	return {
+		"title": material.capitalize(),
+		"quiet": _quiet(gathered),
+		"verbs": _verbs(f),
+		"columns": columns,
+		"sections": _sections(gathered, take, kit, facts_only),
+	}
+
+
+static func _number(value: float) -> String:
+	return DetailFormat.format_trimmed(value, HudDepositVocab.CARD_STOCK_DECIMALS)
+
+
+## The take a turn as `{text, value, note}`; `note` says why there is none.
+static func _take_of(take: Dictionary, material: String) -> Dictionary:
+	var home: Dictionary = take["home"]
+	for row_variant in home.get(DrawerComposeController.YIELD_MODEL_ROWS, []):
+		var row: Dictionary = row_variant
+		if String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == material:
+			var value := float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0))
+			return {"text": J.TAKE % [SourceForecast.format_magnitude(value), material], "value": value,
+				"note": "", "overdraw": bool(home.get(DrawerComposeController.YIELD_MODEL_OVERDRAW, false))}
+	var notes: Array = home.get(DrawerComposeController.YIELD_MODEL_NOTES, [])
+	return {"text": "", "value": -1.0, "note": "" if notes.is_empty() else String(notes[0]),
+		"overdraw": false}
+
+
+# ---- heading ------------------------------------------------------------------
+
+static func _quiet(gathered: Dictionary) -> Array:
+	var f: Dictionary = gathered["facts"]
+	var band: Dictionary = f["band"]
+	var out: Array = [{"text": String(gathered["ground"]), "action": action(J.OP_BACK)}]
+	var several: bool = (gathered["bands"] as Array).size() > 1
+	out.append({"text": HudFormat.band_name(band),
+		"action": action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {}})
+	if bool(f["chief_owned"]):
+		out.append({"text": J.LEADER_SENDS % _leader_sends(band),
+			"action": action(J.OP_ORDER)})
+	elif bool(f["is_working"]):
+		out.append({"text": J.YOU_SEND})
+	return out
+
+
+## "the elders send" mid-line; a chief keeps the capital of their name.
+static func _leader_sends(band: Dictionary) -> String:
+	var words := HudOrdersVocab.who_verb(band, "sends")
+	return LandPanelModel.lower_first(words) if HudOrdersVocab.is_council(band) else words
+
+
+static func _verbs(f: Dictionary) -> Array:
+	var band: Dictionary = f["band"]
+	if bool(f["row_is_chiefs"]):
+		return [{"word": J.CREW_YOURSELF, "action": action(J.OP_RELEASE)}]
+	var out: Array = []
+	if bool(f["chief_owned"]) and bool(f["has_row"]):
+		out.append({"word": J.LET_LEADER % HudOrdersVocab.who_lower(band), "action": action(J.OP_CLAIM)})
+	if bool(f["is_working"]):
+		out.append({"word": J.STOP, "action": action(J.OP_STOP)})
+	else:
+		out.append({"word": J.START, "action": action(J.OP_START)})
+	return out
+
+
+# ---- panel columns ---------------------------------------------------------------
+
+static func _column(id: String, name: String, parts: Dictionary) -> Dictionary:
+	parts["align_foot"] = true
+	parts["width"] = J.PANEL_WIDTHS.get(id, 0.0)
+	parts["min_width"] = J.PANEL_MIN_WIDTHS.get(id, 0.0)
+	return LandPanelModel.column(id, name, parts)
+
+
+static func max_stepper(f: Dictionary) -> Dictionary:
+	var value: int = f["max"]
+	var floor_workers := 0 if bool(f["offers_floor"]) else HudDepositVocab.DIG_CREW_MIN
+	var upper := int((f["band"] as Dictionary).get("working_age", 0))
+	return {"value": value, "can_lower": value > floor_workers, "can_raise": value < upper,
+		"action": action(J.OP_MAX, {"value": value, "floor": floor_workers, "upper": upper})}
+
+
+static func _hands_column(gathered: Dictionary, take: Dictionary, facts_only: bool) -> Dictionary:
+	var f: Dictionary = gathered["facts"]
+	var strip: Dictionary = gathered["strip"]
+	var preview: Dictionary = gathered["preview"]
+	var tips: Array[String] = [HudDepositVocab.CARD_CREW_HINT]
+	# The staffing preview is a sentence: the big view's note, and here only on hover.
+	if not preview.is_empty():
+		tips.append(String(preview["text"]))
+		tips.append(String(preview["tip"]))
+	var words := String(gathered["crew_words"])
+	if words != "":
+		tips.append(words)
+	if String(take["note"]) != "":
+		tips.append(String(take["note"]))
+	var parts := {"figure": str(int(f["staffed_crew"])), "side": String(take["text"]),
+		"tooltip": HudFormat.join_tooltip_lines(tips)}
+	if not facts_only:
+		parts["stepper"] = max_stepper(f)
+	return _column("hands", J.HANDS, parts)
+
+
+static func floor_choices(floor_value: float, enabled: bool, takes: Dictionary = {}) -> Array:
+	var out: Array = []
+	for preset_variant in SourceForecast.FLOOR_PRESETS:
+		var preset := String(preset_variant)
+		var value := SourceForecast.floor_for_preset(preset)
+		out.append({"word": J.FLOOR_WORDS.get(preset, preset.capitalize()),
+			"chosen": SourceForecast.floor_percent(value) == SourceForecast.floor_percent(floor_value),
+			"enabled": enabled, "tooltip": String(takes.get(preset, "")),
+			"meta": action(J.OP_FLOOR, {"value": value, "committed": true})})
+	return out
+
+
+static func _stand_column(f: Dictionary, chart: Dictionary, facts_only: bool) -> Dictionary:
+	var deposit: Dictionary = f["deposit"]
+	var capacity := HudDepositVocab.capacity_of(deposit)
+	if not bool(f["offers_floor"]):
+		var reachable := HudDepositVocab.reachable_of(deposit)
+		var runway := HudDepositVocab.runway_aside(deposit, f["working_row"])
+		return _column("stand", J.LEFT, {
+			"figure": _number(HudDepositVocab.stock_of(deposit)), "side": J.STOCK_OF % _number(capacity),
+			"bar": LandPanelModel.bar(reachable, capacity), "note": "",
+			"tooltip": HudFormat.join_tooltip_lines([J.IN_REACH % _number(reachable), runway]),
+		})
+	var floor_value: float = f["floor"]
+	var now := HudDepositVocab.stock_of(deposit) / capacity if capacity > 0.0 else 0.0
+	var parts := {
+		"figure": J.LEAVE_PERCENT % SourceForecast.floor_percent(floor_value),
+		"side": J.NOW % SourceForecast.floor_percent(now),
+		"bar": LandPanelModel.bar(now, 1.0, floor_value),
+		"tooltip": HudFormat.floor_hint(floor_value, HudConst.LABOR_KIND_EXTRACT),
+	}
+	if not facts_only:
+		parts["choices"] = floor_choices(floor_value, true)
+		parts["drag"] = action(J.OP_FLOOR)
+	return _column("stand", J.STAND, parts)
+
+
+## The chosen kit and how many of the crew it outfits.
+static func _kit(gathered: Dictionary) -> Dictionary:
+	var f: Dictionary = gathered["facts"]
+	var offered := KitRoster.kits_for_job(f["kits"], KitRoster.JOB_EXTRACT)
+	var selected := KitRoster.kit_by_id(offered, f["kit_id"])
+	var cover := KitRoster.coverage(selected, f["band"], KitRoster.JOB_EXTRACT, f["staffed_crew"],
+		f["working_row"])
+	return {
+		"offered": offered, "selected": selected, "cover": cover,
+		"shortfall": KitRoster.shortfall_line(f["kits"], selected, f["band"], KitRoster.JOB_EXTRACT,
+			f["staffed_crew"], f["working_row"]),
+		"name": KitRoster.kit_display_name(selected) if not selected.is_empty() else J.NO_KIT,
+	}
+
+
+static func _kit_column(gathered: Dictionary, kit: Dictionary, facts_only: bool) -> Dictionary:
+	var f: Dictionary = gathered["facts"]
+	var offered: Array = kit["offered"]
+	var cover: Dictionary = kit["cover"]
+	var parts := {"tooltip": String(kit["shortfall"])}
+	if not cover.is_empty():
+		var held := int(cover[KitRoster.COVERAGE_HELD])
+		var crew := int(cover[KitRoster.COVERAGE_CREW])
+		parts["figure"] = str(held)
+		parts["side"] = J.EQUIPPED % crew
+		if held < crew:
+			parts["figure_tone"] = LookStyle.Tone.DANGER
+			parts["side_tone"] = LookStyle.Tone.DANGER
+	if facts_only:
+		if not parts.has("figure"):
+			parts["side"] = String(kit["name"])
+	else:
+		var index := offered.find(kit["selected"])
+		var ids: Array = []
+		for entry_variant in offered:
+			ids.append(String((entry_variant as Dictionary).get(KitRoster.KIT_ID_KEY, "")))
+		parts["pick"] = {"label": String(kit["name"]), "can_step": offered.size() > 1, "can_open": true,
+			"prev": action(J.OP_KIT_STEP, {"ids": ids, "index": index, "direction": -1}),
+			"next": action(J.OP_KIT_STEP, {"ids": ids, "index": index, "direction": 1}),
+			"open": action(J.OP_BIG), "tooltip": String(kit["shortfall"])}
+	return _column("kit", J.KIT, parts)
+
+
+static func priority_choices(current: String) -> Array:
+	var out: Array = []
+	for level: String in J.PRIORITY_ORDER:
+		out.append({"word": HudWorkVocab.WORK_PRIORITY_FACES[level], "chosen": level == current,
+			"enabled": true, "tooltip": HudWorkVocab.WORK_PRIORITY_HINT,
+			"meta": action(J.OP_PRIORITY, {"level": level})})
+	return out
+
+
+static func _priority_column(f: Dictionary, facts_only: bool) -> Dictionary:
+	var parts := {"tooltip": HudWorkVocab.WORK_PRIORITY_HINT}
+	if facts_only:
+		parts["side"] = String(HudWorkVocab.WORK_PRIORITY_FACES.get(f["priority"], ""))
+	else:
+		parts["choices"] = priority_choices(f["priority"])
+	return _column("priority", J.PRIORITY, parts)
+
+
+## The track as `{name, current, pays, cost, verb, word, tooltip, asides}` rows.
+static func improve_rows(gathered: Dictionary, facts_only: bool) -> Array:
+	var f: Dictionary = gathered["facts"]
+	var next_rung := HudDepositVocab.catalog_rung_key(f["next_entry"]) if not (f["next_entry"] as Dictionary).is_empty() else ""
+	var out: Array = []
+	for row_variant in gathered["track"]:
+		var row: Dictionary = row_variant
+		var state := String(row.get(RungLadder.ROW_STATE_KEY, ""))
+		var current := state == RungLadder.STATE_STANDING
+		var building := bool(row.get(RungLadder.ROW_ROUTE_BUILDING_KEY, false))
+		var open := bool(row.get(RungLadder.ROW_SELECTABLE_KEY, false))
+		var cost := String(row.get(RungLadder.ROW_FACE_KEY, ""))
+		if current:
+			cost = J.NOW_WORD
+		elif state == RungLadder.STATE_BANKED:
+			cost = J.DONE_WORD
+		var word := ""
+		if not facts_only and building:
+			word = J.CANCEL
+		elif not facts_only and open:
+			word = J.BUILD
+		var tips: Array[String] = [String(row.get(RungLadder.ROW_TOOLTIP_KEY, ""))]
+		if String(row.get(RungLadder.ROW_RUNG_KEY, "")) == next_rung and String(gathered["deal"]) != "":
+			tips.append(HudDepositVocab.deal_label(f["next_entry"]))
+		var asides: Array = []
+		for key in [RungLadder.ROW_BUILD_ASIDES_KEY, RungLadder.ROW_HOLD_ASIDES_KEY]:
+			for aside_variant in row.get(key, []):
+				var aside: Dictionary = aside_variant
+				asides.append({"text": String(aside.get(RungLadder.RUNG_ASIDE_TEXT_KEY, "")),
+					"warn": bool(aside.get(RungLadder.RUNG_ASIDE_WARN_KEY, false))})
+		out.append({"name": String(row.get(RungLadder.ROW_NAME_KEY, "")), "current": current,
+			"pays": String(gathered["deal"]) if String(row.get(RungLadder.ROW_RUNG_KEY, "")) == next_rung else "",
+			"cost": cost, "verb": String(row.get(RungLadder.ROW_IMPROVEMENT_KEY, "")), "word": word,
+			"building": building, "next": String(row.get(RungLadder.ROW_RUNG_KEY, "")) == next_rung,
+			"tooltip": HudFormat.join_tooltip_lines(tips), "asides": asides})
+	return out
+
+
+static func _improve_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
+	var rows := improve_rows(gathered, facts_only)
+	for row: Dictionary in rows:
+		if not bool(row["next"]):
+			continue
+		var parts := {"figure": String(row["name"]), "side": String(row["cost"]),
+			"tooltip": HudFormat.join_tooltip_lines([String(row["pays"]), String(row["tooltip"])])}
+		for aside: Dictionary in row["asides"]:
+			if bool(aside["warn"]):
+				parts["note"] = String(aside["text"])
+				parts["note_tone"] = LookStyle.Tone.DANGER
+		if String(row["word"]) != "":
+			var op := J.OP_CANCEL if bool(row["building"]) else J.OP_BUILD
+			parts["links"] = [{"text": String(row["word"]), "tooltip": String(row["tooltip"]),
+				"action": action(op, {"verb": row["verb"]})}]
+		return _column("improve", J.IMPROVE, parts)
+	return _column("improve", J.IMPROVE, {"side": J.NO_NEXT})
+
+
+# ---- the big view -------------------------------------------------------------
+
+static func _line(text: String, warn: bool = false, tooltip: String = "", link: Dictionary = {}) -> Dictionary:
+	return {"text": text, "tone": LookStyle.Tone.DANGER if warn else LookStyle.Tone.QUIET,
+		"tooltip": tooltip, "link": link}
+
+
+## What the ground takes each of the next turns at this crew, `[]` without a crew curve.
+static func next_takes(f: Dictionary) -> Array:
+	if not bool(f["curve_ready"]):
+		return []
+	var deposit: Dictionary = f["deposit"]
+	var per_turn := HudDepositVocab.curve_take_at(f["curve_reply"], f["staffed_crew"])
+	var out: Array = []
+	if bool(f["offers_floor"]):
+		var chart: Dictionary = f["chart"]
+		var src := HudDepositVocab.forecast_source(deposit)
+		var walk := SourceForecast.project_stock(
+			SourceForecast.regrowth_samples(src, HudComposeVocab.BARE_FORECAST_PREFIX),
+			HudDepositVocab.stock_of(deposit), HudDepositVocab.capacity_of(deposit),
+			float(chart.get("floor", 0.0)), SourceForecast.ENGAGEMENT_UNBOUNDED, per_turn)
+		for take in (walk["takes"] as PackedFloat32Array).slice(0, J.NEXT_TURNS):
+			out.append(float(take))
+		return out
+	var left := HudDepositVocab.reachable_of(deposit)
+	for turn in J.NEXT_TURNS:
+		var take := minf(per_turn, left)
+		left -= take
+		out.append(take)
+	return out
+
+
+static func _sections(gathered: Dictionary, take: Dictionary, kit: Dictionary, facts_only: bool) -> Array:
+	var f: Dictionary = gathered["facts"]
+	var deposit: Dictionary = f["deposit"]
+	var material: String = f["material"]
+	var chart: Dictionary = f["chart"]
+	var strip: Dictionary = gathered["strip"]
+	var out: Array = []
+	var capacity := HudDepositVocab.capacity_of(deposit)
+	var floor_value: float = f["floor"]
+	if bool(f["offers_floor"]) and bool(chart.get("known", false)):
+		var peak := 0.0
+		for sample in chart.get("samples", PackedFloat32Array()):
+			peak = maxf(peak, float(sample))
+		out.append({J.KIND: J.S_CHART, J.SIDE: 0, "title": J.STAND, "note": J.GROWS % [_number(peak), material],
+			"model": chart, "enabled": not facts_only, "value": floor_value,
+			"choices": floor_choices(floor_value, not facts_only, gathered["floor_takes"]),
+			"stepper": not facts_only})
+	elif not bool(f["offers_floor"]):
+		var reachable := HudDepositVocab.reachable_of(deposit)
+		var stock := HudDepositVocab.stock_of(deposit)
+		out.append({J.KIND: J.S_LEFT, J.SIDE: 0, "title": J.LEFT, "value": _number(stock),
+			"of": J.STOCK_OF % _number(capacity), "stock": stock, "capacity": capacity,
+			"reachable": reachable, "note": J.IN_REACH % _number(reachable)})
+	var takes := next_takes(f)
+	if not takes.is_empty():
+		var total := 0.0
+		for value: float in takes:
+			total += value
+		out.append({J.KIND: J.S_TURNS, J.SIDE: 0,
+			"title": J.NEXT_ONE if takes.size() == 1 else J.NEXT_TITLE % takes.size(),
+			"sum": J.NEXT_SUM % [_number(total), material], "values": takes})
+	out.append({J.KIND: J.S_NOTES, J.SIDE: 0, "lines": _notes(gathered, take, facts_only)})
+	var crew: Dictionary = {J.KIND: J.S_CREW, J.SIDE: 0, "figure": str(int(f["staffed_crew"])),
+		"take": String(take["text"]), "words": String(gathered["crew_words"]),
+		"priority": [] if facts_only else priority_choices(f["priority"]),
+		"priority_word": String(HudWorkVocab.WORK_PRIORITY_FACES.get(f["priority"], "")),
+		"stepper": {} if facts_only else max_stepper(f)}
+	out.append(crew)
+	out.append({J.KIND: J.S_PAINTING, J.SIDE: 1, "painting": gathered["painting"]})
+	out.append({J.KIND: J.S_IMPROVE, J.SIDE: 1, "title": J.IMPROVE, "rows": improve_rows(gathered, facts_only)})
+	var kit_rows := _kit_rows(gathered, kit, facts_only)
+	if not kit_rows.is_empty() or String(kit["shortfall"]) != "":
+		out.append({J.KIND: J.S_KIT, J.SIDE: 1, "title": J.KIT, "rows": kit_rows,
+			"short": String(kit["shortfall"])})
+	var party := _party_lines(gathered)
+	if not party.is_empty():
+		out.append({J.KIND: J.S_PARTY, J.SIDE: 1, "title": J.PARTY, "lines": party})
+	var bands: Array = gathered["bands"]
+	if bands.size() > 1:
+		var rows: Array = []
+		for row: Dictionary in bands:
+			var distance := int(row["distance"])
+			rows.append({"name": String(row["name"]), "idle": J.IDLE_HANDS % int(row["idle"]),
+				"distance": "" if distance < 0 else (J.HERE if distance == 0 \
+					else (J.ONE_AWAY if distance == 1 else J.AWAY % distance)),
+				"chosen": int(row["entity"]) == int((f["band"] as Dictionary).get("entity", -1)),
+				"action": action(J.OP_BAND, {"entity": row["entity"]})})
+		out.append({J.KIND: J.S_WHO, J.SIDE: 1, "title": J.WHO, "rows": rows})
+	return out
+
+
+static func _kit_rows(gathered: Dictionary, kit: Dictionary, facts_only: bool) -> Array:
+	var f: Dictionary = gathered["facts"]
+	var band: Dictionary = f["band"]
+	var names: Dictionary = gathered["items"]
+	var selected: Dictionary = kit["selected"]
+	var out: Array = []
+	for entry_variant in kit["offered"]:
+		var entry: Dictionary = entry_variant
+		var id := String(entry.get(KitRoster.KIT_ID_KEY, ""))
+		var items: Array = []
+		var cover := KitRoster.coverage(entry, band, KitRoster.JOB_EXTRACT, f["staffed_crew"],
+			f["working_row"])
+		var crew := int(cover.get(KitRoster.COVERAGE_CREW, f["staffed_crew"]))
+		for item_variant in KitRoster.kit_item_ids(entry):
+			var item := String(item_variant)
+			var owned := DetailFormat.kit_units_owned(band, item)
+			if owned == DetailFormat.KIT_UNITS_UNSTATED:
+				continue
+			var held := mini(owned, crew)
+			items.append({"text": J.OF_ITEMS % [held, crew, _items_word(String(names.get(item, item)), crew)],
+				"held": held, "crew": crew})
+		out.append({"name": KitRoster.kit_display_name(entry), "chosen": entry == selected, "items": items,
+			"id": id, "tooltip": J.DEFAULT_KIT if id == KitRoster.default_kit_for(KitRoster.JOB_EXTRACT, f["deposit"],
+				String(f["default_kit"])) else "",
+			"enabled": not facts_only, "action": action(J.OP_KIT, {"id": id})})
+	return out
+
+
+static func _items_word(name: String, count: int) -> String:
+	var word := name.to_lower()
+	return word if count == 1 or word.ends_with(J.PLURAL_SUFFIX) else word + J.PLURAL_SUFFIX
+
+
+static func _party_lines(gathered: Dictionary) -> Array:
+	var f: Dictionary = gathered["facts"]
+	var view: Dictionary = f["party_view"]
+	var out: Array = []
+	if view.is_empty():
+		return out
+	var state := String(view.get("state", ""))
+	if state == ForecastQuery.STATE_PENDING:
+		out.append(_line(HudComposeVocab.WORK_PARTY_PENDING))
+		return out
+	if state == ForecastQuery.STATE_FAILED:
+		out.append(_line(HudComposeVocab.FORECAST_FAILED_FORMAT % String(view.get("error", "")), true))
+		return out
+	var answer: Dictionary = view.get("answer", {})
+	if not bool(answer.get("posts_a_party", false)):
+		return out
+	for text: String in DrawerComposeController.work_party_section_lines(answer):
+		out.append(_line(text))
+	return out
+
+
+static func _notes(gathered: Dictionary, take: Dictionary, facts_only: bool) -> Array:
+	var f: Dictionary = gathered["facts"]
+	var deposit: Dictionary = f["deposit"]
+	var material: String = f["material"]
+	var band: Dictionary = f["band"]
+	var chart: Dictionary = f["chart"]
+	var strip: Dictionary = gathered["strip"]
+	var lines: Array = []
+	if String(take["note"]) != "":
+		lines.append(_line(String(take["note"])))
+	if bool(take["overdraw"]):
+		lines.append(_line(LandPanelModel.sentence_case(HudComposeVocab.LOCAL_EXTRACT_OVERDRAW_NOTE), true,
+			String(HudDepositVocab.deposit_verdict(deposit, f["ladder"], f["working_row"])["text"])))
+	for row_variant in gathered["take"]["model"].get(DrawerComposeController.YIELD_MODEL_ROWS, []):
+		var settled: Dictionary = row_variant
+		if settled.has(SourceForecast.YIELD_ROW_AFTER) \
+				and String(settled.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == material:
+			lines.append(_line(J.SETTLES % [SourceForecast.format_magnitude(
+				float(settled[SourceForecast.YIELD_ROW_AFTER])), material]))
+	var home: Dictionary = gathered["take"]["home"]
+	if bool(home.get(DrawerComposeController.YIELD_MODEL_HOME_RATE, false)):
+		for row_variant in gathered["take"]["model"].get(DrawerComposeController.YIELD_MODEL_ROWS, []):
+			var row: Dictionary = row_variant
+			if String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == material:
+				lines.append(_line(HudDepositVocab.DEPOSIT_TAKE_AT_SOURCE_FORMAT % [
+					SourceForecast.format_magnitude(float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0))), material]))
+	if bool(chart.get("known", false)):
+		lines.append(_line(HudFormat.floor_hint(float(chart.get("floor", 0.0)), HudConst.LABOR_KIND_EXTRACT)))
+		var teaching: Dictionary = chart.get("teaching_note", {})
+		if String(teaching.get("text", "")) != "":
+			lines.append(_line(String(teaching["text"])))
+	else:
+		var verdict := HudDepositVocab.deposit_verdict(deposit, f["ladder"], f["working_row"])
+		lines.append(_line(String(verdict["text"])))
+		var runway := HudDepositVocab.runway_aside(deposit, f["working_row"])
+		if runway != "":
+			lines.append(_line(runway))
+	if String(f["cap_note"]) != "":
+		lines.append(_line(String(f["cap_note"])))
+	var preview: Dictionary = gathered["preview"]
+	if not preview.is_empty():
+		lines.append(_line(String(preview["text"]), bool(preview["warn"]), String(preview["tip"])))
+	var dig := HudWorkVocab.dig_load_line(f["working_row"], material) if bool(f["is_working"]) else ""
+	if dig != "":
+		lines.append(_line(dig))
+	for warning in strip.get(WorkStrip.M_WARN_LINES, []):
+		lines.append(_line(String(warning), true))
+	if String(strip.get(WorkStrip.M_INFO_TIP, "")) != "":
+		lines.append(_line(String(strip[WorkStrip.M_INFO_TIP])))
+	if String(strip.get(WorkStrip.M_HANDS_TO_BENCH, "")) != "":
+		lines.append(_line(String(strip[WorkStrip.M_HANDS_TO_BENCH]), true))
+	var row: Dictionary = strip.get(WorkStrip.M_ROW, {})
+	if String(row.get("foreign_build", "")) != "":
+		lines.append(_line(String(row["foreign_build"]), true))
+	if String(row.get("note", "")) != "":
+		lines.append(_line(String(row["note"]), true))
+	if String(row.get("muted_note", "")) != "":
+		lines.append(_line(String(row["muted_note"])))
+	# A leader's order for this material: the offer to hand it back, or that hand work counts toward it.
+	if bool(f["has_orders"]) and not facts_only:
+		if not bool(f["chief_owned"]):
+			lines.append(_line(HudOrdersVocab.OFFER_MATERIAL_FORMAT % [HudOrdersVocab.who(band), material],
+				false, "", {"word": J.HAND_IT % HudOrdersVocab.who_lower(band),
+				"action": action(J.OP_CLAIM, {"whole": true})}))
+		elif not bool(f["has_row"]):
+			lines.append(_line(BandOrdersSheets.no_row_words(band, material)))
+	return lines

@@ -16,6 +16,9 @@ const SHEET := "sheet"
 const CLEAR := "clear"
 ## `true` under `SMALL_BELOW`.
 const SMALL := "small"
+## The big view of one job: the room less the corner, the whole room in the small layout. Empty while
+## it is shut.
+const BIG := "big"
 ## `true` while the open card takes the whole room and the panel is not drawn.
 const CARD_FILLS := "card_fills"
 ## `true` while the open card stands over the events, which give way to it.
@@ -67,7 +70,7 @@ static func text_inset(small: bool) -> float:
 ## their rows.
 static func compute(canvas: Vector2, insets: Dictionary, events_height: float, corner: Vector2,
 		panel_open: bool, card_open: bool = false, columns: bool = true,
-		events_foot: float = 0.0) -> Dictionary:
+		events_foot: float = 0.0, big_open: bool = false) -> Dictionary:
 	var small := is_small(canvas)
 	var left := float(insets.get(SIDE_LEFT, 0.0))
 	var top := float(insets.get(SIDE_TOP, 0.0))
@@ -136,7 +139,21 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 	var want := clear.size.max(CLEAR_MIN).min(canvas)
 	clear = Rect2(clear.position.min(canvas - want).max(Vector2.ZERO), want)
 
+	var big := Rect2()
+	if big_open:
+		# The big view stands where the panel, the card and the events would, so none of them is drawn.
+		var big_width := room.size.x if small else maxf(room.size.x - corner.x, 0.0)
+		big = Rect2(room.position, Vector2(big_width, room.size.y))
+		events = Rect2(room.position, Vector2.ZERO)
+		sheet = Rect2(room.position, Vector2.ZERO)
+		card_fills = false
+		var free := Rect2(big.end.x, room.position.y, maxf(room.end.x - big.end.x, 0.0),
+			maxf(room.size.y - corner_rect.size.y, 0.0))
+		var free_size := free.size.max(CLEAR_MIN).min(canvas)
+		clear = Rect2(free.position.min(canvas - free_size).max(Vector2.ZERO), free_size)
+
 	return {
+		BIG: big,
 		ROOM: room,
 		PANEL_HIDES: Rect2(panel.position.x, hides_from, panel.size.x, panel.end.y - hides_from),
 		EVENTS: events,
@@ -147,7 +164,7 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 		CLEAR: clear,
 		SMALL: small,
 		CARD_FILLS: card_fills,
-		CARD_OVER_EVENTS: card_open and events.size.y > 0.0 and sheet_top < events.end.y,
+		CARD_OVER_EVENTS: card_open and not big_open and events.size.y > 0.0 and sheet_top < events.end.y,
 	}
 
 
@@ -157,7 +174,16 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 ## where the opened map stands wholly above the panel's words.
 static func compose(canvas: Vector2, insets: Dictionary, events_height: float, nav: Vector2, turn: Vector2,
 		separation: float, link: Vector2, map_asked: bool, panel_open: bool, card_open: bool = false,
-		columns: bool = true, events_foot: float = 0.0) -> Dictionary:
+		columns: bool = true, events_foot: float = 0.0, big_open: bool = false) -> Dictionary:
+	if big_open:
+		# The small layout gives the big view the whole room; elsewhere the corner stays as it is.
+		var stands := Vector2.ZERO
+		if not is_small(canvas):
+			stands = Vector2(maxf(nav.x, turn.x), nav.y + turn.y + (separation if nav.y > 0.0 and turn.y > 0.0 else 0.0))
+		var shut := compute(canvas, insets, 0.0, stands, false, false, columns, 0.0, true)
+		shut[MAP_OFFERED] = false
+		shut[NAV_SHOWN] = not is_small(canvas) and nav.y > 0.0
+		return shut
 	# Where the words and the card stand, which the corner does not decide.
 	var bare := compute(canvas, insets, events_height, Vector2.ZERO, panel_open, card_open, columns, events_foot)
 	var covered := is_small(canvas) and panel_open and not bool(bare[CARD_FILLS]) and nav.y > 0.0

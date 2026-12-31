@@ -19313,16 +19313,15 @@ func _render_work_row_click_states() -> void:
 	if not work_rows.is_empty():
 		await _press_row_with_pointer(work_rows[0])
 		await _settle()
-		_assert_band_panel("row click - a pointer press on a groundwork row opens the WORKING sheet",
-			_hud._drawercompose.is_compose_sheet_open() and _hud._compose.kind() == ComposeState.KIND_DEPOSIT)
-		_assert_band_panel("row click - …with a real anchor (%s)" % str(_hud._drawercompose._compose_anchor_rect()),
-			_sheet_anchor_is_set())
+		_assert_band_panel("row click - a pointer press on a groundwork row opens the WORKING's job (%s)"
+				% _hud._jobs.subject_key(),
+			_hud._jobs.is_open() and not _hud._drawercompose.is_compose_sheet_open())
 		_push_bands([_crew_split_band(CREW_SPLIT_MID_CREW, CREW_SPLIT_MID_KEEPERS, CREW_SPLIT_MID_KITTED),
 			_crew_split_other_band()])
 		await _settle()
 		_assert_band_panel("row click - …and it is STILL open after the next snapshot refresh",
-			_hud._drawercompose.is_compose_sheet_open() and _hud._compose.kind() == ComposeState.KIND_DEPOSIT)
-		_hud._drawercompose.close_compose_sheet()
+			_hud._jobs.is_open())
+		_hud._jobs.close()
 		await _settle()
 
 	# ---- the CHIP is not the row ----

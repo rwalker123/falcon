@@ -141,6 +141,32 @@ Pressing a job, on a hex or from a kind of work, fills the bottom panel with tha
 A setting applies as it is changed. A new job starts with the word "Start", since nothing is sent
 before that.
 
+**Where the rest of today's sheets goes.** Nothing below is a new rule or command.
+
+| Today | New home |
+|---|---|
+| The things on one hex | `‹ Wild tubers ›` steps through them. The ground's name is the first quiet word and goes back to the hex |
+| Which band does the job | Its name in the quiet words, a link where another band could do it. It opens the big view at **Who**, a list with each band's free hands and distance |
+| The link to a leader's whole kind of work | "the elders send them" in the quiet words |
+| Giving one place, or all of them, to the leader | "Let the elders" on a job gives that place; on a kind of work it gives them all |
+| Which plants to carry home | **Carry home** in the big view, one line a plant. In the panel "only flax" stands in the quiet words when some are left behind |
+| Leave the kill | Two words in the big view under **The party**: Carry it home · Leave it. The panel says "leaving the kill" |
+| Cancel a build | "Cancel" in **Improve**, in place of "Build" |
+| Sowing ground past the band's reach | The same panel headed "New farm": Hands, Crop, Kit, Priority, and "Start", dim until a crop is picked |
+| Who would leave which work | The line under Hands: "2 from Harvest". With nobody to come it says so and names the priority that would bring them |
+| Cannot hurt the herd, short of weapons | The Kit column in red; the whole sentence in the big view and on hover |
+| Moving camp with the herd | A word that turns on and off, and sends at once for a herd already hunted. The columns then say when hunters are sent |
+| Runway of stone, loads on the way, rot, what is learned, hands lent to a bench | Lines under the big view's **Next turns** |
+| Roads | A job like the others: Improve, Hands, Kept by, and "Stop keeping it" ending the heading line |
+| The first build of a store, rack or monument | Needs, Hands, Kept by, and "Build". When it cannot be built, the reason is the hover and the line under Needs |
+| Done, Applied | Go: a setting applies as it is changed |
+
+- **✕ and Esc step back one thing at a time** from the big view: big view, job, hex. ✕ in the panel lets the hex go.
+- **Forms (Scout, Trade, Split and the answers to other peoples) stand in the card on the left**, which holds
+  nothing else now. They need the map in sight to pick a place, and are too tall for the bottom panel.
+- **A store's hands and priority are shown only as far as the game has them today.** The picture shows controls
+  no command stands behind.
+
 - **A whole kind of work** (all the wood, stone, food or fodder a leader looks after) is what the order sheet
   was. Its row in the list opens it: hands and when the store is full, how much to keep, priority, a stepper
   through its places, and "Crew it all yourself". Its big view lists every place with its hands and yield, and
@@ -154,7 +180,7 @@ before that.
 - **The figure for each step of the ladder counts the tools for that step,** so 9 hands at "0.6 a hand"
   match the "+5.4 wood" beside them.
 - **Ward Focus** is a line under the ward's name, and a column in All wards.
-- **Scout, Trade, Split, Fetch** forms keep their contents and are restyled in the bottom panel.
+- **Fetch and Send** keep their contents in the big view.
 
 ## 5. What needs you, and the turn
 

@@ -4,6 +4,9 @@ paths:
   - "clients/godot_thin_client/src/scripts/ui/hud/ScreenLayoutController.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/LandPanel*.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/hud_land_panel_vocab.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/Job*.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/BigView.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/hud_job_vocab.gd"
   - "clients/godot_thin_client/tools/ui_preview/chapters/land_panel.gd"
   - "clients/godot_thin_client/src/scripts/ui/LookStyle.gd"
   - "clients/godot_thin_client/src/scripts/ui/GlassLayer.gd"
@@ -29,9 +32,14 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/GlassLayer.gd` | The panes under the surfaces (`assets/overlay/glass*.gdshader*`) |
 | `ui/hud/hud_painting_vocab.gd` | Which painting each selection wears |
 | `ui/hud/LandPanelModel.gd` | What the panel says, as a plain Dictionary; column order |
-| `ui/hud/LandPanel.gd` | The view: painting, names, verbs, columns, "N more", ✕ |
+| `ui/hud/LandPanel.gd` | The view: painting, names, verbs, columns, the column pager, ✕ |
 | `ui/hud/LandPanelController.gd` | Gathers the selection's facts, answers presses, owns when the detail card shows |
 | `ui/hud/hud_land_panel_vocab.gd` | Every word and number of the panel |
+| `ui/hud/JobController.gd` | Which job is open and whether its big view is; gathers its facts and answers its presses |
+| `ui/hud/JobModel.gd` | What a job's panel and big view say, as plain Dictionaries (deposits) |
+| `ui/hud/BigView.gd` | The big view: heading line, sections in one or two columns, scrolling |
+| `ui/hud/JobFloorChart.gd` | The floor chart in the new look, on `HarvestFloorChart`'s model and input |
+| `ui/hud/hud_job_vocab.gd` | Every word and number of a job |
 
 ## One layout owner
 
@@ -135,7 +143,6 @@ column's tooltip, or in the card.
   again when `panel_allowed_changed` fires.
 - **The stepper sets the row's Max** through `BandPanelController.set_source_max`, and shows only
   where one band of the player's works the job and no chief runs it.
-- **Only one `N more`**: the columns' own outranks the heading's.
 - **A herd's phase goes unsaid only when thriving** under predators or in a starving pen, whose verb reads
   `Send herders`. The Hunters / Herders hover carries the standing summary of the hunt.
 - **A rival's strength has a bar only beside our own figure.**
@@ -143,13 +150,26 @@ column's tooltip, or in the card.
   and the note moves to the hover.
 - **A name or side that does not fit** has a short form (`name_short`, `side_short`); the whole one
   is on hover.
-- **Columns are ordered** danger, warning, worked, open to work, plain facts, `Build` last. `N more` stands on
-  the names' row under the `✕`. A subject with no columns leaves only the heading strip.
+- **Columns are ordered** danger, warning, worked, open to work, plain facts, `Build` last. Columns that do not
+  fit are on pages (`‹ 1 of 2 ›` on the names' row); the page holds across snapshots and a new hex resets it. A
+  subject with no columns leaves only the heading strip.
 - **The model is rebuilt on a snapshot and the view patches nodes in place**, so a hover survives.
 - **A compose sheet with the detail card hidden** anchors on the band panel's card
   (`DrawerComposeController`).
 - `left_column_width()` is 0: the left column holds only the floating detail card, so neither the
   events nor the band panel make room for it.
+
+## One job
+
+A wood or stone working opens in this panel as a **job**; every other source still opens its compose sheet.
+
+- **The job's edits live in `ComposeState`.** On a working the band already cuts each change sends at once; on
+  one it does not, nothing is sent before `Start`. Closing the job drops what was composed.
+- **The heading line** is the material, `‹ ›` over the hex's workings, the ground as the way back, the band and
+  who sends the hands, then the verbs. A working the leader runs shows facts and `Crew it yourself`.
+- **The big view** is `ScreenLayout`'s `BIG` rect: the room less the corner, the whole room on a small screen.
+  The panel, card and events are not drawn under it.
+- **Esc** steps back one thing: big view, job, hex.
 
 ## The glass
 

@@ -63,6 +63,16 @@ const PIP_GAP := 6
 const PIP_COUNT := 5
 const TOOLTIP_PAD := Vector2(14, 10)
 
+## The mark under the chosen word of a few.
+const CHOSEN_UNDERLINE := 3.0
+const CHOICE_GAP := 14
+const CHOICE_META := &"look_choice"
+const PREV_GLYPH := "‹"
+const NEXT_GLYPH := "›"
+const PICK_GAP := 8
+## What an adjustable bar snaps to: a twentieth of its length.
+const BAR_SNAP := 0.05
+
 const CLOSE_GLYPH := "✕"
 const LOWER_GLYPH := "−"
 const RAISE_GLYPH := "+"
@@ -187,6 +197,20 @@ static func bar(value: float, maximum: float, mark: float = BAR_NO_MARK, tone: T
 	return control
 
 
+## Two or three words, the chosen one underlined gold.
+static func choices(size: int = LINK_SIZE) -> LookChoices:
+	var control := LookChoices.new()
+	control.font_px = size
+	return control
+
+
+## `‹ name ›`.
+static func pick(size: int = LINK_SIZE) -> LookPick:
+	var control := LookPick.new()
+	control.setup(size)
+	return control
+
+
 static func pips(filled: int = 0, count: int = PIP_COUNT) -> LookPips:
 	var control := LookPips.new()
 	control.set_values(filled, count)
@@ -254,6 +278,9 @@ static func underline_thickness(scale: float) -> float:
 class LookLink:
 	extends Button
 
+	## `true` draws no underline of its own (a choice carries its mark instead).
+	var plain := false
+
 	func _init() -> void:
 		mouse_entered.connect(queue_redraw)
 		mouse_exited.connect(queue_redraw)
@@ -263,7 +290,7 @@ class LookLink:
 			get_viewport().size_changed.connect(queue_redraw)
 
 	func _draw() -> void:
-		if disabled:
+		if disabled or plain:
 			return
 		var font := get_theme_font("font")
 		var size_px := get_theme_font_size("font_size")
@@ -324,10 +351,106 @@ class LookStepper:
 		LookStyle.set_link_enabled(raise_button, can_raise, raise_reason)
 
 
+## `words` is `[{word, chosen, enabled, reason, meta}]`; a press emits that word's `meta`.
+class LookChoices:
+	extends HBoxContainer
+
+	signal picked(meta: Variant)
+
+	var font_px := LINK_SIZE
+
+	func _init() -> void:
+		add_theme_constant_override("separation", CHOICE_GAP)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_words(words: Array) -> void:
+		while get_child_count() > words.size():
+			var extra := get_child(get_child_count() - 1)
+			remove_child(extra)
+			extra.queue_free()
+		for index in words.size():
+			if index >= get_child_count():
+				_add_word()
+			var button := get_child(index) as LookLink
+			var entry: Dictionary = words[index]
+			var chosen := bool(entry.get("chosen", false))
+			button.text = String(entry["word"])
+			button.set_meta(CHOICE_META, entry.get("meta"))
+			LookStyle.set_link_enabled(button, bool(entry.get("enabled", true)), String(entry.get("reason", "")))
+			if not button.disabled:
+				button.tooltip_text = String(entry.get("tooltip", ""))
+			var colour := INK if chosen else QUIET
+			for name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
+					"font_hover_pressed_color"]:
+				button.add_theme_color_override(name, colour)
+			button.plain = true
+			(button.get_child(0) as ColorRect).visible = chosen
+			button.queue_redraw()
+
+	## The word now chosen, `""` for none.
+	func chosen_word() -> String:
+		for child: Node in get_children():
+			if (child.get_child(0) as ColorRect).visible:
+				return (child as Button).text
+		return ""
+
+	func _add_word() -> void:
+		var button := LookStyle.link("", Callable(), font_px)
+		var mark := ColorRect.new()
+		mark.color = GOLD
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mark.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		mark.offset_top = -CHOSEN_UNDERLINE
+		button.add_child(mark)
+		button.pressed.connect(func() -> void: picked.emit(button.get_meta(CHOICE_META, null)))
+		add_child(button)
+
+
+## `‹ name ›`: the arrows step, the name opens the whole list.
+class LookPick:
+	extends HBoxContainer
+
+	signal stepped(direction: int)
+	signal opened
+
+	var prev_button: Button = null
+	var name_button: Button = null
+	var next_button: Button = null
+
+	func setup(size_px: int) -> void:
+		add_theme_constant_override("separation", PICK_GAP)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		prev_button = _arrow(PREV_GLYPH, -1)
+		name_button = LookStyle.link("", func() -> void: opened.emit(), size_px)
+		add_child(name_button)
+		next_button = _arrow(NEXT_GLYPH, 1)
+
+	func _arrow(glyph: String, direction: int) -> Button:
+		var button := Button.new()
+		button.text = glyph
+		LookStyle._dress_button(button, LookStyle.text_font(), STEPPER_GLYPH_SIZE)
+		button.custom_minimum_size = Vector2(STEPPER_HIT.x * 0.6, STEPPER_HIT.y)
+		button.pressed.connect(func() -> void: stepped.emit(direction))
+		add_child(button)
+		return button
+
+	func set_pick(label: String, can_step: bool, can_open: bool) -> void:
+		name_button.text = label
+		LookStyle.set_link_enabled(name_button, can_open)
+		prev_button.visible = can_step
+		next_button.visible = can_step
+		name_button.queue_redraw()
+
+
 ## A square-ended bar with an optional mark.
 class LookBar:
 	extends Control
 
+	## Pressing or dragging an `adjustable` bar asks for that fraction, snapped to `BAR_SNAP`.
+	signal asked(fraction: float, committed: bool)
+
+	var adjustable := false
+	var _dragging := false
 	var _fraction := 0.0
 	var _mark := BAR_NO_MARK
 	var _fill := STRAW
@@ -341,6 +464,36 @@ class LookBar:
 		_mark = clampf(mark / maximum, 0.0, 1.0) if maximum > 0.0 and mark >= 0.0 else BAR_NO_MARK
 		_fill = SHORT if tone == Tone.DANGER else STRAW
 		queue_redraw()
+
+	func set_adjustable(value: bool) -> void:
+		adjustable = value
+		mouse_filter = Control.MOUSE_FILTER_STOP if value else Control.MOUSE_FILTER_PASS
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if value else Control.CURSOR_ARROW
+
+	## The mark as a fraction of the bar, `BAR_NO_MARK` without one.
+	func mark_fraction() -> float:
+		return _mark
+
+	func _gui_input(event: InputEvent) -> void:
+		if not adjustable:
+			return
+		var button := event as InputEventMouseButton
+		if button != null and button.button_index == MOUSE_BUTTON_LEFT:
+			_dragging = button.pressed
+			_ask(button.position.x, not button.pressed)
+			accept_event()
+			return
+		var motion := event as InputEventMouseMotion
+		if motion != null and _dragging:
+			_ask(motion.position.x, false)
+			accept_event()
+
+	func _ask(x: float, committed: bool) -> void:
+		var fraction := snappedf(clampf(x / maxf(size.x, 1.0), 0.0, 1.0), BAR_SNAP)
+		if not committed:
+			_mark = fraction
+			queue_redraw()
+		asked.emit(fraction, committed)
 
 	func _draw() -> void:
 		var top := (size.y - BAR_HEIGHT) * 0.5

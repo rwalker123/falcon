@@ -1210,7 +1210,7 @@ func _tile_terrain_lines(tile_info: Dictionary,
     for deposit_variant in Array(tile_info.get("deposits", [])):
         if deposit_variant is Dictionary:
             var working: Dictionary = deposit_variant
-            # **THE ROW IS THE DOOR TO ITS WORKING'S SHEET** where the retired button would have shown, and
+            # **THE ROW IS THE DOOR TO ITS WORKING'S JOB** where the retired button would have shown, and
             # that button's standing summary now rides the row: its `⚠` on the crew clause, every line of it
             # on the row's hover.
             var deposit_start := lines.size()

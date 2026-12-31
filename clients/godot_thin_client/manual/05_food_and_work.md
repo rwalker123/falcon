@@ -18,6 +18,8 @@ Select a herd or a tile, then choose **Assign hunters â–¸**, **Assign herders â–
 
 You can also drag the floor line on the chart.
 
+Wood and stone do not use a sheet. Click **Wood** or **Stone** in the hex's panel. Wood has the same floor under the words **Leave standing**: **Everything**, **Best** and **Learning**. Stone never grows back, so it shows what is **Left**.
+
 Every place your people work shows them at it on the map, including fields sown away from a gathering site. The number on each is how many work there (**N** changes what is shown). A small tag appears on a place when its next step is ready or being built.
 
 Once a place is worked, the game manages its crew. You set the **maximum** number of workers and the **priority**: High jobs get their people first, then Normal, then Low. **Stop working here** ends the work.

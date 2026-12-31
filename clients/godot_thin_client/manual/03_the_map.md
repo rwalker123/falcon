@@ -58,11 +58,12 @@ Click a hex and a panel rises along the foot of the map, over a painting of that
 
 Its heading names what you have selected. When more than one thing is on the hex, the others stand beside it in fainter letters: click a name to select it, or click the hex again. The land's name is followed by a few words about it.
 
-Under the heading are up to five columns, each one job or thing on the hex: the plants, wood, stone, stores, a sacred site, a road, grazing, a herd. A column about to lose something comes first and is written in red (*farm lost in 2 turns*). A job that only needs a look says so in plain letters: *10 sleds short*, a plant patch *slipping*, a herd *drifting* (animals wander off), hands *taking too much* (more than grows back), *too many* hands, a store *out of reach*, *food spoiling*. What does not fit stands behind **N more**. Stores you could build and have not stand together under **Build**.
+Under the heading are up to five columns, each one job or thing on the hex: the plants, wood, stone, stores, a sacred site, a road, grazing, a herd. A column about to lose something comes first and is written in red (*farm lost in 2 turns*). A job that only needs a look says so in plain letters: *10 sleds short*, a plant patch *slipping*, a herd *drifting* (animals wander off), hands *taking too much* (more than grows back), *too many* hands, a store *out of reach*, *food spoiling*. What does not fit is on the next page: press **‹** or **›** beside *1 of 2*. Stores you could build and have not stand together under **Build**.
 
 - **The big figure** is how many people work it, with what they bring a turn beside it (*11 hands, +6.8 food*). Where nobody works it, the figure is what is there (*30 here*).
 - **A herd or pen your people work** has its own **Hunters** or **Herders** column, apart from the animals.
 - **Click a column's name** to choose who works it.
+- **Wood and stone** open in the same panel: how many hands, what to leave standing (or what is left), the kit and the priority. **‹** and **›** by the name step through what the hex holds, and the ground's name goes back. Click the material's name for the whole job, with its chart, the next turns and the improvements. A new job starts when you press **Start**; a running one changes as you set it. **Esc** goes back one step at a time.
 - **At most − +** sets the most people your band may put on that job. It shows when one band works the job and you send its people yourself.
 - **Point at a column** for the rest of what is known about it.
 

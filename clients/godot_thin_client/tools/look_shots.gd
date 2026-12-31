@@ -39,6 +39,13 @@ const RIVAL_ARMY := "rival_army"
 ## The detail card open over a hex with several jobs, and a compose sheet hung from a column of the panel.
 const DETAIL_CARD := "detail_card"
 const COLUMN_SHEET := "column_sheet"
+## A wood or stone job, in the panel and in the big view: one the band cuts, and one it has not started.
+const JOB := "job"
+const JOB_BIG := "job_big"
+const NEW_JOB := "new_job"
+const NEW_JOB_BIG := "new_job_big"
+const JOB_ON := {JOB: "wood_or_stone", JOB_BIG: "wood_or_stone", NEW_JOB: "new_working",
+	NEW_JOB_BIG: "new_working"}
 ## The `Split` form, opened from the panel's own verb.
 const SPLIT_FORM := "split_form"
 ## The detail card over one subject: the picture's name to the selection it is opened on.
@@ -55,7 +62,7 @@ const KINDS: Array[String] = [
 	"wild_herd", "pen", "store", "sacred_site", "rival_band", "remembered", "unexplored",
 	DETAIL_CARD, "detail_card_band", "detail_card_herd", "detail_card_rival", COLUMN_SHEET, SPLIT_FORM,
 	"canned_food", "canned_morale", "canned_farm_lost", "canned_starving_pen", "canned_rival_army",
-	"canned_remembered",
+	"canned_remembered", JOB, JOB_BIG, NEW_JOB, NEW_JOB_BIG,
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY,
 ]
@@ -220,6 +227,9 @@ func _find_selections() -> Dictionary:
 	for canned: String in CANNED_ON:
 		if found.has(CANNED_ON[canned]):
 			found[canned] = found[CANNED_ON[canned]]
+	for job: String in JOB_ON:
+		if found.has(JOB_ON[job]):
+			found[job] = found[JOB_ON[job]]
 	return found
 
 
@@ -256,6 +266,8 @@ func _kinds_at(tile: Vector2i, farmed: Dictionary, dug: Dictionary, stores: Dict
 	var deposits: Array = info.get("deposits", [])
 	if dug.has(tile):
 		kinds.append("wood_or_stone")
+	elif not deposits.is_empty():
+		kinds.append("new_working")
 	var jobs := deposits.size()
 	jobs += 1 if info.has("patch_current_rung") else 0
 	jobs += 1 if float(info.get("graze_capacity", 0.0)) > 0.0 else 0
@@ -297,7 +309,7 @@ func _store_tiles(snapshot: Dictionary) -> Dictionary:
 
 func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	if tile != NONE:
-		var subject := String(CARD_OF.get(kind, CANNED_ON.get(kind, kind)))
+		var subject := String(CARD_OF.get(kind, CANNED_ON.get(kind, JOB_ON.get(kind, kind))))
 		_select(tile, String(OCCUPANT_OF.get(subject, LAND)), subject)
 	await _settle()
 	_clear_the_screen()
@@ -313,6 +325,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		hud.set_detail_card_open(true)
 	elif kind == COLUMN_SHEET:
 		_press_first_door(hud)
+	elif JOB_ON.has(kind):
+		await _open_job(hud, kind == JOB_BIG or kind == NEW_JOB_BIG)
 	await _settle()
 	if CANNED_ON.has(kind):
 		_feed_canned(hud, kind)
@@ -330,6 +344,7 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		return
 	print("%s: %s %s" % [TAG, path, "" if tile == NONE else str(tile)])
 	hud.close_compose_sheet()
+	hud.close_job()
 	hud.close_detail_card()
 	if kind == RIVAL_ARMY:
 		_press_escape()
@@ -423,6 +438,24 @@ func _press_verb(hud: HudLayer, verb_id: StringName) -> void:
 			button.pressed.emit()
 			return
 	_fail("no '%s' verb to press on this band" % word)
+
+
+## Open the first wood or stone column's job, and its big view when asked.
+func _open_job(hud: HudLayer, big: bool) -> void:
+	var view: LandPanel = (hud.get("_landpanel") as LandPanelController).view
+	var jobs := hud.get("_jobs") as JobController
+	for column: Dictionary in view.model().get("columns", []):
+		var meta := String((column.get("name_action", {}) as Dictionary).get("meta", ""))
+		var parts := HudDisclosureVocab.parse_door_meta(meta)
+		if not parts.is_empty() and String(parts[0]) == HudDisclosureVocab.DOOR_KIND_DEPOSIT:
+			view.action_requested.emit(column["name_action"], view.column_control(String(column["id"])))
+			break
+	if not jobs.is_open():
+		_fail("no wood or stone column on this hex")
+		return
+	await _settle()
+	if big:
+		jobs.open_big()
 
 
 ## Press the first column name that opens a sheet.
