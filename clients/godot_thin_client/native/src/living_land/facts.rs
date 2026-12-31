@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::compose::{
-    fence_sides, is_tree, CampInput, CampSize, Deposit, HerdInput, HexInput, Keep, PenTile,
+    fence_sides, is_tree, CampInput, CampSize, Deposit, HerdInput, HexInput, Keep, Mouth, PenTile,
     PlantRung, Plants, Raised, Sacred, StoneRung, Store, Wonder, WoodRung, MOST_CAMPS,
 };
 use super::traffic::Hex;
@@ -18,6 +18,9 @@ use super::{hex_distance, neighbour};
 
 /// Terrain ids (`sim_schema::TerrainType`) under water.
 const WATER: [i32; 6] = [0, 1, 2, 3, 4, 37];
+/// The terrain ids of a karst cavern mouth and a sinkhole field: every one the player knows shows its opening.
+const CAVERN: i32 = 34;
+const SINKHOLE: i32 = 35;
 /// Terrain ids whose trees are conifers.
 const COLD: [i32; 9] = [13, 14, 20, 21, 22, 23, 24, 25, 26];
 
@@ -252,6 +255,18 @@ impl Facts {
         }
     }
 
+    /// The opening in the ground of a hex the player has seen, now or before.
+    fn known_mouth(&self, at: Hex) -> Option<Mouth> {
+        if self.sight_at(at) == Sight::Unknown {
+            return None;
+        }
+        match self.terrain_at(at)? {
+            CAVERN => Some(Mouth::Cave),
+            SINKHOLE => Some(Mouth::Sinkhole),
+            _ => None,
+        }
+    }
+
     pub fn water(&self) -> Vec<bool> {
         self.terrain.iter().map(|t| WATER.contains(t)).collect()
     }
@@ -300,6 +315,15 @@ impl Facts {
             hexes: HashMap::new(),
         };
         let mut foreign: HashMap<Hex, i32> = HashMap::new();
+
+        // A cave mouth or a sinkhole is part of the ground: every known one is drawn, with anything else on it or not.
+        for row in 0..self.size.1 {
+            for col in 0..self.size.0 {
+                if self.known_mouth((col, row)).is_some() {
+                    board.at((col, row));
+                }
+            }
+        }
 
         let sites: HashSet<Hex> = self.sites.iter().copied().collect();
         let mut gathering: HashMap<Hex, (u32, &str)> = HashMap::new();
@@ -518,6 +542,7 @@ impl Board<'_> {
                 seen: facts.sight_at(at) == Sight::Seen,
                 cold: COLD.contains(&terrain),
                 water: WATER.contains(&terrain),
+                mouth: facts.known_mouth(at),
                 ..Default::default()
             }
         })
@@ -602,6 +627,33 @@ mod tests {
         let lead = |i: usize| shown[i].plants.as_ref().unwrap().species[0].clone();
         assert_eq!(lead(0), "hazel", "a tree does not name a gathering ground");
         assert_eq!(lead(1), "oak_mast", "unless it is what they gather");
+    }
+
+    #[test]
+    fn every_known_cavern_and_sinkhole_has_a_hex_and_an_unexplored_one_has_none() {
+        let mut f = facts(Sight::Seen);
+        for (col, terrain, sight) in [
+            (1, CAVERN, Sight::Seen),
+            (2, CAVERN, Sight::Remembered),
+            (3, CAVERN, Sight::Unknown),
+            (4, SINKHOLE, Sight::Remembered),
+            (5, SINKHOLE, Sight::Unknown),
+        ] {
+            f.terrain[col] = terrain;
+            f.sight[col] = sight;
+        }
+        let shown = f.picture().hexes;
+        assert_eq!(
+            shown
+                .iter()
+                .map(|h| (h.col, h.seen, h.mouth))
+                .collect::<Vec<_>>(),
+            [
+                (1, true, Some(Mouth::Cave)),
+                (2, false, Some(Mouth::Cave)),
+                (4, false, Some(Mouth::Sinkhole))
+            ]
+        );
     }
 
     #[test]

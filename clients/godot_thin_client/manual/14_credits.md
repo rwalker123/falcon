@@ -15,7 +15,6 @@
 | Carts and wagons | Ox cart, horse drawn carriage and buckboard passing by, by craigsmith -- https://freesound.org/s/437078/, https://freesound.org/s/437076/ and https://freesound.org/s/437091/ -- License: Creative Commons 0 |
 | Seals | seals_fishermans_wharf_san_francisco.mp3 by polymorpheva -- https://freesound.org/s/91560/ -- License: Creative Commons 0 |
 | Wolf and elk | The US National Park Service |
-| Geese | The US Fish and Wildlife Service |
 | Mammoth | An elephant recorded by Info-farmer, from Wikimedia Commons. Slowed down for the game |
 | Land, water, people, crafts and the other animals | Joseph Sardin, bigsoundbank.com |
 

@@ -293,6 +293,10 @@ Keep this painting exactly as it is: same freshwater marsh, pools, channels, hil
 Reference: a3b01a2a-b381-4da6-b39b-4afba29ff93d
 Keep this painting exactly as it is: same marsh, pools, channels, hills, sky, light and dark foreground, and the same reddish-brown antelopes unchanged. Change only the colour of the plants: all the golden and brown reeds and grass become deep lush green reeds, sedge and moss, a dark rich green overall, with only a few yellowish tips. No writing, no border.
 
-== fowl ==
+== fowl (ducks and geese; not shipped, kept for #1246) ==
 Reference: a0ea6916-806c-4d13-abdd-604d20c80893
 Keep this painting exactly as it is: same marsh, pools, channels, hills, sky, light and dark foreground, and the same ducks and geese. Change two things. The plants: all the golden and brown reeds and grass become deep lush green reeds, sedge and moss, a dark rich green overall, with only a few yellowish tips. The birds: make the ones in the middle distance about twice as large so they read clearly. No writing, no border.
+
+== fowl ==
+Reference: bf46aa77-5c12-43af-a908-cf58d5b1a378
+Same painter, same green freshwater marsh, light, camera height and dark foreground as the reference. Add a flock of about twenty-five wild chickens, red junglefowl: a few roosters with golden-orange neck feathers, dark green-black arched tails and red combs, and many small plain brown hens, walking, scratching and pecking on a low dry grassy bank between the pools, across the middle distance and left of centre, several much closer and larger so they read clearly, one rooster standing tall with its head up. No ducks, no geese, no birds on the water, no birds flying, no people, no fence, no buildings, no writing, no border.

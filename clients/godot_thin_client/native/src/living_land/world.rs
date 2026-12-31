@@ -690,7 +690,8 @@ impl Placed {
                 squeeze: p.squeeze,
                 sway: (p.sways && !f.still).then_some(p.seed),
                 shade: p.shade,
-                shadow: p.rank != Rank::Fence, // a round shadow under a slanting run would lie across the grass
+                // A round shadow under a slanting run would lie across the grass, and a pit casts none.
+                shadow: p.rank != Rank::Fence && !p.flat,
                 order: Some(cy + p.y + p.lift),
             };
             canvas.still(p.still, x, y, size * grown * up, look);

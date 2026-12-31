@@ -28,6 +28,8 @@ const TAIGA := 13
 const HILLS := 24
 const BADLANDS := 28
 const SEA := 1
+const CAVERN := 34
+const SINKHOLE := 35
 const RIVAL := 3
 const BAND := 71
 const CHANNEL := "sentiment"
@@ -237,6 +239,31 @@ const SHARED := [
 	[22, 5, {"camp": "nomadic", "with": ["nomadic", "camp"], "wonder": "great_peak"}],
 ]
 
+## Cave mouths and sinkholes, on a map of their own: bare, under every camp size and with what else a hex holds.
+const CAVES := [
+	[27, 17, {"cave": true}],
+	[29, 17, {"cave": true, "camp": "town", "granary": true}],
+	[31, 17, {"cave": true, "herd": "Wild Goats", "hunters": 2}],
+	[33, 17, {"cave": true, "stone": 900.0}],
+	[35, 17, {"cave": true, "stone": 900.0, "crew": 4}],
+	[27, 19, {"cave": true, "camp": "nomadic", "rack": true}],
+	[29, 19, {"cave": true, "camp": "city", "storehouse": "standing"}],
+	[31, 19, {"cave": true, "granary": true}],
+	[33, 19, {"cave": true, "wood": 600.0, "crew": 3}],
+	[35, 19, {"cave": true, "camp": "village", "with": ["nomadic"]}],
+	[27, 21, {"sinkhole": true}],
+	[29, 21, {"sinkhole": true, "camp": "town", "granary": true}],
+	[31, 21, {"sinkhole": true, "herd": "Wild Goats", "hunters": 2}],
+	[33, 21, {"sinkhole": true, "stone": 900.0}],
+	[35, 21, {"sinkhole": true, "stone": 900.0, "crew": 4}],
+	[27, 23, {"sinkhole": true, "camp": "nomadic", "rack": true}],
+	[29, 23, {"sinkhole": true, "camp": "city", "storehouse": "standing"}],
+	[31, 23, {"sinkhole": true, "granary": true}],
+	[33, 23, {"sinkhole": true, "wood": 600.0, "crew": 3}],
+	[35, 23, {"sinkhole": true, "camp": "village", "with": ["nomadic"], "stone": 900.0}],
+]
+const CAVE_ZOOMS := {"caves_play": 50.0, "caves_close": 130.0}
+
 ## Camps of every size with their crews at work, on a map of their own: the stone and the hands must stand in plain
 ## sight beside the longhouse, the storehouse, the name and the food dot. The last two hexes lie in front of a basin,
 ## whose birds circle over their roofs and workers.
@@ -307,6 +334,7 @@ func _board() -> void:
 	await _shoot("living_board_close_top_right")
 	await _check_shared()
 	await _shoot_at_work()
+	await _shoot_caves()
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	_check("no label is drawn with both layers off", _map._living_marks.labels_drawn.is_empty())
 	_check("and no badge", _map.source_badge_rects().is_empty())
@@ -410,6 +438,26 @@ func _shoot_at_work() -> void:
 		for i in BIRD_FRAME_GAP:
 			await get_tree().process_frame
 		await _shoot("living_birds_%d" % n)
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+	for i in COST_FRAMES:
+		await get_tree().process_frame
+
+func _shoot_caves() -> void:
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot(CAVES)))
+	_look_at(Vector2(31.0, 18.0), CAVE_ZOOMS["caves_play"])
+	for i in COST_FRAMES:
+		await get_tree().process_frame   # the camps come up over a second or so
+	await _shoot("living_caves_play")
+	_look_at(Vector2(29.0, 18.0), CAVE_ZOOMS["caves_close"])
+	await _shoot_grown("living_caves_close_west")
+	_look_at(Vector2(33.0, 18.0), CAVE_ZOOMS["caves_close"])
+	await _shoot_grown("living_caves_close_east")
+	_look_at(Vector2(31.0, 22.0), CAVE_ZOOMS["caves_play"])
+	await _shoot_grown("living_pits_play")
+	_look_at(Vector2(29.0, 22.0), CAVE_ZOOMS["caves_close"])
+	await _shoot_grown("living_pits_close_west")
+	_look_at(Vector2(33.0, 22.0), CAVE_ZOOMS["caves_close"])
+	await _shoot_grown("living_pits_close_east")
 	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
 	for i in COST_FRAMES:
 		await get_tree().process_frame
@@ -822,6 +870,10 @@ func _board_snapshot(board: Array = BOARD) -> Dictionary:
 		var owned := {"has_owner": true, "owner": int(here.get("owner", HudConst.PLAYER_FACTION_ID))}
 		if here.has("sea"):
 			terrain[at["y"] * COLS + at["x"]] = SEA
+		if here.has("cave"):
+			terrain[at["y"] * COLS + at["x"]] = CAVERN
+		if here.has("sinkhole"):
+			terrain[at["y"] * COLS + at["x"]] = SINKHOLE
 		if here.has("grow"):
 			var rung := String(here.get("plant", "plant:wild"))
 			var kept := rung != "plant:wild"

@@ -504,3 +504,27 @@ same size and position in the frame, same camera, same colours, same windows, do
 Change one thing only: add a sturdy square chimney of pale grey-brown stone with a dark open top, rising from the ridge
 of the roof near its right-hand end, about a fifth of the building's height above the ridge, lit from the top-left like
 the rest. No smoke. One object, centred, empty margin around it, no text, no ground plate, no cast shadow.
+
+== art/places.png, cells 2 and 3: the cave ==
+
+(google/gemini-nano-banana-3, 1024 x 1024, two pictures, cut out of the white and laid into the sheet.)
+
+One single game map object on a plain flat pure white background: a low wide rise of pale cream-grey limestone with
+one big dark arched cave opening in its front face, seen from a high three-quarter view from above, as in a strategy
+game map. A few fallen rocks at the foot of the opening and a little dry straw-coloured and olive grass on top of the
+rise. The cave opening is large, clearly a cave going into the rock sideways, nearly black inside with a soft edge,
+and takes up almost half the width of the rise. Compact, wider than tall, bold clear shape that still reads when shown
+very small. Soft light from the upper left. Hand-painted, painterly game art, warm natural colours. No people, no
+animals, no ground around it, no cast shadow, no text, no frame.
+
+== art/places.png, cell 4: the sinkhole ==
+
+(The same way as the cave.)
+
+One single game map object on a plain flat pure white background: one natural sinkhole, a wide round pit in the ground
+with steep broken walls of pale cream-grey limestone going down into deep shadow, seen from a high three-quarter view
+from above, as in a strategy game map. The far wall is clearly visible with its layers of rock, the bottom is nearly
+black. A thin ragged rim of golden-olive grass goes all the way round the pit, with a few fallen rocks. The pit is an
+ellipse, wider than tall, bold clear shape that still reads when shown very small. Soft light from the upper left.
+Hand-painted, painterly game art, warm natural colours. No people, no animals, no wide ground around it, no cast shadow,
+no text, no frame.

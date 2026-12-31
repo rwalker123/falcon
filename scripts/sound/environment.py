@@ -64,7 +64,10 @@ SOURCES = {
     "stone": KEPT / "stone.flac",  # qubodup, Freesound 184383, CC0: all 10 seconds
     "stag": KEPT / "stag.flac",  # naturenotesuk, Freesound 757773, CC Attribution 4.0: four bouts of its 148 seconds
     "elephant": COMMONS.format("4/40/Elephant_voice_-_trumpeting.ogg"),  # Info-farmer, CC0
-    "geese": COMMONS.format("a/aa/Geese_Honking_%28loud%29.ogg"),  # US Fish and Wildlife Service, public domain
+    "hens_a": BIGSOUNDBANK.format("0978"),
+    "hens_b": BIGSOUNDBANK.format("0975"),
+    "hens_c": BIGSOUNDBANK.format("0977"),
+    "rooster": BIGSOUNDBANK.format("0104"),
 }
 
 STONE_BLOWS = (.4, 1.25, 2.1, 2.9, 3.7, 4.5, 5.35, 6.15, 6.9, 7.65, 8.45, 9.15, 9.95, 10.65)  # the last is the end
@@ -405,13 +408,18 @@ def marsh_grazer():
     return [slower(x, f) for x, f in zip(goat(), (.62, .66, .6))]
 
 
-def geese():
-    return [fade(band(cut("geese", a, b), 250, 7000), .3, .8) for a, b in ((0, 4.5), (4, 8.2))]
+HEN_CALLS = (("hens_a", 17.2, 19.4), ("hens_b", 10.4, 14.6), ("hens_c", 23.7, 25.4))
+
+
+def fowl():
+    """Three hens and one rooster."""
+    crow = fade(band(cut("rooster", 1.3, 4.6), 200, 7000), .05, .4)
+    return [fade(band(cut(n, a, b), 200, 7000), .05, .3) for n, a, b in HEN_CALLS] + [crow]
 
 
 BEDS = [sea, grass, forest, marsh, bare, river, fireside, village, town, city]
 WORK = [cutting_wood, breaking_stone, knapping, tanning, bone_working, woodworking, weaving]
-CALLS = [wolf, mammoth, elk, deer, boar, seal, horse, aurochs, sheep, goat, geese, grouse,
+CALLS = [wolf, mammoth, elk, deer, boar, seal, horse, aurochs, sheep, goat, fowl, grouse,
          steppe_runner, marsh_grazer]
 
 

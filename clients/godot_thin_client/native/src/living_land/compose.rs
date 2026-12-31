@@ -159,6 +159,15 @@ pub struct PenTile {
     pub grazing: Option<(String, f32)>,
 }
 
+/// The openings a terrain has in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mouth {
+    /// A karst cavern mouth: a low rise with a dark arch.
+    Cave,
+    /// A pit in the ground. Nobody and nothing stands on it.
+    Sinkhole,
+}
+
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct HexInput {
     pub col: i32,
@@ -169,6 +178,8 @@ pub struct HexInput {
     pub cold: bool,
     /// Plants here stand in water, so nothing is laid on the ground.
     pub water: bool,
+    /// An opening in the ground: the hex shows it, unless a wonder stands there.
+    pub mouth: Option<Mouth>,
     pub plants: Option<Plants>,
     pub wood: Option<Deposit<WoodRung>>,
     pub stone: Option<Deposit<StoneRung>>,
@@ -239,6 +250,8 @@ pub struct Prop {
     pub fixed: bool,
     /// Stands for the thing a mark names, so it is never taken away.
     pub lead: bool,
+    /// Sunk into the ground, so it casts no shadow.
+    pub flat: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -531,6 +544,32 @@ const STONE_ART: [&[&str]; 4] = [
     &["knoll"],
     &["knoll"],
 ];
+/// The two paintings of a cave mouth, and the one of a sinkhole.
+const CAVES: [&str; 2] = ["cave", "cave2"];
+const SINKHOLE: &str = "sinkhole";
+const MOUTHS: [&str; 3] = [CAVES[0], CAVES[1], SINKHOLE];
+/// An opening as (x, y, size). With the hex to itself it is the subject, and stands near the middle.
+const CAVE_ALONE: Spot = (0.0, 0.32, 1.12);
+const PIT_ALONE: Spot = (0.0, 0.3, 0.95);
+/// In company it stands at the back. A cave: right of the big building and of wood's left side, left of a crew's digging,
+/// in the middle where both take a side. Among bands that share the hex it stands over their stores' spots.
+const CAVE_BACK_RIGHT: Spot = (0.52, -0.42, 0.6);
+const CAVE_BACK_LEFT: Spot = (-0.42, -0.38, 0.6);
+const CAVE_BACK_MIDDLE: Spot = (0.0, -0.48, 0.6);
+const CAVE_AMONG_THREE: Spot = (-0.32, -0.46, 0.6);
+/// A sinkhole takes a back corner the same way, and is smaller.
+const PIT_BACK_RIGHT: Spot = (0.52, -0.42, 0.5);
+const PIT_BACK_LEFT: Spot = (-0.52, -0.42, 0.5);
+const PIT_BACK_MIDDLE: Spot = (0.0, -0.52, 0.5);
+/// How much ground round an opening nothing is planted on, as a share of its size.
+const MOUTH_CLEAR: f32 = 0.5;
+/// What counts as standing on a pit: how much of a thing's painted width is its footing, how deep a footing is, and how
+/// far to either side of a person's middle their feet are.
+const FOOTING: f32 = 0.3;
+const FOOT_DEPTH: f32 = 0.04;
+const FEET_REACH: f32 = 0.09;
+/// How many steps of [`ASIDE`] each way something standing on a pit looks for other ground.
+const OFF_PIT_STEPS: i32 = 20;
 /// Capacity at which wood is a pair of trees, and at which it fills the hex.
 const COPSE: f32 = 180.0;
 const FOREST: f32 = 400.0;
@@ -737,7 +776,13 @@ const AMONG_BIG_BUILDINGS: Spots = [
     (-0.68, -0.12, 0.42),
     (0.64, -0.3, 0.42),
 ];
+/// In front of an opening that has nothing else to share the hex with.
+const BEFORE_A_MOUTH: Spots = [(0.0, 0.62, 0.6), (0.0, 0.66, 0.66), (0.0, 0.64, 0.66)];
+const BEFORE_A_MOUTH_IN_PAIR: Spots = [(-0.36, 0.6, 0.52), (-0.36, 0.62, 0.55), (0.36, 0.62, 0.55)];
 const AMONG_TWO_CAMPS: Spots = [(-0.56, 0.34, 0.4), (-0.56, 0.34, 0.4), (0.42, -0.22, 0.4)];
+/// Two camps round an opening, which takes the back right that the storehouse has elsewhere.
+const AMONG_TWO_CAMPS_BY_A_MOUTH: Spots =
+    [(-0.56, 0.34, 0.4), (-0.56, 0.34, 0.4), (0.66, -0.07, 0.34)];
 const AMONG_THREE_CAMPS: Spots = [(-0.64, 0.48, 0.4), (-0.6, 0.52, 0.4), (0.64, 0.2, 0.4)];
 
 /// How near a store's foot a house's foot may stand before the house gives way to it.
@@ -749,6 +794,9 @@ const STORE_TAKES_HOUSE: f32 = 0.28;
 struct Placement {
     food: Option<Spot>,
     storehouse: Option<Spot>,
+    /// Settled here because a store's choice is made on the hex composed without its stores, which the opening
+    /// counts as company.
+    mouth: Option<(Mouth, Spot)>,
 }
 
 fn spot_of(h: &HexInput, placed: &Placement, store: Store) -> Spot {
@@ -834,8 +882,13 @@ fn untouched<R: Copy>(d: &Deposit<R>, workers: u32) -> Deposit<R> {
 /// no more than a fifth of the picture and hide nobody working, else the one covered least.
 fn place_stores(h: &HexInput, atlas: &Atlas) -> Placement {
     let wanted = food_store(h).is_some() || h.storehouse.is_some();
-    if !wanted || (h.stone.is_none() && h.wood.is_none()) {
-        return Placement::default();
+    let mouth = mouth_spot(h);
+    let mut out = Placement {
+        mouth,
+        ..Placement::default()
+    };
+    if !wanted || (h.stone.is_none() && h.wood.is_none() && mouth.is_none()) {
+        return out;
     }
     // Once with nobody on it, which keeps every tree (a crew's ground is cleared of whatever hides them), and once with a full crew,
     // for where the people stand.
@@ -849,17 +902,28 @@ fn place_stores(h: &HexInput, atlas: &Atlas) -> Placement {
             storehouse: None,
             ..h.clone()
         };
-        compose_placed(&h, atlas, &Placement::default())
+        let placed = Placement {
+            mouth,
+            ..Placement::default()
+        };
+        compose_placed(&h, atlas, &placed)
     };
     let (idle, crewed) = (dry(0), dry(WORK_STORE_CREW));
     let houses = HOUSES.map(|n| atlas.still(n));
+    let openings = MOUTHS.map(|n| atlas.still(n));
+    let pit_still = atlas.still(SINKHOLE);
+    let mut pit: Option<Area> = None;
     // What a deposit covers, what else is built there (a house gives way to a store that stands on it), and where the camps' names
     // and food dots hang.
     let mut deposit: Vec<Area> = Vec::new();
     let mut built: Vec<(Area, Option<(f32, f32)>)> = Vec::new();
     for scene in [&idle, &crewed] {
         for (i, p) in scene.props.iter().enumerate() {
-            if scene.work_props.contains(&i) {
+            if p.still == pit_still {
+                pit = Some(painted(p));
+            }
+            // An opening counts as a deposit does: no store stands behind it.
+            if scene.work_props.contains(&i) || openings.contains(&p.still) {
                 deposit.push(painted(p));
             } else if p.fixed {
                 built.push((painted(p), houses.contains(&p.still).then_some((p.x, p.y))));
@@ -907,7 +971,9 @@ fn place_stores(h: &HexInput, atlas: &Atlas) -> Placement {
                 lift: 0.0,
                 fixed: true,
                 lead: false,
+                flat: false,
             };
+            let on_pit = pit.is_some_and(|p| prop_stands_on(p, &me));
             let mut seen: Vec<Area> = deposit.clone();
             seen.extend(&stood);
             // Where a camp's table put the store, only a deposit moves it: the houses, names and dots are what the table was tuned to.
@@ -923,12 +989,12 @@ fn place_stores(h: &HexInput, atlas: &Atlas) -> Placement {
             }
             let hidden = covered(painted(&me), &seen);
             let in_the_way = people.iter().any(|(a, back)| hides(&me, (a.x, a.y), *back));
-            if hidden <= WORK_STORE_HIDDEN_AT_MOST && !in_the_way {
+            if hidden <= WORK_STORE_HIDDEN_AT_MOST && !in_the_way && !on_pit {
                 stood.push(painted(&me));
                 return (x, y, size);
             }
             let cost = hidden
-                + if in_the_way {
+                + if in_the_way || on_pit {
                     WORK_STORE_HIDING_COST
                 } else {
                     0.0
@@ -947,7 +1013,6 @@ fn place_stores(h: &HexInput, atlas: &Atlas) -> Placement {
         stood.push(me);
         spot
     };
-    let mut out = Placement::default();
     if let Some((still, kind)) = food_store(h) {
         out.food = Some(stand(still, store_spot(h, kind)));
     }
@@ -1012,10 +1077,19 @@ fn has_the_hex_to_itself(h: &HexInput) -> bool {
 }
 
 fn store_spot(h: &HexInput, store: Store) -> Spot {
+    let paired = h.storehouse.is_some() && food_store(h).is_some();
     let table = match (h.camp, h.beside.len()) {
+        (None, _) if opening(h).is_some() && !has_company_whoever_digs(h) => {
+            if paired {
+                BEFORE_A_MOUTH_IN_PAIR
+            } else {
+                BEFORE_A_MOUTH
+            }
+        }
         (None, _) if !has_the_hex_to_itself(h) => ALONE_AMONG_WORK,
-        (None, _) if h.storehouse.is_some() && food_store(h).is_some() => ALONE_IN_PAIR,
+        (None, _) if paired => ALONE_IN_PAIR,
         (None, _) => ALONE,
+        (Some(_), 1) if opening(h).is_some() => AMONG_TWO_CAMPS_BY_A_MOUTH,
         (Some(_), 1) => AMONG_TWO_CAMPS,
         (Some(_), n) if n > 1 => AMONG_THREE_CAMPS,
         (Some(CampSize::Nomadic), _) => AMONG_NOMADS,
@@ -1027,6 +1101,181 @@ fn store_spot(h: &HexInput, store: Store) -> Spot {
         Store::Granary => 1,
         Store::Storehouse => 2,
     }]
+}
+
+/// The opening this hex shows: a wonder takes its place.
+fn opening(h: &HexInput) -> Option<Mouth> {
+    h.mouth.filter(|_| h.wonder.is_none())
+}
+
+/// Whether anything but a store is drawn on a hex beside its opening. On a cavern an untouched deposit of stone is
+/// not: the cave is the rock. By a sinkhole it is, where it would be drawn on any other ground.
+fn has_company_for_a_mouth(h: &HexInput) -> bool {
+    h.camp.is_some()
+        || h.pen.is_some()
+        || h.sacred.is_some()
+        || h.plants.is_some()
+        || animals_here(h) > 0
+        || draws_wood(h)
+        || h.stone.is_some_and(|s| {
+            let dug = s.workers > 0 && s.capacity >= LEAST_STONE;
+            // Rocky ground is left bare but for one hex in a few, whose small outcrop moves aside for a pit.
+            let boulders =
+                h.mouth == Some(Mouth::Sinkhole) && (LEAST_STONE..ROCKY).contains(&s.capacity);
+            s.rung == StoneRung::Quarry || dug || boulders
+        })
+}
+
+/// The same, judged with nobody on the stone, so a store's spot never moves with the crew.
+fn has_company_whoever_digs(h: &HexInput) -> bool {
+    let mut idle = h.clone();
+    if let Some(stone) = &mut idle.stone {
+        stone.workers = 0;
+    }
+    has_company_for_a_mouth(&idle)
+}
+
+fn draws_wood(h: &HexInput) -> bool {
+    h.wood
+        .is_some_and(|w| w.rung != WoodRung::Deadfall || w.capacity >= LEAST_WOOD)
+}
+
+/// Where this hex's opening stands, or `None` for a hex that shows none. It never moves with a crew's size.
+fn mouth_spot(h: &HexInput) -> Option<(Mouth, Spot)> {
+    let mouth = opening(h)?;
+    let stored = food_store(h).is_some() || h.storehouse.is_some();
+    let company = stored || has_company_for_a_mouth(h);
+    let spot = match mouth {
+        Mouth::Cave if !company => CAVE_ALONE,
+        Mouth::Sinkhole if !company => PIT_ALONE,
+        Mouth::Cave => cave_in_company(h, stored),
+        Mouth::Sinkhole => pit_in_company(h),
+    };
+    Some((mouth, spot))
+}
+
+fn cave_in_company(h: &HexInput, stored: bool) -> Spot {
+    match (h.camp, h.beside.len()) {
+        (Some(_), n) if n > 1 => CAVE_AMONG_THREE,
+        (Some(_), _) => CAVE_BACK_RIGHT,
+        (None, _) => match (draws_wood(h), h.stone.is_some()) {
+            (true, true) => CAVE_BACK_MIDDLE,
+            (true, false) => CAVE_BACK_RIGHT,
+            (false, true) => CAVE_BACK_LEFT,
+            (false, false) if stored => CAVE_BACK_MIDDLE,
+            (false, false) => CAVE_BACK_LEFT,
+        },
+    }
+}
+
+/// The back corner that is free: wood keeps the left one, a rock the right, and a big building the left.
+fn pit_in_company(h: &HexInput) -> Spot {
+    match (h.camp, h.beside.len()) {
+        (Some(_), n) if n > 1 => PIT_BACK_LEFT,
+        (Some(CampSize::Nomadic | CampSize::Camp), 0) if !draws_wood(h) => PIT_BACK_LEFT,
+        (Some(_), _) => PIT_BACK_RIGHT,
+        (None, _) => match (draws_wood(h), h.stone.is_some()) {
+            (true, true) => PIT_BACK_MIDDLE,
+            (true, false) => PIT_BACK_RIGHT,
+            (false, _) => PIT_BACK_LEFT,
+        },
+    }
+}
+
+/// The cave mouth or sinkhole of a hex.
+fn mouth_prop(
+    b: &mut Builder,
+    (mouth, (x, y, size)): (Mouth, Spot),
+    in_camp: bool,
+    clear: &mut Vec<(f32, f32, f32)>,
+) {
+    let name = match mouth {
+        Mouth::Cave => CAVES[b.rng.index(CAVES.len())],
+        Mouth::Sinkhole => SINKHOLE,
+    };
+    let p = b.built(name, x, y, size);
+    p.rank = Rank::Hero;
+    p.lead = true;
+    let area = painted(p);
+    match mouth {
+        // Only a camp keeps people clear of what stands over them; elsewhere they come at a job from the clear side
+        // of the rock, as with any other.
+        Mouth::Cave => {
+            if in_camp {
+                b.cover.push((area, Some(y)));
+            }
+            clear.push((x, y, size * MOUTH_CLEAR));
+        }
+        Mouth::Sinkhole => {
+            // It lies in the ground: whatever stands anywhere in front of its far lip is drawn over it.
+            p.flat = true;
+            p.lift = area.1 - y;
+            b.pit = Some(area);
+            clear.push((x, (area.1 + area.3) / 2.0, size * MOUTH_CLEAR));
+        }
+    }
+}
+
+/// Whether a footing `half` wide either side of `(x, y)` is on the pit.
+fn stands_on(pit: Area, (x, y): (f32, f32), half: f32) -> bool {
+    x + half > pit.0 && x - half < pit.2 && y > pit.1 && y < pit.3 + FOOT_DEPTH
+}
+
+fn prop_stands_on(pit: Area, p: &Prop) -> bool {
+    stands_on(pit, (p.x, p.y), p.size * p.still.w * p.squeeze.0 * FOOTING)
+}
+
+/// Whether the ground a herd stands about on, centred at `(x, y)`, reaches the pit.
+fn herd_stands_on(pit: Area, herd: &HerdSpec, (x, y): (f32, f32)) -> bool {
+    let [half, back, front] = herd.area;
+    x + half > pit.0 && x - half < pit.2 && y + front > pit.1 && y + back < pit.3
+}
+
+/// The nearest ground to `from` that `clear` accepts, or `from` when there is none.
+fn nearest(from: (f32, f32), clear: impl Fn((f32, f32)) -> bool) -> (f32, f32) {
+    if clear(from) {
+        return from;
+    }
+    let steps = -OFF_PIT_STEPS..=OFF_PIT_STEPS;
+    steps
+        .clone()
+        .flat_map(|dx| steps.clone().map(move |dy| (dx, dy)))
+        .map(|(dx, dy)| {
+            let to = (from.0 + dx as f32 * ASIDE, from.1 + dy as f32 * ASIDE);
+            (dx * dx + dy * dy, to)
+        })
+        .filter(|(_, (x, y))| hex_distance(*x, *y) <= HEX_EDGE && clear((*x, *y)))
+        .min_by_key(|(far, _)| *far)
+        .map_or(from, |(_, to)| to)
+}
+
+/// Nothing stands on a pit: whatever the layouts put there moves to the nearest other ground. A pen's fence runs on.
+fn off_the_pit(scene: &mut Scene, pit: Area) {
+    let people: Vec<((f32, f32), f32)> = scene
+        .actors
+        .iter()
+        .filter_map(|a| Some(((a.x, a.y), a.act.needs_behind()?)))
+        .collect();
+    for p in scene.props.iter_mut() {
+        if p.flat || p.rank == Rank::Fence {
+            continue;
+        }
+        let was = *p;
+        (p.x, p.y) = nearest((was.x, was.y), |(x, y)| {
+            let moved = Prop { x, y, ..was };
+            !prop_stands_on(pit, &moved)
+                && (moved.fixed || people.iter().all(|(a, back)| !hides(&moved, *a, *back)))
+        });
+    }
+    for a in scene.actors.iter_mut() {
+        if a.act.needs_behind().is_some() || matches!(a.act, Act::Fire) {
+            (a.x, a.y) = nearest((a.x, a.y), |spot| !stands_on(pit, spot, FEET_REACH));
+        }
+    }
+    for herd in scene.herds.iter_mut() {
+        let to = nearest((herd.x, herd.y), |spot| !herd_stands_on(pit, herd, spot));
+        (herd.x, herd.y) = to;
+    }
 }
 
 /// Where the sacred place stands and how big it is: in the middle of a camp (its name covers the front),
@@ -1100,6 +1349,8 @@ struct Builder<'a> {
     /// the camps' names and food dots (no foot, they hide whoever is under them), and the people already placed.
     /// Stores are not here, because the stores choose their places round the people.
     cover: Vec<(Area, Option<f32>)>,
+    /// A sinkhole, which nobody stands on.
+    pit: Option<Area>,
 }
 
 impl Builder<'_> {
@@ -1123,6 +1374,7 @@ impl Builder<'_> {
             rank: Rank::Minor,
             fixed: false,
             lead: false,
+            flat: false,
             seed,
             lift: 0.0,
         });
@@ -1194,11 +1446,15 @@ impl Builder<'_> {
     /// after. Without a camp nothing stands over anyone, and the spot is the one they wanted.
     fn spot(&mut self, wanted: (f32, f32)) -> (f32, f32) {
         if self.cover.is_empty() {
-            return wanted;
+            return match self.pit {
+                Some(pit) => nearest(wanted, |at| !stands_on(pit, at, FEET_REACH)),
+                None => wanted,
+            };
         }
         let side = if wanted.0 < 0.0 { -1.0 } else { 1.0 };
         let spots: Vec<(f32, f32)> = std::iter::once(wanted)
             .chain(WORKER_SPOTS.iter().map(|(x, y)| (x * side, *y)))
+            .filter(|at| !self.pit.is_some_and(|pit| stands_on(pit, *at, FEET_REACH)))
             .filter(|(x, y)| {
                 (*x, *y) == wanted
                     || (x.abs() <= ASIDE_EDGE
@@ -1301,6 +1557,8 @@ struct Company {
     built_stone: bool,
     sacred: bool,
     wonder: bool,
+    /// A cave or a sinkhole is drawn, which takes a back corner of the hex.
+    mouth: bool,
 }
 
 impl Company {
@@ -1317,6 +1575,7 @@ impl Company {
             built_stone: h.stone.is_some_and(|s| s.rung != StoneRung::Gathering),
             sacred: h.sacred.is_some(),
             wonder: h.wonder.is_some(),
+            mouth: opening(h).is_some(),
         }
     }
 
@@ -1340,6 +1599,7 @@ fn compose_placed(h: &HexInput, atlas: &Atlas, placed: &Placement) -> Scene {
         wonder: None,
         wonder_alone: false,
         cover: Vec::new(),
+        pit: None,
     };
     let with = Company::of(h);
     let spin = three_coloring(h.col, h.row) as f32 * TURN_THIRD;
@@ -1356,6 +1616,10 @@ fn compose_placed(h: &HexInput, atlas: &Atlas, placed: &Placement) -> Scene {
         b.section("wonder");
         wonder(&mut b, kind, h);
     }
+    if let Some(mouth) = placed.mouth {
+        b.section("mouth");
+        mouth_prop(&mut b, mouth, h.camp.is_some(), &mut kept_clear);
+    }
     if let Some(size) = h.camp {
         b.section("camp");
         if with.camps {
@@ -1367,9 +1631,14 @@ fn compose_placed(h: &HexInput, atlas: &Atlas, placed: &Placement) -> Scene {
     }
     stores(&mut b, h, placed, &mut kept_clear);
     let (props_from, actors_from) = (b.out.props.len(), b.out.actors.len());
+    // Where the Stone mark hangs on a cave: the top of its rise.
+    let cave_top = placed
+        .mouth
+        .filter(|(mouth, _)| *mouth == Mouth::Cave)
+        .map(|(_, (x, y, size))| (x, y - size * atlas.still(CAVES[0]).h));
     if let Some(d) = &h.stone {
         b.section("stone");
-        stone(&mut b, d, &with, &mut kept_clear);
+        stone(&mut b, d, &with, cave_top, &mut kept_clear);
     }
     if let Some(d) = &h.wood {
         b.section("wood");
@@ -1391,6 +1660,9 @@ fn compose_placed(h: &HexInput, atlas: &Atlas, placed: &Placement) -> Scene {
         b.out.decals.clear();
     }
     open_ground(&mut b.out, b.wonder);
+    if let Some(pit) = b.pit {
+        off_the_pit(&mut b.out, pit);
+    }
     b.out
 }
 
@@ -1784,6 +2056,7 @@ fn stone(
     b: &mut Builder,
     d: &Deposit<StoneRung>,
     with: &Company,
+    cave_top: Option<(f32, f32)>,
     clear: &mut Vec<(f32, f32, f32)>,
 ) {
     let left = d.left();
@@ -1826,6 +2099,11 @@ fn stone(
         if !with.wonder && b.rng.index(OUTCROP_EVERY) == 0 {
             let (x, y) = (0.4 + b.rng.jitter(0.16), -0.2 + b.rng.jitter(0.16));
             let kind = OUTCROPS[b.rng.index(OUTCROPS.len())];
+            // The cave is the rock.
+            if let Some((x, y)) = cave_top {
+                b.mark(MarkKind::Stone, x, y, true);
+                return;
+            }
             let rock = b.prop(kind, x, y, OUTCROP_SIZE);
             // The only sign of stone for hexes around, so it shows as far out as the map is played.
             (rock.fixed, rock.rank) = (true, Rank::Hero);
@@ -1834,7 +2112,12 @@ fn stone(
         return;
     }
     let tier = STONE_TIERS.iter().filter(|t| d.capacity >= **t).count();
-    if with.camp || with.tilled || with.pen || with.built_wood || with.wonder {
+    let shared = with.camp || with.tilled || with.pen || with.built_wood || with.wonder;
+    if let (Some((x, y)), 0) = (cave_top, d.workers) {
+        b.mark(MarkKind::Stone, x, y, shared || tier < 1);
+        return;
+    }
+    if shared {
         // Someone else has the hex: the stone shows at its corner of the edge.
         let (x, y) = match b.wonder {
             // Just in front of the wonder's foot.
@@ -1900,7 +2183,7 @@ fn wood(
 ) {
     let left = d.left();
     let trees = if cold { CONIFER } else { BROADLEAF };
-    let alone = with.alone() && !with.built_stone;
+    let alone = with.alone() && !with.built_stone && !with.mouth;
     let back = if with.camp { -0.18 } else { 0.0 };
     match d.rung {
         WoodRung::Coppice if alone => {
@@ -1982,7 +2265,7 @@ fn wood(
             b.mark(MarkKind::Wood, -0.56, -0.78 + back, false);
         }
         WoodRung::Deadfall if d.capacity < LEAST_WOOD => {}
-        WoodRung::Deadfall if with.camp || with.tilled || with.pen => {
+        WoodRung::Deadfall if with.camp || with.tilled || with.pen || with.mouth => {
             let kind = trees[b.rng.index(trees.len())];
             let up = left > 0.2;
             let y = b.before_the_wonder(-0.64, -0.4);
@@ -2552,9 +2835,11 @@ mod tests {
                 for wood in woods {
                     for stone in stones {
                         for capacity in [120.0, 300.0, 900.0, 2500.0] {
-                            for herds in 0..=4 {
+                            for (herds, mouth) in (0..=4).flat_map(|n| MOUTH_STATES.map(|m| (n, m)))
+                            {
                                 let h = HexInput {
                                     camp,
+                                    mouth,
                                     plants: plants.clone(),
                                     wood: wood.map(|rung| Deposit {
                                         capacity,
@@ -2579,10 +2864,255 @@ mod tests {
                                 assert_eq!(named(MarkKind::Wood), wood.is_some());
                                 assert_eq!(named(MarkKind::Stone), stone.is_some());
                                 assert_eq!(s.herds.len(), herds.min(MOST_HERDS));
+                                assert_eq!(mouths(&s, &atlas), usize::from(mouth.is_some()));
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    const MOUTH_STATES: [Option<Mouth>; 3] = [None, Some(Mouth::Cave), Some(Mouth::Sinkhole)];
+
+    fn mouths(s: &Scene, atlas: &Atlas) -> usize {
+        let stills = MOUTHS.map(|n| atlas.still(n));
+        s.props.iter().filter(|p| stills.contains(&p.still)).count()
+    }
+
+    fn open_at(mouth: Mouth) -> HexInput {
+        HexInput {
+            mouth: Some(mouth),
+            ..hex()
+        }
+    }
+
+    fn rock(rung: StoneRung, capacity: f32, workers: u32) -> Option<Deposit<StoneRung>> {
+        Some(Deposit {
+            capacity,
+            stock: capacity,
+            rung,
+            workers,
+        })
+    }
+
+    #[test]
+    fn a_bare_cavern_or_sinkhole_draws_one_opening_in_the_middle_and_no_other_hex_does() {
+        let atlas = Atlas::bundled();
+        for (mouth, spot) in [(Mouth::Cave, CAVE_ALONE), (Mouth::Sinkhole, PIT_ALONE)] {
+            let s = compose(&open_at(mouth), &atlas);
+            assert_eq!((mouths(&s, &atlas), s.props.len()), (1, 1));
+            let p = s.props[0];
+            assert_eq!((p.x, p.y, p.size), spot);
+            assert!(p.fixed && p.rank == Rank::Hero);
+        }
+        assert_eq!(mouths(&compose(&hex(), &atlas), &atlas), 0);
+    }
+
+    #[test]
+    fn a_cavern_or_sinkhole_in_company_keeps_one_opening_at_the_back() {
+        let atlas = Atlas::bundled();
+        for mouth in [Mouth::Cave, Mouth::Sinkhole] {
+            let open = open_at(mouth);
+            let camp = HexInput {
+                camp: Some(CampSize::Town),
+                ..open.clone()
+            };
+            let shared = HexInput {
+                beside: vec![
+                    CampInput {
+                        size: CampSize::Camp,
+                        rack: false
+                    };
+                    2
+                ],
+                ..camp.clone()
+            };
+            let pen = HexInput {
+                pen: Some(PenTile {
+                    fence: 0b11,
+                    grazing: Some(("goat".into(), 20.0)),
+                }),
+                ..open.clone()
+            };
+            let farm = HexInput {
+                plants: plants(PlantRung::Farm, 1.0),
+                ..open.clone()
+            };
+            let store = HexInput {
+                granary: true,
+                ..open.clone()
+            };
+            let herded = HexInput {
+                herds: vec![herd("a", "deer", Keep::Wild)],
+                ..open.clone()
+            };
+            let sacred = HexInput {
+                sacred: Some(Sacred::Offerings),
+                ..open.clone()
+            };
+            for h in [camp, shared, pen, farm, store, herded, sacred] {
+                let s = compose(&h, &atlas);
+                assert_eq!(mouths(&s, &atlas), 1, "{h:?}");
+                let stills = MOUTHS.map(|n| atlas.still(n));
+                let p = s.props.iter().find(|p| stills.contains(&p.still)).unwrap();
+                assert!(p.y < 0.0 && p.size < PIT_ALONE.2, "{h:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_wonder_takes_the_openings_place() {
+        let atlas = Atlas::bundled();
+        for mouth in [Mouth::Cave, Mouth::Sinkhole] {
+            for wonder in [Wonder::GreatPeak, Wonder::VerdantBasin] {
+                let h = HexInput {
+                    wonder: Some(wonder),
+                    ..open_at(mouth)
+                };
+                assert_eq!(mouths(&compose(&h, &atlas), &atlas), 0);
+            }
+        }
+    }
+
+    /// The cave is the rock: with nobody digging no other rock is drawn, and the Stone mark hangs on the cave
+    /// wherever the hex would have had one. By a sinkhole the rock is drawn as on any ground.
+    #[test]
+    fn a_cave_is_the_only_untouched_rock_on_its_hex_and_a_sinkhole_leaves_the_rock() {
+        let atlas = Atlas::bundled();
+        for col in 0..50 {
+            for capacity in [50.0, 120.0, 900.0, 2500.0] {
+                let drawn = |mouth| {
+                    let h = HexInput {
+                        col,
+                        mouth,
+                        stone: rock(StoneRung::Gathering, capacity, 0),
+                        ..hex()
+                    };
+                    let s = compose(&h, &atlas);
+                    let marked = s.marks.iter().any(|m| m.kind == MarkKind::Stone);
+                    (s.props.len(), marked)
+                };
+                let (plain, cave, pit) = (
+                    drawn(None),
+                    drawn(Some(Mouth::Cave)),
+                    drawn(Some(Mouth::Sinkhole)),
+                );
+                assert_eq!(cave, (1, plain.1), "{capacity}");
+                assert_eq!(pit, (plain.0 + 1, plain.1), "{capacity}");
+            }
+        }
+        // A crew's digging is drawn as ever, beside the cave.
+        let h = HexInput {
+            stone: rock(StoneRung::Gathering, 900.0, 6),
+            ..open_at(Mouth::Cave)
+        };
+        let s = compose(&h, &atlas);
+        assert_eq!(mouths(&s, &atlas), 1);
+        assert_eq!(s.actors.len(), 3);
+    }
+
+    /// Who or what is on this scene's pit: props, people, the fire and the ground herds stand about on.
+    fn on_the_pit(s: &Scene, atlas: &Atlas) -> Vec<String> {
+        let still = atlas.still(SINKHOLE);
+        let pit = painted(s.props.iter().find(|p| p.still == still).expect("a pit"));
+        let props = s
+            .props
+            .iter()
+            .filter(|p| p.still != still && p.rank != Rank::Fence && prop_stands_on(pit, p))
+            .map(|p| format!("prop {} at {:.2},{:.2}", p.still.index, p.x, p.y));
+        let people = s
+            .actors
+            .iter()
+            .filter(|a| a.act.needs_behind().is_some() || matches!(a.act, Act::Fire))
+            .filter(|a| stands_on(pit, (a.x, a.y), FEET_REACH))
+            .map(|a| format!("actor at {:.2},{:.2}", a.x, a.y));
+        let herds = s
+            .herds
+            .iter()
+            .filter(|h| herd_stands_on(pit, h, (h.x, h.y)))
+            .map(|h| format!("herd at {:.2},{:.2}", h.x, h.y));
+        props.chain(people).chain(herds).collect()
+    }
+
+    #[test]
+    fn nobody_and_nothing_stands_on_a_sinkhole() {
+        let atlas = Atlas::bundled();
+        let mut hexes: Vec<HexInput> = every_camp_with_deposits();
+        hexes.extend(store_contexts());
+        hexes.retain(|h| h.mouth == Some(Mouth::Sinkhole));
+        for base in hexes.clone() {
+            hexes.extend(every_store_state(&base));
+        }
+        for base in store_contexts() {
+            for rung in [PlantRung::Wild, PlantRung::Tended, PlantRung::Farm] {
+                for keep in [Keep::Wild, Keep::Tamed] {
+                    hexes.push(HexInput {
+                        mouth: Some(Mouth::Sinkhole),
+                        plants: plants(rung, 1.0),
+                        sacred: Some(Sacred::Offerings),
+                        herds: (0..MOST_HERDS)
+                            .map(|i| HerdInput {
+                                workers: 5,
+                                ..herd(&format!("h{i}"), "deer", keep)
+                            })
+                            .collect(),
+                        ..base.clone()
+                    });
+                }
+            }
+        }
+        let mut failures: Vec<String> = Vec::new();
+        for h in &hexes {
+            for what in on_the_pit(&compose(h, &atlas), &atlas) {
+                failures.push(format!(
+                    "{what}: camp {:?}+{} wood {:?} stone {:?}",
+                    h.camp,
+                    h.beside.len(),
+                    h.wood.map(|d| d.rung),
+                    h.stone.map(|d| d.rung)
+                ));
+            }
+        }
+        failures.sort();
+        failures.dedup();
+        assert!(
+            failures.is_empty(),
+            "{} on the pit\n{}",
+            failures.len(),
+            failures
+                .iter()
+                .take(20)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+    }
+
+    /// A sinkhole moves no building, so smoke still leaves the chimney it is painted with.
+    #[test]
+    fn a_sinkhole_moves_no_building() {
+        let atlas = Atlas::bundled();
+        let buildings: Vec<Still> = HOUSES
+            .iter()
+            .chain(LARGE.iter())
+            .map(|n| atlas.still(n))
+            .collect();
+        let stand = |h: &HexInput| {
+            compose(h, &atlas)
+                .props
+                .iter()
+                .filter(|p| buildings.contains(&p.still))
+                .map(|p| (p.x, p.y))
+                .collect::<Vec<_>>()
+        };
+        for h in store_contexts() {
+            if h.mouth == Some(Mouth::Sinkhole) {
+                let plain = HexInput {
+                    mouth: None,
+                    ..h.clone()
+                };
+                assert_eq!(stand(&h), stand(&plain), "{h:?}");
             }
         }
     }
@@ -2790,6 +3320,16 @@ mod tests {
                 });
             }
         }
+        let open: Vec<HexInput> = out
+            .iter()
+            .flat_map(|h| {
+                [Mouth::Cave, Mouth::Sinkhole].map(|m| HexInput {
+                    mouth: Some(m),
+                    ..h.clone()
+                })
+            })
+            .collect();
+        out.extend(open);
         out
     }
 
@@ -2853,6 +3393,13 @@ mod tests {
     /// Every deposit a hex can hold: each wood and stone rung at every tier of what is there, with and without hands, fresh and
     /// worked down, alone or both on one hex.
     fn deposit_hexes(camp: Option<CampSize>) -> Vec<HexInput> {
+        MOUTH_STATES
+            .into_iter()
+            .flat_map(|m| deposit_hexes_on(camp, m))
+            .collect()
+    }
+
+    fn deposit_hexes_on(camp: Option<CampSize>, mouth: Option<Mouth>) -> Vec<HexInput> {
         let capacities = [95.0, 300.0, 600.0, 1300.0, 2100.0];
         let mut out = Vec::new();
         for seed in 0..DEPOSIT_SEEDS {
@@ -2877,6 +3424,7 @@ mod tests {
                                 col: seed * 3,
                                 row: seed,
                                 camp,
+                                mouth,
                                 wood: wood.map(|rung| Deposit {
                                     capacity,
                                     stock: capacity * left,
@@ -3109,6 +3657,7 @@ mod tests {
         let mut buildings: Vec<&str> = HOUSES.to_vec();
         buildings.extend(LARGE);
         buildings.extend(["rack", "granary", "storehouse"]);
+        buildings.extend(CAVES);
         let mut stills: Vec<Still> = buildings.iter().map(|n| atlas.still(n)).collect();
         stills.extend(STORE_STILLS.map(|n| atlas.still(n)));
         let mut out = Vec::new();
@@ -3866,10 +4415,14 @@ mod tests {
                         workers: hunters,
                     }];
                 }
-                let sharing = wonders.into_iter().flat_map(|w| [(w, false), (w, true)]);
-                for (a, back, scene) in sharing.flat_map(|(wonder, granary)| {
+                let sharing = wonders
+                    .into_iter()
+                    .flat_map(|w| [(w, false), (w, true)])
+                    .flat_map(|(w, g)| MOUTH_STATES.map(|m| (w, g, m)));
+                for (a, back, scene) in sharing.flat_map(|(wonder, granary, mouth)| {
                     h.wonder = wonder;
                     h.granary = granary;
+                    h.mouth = mouth;
                     let scene = std::rc::Rc::new(compose(&h, &atlas));
                     let people = scene.actors.clone().into_iter();
                     people.filter_map(move |a| Some((a, a.act.needs_behind()?, scene.clone())))

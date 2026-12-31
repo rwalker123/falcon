@@ -102,7 +102,7 @@ that belongs to it here is working in the new one.**
 |---|---|
 | Header, sight, habitability, climate, tags, site chips | The heading and the quiet words after it. Deadly cold or heat is red |
 | Subject list | One line of names when a hex holds more than one thing; clicking the hex again steps through |
-| Land: deposits, forage, crop, grazing, stores, roads | One column per job on this ground, at most five, then "2 more" |
+| Land: deposits, forage, crop, grazing, stores, roads | One column per job on this ground; `‹ 1 of 2 ›` when they do not all fit |
 | Improvement states and warnings | The third line of that column |
 | Own band: Move, Scout, Trade, Split | Words at the end of the heading line. People, hands free, food, morale, output as columns |
 | Party: Move, Recall | The same |
@@ -240,6 +240,13 @@ Two ideas from the turn orb round come after the main build: letting leaders alw
 - **Stores that are not built share one last column, "Build"**, with a word for each kind of store.
 - **The heading opens a details card** over the map's left side. It holds everything the old Tile panel said and
   the panel does not, until the big views replace it. Esc closes the card, then the panel.
+- **What replaces the details card** (Ray, playtest of step 2; built in #1235):
+  - No "2 more". Every column that fits is shown; when they do not all fit, `‹ 1 of 2 ›` turns the row to the
+    rest, in the same place.
+  - Pressing a column fills the panel with that one thing, and `‹ Wild tubers ›` steps to the next one.
+  - That thing's heading opens its big view, which holds the plant mix.
+  - The card goes last, once all it holds has a place: "Thriving" under the number, the temperature in the
+    quiet words, the height and the hex numbers in the hover card.
 - **Events stand at the top only.** The choice of docking them at the bottom is gone, since the bottom panel
   is there.
 - **A band's painting follows its stage:** a camp, a thatched village, then a town.

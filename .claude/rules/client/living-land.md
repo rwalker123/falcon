@@ -96,6 +96,11 @@ land does not draw.
   `SecondaryMarkerRenderer.store_key`), named `Storage pit`, `Granary` or `Storehouse`, so where the land
   draws it the icon takes no slot. `LivingLandEngine.stores()` lists them from the same facts for the
   icons.
+- **A karst cavern mouth and a sinkhole** (`HexInput.mouth`, from the terrain ids in `facts.rs`) show one
+  opening on every known hex, in the mist too, and none with a wonder. Alone it is the hex's subject; in company
+  it takes a back corner (`mouth_spot`). The cave is the hex's rock: untouched stone draws nothing and hangs its
+  mark on it. A sinkhole leaves the rock as on any ground, and nobody and nothing stands on it (`off_the_pit`;
+  a pen's fence runs on). Either way wood keeps to its corner and no store stands behind the opening.
 - **Water** takes no ground patch.
 - **A sacred place** of the player's is a cairn with offerings, and **a raised monument** (anyone's, from
   `tile_improvements` at rung `belief:monument`) is the carved standing stone. A monument stands for the
