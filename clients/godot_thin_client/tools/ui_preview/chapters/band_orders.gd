@@ -15,6 +15,7 @@ const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
 const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+const Spine := preload("res://tools/ui_preview/compose_vocab.gd")
 
 const EXPECTED_CHECKPOINTS := 93
 
@@ -441,6 +442,7 @@ func _food_sheets() -> void:
 	h._hud._drawercompose.open_order_sheet(int(band["entity"]), "food")
 	await h._settle()
 	await h._save("band_orders_food_below")
+	await _assert_sheet_scrolls_when_clamped("the Food sheet")
 	h._assert_hud("the Food sheet names the chief", _has_text("Orrin keeps the band fed"))
 	h._assert_hud("…states what the band eats", _has_text("eats 4.0 food a turn."))
 	h._assert_hud("…lists a hunt source", _has_text("Hunt Red Deer"))
@@ -471,6 +473,32 @@ func _food_sheets() -> void:
 	h._assert_hud("…listing the tamed herd that draws fodder beside the pens", _has_text("(63, 17)"))
 	h._assert_hud("…and not the tamed herd its range feeds outright", not _has_text("(60, 15)"))
 	await _food_figures_sheet()
+
+## A compose sheet squeezed short of its content scrolls inside its card (`ComposeSheet`).
+func _assert_sheet_scrolls_when_clamped(state: String) -> void:
+	var sheet: ComposeSheet = _sheet()
+	if sheet == null or not sheet.visible or sheet._panel == null:
+		h._assert_hud("%s has an open compose sheet to squeeze" % state, false)
+		return
+	var roomy: float = sheet._card.size.y
+	var room: float = sheet._panel.get_combined_minimum_size().y
+	var restore: float = sheet._card.bottom_margin
+	sheet._card.bottom_margin = maxf(
+		sheet.size.y - sheet._card.global_position.y - room, restore)
+	sheet.refit()
+	await h._settle(false)
+	var clamped: float = sheet._card.size.y
+	var demanded: float = sheet._panel.get_combined_minimum_size().y
+	var scrolling := sheet._scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED
+	h._assert_hud("%s squeezed to %.0f: the card really is clamped short of its roomy height (%.0f, was %.0f)"
+		% [state, room, clamped, roomy], clamped < roomy)
+	h._assert_hud("%s squeezed to %.0f: a sheet that no longer fits turns its internal scroll ON"
+		% [state, room], scrolling)
+	h._assert_hud("%s squeezed to %.0f: …and the card still holds the panel it draws (%.0f demanded, %.0f card)"
+		% [state, room, demanded, clamped], clamped >= demanded - Spine.COMPOSE_FIT_SLACK)
+	sheet._card.bottom_margin = restore
+	sheet.refit()
+	await h._settle(false)
 
 ## Each source line's printed figure on the open sheet, in row order.
 func _source_figures(node: Node, out: Array = []) -> Array:
