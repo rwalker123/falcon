@@ -235,6 +235,14 @@ Two ideas from the turn orb round come after the main build: letting leaders alw
 - The list is fixed on the left, so the panel no longer docks to other edges.
 - The four colour themes (`ember`, `loam`, `kiln`, `console`) go with `HudStyle`, since the new look
   fixes what each colour means. #569 needs a new subject then.
+- **A resource nobody works leads with the amount** ("60 here"), not with "0" hands. A worked one leads with its
+  hands and what they bring ("11 hands, +6.8 food").
+- **Stores that are not built share one last column, "Build"**, with a word for each kind of store.
+- **The heading opens a details card** over the map's left side. It holds everything the old Tile panel said and
+  the panel does not, until the big views replace it. Esc closes the card, then the panel.
+- **Events stand at the top only.** The choice of docking them at the bottom is gone, since the bottom panel
+  is there.
+- **A band's painting follows its stage:** a camp, a thatched village, then a town.
 
 ## 10. Not decided
 
