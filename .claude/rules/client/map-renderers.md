@@ -446,24 +446,42 @@ which loads on all four. **Do not restate its invariants here**; one home per fa
 
 ---
 
+## The map is centred and limited by the clear rect
+
+`MapView.set_clear_rect(clear, covers)` takes, in canvas units, the part of the screen nothing stands
+over (`ScreenLayout.CLEAR`) and what covers the rest (the events rows, the bottom panel's solid
+part). `Main.forward_screen_layout` is the one caller. It converts with the factor the map already
+counter-scales by.
+
+- **Centring uses it**: `focus_on_tile`, `H`/`C`, the cover fit and the zoom pivot. A map that can
+  cover the screen still does, and a wrapping map still wraps in X. The reserved insets and the zoom
+  floor are untouched.
+- **The pan limits let any edge hex be brought into it**, and the minimap's frame shows it.
+- **A change of rect never moves the map.** The on-screen origin is held, with slack in the pan
+  limits where it now lies outside them; a pan, zoom or new world drops the slack.
+- **The glide is the only movement the layout causes**: `glide_selection_into_view()`, called on a
+  player's own selection of a hex, never on a snapshot. It acts only if a cover overlaps that hex
+  once the layout has settled, moves the least distance that shows all of it over `GLIDE_SECONDS`,
+  is cancelled by any pan or zoom, and lands at once while the clock is frozen.
+
 ## Minimap System
 
-The 2D minimap lives in the HUD **bottom-left** `NavCluster` (an HBox in `BottomBar`,
-`HudLayer.tscn`) — a `MinimapContainer` (the map thumbnail with its viewport indicator
+The 2D minimap lives in the HUD's corner, **bottom right** above the turn orb, in `NavCluster` (an
+HBox in `Corner`, `HudLayer.tscn`, placed by the screen layout) — a `MinimapContainer` (the map thumbnail with its viewport indicator
 rectangle) with a docked **zoom rail** to its right. `MapView._setup_2d_minimap` finds the
 container via `Hud.get_minimap_container()`, so the container abstracts the move.
 
-**It is `BottomBar`-resident only while the Band/City panel is docked to a VERTICAL edge.** On a
+**It is corner-resident only while the Band/City panel is docked to a VERTICAL edge.** On a
 HORIZONTAL dock (`SIDE_TOP`/`SIDE_BOTTOM`) the whole nav cluster — minimap, zoom rail and its
 `NavBacking` — **relocates into a single chrome column at the TRAILING (right) end of that panel's
 reserved row, sitting directly ABOVE the turn cluster**, so the chrome shares the row instead of
 stacking against it (issue #324; see `ui/hud/DockRowController.gd`). The row's leading end gets no rail
 at all — the band zone stays flush to the left edge, as on a vertical dock. Minimap-on-top for BOTH
 horizontal edges, so the stack reads the same either way (and on a bottom dock the orb stays where it
-already lives, bottom-right). The reparenting is `NavBacking`'s, never `MinimapContainer`'s: the
+already lives, bottom-right). It is at most `MinimapPanel.EMBEDDED_MAX_WIDTH` wide there. The reparenting is `NavBacking`'s, never `MinimapContainer`'s: the
 container keeps its name and identity, so `Hud.get_minimap_container()` and the `MinimapController`
-cache `MapView._setup_2d_minimap` takes stay valid across the move. On a top dock the cluster reads
-top-right rather than bottom-left, which is intended — the chrome follows the dock.
+cache `MapView._setup_2d_minimap` takes stay valid across the move. A top dock leaves it in
+the corner.
 
 ### Zoom rail — the on-screen map-zoom control
 The rail (`ZoomRail` VBox) is `＋` (`MagnifierButton`, zoom in) / a live `1.0×` readout /

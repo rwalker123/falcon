@@ -37,6 +37,8 @@ const SECTION_GAP := 8.0
 ## orb occupy on either side of centre.
 const BOTTOM_CLEARANCE := 64.0
 const SIDE_CLEARANCE := 12.0
+## Between the bar and the bottom panel when that is open under it.
+const PANEL_CLEARANCE := 8.0
 const ICON_SIDE := 16.0
 const STAGE_ICON_SIDE := 24.0
 const NAME_FONT_SIZE := 12
@@ -217,14 +219,19 @@ static func width_for(chips: int) -> float:
 	return PAD * 2.0 + LEFT_WIDTH + SECTION_GAP + float(chips) * CHIP_WIDTH \
 		+ float(maxi(chips - 1, 0)) * CHIP_GAP + SECTION_GAP + EYE_WIDTH
 
-## Place the bar bottom-centre of `bounds` (`MapView.unreserved_screen_rect()`), above the build stamp, and
-## lay out every child off the same arithmetic.
-func place(bounds: Rect2) -> void:
+## Place the bar bottom-centre of `bounds`, `clearance` off its foot, beside `avoid` (what stands in the
+## corner) when the two would meet, and lay out every child off the same arithmetic.
+func place(bounds: Rect2, clearance: float = BOTTOM_CLEARANCE, avoid: Rect2 = Rect2()) -> void:
 	if _kinds.is_empty():
 		return
 	var width := minf(width_for(_kinds.size()), maxf(bounds.size.x - SIDE_CLEARANCE * 2.0, 0.0))
-	position = Vector2(bounds.position.x + (bounds.size.x - width) * 0.5,
-		bounds.end.y - BAR_HEIGHT - BOTTOM_CLEARANCE)
+	var at := Vector2(bounds.position.x + (bounds.size.x - width) * 0.5,
+		bounds.end.y - BAR_HEIGHT - clearance)
+	if avoid.has_area() and Rect2(at, Vector2(width, BAR_HEIGHT)).intersects(avoid):
+		var left := bounds.position.x + SIDE_CLEARANCE
+		width = minf(width, maxf(avoid.position.x - SIDE_CLEARANCE - left, 0.0))
+		at.x = maxf(minf(at.x, avoid.position.x - SIDE_CLEARANCE - width), left)
+	position = at
 	size = Vector2(width, BAR_HEIGHT)
 	_rect = Rect2(position, size)
 	_background.position = Vector2.ZERO

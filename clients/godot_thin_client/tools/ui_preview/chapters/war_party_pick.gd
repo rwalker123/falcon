@@ -14,8 +14,6 @@ const EXPECTED_CHECKPOINTS := 31
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
-## `Main.EVENT_DOCK_OVERLAY`, restated so the harness and the client cannot publish different keys.
-const EVENT_DOCK_OVERLAY := &"event_dock"
 
 const MILITIA := 10
 const CAN_GO := 6
@@ -38,6 +36,7 @@ const BAR_ROWS := 2
 const ROOM_EPSILON := 1.0
 const HINT_POINTER := Vector2(700.0, 300.0)
 
+const EventBar := preload("res://tools/ui_preview/event_bar.gd")
 var h
 var _sent: Array = []
 var _system_notes: Array = []
@@ -138,24 +137,17 @@ func _pick_and_banner() -> void:
 	h._hud.update_army(ArmyFx.marching())
 	h._hud.update_sighted_armies(_sighted())
 	h._hud._band_labor.set_foreign_bands(_foreign_bands())
-	var bar: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
-	h.add_child(bar)
-	await h.get_tree().process_frame
-	bar.occupancy_changed.connect(
-		func(edge: int, extent: float) -> void: h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, edge, extent))
-	bar.set_dock(SIDE_TOP)
+	var bar: EventDockPanel = await EventBar.mount(h)
 	bar.set_recent_count(BAR_ROWS)
 	bar.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	for channel in HudEventVocab.CHANNEL_ORDER:
 		bar.set_channel_enabled(String(channel), true)
-	bar.set_perpendicular_insets(h._hud.left_column_width(), h._hud.right_column_width())
 	bar.ingest_events([
 		{"tick": TURN, "kind": "tame", "faction": 0, "label": "The aurochs herd has grown tame",
 			"detail": "", "seq": 9701},
 		{"tick": TURN, "kind": "came_of_age", "faction": 0, "label": "A child came of age in Band 1",
 			"detail": "count=1", "seq": 9702},
 	])
-	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), bar.occupied_extent())
 	await h._settle()
 	await h._settle()
 	var targeting: TargetingController = h._hud._targeting
@@ -163,7 +155,7 @@ func _pick_and_banner() -> void:
 	await h._settle()
 	await h._settle()
 	var banner := h._hud.find_child("TargetingBanner", true, false) as Control
-	var strip_bottom: float = bar.occupied_extent()
+	var strip_bottom: float = EventBar.foot(h)
 	h._assert_hud("pick: the banner is up and says 'click a band or an army' (%s)" % targeting.banner_text(),
 		targeting.banner_text().contains("click a band or an army"))
 	h._assert_hud("pick: the banner sits BELOW the event strip (top %.0f, strip bottom %.0f)"
@@ -217,8 +209,7 @@ func _pick_and_banner() -> void:
 	h._hud.cancel_active_targeting()
 	h._assert_hud("pick: cancelling takes the banner and any hint down",
 		not h._hud.is_targeting_active() and targeting.pick_hint_text() == "")
-	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), 0.0)
-	bar.queue_free()
+	EventBar.release(h, bar)
 	h._hud._band_labor.set_foreign_bands([])
 	await h._settle()
 

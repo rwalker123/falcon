@@ -1165,7 +1165,13 @@ func _position_popover() -> void:
 	var orb_rect := _orb_area.get_global_rect()
 	var pw := _popover.size.x
 	var ph := _popover.size.y
-	_popover.global_position = Vector2(orb_rect.end.x - pw, orb_rect.position.y - ph - POPOVER_GAP)
+	# Above the orb, and inside the screen wherever the orb stands.
+	var at := Vector2(orb_rect.end.x - pw, orb_rect.position.y - ph - POPOVER_GAP)
+	# No room above it (a small screen with the orb over the panel): beside it, so it stays in view.
+	if at.y < 0.0:
+		at = Vector2(orb_rect.position.x - pw - POPOVER_GAP, orb_rect.end.y - ph)
+	var room := get_viewport_rect().size - Vector2(pw, ph)
+	_popover.global_position = at.clamp(Vector2.ZERO, room.max(Vector2.ZERO))
 
 ## The border round a supply row, its dots and its buttons: they are one card.
 func _supply_card_stylebox() -> StyleBoxFlat:

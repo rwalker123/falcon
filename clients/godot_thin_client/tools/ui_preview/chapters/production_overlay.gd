@@ -393,7 +393,7 @@ func _tribe_group_claims(bands: Array) -> void:
 # ---- the real window sizes ------------------------------------------------------------------------------
 
 ## The group rendered in a window of each of the three real sizes, with the HUD's own neighbours showing:
-## the selection card (left column), a right-dock card and the bottom bar. Nothing of the group may
+## the selection card (left column), a right-dock card and the corner. Nothing of the group may
 ## overlap any of them, and the widths are the fixed ones wherever the room allows.
 func _real_size_states() -> void:
 	h._hud.production()._on_good_picked(PICKED_GOOD)
@@ -407,13 +407,13 @@ func _real_size_states() -> void:
 		var rects := _rects()
 		var neighbours := {
 			"left column": h._hud.left_dock_region, "right column": h._hud.right_dock_region,
-			"bottom bar": h._hud.bottom_bar}
+			"corner": h._hud.corner}
 		var overlaps: Array[String] = []
 		for key in rects:
 			for neighbour in neighbours:
 				if (rects[key] as Rect2).intersects((neighbours[neighbour] as Control).get_global_rect()):
 					overlaps.append("%s/%s" % [key, neighbour])
-		h._assert_hud("%s: the group overlaps none of the selection card's column, the right dock or the bottom bar%s"
+		h._assert_hud("%s: the group overlaps none of the selection card's column, the right dock or the corner%s"
 			% [tag, "" if overlaps.is_empty() else " — " + ", ".join(overlaps)], overlaps.is_empty())
 		var window_rect: Rect2 = h.get_viewport().get_visible_rect()
 		h._assert_hud("%s: the window really is that size (%s)" % [tag, window_rect.size],

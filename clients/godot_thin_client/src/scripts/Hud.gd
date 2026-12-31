@@ -260,6 +260,8 @@ signal belief_place_show_requested(x: int, y: int, holder_entity: int)
 ## forwards it to MapView.select_occupant so the map selection ring follows the
 ## chosen occupant without a hex click.
 signal roster_occupant_selected(kind: String, id: Variant)
+## The screen's rects moved (`ScreenLayoutController`). `Main` forwards it to the map and the events.
+signal screen_layout_changed
 
 ## A CLIENT-SIDE note the player should see — an unanswered fork, a knowledge unlock, a command the
 ## transport could not seat. (Its first example was *"a refused quick-hunt"*, which retired with the
@@ -301,13 +303,13 @@ var _popover_layer: Control = null
 @onready var center_room: Control = $LayoutRoot/RootColumn/ContentRow/CenterSpacer
 @onready var left_dock_region: MarginContainer = $LayoutRoot/RootColumn/ContentRow/LeftDock
 @onready var right_dock_region: MarginContainer = $LayoutRoot/RootColumn/ContentRow/RightDock
-@onready var bottom_bar: HBoxContainer = $LayoutRoot/RootColumn/BottomBar
-@onready var nav_backing: PanelContainer = $LayoutRoot/RootColumn/BottomBar/NavBacking
-@onready var zoom_rail: VBoxContainer = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail
-@onready var zoom_in_button2: Button = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail/ZoomInButton
-@onready var zoom_out_button2: Button = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail/ZoomOutButton
-@onready var zoom_fit_button: Button = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail/ZoomFitButton
-@onready var zoom_level_label: Label = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail/ZoomLevelLabel
+@onready var corner: VBoxContainer = $Corner
+@onready var nav_backing: PanelContainer = $Corner/NavBacking
+@onready var zoom_rail: VBoxContainer = $Corner/NavBacking/NavCluster/ZoomRail
+@onready var zoom_in_button2: Button = $Corner/NavBacking/NavCluster/ZoomRail/ZoomInButton
+@onready var zoom_out_button2: Button = $Corner/NavBacking/NavCluster/ZoomRail/ZoomOutButton
+@onready var zoom_fit_button: Button = $Corner/NavBacking/NavCluster/ZoomRail/ZoomFitButton
+@onready var zoom_level_label: Label = $Corner/NavBacking/NavCluster/ZoomRail/ZoomLevelLabel
 @onready var victory_panel: PanelContainer = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll/RightStack/VictoryPanel
 @onready var victory_status_label: RichTextLabel = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll/RightStack/VictoryPanel/Margin/VictoryLabel
 @onready var left_dock_scroll: ScrollContainer = $LayoutRoot/RootColumn/ContentRow/LeftDock/LeftScroll
@@ -335,8 +337,8 @@ var _popover_layer: Control = null
 @onready var left_stack: VBoxContainer = $LayoutRoot/RootColumn/ContentRow/LeftDock/LeftScroll/LeftStack
 @onready var right_stack: VBoxContainer = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll/RightStack
 @onready var right_dock_scroll: ScrollContainer = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll
-@onready var turn_orb: TurnOrb = $LayoutRoot/RootColumn/BottomBar/TurnCluster
-@onready var minimap_container: MarginContainer = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/MinimapContainer
+@onready var turn_orb: TurnOrb = $Corner/TurnCluster
+@onready var minimap_container: MarginContainer = $Corner/NavBacking/NavCluster/MinimapContainer
 
 var hex_card: HexCard
 
@@ -455,12 +457,8 @@ var right_dock: PanelDock
 # registers a (edge, size) contribution keyed by a StringName id; the whole HUD
 # insets by the summed per-edge totals.
 var _reservations: Dictionary = {}
-## **SURFACES THAT COVER A BAND OF THE WINDOW WITHOUT RESERVING IT** — the event dock today, keyed by
-## the same StringName id shape as `_reservations` and holding the same `{edge, size}`. They change
-## NOTHING about the HUD's own layout (that is what makes them overlays), and exist so a
-## FREE-FLOATING card — placed by arithmetic instead of by a container — can be told which band is
-## already covered. See `set_overlay_inset`.
-var _overlays: Dictionary = {}
+## Where everything stands: the corner, the events, the floating room. See `screen_layout`.
+var _layout: ScreenLayoutController = null
 # ---- The Telling (docs/plan_the_telling.md) --------------------------------
 # The turn-orb / attention / fork cluster (HUD decomposition Phase 1b, docs/plan_hud_decomposition.md).
 # The pending forks, stance axes, the cached `_band_attention` band half, the auto-opened set, and the
@@ -552,21 +550,18 @@ var _inset_left: float = 0.0
 var _inset_right: float = 0.0
 var _inset_top: float = 0.0
 var _inset_bottom: float = 0.0
-## The per-edge depths `_overlays` covers, measured from each screen edge. **A MAXIMUM, where the
-## reservations above are a SUM** — an overlay publishes how far in from the edge it is drawn, which
-## already includes whatever displaced it inboard, so adding two would double-count the strip they
-## share. Only the two horizontal edges are fed today (the event dock is the only overlay and it
-## docks top or bottom), and the other two stay at zero rather than being left out, so a future
-## overlay on a side edge needs no new arithmetic here.
-var _overlay_left: float = 0.0
-var _overlay_right: float = 0.0
-var _overlay_top: float = 0.0
-var _overlay_bottom: float = 0.0
 ## The `MarginContainer` theme constant `set_right_column_bottom_clearance` writes, and a sentinel no
 ## margin can hold, so "not captured yet" is distinguishable from a genuinely zero authored margin.
 const RIGHT_DOCK_MARGIN_BOTTOM := &"margin_bottom"
 const RIGHT_DOCK_MARGIN_UNCAPTURED := -1
+## The left dock's top margin, which steps down below the events.
+const LEFT_DOCK_MARGIN_TOP := &"margin_top"
+## The build stamp's box, standing in the bottom left of the room.
+const BUILD_LABEL_PAD := 8.0
+const BUILD_LABEL_HEIGHT := 20.0
 var _right_dock_margin_bottom: int = RIGHT_DOCK_MARGIN_UNCAPTURED
+var _right_column_band_clearance: float = 0.0
+var _left_dock_margin_top := RIGHT_DOCK_MARGIN_UNCAPTURED
 var _right_column_bottom_clearance: float = 0.0
 
 ## ---- THE COMPOSE LAYER: the write surfaces are drawn ABOVE the overlay bar -----------------------
@@ -755,6 +750,12 @@ func _ready() -> void:
     # relays each onto the signals Main connects to (the controller never emits a HudLayer signal).
     _stage = StageController.new()
     _stage.setup(self, floating_room, center_room)
+    _layout = ScreenLayoutController.new()
+    _layout.setup(self, corner, nav_backing, turn_orb)
+    _layout.layout_changed.connect(_apply_screen_layout)
+    _stage.set_room_cut(_layout.stage_cut)
+    _stage.changed.connect(_sync_stage_showing)
+    _stage.suspended_changed.connect(_sync_stage_showing)
     # THE HUD'S ONE DRAW ORDER, back to front: map, stage, the docked chrome (`LayoutRoot`: docks, bars, the orb),
     # then the popover layer. The stage sits BEHIND the chrome, so a docked panel wins any overlap and picking
     # follows the draw order; transient popovers live in `popover_layer()`, above everything.
@@ -1244,8 +1245,8 @@ func _ready() -> void:
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
     # hence its minimum size — and this controller's fit gate + declared rail widths are measurements
-    # of exactly that. It captures `BottomBar`'s authored minimum height here too.
-    _dockrow = DockRowController.new(bottom_bar, nav_backing, turn_orb)
+    # of exactly that.
+    _dockrow = DockRowController.new(corner, nav_backing, turn_orb)
     _setup_tooltip()
     _refresh_victory_status()
     _connect_selection_buttons()
@@ -1322,27 +1323,26 @@ func notify_targeting_click(tile_info: Dictionary) -> void:
 func notify_hex_hovered(tile_info: Dictionary) -> void:
     _targeting.note_hover(tile_info)
 
-## Bottom-CENTRE version overlay showing the client build and the streamed server build,
-## so the running builds can be confirmed at a glance. It lives centre-bottom rather than
-## lower-left because the minimap + zoom rail own the lower-left corner and hid it. Spans the
-## full width with centred text (so it can never collide with the corner clusters) and is
-## mouse-transparent so it never intercepts map clicks.
+## The version overlay showing the client build and the streamed server build, so the running builds
+## can be confirmed at a glance. It stands dim in the bottom left of the room, over the panel when that
+## is up (`_apply_screen_layout`), and is mouse-transparent.
 func _setup_build_overlay() -> void:
     _build_label = Label.new()
     _build_label.name = "BuildOverlay"
-    _build_label.anchor_left = 0.0
-    _build_label.anchor_right = 1.0
-    _build_label.anchor_top = 1.0
-    _build_label.anchor_bottom = 1.0
-    _build_label.offset_left = 0.0
-    _build_label.offset_top = -26.0
-    _build_label.offset_right = 0.0
-    _build_label.offset_bottom = -6.0
-    _build_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _build_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _build_label.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0, 0.65))
     add_child(_build_label)
     _refresh_build_overlay()
+    _place_build_label()
+
+func _place_build_label() -> void:
+    if _build_label == null or _layout == null:
+        return
+    var room := _layout.rect(ScreenLayout.ROOM)
+    var foot := _layout.rect(ScreenLayout.PANEL).position.y if _layout.panel_shown() else room.end.y
+    # Past the left column, whose card runs to the foot of the room.
+    _build_label.position = Vector2(room.position.x + left_column_width() + BUILD_LABEL_PAD,
+        foot - BUILD_LABEL_HEIGHT - BUILD_LABEL_PAD)
 
 func _refresh_build_overlay() -> void:
     if _build_label != null:
@@ -2581,42 +2581,34 @@ func set_reserved_inset(id: StringName, edge: int, size: float) -> void:
         _reservations.erase(id)
     else:
         _reservations[id] = {"edge": edge, "size": size}
+    _layout.set_reservation(id, edge, size)
     _recompute_insets()
     _apply_room_rects()
     _refit_floating_cards()
 
-## **A SURFACE THAT COVERS PIXELS WITHOUT TAKING SPACE** — the twin of `set_reserved_inset`, for the
-## one kind of neighbour that one cannot express. The event dock overlays the map by design
-## (`event-dock.md`): the HUD and the map go on laying out underneath it, so it must NOT inset
-## `LayoutRoot` — doing that would push the whole layout down and undo a decision that has nothing to
-## do with whoever is colliding with the bar. But a FREE-FLOATING card is not laid out by a
-## container; it places itself by arithmetic against a rect, and a rect that ignores the bar puts the
-## card's header underneath it (reported in play: a card's title drawn through a
-## top-docked event bar).
-##
-## So the overlay publishes what it covers and only the FREE-FLOATING ROOM shrinks. `size` is the
-## depth covered measured from the screen `edge`, absolute — it already includes any displacement
-## that pushed the surface inboard — and `size <= 0` releases the overlay, which is what a hidden one
-## publishes. Re-registering the same `id` on a different edge MOVES it, exactly as a reservation
-## moves, so a bar that flips top→bottom frees the edge it left.
-func set_overlay_inset(id: StringName, edge: int, size: float) -> void:
-    if size <= 0.0:
-        if not _overlays.has(id):
-            return
-        _overlays.erase(id)
-    else:
-        var held: Dictionary = _overlays.get(id, {})
-        if int(held.get("edge", -1)) == edge and is_equal_approx(float(held.get("size", 0.0)), size):
-            return
-        _overlays[id] = {"edge": edge, "size": size}
-    _recompute_overlays()
-    _apply_room_rects()
-    _refit_floating_cards()
+## What a docked surface takes from the SCREEN, which the layout keeps clear of. It differs from
+## `set_reserved_inset` for a band dock the HUD is allowed to draw under.
+func set_layout_reservation(id: StringName, edge: int, size: float) -> void:
+    _layout.set_reservation(id, edge, size)
+
+## The live screen layout: the rects every new surface reads, the glass, and the panel's state.
+func screen_layout() -> ScreenLayoutController:
+    return _layout
+
+func screen_layout_rect(key: String) -> Rect2:
+    return _layout.rect(key)
+
+## The events' drawn depth, and whether they stand on glass. `Main` relays it from the event dock.
+func set_events_extent(height: float, glass: bool) -> void:
+    _layout.set_events(height, glass)
+
+func _sync_stage_showing() -> void:
+    _layout.set_stage_showing(_stage.showing_id() != "" and not _stage.is_suspended())
 
 ## **A ROOM THAT CHANGED SHAPE UNDER AN OPEN CARD.** A card already open was placed and sized against
 ## the OLD rect, and nothing else will move it: a panel can dock, change edge, collapse or be
-## released, and the event bar can appear, flip edge, grow a row or be hidden with `R`, at any time —
-## none of which is a snapshot. So BOTH writers of `FloatingRoom` end here, and that symmetry is the
+## released, and the events can appear, grow a row or be hidden with `R`, at any time — none of which
+## is a snapshot. So BOTH writers of the room end here, and that symmetry is the
 ## point: the reserved half was missing it, so a card left open while the Band/City panel docked
 ## stayed fitted to a room that no longer existed and was sliced mid-row by the panel.
 ##
@@ -2629,26 +2621,44 @@ func _refit_floating_cards() -> void:
     if _loadout != null:
         _loadout.refit_room()
 
-## Write the two rects every other surface measures itself against: `LayoutRoot`, which the docked
-## reservations inset and the HUD lays out inside, and `FloatingRoom`, which is that rect pulled
-## further off any OVERLAY. One writer, so the two can never be inset from different registries.
+## `LayoutRoot` is what the docked reservations inset and the HUD lays out inside.
 func _apply_room_rects() -> void:
     if layout_root != null:
         layout_root.offset_left = _inset_left
         layout_root.offset_top = _inset_top
         layout_root.offset_right = -_inset_right
         layout_root.offset_bottom = -_inset_bottom
+
+## Fan a new layout out to what reads it: `FloatingRoom` takes the clear rect, the dock columns step
+## clear of the events and the corner, and `Main` hears it for the map and the events.
+func _apply_screen_layout() -> void:
+    var canvas := get_viewport().get_visible_rect().size
+    var clear := _layout.rect(ScreenLayout.CLEAR)
     if floating_room != null:
-        # `max`, not `+`: both terms are depths from the SAME screen edge, so a reserved strip and an
-        # overlay drawn inboard of it overlap rather than stack, and summing them would hold clear a
-        # band twice the size of anything on screen.
-        floating_room.offset_left = maxf(_inset_left, _overlay_left)
-        floating_room.offset_top = maxf(_inset_top, _overlay_top)
-        floating_room.offset_right = -maxf(_inset_right, _overlay_right)
-        floating_room.offset_bottom = -maxf(_inset_bottom, _overlay_bottom)
-    if _targeting != null and layout_root != null and floating_room != null:
-        # The targeting banner starts where the floating room does, i.e. below the event bar.
-        _targeting.set_banner_top_extra(floating_room.offset_top - layout_root.offset_top)
+        floating_room.offset_left = clear.position.x
+        floating_room.offset_top = clear.position.y
+        floating_room.offset_right = clear.end.x - canvas.x
+        floating_room.offset_bottom = clear.end.y - canvas.y
+    if _targeting != null and floating_room != null:
+        # The targeting banner starts where the floating room does, i.e. below the events.
+        _targeting.set_banner_top_extra(floating_room.offset_top - _inset_top)
+    _apply_left_column_top_clearance()
+    _apply_right_dock_margin()
+    _place_build_label()
+    _refit_floating_cards()
+    screen_layout_changed.emit()
+
+## The left column's cards start under the events, which stand in the room's top left.
+func _apply_left_column_top_clearance() -> void:
+    if left_dock_region == null:
+        return
+    var clearance := 0.0
+    if _layout.events_height() > 0.0:
+        clearance = maxf(_layout.rect(ScreenLayout.EVENTS).end.y - _inset_top, 0.0)
+    if _left_dock_margin_top == RIGHT_DOCK_MARGIN_UNCAPTURED:
+        _left_dock_margin_top = left_dock_region.get_theme_constant(LEFT_DOCK_MARGIN_TOP)
+    left_dock_region.add_theme_constant_override(LEFT_DOCK_MARGIN_TOP,
+        _left_dock_margin_top + int(roundf(clearance)))
 
 ## The RIGHT dock's own bottom clearance, in pixels — how far above `ContentRow`'s bottom edge the
 ## right column's CARDS must stop. `Main` pushes it; `size <= 0` releases it.
@@ -2669,9 +2679,19 @@ func _apply_room_rects() -> void:
 ## untouched, so `lateral_column_widths()` and `right_column_width()` answer exactly as before and no
 ## clearance can feed back into the yield rule that produced it.
 func set_right_column_bottom_clearance(size: float) -> void:
+    _right_column_band_clearance = maxf(size, 0.0)
+    _apply_right_dock_margin()
+
+## The column stops above whichever stands higher in its corner: the parked chrome `Main` reports, or
+## the small map and orb.
+func _apply_right_dock_margin() -> void:
     if right_dock_region == null:
         return
-    var clearance: float = maxf(size, 0.0)
+    var clearance := _right_column_band_clearance
+    var stand := _layout.rect(ScreenLayout.CORNER)
+    if stand.size.y > 0.0:
+        var foot := get_viewport().get_visible_rect().size.y - _inset_bottom
+        clearance = maxf(clearance, foot - stand.position.y)
     if _right_dock_margin_bottom == RIGHT_DOCK_MARGIN_UNCAPTURED:
         # Captured ONCE, before the first override: a theme constant read back after an override
         # answers the override, so the scene's authored margin has to be taken while it is still the
@@ -2706,25 +2726,6 @@ func _recompute_insets() -> void:
                 _inset_right += size
             SIDE_BOTTOM:
                 _inset_bottom += size
-
-## Reduce the registered overlays to the deepest one per edge. See `_overlay_left` for why this is a
-## maximum where `_recompute_insets` is a sum.
-func _recompute_overlays() -> void:
-    _overlay_left = 0.0
-    _overlay_right = 0.0
-    _overlay_top = 0.0
-    _overlay_bottom = 0.0
-    for overlay in _overlays.values():
-        var size: float = float(overlay["size"])
-        match int(overlay["edge"]):
-            SIDE_LEFT:
-                _overlay_left = maxf(_overlay_left, size)
-            SIDE_TOP:
-                _overlay_top = maxf(_overlay_top, size)
-            SIDE_RIGHT:
-                _overlay_right = maxf(_overlay_right, size)
-            SIDE_BOTTOM:
-                _overlay_bottom = maxf(_overlay_bottom, size)
 
 ## WORLD BOUNDARY (`Main._reset_per_world_state`): the snapshot about to be applied describes a
 ## DIFFERENT world, so every HUD cache keyed to the old one is dropped. Coordinator ONLY — each
@@ -3603,7 +3604,7 @@ func show_tooltip(info: Dictionary) -> void:
     if hex_rect.size == Vector2.ZERO:
         var mouse := hover_viewport.get_mouse_position()
         hex_rect = Rect2(mouse, Vector2.ZERO)
-    hex_card.place(hex_rect, hover_viewport.get_visible_rect().size,
+    hex_card.place(hex_rect, _layout.rect(ScreenLayout.CLEAR),
         info.get(HudHexCardVocab.INFO_AVOID_RECT, Rect2()))
 
 ## What the hex card says, for harnesses that read it in place of the old tooltip's one Label.

@@ -12,6 +12,9 @@ const FAIL_FORMAT := "%s: FAIL — %s"
 const OUT_ARG := "--out="
 const ONLY_ARG := "--only="
 const SIZE_ARG := "--size="
+const DOCK_ARG := "--dock="
+## The band panel's docks a run can ask for; with none it stays where a new player finds it.
+const DOCKS := {"left": SIDE_LEFT, "top": SIDE_TOP, "right": SIDE_RIGHT, "bottom": SIDE_BOTTOM}
 
 const DOCK_PREFS_FILE := "dock.cfg"
 const HUD_PREFS_FILE := "hud.cfg"
@@ -52,6 +55,7 @@ var _map: Node = null
 var _out: String = ""
 var _only: String = ""
 var _sizes: Array[Vector2i] = SIZES
+var _dock: String = ""
 var _failures: int = 0
 @onready var _watchdog: Node = $Watchdog
 
@@ -60,6 +64,8 @@ func _ready() -> void:
 	_read_arguments()
 	if _out == "" or not DirAccess.dir_exists_absolute(_out):
 		_fail("pass -- %s<existing folder>" % OUT_ARG)
+	elif _dock != "" and not DOCKS.has(_dock):
+		_fail("unknown dock '%s'; one of %s" % [_dock, ", ".join(DOCKS.keys())])
 	elif _only != "" and not KINDS.has(_only):
 		_fail("unknown kind '%s'; one of %s" % [_only, ", ".join(KINDS)])
 	else:
@@ -83,6 +89,8 @@ func _read_arguments() -> void:
 			_out = arg.trim_prefix(OUT_ARG)
 		elif arg.begins_with(ONLY_ARG):
 			_only = arg.trim_prefix(ONLY_ARG)
+		elif arg.begins_with(DOCK_ARG):
+			_dock = arg.trim_prefix(DOCK_ARG)
 		elif arg.begins_with(SIZE_ARG):
 			var parts := arg.trim_prefix(SIZE_ARG).split("x")
 			if parts.size() == 2 and int(parts[0]) > 0 and int(parts[1]) > 0:
@@ -133,6 +141,9 @@ func _run() -> void:
 		_watchdog.call("note_progress")
 		await get_tree().process_frame
 	await _settle()
+	if _dock != "":
+		(_main.get("band_city_panel") as BandCityPanel).set_dock(DOCKS[_dock])
+		await _settle()
 	_map = _main.get("map_view")
 	var found := _find_selections()
 	# Every size's "nothing selected" comes first: once a hex is held there is no click that lets it go.

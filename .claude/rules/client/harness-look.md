@@ -23,12 +23,15 @@ ran under.
 
 ## `look_shots`
 
-`scripts/look_shots.sh [--scenario <file>] [--out <folder>] [--only=<kind>] [--size=<WxH>]` starts its
+`scripts/look_shots.sh [--scenario <file>] [--out <folder>] [--only=<kind>] [--size=<WxH>]
+[--dock=<left|top|right|bottom>]` starts its
 own server on its own port block, drives the real `Main.tscn` and saves one PNG per kind of
 selection at 1920x1080, 1280x800 and 3840x1050 (default folder `ui_preview_out/look_shots`). It is
 modelled on `site_shots` (`harness-site-shots.md`), and the same points hold: `Main` lives in a
 `SubViewport`, it draws its own frames, and its preference files are the run's own.
 
+- **`--dock=` docks the Band/City panel on that side** before anything is shot; without it the panel
+  is where a new player finds it.
 - **The `SubViewport` carries its factor** (`UiScaler.FACTOR_META`), so the canvas and the map's
   counter-scale are what a real window of that size gets.
 - **Selections are found on the map** (the first hex of each kind, row by row) and a kind the world

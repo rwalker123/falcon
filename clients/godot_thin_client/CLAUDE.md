@@ -248,7 +248,7 @@ scale applied to the window, not a font system — see `.claude/rules/client/int
 
 ## Build overlay
 
-The bottom-centre `build  cli <x> · srv <y>` overlay (`Hud._refresh_build_overlay`) confirms the
+The `build  cli <x> · srv <y>` overlay at the foot of the map, past the left column (`Hud._refresh_build_overlay`), confirms the
 running client+server builds at a glance. **The `cli` value is a git STAMP, not a hand-bumped
 constant** — mirroring the server's `CORE_SIM_BUILD_ID` (`core_sim/build.rs`). GDScript has no
 compile step, so `scripts/run_stack.sh` writes the stamp (`<commit-date>-<short-hash>`, plus

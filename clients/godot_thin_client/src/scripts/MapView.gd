@@ -1151,6 +1151,24 @@ var last_hex_radius: float = 48.0
 var last_origin: Vector2 = Vector2.ZERO
 var last_map_size: Vector2 = Vector2.ZERO
 var last_base_origin: Vector2 = Vector2.ZERO
+## **WHAT THE PLAYER CAN SEE**, in canvas units (`set_clear_rect`): centring, the pan limits and the
+## small map's frame use it. Empty is the whole viewport. `_covers` are the parts that hide a hex.
+var _clear_canvas := Rect2()
+var _covers: Array[Rect2] = []
+## How far the pan may stand outside its limits, per side, after the clear area changed under a still
+## map. It only ever shrinks, so the map never moves for a change of layout.
+var _pan_slack_low := Vector2.ZERO
+var _pan_slack_high := Vector2.ZERO
+## The glide that brings a selected hex out from under the panels: the wait for the layout to settle,
+## the tween, the move it is making and how much of it is done.
+var _glide_frames := 0
+var _glide_tween: Tween = null
+var _glide_move := Vector2.ZERO
+var _glide_done := 0.0
+## Where the work bar stands (`set_work_bar_room`); no area means the unreserved screen.
+var _work_bar_room := Rect2()
+var _work_bar_above_panel := false
+var _work_bar_avoid := Rect2()
 var base_hex_radius: float = 1.0
 var zoom_factor: float = 1.0
 # Cached hex point offsets (pre-computed trig values for hex corners)
@@ -1856,6 +1874,8 @@ func display_snapshot(snapshot: Dictionary) -> Dictionary:
 	if dimensions_changed:
 		zoom_factor = 1.0
 		pan_offset = Vector2.ZERO
+		_cancel_glide()
+		_drop_pan_slack()
 		mouse_pan_active = false
 		mouse_pan_button = -1
 	bounds_dirty = dimensions_changed
@@ -2249,11 +2269,12 @@ func _draw() -> void:
 
 	# Update minimap indicator values
 	var hex_col_width := SQRT3 * radius
-	_last_visible_col_start = (0.0 - origin.x) / hex_col_width
-	_last_visible_col_end = (viewport_size.x - origin.x) / hex_col_width
+	var clear := _view_clear()
+	_last_visible_col_start = (clear.position.x - origin.x) / hex_col_width
+	_last_visible_col_end = (clear.end.x - origin.x) / hex_col_width
 	var hex_row_height := 1.5 * radius
-	_last_visible_row_start = (0.0 - origin.y) / hex_row_height
-	_last_visible_row_end = (viewport_size.y - origin.y) / hex_row_height
+	_last_visible_row_start = (clear.position.y - origin.y) / hex_row_height
+	_last_visible_row_end = (clear.end.y - origin.y) / hex_row_height
 
 	# Visible logical col/row span (for the shader-branch grid + drives the direct path's own ranges).
 	var col_start: int = int((-origin.x) / hex_col_width) - 2
@@ -2693,6 +2714,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_mark_input_handled()
 				return
 			handle_hex_click(col, row, mouse_event.button_index)
+			glide_selection_into_view()
 			# ⛔ **NOTHING READS `mouse_event.double_click` HERE ANY MORE, and the click above is the
 			# whole handler.** The retired branch emitted `herd_quick_hunt_requested` for a herd under
 			# the pointer — a convenience that assigned the band's entire idle pool, with no
@@ -5904,7 +5926,13 @@ func _update_layout_metrics() -> void:
 	last_hex_radius = clamp(base_hex_radius * zoom_factor, base_hex_radius * MIN_ZOOM_FACTOR, base_hex_radius * MAX_ZOOM_FACTOR)
 	var scaled_bounds := Rect2(base_bounds.position * last_hex_radius, base_bounds.size * last_hex_radius)
 	last_map_size = scaled_bounds.size
-	last_base_origin = (viewport_size - last_map_size) * 0.5 - scaled_bounds.position
+	# Centred in what the player can see, but never leaving a gap on a screen the map can cover.
+	var start := _view_clear().get_center() - last_map_size * 0.5
+	if last_map_size.x >= viewport_size.x and not _wrap_horizontal:
+		start.x = clampf(start.x, viewport_size.x - last_map_size.x, 0.0)
+	if last_map_size.y >= viewport_size.y:
+		start.y = clampf(start.y, viewport_size.y - last_map_size.y, 0.0)
+	last_base_origin = start - scaled_bounds.position
 	last_origin = last_base_origin + pan_offset
 
 ## Settle where the map is about to be drawn: the hex size, and the origin after the pan is clamped or
@@ -5917,68 +5945,143 @@ func settle_layout() -> void:
 func _clamp_pan_offset() -> void:
 	if last_map_size.x <= 0.0 or last_map_size.y <= 0.0:
 		return
-	var viewport_size: Vector2 = _get_adjusted_viewport_size()
-
-	# When horizontal wrapping is enabled, X pans infinitely (wraps around)
+	# When horizontal wrapping is enabled, X pans infinitely (wraps around); this only keeps the value
+	# reasonable. The Y axis still clamps (the poles are boundaries).
 	if _wrap_horizontal:
-		# Wrap pan_offset.x to stay within one map width for numerical stability
-		# This doesn't affect rendering but keeps the value reasonable
 		pan_offset.x = fposmod(pan_offset.x + last_map_size.x * 0.5, last_map_size.x) - last_map_size.x * 0.5
+		_pan_slack_low.x = 0.0
+		_pan_slack_high.x = 0.0
+	var limits := _pan_limits()
+	var low: Vector2 = limits[0]
+	var high: Vector2 = limits[1]
+	for axis in [Vector2.AXIS_X, Vector2.AXIS_Y]:
+		if axis == Vector2.AXIS_X and _wrap_horizontal:
+			continue
+		pan_offset[axis] = clampf(pan_offset[axis], low[axis] - _pan_slack_low[axis],
+			high[axis] + _pan_slack_high[axis])
+		_pan_slack_low[axis] = minf(_pan_slack_low[axis], maxf(low[axis] - pan_offset[axis], 0.0))
+		_pan_slack_high[axis] = minf(_pan_slack_high[axis], maxf(pan_offset[axis] - high[axis], 0.0))
 
-		# Y axis still clamps normally (poles are boundaries)
-		var delta_y: float = viewport_size.y - last_map_size.y
-		if delta_y <= 0.0:
-			var max_pan_y: float = -delta_y / 2.0
-			var min_pan_y: float = delta_y / 2.0
-			pan_offset.y = clamp(pan_offset.y, min_pan_y, max_pan_y)
-		else:
-			pan_offset.y = 0.0
-		return
-
-	# Non-wrapping mode: use FoW bounds if enabled
-	var effective_size: Vector2
-	var bounds_offset: Vector2 = Vector2.ZERO  # Offset of explored region from map center
-
+## `[lowest, highest]` pan: the map (or, under fog, the explored part of it) may be dragged until its
+## far edge meets the far edge of what the player can see, so any edge hex can be brought into it. A
+## part narrower than that area is held centred in it.
+func _pan_limits() -> Array[Vector2]:
+	var content_size := last_map_size
+	var content_start := last_base_origin + base_bounds.position * last_hex_radius
 	if _fow_enabled and _explored_bounds_world.size.x > 0:
-		# _explored_bounds_world is stored at unit radius - scale to current zoom
-		var scaled_explored_size := _explored_bounds_world.size * last_hex_radius
-		var scaled_explored_position := _explored_bounds_world.position * last_hex_radius
-		effective_size = scaled_explored_size
-		# Calculate offset: how much to shift pan center from full map center to explored center
-		# A positive bounds_offset shifts the allowed pan range in that direction
-		# base_bounds is at unit radius - scale to current zoom
-		var full_map_position := base_bounds.position * last_hex_radius
-		var full_map_center := full_map_position + last_map_size * 0.5
-		var explored_center := scaled_explored_position + scaled_explored_size * 0.5
-		# To center on explored region: pan needs to shift hexes so explored_center is at screen center
-		# Since explored is upper-left of full map, we need positive pan to bring it into view
-		bounds_offset = full_map_center - explored_center
-	else:
-		effective_size = last_map_size
+		# Stored at unit radius; scaled to the current zoom.
+		content_size = _explored_bounds_world.size * last_hex_radius
+		content_start = last_base_origin + _explored_bounds_world.position * last_hex_radius
+	var clear := _view_clear()
+	var low := Vector2.ZERO
+	var high := Vector2.ZERO
+	for axis in [Vector2.AXIS_X, Vector2.AXIS_Y]:
+		if content_size[axis] >= clear.size[axis]:
+			low[axis] = clear.end[axis] - content_size[axis] - content_start[axis]
+			high[axis] = clear.position[axis] - content_start[axis]
+		else:
+			low[axis] = clear.get_center()[axis] - content_size[axis] * 0.5 - content_start[axis]
+			high[axis] = low[axis]
+	return [low, high]
 
-	# Calculate pan limits based on keeping viewport within effective bounds
-	var delta_x: float = viewport_size.x - effective_size.x
-	var delta_y: float = viewport_size.y - effective_size.y
+func _drop_pan_slack() -> void:
+	_pan_slack_low = Vector2.ZERO
+	_pan_slack_high = Vector2.ZERO
 
-	# For X axis:
-	if delta_x <= 0.0:
-		# Effective area is wider than viewport - allow panning within bounds
-		var max_pan_x: float = -delta_x / 2.0 + bounds_offset.x
-		var min_pan_x: float = delta_x / 2.0 + bounds_offset.x
-		pan_offset.x = clamp(pan_offset.x, min_pan_x, max_pan_x)
-	else:
-		# Effective area is narrower - center on it
-		pan_offset.x = bounds_offset.x
+func _view_clear() -> Rect2:
+	return _clear_local(_clear_canvas)
 
-	# For Y axis:
-	if delta_y <= 0.0:
-		# Effective area is taller than viewport - allow panning within bounds
-		var max_pan_y: float = -delta_y / 2.0 + bounds_offset.y
-		var min_pan_y: float = delta_y / 2.0 + bounds_offset.y
-		pan_offset.y = clamp(pan_offset.y, min_pan_y, max_pan_y)
-	else:
-		# Effective area is shorter - center on it
-		pan_offset.y = bounds_offset.y
+## The HUD's layout: `clear` is what nothing covers, `covers` the parts that hide a hex, both in canvas
+## units. **The map does not move for it**: only the next centring, zoom or pan uses the new area.
+func set_clear_rect(clear: Rect2, covers: Array[Rect2] = []) -> void:
+	_covers = covers
+	if clear == _clear_canvas:
+		return
+	var drawn := grid_width > 0 and grid_height > 0 and last_hex_radius > 0.0
+	if drawn:
+		settle_layout()
+	var origin := last_origin
+	_clear_canvas = clear
+	if not drawn:
+		return
+	_update_layout_metrics()
+	var held := origin - last_base_origin
+	if _wrap_horizontal:
+		held.x = fposmod(held.x + last_map_size.x * 0.5, last_map_size.x) - last_map_size.x * 0.5
+	var limits := _pan_limits()
+	_pan_slack_low = (limits[0] - held).max(Vector2.ZERO)
+	_pan_slack_high = (held - limits[1]).max(Vector2.ZERO)
+	pan_offset = held
+	last_origin = last_base_origin + pan_offset
+	_invalidate_map_cache()
+	queue_redraw()
+	_minimap.queue_indicator_redraw()
+
+## **A PLAYER'S OWN SELECTION** (a map click, a pick from a list): if the panel or the events cover the
+## selected hex once the layout has settled, the map glides the least distance that shows all of it.
+## Never called for a snapshot.
+func glide_selection_into_view() -> void:
+	_cancel_glide()
+	_glide_frames = GLIDE_SETTLE_FRAMES
+
+func _cancel_glide() -> void:
+	_glide_frames = 0
+	if _glide_tween != null:
+		_glide_tween.kill()
+		_glide_tween = null
+
+func _start_glide() -> void:
+	if selected_tile.x < 0 or selected_tile.y < 0:
+		return
+	settle_layout()
+	var half := Vector2(SQRT3 * 0.5, 1.0) * last_hex_radius
+	var centre := _hex_center_wrapped(selected_tile.x, selected_tile.y, last_hex_radius, last_origin)
+	var box := Rect2(centre - half, half * 2.0)
+	var covered := false
+	for cover in _covers:
+		if cover.has_area() and _clear_local(cover).intersects(box):
+			covered = true
+	if not covered:
+		return
+	var area := _view_clear()
+	_glide_move = Vector2.ZERO
+	for axis in [Vector2.AXIS_X, Vector2.AXIS_Y]:
+		var low := area.position[axis] - box.position[axis]
+		var high := area.end[axis] - box.end[axis]
+		# `low` is at or under zero and `high` at or over it when the hex is already between the edges.
+		if low > 0.0:
+			_glide_move[axis] = low
+		elif high < 0.0:
+			_glide_move[axis] = high
+	if _glide_move == Vector2.ZERO:
+		return
+	# A frozen clock never finishes a tween, so the move lands at once.
+	if Engine.time_scale == 0.0:
+		_pan_by(_glide_move)
+		return
+	_glide_done = 0.0
+	_glide_tween = create_tween()
+	_glide_tween.tween_method(_glide_to, 0.0, 1.0, GLIDE_SECONDS).set_trans(Tween.TRANS_SINE)
+
+func _glide_to(share: float) -> void:
+	_pan_by(_glide_move * (share - _glide_done))
+	_glide_done = share
+
+## Where the work bar stands: at the foot of `room`, clear of `avoid` (the corner).
+func set_work_bar_room(room: Rect2, above_panel: bool, avoid: Rect2) -> void:
+	_work_bar_room = room
+	_work_bar_above_panel = above_panel
+	_work_bar_avoid = avoid
+	_place_work_bar()
+
+func _place_work_bar() -> void:
+	if _work_bar == null or not _work_bar.visible:
+		return
+	if not _work_bar_room.has_area():
+		_work_bar.place(unreserved_screen_rect())
+		return
+	_work_bar.place(_work_bar_room,
+		WorkBar.PANEL_CLEARANCE if _work_bar_above_panel else WorkBar.BOTTOM_CLEARANCE, _work_bar_avoid)
 
 func get_world_center() -> Vector2:
 	return last_origin + last_map_size * 0.5
@@ -6046,6 +6149,10 @@ func _process(delta: float) -> void:
 	if mouse_pan_active and mouse_pan_button != -1 and not Input.is_mouse_button_pressed(mouse_pan_button):
 		mouse_pan_active = false
 		mouse_pan_button = -1
+	if _glide_frames > 0:
+		_glide_frames -= 1
+		if _glide_frames == 0:
+			_start_glide()
 	if KeyboardArbiter.allows(_keyboard_owner(), KeyboardArbiter.CLASS_MAP_MOTION):
 		# `exact_match = true` on every polled read: without it `Input` matches an action
 		# NON-exactly, so the bare-`W` binding fires for `Cmd+W` and the map panned while the
@@ -6061,8 +6168,8 @@ func _process(delta: float) -> void:
 		var zoom_direction: float = Input.get_action_strength("map_zoom_in", true) - Input.get_action_strength("map_zoom_out", true)
 		if not is_zero_approx(zoom_direction):
 			# `_apply_zoom`'s pivot is in LOCAL coords, so the centre is measured in them too.
-			var viewport_center: Vector2 = screen_size_local() * 0.5
-			_apply_zoom(zoom_direction * KEYBOARD_ZOOM_SPEED * ClientSettings.zoom_speed_multiplier * delta, viewport_center)
+			_apply_zoom(zoom_direction * KEYBOARD_ZOOM_SPEED * ClientSettings.zoom_speed_multiplier * delta,
+				_viewport_center_pivot())
 	# Animate the targeting overlay (pulsing glow / reticle) while a command is being targeted, and
 	# the passive highlight while a Trade sheet is open.
 	if _annotations.has_targeting_overlay():
@@ -6311,7 +6418,12 @@ func _hex_distance(a_col: int, a_row: int, b_col: int, b_row: int) -> int:
 	var dr: int = a.y - b.y
 	return int((abs(dq) + abs(dr) + abs(dq + dr)) / 2)
 
+## The player's own pan.
 func _apply_pan(delta: Vector2) -> void:
+	_cancel_glide()
+	_pan_by(delta)
+
+func _pan_by(delta: Vector2) -> void:
 	if delta == Vector2.ZERO:
 		return
 	var pan_x_before := pan_offset.x
@@ -6333,6 +6445,8 @@ func _apply_pan(delta: Vector2) -> void:
 func _apply_zoom(delta_zoom: float, pivot: Vector2) -> void:
 	if is_zero_approx(delta_zoom):
 		return
+	_cancel_glide()
+	_drop_pan_slack()
 	_update_layout_metrics()
 	var previous_zoom: float = zoom_factor
 	var previous_radius: float = max(last_hex_radius, 0.0001)
@@ -6399,8 +6513,8 @@ func set_zoom_factor(target: float) -> void:
 	_apply_zoom(clamped - zoom_factor, _viewport_center_pivot())
 
 func _viewport_center_pivot() -> Vector2:
-	# Local coords (matches _apply_zoom's pivot space); respects the inspector inset.
-	return _get_adjusted_viewport_size() * 0.5
+	# Local coords (matches _apply_zoom's pivot space): the middle of what the player can see.
+	return _view_clear().get_center()
 
 ## Public alias for the fit-to-view action (the `C` hotkey), so the zoom rail's
 ## `⊡` button and Main's wiring can call it without reaching a private method.
@@ -6408,6 +6522,7 @@ func fit_to_view() -> void:
 	_fit_map_to_view()
 
 func _begin_mouse_pan(button_index: int) -> void:
+	_cancel_glide()
 	mouse_pan_active = true
 	mouse_pan_button = button_index
 
@@ -6467,6 +6582,8 @@ func _ensure_input_actions() -> void:
 	KeyboardArbiter.ensure_action_bindings(KeyboardArbiter.CLASS_MAP_MOTION)
 
 func _fit_map_to_view() -> void:
+	_cancel_glide()
+	_drop_pan_slack()
 	zoom_factor = 1.0
 	pan_offset = Vector2.ZERO
 	_update_layout_metrics()
@@ -6600,6 +6717,7 @@ func set_reserved_inset(id: StringName, edge: int, size: float) -> void:
 		_reservations[id] = {"edge": edge, "size": size}
 	_recompute_insets()
 	position = Vector2(_inset_left, _inset_top)
+	_drop_pan_slack()
 	_update_layout_metrics()
 	_clamp_pan_offset()
 	_invalidate_map_cache()
@@ -6638,7 +6756,7 @@ func _update_work_overlay(_radius: float) -> void:
 	var stage_sprite: Texture2D = StageSprites.for_stage(String(HudFormat.settlement_stage_view(band)["id"]))
 	_work_bar.set_pinned(_work_pinned_kind)
 	_work_bar.update_model(HudFormat.band_name(band), stage_sprite, kinds)
-	_work_bar.place(unreserved_screen_rect())
+	_place_work_bar()
 
 ## The kind the overlay dims everything else against: a hovered chip wins over a pinned one.
 func work_highlight_kind() -> String:
@@ -6801,6 +6919,9 @@ func _recompute_insets() -> void:
 				_inset_bottom += size
 ## `focus_on_tile` with `NO_FOCUS_POINT` centres the hex in the viewport; any other local point centres it there.
 const NO_FOCUS_POINT := Vector2(-1.0e9, -1.0e9)
+const GLIDE_SECONDS := 0.2
+## Frames between a selection and its glide: the panel opens and the layout settles first.
+const GLIDE_SETTLE_FRAMES := 2
 
 func focus_on_tile(col: int, row: int, focus_point: Vector2 = NO_FOCUS_POINT) -> void:
 	if grid_width == 0 or grid_height == 0:
@@ -6816,9 +6937,8 @@ func focus_on_tile(col: int, row: int, focus_point: Vector2 = NO_FOCUS_POINT) ->
 
 		# Find current view center column using direct hex geometry
 		# (consistent with indicator drawing)
-		var viewport_size := _get_adjusted_viewport_size()
 		var hex_width := SQRT3 * last_hex_radius
-		var current_center_col := ((viewport_size.x * 0.5 if focus_point == NO_FOCUS_POINT else focus_point.x) - last_origin.x) / hex_width
+		var current_center_col := ((_view_clear().get_center().x if focus_point == NO_FOCUS_POINT else focus_point.x) - last_origin.x) / hex_width
 
 		# Find closest logical column: target_col, target_col - grid_width, or target_col + grid_width
 		var dist_direct := absf(float(target_col) - current_center_col)
@@ -6833,6 +6953,8 @@ func focus_on_tile(col: int, row: int, focus_point: Vector2 = NO_FOCUS_POINT) ->
 	else:
 		target_col = clampi(target_col, 0, grid_width - 1)
 	target_row = clampi(target_row, 0, grid_height - 1)
+	_cancel_glide()
+	_drop_pan_slack()
 
 	# Get the screen position of target hex at base origin (before any panning)
 	var hex_center_at_base := _hex_center(target_col, target_row, last_hex_radius, last_base_origin)
@@ -6840,8 +6962,7 @@ func focus_on_tile(col: int, row: int, focus_point: Vector2 = NO_FOCUS_POINT) ->
 	# Calculate pan_offset to center this hex in the viewport:
 	# viewport_center = hex_center_at_base + pan_offset
 	# Therefore: pan_offset = viewport_center - hex_center_at_base
-	var viewport_size := _get_adjusted_viewport_size()
-	var viewport_center := viewport_size * 0.5 if focus_point == NO_FOCUS_POINT else focus_point
+	var viewport_center := _view_clear().get_center() if focus_point == NO_FOCUS_POINT else focus_point
 	pan_offset = viewport_center - hex_center_at_base
 
 	_clamp_pan_offset()

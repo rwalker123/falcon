@@ -25,8 +25,6 @@ const WIDE_CANVAS := Vector2i(3840, 1050)
 ## The smallest window the page is held to.
 const SMALL_CANVAS := Vector2i(1280, 720)
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
-## `Main.EVENT_DOCK_OVERLAY`, restated so the harness and the client cannot publish different keys.
-const EVENT_DOCK_OVERLAY := &"event_dock"
 const BAR_ROWS_FEW := 2
 const BAR_ROWS_MANY := 6
 ## Pixels of slack the rect checks allow for sub-pixel layout.
@@ -37,6 +35,7 @@ const STRIP_TAB_PREFIX := "StageTab_"
 ## Gear the long store page holds besides every material.
 const GEAR_GOODS := ["bow", "flint_knife", "sling", "digging_stick", "basket"]
 
+const EventBar := preload("res://tools/ui_preview/event_bar.gd")
 var h
 
 const NBSP := "\u00a0"
@@ -1653,22 +1652,15 @@ func _store_page_on_stage() -> void:
 func _store_page_event_bar() -> void:
 	var stage: StageController = h._hud.stage()
 	h._canvas_size = WIDE_CANVAS
-	var bar: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
-	h.add_child(bar)
-	await h.get_tree().process_frame
-	bar.occupancy_changed.connect(
-		func(edge: int, extent: float) -> void: h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, edge, extent))
-	bar.set_dock(SIDE_TOP)
+	var bar: EventDockPanel = await EventBar.mount(h)
 	bar.set_recent_count(BAR_ROWS_FEW)
 	bar.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	for channel in HudEventVocab.CHANNEL_ORDER:
 		bar.set_channel_enabled(String(channel), true)
-	bar.set_perpendicular_insets(h._hud.left_column_width(), h._hud.right_column_width())
 	var events: Array = []
 	for i in BAR_ROWS_MANY:
 		events.append({"tick": 1, "kind": "tame", "faction": 0, "label": "Event number %d" % i, "detail": "", "seq": 9900 + i})
 	bar.ingest_events(events)
-	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), bar.occupied_extent())
 	await h._settle()
 	# The full list of a goods store is long by nature (every good it can take), 13 of them held here.
 	var page: StorePage = await _open_house_page(_twenty_goods().slice(0, 13))
@@ -1680,22 +1672,12 @@ func _store_page_event_bar() -> void:
 	await h._save("store_page_event_bar_top_3840x1050")
 	# The bar grows while the page is open: the page gives way.
 	bar.set_recent_count(BAR_ROWS_MANY)
-	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), bar.occupied_extent())
 	await h._settle()
 	await h._settle()
 	_assert_page_clear_of_bar(page, bar, "the bar grew")
 	h._assert_hud("with the taller bar the list still scrolls", scroll.get_v_scroll_bar().max_value > scroll.size.y)
 	await h._save("store_page_event_bar_grown")
-	bar.set_dock(SIDE_BOTTOM)
-	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), bar.occupied_extent())
-	await h._settle()
-	await h._settle()
-	var window := Rect2(Vector2.ZERO, h.get_viewport().get_visible_rect().size)
-	var bottom_bar := Rect2(0.0, window.size.y - bar.occupied_extent(), window.size.x, bar.occupied_extent())
-	h._assert_hud("the bar moved to the bottom: the page ends above it (%s vs %s)" % [page.get_global_rect(), bottom_bar],
-		page.get_global_rect().end.y <= bottom_bar.position.y + RECT_EPSILON)
-	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), 0.0)
-	bar.queue_free()
+	EventBar.release(h, bar)
 	stage.reset()
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._settle()
@@ -1709,8 +1691,8 @@ func _assert_page_clear_of_bar(page: StorePage, bar: EventDockPanel, what: Strin
 	var title := _find_all_meta(page, "store_goal_title")[0] as Control
 	var footer := _find_all_meta(page, HudStoresVocab.STORE_PAGE_FOOTER_META)[0] as Control
 	h._assert_hud("%s: the page starts below the event bar and the strip, ends above the window's foot (%s; bar %.0f, strip %s)"
-		% [what, rect, bar.occupied_extent(), strip],
-		rect.position.y >= bar.occupied_extent() - RECT_EPSILON and rect.position.y >= strip.end.y - RECT_EPSILON
+		% [what, rect, EventBar.foot(h), strip],
+		rect.position.y >= EventBar.foot(h) - RECT_EPSILON and rect.position.y >= strip.end.y - RECT_EPSILON
 		and rect.end.y <= window.end.y + RECT_EPSILON)
 	h._assert_hud("%s: head and footer are whole inside the page" % what,
 		rect.encloses(title.get_global_rect()) and rect.encloses(footer.get_global_rect()))

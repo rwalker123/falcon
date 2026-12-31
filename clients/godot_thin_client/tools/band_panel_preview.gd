@@ -2101,7 +2101,7 @@ func _ready() -> void:
 	# (both flanks + one readable work column + the separators + the card chrome), and nothing else in
 	# this harness renders anywhere near it — 1500 and 3440 are both comfortably past it, so a
 	# too-low threshold was invisible here. These two frames are the before/after of the flip.
-	# The bottom-bar chrome now SHARES a horizontal dock's row (issue #324), and the shell test reads
+	# The corner chrome now SHARES a horizontal dock's row (issue #324), and the shell test reads
 	# the panel's width MINUS the trailing chrome rail — so the probe widths must add the live rail width
 	# back on, or they would bracket a threshold the panel no longer applies to the raw window width. The
 	# width is canvas-independent (`max` of a fixed 260px turn cluster and a grid-aspect minimap), and the
@@ -2301,9 +2301,9 @@ func _unworked_band_fixture() -> Dictionary:
 
 # ---- THE DOCK-ROW REFLOW (issue #324) ---------------------------------------------------------
 #
-# On a HORIZONTAL dock the HUD's bottom-bar chrome shares the panel's reserved row — nav cluster at
-# the leading end, turn orb at the trailing one — and `BottomBar` drops out of layout so `ContentRow`
-# reclaims its height. A VERTICAL dock must be bit-identical to before. Rendered at 1080p, which is
+# On a HORIZONTAL dock the HUD's corner chrome shares the panel's reserved row — nav cluster at
+# the leading end, turn orb at the trailing one — and the corner empties and leaves the
+# screen. A VERTICAL dock must be bit-identical to before. Rendered at 1080p, which is
 # the window the issue is about, and driven through the REAL `reservation_changed → reflow_dock_row`
 # path wired at the top of `_ready` (never by poking the controller).
 func _render_dock_row_states() -> void:
@@ -2313,7 +2313,7 @@ func _render_dock_row_states() -> void:
 
 	# BOTTOM: the chrome in ONE column at the row's TRAILING end — minimap + zoom rail directly above the
 	# turn orb — nothing in the row's leading gutter (the band zone is flush to the left edge), and
-	# `BottomBar` gone.
+	# the corner gone.
 	_panel.set_collapsed(false)
 	_panel.set_dock(SIDE_BOTTOM)
 	await _settle()
@@ -2383,9 +2383,8 @@ func _render_dock_row_states() -> void:
 
 	# TOP — THE SECOND CONTROL, and it asserts the OPPOSITE of what it used to (issue #377). The chrome
 	# must stay HOME: the minimap bottom-left and the turn orb bottom-right, where they always live.
-	# Relocating for a top dock was a symmetry that was never measured — `Hud.set_reserved_inset` only
-	# displaces `BottomBar` when the inset and the bar share an edge, i.e. on a BOTTOM dock, so a top
-	# dock had nothing to recover and dragging the chrome to the top of the screen only cost the player
+	# Relocating for a top dock was a symmetry that was never measured — the corner stands at the foot
+	# of the screen, so a top dock had nothing to recover and dragging the chrome to the top of the screen only cost the player
 	# a fixed landmark. The card still floats and centres here; it simply has the whole strip to do it in.
 	_panel.set_dock(SIDE_TOP)
 	await _settle()
@@ -2409,7 +2408,7 @@ func _render_dock_row_states() -> void:
 	await _occupy_right_dock(false)
 
 	# LEFT — THE CONTROL. A vertical dock keeps today's behaviour exactly: the chrome is back in
-	# `BottomBar` and the rails contribute nothing. The work-zone baseline captured here is what the
+	# the corner and the rails contribute nothing. The work-zone baseline captured here is what the
 	# round-trip state below compares against.
 	_panel.set_dock(SIDE_LEFT)
 	await _settle()
@@ -2423,7 +2422,7 @@ func _render_dock_row_states() -> void:
 
 	# COLLAPSED BOTTOM — the frame that proves collapse does not slice the minimap. The reserved strip
 	# is `COLLAPSED_SIZE` (46px), far under the taller cluster's minimum, so the fit gate must DECLINE
-	# and the chrome must stay in `BottomBar`.
+	# and the chrome must stay in the corner.
 	_panel.set_dock(SIDE_BOTTOM)
 	_panel.set_collapsed(true)
 	await _settle()
@@ -2433,8 +2432,8 @@ func _render_dock_row_states() -> void:
 
 	# THE ROUND TRIP. Reparenting round-trips are where this class of change rots, so walk
 	# bottom → left → bottom → left and assert the clusters came home EXACTLY: authored parent AND
-	# child index, the anchors/size flags captured at construction, `BottomBar`'s authored minimum
-	# height, and a work zone identical to the never-reflowed baseline above.
+	# child index, the anchors/size flags captured at construction,
+	# and a work zone identical to the never-reflowed baseline above.
 	for edge in [SIDE_BOTTOM, SIDE_LEFT, SIDE_BOTTOM, SIDE_LEFT]:
 		_panel.set_dock(edge)
 		await _settle()
@@ -4265,23 +4264,23 @@ func _seed_embedded_minimap() -> void:
 		option["label"], grid.x, grid.y, float(grid.x) / float(grid.y),
 		minimap.panel.custom_minimum_size])
 
-## GUARD: is the bottom-bar chrome parked in the panel's rail slots, or home in `BottomBar`? Asserts
-## BOTH halves of the swap — `BottomBar`'s visibility and each cluster's PARENT — because either one
+## GUARD: is the corner chrome parked in the panel's rail slots, or home in the corner? Asserts
+## BOTH halves of the swap — the corner's visibility and each cluster's PARENT — because either one
 ## alone can be right while the other is wrong (a hidden bar with the chrome still inside it erases
 ## the chrome; a parked chrome under a visible bar double-books the row's height).
 func _assert_chrome_parked(parked: bool, state_name: String) -> void:
 	var failures: Array[String] = []
-	if _hud.bottom_bar.visible == parked:
-		failures.append("bottom_bar.visible is %s but the chrome should be %s" % [
-			_hud.bottom_bar.visible, "parked" if parked else "home"])
+	if _hud.corner.visible == parked:
+		failures.append("corner.visible is %s but the chrome should be %s" % [
+			_hud.corner.visible, "parked" if parked else "home"])
 	for pair in _parked_chrome_pairs():
 		var cluster: Control = pair[0]
-		var want: Node = pair[1] if parked else _hud.bottom_bar
+		var want: Node = pair[1] if parked else _hud.corner
 		if cluster.get_parent() != want:
 			failures.append("%s sits under %s, expected %s" % [
 				cluster.name, cluster.get_parent().name, want.name])
 	# **THE LEADING ISLAND MUST BE RETIRED ON THE WAY HOME, or the split leaks.** It is a `_root` child
-	# of the panel rather than one of `BottomBar`'s, so `_home` cannot restore it and nothing else would
+	# of the panel rather than one of the corner's, so `_home` cannot restore it and nothing else would
 	# notice a 296px band of chrome left standing over the map on a vertical dock.
 	if not parked and _panel._rail_lead != null:
 		if _panel._rail_lead.visible:
@@ -4290,7 +4289,7 @@ func _assert_chrome_parked(parked: bool, state_name: String) -> void:
 			failures.append("the leading chrome island still declares %.0fpx of width with the chrome home"
 				% _panel._rail_lead.custom_minimum_size.x)
 	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s chrome %s" % [state_name, "parked in the row" if parked else "home in BottomBar"])
+		print("band_panel_preview: assert OK — %s chrome %s" % [state_name, "parked in the row" if parked else "home in the corner"])
 		return
 	for failure in failures:
 		_fail("%s — %s" % [state_name, failure])
@@ -4347,7 +4346,7 @@ func _card_gap_lead_edge() -> float:
 ## "centre", and both draw a perfectly plausible PNG.
 ##
 ## **SPLIT**: the nav cluster (minimap + zoom rail) is wholly LEADING of the card and the turn cluster
-## wholly TRAILING of it — minimap bottom-left, orb bottom-right, which is where an intact `BottomBar`
+## wholly TRAILING of it — minimap bottom-left, orb bottom-right, which is where an intact corner
 ## puts them and therefore what a TOP dock already looks like. **STACKED**: both in the same island, nav
 ## ABOVE turn. Asserted as ORDER along the axis that matters for each, so neither arrangement can pass
 ## on the other's layout.
@@ -4408,7 +4407,7 @@ func _assert_chrome_ends(state_name: String) -> void:
 ## GUARD: **THE STRIP CLEARS THE PARKED CHROME STACK, AND BY HOW MUCH.**
 ##
 ## `DockRowController.parks_for` is `reserved >= _required_height()`. Below it the gate declines,
-## `BottomBar` keeps the minimap and the turn orb, and the whole dock-row reflow silently un-does
+## the corner keeps the minimap and the turn orb, and the whole dock-row reflow silently un-does
 ## itself. The strip is `PANEL_HEIGHT_WIDE` at every bottom dock, so this is one budget.
 ##
 ## Two claims, and the second is what makes the first mean something: the strip clears the
@@ -4419,7 +4418,7 @@ func _assert_parked_chrome_margin(state_name: String) -> void:
 	var reserved: float = _panel.current_reservation_size()
 	var required: float = _hud._dockrow._required_height()
 	_assert_band_panel("%s: …and the chrome is really parked, so the gate this margin is about actually applied"
-		% state_name, not _hud.bottom_bar.visible)
+		% state_name, not _hud.corner.visible)
 	_assert_band_panel("%s: the strip clears the parked chrome stack — %.0f of %.0f needed, margin %.0fpx"
 		% [state_name, reserved, required, reserved - required], reserved >= required)
 
@@ -4830,12 +4829,8 @@ func _assert_chrome_home_exact(state_name: String) -> void:
 		var flags: Array = [cluster.size_flags_horizontal, cluster.size_flags_vertical]
 		if flags != entry["flags"]:
 			failures.append("%s size flags are %s, authored %s" % [cluster.name, flags, entry["flags"]])
-	var authored_min: float = _hud._dockrow._bottom_bar_min_height
-	if not is_equal_approx(_hud.bottom_bar.custom_minimum_size.y, authored_min):
-		failures.append("BottomBar minimum height is %.0f, authored %.0f" % [
-			_hud.bottom_bar.custom_minimum_size.y, authored_min])
 	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s chrome restored exactly (parent/index/anchors/flags/bar minimum)" % state_name)
+		print("band_panel_preview: assert OK — %s chrome restored exactly (parent/index/anchors/flags)" % state_name)
 		return
 	for failure in failures:
 		_fail("%s — %s" % [state_name, failure])

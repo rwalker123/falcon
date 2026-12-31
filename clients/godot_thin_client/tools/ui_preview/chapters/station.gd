@@ -370,7 +370,6 @@ func _event_dock_states() -> void:
 	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
 	h.add_child(dock)
 	await h.get_tree().process_frame
-	dock.set_perpendicular_insets(h._hud.left_column_width(), h._hud.right_column_width())
 	dock.reset()
 	dock.set_band_labels({str(host_id): STATIONED_NAME})
 	var sim_host := "band %d" % host_id

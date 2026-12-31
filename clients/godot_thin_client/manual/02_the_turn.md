@@ -28,13 +28,13 @@ When there are other peoples in the world, the turn waits until every seat is re
 
 ## The event dock
 
-The event dock (toggle with **R**) is the running record of what happened. It has two channels: **World**, for things in the game, and **System**, for messages about the game itself. Choose how much it shows:
+The event dock (toggle with **R**) is the running record of what happened. Its newest lines sit at the top left of the map; **All events** opens the rest. It has two channels: **World**, for things in the game, and **System**, for messages about the game itself. Choose how much it shows:
 
 - **Alerts only** — only what needs attention
 - **Notable** — the default
 - **Everything** — every event
 
-Expand it to read *All events* over a range of turns.
+Press **All events** to read them over a range of turns.
 
 ## The Telling
 

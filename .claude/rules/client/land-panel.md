@@ -1,6 +1,7 @@
 ---
 paths:
   - "clients/godot_thin_client/src/scripts/ui/ScreenLayout.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/ScreenLayoutController.gd"
   - "clients/godot_thin_client/src/scripts/ui/LookStyle.gd"
   - "clients/godot_thin_client/src/scripts/ui/GlassLayer.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/hud_painting_vocab.gd"
@@ -20,6 +21,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | Script | What it owns |
 |--------|--------------|
 | `ui/ScreenLayout.gd` | Every new surface's rectangle, as pure maths in canvas px |
+| `ui/hud/ScreenLayoutController.gd` | The live layout: gathers the inputs, places the corner and the events pane, says when the rects changed |
 | `ui/LookStyle.gd` | Colours, type sizes, the Alegreya fonts, the widget builders, the Theme |
 | `ui/GlassLayer.gd` | The panes under the surfaces (`assets/overlay/glass*.gdshader*`) |
 | `ui/hud/hud_painting_vocab.gd` | Which painting each selection wears |
@@ -39,6 +41,23 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
 - **The small layout's text ends at the room's right edge less 20**, or at the panel's edge when the
   panel is narrower than the room.
 - `cargo xtask screen-layout-guard` checks every canvas and dock edge, and `UiScaler`'s size rule.
+
+## The live layout
+
+`Hud` holds one `ScreenLayoutController` (`screen_layout()`). A surface reads `rect(key)` and
+`is_small()` and follows `layout_changed`; inputs coalesce into one pass a frame.
+
+- **Inputs**: every reserver's true size (`set_reservation`), the events' height and whether they
+  stand on glass (`set_events`), whether the bottom panel is open (`set_panel_open`), whether a stage
+  screen is showing (`set_stage_showing`), the canvas and the corner's size.
+- **A stage screen hides the panel** (`panel_allowed()` and `panel_allowed_changed`).
+- **The corner** is the small map with its zoom rail above the turn orb, bottom right. In the small
+  layout with the panel open the orb stands alone above the panel.
+- **A stage screen keeps off the corner** (`stage_cut`): beside the small map while that leaves
+  `HudStageVocab.BESIDE_MAP_MIN_WIDTH`, otherwise above the orb alone, the small map hidden until
+  the screen goes.
+- **The map takes `clear`** and what covers it (`Main.forward_screen_layout`, `map-renderers.md`).
+- **The glass layer is the controller's** (`glass()`), the first child of the HUD layer.
 
 ## The look
 

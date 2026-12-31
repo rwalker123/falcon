@@ -1121,7 +1121,6 @@ func _feed_states() -> void:
 	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
 	h.add_child(dock)
 	await h.get_tree().process_frame
-	dock.set_perpendicular_insets(h._hud.left_column_width(), h._hud.right_column_width())
 	dock.reset()
 	var brack_id := BandFx.FIXTURE_BAND_ID_OFFSET + BRACK_ENTITY
 	var home_id := BandFx.FIXTURE_BAND_ID_OFFSET + HOME_ENTITY

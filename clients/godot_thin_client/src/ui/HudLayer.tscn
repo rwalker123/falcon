@@ -32,61 +32,6 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 mouse_filter = 2
 
-[node name="BottomBar" type="HBoxContainer" parent="LayoutRoot/RootColumn"]
-size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 150)
-mouse_filter = 2
-
-[node name="NavBacking" type="PanelContainer" parent="LayoutRoot/RootColumn/BottomBar"]
-size_flags_horizontal = 0
-size_flags_vertical = 4
-mouse_filter = 2
-
-[node name="NavCluster" type="HBoxContainer" parent="LayoutRoot/RootColumn/BottomBar/NavBacking"]
-theme_override_constants/separation = 8
-mouse_filter = 2
-
-[node name="MinimapContainer" type="MarginContainer" parent="LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster"]
-size_flags_horizontal = 0
-size_flags_vertical = 4
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_top = 4
-theme_override_constants/margin_bottom = 4
-mouse_filter = 2
-
-[node name="ZoomRail" type="VBoxContainer" parent="LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster"]
-size_flags_vertical = 4
-theme_override_constants/separation = 4
-mouse_filter = 2
-
-[node name="ZoomInButton" type="Button" parent="LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail"]
-custom_minimum_size = Vector2(30, 30)
-tooltip_text = "Zoom in"
-script = ExtResource("6")
-zoom_sign = 1
-
-[node name="ZoomLevelLabel" type="Label" parent="LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail"]
-horizontal_alignment = 1
-text = "1.0×"
-
-[node name="ZoomOutButton" type="Button" parent="LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail"]
-custom_minimum_size = Vector2(30, 30)
-tooltip_text = "Zoom out"
-script = ExtResource("6")
-zoom_sign = -1
-
-[node name="ZoomFitButton" type="Button" parent="LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail"]
-custom_minimum_size = Vector2(30, 30)
-tooltip_text = "Fit map to view (C)"
-text = "▣"
-
-[node name="BottomSpacer" type="Control" parent="LayoutRoot/RootColumn/BottomBar"]
-size_flags_horizontal = 3
-mouse_filter = 2
-
-[node name="TurnCluster" parent="LayoutRoot/RootColumn/BottomBar" instance=ExtResource("5")]
-
 [node name="LeftDock" type="MarginContainer" parent="LayoutRoot/RootColumn/ContentRow"]
 size_flags_horizontal = 1
 size_flags_vertical = 3
@@ -213,3 +158,52 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 6
 visible = false
 
+[node name="Corner" type="VBoxContainer" parent="."]
+theme_override_constants/separation = 4
+mouse_filter = 2
+
+[node name="NavBacking" type="PanelContainer" parent="Corner"]
+size_flags_horizontal = 8
+mouse_filter = 2
+
+[node name="NavCluster" type="HBoxContainer" parent="Corner/NavBacking"]
+theme_override_constants/separation = 8
+mouse_filter = 2
+
+[node name="MinimapContainer" type="MarginContainer" parent="Corner/NavBacking/NavCluster"]
+size_flags_horizontal = 0
+size_flags_vertical = 4
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_bottom = 4
+mouse_filter = 2
+
+[node name="ZoomRail" type="VBoxContainer" parent="Corner/NavBacking/NavCluster"]
+size_flags_vertical = 4
+theme_override_constants/separation = 4
+mouse_filter = 2
+
+[node name="ZoomInButton" type="Button" parent="Corner/NavBacking/NavCluster/ZoomRail"]
+custom_minimum_size = Vector2(30, 30)
+tooltip_text = "Zoom in"
+script = ExtResource("6")
+zoom_sign = 1
+
+[node name="ZoomLevelLabel" type="Label" parent="Corner/NavBacking/NavCluster/ZoomRail"]
+horizontal_alignment = 1
+text = "1.0×"
+
+[node name="ZoomOutButton" type="Button" parent="Corner/NavBacking/NavCluster/ZoomRail"]
+custom_minimum_size = Vector2(30, 30)
+tooltip_text = "Zoom out"
+script = ExtResource("6")
+zoom_sign = -1
+
+[node name="ZoomFitButton" type="Button" parent="Corner/NavBacking/NavCluster/ZoomRail"]
+custom_minimum_size = Vector2(30, 30)
+tooltip_text = "Fit map to view (C)"
+text = "▣"
+
+[node name="TurnCluster" parent="Corner" instance=ExtResource("5")]
+size_flags_horizontal = 8

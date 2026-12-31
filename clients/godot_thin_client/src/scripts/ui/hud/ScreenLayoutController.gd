@@ -1,0 +1,175 @@
+class_name ScreenLayoutController
+extends RefCounted
+
+## **The live screen layout.** Gathers what `ScreenLayout.compute` needs (the canvas, the reserved edges,
+## the events' height, the corner's size, whether the bottom panel is open), applies the corner and the
+## events pane, and says when the rects changed. A surface reads `rect(key)`; nothing else computes one.
+## Inputs coalesce into one pass a frame.
+
+signal layout_changed
+## A stage screen came or went: the bottom panel hides while one is showing.
+signal panel_allowed_changed(allowed: bool)
+
+## The pane behind the collapsed events.
+const EVENTS_PANE := &"events"
+
+var _host: CanvasLayer = null
+var _glass: GlassLayer = null
+var _corner: Control = null
+## The small map and its zoom rail, which the small layout hides while the panel is open.
+var _nav: Control = null
+var _turn: Control = null
+## The stage screen showing has no room beside the small map, which hides until it goes.
+var _map_yields := false
+## id -> {edge, size}: every edge a docked surface takes from the screen, overlaid on the HUD or not.
+var _reservations: Dictionary = {}
+var _events_height := 0.0
+var _events_glass := false
+var _panel_open := false
+var _stage_showing := false
+var _rects: Dictionary = {}
+var _queued := false
+
+## The glass goes in first, so everything else in the HUD layer draws over it.
+func setup(host: CanvasLayer, corner: Control, nav: Control, turn: Control) -> void:
+	_host = host
+	_corner = corner
+	_nav = nav
+	_turn = turn
+	_glass = GlassLayer.new()
+	_glass.name = "Glass"
+	_host.add_child(_glass)
+	_host.move_child(_glass, 0)
+	_corner.minimum_size_changed.connect(request)
+	_corner.visibility_changed.connect(request)
+	_host.get_viewport().size_changed.connect(request)
+	apply_now()
+
+func set_reservation(id: StringName, edge: int, size: float) -> void:
+	if size <= 0.0:
+		if not _reservations.erase(id):
+			return
+	else:
+		var held: Dictionary = _reservations.get(id, {})
+		if int(held.get("edge", -1)) == edge and is_equal_approx(float(held.get("size", 0.0)), size):
+			return
+		_reservations[id] = {"edge": edge, "size": size}
+	request()
+
+## `height` is how far the events draw down from the top of the room; `glass` is whether they stand on a
+## pane (the collapsed rows do, the open log has its own backing).
+func set_events(height: float, glass: bool) -> void:
+	if is_equal_approx(height, _events_height) and glass == _events_glass:
+		return
+	_events_height = height
+	_events_glass = glass
+	request()
+
+func set_panel_open(open: bool) -> void:
+	if open == _panel_open:
+		return
+	_panel_open = open
+	request()
+
+func set_stage_showing(showing: bool) -> void:
+	if showing == _stage_showing:
+		return
+	_stage_showing = showing
+	panel_allowed_changed.emit(not showing)
+	request()
+
+## False while a stage screen is showing: the panel, its pane and the detail card hide.
+func panel_allowed() -> bool:
+	return not _stage_showing
+
+## The panel is up: asked for, and no stage screen over it.
+func panel_shown() -> bool:
+	return _panel_open and not _stage_showing
+
+## `room` cut so a stage screen keeps off the corner: beside the small map while that leaves a wide
+## surface, otherwise above the turn orb alone, with the small map hidden while the screen shows.
+func stage_cut(room_rect: Rect2) -> Rect2:
+	var corner := rect(ScreenLayout.CORNER)
+	var yields := false
+	var cut := room_rect
+	if _corner.visible and corner.has_area():
+		var nav := _nav.get_combined_minimum_size()
+		var turn := _turn.get_combined_minimum_size()
+		var stand := Vector2(maxf(nav.x, turn.x), nav.y + turn.y)
+		if room_rect.intersects(Rect2(corner.end - stand, stand)):
+			var beside := corner.end.x - stand.x - room_rect.position.x
+			if beside >= HudStageVocab.BESIDE_MAP_MIN_WIDTH:
+				cut.size.x = beside
+			else:
+				yields = true
+				cut.size.y = maxf(corner.end.y - turn.y - room_rect.position.y, 0.0)
+	if yields != _map_yields:
+		_map_yields = yields
+		request()
+	return cut
+
+func events_height() -> float:
+	return _events_height
+
+func rect(key: String) -> Rect2:
+	return _rects.get(key, Rect2())
+
+func is_small() -> bool:
+	return bool(_rects.get(ScreenLayout.SMALL, false))
+
+## The part of the panel that hides the map and takes the mouse: the heading line down. Empty when closed.
+func panel_solid_rect() -> Rect2:
+	if not panel_shown():
+		return Rect2()
+	var panel := rect(ScreenLayout.PANEL)
+	var top := rect(ScreenLayout.PANEL_TEXT).position.y
+	return Rect2(panel.position.x, top, panel.size.x, panel.end.y - top)
+
+## The room the map's work bar stands at the foot of: the whole room, or the part above the panel.
+func work_bar_room() -> Rect2:
+	var room := rect(ScreenLayout.ROOM)
+	if panel_shown():
+		room.size.y = maxf(rect(ScreenLayout.PANEL).position.y - room.position.y, 0.0)
+	return room
+
+## The events rows as drawn. Empty while they are hidden.
+func events_rect() -> Rect2:
+	return rect(ScreenLayout.EVENTS) if _events_height > 0.0 else Rect2()
+
+func glass() -> GlassLayer:
+	return _glass
+
+func request() -> void:
+	if _queued:
+		return
+	_queued = true
+	apply_now.call_deferred()
+
+func apply_now() -> void:
+	_queued = false
+	if _host == null or not _host.is_inside_tree():
+		return
+	var canvas := _host.get_viewport().get_visible_rect().size
+	var insets := {}
+	for reservation: Dictionary in _reservations.values():
+		var edge := int(reservation["edge"])
+		insets[edge] = float(insets.get(edge, 0.0)) + float(reservation["size"])
+	# A bottom band dock parks the small map and the orb in its own rail, which empties the corner.
+	if _nav.get_parent() == _corner:
+		_nav.visible = not (ScreenLayout.is_small(canvas) and panel_shown()) \
+			and not (_stage_showing and _map_yields)
+	var corner_size := _corner.get_combined_minimum_size() if _corner.visible else Vector2.ZERO
+	var rects := ScreenLayout.compute(canvas, insets, _events_height, corner_size, panel_shown())
+	_corner.position = (rects[ScreenLayout.CORNER] as Rect2).position
+	_corner.size = (rects[ScreenLayout.CORNER] as Rect2).size
+	_rects = rects
+	_apply_events_pane()
+	layout_changed.emit()
+
+func _apply_events_pane() -> void:
+	var rows := events_rect()
+	if rows.size.y <= 0.0 or not _events_glass:
+		_glass.clear_pane(EVENTS_PANE)
+		return
+	var pane := Rect2(rows.position, rows.size + Vector2(0.0, GlassLayer.EVENTS_FOOT))
+	_glass.set_pane(EVENTS_PANE, pane, GlassLayer.events_fades(pane.size.y))

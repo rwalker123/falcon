@@ -15,13 +15,13 @@ const EXPECTED_CHECKPOINTS := 70
 const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
-const EVENT_DOCK_OVERLAY := &"stage_probe_event_dock"
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 
 const FORK_BEAT := "sedentarization.soft_drift"
 const FORK_CHOICE := "yes_trail"
 const CRAFTING_BAND_ENTITY := 71
 
+const EventBar := preload("res://tools/ui_preview/event_bar.gd")
 var h
 
 func run(harness) -> void:
@@ -227,28 +227,19 @@ func _first_button(node: Node) -> Button:
 			return found
 	return null
 
-## The event bar, docked TOP, as a real node, with its overlay published so the floating room (and the targeting banner)
+## The events rows as a real node, wired as `Main` wires them, so the floating room (and the targeting banner)
 ## start below it. Returns it; the caller frees it with `_release_event_bar`.
 func _event_bar() -> EventDockPanel:
-	var bar: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
-	h.add_child(bar)
-	await h.get_tree().process_frame
-	bar.occupancy_changed.connect(
-		func(edge: int, extent: float) -> void: h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, edge, extent))
-	bar.set_dock(SIDE_TOP)
+	var bar: EventDockPanel = await EventBar.mount(h)
 	bar.set_recent_count(1)
 	bar.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	for channel in HudEventVocab.CHANNEL_ORDER:
 		bar.set_channel_enabled(String(channel), true)
-	bar.set_perpendicular_insets(h._hud.left_column_width(), h._hud.right_column_width())
-	bar.set_edge_offset(0.0)
-	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), bar.occupied_extent())
 	await h._settle()
 	return bar
 
 func _release_event_bar(bar: EventDockPanel) -> void:
-	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), 0.0)
-	bar.queue_free()
+	EventBar.release(h, bar)
 
 ## While a map pick is on the stage steps aside (strip and surface) and comes back as it was; the targeting banner
 ## sits below the event bar; a question that arrives mid-pick waits.
@@ -273,8 +264,8 @@ func _hidden_during_pick(stage: StageController) -> void:
 	var banner := h._hud.find_child("TargetingBanner", true, false) as Control
 	h._assert_hud("stage/pick: the banner is up", banner != null and banner.is_visible_in_tree())
 	h._assert_hud("stage/pick: the banner sits below the event bar (banner top %.0f, bar bottom %.0f)"
-			% [banner.get_global_rect().position.y, bar.occupied_extent()],
-		banner.get_global_rect().position.y >= bar.occupied_extent() - 0.5)
+			% [banner.get_global_rect().position.y, EventBar.foot(h)],
+		banner.get_global_rect().position.y >= EventBar.foot(h) - 0.5)
 	h._hud.update_pending_forks(DocksLegend.new()._pending_forks_fixture())
 	await h._settle()
 	h._assert_hud("stage/pick: a question arriving mid-pick waits (%s)" % [stage.waiting()],
@@ -344,7 +335,7 @@ func _every_arming_entry_point(stage: StageController, bar: EventDockPanel) -> v
 		var banner := h._hud.find_child("TargetingBanner", true, false) as Control
 		h._assert_hud("stage/arm %s: its banner is below the event bar" % what,
 			banner != null and banner.is_visible_in_tree()
-			and banner.get_global_rect().position.y >= bar.occupied_extent() - 0.5)
+			and banner.get_global_rect().position.y >= EventBar.foot(h) - 0.5)
 		if String(entry["frame"]) != "":
 			await h._save(String(entry["frame"]))
 		h._hud._targeting.cancel_active_targeting()

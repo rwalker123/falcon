@@ -98,55 +98,19 @@ Inspector reserves its own edge, so it must be measured against the whole window
 handed a room it cannot fit does not overflow: `fit_to_content` turns its internal scroll on
 exactly when the content did not fit.
 
-### AN OVERLAY IS A SECOND KIND OF NEIGHBOUR — `Hud.set_overlay_inset`
+### A SURFACE THAT TAKES NO SPACE IS STILL IN THE LAYOUT
 
-The event dock reserves nothing by design (it overlays the map — `event-dock.md`), so it is
-not in the reservation registry and a card bounded by `LayoutRoot` shares a band with it: the
-Production card's header was reported drawn *underneath* a top-docked event bar.
+The events overlay the map and reserve nothing (`event-dock.md`), and a free-floating card places
+itself by arithmetic, so a card bounded by `LayoutRoot` would be drawn under them. The screen layout
+(`ScreenLayoutController`, `land-panel.md`) is told their height (`Hud.set_events_extent`) and writes
+**`FloatingRoom`** from its `clear` rect: the room under the events and above the bottom panel.
+`LayoutRoot` is untouched, so the HUD's containers do not move; free-floating cards take
+`FloatingRoom` as their `room_bounds`.
 
-**A docked panel is drawn under the bar by its container; a free-floating card is drawn
-through it**, because it places itself by arithmetic against a rect. So the fix is a rect and
-not a reservation — making the bar a reserver would push the whole map layout down and undo a
-decision that has nothing to do with whoever is colliding with it.
-
-`Hud.set_overlay_inset(id, edge, size)` is the registry for it, the same `{edge, size}` shape
-keyed by the same StringName id, and it writes a SECOND node: **`FloatingRoom`**, which is
-`LayoutRoot`'s rect pulled further off every overlay. `LayoutRoot` is untouched, so the HUD's
-own layout does not move; free-floating cards take `FloatingRoom` as their `room_bounds` and
-get both bounds from one rect.
-
-Three properties it is easy to get wrong:
-
-- **`size` is ABSOLUTE — the depth covered measured from the screen edge**, already including
-  whatever displacement pushed the surface inboard. The per-edge totals are therefore a
-  **maximum**, where reservations are a **sum**: a reserved strip and an overlay drawn inboard
-  of it overlap rather than stack.
-
-  **On a SHARED edge the maximum rests on that absoluteness and on nothing else**, so it is worth
-  knowing what makes it true. With the band panel and the event bar both on `SIDE_BOTTOM`, the bar
-  publishes `_edge_offset + _cross_axis_size()` and `_edge_offset` is
-  `Main._update_event_dock_edge_offset`'s sum over every reserver on that edge — the band panel
-  included, since it keeps its `_reservations` entry whether or not the HUD yields. So the deeper
-  term **contains** the shallower and the maximum drops nothing. Take the offset out of
-  `occupied_extent()` and it stops being true immediately: the panel's 335 outranks the bar's 66,
-  the room's bottom becomes 335, and the card is drawn straight through the bar
-  (the retired `crafting_panel_co_edge_bottom` failed on exactly that, at `card bottom 805 vs bar top 751`).
-  **An overlay whose `size` is its own height rather than its depth from the edge cannot be
-  registered here** — it must publish the absolute figure or the max will lose it.
-- **`size <= 0` releases it, which is what a hidden surface publishes.** The event dock's
-  `occupied_extent()` answers 0 while suppressed; it does NOT shrink when empty, because its
-  height is content-independent by design.
-- **The room must re-fit when EITHER registry moves, not only when a card opens.** The bar is
-  toggleable (`R`), flips edge, and grows a row on a preference change; a docked panel arrives,
-  changes edge, collapses and is released — all under an already-open card, and none of them is a
-  snapshot. So `set_reserved_inset` and `set_overlay_inset` both end in `Hud._refit_floating_cards`
-  → the free-floating cards' re-fit, which re-fits (never re-renders — the payload is
-  unchanged and a rebuild would lose the player's scroll position). **The reserved half is the one
-  that reads as optional and is not**: a card open while the Band/City panel docked stayed fitted to
-  a room that no longer existed and was sliced mid-row by the panel. `EventDockPanel` publishes
-  `occupancy_changed(edge, extent)` from `_apply_dock_layout`, the one choke point every input to
-  its geometry already runs through, and `Main` relays it; the initial value is seeded by hand in
-  `_connect_event_dock`, the dock's own `_ready` having emitted before the parent could connect.
+- **The room re-fits whenever the layout changes**, not only when a card opens: a docked panel
+  arriving, the events being hidden with `R` and a window resize all end in
+  `Hud._apply_screen_layout` and `_refit_floating_cards`. A re-fit never re-renders, so the player
+  keeps the scroll position.
 
 ### …AND THE OTHER ANSWER IS TO DRAW ABOVE THE OVERLAY — `HudLayer.compose_host()`
 
@@ -172,7 +136,7 @@ one above whatever precedes it. `compose_host()` is the node, created in
 
 | the surface | the answer |
 |---|---|
-| a free-floating card you READ — the crafting ledger, the knowledge screen | `set_overlay_inset` → `FloatingRoom`, i.e. **dodge** the bar |
+| a free-floating card you READ — the crafting ledger, the knowledge screen | `FloatingRoom` as `room_bounds`, i.e. **dodge** the events |
 | a MODAL surface you WRITE INTO — a compose sheet | a CanvasLayer **above** the overlay's; no `room_bounds`, no inset |
 | a PERSISTENT NON-MODAL surface you write into — the Band panel's `WorkInspectorDialog` | the same: a CanvasLayer above the overlay's, no `room_bounds`, and **no catcher either**, because the surface it floats over has to stay live underneath (`band-city-panel.md` → "THE WORK INSPECTOR IS A DIALOG") |
 
@@ -210,28 +174,16 @@ parent-local `position`, and resolves to the same global rect it did as a child 
 indices and a rendered frame — stacking order is a property of the indices and no pixel comparison can
 state it, while an index claim alone passes on a sheet that never opened.
 
-### THE TWO REGISTRIES ARE COMPLEMENTS — `Main.push_hud_strip`
+### A RESERVATION GOES TO TWO PLACES — `Main.push_hud_strip`
 
-A reserver the HUD does **not** yield to is not a reserver that has gone away; it is a surface that
-covers pixels without taking space, which is the paragraph above reached from the opposite
-direction. `Main._reserver_overlays_hud` withholds a horizontal band dock's strip from the HUD
-(see "Reserved-edge docking" and `band-city-panel.md` for what that buys), and that exemption is
-about the HUD's own **containers**: they go on laying out through the strip and the band card is
-simply drawn over them. A free-floating card is the one surface that is not — it places itself by
-arithmetic against `FloatingRoom` — so with neither registry naming the strip it is drawn *through*
-the panel.
+`Main._reserver_overlays_hud` withholds a horizontal band dock's strip from the HUD's containers,
+which lay out through it while the band card is drawn over them (`band-city-panel.md`). The screen
+layout is still told the strip's true size, since a free-floating card, the events and the corner
+must stay off it.
 
-**`Main.push_hud_strip(hud, id, edge, size, overlays)` is therefore the one publisher, and it
-charges exactly one of the two.** `overlays` is `band_dock_overlays_hud`'s verdict; this is what the
-verdict MEANS to the HUD. Both are `static` and node-free because the offline harnesses fan a
-reservation out by hand, and a harness publishing half of it renders a card the live client bounds —
-which is also the reason to call it rather than restate it (`band_panel_preview`, `production_overlay`
-and `tile_panel` all do).
-
-The depth published to the overlay registry is absolute from the screen edge, as that registry
-requires: only a HORIZONTAL band dock reaches the overlay branch, and the only reservers that could
-displace one inboard (`RESERVER_PRIORITY`) are the two LEFT-edge dev surfaces, so a horizontal
-dock's own `_edge_offset` is 0 whenever a size is published this way.
+**`Main.push_hud_strip(hud, id, edge, size, overlays)` is the one publisher**: it calls
+`set_reserved_inset` (zero when `overlays`) and `set_layout_reservation` (the true size). It is
+`static` and node-free so the offline harnesses call it rather than restate it.
 
 **A card pinned narrower than its content does not fail; it lies.** The inner
 `PanelContainer` — a real Container — grows out of the card and draws the background at the
@@ -256,8 +208,8 @@ assertions that pin it are in `labor-ui.md` → "THE HEIGHT CHROME IS THE HEADER
 ## HUD Panel Framework (Docked PanelCards)
 
 The HUD (`HudLayer.tscn`) owns the screen regions with one layout authority — a
-`RootColumn` VBox split into `TopBar` / `ContentRow(LeftDock · center · RightDock)`
-/ `BottomBar`. No panel positions itself with absolute offsets into a region;
+`RootColumn` VBox holding `ContentRow(LeftDock · center · RightDock)`, with the corner (small map
+and turn orb) placed bottom right by the screen layout. No panel positions itself with absolute offsets into a region;
 everything is container-sized so regions never collide.
 
 ### Reserved-edge docking (4-edge, multi-reserver registry)
@@ -285,27 +237,6 @@ by reserver id, so multiple panels can reserve (possibly different) edges at onc
   therefore only has to pick a number; the offset falls out. The Inspector and the
   Workbench share a rank because they are alternatives — opening either closes the
   other — so they are never co-edge with each other.
-- **A NON-RESERVER CAN STILL BE DISPLACED, and that is a third thing again.**
-  `Main._update_event_dock_edge_offset()` sums every reserver on the edge the event
-  dock is docked to and pushes the total to `EventDockPanel.set_edge_offset`, so a
-  co-edge band panel keeps the screen edge and the bar is drawn just past it. It
-  takes **no priority test** where `_update_band_panel_edge_offset` needs one: the
-  dock reserves nothing, so nothing can stack against it and it is by construction
-  the innermost thing on its edge. Giving it a `RESERVER_PRIORITY` row instead is
-  the reflex mistake — it would reintroduce the full-width reservation two bullets
-  down. Recomputed on every `_apply_reservation` AND on the dock's own
-  `dock_changed`, which is the only thing that can see the bar change edge.
-- **`Main._update_event_dock_insets()` is the PERPENDICULAR axis, and it is NOT
-  priority.** `RESERVER_PRIORITY` orders reservers stacked ALONG one shared edge;
-  a top/bottom strip and a left/right column are never co-edge, so priority has
-  nothing to say about them and `_update_band_panel_edge_offset` correctly ignores
-  the pairing. What the horizontal bar needs instead is to be pulled IN from the
-  vertical columns — it starts right of whatever is docked left and stops left of
-  whatever is docked right. Recomputed on every `_apply_reservation`, so a panel
-  changing edge or collapsing moves the bar. It changes where the strip is DRAWN,
-  never what it reserves. Conflating the two axes is the easy mistake, and it is
-  the one that shipped: a `SIDE_TOP` bar spanning the raw window drew straight
-  over the `SIDE_LEFT` band panel's tab bar.
 - **A reservation is FULL WIDTH, and that is why not every panel wants one.**
   Every reserver insets both surfaces — the map so its content cannot hide under
   the strip, the HUD so its bars and docks reflow beside it — across the whole

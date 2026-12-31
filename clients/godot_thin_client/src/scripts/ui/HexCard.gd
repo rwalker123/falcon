@@ -51,7 +51,7 @@ var _box: VBoxContainer
 ## The last `place` arguments, so the card can re-place itself once its content has laid out.
 var _placed := false
 var _place_hex_rect := Rect2()
-var _place_viewport := Vector2.ZERO
+var _place_bounds := Rect2()
 var _place_avoid := Rect2()
 var _refit_queued := false
 
@@ -119,12 +119,13 @@ func text_dump() -> String:
 func model() -> Dictionary:
 	return _model
 
-## Place beside `hex_rect` (viewport coordinates): right of it, flipped left near the edge, clamped on
-## screen and clear of `avoid` (the work bar) when that is a real rect.
-func place(hex_rect: Rect2, viewport_size: Vector2, avoid: Rect2) -> void:
+## Place beside `hex_rect` (viewport coordinates): right of it, flipped left near the edge, clamped
+## inside `bounds` (the part of the screen nothing covers) and clear of `avoid` (the work bar) when
+## that is a real rect.
+func place(hex_rect: Rect2, bounds: Rect2, avoid: Rect2) -> void:
 	_placed = true
 	_place_hex_rect = hex_rect
-	_place_viewport = viewport_size
+	_place_bounds = bounds
 	_place_avoid = avoid
 	if not _refit_queued:
 		_refit_queued = true
@@ -134,17 +135,17 @@ func place(hex_rect: Rect2, viewport_size: Vector2, avoid: Rect2) -> void:
 ## Size the card to its minimum and put it beside the stored hex. Queues nothing, so a refit can call it.
 func _place_now() -> void:
 	var hex_rect := _place_hex_rect
-	var viewport_size := _place_viewport
+	var bounds := _place_bounds
 	var avoid := _place_avoid
 	var card := get_combined_minimum_size()
 	size = card
 	var pos := Vector2(hex_rect.end.x + PLACE_GAP, hex_rect.get_center().y - card.y * 0.5)
-	if pos.x + card.x > viewport_size.x:
+	if pos.x + card.x > bounds.end.x:
 		pos.x = hex_rect.position.x - PLACE_GAP - card.x
-	pos.x = clampf(pos.x, 0.0, maxf(viewport_size.x - card.x, 0.0))
-	pos.y = clampf(pos.y, 0.0, maxf(viewport_size.y - card.y, 0.0))
+	pos.x = clampf(pos.x, bounds.position.x, maxf(bounds.end.x - card.x, bounds.position.x))
+	pos.y = clampf(pos.y, bounds.position.y, maxf(bounds.end.y - card.y, bounds.position.y))
 	if avoid.size != Vector2.ZERO and Rect2(pos, card).intersects(avoid):
-		pos.y = maxf(avoid.position.y - PLACE_GAP - card.y, 0.0)
+		pos.y = maxf(avoid.position.y - PLACE_GAP - card.y, bounds.position.y)
 	position = pos
 
 ## The deferred re-measure `place` queues: it runs after the containers built this frame have sorted.

@@ -305,7 +305,6 @@ static func apply(id: String) -> void:
 	# The palette's DEPENDENTS: modules holding style tables built out of `HudStyle` colours. Each was
 	# a `const` table until the palette became swappable; they take no palette of their own and only
 	# re-read what `HudStyle` now holds.
-	HudEventVocab.apply_palette()
 	HudCraftingVocab.apply_palette()
 	HudLoadoutVocab.apply_palette()
 	HudWidgets.apply_palette()

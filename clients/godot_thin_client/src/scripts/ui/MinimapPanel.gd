@@ -49,6 +49,8 @@ const DEFAULT_MARGIN := 16.0
 # would be three chances for the button to drift off the line it is meant to sit on. A caller that
 # passes its own `style` owns its own insets; no caller does today.
 const PANEL_BORDER_WIDTH := 2
+## The most the small map may take of the corner, however wide the world.
+const EMBEDDED_MAX_WIDTH := 300.0
 const PANEL_CORNER_RADIUS := 4
 const PANEL_CONTENT_MARGIN := 4
 # How far in from the panel's right edge the picker button sits.
@@ -297,7 +299,8 @@ func resize_to_aspect() -> void:
 	var map_aspect := get_aspect_ratio()
 	# Use smaller height for embedded mode
 	var target_height := float(_embedded_height if is_embedded() else _base_height)
-	var target_width := clampf(target_height * map_aspect, _min_width, _max_width)
+	var widest := minf(_max_width, EMBEDDED_MAX_WIDTH) if is_embedded() else float(_max_width)
+	var target_width := clampf(target_height * map_aspect, _min_width, widest)
 
 	panel.custom_minimum_size = Vector2(target_width, target_height)
 

@@ -10,7 +10,7 @@
 | C | Fit the whole map |
 | Click the minimap | Jump there |
 
-The zoom rail beside the minimap has **＋** and **－** buttons, the current zoom (for example *1.0×*) and **▣** to fit the map. Pan and zoom speed, and what a swipe does, are set in **Options**.
+The minimap sits in the bottom-right corner, above the turn orb. The zoom rail beside it has **＋** and **－** buttons, the current zoom (for example *1.0×*) and **▣** to fit the map. Pan and zoom speed, and what a swipe does, are set in **Options**.
 
 ## What you hear
 

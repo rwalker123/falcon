@@ -36,6 +36,8 @@ var _root: Control = null
 var _strip: PanelContainer = null
 var _strip_row: HBoxContainer = null
 var _region: Control = null
+## `Callable(Rect2) -> Rect2`: cuts the room clear of the screen's corner.
+var _room_cut: Callable = Callable()
 
 ## History, in the order opened: `{id, node, kind, title, closer, present, slot}`.
 var _history: Array[Dictionary] = []
@@ -76,6 +78,9 @@ func setup(host: Node, floating_room: Control, center_room: Control) -> void:
 	_root.add_child(_strip)
 	refit_room()
 
+func set_room_cut(cut: Callable) -> void:
+	_room_cut = cut
+
 # ---- the region -----------------------------------------------------------------------------------------------------
 
 ## The room surfaces fit and centre themselves in: the stage rect with the strip taken off its top.
@@ -114,7 +119,7 @@ func stage_rect() -> Rect2:
 		var centre := _center_room.get_global_rect()
 		if centre.size.x > 0.0 and centre.size.y > 0.0:
 			rect = rect.intersection(centre)
-	return rect
+	return _room_cut.call(rect) if _room_cut.is_valid() else rect
 
 ## The room changed shape (a dock moved, the event bar appeared, the window resized): re-lay the strip and region and
 ## refit the showing surface. A re-FIT, never a re-render -- the scroll position is the player's.
