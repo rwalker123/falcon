@@ -20,6 +20,8 @@ const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const KnowledgeFx := preload("res://tools/ui_preview/fixtures_knowledge.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
+const Job := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
@@ -42,8 +44,6 @@ const PEN_FOOTPRINT_SHORT := 7
 const PEN_FOOTPRINT_AT_TIER := 19
 
 ## The words the claims spell out, as the player reads them (never composed through the producers).
-const SOW_BUTTON := "Sow farm"
-const RAISE_EYEBROW := "Raise a farm"
 const CREW_LINE := "The crew will raise a farm of Wild Tubers here."
 const LESSON_LINE := "Needs Worked Land"
 const LESSON_TIP := "Working a farm teaches Worked Land; then ground like this can be farmed."
@@ -159,33 +159,30 @@ func _off_site_states() -> void:
 	var admitted := _off_site_tile("")
 	h._hud._compose.reset_forage_source()
 	h._show_tile(admitted)
-	h._compose_forage(admitted)
+	h._job_patch(admitted)
 	await h._settle()
 	await h._save("worked_land_sow_offered")
 	h._assert_hud("the SAME ground, admitted by the server, IS workable",
 		DetailFormat.tile_is_workable(admitted) and not DetailFormat.tile_is_gathering_site(admitted))
-	h._assert_hud("…the compose sheet opens on it",
-		h._hud._drawercompose._forage_compose_available(admitted)
-			and h._hud._drawercompose.is_compose_sheet_open())
-	var sheet = h._hud._drawercompose._compose_sheet
-	var commit := Q.compose_commit_button(sheet)
-	h._assert_hud("…and the commit says what it does, `%s` (got `%s`)" % [SOW_BUTTON, commit.text if commit != null else ""],
-		commit != null and commit.text == SOW_BUTTON and not commit.disabled)
-	h._assert_hud("…the header reads `%s`, not `Assign harvesters`" % RAISE_EYEBROW,
-		Q.has_label_containing(sheet, RAISE_EYEBROW.to_upper())
-			and not Q.has_label_containing(sheet, "ASSIGN HARVESTERS"))
+	h._assert_hud("…its job opens",
+		h._hud._drawercompose._forage_compose_available(admitted) and h._hud.is_job_open())
+	var view: BigView = h._hud._jobs.view
+	var start := Job.button(view, JobVocab.START)
+	h._assert_hud("…and the verb is a live `%s`" % JobVocab.START, start != null and not start.disabled)
+	var title := JobVocab.NEW_PLACE % DetailFormat.offsite_crop_label(admitted)
+	h._assert_hud("…the job is titled `%s`" % title, Job.has_text(view, title))
 	h._assert_hud("…the one line says the crew raises a farm of the PICKED crop: `%s`" % CREW_LINE,
-		Q.has_label_containing(sheet, CREW_LINE) and not Q.has_label_containing(sheet, "Nothing picked")
-			and not Q.has_label_containing(sheet, "Work tab"))
-	h._assert_hud("…and no separate Sow checkbox is offered (this order IS the sow)",
-		ForageFx.improvement_state(sheet, "sow") == "")
+		Job.has_text(view, CREW_LINE) and not Job.has_text(view, "Nothing picked")
+			and not Job.has_text(view, "Work tab"))
+	h._assert_hud("…and no separate Sow is offered (this order IS the sow)",
+		Job.improve_button(view, "sow") == null)
 	h._assert_hud("…with no lesson line, the lesson being learned",
 		DetailFormat.site_lesson_line(admitted, {}, {"seed_selection": KNOWN}) == "")
-	# Off the sites the server takes a crew only with a crop named, so the chips are the single-pick
-	# CROP row and the commit carries one; a bare gather is not on offer.
-	h._assert_hud("…the crop row is the single-pick `%s` (a crop must be named)" % HudFloraVocab.TAKE_ROW_LABEL_SINGLE,
-		Q.has_label_containing(sheet, HudFloraVocab.TAKE_ROW_LABEL_SINGLE.to_upper()))
-	var payload: Dictionary = await _committed_payload(sheet)
+	# Off the sites the server takes a crew only with a crop named, so the job lists the CROP and
+	# the commit carries one; a bare gather is not on offer.
+	h._assert_hud("…the job lists the crop, not what to carry home (a crop must be named)",
+		view.section(JobVocab.S_CROP) != null and view.section(JobVocab.S_CARRY) == null)
+	var payload: Dictionary = await _committed_payload(view)
 	var line := String(MAIN_SCRIPT.format_assign_labor(payload).get("line", ""))
 	h._assert_hud("…and the commit sends a forage assign that NAMES a crop (got `%s`)" % line,
 		String(payload.get("species", "")) != "" and line.contains(" forage ")
@@ -194,22 +191,19 @@ func _off_site_states() -> void:
 	var site := RungFx.stamp_patch(TileFx.three_role_tile_fixture(), HudComposeVocab.FORAGE_FORECAST_PREFIX)
 	h._hud._compose.reset_forage_source()
 	h._show_tile(site)
-	h._compose_forage(site)
+	h._job_patch(site)
 	await h._settle()
 	h._assert_hud("a gathering site forces no crop on the plain gather",
 		DetailFormat.offsite_crop_verb(site) == "")
-	h._hud._drawercompose.close_compose_sheet()
+	h._close_job()
 
-## Presses the open sheet's commit and answers the `assign_labor_requested` payload it emitted, rolling
-## the pending entry back so the next state reads the band as it was.
-func _committed_payload(sheet: Node) -> Dictionary:
-	var commit := Q.find_meta_node(sheet, HudWidgets.COMPOSE_COMMIT_META) as Button
-	if commit == null:
-		return {}
+## Presses the job's `Start` and answers the `assign_labor_requested` payload it emitted, rolling the
+## pending entry back so the next state reads the band as it was.
+func _committed_payload(view: BigView) -> Dictionary:
 	var captured: Array = []
 	var sink := func(payload: Dictionary) -> void: captured.append(payload)
 	h._hud.assign_labor_requested.connect(sink)
-	commit.pressed.emit()
+	Job.press(view, JobVocab.START)
 	h._hud.assign_labor_requested.disconnect(sink)
 	await h._settle()
 	if captured.is_empty():

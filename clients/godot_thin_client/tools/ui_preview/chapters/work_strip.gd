@@ -1,15 +1,12 @@
 extends RefCounted
 
-## THE WORK STRIP ON THE COMPOSE SHEETS (issue #877) -- the one control the Work tab's row and the
-## source's own sheet both wear, and the rung card its `⌃` opens over the sheet.
+## THE CREW AND THE RUNGS OF A SITE (issue #877): what a source's job, the tile card and the Work row
+## say about them.
 ##
-## One chapter of the `ui_preview` state walk, appended LAST so no earlier frame moves. The Work tab's
-## rows are judged in `band_panel_preview`; this chapter is the sheet half: the strip mounted on the
-## forage sheet and the hunt sheet, the footer's `Show on map` link, and the claim a frame cannot make
-## on its own -- that the rung card is a window drawn ABOVE the sheet that opened it.
+## One chapter of the `ui_preview` state walk, appended LAST so no earlier frame moves.
 
 ## The checkpoints this chapter owes the walk -- assertions made plus frames saved, as a FLOOR.
-const EXPECTED_CHECKPOINTS := 253
+const EXPECTED_CHECKPOINTS := 238
 
 ## ONE CREW FIGURE FOR A SITE: one harvester on a patch whose sow has four builders on it reads 5 on the
 ## sheet, the tile card's land row and the Work row, split `1 harvesting · 4 building`.
@@ -20,13 +17,13 @@ const SITE_CREW_WORDS := "1 harvesting · 4 building"
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
-const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
-const Readout := preload("res://tools/ui_preview/readouts.gd")
 const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
 const DoorQ := preload("res://tools/ui_preview/door_query.gd")
+const Job := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
 ## The builders the sim staffed on the worked patch's build, and the most that build could take.
 const SITE_BUILDERS := 2
@@ -47,9 +44,9 @@ func run(harness) -> void:
 	h._hud.update_intensification([{"faction": 0, "knowledges": ALL_KNOWN}])
 	h._hud._band_labor._player_band = BandFx.band_fixture()
 	h._hud._band_labor._player_bands = [h._hud._band_labor.player_band()]
-	await _forage_sheet_strip()
-	await _worked_sheet_strip()
-	await _hands_to_bench_strip()
+	await _forage_job_rung()
+	await _worked_job_rung()
+	await _hands_to_bench_job()
 	await _site_crew_states()
 	_herd_site_crew_claims()
 	await _far_party_foraging_line()
@@ -60,50 +57,28 @@ func run(harness) -> void:
 	await _user_card_columns(true)
 	await _repair_chip()
 	await _part_built_press_path()
-	h._hud._rungcard.dismiss()
-	h._hud._drawercompose.close_compose_sheet()
+	h._close_job()
 	h._hud._compose.reset_forage_source()
 	h._hud._compose.reset_hunt_source()
 	await h._settle()
 
-## The forage sheet: the strip is mounted, its `⌃` is on offer, and pressing it opens the rung card
-## ABOVE the sheet.
-func _forage_sheet_strip() -> void:
+## The patch's job: the next rung is on offer.
+func _forage_job_rung() -> void:
 	var tile := TileFx.stressed_tile_fixture()
 	h._hud._compose.reset_forage_source()
 	h._show_tile(tile)
-	h._compose_forage(tile)
+	var view: BigView = h._job_patch(tile)
 	await h._settle()
-	var sheet = h._hud._drawercompose._compose_sheet
-	await h._save("work_strip_forage_sheet")
-	h._assert_hud("the forage sheet mounts ONE work strip", ForageFx.find_strip(sheet) != null)
-	h._assert_hud("…with the next rung on offer (got `%s`)" % ForageFx.ladder_kind(sheet),
-		ForageFx.ladder_kind(sheet) == WorkStrip.LADDER_OFFER)
-	h._assert_hud("…and an UNWORKED source's footer has no `Show on map` (there is no crew to stop or finish)",
-		_find_meta(sheet, HudComposeVocab.SHOW_ON_MAP_META) == null)
-	var chip := _ladder_button(sheet)
-	h._assert_hud("…and the ladder chip is a pressable button", chip != null)
-	if chip == null:
-		return
-	chip.pressed.emit()
-	await h._settle()
-	await h._save("work_strip_forage_sheet_rung_card")
-	h._assert_hud("pressing the chip opens the rung card", h._hud._rungcard.is_open())
-	var card: Window = h._hud._rungcard.card()
-	var sheet_rect: Rect2 = (sheet as Control).get_global_rect()
-	h._assert_hud("…a WINDOW, so it draws above the sheet's CanvasLayer (card %s over sheet %s)"
-			% [str(Rect2(card.position, card.size)), str(sheet_rect)],
-		card.visible and card.size.x > 0 and card.size.y > 0)
-	h._hud._rungcard.dismiss()
-	await h._settle()
-	h._assert_hud("…and it dismisses", not h._hud._rungcard.is_open())
+	await h._save("work_strip_forage_job")
+	var build := Job.improve_button(view, "cultivate")
+	h._assert_hud("the patch's job offers the next rung with a live Build",
+		build != null and not build.disabled)
+	h._close_job()
 
-## A WORKED source's sheet: the same strip, the chip FILLING to the build's progress, and the footer's
-## `Show on map` link at the left of `Done` / `Stop working here`.
-func _worked_sheet_strip() -> void:
+## A WORKED patch's job: the rung in flight offers `Cancel`, and states its builders and turns.
+func _worked_job_rung() -> void:
 	var worked_band := BandFx.cultivating_forage_band_fixture()
-	# The patch's build is worked by its own site's crew (`builders_staffed`), so the strip's hover is
-	# `N building (up to M), done in ≈T`.
+	# The patch's build is worked by its own site's crew (`builders_staffed`).
 	h._hud._band_labor._player_band = worked_band
 	h._hud._band_labor._player_bands = [worked_band]
 	var tile := BaseFx.food_tile_fixture()
@@ -111,26 +86,21 @@ func _worked_sheet_strip() -> void:
 	h._hud._compose.reset_forage_source()
 	BandFx.staff_builders(h._hud._band_labor, SITE_BUILDERS)
 	h._show_tile(tile)
-	h._compose_forage(tile)
+	var view: BigView = h._job_patch(tile)
 	await h._settle()
-	var sheet = h._hud._drawercompose._compose_sheet
-	await h._save("work_strip_worked_sheet")
-	h._assert_hud("a worked source's sheet mounts the strip with the chip FILLING (got `%s`)"
-			% ForageFx.ladder_kind(sheet),
-		ForageFx.ladder_kind(sheet) in [WorkStrip.LADDER_BUILDING, WorkStrip.LADDER_STALLED])
-	var chip_tip := ForageFx.strip_chip_tip(sheet)
-	h._assert_hud("…and the chip's hover carries the site's builders and the sim's turn estimate (got \"%s\")" % chip_tip,
-		chip_tip.contains(HudWorkVocab.BUILD_CREW_STAFFED_FORMAT % [SITE_BUILDERS, SITE_BUILDERS_CAP])
-			and chip_tip.contains(HudWorkVocab.BUILD_CREW_DONE_FORMAT.split("%s")[1]))
-	var map_link := _find_meta(sheet, HudComposeVocab.SHOW_ON_MAP_META) as Button
-	h._assert_hud("…and its footer shows `Show on map` as the map picture, the words on its hover",
-		map_link != null and map_link.icon == HudSprites.for_mark(HudWarnVocab.MARK_MAP) and map_link.icon != null
-			and map_link.text == "" and map_link.tooltip_text == HudComposeVocab.SHOW_ON_MAP_LABEL)
+	await h._save("work_strip_worked_job")
+	h._assert_hud("a worked patch's job offers Cancel on the rung in flight",
+		Job.improve_button(view, "cultivate") != null
+			and Job.improve_button(view, "cultivate").text == JobVocab.CANCEL)
+	var staffed := HudWorkVocab.BUILD_CREW_STAFFED_FORMAT % [SITE_BUILDERS, SITE_BUILDERS_CAP]
+	var said := Job.tooltip_containing(view, staffed)
+	h._assert_hud("…and Cancel's hover states the site's builders and the sim's turn estimate (got \"%s\")" % said,
+		said.contains(staffed) and said.contains(HudWorkVocab.BUILD_CREW_DONE_FORMAT.split("%s")[1]))
+	h._close_job()
 
-## A take row whose hold crew gave hands to a bench order: the strip says so in amber beside the crew figure
-## (`LaborAssignment.handsToBench`, the sim's sentence), clipped to one line with the whole sentence on the
-## hover; an empty string draws nothing.
-func _hands_to_bench_strip() -> void:
+## A take row whose hold crew gave hands to a bench order: the job says so as a warning
+## (`LaborAssignment.handsToBench`, the sim's sentence); an empty string says nothing.
+func _hands_to_bench_job() -> void:
 	var band := BandFx.cultivating_forage_band_fixture()
 	var tile := BaseFx.food_tile_fixture()
 	tile["patch_builders_cap"] = SITE_BUILDERS_CAP
@@ -142,23 +112,20 @@ func _hands_to_bench_strip() -> void:
 		h._hud._band_labor._player_band = band
 		h._hud._compose.reset_forage_source()
 		h._show_tile(tile)
-		h._compose_forage(tile)
+		var view: BigView = h._job_patch(tile)
 		await h._settle()
-		var sheet = h._hud._drawercompose._compose_sheet
 		await h._save("work_strip_hands_to_bench_%s" % ("two" if sentence == HANDS_TO_BENCH_TWO else "one"))
-		var label := _find_meta(sheet, HudWorkVocab.WORK_STRIP_HANDS_META)
-		h._assert_hud("the strip draws the sim's sentence `%s`, amber, on its own line under the strip, full text on hover" % sentence,
-			label is Label and (label as Label).text == sentence and (label as Label).tooltip_text == sentence
-				and (label as Label).get_theme_color("font_color") == HudStyle.WARN
-				and (label as Label).clip_text)
+		h._assert_hud("the job states the sim's sentence `%s`, inked as a warning" % sentence,
+			Job.notes(view).has(sentence) and Job.note_ink(view, sentence) == LookStyle.DANGER)
 	(band["labor_assignments"][0] as Dictionary)[HudWorkVocab.ROW_HANDS_TO_BENCH_KEY] = ""
 	h._hud._band_labor._player_band = band
 	h._hud._compose.reset_forage_source()
 	h._show_tile(tile)
-	h._compose_forage(tile)
+	var bare: BigView = h._job_patch(tile)
 	await h._settle()
-	h._assert_hud("an empty sentence draws no label (no layout gap)",
-		_find_meta(h._hud._drawercompose._compose_sheet, HudWorkVocab.WORK_STRIP_HANDS_META) == null)
+	h._assert_hud("an empty sentence says nothing",
+		not Job.has_text(bare, " to the Spears order"))
+	h._close_job()
 
 ## The sheet's `Crew` label and words, and the tile card's land row, for ONE harvester + FOUR builders.
 func _site_crew_states() -> void:
@@ -175,24 +142,17 @@ func _site_crew_states() -> void:
 	h._hud._compose.reset_forage_source()
 	BandFx.staff_builders(h._hud._band_labor, SITE_CREW_BUILDERS)
 	h._show_tile(tile)
-	h._compose_forage(tile)
+	var view: BigView = h._job_patch(tile)
 	await h._settle()
-	var sheet = h._hud._drawercompose._compose_sheet
-	await h._save("work_strip_site_crew_sheet")
-	var label := _find_meta(sheet, HudWidgets.CREW_ROW_LABEL_META)
-	h._assert_hud("the sheet's crew label reads `Crew`, not the noun (got `%s`)" % [
-			(label as Label).text if label is Label else "<none>"],
-		label is Label and (label as Label).text.to_lower() == HudWorkVocab.SITE_CREW_LABEL.to_lower())
-	h._assert_hud("…while the meta still names the noun the sheet resolved (got `%s`)" % Readout.crew_row_label(sheet),
-		Readout.crew_row_label(sheet) == HudComposeVocab.HARVEST_CREW_LABEL.to_upper())
-	var words := _find_meta(sheet, HudWorkVocab.SITE_CREW_WORDS_META)
-	h._assert_hud("…with the split in words beside the number (got `%s`)" % [
-			(words as Label).text if words is Label else "<none>"],
-		words is Label and (words as Label).text == SITE_CREW_WORDS)
-	h._assert_hud("…and the strip's number is everyone on the site (want %d, got %s)"
-			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, str(ForageFx.strip_model(sheet).get(WorkStrip.M_CREW))],
-		int(ForageFx.strip_model(sheet).get(WorkStrip.M_CREW, -1)) == SITE_CREW_HANDS + SITE_CREW_BUILDERS)
-	h._hud._drawercompose.close_compose_sheet()
+	await h._save("work_strip_site_crew_job")
+	h._assert_hud("the job's crew is headed `%s` (got `%s`)" % [JobVocab.HANDS, Job.crew_title(view)],
+		Job.crew_title(view) == JobVocab.HANDS)
+	h._assert_hud("…with the split in words beside the number (got `%s`)" % Job.section_text(view, JobVocab.S_CREW),
+		Job.section_text(view, JobVocab.S_CREW).contains(SITE_CREW_WORDS))
+	h._assert_hud("…and the job's number is everyone on the site (want %d, got %d)"
+			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, Job.hands(view)],
+		Job.hands(view) == SITE_CREW_HANDS + SITE_CREW_BUILDERS)
+	h._close_job()
 	h._show_tile(tile)
 	await h._settle()
 	await h._save("work_strip_site_crew_tile_card")
@@ -300,19 +260,6 @@ func _herd_site_crew_claims() -> void:
 		card._herd_row_meta(herd) == _crew_meta(SITE_CREW_BUILDERS))
 	h._assert_hud("...and its hover says so (got `%s`)" % card._herd_site_words(herd),
 		card._herd_site_words(herd) == "%d building" % SITE_CREW_BUILDERS)
-
-## The ladder chip's press target on a sheet's strip, or `null`.
-func _ladder_button(sheet: Node) -> Button:
-	var strip := ForageFx.find_strip(sheet)
-	if strip == null:
-		return null
-	var chip := _find_meta(strip, HudWorkVocab.WORK_STRIP_LADDER_META)
-	if chip == null:
-		return null
-	for child in chip.get_children():
-		if child is Button:
-			return child as Button
-	return null
 
 func _find_meta(node: Node, meta: StringName) -> Node:
 	if node.has_meta(meta):
@@ -905,9 +852,9 @@ const FARM_FILL := 0.95
 const FARM_BUILDERS_CAP := 2
 const FARM_FRAME_NAME := "work_strip_undeclared_farm_card_open"
 
-## **RAY'S CASE, END TO END, BY REAL PRESSES.** A farm at 95%: the chip on the sheet's strip is pressed, the card it opens is read, and a
-## row on it is pressed. Undeclared, the card offers the pick and the pick sends ONE build order and no `unqueue`; declared, the same
-## rung is the stop and sends one `unqueue` and no build; a repair is declared, so the card offers the stop AND the other rungs.
+## **RAY'S CASE, END TO END, BY REAL PRESSES.** A farm at 95% on the patch's job. Undeclared, the rung offers Build and picking the
+## crop sends ONE build order and no `unqueue`; declared, the rung offers Cancel, which sends one `unqueue` and no build; a repair is
+## declared, so the job offers the Cancel AND another rung to build.
 func _part_built_press_path() -> void:
 	h._hud._band_labor._player_band = BandFx.band_fixture()
 	h._hud._band_labor._player_bands = [h._hud._band_labor.player_band()]
@@ -920,84 +867,57 @@ func _part_built_press_path() -> void:
 		RungFx.stamp_patch(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 		h._hud._compose.reset_forage_source()
 		h._show_tile(tile)
-		h._compose_forage(tile)
+		var view: BigView = h._job_patch(tile)
 		await h._settle()
-		var sheet = h._hud._drawercompose._compose_sheet
-		var chip := _ladder_button(sheet)
-		h._assert_hud("press path (%s): the sheet's strip shows the farm's chip" % case, chip != null)
-		if chip == null:
-			continue
 		var improvements: Array = []
 		var unqueues: Array = []
 		var on_build := func(p: Dictionary) -> void: improvements.append(p)
 		var on_stop := func(p: Dictionary) -> void: unqueues.append(p)
 		h._hud.improvement_requested.connect(on_build)
 		h._hud.unqueue_requested.connect(on_stop)
-		_press_in(h.get_viewport(), h.get_window(), chip, true)
-		await h._settle()
-		h._assert_hud("press path (%s): pressing the chip opens the rung card" % case, h._hud._rungcard.is_open())
-		var card: Window = h._hud._rungcard.card()
-		var picks: Array = []
-		_collect_picks(card, picks)
-		var stops := picks.filter(func(b: Button) -> bool: return b.get_parent().has_meta(HudWorkVocab.WORK_STRIP_STOP_META))
-		var offers := picks.filter(func(b: Button) -> bool: return not b.get_parent().has_meta(HudWorkVocab.WORK_STRIP_STOP_META))
+		var rung := Job.improve_button(view, SourceForecast.IMPROVEMENT_CULTIVATE)
 		match case:
 			"undeclared":
-				await h._save(FARM_FRAME_NAME)
-				h._assert_hud("press path (undeclared): the card offers the farm as a pick and no stop (%d stops, %d picks)" % [stops.size(), offers.size()],
-					stops.is_empty() and not offers.is_empty())
-				var farm := offers.filter(func(b: Button) -> bool: return String(b.get_meta(HudWorkVocab.RUNG_TRACK_BUTTON_META)) == SourceForecast.IMPROVEMENT_CULTIVATE)
-				if not farm.is_empty():
-					_press_in(card, null, farm[0], false)
-					await h._settle()
-					if h._hud._rungcard.is_open():
-						# A plant rung asks for its crop next; `Sim picks` is the one press that declares without choosing.
-						for button in _buttons_named(card, HudWorkVocab.RUNG_CROP_SIM_PICKS_LABEL):
-							_press_in(card, null, button, false)
-							break
-						await h._settle()
+				h._assert_hud("press path (undeclared): the job offers the farm as a Build",
+					rung != null and rung.text == JobVocab.BUILD)
+				if rung != null:
+					await _press_on(view, rung)
+					await h._save(FARM_FRAME_NAME)
+					# A plant rung asks for its crop next; `Sim picks` declares without choosing.
+					var picks := Job.plant_row(view, JobVocab.S_CROP, HudWorkVocab.RUNG_CROP_SIM_PICKS_LABEL)
+					if not picks.is_empty():
+						await _press_on(view, picks["button"])
 				h._assert_hud("press path (undeclared): ONE build order for the farm and no unqueue (%s / %s)" % [improvements.size(), unqueues.size()],
 					improvements.size() == 1 and unqueues.is_empty()
 					and String(improvements[0].get("improvement", "")) == SourceForecast.IMPROVEMENT_CULTIVATE)
 			"declared":
-				h._assert_hud("press path (declared): the card offers the stop (%d)" % stops.size(), stops.size() == 1)
-				if stops.size() == 1:
-					_press_in(card, null, stops[0], false)
-					await h._settle()
+				h._assert_hud("press path (declared): the rung offers Cancel",
+					rung != null and rung.text == JobVocab.CANCEL)
+				if rung != null:
+					await _press_on(view, rung)
 				h._assert_hud("press path (declared): the stop sends ONE unqueue and no build (%d / %d)" % [unqueues.size(), improvements.size()],
 					unqueues.size() == 1 and improvements.is_empty())
 			"repair":
-				h._assert_hud("press path (repair): the card offers the stop AND other rungs to pick (%d / %d)" % [stops.size(), offers.size()],
-					stops.size() == 1 and not offers.is_empty())
-		h._hud._rungcard.dismiss()
+				h._assert_hud("press path (repair): the job offers the Cancel AND lists the other rung",
+					rung != null and rung.text == JobVocab.CANCEL
+						and Job.improve_row(view, DetailFormat.rung_badge_word(SourceForecast.IMPROVEMENT_SOW, tile,
+							HudComposeVocab.FORAGE_FORECAST_PREFIX)) != "")
 		h._hud.improvement_requested.disconnect(on_build)
 		h._hud.unqueue_requested.disconnect(on_stop)
 		# The presses wrote their optimistic records on this tile; the chapters after this one start without them.
 		h._hud._band_labor._pending_labor.clear()
+		h._close_job()
 		await h._settle()
 
-## A real press and release on `control`, through `viewport` (a Window is a Viewport): `window` maps canvas to window pixels for the
-## main viewport, `null` for a popup, whose own coordinates are its pixels.
-func _press_in(viewport: Viewport, window: Window, control: Control, main: bool) -> void:
-	var at: Vector2 = control.get_global_rect().get_center()
-	if not main:
-		# The card is a popup embedded in the main viewport, so a player's press reaches it by its place on the canvas.
-		at += Vector2((viewport as Window).position)
-	at = InputProbe.canvas_to_window(h.get_viewport(), h.get_window(), at)
-	InputProbe.hover(h.get_viewport(), at)
-	InputProbe.press_left(h.get_viewport(), at)
-	InputProbe.release_left(h.get_viewport(), at)
-
-func _collect_picks(node: Node, out: Array) -> void:
-	if node is Button and (node as Button).has_meta(HudWorkVocab.RUNG_TRACK_BUTTON_META):
-		out.append(node)
-	for child in node.get_children():
-		_collect_picks(child, out)
-
-func _buttons_named(node: Node, word: String) -> Array:
-	var found: Array = []
-	if node is Button and (node as Button).text.contains(word):
-		found.append(node)
-	for child in node.get_children():
-		found.append_array(_buttons_named(child, word))
-	return found
+## Scroll the job to `control` and press it as a player would.
+func _press_on(view: BigView, control: Control) -> void:
+	view._scroll.ensure_control_visible(control)
+	await h._settle()
+	var viewport: Viewport = control.get_viewport()
+	var point := InputProbe.canvas_to_window(viewport, h.get_window(), control.get_global_rect().get_center())
+	InputProbe.hover(viewport, point)
+	await h.get_tree().process_frame
+	InputProbe.press_left(viewport, point)
+	await h.get_tree().process_frame
+	InputProbe.release_left(viewport, point)
+	await h._settle()

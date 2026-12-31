@@ -172,9 +172,10 @@ static func said_once(lines: Array) -> Array:
 
 ## `RungLadder.track` rows of a herd or a patch as `{name, current, cost, verb, word, building, next,
 ## pays, tooltip, asides}`.
-## `in_flight` is the verb the work row is building, which that rung offers to cancel.
+## `in_flight` is the verb being built, which that rung offers to cancel; `build_tip` is its hover's
+## builders and turns.
 static func ladder_rows(track: Array, source: Dictionary, prefix: String, builders: Dictionary,
-		in_flight: String = "") -> Array:
+		in_flight: String = "", build_tip: String = "") -> Array:
 	var out: Array = []
 	var next_found := false
 	for row: Dictionary in track:
@@ -195,6 +196,7 @@ static func ladder_rows(track: Array, source: Dictionary, prefix: String, builde
 			word = J.BUILD
 		var tips: Array[String] = [String(row.get(RungLadder.ROW_TOOLTIP_KEY, ""))]
 		if building:
+			tips.append(build_tip)
 			tips.append(HudWorkVocab.WORK_STRIP_STOP_SUFFIX.strip_edges())
 		var asides: Array = []
 		for key in [RungLadder.ROW_BUILD_ASIDES_KEY, RungLadder.ROW_HOLD_ASIDES_KEY]:
@@ -212,6 +214,21 @@ static func ladder_rows(track: Array, source: Dictionary, prefix: String, builde
 			"next": is_next, "pays": "",
 			"tooltip": HudFormat.join_tooltip_lines(tips), "asides": asides})
 	return out
+
+
+## The verb of the work row's build, else of the build declared on a source nobody works.
+static func in_flight_verb(strip: Dictionary) -> String:
+	var verb := String((strip.get(WorkStrip.M_ROW, {}) as Dictionary).get("improvement", ""))
+	var declared := bool(strip.get(WorkStrip.M_LADDER_DECLARED, false)) and String(
+		strip.get(WorkStrip.M_LADDER_KIND, "")) in [WorkStrip.LADDER_BUILDING, WorkStrip.LADDER_STALLED]
+	return verb if verb != "" or not declared else String(strip.get(WorkStrip.M_LADDER_MARK, ""))
+
+
+## A site's crew figure: everyone on a source the band works, builders too, as the Work tab counts it.
+static func site_figure(f: Dictionary, strip: Dictionary) -> String:
+	var row: Dictionary = strip.get(WorkStrip.M_ROW, {})
+	var builders := int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0)) if bool(f["is_working"]) else 0
+	return str(HudWorkVocab.site_crew(int(f["staffed_crew"]), builders))
 
 
 static func ladder_column(rows: Array) -> Dictionary:
@@ -327,7 +344,7 @@ static func _hands_column(gathered: Dictionary, take: Dictionary, facts_only: bo
 		tips.append(words)
 	if String(take["note"]) != "":
 		tips.append(String(take["note"]))
-	var parts := {"figure": str(int(f["staffed_crew"])), "side": String(take["text"]),
+	var parts := {"figure": site_figure(f, gathered["strip"]), "side": String(take["text"]),
 		"tooltip": HudFormat.join_tooltip_lines(tips)}
 	if not facts_only:
 		parts["stepper"] = max_stepper(f)
@@ -584,7 +601,7 @@ static func _sections(gathered: Dictionary, take: Dictionary, kit: Dictionary, f
 			"sum": (J.NEXT_SUM_CUT_THERE if bool((gathered["take"]["home"] as Dictionary).get(
 				DrawerComposeController.YIELD_MODEL_HOME_RATE, false)) else J.NEXT_SUM)
 				% [number(total), material], "values": takes})
-	var crew: Dictionary = {J.KIND: J.S_CREW, J.SIDE: 0, "figure": str(int(f["staffed_crew"])),
+	var crew: Dictionary = {J.KIND: J.S_CREW, J.SIDE: 0, "figure": site_figure(f, gathered["strip"]),
 		"take": String(take["text"]), "words": String(gathered["crew_words"]),
 		"priority": [] if facts_only else priority_choices(f["priority"]),
 		"priority_word": String(HudWorkVocab.WORK_PRIORITY_FACES.get(f["priority"], "")),

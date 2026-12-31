@@ -1598,10 +1598,9 @@ func run(harness) -> void:
 	# controls (a "Band:" dropdown naming the actor band + a Foragers −/+ count + an enabled **Forage**
 	# button). With one player band the dropdown is a single item ("Band 1").
 	h._show_tile(BaseFx.food_tile_fixture())
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture())
 	await h._settle()
 	await h._save("food_tile")
-	h._assert_compose_sheet_fits("food_tile")
 
 	# State 2-crop — the SAME tile once a band has committed it under Cultivate/Sow, WITH THE BUILD
 	# STILL RUNNING (flora roster S1 + issue #433). A `Crop: Wild Grain` row appears ABOVE the basket
@@ -1611,7 +1610,7 @@ func run(harness) -> void:
 	# `food_tile` (wild) -> here (committed, nothing grown yet) -> `food_tile_crop_tended` (weeded).
 	# A "committed" frame alone would pass while the client still collapsed the basket on commit.
 	h._show_tile(_committed_crop_tile_fixture())
-	h._compose_forage(_committed_crop_tile_fixture())
+	h._job_patch(_committed_crop_tile_fixture())
 	await h._settle()
 	await h._save("food_tile_crop")
 
@@ -1620,7 +1619,7 @@ func run(harness) -> void:
 	# increase coming off the least abundant member first). The Cultivation row reads "🌾 Tended Patch"
 	# beside it, so the frame states the cause and the effect together.
 	h._show_tile(_weeded_crop_tile_fixture())
-	h._compose_forage(_weeded_crop_tile_fixture())
+	h._job_patch(_weeded_crop_tile_fixture())
 	await h._settle()
 	await h._save("food_tile_crop_tended")
 
@@ -1630,6 +1629,7 @@ func run(harness) -> void:
 	# Flax 45%), so read side by side they are the visible proof that same-biome tiles no longer carry a
 	# uniform per-biome roster — the per-tile realization the compose picker already shows, now on the
 	# card a player gets by just inspecting a tile. Compose source reset so only the card renders.
+	h._close_job()
 	h._hud._compose.reset_forage_source()
 	h._show_tile(ForageFx.cash_basket_tile_fixture())
 	await h._settle()
@@ -1639,7 +1639,7 @@ func run(harness) -> void:
 	await h._save("tile_growing_here_variant")
 
 	h._show_tile(BaseFx.food_tile_fixture())
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture())
 	await h._settle()
 
 	# State 2-forecast — the same food tile with the Foragers stepper parked AT the forecast cap
@@ -1647,7 +1647,7 @@ func run(harness) -> void:
 	# DISABLED, the "max 3 workers useful here — more would be idle" note explains why, and the
 	# "Expected yield" row reads the ceiling itself (+0.96 /turn = min(3 × 0.32, 0.96)).
 	h._hud._compose.set_forage_max(3)
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture())
 	await h._settle()
 	await h._save("forage_forecast_cap")
 
@@ -1661,7 +1661,7 @@ func run(harness) -> void:
 	h._hud._band_labor._player_band = forage_labor_band
 	h._hud._compose.set_forage_band(-1)
 	h._hud._compose.set_forage_max(2)
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture())
 	await h._settle()
 	await h._save("forage_labor_bound")
 	# Restore the 10-idle range band + count for the states that follow.
@@ -1673,13 +1673,14 @@ func run(harness) -> void:
 	# "🌾 Tended Patch" (SIGNAL tint) with an "Ecology: Thriving" row above it. A tended
 	# patch's ceilings all equal its per-worker yield, so the forecast caps the stepper at 1 worker.
 	h._show_tile(TileFx.tended_tile_fixture())
-	h._compose_forage(TileFx.tended_tile_fixture())
+	h._job_patch(TileFx.tended_tile_fixture())
 	await h._settle()
 	await h._save("tended_tile")
 
 	# State 2-stressed — an over-drawn (uncultivated) forage patch: the Ecology row reads a WARN-amber
 	# "⚠ Stressed" right under "Forage biomass", exactly like a stressed herd's Ecology row. Proves the
 	# row is NOT gated on cultivation.
+	h._close_job()
 	h._hud._compose.set_forage_max(1)
 	h._show_tile(TileFx.stressed_tile_fixture())
 	await h._settle()

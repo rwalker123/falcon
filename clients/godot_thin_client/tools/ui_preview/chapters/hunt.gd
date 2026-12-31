@@ -8,12 +8,13 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 347
+const EXPECTED_CHECKPOINTS := 345
 
 ## The retired countdown sentence's opening: a charted sheet draws no such label, only the chart does.
 const REACHES_FLOOR_NEEDLE := "Reaches the floor"
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
@@ -2083,23 +2084,20 @@ func _compose_band_states() -> void:
 	_assert_composes_for_panel_band("compose_panel_band_hunt", panel_colony,
 		h._hud._compose.hunt_band(), JobReadout.band_name(job), JobReadout.hands(job))
 
-	# ---- …AND SO DOES THE FORAGE SHEET ----------------------------------------------------------
-	# The report says the forage sheet behaved identically, and it is a SECOND call site of the same
-	# resolver — one sheet passing says nothing about the other. Same roster, same stale panel copy,
+	# ---- …AND SO DOES THE PATCH JOB ----------------------------------------------------------
+	# The report says gathering behaved identically, and it is a SECOND call site of the same
+	# resolver — one job passing says nothing about the other. Same roster, same stale panel copy,
 	# and the (66,10) reference patch both bands stand within work range of, so nothing but the band
 	# resolution can move the answer.
 	h._hud._compose.reset_forage_source()
 	h._hud._compose.set_forage_band(-1)
 	var panel_band_tile := BaseFx.food_tile_fixture()
 	h._show_tile(panel_band_tile)
-	h._compose_forage(panel_band_tile)
-	h._hud._compose.set_forage_max(PANEL_BAND_DIALED_CREW)
-	h._compose_forage(panel_band_tile)
+	h._job_patch(panel_band_tile, PANEL_BAND_DIALED_CREW)
 	await h._settle()
 	await h._save("compose_panel_band_forage")
 	_assert_composes_for_panel_band("compose_panel_band_forage", panel_colony,
-		h._hud._compose.forage_band(), _band_picker_face(h._hud._drawercompose._compose_sheet),
-		Readout.stepper_value(h._hud._drawercompose._compose_sheet))
+		h._hud._compose.forage_band(), JobReadout.band_name(job), JobReadout.hands(job))
 
 	# ---- …AND IT OPENS ON THE BAND ALREADY WORKING THE SOURCE, AND RE-SEEDS ON A SWITCH -----------
 	# The block's rationale, its fixture and its four claims are documented beside `_actor_band_roster`
@@ -2114,24 +2112,24 @@ func _compose_band_states() -> void:
 	h._hud._compose.set_forage_band(ComposeState.NO_BAND_ENTITY)
 	var actor_tile := BaseFx.food_tile_fixture()
 	h._show_tile(actor_tile)
-	h._compose_forage(actor_tile)
+	h._job_patch(actor_tile)
 	await h._settle()
 	await h._save("compose_working_band_forage")
-	_assert_actor_band("compose_working_band_forage", ACTOR_FIRST_WORKER_INDEX,
+	_assert_actor_band_job("compose_working_band_forage", ACTOR_FIRST_WORKER_INDEX,
 		ACTOR_FIRST_WORKER_CREW, ACTOR_FORAGE_RUNG)
 
-	# Drive the picker to the OTHER working band, whose standing crew differs — the composed count,
+	# Choose, under `Who`, the OTHER working band, whose standing crew differs — the composed count,
 	# the verb and the improvement control must all re-read from it. With the bare band write the
-	# stepper stays on the band being left.
-	await _pick_actor_band(ACTOR_SECOND_WORKER_INDEX - 1)
+	# crew stays on the band being left.
+	await _pick_actor_band_job(ACTOR_SECOND_WORKER_INDEX - 1)
 	await h._settle()
 	await h._save("compose_band_switch_forage")
-	_assert_actor_band("compose_band_switch_forage", ACTOR_SECOND_WORKER_INDEX,
+	_assert_actor_band_job("compose_band_switch_forage", ACTOR_SECOND_WORKER_INDEX,
 		ACTOR_SECOND_WORKER_CREW, ACTOR_FORAGE_RUNG)
 
-	await _pick_actor_band(ACTOR_FIRST_WORKER_INDEX - 1)
+	await _pick_actor_band_job(ACTOR_FIRST_WORKER_INDEX - 1)
 	await h._settle()
-	_assert_actor_band("compose_band_switch_forage (back)", ACTOR_FIRST_WORKER_INDEX,
+	_assert_actor_band_job("compose_band_switch_forage (back)", ACTOR_FIRST_WORKER_INDEX,
 		ACTOR_FIRST_WORKER_CREW, ACTOR_FORAGE_RUNG)
 
 	# ---- THE HUNT TWINS — a SECOND compose builder, so the plant half says nothing about it -------
@@ -2263,17 +2261,6 @@ func _naming_party() -> Dictionary:
 	party["home_band_entity"] = NAMING_HOME_ENTITY
 	return party
 
-## Every label the `Band:` picker offers, in its own order — read off the built `OptionButton` rather
-## than recomposed, because the face is the thing under test.
-func _band_picker_items(sheet: Control) -> Array:
-	var picker := _band_picker_control(sheet)
-	if picker == null:
-		return []
-	var items: Array = []
-	for i in picker.item_count:
-		items.append(picker.get_item_text(i))
-	return items
-
 ## What the MAP calls each cohort, keyed by entity — the real `_rebuild_unit_markers`, run against the
 ## same raw array the HUD was handed. The map is instanced data-only (the `production_overlay` idiom): no
 ## canvas is needed to read a marker's stamped name back.
@@ -2316,9 +2303,9 @@ func _assert_one_band_naming_rule() -> void:
 	h._hud._compose.reset_forage_source()
 	h._hud._compose.set_forage_band(ComposeState.NO_BAND_ENTITY)
 	h._show_tile(tile)
-	h._compose_forage(tile)
+	h._job_patch(tile)
 	await h._settle()
-	var picker_items := _band_picker_items(h._hud._drawercompose._compose_sheet)
+	var picker_items := JobReadout.who_names(job)
 	h._assert_hud("the Band: picker names both resident bands, and by NAME (got %s)"
 			% str(picker_items),
 		picker_items == [NAMING_HOME_BAND_NAME, NAMING_LATER_BAND_NAME])
@@ -3424,9 +3411,6 @@ const PANEL_BAND_COLONY_INDEX := 2
 ## including the stale one, so the rendered number is decided by the CAP and never by the dial.
 const PANEL_BAND_DIALED_CREW := 12
 
-## What `_band_picker_face` answers when the open sheet has no `Band:` row at all — a SENTINEL rather
-## than "", so a sheet that never built the picker fails the equality instead of quietly satisfying it.
-const PANEL_BAND_PICKER_ABSENT := "<no Band: picker>"
 
 ## TWO player bands where the SECOND is the one the player is looking at. Both stand within hunt reach
 ## and work range of the (66,10) reference herd and food tile, so neither sheet's answer can turn on
@@ -3453,30 +3437,6 @@ func _stale_panel_band() -> Dictionary:
 	stale["working_age"] = PANEL_BAND_STALE_IDLE
 	return stale
 
-## The `Band:` picker's rendered FACE. Found STRUCTURALLY — `_build_band_picker` is the only row that
-## pairs the `BAND_PICKER_LABEL` field key with an `OptionButton` — because the face is the very thing
-## under test, so reaching the control by the text it is claimed to show would assert nothing.
-func _band_picker_face(root: Node) -> String:
-	var picker := _band_picker_control(root)
-	return PANEL_BAND_PICKER_ABSENT if picker == null else picker.text
-
-## The `Band:` picker CONTROL itself, found by the same structural rule — the actor-band block below
-## drives it with real pointer input, which needs the node rather than its face.
-func _band_picker_control(root: Node) -> OptionButton:
-	if root == null:
-		return null
-	var key_seen := false
-	for child in root.get_children():
-		if child is Label and (child as Label).text == HudWorkVocab.BAND_PICKER_LABEL:
-			key_seen = true
-		elif key_seen and child is OptionButton:
-			return child as OptionButton
-	for child in root.get_children():
-		var found := _band_picker_control(child)
-		if found != null:
-			return found
-	return null
-
 ## The three claims an open compose sheet owes the band the player has in FOCUS, made on BOTH sheets
 ## because `_resolve_assign_band` is injected into each of them separately.
 ##
@@ -3491,7 +3451,7 @@ func _assert_composes_for_panel_band(state: String, colony: Dictionary, composed
 			% [state, want_face, got_face],
 		got_face == want_face)
 	var want_entity := int(colony.get("entity", -1))
-	h._assert_hud("%s: the sheet composes for that band's entity (%d, got %d)"
+	h._assert_hud("%s: the job composes for that band's entity (%d, got %d)"
 			% [state, want_entity, composed_entity],
 		composed_entity == want_entity)
 	h._assert_hud(("%s: the crew stepper caps at its LIVE idle workers (%d, got %d) — not the parent's"
@@ -3565,11 +3525,6 @@ const ACTOR_HUNT_RUNG := "tame"
 ## Where in a popup row a press is aimed, as a fraction of the row's own height and of the popup's width.
 const ACTOR_POPUP_ROW_CENTRE := 0.5
 
-## How long the driven press waits for the picker's popup to ANNOUNCE itself (`about_to_popup`).
-## **A BOUND rather than an `await` on the signal**: a popup that never opens has to fail this
-## chapter's own assertion, naming the press that failed, instead of parking the coroutine until
-## `preview_watchdog` kills the run three minutes later with nothing to say about which press it was.
-const ACTOR_POPUP_WAIT_FRAMES := 30
 
 ## The popup reported no entry under the press at all — a failure, never a skip.
 const ACTOR_NO_ENTRY_PRESSED := -1
@@ -3611,47 +3566,28 @@ func _actor_assignments(crew: int) -> Array:
 			"workers_needed": crew, "overdraws": false},
 	]
 
-## The four claims an open compose sheet owes the band it is composing for. They fail apart, which is
-## why they are four: the picker's FACE is what the player reads, the STEPPER is the composition the
-## commit would send, the VERB is what one press would do, and the improvement CONTROL is the
-## affordance the played defect took away.
-func _assert_actor_band(state: String, index: int, crew: int, rung: String) -> void:
-	var sheet: Control = h._hud._drawercompose._compose_sheet
-	var want_face := HudFormat.band_name(_actor_band_roster()[index - 1])
-	var got_face := _band_picker_face(sheet)
-	h._assert_hud("%s: the Band: picker names the band working the source (%s, got %s)"
-			% [state, want_face, got_face],
-		got_face == want_face)
-	var got_crew := Readout.stepper_value(sheet)
-	h._assert_hud("%s: the crew stepper opens on THAT band's standing crew (%d, got %d)"
-			% [state, crew, got_crew],
-		got_crew == crew)
-	var commit := Q.compose_commit_button(sheet)
-	var got_verb := "" if commit == null else commit.text
-	h._assert_hud("%s: a source this band works offers %s (got %s)"
-			% [state, HudComposeVocab.STOP_WORKING_BUTTON, got_verb],
-		got_verb == HudComposeVocab.STOP_WORKING_BUTTON)
-	h._assert_hud("%s: the improvement control is rendered (%s)" % [state, rung],
-		ForageFx.find_improvement_control(sheet, rung) != null)
-
-## `_assert_actor_band` on the herd's job: the band it names, its crew, `Stop` and the rung on offer.
+## The four claims an open job owes the band it is composing for: the band it names, its crew, `Stop`
+## and the rung on offer. They fail apart, which is why they are four.
 func _assert_actor_band_job(state: String, index: int, crew: int, rung: String) -> void:
 	var want_face := HudFormat.band_name(_actor_band_roster()[index - 1])
 	var got_face := JobReadout.band_name(job)
 	h._assert_hud("%s: the job names the band working the source (%s, got %s)"
 			% [state, want_face, got_face],
 		got_face == want_face)
+	# The figure is everyone on the site; the split beside it names the take crew.
+	var split := HudWorkVocab.site_crew_words(crew, CrewFx.staffed,
+		String(h._hud._jobs.facts()["crew_label"]))
 	var got_crew := JobReadout.hands(job)
-	h._assert_hud("%s: the crew opens on THAT band's standing crew (%d, got %d)"
-			% [state, crew, got_crew],
-		got_crew == crew)
+	h._assert_hud("%s: the crew opens on THAT band's standing crew (%d, in `%s`; figure %d)"
+			% [state, crew, split, got_crew],
+		JobReadout.section_text(job, JobVocab.S_CREW).contains(split)
+			and got_crew == HudWorkVocab.site_crew(crew, CrewFx.staffed))
 	h._assert_hud("%s: a source this band works offers %s" % [state, JobVocab.STOP],
 		JobReadout.button(job, JobVocab.STOP) != null)
 	h._assert_hud("%s: the improvement rung is offered (%s)" % [state, rung],
 		JobReadout.improve_button(job, rung) != null)
 
-## Press the job's `Who` row for roster band `entry` (0-based) with REAL POINTER INPUT, as
-## `_pick_actor_band` drives the gather sheet's picker.
+## Press the job's `Who` row for roster band `entry` (0-based) with REAL POINTER INPUT.
 func _pick_actor_band_job(entry: int) -> void:
 	job.show_section(JobVocab.S_WHO)
 	await h._settle()
@@ -3675,99 +3611,6 @@ func _pick_actor_band_job(entry: int) -> void:
 	h._assert_hud("…and the press leaves the herd's job open", h._hud._jobs.is_big_open())
 	h._assert_hud("…and chooses that band (%s, got %s)" % [band_name, JobReadout.band_name(job)],
 		JobReadout.band_name(job) == band_name)
-
-## Drive the open sheet's `Band:` picker to `entry` (0-based) with REAL POINTER INPUT — the face, then
-## the popup row — rather than emitting `item_selected` by hand. A faked signal calls the connected
-## lambda directly and so passes on a picker whose popup never opens and, worse, on the branch where
-## the engine DECLINES to report a pick at all (`labor-ui.md` → "A PICKER STATES ITS OWN SELECTION").
-##
-## **The popup is FREED under this function, and that is the control behaving correctly**: the pick runs
-## `on_pick`, which rebuilds the compose controls and takes the picker row with it. The teardown is
-## `is_instance_valid`-guarded, because an unguarded `disconnect` raises, which ABORTS the call — and an
-## aborted GDScript call answers with its return type's default, which for an entry index is a legal 0.
-##
-## **IT SETTLES FIRST, ASSERTS ITS AIM, WAITS FOR THE POPUP AND CHECKS THE SHEET SURVIVED — and every
-## one of those four is the same failure seen from a different side.** `compose_band_switch_forage`
-## failed and passed clean three times: the press landed on the full-viewport dismiss CATCHER rather
-## than on the picker, the sheet closed, and FIVE assertions failed downstream as a cascade from one
-## bad press — reading as five independent problems. `ComposeSheet.refit` re-arms itself and
-## `_place_card` has two boundary flips that move the card by hundreds of pixels, so the picker's rect
-## is not final until the sheet has stopped moving.
-func _pick_actor_band(entry: int) -> void:
-	# THE SETTLE — this was the only geometry-sensitive path in the early chapters without one.
-	await h._settle()
-	var sheet: ComposeSheet = h._hud._drawercompose._compose_sheet
-	var picker := _band_picker_control(sheet)
-	h._assert_hud("the open sheet renders a Band: picker to drive", picker != null)
-	if picker == null:
-		return
-	var viewport: Viewport = h.get_viewport()
-	var picker_centre := picker.get_global_rect().get_center()
-	# THE AIM — a press outside the card is a press on the catcher, and the frame it is aimed from is
-	# the frame the assertion can still name.
-	var card_rect := sheet._card.get_global_rect()
-	h._assert_hud("the Band: picker's face is INSIDE the compose card before it is pressed (%s in %s)"
-			% [picker_centre, card_rect],
-		card_rect.has_point(picker_centre))
-	var face := InputProbe.canvas_to_window(viewport, h.get_window(), picker_centre)
-	InputProbe.hover(viewport, face)
-	var popup := picker.get_popup()
-	# THE POPUP — armed BEFORE the press, so a popup that opens on the press itself cannot be missed
-	# between the connect and the wait. Polled against a BOUND rather than `await`ed on the signal: a
-	# popup that never opens must fail this function's own assertion, not hand the run to the watchdog
-	# 180 seconds later.
-	var popped := [false]
-	var on_popup := func() -> void:
-		popped[0] = true
-	popup.about_to_popup.connect(on_popup)
-	# An `OptionButton` fires at ACTION_MODE_BUTTON_PRESS, so the popup is up before the release
-	# exists — the two halves have to be driven apart.
-	InputProbe.press_left(viewport, face)
-	await h.get_tree().process_frame
-	InputProbe.release_left(viewport, face)
-	var waited := 0
-	while not popped[0] and waited < ACTOR_POPUP_WAIT_FRAMES:
-		await h.get_tree().process_frame
-		waited += 1
-	if is_instance_valid(popup):
-		popup.about_to_popup.disconnect(on_popup)
-	# THE SURVIVAL — one line, and it is what turns the whole cascade into a single self-explaining
-	# failure naming the press that caused it.
-	h._assert_hud("…and the press left the compose sheet OPEN rather than dismissing it",
-		h._hud.is_compose_sheet_open())
-	# **AND THE READ IS GUARDED FOR THE SAME REASON THE `disconnect` ABOVE IS.** A re-render frees the
-	# popup, and `popup.visible` on a freed object RAISES — which aborts this function rather than
-	# failing it, so the cascade that follows names some later probe instead of this press. Measured:
-	# staging one extra selection eight chapters upstream took `_pick_actor_band` out at
-	# `Invalid access to property 'visible' on a previously freed object` and reported five unrelated
-	# failures. Read liveness ONCE and let a dead popup fail the claim it belongs to.
-	var alive := is_instance_valid(popup)
-	var showing := alive and popup.visible
-	h._assert_hud("a press on the Band: picker's face opens its popup (announced=%s, alive=%s, visible=%s)"
-			% [popped[0], alive, showing], popped[0] and showing)
-	if not showing:
-		return
-	_actor_entry_pressed = ACTOR_NO_ENTRY_PRESSED
-	var witness := func(index: int) -> void:
-		_actor_entry_pressed = index
-	popup.index_pressed.connect(witness)
-	var row_height := float(popup.size.y) / float(maxi(popup.item_count, 1))
-	var point := InputProbe.canvas_to_window(viewport, h.get_window(), Vector2(
-		float(popup.position.x) + float(popup.size.x) * ACTOR_POPUP_ROW_CENTRE,
-		float(popup.position.y) + row_height * (float(entry) + ACTOR_POPUP_ROW_CENTRE)))
-	InputProbe.hover(viewport, point)
-	await h.get_tree().process_frame
-	InputProbe.press_left(viewport, point)
-	await h.get_tree().process_frame
-	InputProbe.release_left(viewport, point)
-	await h.get_tree().process_frame
-	if is_instance_valid(popup):
-		popup.index_pressed.disconnect(witness)
-	# The point is DERIVED from the popup's own rect (an item's rect is not published), so the popup
-	# itself is asked which row the press hit rather than the derivation being trusted.
-	h._assert_hud("…and the press lands on the band's own entry (%d, got %d)"
-			% [entry, _actor_entry_pressed],
-		_actor_entry_pressed == entry)
 
 # =====================================================================================
 #  THE PRE-COMMIT TAKE IS THE SIM'S ANSWER (`ForecastQuery.KIND_HUNT_CREW_TAKE`)

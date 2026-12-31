@@ -816,12 +816,21 @@ func _compose_forage(tile_info: Dictionary) -> void:
 
 
 ## Open the patch's JOB with its big view. Answers that view.
-func _job_patch(tile_info: Dictionary) -> BigView:
+func _job_patch(tile_info: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET) -> BigView:
 	var priced := ForageFx.floorify(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 	ForecastFx.note_forage_tile(priced)
 	_hud._drawercompose.open_patch_job(priced)
+	if count != Spine.COMPOSE_COUNT_UNSET:
+		_hud._compose.set_forage_max(count)
+		_hud._drawercompose.open_patch_job(priced)
 	_hud._jobs.open_big()
 	return _hud._jobs.view
+
+
+## Close the open job and stand the detail card back up, which opening a job closes.
+func _close_job() -> void:
+	_hud._jobs.close()
+	_hud.set_detail_card_open(true)
 
 
 ## Open the herd's JOB with a count, floor and improvement dialled after the first open, and the big view

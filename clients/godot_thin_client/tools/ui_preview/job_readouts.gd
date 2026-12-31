@@ -269,6 +269,16 @@ static func who_button(view: BigView, name: String) -> Button:
 	var section := view.section(J.S_WHO)
 	return null if section == null else button(section, name)
 
+## The bands `Who` lists, top to bottom.
+static func who_names(view: BigView) -> Array:
+	var section := view.section(J.S_WHO)
+	var rows := null if section == null else section.find_child("Rows", true, false)
+	var out: Array = []
+	if rows != null:
+		for row in rows.get_children():
+			out.append((row.get_child(0).get_child(0) as Button).text)
+	return out
+
 ## The band the job composes for: the `Who` row inked as chosen, else the only band, named in the heading.
 static func band_name(view: BigView) -> String:
 	var section := view.section(J.S_WHO)

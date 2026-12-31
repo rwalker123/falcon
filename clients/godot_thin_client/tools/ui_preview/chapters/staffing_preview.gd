@@ -15,10 +15,8 @@ extends RefCounted
 const EXPECTED_CHECKPOINTS := 21
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
-const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
-const NodeQuery := preload("res://tools/ui_preview/node_query.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
 
 ## The crew the canned preview hands the new row, and where it comes from: one of the forage row's hands
@@ -54,11 +52,11 @@ func run(harness) -> void:
 	await _hunt_job_takes_the_previewed_crew()
 	await _hunt_job_nobody_would_come()
 	await _hunt_job_pending_falls_back()
-	await _forage_sheet_takes_the_previewed_crew()
+	await _forage_job_takes_the_previewed_crew()
 	ForecastFx.staffing_preview_canned = {}
 	h._hud.forecast_query().reset()
 	h._hud._drawercompose.close_compose_sheet()
-	h._hud._jobs.close()
+	h._close_job()
 	h._hud._compose.reset_forage_source()
 	h._hud._compose.reset_hunt_source()
 	await h._settle()
@@ -164,28 +162,22 @@ func _hunt_job_pending_falls_back() -> void:
 	h._assert_hud("…and an empty pool shows no `Costing...` line either",
 		not JobReadout.has_text(job, PENDING_LINE_FRAGMENT))
 
-func _forage_sheet_takes_the_previewed_crew() -> void:
+func _forage_job_takes_the_previewed_crew() -> void:
 	ForecastFx.staffing_preview_canned = _preview(PREVIEW_CREW, [_forage_loss()],
 		PREVIEW_CREW - (FORAGE_BEFORE - FORAGE_AFTER), 0)
 	var tile := TileFx.stressed_tile_fixture()
 	h._hud.forecast_query().reset()
 	h._hud._compose.reset_forage_source()
 	h._show_tile(tile)
-	h._compose_forage(tile)
+	h._job_patch(tile)
 	await h._settle()
 	await h._settle()
-	var sheet: Node = h._hud._drawercompose._compose_sheet
+	var view: BigView = h._hud._jobs.view
 	await h._save("staffing_preview_forage")
-	var line := NodeQuery.label_containing(sheet, "If you gather here")
-	h._assert_hud("the forage sheet states its preview line (got \"%s\")" % line,
-		line.contains("%d harvesters" % PREVIEW_CREW)
-			and line.contains("%d from Harvest" % (FORAGE_BEFORE - FORAGE_AFTER))
+	var line := JobReadout.line_containing(view, "%d from Harvest" % (FORAGE_BEFORE - FORAGE_AFTER))
+	h._assert_hud("the patch's job states its preview line (got \"%s\")" % line,
+		line.contains("%d from Harvest" % (FORAGE_BEFORE - FORAGE_AFTER))
 			and line.contains("%d idle" % (PREVIEW_CREW - (FORAGE_BEFORE - FORAGE_AFTER))))
-	h._assert_hud("…and prices the previewed crew (strip stamps %d, want %d)" % [_crew_stamp(sheet),
-		PREVIEW_CREW], _crew_stamp(sheet) == PREVIEW_CREW)
-
-func _crew_stamp(sheet: Node) -> int:
-	var strip := ForageFx.find_strip(sheet)
-	if strip == null:
-		return -1
-	return int(strip.get_meta(HudComposeVocab.SHEET_CREW_NUMBER_META, -1))
+	h._assert_hud("…and prices the previewed crew (the job says %d hands, want %d)"
+			% [JobReadout.hands(view), PREVIEW_CREW], JobReadout.hands(view) == PREVIEW_CREW)
+	h._close_job()

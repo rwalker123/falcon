@@ -9,6 +9,7 @@ extends RefCounted
 const EXPECTED_CHECKPOINTS := 89
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
@@ -281,6 +282,9 @@ func _shot(name: String) -> void:
 
 func _wild_worked() -> void:
 	var tile := _wild()
+	# The figure is everyone on the site, so no earlier chapter's builders may ride on this row.
+	var prior_builders: int = CrewFx.staffed
+	CrewFx.staffed = 0
 	await _stand(_band(_near(tile), tile, true), tile)
 	await _open(tile)
 	h._assert_hud("a patch opens its job, not a sheet", h._hud._jobs.is_open()
@@ -296,6 +300,7 @@ func _wild_worked() -> void:
 	h._assert_hud("…Hands the row's crew with the row's own food (%s, %s)" % [_col("hands").get("figure", ""),
 		_col("hands").get("side", "")], String(_col("hands")["figure"]) == str(CREW)
 		and String(_col("hands")["side"]) == "+0.90 food")
+	CrewFx.staffed = prior_builders
 	h._assert_hud("…Leave standing at the row's floor with the three settings",
 		String(_col("stand")["figure"]) == "50%" and (_col("stand")["choices"] as Array).size() == 3)
 	h._assert_hud("…a kit, a priority and Improve", not (_col("kit")["pick"] as Dictionary).is_empty()

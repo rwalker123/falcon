@@ -368,6 +368,7 @@ crew). `HudWorkVocab.site_crew(workers, builders)` is that figure and `site_crew
 crew_noun)` its split (`1 harvesting · 4 building`; a 0 part is omitted; the verb is `SITE_CREW_VERBS` keyed
 by the lower-cased crew noun, an unlisted noun is said as itself). Every surface prints the figure and
 splits it through those two:
+- **The job** (`JobModel.site_figure`): the Hands / Herders figure; a source nobody works has no builders.
 - **Work row:** the strip's number is `M_CREW`; the party line's crew clause is `party_block_lines(...,
   builders)` (`1 harvesting · 4 building · at (x, y) · N-tile walk`, travel clauses unchanged).
 - **Compose sheet** (`DrawerComposeController._mount_work_strip`): the label reads `Crew`

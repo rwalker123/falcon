@@ -11,6 +11,7 @@ extends RefCounted
 const EXPECTED_CHECKPOINTS := 39
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
@@ -306,8 +307,12 @@ func run(harness) -> void:
 	var dip_press := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME)
 	h._assert_hud("the job is visibly BUILDING — a running Tame, not a stale verb",
 		dip_press != null and dip_press.text == JobVocab.CANCEL)
+	# The figure is everyone on the site; the split beside it names the take crew.
+	var dip_split := HudWorkVocab.site_crew_words(HERD_DIP_CREW, CrewFx.staffed,
+		String(h._hud._jobs.facts()["crew_label"]))
 	h._assert_hud("…staffed by the composed TAKE crew (%d), which is the crew the take is priced for"
-		% HERD_DIP_CREW, JobReadout.hands(job) == HERD_DIP_CREW)
+		% HERD_DIP_CREW, JobReadout.section_text(job, JobVocab.S_CREW).contains(dip_split)
+			and JobReadout.hands(job) == HudWorkVocab.site_crew(HERD_DIP_CREW, CrewFx.staffed))
 	# (2) **THE TAKE IS THE UNDIPPED ONE.** Four hunters land the whole body they would land with no
 	# build running at all — that is what "the build has its own crew" MEANS at the readout.
 	var dip_take := JobReadout.section_text(job, JobVocab.S_TURNS)

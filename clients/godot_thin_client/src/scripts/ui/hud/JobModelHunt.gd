@@ -211,7 +211,7 @@ static func _hands_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
 			parts["figure"] = str(out)
 		parts["side"] = _need_words(gathered)
 	else:
-		parts["figure"] = str(int(f["staffed_crew"]))
+		parts["figure"] = JobModel.site_figure(f, gathered["strip"])
 		parts["side"] = take_text(gathered)
 		if not facts_only:
 			parts["stepper"] = _max_stepper(f)
@@ -284,8 +284,9 @@ static func _kit_column(gathered: Dictionary, kit: Dictionary, facts_only: bool)
 ## The ladder as rows, the pen's next ring under it.
 static func improve_rows(gathered: Dictionary) -> Array:
 	var herd_row: Dictionary = gathered["facts"]["herd"]
+	var strip: Dictionary = gathered["strip"]
 	var out := JobModel.ladder_rows(gathered["track"], herd_row, PREFIX, gathered["builders"],
-		String(((gathered["strip"] as Dictionary).get(WorkStrip.M_ROW, {}) as Dictionary).get("improvement", "")))
+		JobModel.in_flight_verb(strip), String(strip.get(WorkStrip.M_LADDER_TIP, "")))
 	var next_found := out.any(func(row: Dictionary) -> bool: return bool(row["next"]))
 	var ring: Dictionary = gathered["ring"]
 	if not ring.is_empty():
@@ -350,7 +351,7 @@ static func _sections(gathered: Dictionary, rows: Array, kit: Dictionary, facts_
 	if not turns.is_empty():
 		out.append(turns)
 	out.append({J.KIND: J.S_CREW, J.SIDE: 0, "title": _hands_name(f),
-		"figure": "" if need else str(int(f["staffed_crew"])),
+		"figure": "" if need else JobModel.site_figure(f, gathered["strip"]),
 		"take": _need_words(gathered) if need else take_text(gathered),
 		"words": HudComposeVocab.NEED_BLOCK_HINT_FORMAT % int(f["useful"]) if need \
 			else String(gathered["crew_words"]),

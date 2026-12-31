@@ -231,10 +231,14 @@ func _patch_panel_facts(land: Dictionary) -> Dictionary:
 	if facts.is_empty():
 		close()
 		return {}
-	# A rung that stopped taking a crop (built, withdrawn) ends the pick.
-	if _declaring != "" and String(facts["improvement"]) == _declaring:
-		_declaring = ""
 	_gathered = _gather_patch(facts, land)
+	# A rung now declared, or one that stopped taking a crop, ends the pick. Work already banked on it
+	# does not: that is the composed improvement, which a part-built rung carries undeclared.
+	if _declaring != "" and (JobModel.in_flight_verb(_gathered["strip"]) == _declaring
+			or RungLadder.crop_choices(facts["tile_info"], HudComposeVocab.FORAGE_FORECAST_PREFIX,
+				_declaring).is_empty()):
+		_declaring = ""
+		_gathered["declaring"] = ""
 	_model = JobModelGather.patch(_gathered)
 	return _job_facts(land, land.get("painting", {}))
 

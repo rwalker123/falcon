@@ -10,6 +10,7 @@ extends RefCounted
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
 const EXPECTED_CHECKPOINTS := 181
 
+const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
 
@@ -1974,7 +1975,9 @@ func _pointer_states(event_dock: EventDockPanel) -> void:
 			% ("all consumed" if leaked_at.x < 0.0 else "leaked at %s" % leaked_at), leaked_at.x < 0.0)
 
 	# The compose sheet still covers the events.
-	h._compose_forage(BaseFx.food_tile_fixture())
+	var band_before: Dictionary = h._hud._band_labor.player_band()
+	var bands_before: Array = h._hud._band_labor._player_bands
+	h._hud._drawercompose.open_order_sheet(_order_band(), HudOrdersVocab.KIND_FOOD)
 	await h._settle()
 	await h._save("compose_sheet_over_event_dock")
 	var compose_layer: CanvasLayer = h._hud.compose_host()
@@ -1983,9 +1986,21 @@ func _pointer_states(event_dock: EventDockPanel) -> void:
 		compose_layer != null and compose_layer.layer > event_dock.layer
 			and h._hud.is_compose_sheet_open())
 	h._hud.close_compose_sheet()
-	h._hud._compose.reset_forage_source()
+	h._hud._band_labor._player_band = band_before
+	h._hud._band_labor._player_bands = bands_before
 	event_dock.set_expanded(false)
 	await h._settle()
+
+## Stands a band with a leader and one food order, so its order sheet can open. Answers its entity.
+func _order_band() -> int:
+	var band := BandFx.band_fixture()
+	band["leader_kind"] = HudOrdersVocab.LEADER_KIND_COUNCIL
+	band["leader_name"] = "Orrin"
+	band["band_orders"] = [{"kind": HudOrdersVocab.KIND_FOOD, "target": 20,
+		"priority": HudWorkVocab.WORK_PRIORITY_NORMAL, "chief_owned": true}]
+	h._hud._band_labor._player_band = band
+	h._hud._band_labor._player_bands = [band]
+	return int(band["entity"])
 
 ## ---- A ROW WITH MORE TO SAY THAN IT HAS ROOM FOR ----------------------------------------------
 ## Every drawn row ends inside the events rect, and its links are drawn whole.

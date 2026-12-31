@@ -9,6 +9,7 @@ extends RefCounted
 const EXPECTED_CHECKPOINTS := 103
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
@@ -242,6 +243,9 @@ func _worked_wild() -> void:
 	var herd := _herd()
 	var id := String(herd["id"])
 	var band := _band(BAND_TILE, id, true)
+	# The figure is everyone on the site, so no earlier chapter's builders may ride on this row.
+	var prior_builders: int = CrewFx.staffed
+	CrewFx.staffed = 0
 	await _stand(band, herd)
 	await _open(herd)
 	h._assert_hud("a herd opens its job, not a sheet", h._hud._jobs.is_open()
@@ -254,6 +258,7 @@ func _worked_wild() -> void:
 	h._assert_hud("…Hands the row's crew with the food it brings (%s, %s)" % [_col("hands").get("figure", ""),
 		_col("hands").get("side", "")], String(_col("hands")["figure"]) == str(CREW)
 		and String(_col("hands")["side"]).ends_with("food"))
+	CrewFx.staffed = prior_builders
 	h._assert_hud("…with an at-most stepper", not (_col("hands")["stepper"] as Dictionary).is_empty())
 	h._assert_hud("…Leave standing at the row's floor, with the three settings (%s)" % _col("stand")["figure"],
 		String(_col("stand")["figure"]) == "50%" and (_col("stand")["choices"] as Array).size() == 3)

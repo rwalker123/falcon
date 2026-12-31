@@ -18,6 +18,13 @@ func _init() -> void:
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 
+## The stock runs left to right here, so the base's up-and-down resize cursor would point the wrong way.
+func set_model(model: Dictionary) -> void:
+	super(model)
+	if _has_floor_axis():
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
 ## The part of the box the curve is drawn in: the labels stand above and below it.
 func _plot_rect() -> Rect2:
 	return Rect2(0.0, J.CHART_LABEL_ROW, size.x, maxf(size.y - J.CHART_LABEL_ROW * 2.0, 0.0))

@@ -43,7 +43,7 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 254
+const EXPECTED_CHECKPOINTS := 255
 
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
 var h
@@ -2161,6 +2161,14 @@ func _late_data_deposit_count() -> void:
 	var hover := String(h._hud._drawer._land_ctx.row_tooltips.get("Wood", ""))
 	h._assert_hud("...and its hover carries the fresh split `%s`, refreshed with the count (got `%s`)" % [words, hover],
 		words != "" and hover.contains(words))
+	# Builders stand on a working only while its build is queued.
+	working["is_queued"] = true
+	h._hud.update_deposits([working])
+	h._show_tile(_workings_tile([working]))
+	await _open_job(working)
+	h._assert_hud("...and the job's Hands count the builders too (want %d, got %d)" % [want, _crew()],
+		_crew() == want)
+	_close_job()
 	h._hud.update_deposits([])
 	h._hud.update_band_alerts([_band_at_the_working()])
 	await h._settle()
@@ -2844,15 +2852,6 @@ func _assert_every_door_opens_its_sheet() -> void:
 	h._assert_hud("…and no sheet opens", not h._hud.is_compose_sheet_open())
 	_close_job()
 	await h._settle()
-	# The sheet has no door of its own now; its wash is read with it opened directly.
-	h._compose_forage(shown)
-	await h._settle()
-	h._assert_hud("…and the Foraging row alone wears the selected wash",
-		DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX) == [DoorQ.meta_for(h._hud, HudFloraVocab.FORAGING_KEY)])
-	h._hud.close_compose_sheet()
-	await h._settle()
-	h._assert_hud("…and closing the sheet takes the wash down",
-		DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX).is_empty())
 	# WOOD and STONE -> their own working's sheet (the pair is the claim: one hex, two workings)
 	for pair in [[_working_key(HudDepositVocab.BRANCH_FORESTRY), wood_key],
 			[_working_key(HudDepositVocab.BRANCH_EXTRACTION), stone_key]]:

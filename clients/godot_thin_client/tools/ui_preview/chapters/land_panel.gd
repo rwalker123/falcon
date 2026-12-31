@@ -473,8 +473,13 @@ func _sheet() -> void:
 	h._assert_hud("…in the panel, with no sheet", h._hud._jobs.is_open() and not h._hud.is_compose_sheet_open())
 	h._hud._jobs.close()
 	await h._settle()
-	# The sheet has no door of its own now; where it stands is read with it opened directly.
-	h._compose_forage(h._hud._selection.tile_info())
+	# Where a sheet stands is read on a leader's order sheet.
+	band["leader_kind"] = HudOrdersVocab.LEADER_KIND_COUNCIL
+	band["leader_name"] = "Orrin"
+	band["band_orders"] = [{"kind": HudOrdersVocab.KIND_FOOD, "target": 20,
+		"priority": HudWorkVocab.WORK_PRIORITY_NORMAL, "chief_owned": true}]
+	h._hud.update_band_alerts([band])
+	h._hud._drawercompose.open_order_sheet(int(band["entity"]), HudOrdersVocab.KIND_FOOD)
 	await h._settle()
 	await h._settle()
 	var sheet: ComposeSheet = h._hud._drawercompose._compose_sheet

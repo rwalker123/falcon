@@ -54,8 +54,9 @@ static func _preview(gathered: Dictionary) -> Dictionary:
 	return {} if _is_new_farm(gathered["facts"]) else gathered["preview"]
 
 
-static func _crew_figure(f: Dictionary) -> String:
-	return "" if _is_new_farm(f) else str(int(f["staffed_crew"]))
+static func _crew_figure(gathered: Dictionary) -> String:
+	var f: Dictionary = gathered["facts"]
+	return "" if _is_new_farm(f) else JobModel.site_figure(f, gathered["strip"])
 
 
 # ---- the take -----------------------------------------------------------------
@@ -384,7 +385,7 @@ static func _hands_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
 	lines.append(String(gathered["crew_words"]))
 	var danger := _losing_line(gathered)
 	lines.append(danger)
-	var parts := {"figure": _crew_figure(f), "side": take_text(gathered),
+	var parts := {"figure": _crew_figure(gathered), "side": take_text(gathered),
 		"tooltip": HudFormat.join_tooltip_lines(lines)}
 	if not facts_only:
 		parts["stepper"] = JobModel.stepper(f["max"], 0, int((f["band"] as Dictionary).get("working_age", 0)))
@@ -433,8 +434,9 @@ static func _kit(gathered: Dictionary) -> Dictionary:
 ## The ladder as rows. Off the gathering sites `Start` raises the rung, so it offers no press of its own.
 static func improve_rows(gathered: Dictionary) -> Array:
 	var f: Dictionary = gathered["facts"]
+	var strip: Dictionary = gathered["strip"]
 	var out := JobModel.ladder_rows(gathered["track"], f["tile_info"], PREFIX, gathered["builders"],
-		String(_work_row(gathered).get("improvement", "")))
+		JobModel.in_flight_verb(strip), String(strip.get(WorkStrip.M_LADDER_TIP, "")))
 	# On a new farm `Start` is the offsite rung's own order: that rung is the next one and has no Build.
 	if _is_new_farm(f):
 		for row: Dictionary in out:
@@ -486,7 +488,7 @@ static func _sections(gathered: Dictionary, rows: Array, kit: Dictionary, facts_
 	var turns := _turns_section(gathered)
 	if not turns.is_empty():
 		out.append(turns)
-	out.append({J.KIND: J.S_CREW, J.SIDE: 0, "title": J.HANDS, "figure": _crew_figure(f),
+	out.append({J.KIND: J.S_CREW, J.SIDE: 0, "title": J.HANDS, "figure": _crew_figure(gathered),
 		"take": take_text(gathered), "words": String(gathered["crew_words"]),
 		"priority": [] if facts_only else JobModel.priority_choices(f["priority"]),
 		"priority_word": String(HudWorkVocab.WORK_PRIORITY_FACES.get(f["priority"], "")),
