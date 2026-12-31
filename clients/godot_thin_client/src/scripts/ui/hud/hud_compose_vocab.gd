@@ -1,5 +1,7 @@
 class_name HudComposeVocab
 
+const Job = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+
 ## Compose / party / send-expedition vocabulary — the tile & herd compose sheets, the parties zone,
 ## the hunt/forage previews, the investment-forecast strings and the cancel-scope grammar.
 
@@ -42,11 +44,13 @@ const START_ORDER_PENDING_VERB := "Starting"
 # a REGRESSION for a line worth something somewhere — which is how the peak line was blanked once
 # before, for a reason true of one surface, and left a sheet rendering three floor presets with
 # nothing saying what they meant.
+const FLOOR_BRINGS_KEY := "brings"
+const FLOOR_BRINGS_FOOD := "food"
 const FLOOR_ZONE_HINTS := {
     "strip": "Take everything — the crew leaves nothing standing. %s",
-    "drawdown": "Below the food peak — more food now, taken out of what this source will grow back. It declines while you hold this.",
+    "drawdown": "Below the {brings} peak — more {brings} now, taken out of what this source will grow back. It declines while you hold this.",
     "peak": "",
-    "learning": "Above the food peak — you give up food to leave more standing, and your people learn faster from what they work.",
+    "learning": "Above the {brings} peak — you give up {brings} to leave more standing, and your people learn faster from what they work.",
     "untouched": "Nothing is taken — the whole stock stays standing. A crew with nothing to work learns nothing and builds nothing.",
 }
 
@@ -1936,7 +1940,6 @@ const WORK_PARTY_PENDING := "Costing the work party…"
 const STAFFING_PREVIEW_LEAD_FORMAT := "If you %s here: "
 const STAFFING_PREVIEW_VERB_HUNT := "hunt"
 const STAFFING_PREVIEW_VERB_FORAGE := "gather"
-const STAFFING_PREVIEW_VERB_EXTRACT := "work"
 
 ## `3 hunters` and, at one, `1 hunter`.
 const STAFFING_PREVIEW_CREW_FORMAT := "%d %s"
@@ -2038,6 +2041,27 @@ static func staffing_preview_line(reply: Dictionary, verb: String, crew_noun: St
     else:
         text += STAFFING_PREVIEW_DASH + STAFFING_PREVIEW_JOIN.join(PackedStringArray(parts))
     return {"text": text, "warn": false}
+
+## **THE JOB PANEL'S ONE LINE**: whose hands a new row would take. `Takes 1 idle hand.` /
+## `2 from Harvest.`; the nobody-would-come reading is `staffing_preview_line`'s.
+static func staffing_takes_line(reply: Dictionary, priority: String,
+        herd_label_for_id: Callable) -> Dictionary:
+    if int(reply.get("workers", 0)) <= 0:
+        return staffing_preview_line(reply, "", "", priority, herd_label_for_id)
+    var parts: Array[String] = []
+    for loss_variant in reply.get("losses", []):
+        var loss: Dictionary = loss_variant
+        var lost := int(loss.get("before", 0)) - int(loss.get("after", 0))
+        if lost > 0:
+            parts.append(STAFFING_PREVIEW_FROM_FORMAT % [lost, staffing_loss_name(loss,
+                herd_label_for_id)])
+    var idle_used := int(reply.get("idle_before", 0)) - int(reply.get("idle_after", 0))
+    var idle := Job.IDLE_ONE if idle_used == STAFFING_PREVIEW_ONE else Job.IDLE_MANY % idle_used
+    if parts.is_empty():
+        return {"text": Job.TAKES_IDLE % idle, "warn": false}
+    if idle_used > 0:
+        parts.append(idle)
+    return {"text": Job.TAKES_FROM % STAFFING_PREVIEW_JOIN.join(PackedStringArray(parts)), "warn": false}
 
 ## The hover: each row's before → after, then the idle pool's.
 static func staffing_preview_tooltip(reply: Dictionary, herd_label_for_id: Callable) -> String:

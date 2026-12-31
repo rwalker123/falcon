@@ -53,6 +53,8 @@ const MAX_COLUMNS_SMALL := 4
 const MIN_COLUMN_WIDTH := 170.0
 const MAX_COLUMN_PITCH := 267.24
 const COLUMN_GAP := 10.0
+## Kept clear at a column's right edge by a control that would reach the next one.
+const PICK_AIR := 12.0
 
 # ---- layout, px inside the panel (Job.dc.html) --------------------------------
 ## The text block's top in a full panel, which the words' own heights are written against.

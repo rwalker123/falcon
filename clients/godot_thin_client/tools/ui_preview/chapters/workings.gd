@@ -43,7 +43,7 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 245
+const EXPECTED_CHECKPOINTS := 254
 
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
 var h
@@ -1096,6 +1096,8 @@ func run(harness) -> void:
 			% HudDepositVocab.composed_floor(_scatter_working(), SCATTER_DEEP_FLOOR),
 		is_equal_approx(HudDepositVocab.composed_floor(_scatter_working(), SCATTER_DEEP_FLOOR),
 			SCATTER_DEEP_FLOOR))
+	await _job_step_limit()
+	_job_words()
 
 	# ⛔⛔ **STATE workings-far-party — A FAR WORKING POSTS A WORK PARTY, LIKE ANY FAR SOURCE.** This
 	# frame was `workings_out_of_range`, the range REFUSAL issue #650 put on the deposit sheets because
@@ -1145,8 +1147,7 @@ func run(harness) -> void:
 	# line: the distance and the first load.
 	var far_lines := _party_lines()
 	var want_far := [
-		HudComposeVocab.WORK_PARTY_AWAY_FORMAT
-			% (HudComposeVocab.WORK_PARTY_TILES_FORMAT % FAR_WORKING_WALK_TILES)
+		Job.FAR % (Job.AWAY % FAR_WORKING_DISTANCE)
 			+ HudComposeVocab.WORK_PARTY_FIRST_LOAD_CLAUSE_FORMAT
 			% (HudComposeVocab.WORK_PARTY_TURNS_FORMAT % FAR_WORKING_FIRST_LOAD),
 	]
@@ -1948,15 +1949,21 @@ func _shown_text(root: Node, needle: String) -> bool:
 			return true
 	return false
 
-## The big view's sections fit across it.
+## The big view's sections stand on solid glass: nothing reaches the faded band at its right.
 func _assert_big_fits(state: String) -> void:
 	var view: BigView = h._hud._jobs.view
-	var widest := 0.0
+	var fit: Dictionary = h._hud.screen_layout().big_fit()
+	var solid := view.get_global_rect().end.x - float(fit.get(ScreenLayout.FIT_FADE, 0.0))
+	var reaches := view._close.get_global_rect().end.x
 	for column: Control in view._columns:
 		if column.visible:
-			widest = maxf(widest, column.get_combined_minimum_size().x)
-	h._assert_hud("%s: the big view's columns keep their width (%.0f of %.0f)" % [state, widest, Job.COLUMN_WIDTH],
-		view.visible and widest <= Job.COLUMN_WIDTH + 1.0)
+			for node: Node in column.find_children("*", "Control", true, false):
+				if (node as Control).is_visible_in_tree():
+					reaches = maxf(reaches, (node as Control).get_global_rect().end.x)
+	h._assert_hud("%s: nothing in the big view stands in its fade (%.0f of %.0f)" % [state, reaches, solid],
+		view.visible and reaches <= solid + 1.0)
+	h._assert_hud("%s: the build label gives way to the big view's close" % state,
+		not h._hud._build_label.visible)
 
 # ---- THE RUNG CATALOG -------------------------------------------------------------------------
 #
@@ -2227,6 +2234,8 @@ const RETIRED_RANGE_REFUSAL_NEEDLE := "beyond this band's work range"
 ## the chapter's hex from the shared fixture's camp (52 tiles, apron 2, so a 50-tile walk). Rates are
 ## in the working's OWN material, which is the claim: `rate_home` on an extract ask is never food.
 const FAR_WORKING_WALK_TILES := 50
+## …and how far off it is in a straight line, which is what the job says.
+const FAR_WORKING_DISTANCE := 52
 const FAR_WORKING_ON_ROAD := 1.6
 const FAR_WORKING_FIRST_LOAD := 58
 const FAR_WOOD_RATE_HOME := 1.4
@@ -2939,6 +2948,61 @@ func _job_frame(state: String, big: bool) -> void:
 	await h._settle()
 	await h._save(state)
 
+## The dial is the player's own setting; the standing step's shallower reach is a line beside it.
+func _job_step_limit() -> void:
+	h._hud.update_band_alerts([_worked_quarry_band_fixture()])
+	h._show_tile(_workings_tile([_scatter_working()]))
+	await h._settle()
+	await _open_job(_scatter_working())
+	h._hud._jobs.open_big()
+	await h._settle()
+	var setting: float = h._hud._jobs.facts().get("floor", -1.0)
+	var words := Job.LIMIT % ["gathering", SourceForecast.floor_percent(GATHERING_RUNG_FLOOR)]
+	var chart: Dictionary = _section(Job.S_CHART).get("model", {})
+	h._assert_hud("the dial stands at the setting (%.2f, chart %.2f), not at the step's reach" % [setting,
+			float(chart.get("floor", -1.0))],
+		setting < GATHERING_RUNG_FLOOR and is_equal_approx(float(chart.get("floor", -1.0)), setting)
+			and String(_col("stand").get("figure", "")) == Job.LEAVE_PERCENT % SourceForecast.floor_percent(setting))
+	h._assert_hud("…and the step's limit is drawn and said in the column's hover (%s)" % chart.get("limit_words", ""),
+		String(chart.get("limit_words", "")) == words
+			and is_equal_approx(float(chart.get("limit_floor", 0.0)), GATHERING_RUNG_FLOOR)
+			and String(_col("stand").get("tooltip", "")).contains(words))
+	h._assert_hud("…and the floor's sentence speaks of the material, never food (%s)" % [_notes()],
+		_note_text().contains("%s peak" % h._hud._jobs.facts().get("material", "")) and not _note_text().contains("food"))
+	await h._save("job_step_limit")
+	_close_job()
+	await h._settle()
+
+## The words a job makes out of a rate home and a staffing reply.
+func _job_words() -> void:
+	var take := func(value: float, state: String) -> String:
+		var home := {DrawerComposeController.YIELD_MODEL_ROWS: [{SourceForecast.YIELD_ROW_ACCOUNT: "stone",
+			SourceForecast.YIELD_ROW_VALUE: value}], DrawerComposeController.YIELD_MODEL_HOME_RATE: true}
+		var view := {} if state == "" else {"state": state}
+		return String(JobModel._take_of({"home": home}, "stone", view)["text"])
+	h._assert_hud("a rate home of nothing says so, a tiny one says under 0.1 (%s / %s)" % [
+			take.call(0.0, ""), take.call(0.001, "")],
+		take.call(0.0, "") == Job.NONE_HOME and take.call(0.001, "") == Job.UNDER_TAKE % "stone")
+	h._assert_hud("…and an unanswered one says nothing", take.call(0.8, ForecastQuery.STATE_PENDING) == "")
+	var label := func(_id: String) -> String: return ""
+	var alone := HudComposeVocab.staffing_takes_line({"workers": 1, "idle_before": 3, "idle_after": 2},
+		"normal", label)
+	var drawn := HudComposeVocab.staffing_takes_line({"workers": 2, "idle_before": 0, "idle_after": 0,
+		"losses": [{"kind": SourceForecast.LABOR_KIND_FORAGE, "x": 1, "y": 2, "before": 3, "after": 1}]}, "normal", label)
+	h._assert_hud("a new job says whose hands it takes (%s / %s)" % [alone["text"], drawn["text"]],
+		String(alone["text"]) == "Takes 1 idle hand." and String(drawn["text"]).begins_with("2 from ")
+			and not String(drawn["text"]).contains("idle"))
+
+## No kit name reaches the next column.
+func _assert_kit_clear(state: String) -> void:
+	var panel: LandPanel = h._hud._landpanel.view
+	var kit := panel.column_control("kit") as LandPanel.Column
+	var next: Control = panel.column_control("priority")
+	var end: float = kit._pick.next_button.get_global_rect().end.x if kit._pick.next_button.visible \
+		else kit._pick.get_global_rect().end.x
+	h._assert_hud("%s: the kit stepper stops short of the next column (%.0f, %.0f)" % [state, end,
+			next.global_position.x], end < next.global_position.x and next.visible)
+
 func _show_workings(band: Dictionary) -> void:
 	h._hud.update_band_alerts([band])
 	h._show_tile(_workings_tile([_standing_wood(), _idle_stone_working()]))
@@ -3000,7 +3064,12 @@ func _job_states() -> void:
 			and h._hud._compose.deposit_priority() == "high"
 			and is_equal_approx(h._hud._compose.deposit_floor(), JOB_FLOOR_PICKED))
 	await _job_frame("job_wood_new", false)
+	_assert_kit_clear("job_wood_new")
 	await _job_frame("job_wood_new_big", true)
+	var crew: Control = jobs.view.section(Job.S_CREW)
+	h._assert_hud("the big view's hands are on screen without scrolling (%.0f of %.0f)" % [
+			crew.get_global_rect().end.y, jobs.view.get_global_rect().end.y],
+		crew.get_global_rect().end.y <= jobs.view.get_global_rect().end.y)
 
 	# ---- Esc takes one step back at a time: big view, job, hex
 	var main: GDScript = MAIN_SCRIPT
@@ -3038,6 +3107,16 @@ func _job_states() -> void:
 		await _job_frame("job_stone_new_big", true)
 		h._hud._landpanel._on_action(model["heading_step"]["prev"], null)
 		await h._settle()
+	var wanted := [0]
+	var count := func() -> void: wanted[0] += 1
+	h._hud.selection_in_sight_requested.connect(count)
+	jobs.on_action(JobModel.action(Job.OP_BACK))
+	await h._settle()
+	h._assert_hud("…and asks for the hex to be left in sight (%d)" % wanted[0], wanted[0] == 1)
+	wanted[0] = 0
+	await _open_job(_standing_wood())
+	h._assert_hud("opening a job asks for its hex in sight too (%d)" % wanted[0], wanted[0] == 1)
+	h._hud.selection_in_sight_requested.disconnect(count)
 	jobs.on_action(JobModel.action(Job.OP_BACK))
 	await h._settle()
 	h._assert_hud("the ground's name takes the panel back to the hex", not jobs.is_open()
@@ -3081,6 +3160,15 @@ func _job_states() -> void:
 	_job_sent.clear()
 	await _press(Job.CREW_YOURSELF, h._hud._landpanel.view)
 	h._assert_hud("…and pressing it sends one order (%s)" % [_job_sent], _job_sent.size() == 1)
+	_close_job()
+	var unworked := _elders_band()
+	unworked["labor_assignments"] = []
+	await _show_workings(unworked)
+	await _open_job(_standing_wood())
+	var quiet: Array = h._hud._jobs.model().get("quiet", []).map(
+		func(entry: Dictionary) -> String: return String(entry["text"]))
+	h._assert_hud("on ground nobody works the leader keeps the material, and sends nobody (%s)" % [quiet],
+		quiet.has("Orrin keeps wood") and not " ".join(quiet).contains("send"))
 	_close_job()
 
 	# ---- a small screen

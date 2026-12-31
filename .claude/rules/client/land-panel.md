@@ -167,8 +167,15 @@ A wood or stone working opens in this panel as a **job**; every other source sti
   one it does not, nothing is sent before `Start`. Closing the job drops what was composed.
 - **The heading line** is the material, `‹ ›` over the hex's workings, the ground as the way back, the band and
   who sends the hands, then the verbs. A working the leader runs shows facts and `Crew it yourself`.
-- **The big view** is `ScreenLayout`'s `BIG` rect: the room less the corner, the whole room on a small screen.
-  The panel, card and events are not drawn under it.
+- **The big view** is `ScreenLayout`'s `BIG` rect, as wide as what it holds (`ScreenLayout.big_fit`): its
+  columns, a tail holding the thin scrollbar, then the fade, inside the room less the corner (the whole room on
+  a small screen). Columns narrow before anything enters the fade. The panel, card, events and build label are
+  not drawn under it.
+- **A job's hex is left in sight**: opening one, stepping to the next and going back to the ground each emit
+  `HudLayer.selection_in_sight_requested`, which `Main` gives `MapView.keep_selection_in_sight`.
+- **Distance is hexes in a straight line** (`JobModel`), in The party and in Who alike.
+- **Past the band's reach the take is what reaches home**: `none reaches home` at zero, `under 0.1 <material>`
+  where it prints as zero, and nothing while the answer is awaited.
 - **Esc** steps back one thing: big view, job, hex.
 
 ## The glass

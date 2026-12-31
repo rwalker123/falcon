@@ -563,6 +563,9 @@ func _ready() -> void:
         if hud != null and hud.has_signal("alert_focus_requested") and map_view.has_method("focus_and_select_tile"):
             if not hud.is_connected("alert_focus_requested", Callable(map_view, "focus_and_select_tile")):
                 hud.connect("alert_focus_requested", Callable(map_view, "focus_and_select_tile"))
+        if hud != null and hud.has_signal("selection_in_sight_requested") and map_view.has_method("keep_selection_in_sight"):
+            if not hud.is_connected("selection_in_sight_requested", Callable(map_view, "keep_selection_in_sight")):
+                hud.connect("selection_in_sight_requested", Callable(map_view, "keep_selection_in_sight"))
         if hud != null and hud.has_signal("belief_place_show_requested") and map_view.has_method("show_belief_place"):
             if not hud.is_connected("belief_place_show_requested", Callable(map_view, "show_belief_place")):
                 hud.connect("belief_place_show_requested", Callable(map_view, "show_belief_place"))

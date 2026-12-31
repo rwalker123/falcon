@@ -335,6 +335,11 @@ func _corner_pane_rect() -> Rect2:
 	return Rect2(end - pane_size, pane_size)
 
 
+## The big view's columns (`ScreenLayout.big_fit`), `{}` while it is shut.
+func big_fit() -> Dictionary:
+	return _rects.get(ScreenLayout.BIG_FIT, {})
+
+
 ## The small layout has no corner under the big view.
 func _apply_big(small: bool) -> void:
 	var hide := big_open() and small
@@ -347,7 +352,7 @@ func _apply_big_pane() -> void:
 	if not big_open() or not pane.has_area():
 		_glass.clear_pane(BIG_PANE)
 		return
-	var fade := 0.0 if pane.end.x >= rect(ScreenLayout.ROOM).end.x else ScreenLayout.CARD_FADE
+	var fade := float(big_fit()[ScreenLayout.FIT_FADE])
 	_glass.set_pane(BIG_PANE, pane, GlassLayer.side_fades(pane.size, fade), GlassLayer.BIG_OPACITY)
 
 

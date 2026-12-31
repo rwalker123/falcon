@@ -6060,6 +6060,12 @@ func set_clear_rect(clear: Rect2, covers: Array[Rect2] = []) -> void:
 ## selected hex once the layout has settled, the map glides the least distance that shows all of it.
 ## Never called for a snapshot.
 
+## Bring the picked hex back where it is under a cover or off the screen; otherwise the map stays.
+func keep_selection_in_sight() -> void:
+	if selected_tile.x < 0 or selected_tile.y < 0 or last_hex_radius <= 0.0:
+		return
+	_arm_glide(false, not _clear_local(Rect2()).encloses(_selected_box()))
+
 func glide_selection_into_view() -> void:
 	_map_moved = false
 	# A pick made while a resize settles is the player's own, so the resize may not drop it.

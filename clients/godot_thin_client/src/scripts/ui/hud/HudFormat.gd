@@ -502,10 +502,11 @@ static func floor_preset_face(preset: String) -> String:
 ## because one fact varies independently of the zone: WHAT STRIPPING COSTS differs by web (a patch
 ## reseeds, a herd is gone for good). Everything else is one table of five.
 ##
-## `kind` is a `SourceForecast.LABOR_KIND_*`.
-static func floor_hint(floor: float, kind: String) -> String:
+## `kind` is a `SourceForecast.LABOR_KIND_*`; `brings` is what the job brings home, in one word.
+static func floor_hint(floor: float, kind: String, brings: String = HudComposeVocab.FLOOR_BRINGS_FOOD) -> String:
     var zone := SourceForecast.floor_zone(floor)
-    var text := String(HudComposeVocab.FLOOR_ZONE_HINTS.get(zone, ""))
+    var text := String(HudComposeVocab.FLOOR_ZONE_HINTS.get(zone, "")).format(
+        {HudComposeVocab.FLOOR_BRINGS_KEY: brings})
     if zone == SourceForecast.FLOOR_ZONE_STRIP:
         return text % String(HudComposeVocab.FLOOR_STRIP_CONSEQUENCE.get(kind, ""))
     return text

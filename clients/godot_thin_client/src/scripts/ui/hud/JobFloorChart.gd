@@ -6,6 +6,9 @@ extends HarvestFloorChart
 ## only the drawing and the axis are its own (left to right is the stock, `0` to all of it).
 
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+## Model keys of a limit the standing step puts under the setting.
+const LIMIT_FLOOR := "limit_floor"
+const LIMIT_WORDS := "limit_words"
 
 
 func _init() -> void:
@@ -48,6 +51,8 @@ func _draw() -> void:
 		draw_colored_polygon(area, Color(LookStyle.INK, J.CHART_AREA_ALPHA))
 		draw_polyline(curve, LookStyle.STRAW, J.CHART_CURVE_WIDTH, true)
 	draw_line(Vector2(plot.position.x, plot.end.y), plot.end, LookStyle.TRACK, 1.0)
+	if _model.has(LIMIT_FLOOR):
+		_draw_limit(plot, float(_model[LIMIT_FLOOR]), String(_model[LIMIT_WORDS]))
 	var at := plot.position.x + plot.size.x * floor_value
 	draw_line(Vector2(at, plot.position.y - J.CHART_OVERHANG), Vector2(at, plot.end.y), LookStyle.GOLD,
 		J.CHART_FLOOR_WIDTH)
@@ -57,6 +62,19 @@ func _draw() -> void:
 	_label(J.CHART_NOW % SourceForecast.floor_percent(now), here, J.CHART_TOP_BASELINE, LookStyle.INK)
 	_label(J.CHART_LEAVE % SourceForecast.floor_percent(floor_value), at,
 		size.y - J.CHART_FOOT_GAP, LookStyle.GOLD)
+
+
+## The step's own limit: a thin quiet line, named beside it just over the foot.
+func _draw_limit(plot: Rect2, limit: float, words: String) -> void:
+	var at := plot.position.x + plot.size.x * limit
+	draw_line(Vector2(at, plot.position.y), Vector2(at, plot.end.y), LookStyle.QUIET, 1.0)
+	var font := LookStyle.text_font()
+	var wide := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1.0, LookStyle.NOTE_SIZE).x
+	var x := at - wide - J.CHART_LIMIT_GAP
+	if x < 0.0:
+		x = at + J.CHART_LIMIT_GAP
+	draw_string(font, Vector2(x, plot.end.y - J.CHART_LIMIT_GAP), words, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+		LookStyle.NOTE_SIZE, LookStyle.QUIET)
 
 
 func _point(plot: Rect2, samples: PackedFloat32Array, peak: float, fraction: float) -> Vector2:

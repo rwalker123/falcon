@@ -16,7 +16,8 @@ const ACTION_META := &"job_action"
 const SECTION_META := &"job_section"
 const CHART_META := &"job_chart"
 
-var _small := false
+## `ScreenLayout.big_fit` of where it stands.
+var _fit: Dictionary = {}
 var _model: Dictionary = {}
 var _heading: Label = null
 var _quiet: HBoxContainer = null
@@ -50,6 +51,7 @@ func _init() -> void:
 	_scroll.name = "Scroll"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(_scroll)
+	LookStyle.thin_scrollbar(_scroll)
 	_grid = HBoxContainer.new()
 	_grid.add_theme_constant_override("separation", int(J.COLUMN_GAP))
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -77,9 +79,9 @@ static func _stack(gap: float) -> VBoxContainer:
 	return stack
 
 
-## Stand in `rect` (screen px).
-func place(rect: Rect2, small: bool) -> void:
-	_small = small
+## Stand in `rect` (screen px), laid out by `fit` (`ScreenLayout.big_fit`).
+func place(rect: Rect2, fit: Dictionary) -> void:
+	_fit = fit
 	position = rect.position
 	size = rect.size
 	_layout()
@@ -110,27 +112,19 @@ func show_section(kind: String) -> void:
 		_scroll.ensure_control_visible(found)
 
 
-## The margins and the gap between the columns: the boards' own where two columns fit so, else tight.
-func _spacing() -> Vector2:
-	var roomy := Vector2(J.PAD_SIDE, J.COLUMN_GAP)
-	if not _small and size.x >= J.COLUMN_MIN_WIDTH * 2.0 + roomy.x * 2.0 + roomy.y:
-		return roomy
-	return Vector2(J.PAD_SMALL_SIDE, J.COLUMN_SMALL_GAP)
-
-
 func _layout() -> void:
-	if _model.is_empty() or size.x <= 0.0:
+	if _model.is_empty() or _fit.is_empty() or size.x <= 0.0:
 		return
-	var spacing := _spacing()
-	var pad := spacing.x
-	var gap := spacing.y
-	var two := size.x >= J.COLUMN_MIN_WIDTH * 2.0 + gap + pad * 2.0
-	var width := minf(size.x - pad * 2.0, J.COLUMN_WIDTH * 2.0 + gap) if two \
-		else minf(size.x - pad * 2.0, J.COLUMN_WIDTH)
+	var pad := float(_fit[ScreenLayout.FIT_PAD])
+	var gap := float(_fit[ScreenLayout.FIT_GAP])
+	var two: bool = _fit[ScreenLayout.FIT_TWO]
+	var column := float(_fit[ScreenLayout.FIT_COLUMN])
+	var width := column * 2.0 + gap if two else column
 	(_columns[0].get_parent() as Control).add_theme_constant_override("separation", roundi(gap))
 	var under := _set_heading(pad, width)
 	_scroll.position = Vector2(pad, J.PAD_TOP + J.HEADING_ROW + under)
-	_scroll.size = Vector2(minf(size.x - pad, width + gap), maxf(size.y - _scroll.position.y, 0.0))
+	# The scrollbar stands past the last column, inside the solid glass.
+	_scroll.size = Vector2(width + J.SCROLL_GUTTER, maxf(size.y - _scroll.position.y, 0.0))
 	_set_sections(two, width, gap)
 
 
@@ -468,48 +462,54 @@ func _fill_improve(root: Control, data: Dictionary) -> void:
 	_trim(box, rows.size())
 	for index in rows.size():
 		if index >= box.get_child_count():
-			var made := _stack(0)
 			var line := _row("Line", J.ROW_GAP * 2)
 			line.custom_minimum_size.y = J.IMPROVE_ROW
-			var dot := Dot.new()
-			line.add_child(dot)
-			for cell_width in [J.IMPROVE_NAME_WIDTH, J.IMPROVE_PAYS_WIDTH, 0.0]:
-				var cell := LookStyle.text(LookStyle.SIDE_SIZE)
-				cell.custom_minimum_size.x = cell_width
-				cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-				cell.mouse_filter = Control.MOUSE_FILTER_PASS
-				if cell_width <= 0.0:
-					_wrapped(cell)
-				line.add_child(cell)
+			line.add_child(Dot.new())
+			for cell_width in [J.IMPROVE_NAME_WIDTH, J.IMPROVE_PAYS_WIDTH]:
+				line.add_child(_improve_cell(cell_width))
+			# The cost, and under it what else the rung asks.
+			var cost := _stack(0)
+			cost.name = "Cost"
+			cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			cost.alignment = BoxContainer.ALIGNMENT_CENTER
+			cost.add_child(_wrapped(_improve_cell(0.0)))
+			line.add_child(cost)
 			line.add_child(_link(LookStyle.LINK_SIZE))
-			made.add_child(line)
-			made.add_child(_stack(0))
-			box.add_child(made)
+			box.add_child(line)
 		var row: Dictionary = rows[index]
-		var line := box.get_child(index).get_child(0)
+		var line := box.get_child(index)
 		(line.get_child(0) as Dot).set_current(bool(row["current"]))
 		var tip := String(row["tooltip"])
-		var cells := [String(row["name"]), String(row["pays"]), String(row["cost"])]
+		var cost := line.get_child(3) as VBoxContainer
+		var asides: Array = row["asides"]
+		_trim(cost, asides.size() + 1)
+		var cells := [line.get_child(1), line.get_child(2), cost.get_child(0)]
+		var words := [String(row["name"]), String(row["pays"]), String(row["cost"])]
 		for i in cells.size():
-			var cell := line.get_child(i + 1) as Label
-			cell.text = cells[i]
+			var cell := cells[i] as Label
+			cell.text = words[i]
 			cell.tooltip_text = tip
+		for i in asides.size():
+			if i + 1 >= cost.get_child_count():
+				cost.add_child(_wrapped(LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET)))
+			var aside := cost.get_child(i + 1) as Label
+			aside.text = String(asides[i]["text"])
+			aside.add_theme_color_override("font_color",
+				LookStyle.DANGER if bool(asides[i]["warn"]) else LookStyle.QUIET)
 		var button := line.get_child(4) as Button
 		button.visible = String(row["word"]) != ""
 		button.text = String(row["word"])
 		button.tooltip_text = tip
 		button.set_meta(ACTION_META, JobModel.action(J.OP_CANCEL if bool(row["building"]) else J.OP_BUILD,
 			{"verb": row["verb"]}) if button.visible else {})
-		var asides: Array = row["asides"]
-		var under := box.get_child(index).get_child(1) as VBoxContainer
-		_trim(under, asides.size())
-		for i in asides.size():
-			if i >= under.get_child_count():
-				under.add_child(_wrapped(LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET)))
-			var aside := under.get_child(i) as Label
-			aside.text = String(asides[i]["text"])
-			aside.add_theme_color_override("font_color",
-				LookStyle.DANGER if bool(asides[i]["warn"]) else LookStyle.QUIET)
+
+
+static func _improve_cell(width: float) -> Label:
+	var cell := LookStyle.text(LookStyle.SIDE_SIZE)
+	cell.custom_minimum_size.x = width
+	cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	return cell
 
 
 func _fill_kit(root: Control, data: Dictionary) -> void:

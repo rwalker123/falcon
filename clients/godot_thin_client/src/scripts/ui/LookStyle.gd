@@ -70,6 +70,7 @@ const CHOICE_META := &"look_choice"
 const PREV_GLYPH := "‹"
 const NEXT_GLYPH := "›"
 const PICK_GAP := 8
+const SCROLLBAR_WIDTH := 6.0
 ## What an adjustable bar snaps to: a twentieth of its length.
 const BAR_SNAP := 0.05
 
@@ -229,6 +230,20 @@ static func solid_panel() -> StyleBoxFlat:
 
 
 ## Fonts, ink and the tooltip look, for a new surface's root.
+## A thin bar in the look's inks, in place of the stock grey one.
+static func thin_scrollbar(scroll: ScrollContainer) -> void:
+	var bar := scroll.get_v_scroll_bar()
+	var inks := {"scroll": Color(INK, 0.08), "scroll_focus": Color(INK, 0.08), "grabber": TRACK,
+		"grabber_highlight": QUIET, "grabber_pressed": INK}
+	for name in inks:
+		var box := StyleBoxFlat.new()
+		box.bg_color = inks[name]
+		box.set_corner_radius_all(int(SCROLLBAR_WIDTH * 0.5))
+		box.content_margin_left = SCROLLBAR_WIDTH * 0.5
+		box.content_margin_right = SCROLLBAR_WIDTH * 0.5
+		bar.add_theme_stylebox_override(name, box)
+
+
 static func theme() -> Theme:
 	if _theme != null:
 		return _theme
@@ -302,6 +317,9 @@ class LookLink:
 			left = size.x - wide
 		# A list's comma is not part of the word underlined.
 		wide = font.get_string_size(text.trim_suffix(","), HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).x
+		if clip_text:
+			left = maxf(left, 0.0)
+			wide = minf(wide, size.x)
 		var baseline := (size.y - font.get_height(size_px)) * 0.5 + font.get_ascent(size_px)
 		var y := roundf(baseline + UNDERLINE_GAP) + UNDERLINE_WIDTH * 0.5
 		var ink := INK if is_hovered() else UNDERLINE
@@ -434,11 +452,24 @@ class LookPick:
 		add_child(button)
 		return button
 
-	func set_pick(label: String, can_step: bool, can_open: bool) -> void:
+	## `room` is what the whole control may take; a longer name is cut short there.
+	func set_pick(label: String, can_step: bool, can_open: bool, room: float = 0.0) -> void:
 		name_button.text = label
-		LookStyle.set_link_enabled(name_button, can_open)
 		prev_button.visible = can_step
 		next_button.visible = can_step
+		# The name's own width off the font: the button's minimum lags a change of `clip_text`.
+		var wide := name_button.get_theme_font("font").get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+			name_button.get_theme_font_size("font_size")).x
+		var arrows := 0.0
+		if can_step:
+			arrows = prev_button.get_combined_minimum_size().x + next_button.get_combined_minimum_size().x \
+				+ PICK_GAP * 2.0
+		var cut := room > 0.0 and wide > room - arrows
+		name_button.clip_text = cut
+		name_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if cut \
+			else TextServer.OVERRUN_NO_TRIMMING
+		name_button.custom_minimum_size.x = maxf(room - arrows, 0.0) if cut else 0.0
+		LookStyle.set_link_enabled(name_button, can_open)
 		name_button.queue_redraw()
 
 

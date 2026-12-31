@@ -498,6 +498,12 @@ stance, no policy ceiling.
   `extract` row carries a floor, so the fork is the client's. A renewing working has the chart, the presets
   `Everything` · `Best` · `Learning` and `Leave standing`; a finite seam has `Left`, the stock and what is in
   reach, and sends `FLOOR_UNNAMED`.
+- **The dial is the player's own setting.** Where the standing step cannot reach that deep
+  (`composed_floor` above the setting), the chart draws the step's limit as a thin quiet line with its name,
+  and the column's hover says it. The projection runs at the composed floor.
+- **The floor sentence names what the job brings** (`HudFormat.floor_hint`'s `brings`).
+- **The quiet words** say the leader `send(s) them` where the row is the leader's, and `keep(s) <material>`
+  where the order stands and the row is not.
 - **The band** defaults through the shared `_band_working_source` ladder, asked with the `(tile, material)` pair.
 - **Hands** are capped by the player's Max (`at most`); a stone working's Max is at least one.
 - **A working offers its `offered_kit_ids` and `No kit`, and nothing else** (issue #663).

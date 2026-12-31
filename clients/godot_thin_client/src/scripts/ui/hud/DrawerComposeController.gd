@@ -6084,7 +6084,9 @@ func deposit_facts(subject_key: String, dragging: bool = false) -> Dictionary:
         "next_entry": next_entry, "offers_floor": offers_floor, "floor": floor_value,
         "preview_view": preview_view, "curve_view": curve_view, "curve_ready": curve_ready,
         "curve_reply": curve_reply, "staffed_crew": staffed_crew,
-        "cap_note": HudDepositVocab.CUTTERS_CAP_NOTE_FORMAT % [cap, crew_label.to_lower()] \
+        "cap_note": HudDepositVocab.CUTTERS_CAP_NOTE_FORMAT % [cap,
+            crew_label.to_lower().trim_suffix(HudComposeVocab.STAFFING_PREVIEW_PLURAL_SUFFIX) \
+                if cap == HudComposeVocab.STAFFING_PREVIEW_ONE else crew_label.to_lower()] \
             if capped_by_seam else "",
         "chart": chart_model, "party_view": party_view,
         "max": _compose.deposit_max(), "priority": _compose.deposit_priority(),
@@ -6232,8 +6234,8 @@ func deposit_preview_line(facts: Dictionary) -> Dictionary:
         return {"text": HudComposeVocab.FORECAST_FAILED_FORMAT % String(view.get("error", "")),
             "warn": true, "tip": ""}
     var reply: Dictionary = view.get("answer", {})
-    var line := HudComposeVocab.staffing_preview_line(reply, HudComposeVocab.STAFFING_PREVIEW_VERB_EXTRACT,
-        facts["crew_label"], _compose.deposit_priority(), _herd_label_for_id_fn)
+    var line := HudComposeVocab.staffing_takes_line(reply, _compose.deposit_priority(),
+        _herd_label_for_id_fn)
     line["tip"] = HudComposeVocab.staffing_preview_tooltip(reply, _herd_label_for_id_fn)
     return line
 

@@ -782,8 +782,9 @@ class Column:
 		_pick.visible = not pick.is_empty()
 		if not pick.is_empty():
 			_pick.set_pick(String(pick.get("label", "")), bool(pick.get("can_step", false)),
-				bool(pick.get("can_open", false)))
-			_pick.name_button.tooltip_text = String(pick.get("tooltip", ""))
+				bool(pick.get("can_open", false)), width - V.PICK_AIR)
+			_pick.name_button.tooltip_text = HudFormat.join_tooltip_lines(
+				[String(pick.get("label", "")), String(pick.get("tooltip", ""))])
 		_note.text = note
 		_note.visible = note != ""
 		_set_links(data.get("links", []))

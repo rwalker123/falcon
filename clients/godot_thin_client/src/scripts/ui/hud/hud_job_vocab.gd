@@ -82,6 +82,18 @@ const NEXT_SUM := "+%s %s"
 const NEXT_AXIS := "next"
 const GROWS := "grows %s %s a turn at best"
 const TAKE := "+%s %s"
+## A rate home too small to print, and none at all.
+const UNDER_TAKE := "under 0.1 %s"
+const NONE_HOME := "none reaches home"
+const LEADER_KEEPS := "%s %s"
+const FAR := "%s away"
+## The preview of a new job's hands, and where they come from.
+const TAKES_IDLE := "Takes %s."
+const IDLE_ONE := "1 idle hand"
+const IDLE_MANY := "%d idle hands"
+const TAKES_FROM := "%s."
+## The ground step's own limit on Leave standing, under the step's name.
+const LIMIT := "%s stops at %d%%"
 const AWAY := "%s hexes"
 const ONE_AWAY := "1 hex"
 const PLURAL_SUFFIX := "s"
@@ -101,16 +113,18 @@ const CHART_AREA_ALPHA := 0.14
 const CHART_CURVE_WIDTH := 2.0
 const CHART_FLOOR_WIDTH := 4.0
 const CHART_DOT := 6.0
+const CHART_LIMIT_GAP := 8.0
 const CHART_NOW := "%d%% now"
 const CHART_LEAVE := "leave %d%%"
 
 # ---- the big view -----------------------------------------------------------
 const COLUMN_WIDTH := 600.0
 const COLUMN_GAP := 64.0
-## Two columns give up width down to this, and close the gap and margins, before they stack.
-const COLUMN_MIN_WIDTH := 500.0
+## Two columns give up width down to this, and close the gap and margin, before they stack.
+const COLUMN_MIN_WIDTH := 480.0
 const COLUMN_SMALL_GAP := 36.0
 const PAD_TOP := 22.0
+const SCROLL_GUTTER := 14.0
 const PAD_SIDE := 56.0
 const PAD_SMALL_SIDE := 24.0
 const HEADING_FONT := 48

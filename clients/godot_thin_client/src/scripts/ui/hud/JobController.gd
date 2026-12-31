@@ -8,6 +8,9 @@ extends RefCounted
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 
+## The open job's hex should be left in sight on the map.
+signal hex_wanted
+
 var view: BigView = null
 
 var _layout: ScreenLayoutController = null
@@ -86,6 +89,7 @@ func open(subject: String) -> void:
 		_dragging = false
 		var at := subject.get_slice(":", 0).split(",")
 		_hex = Vector2i(int(at[0]), int(at[1])) if at.size() == 2 else Vector2i(-1, -1)
+		hex_wanted.emit()
 	_layout.set_big_open(_big)
 	_panel.set_card_open(false)
 	_panel.refresh()
@@ -241,7 +245,7 @@ func _place() -> void:
 			view.visible = false
 		return
 	view.visible = _layout.big_open()
-	view.place(_layout.rect(ScreenLayout.BIG), _layout.is_small())
+	view.place(_layout.rect(ScreenLayout.BIG), _layout.big_fit())
 
 
 # ---- presses ---------------------------------------------------------------------
@@ -259,6 +263,7 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 			return
 		J.OP_BACK:
 			close()
+			hex_wanted.emit()
 			return
 		J.OP_STEP:
 			open(String(action["key"]))

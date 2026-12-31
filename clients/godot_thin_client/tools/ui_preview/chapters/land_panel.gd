@@ -21,7 +21,7 @@ const STORES_CHAPTER := preload("res://tools/ui_preview/chapters/logistics_store
 const NARROW_COLUMN := 120.0
 ## A 1280x720 window's canvas scale.
 const SHRUNK_SCALE := 0.9
-const EXPECTED_CHECKPOINTS := 610
+const EXPECTED_CHECKPOINTS := 612
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -810,6 +810,16 @@ func _verb_button(word: String) -> Button:
 		if (node as Button).text == word:
 			return node as Button
 	return null
+
+## The column pager's words, `""` where there is none.
+func _page_words() -> String:
+	var pager: Control = _panel()._pager
+	return (pager.get_child(1) as Label).text if pager != null and pager.visible else ""
+
+
+func _column_ids() -> Array:
+	return _columns().map(func(column: Dictionary) -> String: return String(column["id"]))
+
 
 func _verb_band() -> void:
 	var band := _working_band()
@@ -1815,6 +1825,19 @@ func _type_and_rows() -> void:
 			% [more.get_global_rect(), first.global_position.y, on_note], more != null and more.visible and on_note.is_empty()
 		and absf(more.global_position.y - first.global_position.y) <= PIXEL
 		and absf(more.get_global_rect().end.x - close.get_global_rect().end.x) <= PIXEL)
+	(more.get_child(2) as Button).pressed.emit()
+	await h._settle()
+	var turned := [_page_words(), _column_ids()]
+	h._hud.update_band_alerts([_working_band()])
+	await h._settle()
+	h._assert_hud("a snapshot keeps the column pager's page (%s then %s)" % [turned, [_page_words(), _column_ids()]],
+		turned[0] != "" and _page_words() == turned[0] and _column_ids() == turned[1]
+		and turned[0].begins_with("2 "))
+	var next_door := BaseFx.food_tile_fixture()
+	next_door["x"] = int(next_door["x"]) + 1
+	next_door["units"] = [_working_band()]
+	await _show(next_door)
+	h._assert_hud("a new hex starts at the first page (%s)" % _page_words(), _page_words().begins_with("1 "))
 	h._canvas_size = FULL_CANVAS
 	await h._settle()
 	await _show_herd(HerdFx.herd_fixture(), [_hunting_band({HudOrdersVocab.ROW_CHIEF_OWNED_KEY: true})])

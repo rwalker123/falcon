@@ -16,9 +16,20 @@ const SHEET := "sheet"
 const CLEAR := "clear"
 ## `true` under `SMALL_BELOW`.
 const SMALL := "small"
-## The big view of one job: the room less the corner, the whole room in the small layout. Empty while
-## it is shut.
+## The big view of one job: as wide as its columns and the fade after them, inside the room less the
+## corner (the whole room in the small layout). Empty while it is shut.
 const BIG := "big"
+## Of `big_fit`, for the big view; `{}` while it is shut.
+const BIG_FIT := "big_fit"
+const FIT_TWO := "two"
+const FIT_COLUMN := "column"
+const FIT_PAD := "pad"
+const FIT_GAP := "gap"
+## Past the last column, solid: the scrollbar stands in it.
+const FIT_TAIL := "tail"
+const FIT_FADE := "fade"
+const FIT_WIDTH := "width"
+const Job = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 ## `true` while the open card takes the whole room and the panel is not drawn.
 const CARD_FILLS := "card_fills"
 ## `true` while the open card stands over the events, which give way to it.
@@ -61,6 +72,28 @@ const CLEAR_MIN := Vector2(320, 240)
 ## Where the events', the card's and the panel's words start, from the room's left edge.
 static func text_inset(small: bool) -> float:
 	return SMALL_TEXT_INSET if small else TEXT_INSET
+
+
+## The big view's columns in `room_width` px: two where each keeps `COLUMN_MIN_WIDTH`, with the boards'
+## margins where they fit and tighter ones where not. The solid part ends a tail right of the last column
+## and fades; columns narrow before anything enters the fade.
+static func big_fit(room_width: float, small: bool) -> Dictionary:
+	var tail := text_inset(small)
+	var usable := room_width - CARD_FADE
+	var pad := Job.PAD_SIDE
+	var gap := Job.COLUMN_GAP
+	var column := (usable - pad - tail - gap) * 0.5
+	if small or column < Job.COLUMN_MIN_WIDTH:
+		pad = Job.PAD_SMALL_SIDE
+		gap = Job.COLUMN_SMALL_GAP
+		column = (usable - pad - tail - gap) * 0.5
+	var two := column >= Job.COLUMN_MIN_WIDTH
+	if not two:
+		column = usable - pad - tail
+	column = floorf(maxf(minf(column, Job.COLUMN_WIDTH), 0.0))
+	var solid := pad + column + (gap + column if two else 0.0) + tail
+	return {FIT_TWO: two, FIT_COLUMN: column, FIT_PAD: pad, FIT_GAP: gap, FIT_TAIL: tail,
+		FIT_FADE: CARD_FADE, FIT_WIDTH: minf(solid + CARD_FADE, room_width)}
 
 
 ## `insets` maps a `Side` (`SIDE_LEFT` …) to the px reserved along that edge; a missing side is 0.
@@ -140,10 +173,11 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 	clear = Rect2(clear.position.min(canvas - want).max(Vector2.ZERO), want)
 
 	var big := Rect2()
+	var fit := {}
 	if big_open:
 		# The big view stands where the panel, the card and the events would, so none of them is drawn.
-		var big_width := room.size.x if small else maxf(room.size.x - corner.x, 0.0)
-		big = Rect2(room.position, Vector2(big_width, room.size.y))
+		fit = big_fit(room.size.x if small else maxf(room.size.x - corner.x, 0.0), small)
+		big = Rect2(room.position, Vector2(float(fit[FIT_WIDTH]), room.size.y))
 		events = Rect2(room.position, Vector2.ZERO)
 		sheet = Rect2(room.position, Vector2.ZERO)
 		card_fills = false
@@ -154,6 +188,7 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 
 	return {
 		BIG: big,
+		BIG_FIT: fit,
 		ROOM: room,
 		PANEL_HIDES: Rect2(panel.position.x, hides_from, panel.size.x, panel.end.y - hides_from),
 		EVENTS: events,

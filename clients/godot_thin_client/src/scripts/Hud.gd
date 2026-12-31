@@ -248,6 +248,8 @@ signal targeting_changed(info: Dictionary)
 ## Emitted when the player clicks a band alert; Main forwards it to
 ## MapView.focus_on_tile so the map pans to the band that raised the alert.
 signal alert_focus_requested(x: int, y: int)
+## A job opened or gave way to its hex: `Main` leaves the picked hex in sight on the map.
+signal selection_in_sight_requested
 ## The "Shared sites" screen's map view changed (`WarnPlacesController.places_view_changed`): `Main` hands it to MapView.
 signal places_view_changed(view: Dictionary)
 ## A place was picked on that screen: `Main` selects the hex on the map and brings it into view when it is off screen.
@@ -1291,6 +1293,7 @@ func _ready() -> void:
         "rung": _rungcard, "bandpanel": _bandpanel, "topbar": _topbar, "landpanel": _landpanel})
     _landpanel.jobs = _jobs
     _drawercompose.deposit_job_requested.connect(_jobs.open)
+    _jobs.hex_wanted.connect(func() -> void: selection_in_sight_requested.emit())
     _drawercompose.job_data_changed.connect(_landpanel.request_refresh)
     # The selection drawer's Food/Morale labels are click-to-expand breakdown disclosures.
     _disclosures.wire_label(occupant_detail)
@@ -1378,7 +1381,8 @@ func _place_build_label() -> void:
     var at := Rect2(room.end.x - right_column_width() - wide.x - BUILD_LABEL_PAD,
         room.position.y + BUILD_LABEL_TOP, wide.x, wide.y)
     _build_label.position = at.position
-    var covered := not _layout.panel_allowed() or at.intersects(_layout.events_rect()) \
+    # The big view's ✕ stands where the label does.
+    var covered := not _layout.panel_allowed() or _layout.big_open() or at.intersects(_layout.events_rect()) \
         or at.intersects(_layout.rect(ScreenLayout.CORNER)) \
         or (tile_panel != null and tile_panel.visible and at.intersects(tile_panel.get_global_rect()))
     _build_label.visible = not covered

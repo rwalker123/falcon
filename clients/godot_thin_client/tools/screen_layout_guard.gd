@@ -4,6 +4,7 @@ extends Node
 ## names, with the band panel on each edge, and `UiScaler`'s size rule. Run through
 ## `cargo xtask screen-layout-guard`; why each claim holds is in `.claude/rules/client/land-panel.md`.
 
+const HALF_PIXEL := 0.5
 const UiScalerScript := preload("res://src/scripts/ui_scaler.gd")
 const TAG := "screen_layout_guard"
 const FAIL_FORMAT := "%s: FAIL — %s"
@@ -103,8 +104,18 @@ func _check_big(canvas: Vector2, insets: Dictionary, state: Dictionary) -> void:
 	var corner_rect: Rect2 = layout[ScreenLayout.CORNER]
 	var clear: Rect2 = layout[ScreenLayout.CLEAR]
 	_expect(big.has_area() and room.encloses(big), "%s: big %s leaves the room %s" % [at, big, room])
+	var fit: Dictionary = layout[ScreenLayout.BIG_FIT]
+	var columns := float(fit[ScreenLayout.FIT_COLUMN])
+	var solid := float(fit[ScreenLayout.FIT_PAD]) + columns + float(fit[ScreenLayout.FIT_TAIL])
+	if bool(fit[ScreenLayout.FIT_TWO]):
+		solid += columns + float(fit[ScreenLayout.FIT_GAP])
+	_expect(big.size.x <= solid + float(fit[ScreenLayout.FIT_FADE]) + HALF_PIXEL,
+		"%s: big %s is wider than what it holds (%.0f)" % [at, big, solid])
+	_expect(solid + float(fit[ScreenLayout.FIT_FADE]) <= big.size.x + HALF_PIXEL or columns <= 0.0,
+		"%s: columns %.0f reach into the fade of big %s" % [at, columns, big])
 	if small:
-		_expect(big.is_equal_approx(room), "%s: big %s is not the whole room %s" % [at, big, room])
+		_expect(big.position.is_equal_approx(room.position) and is_equal_approx(big.size.y, room.size.y),
+			"%s: big %s does not stand on the room %s" % [at, big, room])
 		_expect(not bool(layout[ScreenLayout.NAV_SHOWN]), "%s: the small map stands under the big view" % at)
 	else:
 		_expect(not big.intersects(corner_rect), "%s: big %s meets the corner %s" % [at, big, corner_rect])
