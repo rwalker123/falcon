@@ -2304,6 +2304,9 @@ const LONG_ARMY_SOLDIERS := 123
 const LONG_ARMY_ROW_META := "long_army_row"
 
 func _assert_long_army_name_keeps_count(h, own_army: Dictionary) -> void:
+	# The card gives way to a stage screen, so the rows are measured with none showing.
+	h._hud.stage().reset()
+	await h._settle()
 	var list: VBoxContainer = h._hud._selectioncard._subject_list
 	var row_data := own_army.duplicate()
 	row_data["name"] = LONG_ARMY_NAME
@@ -2362,6 +2365,9 @@ func _assert_emptied_guard_row(h, own_army: Dictionary) -> void:
 	h._assert_hud("emptied guard: a unit with 0 soldiers AND 0 wanted is not listed",
 		ArmyTree.armies_on_tile(units, [], EMPTIED_TILE.x, EMPTIED_TILE.y).is_empty())
 	emptied["soldiers_want"] = EMPTIED_WANT
+	# The card gives way to a stage screen, so the rows are measured with none showing.
+	h._hud.stage().reset()
+	await h._settle()
 	var list: VBoxContainer = h._hud._selectioncard._subject_list
 	var buttons: Array = []
 	for row_data in [rows[0], manned_rows[0]]:

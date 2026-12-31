@@ -28,7 +28,8 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 ## The id and depth of the left strip the band panel docked wide would reserve: the stage that is left is about 590px,
 ## against nominal widths of 560 to 960.
 const NARROW_RESERVER := &"narrow_stage_probe"
-const NARROW_LEFT_RESERVE := 640.0
+## Includes the left column's width, which a stage screen does not have taken from it.
+const NARROW_LEFT_RESERVE := 1000.0
 ## Pixels of rounding slack on the containment claims.
 const EDGE_EPSILON := 0.5
 ## The widest the narrowed stage may be for the precondition to mean anything (the widest nominal surface is 960).

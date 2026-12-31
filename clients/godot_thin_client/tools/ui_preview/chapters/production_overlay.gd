@@ -411,7 +411,8 @@ func _real_size_states() -> void:
 		var overlaps: Array[String] = []
 		for key in rects:
 			for neighbour in neighbours:
-				if (rects[key] as Rect2).intersects((neighbours[neighbour] as Control).get_global_rect()):
+				if (neighbours[neighbour] as Control).is_visible_in_tree() \
+						and (rects[key] as Rect2).intersects((neighbours[neighbour] as Control).get_global_rect()):
 					overlaps.append("%s/%s" % [key, neighbour])
 		h._assert_hud("%s: the group overlaps none of the selection card's column, the right dock or the corner%s"
 			% [tag, "" if overlaps.is_empty() else " — " + ", ".join(overlaps)], overlaps.is_empty())

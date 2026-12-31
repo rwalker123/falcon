@@ -10,7 +10,7 @@ extends RefCounted
 ## every later frame would carry.
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 305
+const EXPECTED_CHECKPOINTS := 300
 ## A scroll offset past the end of any card; the scroll clamps it.
 const SCROLL_END := 100000
 

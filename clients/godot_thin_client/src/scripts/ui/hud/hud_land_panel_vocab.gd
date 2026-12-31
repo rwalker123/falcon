@@ -1,0 +1,182 @@
+class_name HudLandPanelVocab
+extends RefCounted
+
+## Every word and number of the land panel (`LandPanelModel`, `LandPanel`, `LandPanelController`).
+
+const PANE := &"land_panel"
+
+# ---- model kinds -------------------------------------------------------------
+const KIND_LAND := "land"
+const KIND_REMEMBERED := "remembered"
+const KIND_UNEXPLORED := "unexplored"
+const KIND_BAND := "band"
+const KIND_PARTY := "party"
+const KIND_FOREIGN := "foreign"
+const KIND_OWN_ARMY := "own_army"
+const KIND_RIVAL := "rival_army"
+const KIND_FORCE := "force"
+const KIND_BATTLE := "battle"
+const KIND_HERD := "herd"
+
+# ---- actions (`{ACTION: <one of these>, ...}`) --------------------------------
+const ACTION := "type"
+const ACT_DOOR := "door"
+const ACT_ROAD := "road"
+const ACT_HERD := "herd"
+const ACT_PEOPLE := "people"
+const ACT_SELECT := "select"
+const ACT_MORE := "more"
+const ACT_VERB := "verb"
+const ACT_PARTY_MOVE := "party_move"
+const ACT_RECALL := "recall"
+const ACT_ATTACK := "attack"
+const ACT_RECON := "recon"
+const ACT_RECON_RECALL := "recon_recall"
+const ACT_BATTLE := "see_battle"
+const ACT_STEP := "step"
+
+# ---- column order: lower first ------------------------------------------------
+const RANK_DANGER := 0
+const RANK_WORKED := 1
+const RANK_BUILDABLE := 2
+const RANK_PLAIN := 3
+
+const MAX_COLUMNS := 5
+const MAX_COLUMNS_SMALL := 4
+## A column narrower than this is not drawn; the rest stand behind "N more".
+const MIN_COLUMN_WIDTH := 170.0
+const MAX_COLUMN_PITCH := 267.24
+const COLUMN_GAP := 10.0
+
+# ---- layout, px inside the panel (Job.dc.html) --------------------------------
+const HEADING_TOP := 164.0
+const HEADING_HEIGHT := 40.0
+const HEADING_GAP := 26
+const QUIET_PULL := -8
+const VERB_TOP := 160.0
+const VERB_HEIGHT := 48.0
+const VERB_GAP := 24
+const CLOSE_TOP := 158.0
+const CLOSE_GAP := 8.0
+const COLUMN_TOP := 212.0
+const NAME_ROW := 28.0
+const FIGURE_ROW := 36.0
+const EXTRA_ROW := 18.0
+const BAR_PAD := 4.0
+const BAR_INSET := 24.0
+const FIGURE_SIDE_GAP := 10
+const COLUMN_ROW_GAP := 0
+const PIP_ROW := 18.0
+const STEPPER_ROW := 44.0
+const STEPPER_TOP_PULL := -3
+const STEPPER_WORD_GAP := 4
+const ACTIVE_UNDERLINE := 4.0
+
+# ---- the painting (Job.dc.html) ------------------------------------------------
+const PAINTING_BOX := Rect2(40, 16, 1260, 320)
+const PAINTING_SIZE := Vector2(1260, 840)
+const PAINTING_FADE_X := Vector4(0.0, 0.09, 0.84, 1.0)
+const PAINTING_FADE_Y := Vector4(0.0, 0.16, 0.40, 0.70)
+const PAINTING_FADE_ALPHAS := Vector4(0.0, 1.0, 1.0, 0.0)
+const BAND_TOP := 116.0
+const BAND_FADE_X := Vector4(0.0, 0.07, 0.86, 1.0)
+const BAND_Y_STOPS := Vector4(0.0, 0.30, 1.0, 1.0)
+const BAND_Y_ALPHAS := Vector4(0.0, 0.66, 0.52, 0.52)
+const PAINTING_FADE_SECONDS := 0.2
+
+# ---- words --------------------------------------------------------------------
+const UNEXPLORED := "Unexplored"
+const REMEMBERED := "remembered"
+const UP_TO := "up to %s"
+const OF := "of %s"
+const HERE := "%d here"
+const NONE_BUILT := "none built"
+const LOST_IN_ONE := "lost in 1 turn"
+const LOST_IN := "lost in %d turns"
+const LOST_NOW := "lost this turn"
+const SHORT := "%s short"
+const BUILDING_TURNS := "building, %d turns"
+const BUILDING_TURN := "building, 1 turn"
+const BUILDING := "building"
+const BUILDERS := "%d building"
+const FOOD_A_TURN := "%s food a turn"
+const SENDS_THEM := "%s them"
+const SENDS := "sends"
+const AT_MOST := "at most"
+const BY_A_RIVER := "by a river"
+## The stone floor rung is named for what lies there, not for the act.
+const GATHERING_RUNG := "gathering"
+const NAME_LOOSE_STONE := "Loose stone"
+const CLIMATE_JOIN := ", "
+## What stands between the band and the degrees in the climate chip's words.
+const CLIMATE_SEPARATOR := " · "
+const PLANTS_JOIN := "%s and %s"
+const NO_MAX := "no max"
+const NAME_GRAZING := "Grazing"
+const NAME_PLANTS := "Plants"
+const NAME_ROAD := "Road"
+const NAME_SACRED := "Sacred ground"
+const MORE := "%d more"
+const LOWER_WHY := "No lower"
+const RAISE_WHY := "Every working hand"
+
+# band / party
+const PEOPLE := "People"
+const HANDS_FREE := "Hands free"
+const FREE_OF := "of %d"
+const FOOD := "Food"
+const TURNS := "%d turns"
+const TURN_ONE := "1 turn"
+const FOOD_PLENTY := "plenty"
+const MORALE := "Morale"
+const PERCENT := "%d%%"
+const RISING := "rising"
+const FALLING := "falling"
+const OUTPUT := "Output"
+const LOW_MORALE := "low morale"
+const DESTINATION := "Bound for"
+const PHASE := "Doing"
+const PROVISIONS := "Provisions"
+const CARGO := "Cargo"
+const HOST := "With"
+
+# army
+const SOLDIERS := "Soldiers"
+const UNITS := "Units"
+const STRENGTH := "Strength"
+const RIVAL_STRENGTH := "our %s %s"
+const RIVAL_STRENGTH_GUARD := "Guard"
+const RIVAL_STRENGTH_CAMP := "camp"
+const UNKNOWN := "unknown"
+const STATE := "State"
+const WOUNDED := "some wounded"
+const HOW_SURE := "How sure"
+const SEEN_NOW := "seen this turn"
+const SEEN := "seen on turn %d"
+const ATTACK := "Attack"
+const SEE_BATTLE := "See the battle"
+const MOVE := "Move"
+
+# herd
+const HERD := "Herd"
+## The ecology phase that is said quietly; any other is said in danger ink.
+const PHASE_THRIVING := "thriving"
+## Beside the name of a predator hunting the herd.
+const EATING := "eating them"
+const LAND_FEEDS := "of %d the land feeds"
+const LAND_FEEDS_SHORT := "of %d"
+const COULD_GIVE := "Could give"
+const FIGHTS_BACK := "Fights back"
+const OF_THE_TIME := "of the time"
+const COULD_BECOME := "Could become"
+const A_PEN := "A pen"
+const ONCE_TAMED := "once tamed"
+const KEEPERS := "%d keepers"
+const KEEPER_ONE := "1 keeper"
+## `DetailFormat.pen_feed_value` reads "<percent> — <sources> · <shortfall>"; the panel sets the parts apart.
+const FEED_SPLIT := " — "
+const FEED_PARTS := " · "
+const PEN_FEED := "Feed"
+const FOOD_PLUS := "%s food"
+const HUNT := "Hunt"
+const HERDERS := "Herders"

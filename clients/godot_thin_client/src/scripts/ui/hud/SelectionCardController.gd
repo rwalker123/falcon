@@ -109,7 +109,6 @@ func _assemble_roster(tile_info: Dictionary) -> void:
 func _render_tile_card(tile_info: Dictionary) -> void:
 	if _tile_panel == null:
 		return
-	_tile_panel.visible = true
 	_tile_panel.set_card_kind("Tile")
 	var title_text := "—"
 	if not tile_info.is_empty():
@@ -1422,3 +1421,32 @@ func select_roster_occupant(kind: String, id: Variant) -> void:
 func select_unlisted_band(band: Dictionary) -> void:
 	_selection.select_unit(band.duplicate(true))
 	emit_signal("subject_changed")
+
+# ---- what the land panel reads and presses ---------------------------------------------------------
+
+func chip_descriptors(tile_info: Dictionary) -> Array:
+	return _tile_chip_descriptors(tile_info)
+
+## `{people, link}` for the other peoples with a place on `hex`.
+func peoples_on(hex: Vector2i) -> Array:
+	return _peoples_on_hex.call(hex) if _peoples_on_hex.is_valid() else []
+
+func press_people(people: int, hex: Vector2i) -> void:
+	people_mark_pressed.emit(people, hex)
+
+func herd_site_crew(herd: Dictionary) -> int:
+	return _herd_site_crew(herd)
+
+## A name on the panel's heading line was pressed: exactly what that subject's row does.
+func choose_name(kind: String, payload: Variant) -> void:
+	match kind:
+		"unit", "herd":
+			_on_roster_row_selected(kind, payload)
+		"land":
+			_on_land_row_selected()
+		"army":
+			_on_army_row_pressed(payload)
+		"battle":
+			_on_battle_row_pressed(payload)
+		"force_unit":
+			open_force_unit(int(payload))

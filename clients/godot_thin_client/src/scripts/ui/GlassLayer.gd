@@ -30,6 +30,9 @@ func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 
 
+## The share of the corner's pane, from its left and its top, over which it fades in.
+const CORNER_LEAD := Vector2(0.46, 0.22)
+
 ## A pane's edge fade: four `(position, alpha)` stops across and four down, positions being fractions
 ## of the pane.
 static func fades(x: Array[Vector2], y: Array[Vector2]) -> Dictionary:
@@ -56,8 +59,8 @@ static func events_fades(height: float) -> Dictionary:
 
 ## A pane standing in the bottom right corner: faded on the left and on top.
 static func corner_fades() -> Dictionary:
-	return fades(_axis(0.0, 0.0, 0.46, 1.0, 1.0, 1.0, 1.0, 1.0),
-		_axis(0.0, 0.0, 0.22, 1.0, 1.0, 1.0, 1.0, 1.0))
+	return fades(_axis(0.0, 0.0, CORNER_LEAD.x, 1.0, 1.0, 1.0, 1.0, 1.0),
+		_axis(0.0, 0.0, CORNER_LEAD.y, 1.0, 1.0, 1.0, 1.0, 1.0))
 
 
 static func _axis(p0: float, a0: float, p1: float, a1: float, p2: float, a2: float,

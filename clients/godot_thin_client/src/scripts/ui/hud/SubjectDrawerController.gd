@@ -266,6 +266,33 @@ func _force_camp(members: Array, camp: Dictionary) -> Dictionary:
             return view
     return camp
 
+# ---- what the land panel reads off this drawer -----------------------------------------------------
+
+func live_working(working: Dictionary) -> Dictionary:
+    return _live_working(working)
+
+func deposit_crew(working: Dictionary) -> int:
+    return _deposit_crew(working)
+
+func own_store_at(tile_info: Dictionary, branch: String) -> Dictionary:
+    return _own_store_at(tile_info, branch)
+
+func force_camp(members: Array, camp: Dictionary) -> Dictionary:
+    return _force_camp(members, camp)
+
+func recon_of(army: Dictionary, unit: int) -> Dictionary:
+    return _recon_of(army, unit)
+
+## Send recon after `unit`: the force card's own press for one of its units, else the lit army.
+func send_recon(army: Dictionary, unit: int) -> void:
+    if _camp_story == null:
+        return
+    for member in army.get(SelectionCardController.FORCE_MEMBERS_KEY, []):
+        if int((member as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == unit:
+            _camp_story.send_recon(member)
+            return
+    _camp_story.send_recon(army)
+
 ## The one force card, kept beside the enemy-army card in the drawer body.
 func _ensure_force_card() -> ForceCard:
     if _force_card == null or not is_instance_valid(_force_card):
@@ -1795,9 +1822,9 @@ func _build_expedition_panel(expedition: Dictionary) -> void:
     # so the three surfaces cannot disagree about one press.
     var returning := phase == HudExpeditionVocab.EXPEDITION_PHASE_RETURNING
     var recall_btn := Button.new()
-    recall_btn.text = "Returning" if returning else _bandpanel.recall_verb(expedition)
+    recall_btn.text = HudExpeditionVocab.EXPEDITION_RETURNING_WORD if returning else _bandpanel.recall_verb(expedition)
     HudStyle.apply_button(recall_btn, "primary")
-    recall_btn.tooltip_text = "Heading home — folds workers + provisions back on arrival." if returning \
+    recall_btn.tooltip_text = HudExpeditionVocab.EXPEDITION_RETURNING_TOOLTIP if returning \
         else _bandpanel.recall_tooltip(expedition)
     recall_btn.disabled = returning
     recall_btn.pressed.connect(func() -> void: _bandpanel.confirm_recall_expedition(expedition))

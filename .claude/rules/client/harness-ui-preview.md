@@ -3919,3 +3919,12 @@ tri-state, a box that cannot go and its reason, one command per ticked leaf by e
 recall; muster on each that has it; no `food=`), the site flow Shared sites -> chart -> Send / ✕ -> Shared sites, the
 contract confirm first, Esc, and no `CheckBox` in the view. Frames `oob_site_mode`, `oob_recall_mode`, `oob_march_mode`
 and the real 3840x1050 `oob_march_mode_wide`, `oob_recall_mode_wide`, `oob_site_mode_wide`.
+
+## `chapters/land_panel.gd` — the panel along the foot of the map
+
+Canned facts for every kind of selection at a 1920x1080 and a 1280x800 canvas, plus the claims a
+frame cannot make: a stepper press sends `assign_labor` and the column nodes are reused, a click on
+the painting reaches the map and one on the text does not, a sheet stands above the heading, a stage
+screen hides the panel and gives it back, and Esc closes the detail card before the panel. The
+prologue turns the painting's cross-fade off (`LandPanel.cross_fade`) and opens the detail card
+(`_open_detail_card`), which the older chapters read.

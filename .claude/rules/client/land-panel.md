@@ -2,6 +2,9 @@
 paths:
   - "clients/godot_thin_client/src/scripts/ui/ScreenLayout.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/ScreenLayoutController.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/LandPanel*.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/hud_land_panel_vocab.gd"
+  - "clients/godot_thin_client/tools/ui_preview/chapters/land_panel.gd"
   - "clients/godot_thin_client/src/scripts/ui/LookStyle.gd"
   - "clients/godot_thin_client/src/scripts/ui/GlassLayer.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/hud_painting_vocab.gd"
@@ -25,6 +28,10 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/LookStyle.gd` | Colours, type sizes, the Alegreya fonts, the widget builders, the Theme |
 | `ui/GlassLayer.gd` | The panes under the surfaces (`assets/overlay/glass*.gdshader*`) |
 | `ui/hud/hud_painting_vocab.gd` | Which painting each selection wears |
+| `ui/hud/LandPanelModel.gd` | What the panel says, as a plain Dictionary; column order |
+| `ui/hud/LandPanel.gd` | The view: painting, names, verbs, columns, "N more", ✕ |
+| `ui/hud/LandPanelController.gd` | Gathers the selection's facts, answers presses, owns when the detail card shows |
+| `ui/hud/hud_land_panel_vocab.gd` | Every word and number of the panel |
 
 ## One layout owner
 
@@ -68,6 +75,29 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
 - **Nothing under 18 px**: the builders clamp to `MIN_FONT_SIZE`.
 - **A link's underline is drawn by the button**, `UNDERLINE_GAP` under the word's baseline; a
   disabled one has none and carries its reason as the tooltip (`set_link_enabled`).
+
+## The panel
+
+The panel stands whenever a hex is selected and `panel_allowed()`. The **detail card** (the Tile
+card, in the layout's `sheet` rect) shows only when the heading is pressed, or a verb that needs its
+form opens it (and then closes it when the form ends). Every fact of the card is in a column, in a
+column's tooltip, or in the card.
+
+- **Presses reuse the card's own paths.** A name goes through the roster's selection, so the map's
+  click cycle stays in step. A column name opens the same sheet or popup as the card's row, hung
+  above the column.
+- **The stepper sets the row's Max** through `BandPanelController.set_source_max`, and shows only
+  where one band of the player's works the job and no chief runs it.
+- **A column has one line under the figure.** A stepper takes the place of the bar and the note,
+  and the note moves to the hover.
+- **A name or side that does not fit** has a short form (`name_short`, `side_short`); the whole one
+  is on hover.
+- **Columns are ordered** danger, worked, open to work, the rest.
+- **The model is rebuilt on a snapshot and the view patches nodes in place**, so a hover survives.
+- **A compose sheet with the detail card hidden** anchors on the band panel's card
+  (`DrawerComposeController`).
+- `left_column_width()` is 0: the left column holds only the floating detail card, so neither the
+  events nor the band panel make room for it.
 
 ## The glass
 

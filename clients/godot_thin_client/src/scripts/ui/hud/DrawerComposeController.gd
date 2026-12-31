@@ -4222,9 +4222,34 @@ func _end_floor_drag() -> void:
 ## The rect the sheet floats beside: the selection card, so the subject list + standing summary it
 ## is editing stay readable. A zero rect (card hidden) makes the sheet hug the viewport margin.
 func _compose_anchor_rect() -> Rect2:
-    if _tile_panel == null or not _tile_panel.visible:
-        return Rect2()
-    return _tile_panel.get_global_rect()
+    if _above_box.has_area():
+        return _above_box
+    if _tile_panel != null and _tile_panel.visible:
+        return _tile_panel.get_global_rect()
+    # With no detail card up, the sheet was asked for from the Band panel: it floats beside that card.
+    return _bandpanel.card_rect_if_shown() if _bandpanel != null else Rect2()
+
+## Set for the length of one open from the land panel: the sheet stands above its foot, on its left edge.
+var _above_box := Rect2()
+
+## A door pressed on the land panel. `box` is the column's span from the top of the clear room down to the
+## panel's heading line; `anchor` is the control a road card hangs from.
+func open_door_above(meta: String, box: Rect2, anchor: Control) -> void:
+    _above_box = box
+    open_door(meta, anchor)
+    _above_box = Rect2()
+
+## The land panel's `Hunt` / `Herders`: the herd's live dict, else the selected one.
+func open_herd_compose_above(live: Dictionary, selected: Dictionary, box: Rect2) -> void:
+    _above_box = box
+    open_herd_compose(live if not live.is_empty() else selected)
+    _above_box = Rect2()
+
+func herd_compose_available(herd: Dictionary) -> bool:
+    return _herd_compose_available(herd)
+
+func herd_is_managed(herd: Dictionary) -> bool:
+    return _herd_crew_noun(herd) == HudComposeVocab.HERD_CREW_LABEL
 
 ## The rect an ORDER sheet floats beside: the Band panel's card (the Work tab the order was opened from),
 ## so the sheet sits next to the panel rather than over it. Falls back to the selection card's rect while
@@ -4465,7 +4490,7 @@ func open_forage_compose(tile_info: Dictionary) -> void:
             tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX).to_lower()
     var content := _compose_sheet.open(
         eyebrow,
-        subject, _compose.subject(), _compose_anchor_rect())
+        subject, _compose.subject(), _compose_anchor_rect(), _above_box.has_area())
     _build_forage_assign_controls(tile_info, content)
     refresh_drawer_actions()
 
@@ -4476,7 +4501,7 @@ func open_herd_compose(herd: Dictionary) -> void:
     _compose.set_composing(ComposeState.KIND_HERD, String(herd.get("id", "")))
     var content := _compose_sheet.open(
         HudComposeVocab.COMPOSE_SHEET_EYEBROW_FORMAT % _herd_crew_noun(herd).to_lower(),
-        SourceForecast.herd_display_name(herd), _compose.subject(), _compose_anchor_rect())
+        SourceForecast.herd_display_name(herd), _compose.subject(), _compose_anchor_rect(), _above_box.has_area())
     _build_herd_assign_controls(herd, content)
     refresh_drawer_actions()
 
@@ -5071,6 +5096,9 @@ func _open_road_ladder(tile_info: Dictionary, index: int, anchor: Control) -> vo
     var card := _ensure_road_ladder()
     _fill_road_ladder()
     card.popup(_road_ladder_anchor_rect(anchor))
+    if _above_box.has_area():
+        card.position = Vector2i(int(_above_box.position.x),
+            int(_above_box.end.y - ComposeSheet.ANCHOR_GAP) - card.size.y)
     _note_door_selection()
 
 ## **THE CARD'S CONTENTS, REBUILT IN PLACE** — the band row, the track, and the abandon row beneath it.
@@ -5444,7 +5472,7 @@ func open_tile_compose(tile_info: Dictionary, branch: String) -> void:
     var content := _compose_sheet.open(
         HudTileVocab.BUILD_SHEET_EYEBROW,
         HudRouteVocab.branch_name(_topbar.ladder_branches(), branch), subject_key,
-        _compose_anchor_rect())
+        _compose_anchor_rect(), _above_box.has_area())
     _build_tile_assign_controls(tile_info, branch, content)
     refresh_drawer_actions()
 
@@ -5934,7 +5962,7 @@ func open_deposit_compose(deposit: Dictionary) -> void:
         HudComposeVocab.COMPOSE_SHEET_EYEBROW_FORMAT
             % HudDepositVocab.crew_noun(branch).to_lower(),
         String(_selection.tile_info().get("terrain_label", "")).strip_edges(),
-        subject_key, _compose_anchor_rect())
+        subject_key, _compose_anchor_rect(), _above_box.has_area())
     _build_deposit_assign_controls(deposit, content)
     refresh_drawer_actions()
 

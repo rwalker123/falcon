@@ -86,6 +86,9 @@ var _body: VBoxContainer = null
 var _scroll: ScrollContainer = null
 ## The global rect of the card that summoned this sheet; the sheet opens BESIDE it (see `_place_card`).
 var _anchor_rect: Rect2 = Rect2()
+## The anchor is a box to stand above: the sheet's foot `ANCHOR_GAP` over its foot, its left edge on the
+## box's, its height held inside it.
+var _above := false
 ## Identifies the subject being composed, so the owner can tell "the same source, refreshed" from
 ## "a different source" on a per-snapshot re-render. Opaque to this node.
 var _subject_key: String = ""
@@ -197,9 +200,11 @@ func _build_header_row() -> HBoxContainer:
 ## Open (or re-title) the sheet for `subject_key`, headed `<EYEBROW>  <title>`, floating beside
 ## `anchor` (the global rect of the card that summoned it). Returns the container the caller fills;
 ## the caller owns the content and is expected to clear + rebuild it.
-func open(eyebrow: String, title: String, subject_key: String, anchor: Rect2) -> VBoxContainer:
+func open(eyebrow: String, title: String, subject_key: String, anchor: Rect2,
+		above: bool = false) -> VBoxContainer:
 	_subject_key = subject_key
 	_anchor_rect = anchor
+	_above = above
 	set_header(eyebrow, title)
 	visible = true
 	_sync_to_viewport()
@@ -294,6 +299,9 @@ func refit() -> void:
 	# still reachable on a short window. Re-read every fit because the window can be resized while a
 	# sheet is open. `size.y` IS the viewport height: `_sync_to_viewport` above pins this catcher to it.
 	_card.max_height = size.y
+	if _above:
+		_card.max_height = maxf(_anchor_rect.size.y - ANCHOR_GAP, 0.0)
+		_card.position.y = _anchor_rect.position.y
 	_card.fit_to_content(_body.get_combined_minimum_size().y, chrome, _scroll)
 	_place_card()
 	# THE DEFERRED REQUEST, honoured now that this pass has landed. Fire-and-forget, like every other
@@ -365,6 +373,11 @@ func _place_card() -> void:
 	var has_anchor := _anchor_rect.size != Vector2.ZERO
 	var x := VIEWPORT_MARGIN
 	var y := VIEWPORT_MARGIN
+	if has_anchor and _above:
+		x = _anchor_rect.position.x
+		y = maxf(_anchor_rect.end.y - ANCHOR_GAP - card_height, _anchor_rect.position.y)
+		_card.position = Vector2(clampf(x, VIEWPORT_MARGIN, max_x), y)
+		return
 	if has_anchor:
 		y = _anchor_rect.position.y
 		var right_x := _anchor_rect.end.x + ANCHOR_GAP

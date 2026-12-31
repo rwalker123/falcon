@@ -621,6 +621,9 @@ func _shipment_summary_lines(unit_data: Dictionary, context: DetailFormat.Contex
 ## a scout skinned on the road, and what a trade party's escort is carrying for itself — and a
 ## shipment is the cargo store beside it. Rendering one for the other would let a hungry escort's
 ## kit read as goods bound for another people.
+func shipment_cargo_clause(unit_data: Dictionary) -> String:
+    return _shipment_cargo_clause(unit_data).trim_prefix(HudSelectionVocab.DOOR_HOVER_SEPARATOR).strip_edges()
+
 func _shipment_cargo_clause(unit_data: Dictionary) -> String:
     var terms: Array[String] = []
     var fodder := DetailFormat.shipment_cargo_fodder(unit_data)

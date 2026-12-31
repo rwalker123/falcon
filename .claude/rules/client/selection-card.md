@@ -13,6 +13,11 @@ paths:
 
 # The selection card — ONE card, ONE list, ONE drawer
 
+**The card is the selection's detail card.** A selection shows the land panel
+(`land-panel.md`); this card stands in the layout's `sheet` rect only when the panel's heading or a
+verb opens it (`Hud.set_detail_card_open`, `is_detail_card_open`). It is still rendered on every
+selection, so what it holds is current when it opens. A harness that reads the card opens it first.
+
 ## The land row and the Foraging row count everyone on the site
 
 The land row's count and the Foraging door's crew are `HudWorkVocab.site_crew` — the hex's foragers plus the

@@ -825,6 +825,9 @@ func _ready() -> void:
 
 	_hud = HUD_SCENE.instantiate()
 	add_child(_hud)
+	# The walk reads the selection's detail card, which a selection shows only when asked.
+	LandPanel.cross_fade = false
+	_hud.set_detail_card_open.call_deferred(true)
 
 	_panel = BAND_PANEL_SCENE.instantiate()
 	add_child(_panel)
@@ -2310,6 +2313,8 @@ func _render_dock_row_states() -> void:
 	await _pin_canvas(DOCKROW_CANVAS)
 	_seed_embedded_minimap()
 	_push_bands([_many_sources_band_fixture()])
+	# The left column is the selection's detail card, so a hex is selected for the column claims to read.
+	_hud.show_tile_selection({"x": 5, "y": 5, "terrain_label": "Prairie Steppe", "visibility_state": "active"})
 
 	# BOTTOM: the chrome in ONE column at the row's TRAILING end — minimap + zoom rail directly above the
 	# turn orb — nothing in the row's leading gutter (the band zone is flush to the left edge), and
@@ -2356,20 +2361,11 @@ func _render_dock_row_states() -> void:
 		_hud._dockrow._required_height(), _panel.current_reservation_size(),
 		_panel.work_zone_size().x])
 
-	# ---- THE OTHER DIRECTION: A LEFT COLUMN THAT REALLY IS IN THE ROW ---------------------------
+	# ---- THE SAME WIDTH, A SHORT WINDOW ---------------------------------------------------------
 	#
-	# **THE SAME 1920px WIDTH, A SHORT WINDOW, AND THE OPPOSITE ANSWER.** The strip's top edge is a
-	# fraction of the window's height, so shrinking the window raises it until it passes UNDER the tile
-	# card's bottom — at 540 the card ends at 224 against a strip starting at 216, so the column really
-	# is at the leading end of the row. The bound is charged, and with it charged 1920 cannot afford the
-	# split (1920 − 462 − 360 = 1098 against the 1190 the wide shell needs), so the chrome stacks.
+	# The left column holds only the floating detail card, which stands above the land panel and is
+	# charged to nothing: however short the window, the band panel's row keeps its leading end.
 	#
-	# **IT IS THE PAIR THAT MAKES THE RULE A RULE.** With only the tall state, "the leading bound is 0"
-	# is satisfied by a client that never charges it — which is a card drawn straight through the tile
-	# card the moment one grows. Nothing about the WIDTH changes between the two frames.
-	#
-	# A pure window resize rather than a staged fixture: the card's own height is what the rule reads,
-	# and moving the strip to it tests the same producer without inventing content no board shows.
 	await _pin_canvas(Vector2i(DOCKROW_CANVAS.x, DOCKROW_COLUMN_REACHES_HEIGHT))
 	await _settle()
 	await _save("band_panel_dockrow_column_reaches")
@@ -2377,7 +2373,8 @@ func _render_dock_row_states() -> void:
 	_assert_leading_bound_matches_the_column("band_panel_dockrow_column_reaches")
 	_assert_chrome_parked(true, "band_panel_dockrow_column_reaches")
 	_assert_chrome_ends("band_panel_dockrow_column_reaches")
-	_assert_card_clears_lateral_columns("band_panel_dockrow_column_reaches")
+	_assert_band_panel("band_panel_dockrow_column_reaches: the band card is charged nothing for the left column (%.0f)"
+		% _panel._bound_leading, is_zero_approx(_panel._bound_leading))
 	await _pin_canvas(DOCKROW_CANVAS)
 	await _settle()
 
@@ -4152,6 +4149,8 @@ const REPUBLISH_PROBE_WIDTH := 1400
 ## rather than the property that matters.
 func _assert_declared_input_republishes() -> void:
 	await _pin_canvas(Vector2i(REPUBLISH_PROBE_WIDTH, SHELL_THRESHOLD_HEIGHT))
+	# The right column is the one the card is bounded against; the left is the floating detail card.
+	await _occupy_right_dock(true)
 	_panel.set_dock(SIDE_TOP)
 	# The per-snapshot push (`Main._update_band_panel_lateral_bounds`). The harness's own reservation
 	# listener re-pushes these too, so what settles is the loop's fixed point — which is the whole
@@ -4519,7 +4518,8 @@ func _assert_rail_is_right_justified(state_name: String) -> void:
 func _assert_card_clears_hud_columns(state_name: String) -> void:  # coroutine: it re-renders twice
 	var card := _panel._panel.get_global_rect()
 	var columns := {
-		"the left dock": _hud.left_dock_region.get_global_rect(),
+		# The left column holds the floating detail card: what it paints, not the row it stands in.
+		"the left dock": Rect2(_left_dock_content_reach()["painted"]),
 		# The RIGHT DOCK, not the retired top-bar readout block (issue #450): with the top bar gone the
 		# dock starts at y = 0, so it is the region a TOP-docked card now shares a vertical band with —
 		# and the one whose live rect this bound is computed from.
@@ -4554,7 +4554,7 @@ func _assert_card_clears_hud_columns(state_name: String) -> void:  # coroutine: 
 	await _settle()
 	# The columns are re-read after the restore: the card moved twice and these rects are what the
 	# CLAIM below is made against, not the ones the control was taken with.
-	columns["the left dock"] = _hud.left_dock_region.get_global_rect()
+	columns["the left dock"] = Rect2(_left_dock_content_reach()["painted"])
 	columns["the right dock"] = _hud.right_dock_region.get_global_rect()
 	var failures: Array[String] = []
 	if not would_collide:

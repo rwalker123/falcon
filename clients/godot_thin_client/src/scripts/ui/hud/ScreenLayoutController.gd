@@ -12,6 +12,8 @@ signal panel_allowed_changed(allowed: bool)
 
 ## The pane behind the collapsed events.
 const EVENTS_PANE := &"events"
+## The pane behind the small map and the orb.
+const CORNER_PANE := &"corner"
 
 var _host: CanvasLayer = null
 var _glass: GlassLayer = null
@@ -164,7 +166,19 @@ func apply_now() -> void:
 	_corner.size = (rects[ScreenLayout.CORNER] as Rect2).size
 	_rects = rects
 	_apply_events_pane()
+	_apply_corner_pane()
 	layout_changed.emit()
+
+## The pane runs from the room's bottom right corner, solid from the corner's own top left.
+func _apply_corner_pane() -> void:
+	var stand := rect(ScreenLayout.CORNER)
+	if not _corner.visible or not stand.has_area():
+		_glass.clear_pane(CORNER_PANE)
+		return
+	var end := rect(ScreenLayout.ROOM).end
+	var pane_size := (end - stand.position) / (Vector2.ONE - GlassLayer.CORNER_LEAD)
+	_glass.set_pane(CORNER_PANE, Rect2(end - pane_size, pane_size), GlassLayer.corner_fades())
+
 
 func _apply_events_pane() -> void:
 	var rows := events_rect()

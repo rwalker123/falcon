@@ -1,5 +1,9 @@
 class_name HudExpeditionVocab
 
+## A party already walking home: the recall verb's face and why it cannot be pressed.
+const EXPEDITION_RETURNING_WORD := "Returning"
+const EXPEDITION_RETURNING_TOOLTIP := "Heading home — folds workers + provisions back on arrival."
+
 ## Expedition + action-status vocabulary. `STATUS_HINTS` embeds the `EXPEDITION_PHASE_*` keys, so the
 ## two families MUST live in one module (load-time cycle safety).
 

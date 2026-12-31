@@ -18,7 +18,8 @@ const RUNG_FX := preload("res://tools/ui_preview/fixtures_rung.gd")
 const TURN := 70
 const PANEL_RESERVER := &"band_panel"
 const NARROW_RESERVER := &"ask_narrow_probe"
-const NARROW_LEFT_RESERVE := 640.0
+## Includes the left column's width, which a stage screen does not have taken from it.
+const NARROW_LEFT_RESERVE := 1000.0
 const CHAPTER_CANVAS := Vector2i(1920, 1080)
 const ULTRAWIDE := Vector2i(3840, 1050)
 const ULTRAWIDE_SETTLE_FRAMES := 4

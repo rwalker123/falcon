@@ -262,6 +262,8 @@ signal belief_place_show_requested(x: int, y: int, holder_entity: int)
 signal roster_occupant_selected(kind: String, id: Variant)
 ## The screen's rects moved (`ScreenLayoutController`). `Main` forwards it to the map and the events.
 signal screen_layout_changed
+## The land panel let go of the selected hex (`✕`, Esc). `Main` forwards it to `MapView.release_selection`.
+signal selection_release_requested
 
 ## A CLIENT-SIDE note the player should see — an unanswered fork, a knowledge unlock, a command the
 ## transport could not seat. (Its first example was *"a refused quick-hunt"*, which retired with the
@@ -496,6 +498,8 @@ var _bandorders: BandOrdersController = null
 # connects to `begin_move_band`; a band's verbs go through `_bandpanel.dispatch_verb`). Constructed AFTER
 # `_bandpanel` — it dispatches into it and `_drawercompose`.
 var _drawer: SubjectDrawerController = null
+## The bottom panel over the map, and the detail card's open state.
+var _landpanel: LandPanelController = null
 var _warn_off: WarnOffController = null
 var _warn_places: WarnPlacesController = null
 # The BAND/EXPEDITION ATTENTION PRODUCERS + orb jump-routing (HUD decomposition). Owns the OTHER half
@@ -1235,7 +1239,11 @@ func _ready() -> void:
         subject_body, subject_scroll, left_dock_scroll, _targeting, _topbar)
     # The pending band verb's sheet lives in THIS drawer, so the panel controller — which owns the
     # sheet's builders and re-renders on every edit to it — is handed the drawer's redraw.
-    _bandpanel.set_drawer_rerender(func() -> void: _drawer.render_subject_drawer())
+    _bandpanel.set_drawer_rerender(func() -> void:
+        _drawer.render_subject_drawer()
+        # A verb's form may just have gone, which closes the card it opened.
+        if _landpanel != null:
+            _landpanel.request_refresh())
     # The sighted-army card's `Attack` opens the same attack mode the event dock's does.
     _drawer.army_attack_requested.connect(
         func(enemy: int) -> void: _order_of_battle.open_attack(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
@@ -1260,6 +1268,15 @@ func _ready() -> void:
     _load_hud_panel_prefs()
     _apply_hud_style()
     _setup_build_overlay()
+    # THE LAND PANEL: what is on the selected hex, over the map. The selection card above is its detail
+    # card, shown when asked for.
+    _landpanel = LandPanelController.new()
+    _landpanel.setup({"hud": self, "layout": _layout, "layout_root": layout_root, "selection": _selection,
+        "band_labor": _band_labor, "compose": _compose, "topbar": _topbar, "card": _selectioncard,
+        "drawer": _drawer, "drawercompose": _drawercompose, "bandpanel": _bandpanel,
+        "banddetail": _banddetail, "camp": _camp_story, "battles": _battles, "targeting": _targeting,
+        "tile_panel": tile_panel, "dock": left_dock_region})
+    _drawercompose.door_selection_changed.connect(_landpanel.request_refresh)
     # The selection drawer's Food/Morale labels are click-to-expand breakdown disclosures.
     _disclosures.wire_label(occupant_detail)
     # Re-cap the drawer whenever its content changes SIZE, whoever changed it — a stepper tick, a
@@ -1524,7 +1541,12 @@ func set_zoom_readout(zoom_factor: float) -> void:
 ## label reads as tabular cyan mono.
 func _connect_zoom_rail() -> void:
     if nav_backing != null:
-        nav_backing.add_theme_stylebox_override("panel", HudStyle.nav_backing_stylebox())
+        # The corner stands on the layout's glass, so the backing keeps its padding and draws nothing.
+        var clear := StyleBoxEmpty.new()
+        var backing := HudStyle.nav_backing_stylebox()
+        for side: int in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+            clear.set_content_margin(side, backing.get_margin(side))
+        nav_backing.add_theme_stylebox_override("panel", clear)
     HudStyle.apply_button(zoom_in_button2, "ghost")
     HudStyle.apply_button(zoom_out_button2, "ghost")
     HudStyle.apply_button(zoom_fit_button, "ghost")
@@ -1662,6 +1684,8 @@ func update_warn_off(section_variant: Variant) -> void:
     _bandpanel.refresh_dealings()
     _asks.sync()
     _selectioncard.refresh_people_marks()
+    if _landpanel != null:
+        _landpanel.request_refresh()
 
 ## **ASKS AND ANSWERS** (#844): the ask cards and the answers panel, wired to the dock's own answer handlers.
 func _build_dealing_asks() -> void:
@@ -1917,6 +1941,8 @@ func update_army(units: Variant) -> void:
     _order_of_battle.update_army(units)
     _battles.update_army(units)
     _camp_story.update_army(units)
+    if _landpanel != null:
+        _landpanel.request_refresh()
     _selectioncard.refresh_own_army()
     _selectioncard.refresh_rows()
 
@@ -1949,6 +1975,8 @@ func update_sighted_armies(list: Variant) -> void:
         _band_labor.set_sighted(list)
         _selectioncard.refresh_army(list)
         _selectioncard.refresh_rows()
+    if _landpanel != null:
+        _landpanel.request_refresh()
 
 ## The sighted set with each army's `camp_name` -- the band this people knows at its tile, `""` when none.
 ## `Main` hands the same list to the event dock, so every surface names an assembling army's camp alike.
@@ -2027,6 +2055,7 @@ func update_equipment_config(config_json: Variant) -> void:
     # The item NAMES ride to the Band panel, whose kit and tool lines name the short items.
     _bandpanel.set_item_display_names(_loadout.item_display_names())
     _drawer.set_item_display_names(_loadout.item_display_names())
+    _landpanel.set_item_names(_loadout.item_display_names())
     _supply.set_item_names(_loadout.item_display_names())
     _supply.set_item_count_names(_loadout.item_count_names())
     TradeLedger.set_item_names(_loadout.item_display_names())
@@ -2139,6 +2168,8 @@ func _refresh_tile_crew_counts() -> void:
         _selectioncard.refresh_rows()
     if _drawer != null:
         _drawer.refresh_land_crew()
+    if _landpanel != null:
+        _landpanel.request_refresh()
 
 func update_forage_patches(patches_variant: Variant) -> void:
     _band_labor.set_forage_patches(patches_variant)
@@ -2648,13 +2679,14 @@ func _apply_screen_layout() -> void:
     _refit_floating_cards()
     screen_layout_changed.emit()
 
-## The left column's cards start under the events, which stand in the room's top left.
+## The left column's detail card starts under the events, which stand in the room's top left, and under
+## a band panel docked over the top edge.
 func _apply_left_column_top_clearance() -> void:
     if left_dock_region == null:
         return
-    var clearance := 0.0
-    if _layout.events_height() > 0.0:
-        clearance = maxf(_layout.rect(ScreenLayout.EVENTS).end.y - _inset_top, 0.0)
+    var head := _layout.rect(ScreenLayout.EVENTS).end.y if _layout.events_height() > 0.0 \
+        else _layout.rect(ScreenLayout.ROOM).position.y
+    var clearance := maxf(head - _inset_top, 0.0)
     if _left_dock_margin_top == RIGHT_DOCK_MARGIN_UNCAPTURED:
         _left_dock_margin_top = left_dock_region.get_theme_constant(LEFT_DOCK_MARGIN_TOP)
     left_dock_region.add_theme_constant_override(LEFT_DOCK_MARGIN_TOP,
@@ -2860,6 +2892,10 @@ func _open_gates_card_at(tile_info: Dictionary) -> void:
 ## **"SEE THEIR ARMY ›"** on the warning and at-the-gates cards: put the map's selection on the army's hex, then light
 ## the SAME read-only enemy-army card the tile card's army row opens.
 func show_sighted_army(army: Dictionary) -> void:
+    # The army is shown on the map, and the panel gives way to a stage screen: the asking card goes to
+    # the orb's list first.
+    if _stage.showing_id() != "":
+        _stage.not_now(_stage.showing_id())
     alert_focus_requested.emit(int(army.get("x", 0)), int(army.get("y", 0)))
     _bandpanel.note_selection_occupant({})
     _selectioncard.show_sighted_army(army)
@@ -2982,6 +3018,8 @@ func _render_selection_panel(_tile_info: Dictionary, _unit_data: Dictionary, _he
     # lives in the controller (HUD decomposition Phase 2b); the DRAWER stays here (Phase 2c).
     _selectioncard.render(_selection.tile_info())
     _drawer.render_subject_drawer(from_selection)
+    if _landpanel != null:
+        _landpanel.refresh()
 
 ## The controller changed the lit subject via a roster/land CLICK. Re-render BOTH halves: close the
 ## compose sheet (a selection change invalidates the subject being composed, §15) then re-run the whole
@@ -2998,6 +3036,37 @@ func _hide_selection_card() -> void:
     if tile_panel != null:
         tile_panel.visible = false
     _hide_drawer_blocks()
+    if _landpanel != null:
+        _landpanel.refresh()
+
+# ---- the land panel and its detail card ----------------------------------------------------------
+
+## The detail card: every fact and row about the selection, shown when asked for.
+func set_detail_card_open(open: bool) -> void:
+    if _landpanel != null:
+        _landpanel.set_card_open(open)
+
+func is_detail_card_open() -> bool:
+    return _landpanel != null and _landpanel.is_card_open()
+
+func close_detail_card() -> void:
+    set_detail_card_open(false)
+
+func is_land_panel_open() -> bool:
+    return _landpanel != null and _landpanel.is_panel_open()
+
+func close_land_panel() -> void:
+    if _landpanel != null:
+        _landpanel.close_panel()
+
+## Let go of the selected hex: no tile, no occupant, nothing shown; the map drops its outline.
+func release_selection() -> void:
+    close_compose_sheet()
+    _selection.clear()
+    _bandpanel.note_selection_tile({})
+    _bandpanel.note_selection_occupant({})
+    _hide_selection_card()
+    selection_release_requested.emit()
 
 func _hide_drawer_blocks() -> void:
     if allocation_panel != null:
@@ -3236,23 +3305,20 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # An OPEN compose sheet re-renders IN PLACE against the fresh subject — it must not close on a
     # snapshot, or it would be unusable under autoplay (§15). It closes only if its subject is gone.
     _drawercompose.refresh_compose_sheet()
+    if _landpanel != null:
+        _landpanel.request_refresh()
 
 ## HOW WIDE THE HUD'S OWN FURNITURE IS ON EACH SIDE, inside whatever strip the docks have already
 ## reserved. A horizontal panel that spans the HUD's width draws over these — the event dock's bar
 ## does exactly that, reported live as a bar sitting on top of the `Turn N` / `Units` / `Pop`
 ## readouts — so it asks here and stops short of them.
 ##
-## **BOTH ARE AUTHORED, NOT MEASURED, and that is the whole point.** They read
-## `custom_minimum_size.x` off the scene's own regions, which no content can move: `PanelDock`
-## zeroes the dock stacks' horizontal minimum on construction, so a card cannot widen its column,
-## and the top-bar readout block carries an authored minimum of its own for the same reason. A bar
-## whose edge tracked a MEASURED width would jump every time the player selected a tile and the
-## selection card appeared, or the metrics string gained a digit — the same flicker rule that keeps
-## `BandCityPanel`'s reservation content-independent, and worse here, because an event arrives every
-## turn. `ui_preview` asserts the live rects never exceed these, so a scene edit that outgrows them
-## fails loudly instead of the bar quietly overlapping again.
+## **AUTHORED, NOT MEASURED**: a bar whose edge tracked a measured width would jump as cards came and
+## went. `ui_preview` asserts the live rects never exceed these.
 func left_column_width() -> float:
-    return left_dock_region.custom_minimum_size.x if left_dock_region != null else 0.0
+    # The left column holds only the detail card, which floats over the map on request: nothing else is
+    # pushed for it.
+    return 0.0
 
 ## The right side is ONE region now — the right dock. It was the wider authored minimum of a PAIR, the
 ## dock and the top-bar readout block above it (in Ray's report the readouts were the wider); the block
@@ -3401,8 +3467,6 @@ func left_column_ceiling() -> float:
 ## snapshot regardless so tracking the live width costs it nothing.
 func lateral_column_widths() -> Vector2:
     var lead: float = left_column_width()
-    if left_dock_region != null:
-        lead = maxf(lead, left_dock_region.get_global_rect().size.x)
     var trail: float = right_column_width()
     if right_dock_region != null and right_dock_region.visible:
         trail = maxf(trail, right_dock_region.get_global_rect().size.x)

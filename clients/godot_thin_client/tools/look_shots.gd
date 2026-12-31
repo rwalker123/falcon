@@ -34,11 +34,15 @@ const STORE_RUNGS: Array[String] = ["storage_pit", "granary", "storehouse"]
 const NONE := Vector2i(-1, -1)
 const NOTHING := "nothing"
 const RIVAL_ARMY := "rival_army"
+## The detail card open over a hex with several jobs, and a compose sheet hung from a column of the panel.
+const DETAIL_CARD := "detail_card"
+const COLUMN_SHEET := "column_sheet"
 
 ## The selections, in the order they are shot.
 const KINDS: Array[String] = [
 	NOTHING, "worked_farm", "several_jobs", "wood_or_stone", "bare_land", "water", "own_band",
 	"wild_herd", "pen", "store", "sacred_site", "rival_band", "remembered", "unexplored",
+	DETAIL_CARD, COLUMN_SHEET,
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY,
 ]
@@ -226,6 +230,9 @@ func _kinds_at(tile: Vector2i, farmed: Dictionary, dug: Dictionary, stores: Dict
 	jobs += 1 if stores.has(tile) else 0
 	if jobs >= SEVERAL_JOBS:
 		kinds.append("several_jobs")
+		kinds.append(DETAIL_CARD)
+	if farmed.has(tile) or dug.has(tile):
+		kinds.append(COLUMN_SHEET)
 	if occupants.is_empty() and deposits.is_empty() and not farmed.has(tile) and not stores.has(tile):
 		kinds.append("bare_land")
 	if stores.has(tile):
@@ -259,6 +266,13 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	if tile != NONE:
 		_select(tile, String(OCCUPANT_OF.get(kind, LAND)), kind)
 	await _settle()
+	_clear_the_screen()
+	var hud: HudLayer = _main.get("hud")
+	if kind == DETAIL_CARD:
+		hud.set_detail_card_open(true)
+	elif kind == COLUMN_SHEET:
+		_press_first_door(hud)
+	await _settle()
 	var image := _view.get_texture().get_image()
 	if image == null:
 		_fail("no picture (run windowed, never --headless)")
@@ -269,8 +283,28 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		_fail("could not write %s (%s)" % [path, error_string(error)])
 		return
 	print("%s: %s %s" % [TAG, path, "" if tile == NONE else str(tile)])
+	hud.close_compose_sheet()
+	hud.close_detail_card()
 	if kind == RIVAL_ARMY:
 		_press_escape()
+
+
+## The Telling's parchment and any stage screen waiting on the player would cover the subject.
+func _clear_the_screen() -> void:
+	var hud: HudLayer = _main.get("hud")
+	hud.stage().reset()
+	(hud.get("_telling") as TellingPanel).visible = false
+
+
+## Press the first column name that opens a sheet.
+func _press_first_door(hud: HudLayer) -> void:
+	var view: LandPanel = (hud.get("_landpanel") as LandPanelController).view
+	for column: Dictionary in view.model().get("columns", []):
+		var action: Dictionary = column.get("name_action", {})
+		if not action.is_empty():
+			view.action_requested.emit(action, view.column_control(String(column["id"])))
+			return
+	_fail("no column on this hex opens a sheet")
 
 
 func _press_escape() -> void:

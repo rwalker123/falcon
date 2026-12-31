@@ -17,7 +17,7 @@ What comes after the city. *Not built:* leadership currently stops at the city. 
 
 ## A new look for the screen
 
-The map fills the whole screen, with see-through panels over it. The biggest heading is whatever needs you most, a painting shows the ground you select, and the layout fits itself to small and very wide screens. *Not built.* (#1205)
+The map fills the whole screen, with see-through panels over it, and the biggest heading is whatever needs you most. *Partly built:* events stand at the top, and selecting a hex raises a panel with a painting of the ground. (#1205)
 
 ## Founding and seasonal camps
 

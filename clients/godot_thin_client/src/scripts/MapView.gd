@@ -3623,6 +3623,17 @@ func _rebuild_herd_markers(snapshot: Dictionary) -> void:
 		if entry is Dictionary:
 			herds.append((entry as Dictionary).duplicate(true))
 
+## Let go of the selected hex and whatever was picked on it (the land panel's `✕` and Esc). Silent: the
+## HUD asked, and has already cleared itself.
+func release_selection() -> void:
+	selected_unit_id = -1
+	selected_herd_id = ""
+	selected_army_key = ""
+	selected_battle_id = NO_BATTLE_ID
+	selected_tile = Vector2i(-1, -1)
+	cycle_index = 0
+	queue_redraw()
+
 ## Select a subject chosen from the HUD selection list (no hex click). `kind` is
 ## "unit" (id = entity_id int), "army" (id = `ArmyTree.occupant_key` String), "herd" (id = herd_id
 ## String) or **"land"** (no id — the tile itself). Sets `selected_unit_id`/`selected_army_key`/

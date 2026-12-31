@@ -377,6 +377,11 @@ func _show(sighted: Array, tile: Vector2i, frame: String) -> void:
 	h._hud._selection.clear()
 	h._hud.show_tile_selection(_tile(tile))
 	await h._settle()
+	# The card gives way to a stage screen, so a warning the sighting raised is put aside first.
+	var stage: StageController = h._hud.stage()
+	while stage.showing_id() != "":
+		stage.not_now(stage.showing_id())
+		await h._settle()
 	await h._save(frame)
 
 func _card() -> Control:

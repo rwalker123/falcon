@@ -5795,6 +5795,29 @@ func _emit_work_assign(band: Dictionary, model: Dictionary, workers: int,
         not follows and SourceForecast.leave_kill_for_floor(bool(model.get("leave_kill", false)),
             sent_floor))
 
+## **SET A WORKED SOURCE'S MAX** — the land panel's stepper. It restates the row with the new count through
+## `_emit_work_assign`, so floor, kit, take selection and the rest ride along exactly as on the board.
+func set_source_max(band: Dictionary, kind: String, x: int, y: int, herd_id: String, material: String,
+        max_workers: int) -> void:
+    var model: Dictionary = {}
+    var floor := RESTATE_STANDING_FLOOR
+    var species := RESTATE_STANDING_SPECIES
+    if kind == HudConst.LABOR_KIND_EXTRACT:
+        var key := _band_labor.pending_key(kind, x, y, herd_id, material)
+        model = (_band_labor.effective_worker_map(band).get(key, {}) as Dictionary).duplicate()
+        model.merge({"kind": kind, "x": x, "y": y, "herd_id": herd_id}, true)
+        var deposit := _band_labor.find_deposit(x, y, material)
+        # A finite seam's sheet names no floor, so this one names none either.
+        if not HudDepositVocab.renews(deposit):
+            floor = SourceForecast.FLOOR_UNNAMED
+        # On an extract row the `species` token is the material.
+        species = material
+    else:
+        model = source_strip_row(band, kind, x, y, herd_id, material).get("row", {})
+    if model.is_empty():
+        return
+    _emit_work_assign(band, model, max_workers, floor, species)
+
 ## Jump the map to a worked source — a fixed forage tile, or a herd at its LIVE (migrated) tile.
 func _focus_work_source(model: Dictionary) -> void:
     if String(model.get("kind", "")) == SourceForecast.LABOR_KIND_HUNT:

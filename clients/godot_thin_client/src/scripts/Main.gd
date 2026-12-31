@@ -513,6 +513,8 @@ func _ready() -> void:
             hud.connect("next_turn_requested", Callable(self, "_on_hud_next_turn"))
         if hud.has_signal("roster_occupant_selected") and not hud.is_connected("roster_occupant_selected", Callable(self, "_on_hud_roster_occupant_selected")):
             hud.connect("roster_occupant_selected", Callable(self, "_on_hud_roster_occupant_selected"))
+        if hud.has_signal("selection_release_requested") and not hud.is_connected("selection_release_requested", Callable(self, "_on_hud_selection_release_requested")):
+            hud.connect("selection_release_requested", Callable(self, "_on_hud_selection_release_requested"))
     if inspector != null and inspector.has_method("set_turn_advance_observer"):
         inspector.call("set_turn_advance_observer", Callable(self, "_on_inspector_turn_advanced"))
     if inspector != null and inspector.has_method("attach_map_view"):
@@ -1579,6 +1581,11 @@ func _on_hud_roster_occupant_selected(kind: String, id: Variant) -> void:
 # The shortcut fired on the INSPECT gesture and committed the band's whole idle pool with no
 # confirmation and no useful-crew cap; the signal, this forward, its `connect` above and
 # `Hud.quick_assign_hunters` were removed together.
+
+## The land panel let go of the hex: the map drops its outline and occupant.
+func _on_hud_selection_release_requested() -> void:
+    if map_view != null and map_view.has_method("release_selection"):
+        map_view.call("release_selection")
 
 func _on_map_selection_cleared() -> void:
     _hud_invoke("clear_selection")
@@ -3838,12 +3845,15 @@ const ESC_KNOWLEDGE_DETAIL := "knowledge_detail"
 ## a knowledge reading are all INSIDE or ABOVE a stage card) and ahead of the pause menu. `ESC_ORDER_OF_BATTLE` is only the
 ## order of battle's INNER steps (a rename, a chooser, the muster list, a send mode); the view itself leaves by Back.
 const ESC_STAGE_BACK := "stage_back"
+const ESC_DETAIL_CARD := "detail_card"
+const ESC_LAND_PANEL := "land_panel"
 const ESC_PAUSE := "pause"
 
 static func escape_claimant(pause_open: bool, compose_open: bool, targeting: bool,
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
         stage_open: bool = false, order_of_battle_open: bool = false,
-        supply_sheet_open: bool = false, leader_sheet_open: bool = false) -> String:
+        supply_sheet_open: bool = false, leader_sheet_open: bool = false,
+        detail_card_open: bool = false, land_panel_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if compose_open:
@@ -3864,6 +3874,11 @@ static func escape_claimant(pause_open: bool, compose_open: bool, targeting: boo
         return ESC_KNOWLEDGE_DETAIL
     if stage_open:
         return ESC_STAGE_BACK
+    # The land panel goes in two steps: its detail card, then the panel and the hex.
+    if detail_card_open:
+        return ESC_DETAIL_CARD
+    if land_panel_open:
+        return ESC_LAND_PANEL
     return ESC_PAUSE
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -3883,7 +3898,9 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_stage_open") and bool(hud.call("is_stage_open")),
             hud != null and hud.has_method("order_of_battle_has_escape_step") and bool(hud.call("order_of_battle_has_escape_step")),
             hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")),
-            hud != null and hud.has_method("is_leader_sheet_open") and bool(hud.call("is_leader_sheet_open")))
+            hud != null and hud.has_method("is_leader_sheet_open") and bool(hud.call("is_leader_sheet_open")),
+            hud != null and hud.has_method("is_detail_card_open") and bool(hud.call("is_detail_card_open")),
+            hud != null and hud.has_method("is_land_panel_open") and bool(hud.call("is_land_panel_open")))
         match claimant:
             ESC_RESUME:
                 # A nested menu surface (the Manuals reader) closes first; the menu itself only
@@ -3917,6 +3934,12 @@ func _unhandled_input(event: InputEvent) -> void:
                 get_viewport().set_input_as_handled()
             ESC_STAGE_BACK:
                 hud.call("stage_back")
+                get_viewport().set_input_as_handled()
+            ESC_DETAIL_CARD:
+                hud.call("close_detail_card")
+                get_viewport().set_input_as_handled()
+            ESC_LAND_PANEL:
+                hud.call("close_land_panel")
                 get_viewport().set_input_as_handled()
             _:
                 _show_pause_menu()

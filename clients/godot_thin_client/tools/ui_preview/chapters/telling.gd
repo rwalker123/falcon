@@ -24,7 +24,7 @@ const MEDIA := ["oral", "painted", "written"]
 ## The window the player's ultrawide gives, and the sizes the surface must clear the turn orb at.
 const WIDE_CANVAS := Vector2i(3840, 1050)
 ## A window where the outfitting card crosses the picture's edge and stops short of its writing.
-const EDGE_CANVAS := Vector2i(2130, 900)
+const EDGE_CANVAS := Vector2i(1770, 900)
 const ORB_CANVASES := [Vector2i(1152, 720), Vector2i(1920, 1080), Vector2i(3840, 1050)]
 ## A card docked on the right, as the Band/City panel is.
 const DOCKED_WIDTH := 420.0

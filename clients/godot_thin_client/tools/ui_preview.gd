@@ -100,6 +100,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/stage_fit.gd",
 	"res://tools/ui_preview/chapters/logistics_militia.gd",
 	"res://tools/ui_preview/chapters/screen_layout.gd",
+	"res://tools/ui_preview/chapters/land_panel.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in
@@ -286,6 +287,11 @@ var _floor_chart_drawn_patch := {}
 ## The harness's ONE gate into the HUD for a source fixture: everything goes through `ForageFx.floorify`
 ## first, so no state can accidentally hand the panel a retired per-stance table (which would render
 ## as a silent zero rather than as a failure).
+## **THE DETAIL CARD IS SHOWN ON REQUEST** (the land panel is what a selection shows). A chapter that reads
+## the card's rows or presses its doors opens it here; `land_panel.gd` closes it to walk the panel alone.
+func _open_detail_card() -> void:
+	_hud.set_detail_card_open(true)
+
 func _show_herd(herd: Dictionary) -> void:
 	_hud.show_herd_selection(ForageFx.floorify(herd))
 
@@ -516,6 +522,10 @@ func _ready() -> void:
 	# and phase 0 is the breath's trough (alpha 0.30 / radius 44 of a 0.30..0.85 / 44..47 range), i.e.
 	# a deterministic frame whose subject has faded to its faintest. Set once; nothing resets it.
 	_hud.turn_orb._pulse_time = TurnOrb.PULSE_PERIOD * TURN_ORB_PULSE_MIDPOINT_FRACTION
+
+	# The walk reads the detail card's rows and doors, so it is opened here; it stays open from hex to hex.
+	LandPanel.cross_fade = false
+	_open_detail_card()
 
 	# The Tile-card Climate band is driven by the sim's PUBLISHED cut points, which the live
 	# client adopts from the snapshot's overlays (MapSection.climateBands) via MapView. This

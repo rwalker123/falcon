@@ -61,7 +61,8 @@ const PANEL_RESERVER := &"band_panel"
 ## The window this chapter's frames are drawn at; it never inherits the one before it.
 const CHAPTER_CANVAS := Vector2i(1920, 1080)
 const NARROW_RESERVER := &"warn_narrow_probe"
-const NARROW_LEFT_RESERVE := 640.0
+## Includes the left column's width, which a stage screen does not have taken from it.
+const NARROW_LEFT_RESERVE := 1352.0
 const EDGE_EPSILON := 0.5
 const OUR_COLOR := Color(0.93, 0.31, 0.62)
 const BIG_GRID_WIDTH := 96

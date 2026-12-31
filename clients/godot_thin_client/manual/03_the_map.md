@@ -52,17 +52,24 @@ Click a tile to select what is on it. If more than one thing is there, click the
 
 A bar along the bottom of the map lists the band's kinds of work (and a Trade chip when it trades, naming the goods coming in and going out), each with its hands, how fully staffed it is and its income per turn. The food chip shows what the stores gain or lose each turn after the band has eaten (*−0.72 food*, amber when it is falling); point at it for what the hands bring in and what the band eats. Point at one to light up just that kind on the map, click it to keep it lit, and hold the eye button to hide the overlay while you look at the ground.
 
-## The tile panel
+## The panel for a hex
 
-The selected tile's card is titled with its coordinates. Across its top are condition chips:
+Click a hex and a panel rises along the foot of the map, over a painting of that ground. It closes with **✕**, or with **Esc**.
 
-- **Sight** — whether you can see this tile now
-- **Habitability** — how well people can live here
-- **Climate** — the biome and temperature, for example *Boreal · 2.0 °C*. A ⚠ marks cold or heat that kills people
+Its heading names what you have selected. When more than one thing is on the hex, the others stand beside it in fainter letters: click a name to select it, or click the hex again. The land's name is followed by a few words about it.
 
-Below that is a list of what is here — the land, bands and wildlife — and a drawer with details for whichever one you have selected.
+Under the heading are up to five columns, each one job or thing on the hex: the plants, wood, stone, stores, a sacred site, a road, grazing, a herd. A column whose job is in danger comes first and is written in red (*lost in 2 turns*, *10 sleds short*). What does not fit stands behind **N more**.
 
-In the land's details, a row you can put people to work on (Foraging, Wood, Stone, a road, Food stores) ends in a small worker figure and a **›**. A number between them is how many people work there now; with no number, nobody does, and the figure is dimmer. Hovering a row lights it, shows the pointing hand and turns the figure and **›** blue. Click the row to choose who works it. These work rows come first, together, with Grazing directly under them; a thin dashed rule then separates them from the land's facts (height, rivers, sacred site; the height and sacred site bars are drawn the same length, the bar first, then its number or words). A sacred site your people can work sits with the work rows. The Sacred site row's bar colours its filled blocks by where the belief came from (the dead, gatherings, a monument), and hovering the row names the sources.
+- **The big figure** is how many people work it, and the words beside it say what is there.
+- **Click a column's name** to choose who works it.
+- **At most − +** sets the most people your band may put on that job. It shows when one band works the job and you send its people yourself.
+- **Point at a column** for the rest of what is known about it.
+
+Selecting your band shows its people, hands free, food, morale and output, with **move it**, **scout**, **send a trade party** and **found a new band** beside its name. A herd shows its size, what it could give and what it could become, with **Hunt**. Another people's band or army shows only what you know of it.
+
+Click the heading to open the **details card** above the panel, with everything about the hex: every fact, the list of what is there, and the orders for the one you picked. Click the heading again, or press **Esc**, to close it.
+
+On ground you only remember, the panel says *remembered* and gives what the ground can hold, not what is there now. On unexplored ground it says *Unexplored*.
 
 ## Travel
 
