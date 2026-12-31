@@ -29,11 +29,15 @@ var _targeting: TargetingController = null
 var _tile_panel: PanelCard = null
 var _dock: MarginContainer = null
 var _dock_bottom_margin := 0
+var _card_look: DetailCardLook = null
 var _item_names: Dictionary = {}
 
 var _card_open := false
 ## The card was opened to hold a band verb's form, and closes when the form goes.
 var _card_from_verb := false
+## How many times the facts were read and the panel laid out; a harness reads both.
+var refresh_count := 0
+var place_count := 0
 var _queued := false
 var _facts: Dictionary = {}
 
@@ -66,6 +70,12 @@ func setup(parts: Dictionary) -> void:
 	_tile_panel.visible = false
 	_dock.visible = false
 	_layout.layout_changed.connect(_place)
+	_layout.panel_allowed_changed.connect(func(_allowed: bool) -> void: refresh())
+	_card_look = DetailCardLook.new()
+	_card_look.name = "DetailCardLook"
+	_hud.add_child(_card_look)
+	_card_look.setup(_tile_panel, _layout.glass())
+	_card_look.close_requested.connect(func() -> void: set_card_open(false))
 
 
 func set_item_names(names: Dictionary) -> void:
@@ -89,6 +99,9 @@ func set_card_open(open: bool) -> void:
 	if not open:
 		_card_from_verb = false
 		_dcc.close_compose_sheet()
+		# The heading closes the card and the verb's form standing in it, both.
+		if _bandpanel.has_pending_verb():
+			_bandpanel.close_verb_form()
 	_sync_card()
 	if open and not _selection.tile_info().is_empty():
 		_drawer.fit_subject_drawer(true)
@@ -107,7 +120,13 @@ func request_refresh() -> void:
 	if _queued:
 		return
 	_queued = true
-	refresh.call_deferred()
+	_run_queued.call_deferred()
+
+
+## A pass that ran in between has already answered the request.
+func _run_queued() -> void:
+	if _queued:
+		refresh()
 
 
 func refresh() -> void:
@@ -120,11 +139,14 @@ func refresh() -> void:
 	var open := not _selection.tile_info().is_empty()
 	_layout.set_panel_open(open)
 	_sync_card()
-	view.visible = open and _layout.panel_allowed()
-	if not view.visible:
-		_layout.glass().clear_pane(V.PANE)
-		return
-	_facts = _gather()
+	refresh_count += 1
+	# The facts are read even while a stage screen hides the panel, so closing it never shows old ones.
+	if open:
+		_facts = _gather()
+		var tile := _selection.tile_info()
+		_card_look.set_heading(String(_facts.get("heading", "")),
+			V.HEX % [int(tile.get("x", -1)), int(tile.get("y", -1))])
+		_card_look.queue_dress()
 	_place()
 
 
@@ -138,6 +160,7 @@ func _place() -> void:
 	if not shown:
 		_layout.glass().clear_pane(V.PANE)
 		return
+	place_count += 1
 	var panel := _layout.rect(ScreenLayout.PANEL)
 	view.place(panel, _layout.rect(ScreenLayout.PANEL_TEXT))
 	_layout.glass().set_pane(V.PANE, panel, GlassLayer.bottom_panel_fades())
@@ -149,6 +172,7 @@ func _sync_card() -> void:
 	var shown := _card_open and _layout.panel_allowed() and not _selection.tile_info().is_empty()
 	_tile_panel.visible = shown
 	_dock.visible = shown
+	_layout.set_card_shown(shown)
 	if not shown:
 		return
 	var sheet := _layout.rect(ScreenLayout.SHEET)
@@ -175,11 +199,32 @@ func _gather() -> Dictionary:
 			facts = _battle_facts(_selection.battle())
 		_:
 			facts = _land_facts(tile)
+	var deadly := _deadly_climate(tile, facts)
+	if not deadly.is_empty():
+		facts["quiet"] = [deadly] + (facts.get("quiet", []) as Array)
 	var names := _names(facts)
 	if names.size() > 1:
 		facts["names"] = names
+	# Anything with no painting of its own stands on the ground's; unexplored ground has none.
+	if (facts.get("painting", {}) as Dictionary).is_empty() and String(facts.get("kind", "")) != V.KIND_UNEXPLORED:
+		facts["painting"] = LandPanelModel.land_painting(int(tile.get("terrain_id", -1)), false, false)
 	facts["heading_action"] = {V.ACTION: V.ACT_MORE, "toggle": true}
 	return facts
+
+
+## The warning a climate that kills carries, `{}` elsewhere. It goes first on the heading line, so a narrow
+## line never drops it, for the ground and for the player's own people on it.
+func _deadly_climate(tile: Dictionary, facts: Dictionary) -> Dictionary:
+	var kind := String(facts.get("kind", ""))
+	if not [V.KIND_LAND, V.KIND_REMEMBERED, V.KIND_PARTY, V.KIND_BAND].has(kind):
+		return {}
+	for chip: Dictionary in _card.chip_descriptors(tile):
+		if String(chip["key"]) != "climate" or String(chip["tooltip"]) == "":
+			continue
+		var words := String(chip["text"]).trim_prefix(HudSelectionVocab.CHIP_CLIMATE_LETHAL_PREFIX)
+		return _quiet(_climate_words(words, facts.get("quiet", []) as Array), LookStyle.Tone.DANGER,
+			String(chip["tooltip"]))
+	return {}
 
 
 ## The names on the hex in the order clicking it again steps through: bands, armies, battles, herds, land.
@@ -193,17 +238,30 @@ func _names(facts: Dictionary) -> Array:
 		var id := int(unit.get("entity", -1))
 		out.append(_name_entry(HudFormat.band_name(unit), "unit", id,
 			subject == HudSelectionState.SUBJECT_UNIT and int(_selection.unit().get("entity", -1)) == id))
-	if ArmyTree.is_force(force):
-		for member: Dictionary in force:
-			var number := int(member.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
-			out.append(_name_entry(String(member.get(HudArmyVocab.SIGHTED_NAME_KEY, "")), "force_unit", number,
-				false))
 	for row: Dictionary in _card.armies_here():
 		var lit := subject == HudSelectionState.SUBJECT_ARMY \
 			and ArmyTree.occupant_key(_selection.army()) == ArmyTree.occupant_key(row)
-		if ArmyTree.is_force(force) and lit:
+		if not lit or String(row.get("side", "")) == HudArmyVocab.SIDE_OWN:
+			out.append(_name_entry(String(row["name"]), "army", row, lit))
 			continue
-		out.append(_name_entry(String(row["name"]), "army", row, lit))
+		# The lit army is named by its own heading. A force, or the force one opened unit belongs to, stays
+		# in reach: the force by its title, each of its units by name.
+		var members := force if ArmyTree.is_force(force) else _card.force_members_of(_selection.army())
+		if not ArmyTree.is_force(members):
+			out.append(_name_entry(String(facts.get("heading", "")), "army", row, true))
+			continue
+		var open_unit := 0
+		if ArmyTree.is_force(force):
+			out.push_front(_name_entry(String(facts.get("heading", "")), "army", row, true))
+		else:
+			open_unit = int(_selection.army().get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
+			out.append(_name_entry(String(facts.get("heading", "")), "army", row, true))
+			out.append(_name_entry(ForceCard.title_of(members), "army", row, false))
+		for member: Dictionary in members:
+			var number := int(member.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
+			if number != open_unit:
+				out.append(_name_entry(String(member.get(HudArmyVocab.SIGHTED_NAME_KEY, "")), "force_unit",
+					number, false))
 	for row: Dictionary in _card.battles_here():
 		out.append(_name_entry(String(row["title"]), "battle", row,
 			subject == HudSelectionState.SUBJECT_BATTLE and int(_selection.battle().get("id", 0)) == int(row["id"])))
@@ -225,6 +283,15 @@ func _name_entry(text: String, kind: String, payload: Variant, lit: bool) -> Dic
 func _quiet(text: String, tone: LookStyle.Tone = LookStyle.Tone.QUIET, tooltip: String = "",
 		action: Dictionary = {}) -> Dictionary:
 	return {"text": text, "tone": tone, "tooltip": tooltip, "action": action}
+
+
+## Another people's name, a link only where the hex's sources say there is something to open.
+func _people_word(people: int, hex: Vector2i) -> Dictionary:
+	var action := {}
+	for entry: Dictionary in _card.peoples_on(hex):
+		if int(entry["people"]) == people and bool(entry["link"]):
+			action = {V.ACTION: V.ACT_PEOPLE, "people": people, "hex": hex}
+	return _quiet(FactionMark.faction_name(people), LookStyle.Tone.QUIET, "", action)
 
 
 func _people_quiet(out: Array) -> void:
@@ -259,10 +326,6 @@ func _land_facts(tile: Dictionary) -> Dictionary:
 			quiet.append(_quiet(String(chips[key]["text"])))
 	if int(tile.get("river_edges", 0)) != 0:
 		quiet.append(_quiet(V.BY_A_RIVER))
-	if chips.has("climate") and chips["climate"]["tooltip"] != "":
-		quiet.append(_quiet(_climate_words(String(chips["climate"]["text"]).trim_prefix(
-			HudSelectionVocab.CHIP_CLIMATE_LETHAL_PREFIX), quiet), LookStyle.Tone.DANGER,
-			String(chips["climate"]["tooltip"])))
 	_people_quiet(quiet)
 	var columns: Array = []
 	var farmed := false
@@ -330,7 +393,9 @@ func _job_rows(kind: String, x: int, y: int, herd_id: String, material: String,
 		never_renews: bool) -> Dictionary:
 	var out := {"kit_short": "", "chief": "", "stepper": {}}
 	var bands := _bands_on(kind, x, y, herd_id, material)
+	var by_need := false
 	for band: Dictionary in bands:
+		by_need = by_need or bool(band_need_row(band, kind, herd_id))
 		var assignment := _assignment(band, kind, x, y, herd_id, material)
 		var short := HudOrdersVocab.row_kit_short(
 			assignment.get(SourceForecast.ASSIGNMENT_KIT_TOE_KEY, []) as Array, _item_names)
@@ -338,7 +403,8 @@ func _job_rows(kind: String, x: int, y: int, herd_id: String, material: String,
 			out["kit_short"] = HudOrdersVocab.kit_items_text(short)
 		if out["chief"] == "" and bool(assignment.get(HudOrdersVocab.ROW_CHIEF_OWNED_KEY, false)):
 			out["chief"] = V.SENDS_THEM % _chief_sends(band)
-	if bands.size() != 1 or out["chief"] != "":
+	# A need row holds no standing workers, so there is no count to set.
+	if bands.size() != 1 or out["chief"] != "" or by_need:
 		return out
 	var band: Dictionary = bands[0]
 	var key := _band_labor.pending_key(kind, x, y, herd_id, material)
@@ -350,6 +416,21 @@ func _job_rows(kind: String, x: int, y: int, herd_id: String, material: String,
 		"action": {V.ACTION: V.ACT_STEP, "kind": kind, "x": x, "y": y, "herd_id": herd_id,
 			"material": material, "band": int(band.get("entity", -1)), "value": value, "upper": upper,
 			"floor": floor_workers}}
+	return out
+
+
+## Whether this band hunts the herd by need (`move_with_herd`).
+func band_need_row(band: Dictionary, kind: String, herd_id: String) -> bool:
+	return kind == SourceForecast.LABOR_KIND_HUNT and _band_labor.move_with_herd_for_hunt(band, herd_id)
+
+
+## The hunt by need on a herd: `{need, out}`, out the hands going next turn.
+func _need_hunt(herd_id: String) -> Dictionary:
+	var out := {"need": false, "out": 0}
+	for band: Variant in _bands():
+		if band is Dictionary and band_need_row(band, SourceForecast.LABOR_KIND_HUNT, herd_id):
+			out["need"] = true
+			out["out"] += int(_band_labor.hunt_assignment_of(band, herd_id).get("muster_crew", 0))
 	return out
 
 
@@ -460,10 +541,7 @@ func _deposit_column(working: Dictionary, remembered: bool) -> Dictionary:
 	var ladder := _deposit_ladder()
 	var tile := HudDepositVocab.tile_of(working)
 	var material := HudDepositVocab.material_of(working)
-	var name := HudDepositVocab.ladder_rung_name(ladder, HudDepositVocab.rung_of(working))
-	if HudDepositVocab.rung_of(working).get_slice(":", 1) == V.GATHERING_RUNG \
-			or HudDepositVocab.rung_of(working) == V.GATHERING_RUNG:
-		name = V.NAME_LOOSE_STONE
+	var name := HudDepositVocab.ground_name(ladder, HudDepositVocab.rung_of(working))
 	var id := "deposit:%s" % material
 	var capacity := HudDepositVocab.capacity_of(working)
 	if remembered:
@@ -600,9 +678,7 @@ func _unit_facts(unit: Dictionary) -> Dictionary:
 	if not HudConst.is_player_unit(unit):
 		var faction := int(unit.get("faction", HudConst.NO_FACTION_ID))
 		var tile := _selection.tile_info()
-		quiet.append(_quiet(FactionMark.faction_name(faction), LookStyle.Tone.QUIET, "",
-			{V.ACTION: V.ACT_PEOPLE, "people": faction,
-				"hex": Vector2i(int(tile.get("x", -1)), int(tile.get("y", -1)))}))
+		quiet.append(_people_word(faction, Vector2i(int(tile.get("x", -1)), int(tile.get("y", -1)))))
 		quiet.append(_quiet(String(HudFormat.settlement_stage_view(unit)["label"])))
 		return {"kind": V.KIND_FOREIGN, "heading": HudFormat.band_name(unit), "quiet": quiet,
 			"columns": columns, "painting": painting}
@@ -614,9 +690,7 @@ func _unit_facts(unit: Dictionary) -> Dictionary:
 	columns.append(LandPanelModel.column("free", V.HANDS_FREE, {"figure": str(idle), "side": V.FREE_OF % working,
 		"bar": LandPanelModel.bar(idle, working)}))
 	var turns := float(unit.get("turns_of_food", BandFoodStatus.UNLIMITED_TURNS))
-	var food_words := V.FOOD_PLENTY
-	if BandFoodStatus.is_limited(turns):
-		food_words = V.TURN_ONE if int(turns) == 1 else V.TURNS % int(turns)
+	var food_words := DetailFormat.food_turns_text(turns) if BandFoodStatus.is_limited(turns) else V.FOOD_PLENTY
 	columns.append(LandPanelModel.column("food", V.FOOD, {"figure": food_words,
 		"figure_tone": LookStyle.Tone.DANGER if BandFoodStatus.is_critical(turns) else LookStyle.Tone.INK,
 		"rank": V.RANK_DANGER if BandFoodStatus.is_critical(turns) else V.RANK_PLAIN}))
@@ -826,19 +900,17 @@ func _herd_facts(selected: Dictionary) -> Dictionary:
 	var crew := _card.herd_site_crew(herd)
 	var rows := _job_rows(SourceForecast.LABOR_KIND_HUNT, int(herd.get("x", -1)), int(herd.get("y", -1)),
 		herd_id, "", false)
+	var workers := _herd_workers(herd, herd_id, crew, rows)
+	if not workers.is_empty():
+		columns.append(workers)
 	if biomass > 0.0:
 		var count := head if head != SourceForecast.ANIMAL_COUNT_NONE else roundi(biomass)
 		var ceiling := cap_head if head != SourceForecast.ANIMAL_COUNT_NONE else roundi(capacity)
-		var rate := _food_rate(SourceForecast.LABOR_KIND_HUNT, int(herd.get("x", -1)), int(herd.get("y", -1)),
-			herd_id)
 		columns.append(LandPanelModel.column("herd", V.HERD, {"figure": str(count),
 			"side": V.LAND_FEEDS % ceiling if ceiling > 0 else "",
 			"side_short": V.LAND_FEEDS_SHORT % ceiling if ceiling > 0 else "",
 			"bar": LandPanelModel.bar(count, ceiling) if ceiling > 0 else {},
-			"stepper": rows["stepper"],
-			"note": String(rows["chief"]) if rows["chief"] != "" else (
-				V.FOOD_A_TURN % SourceForecast.format_signed(rate) if rate >= SourceForecast.FOOD_FLOW_MIN else ""),
-			"rank": LandPanelModel.work_rank(false, crew, true)}))
+			"rank": V.RANK_WORKED if not workers.is_empty() else LandPanelModel.work_rank(false, 0, true)}))
 	var gives := _herd_gives(herd)
 	if gives["food"] > 0.0 or not (gives["goods"] as Array).is_empty():
 		columns.append(LandPanelModel.column("gives", V.COULD_GIVE, {
@@ -854,12 +926,50 @@ func _herd_facts(selected: Dictionary) -> Dictionary:
 	if not next.is_empty():
 		columns.append(next)
 	var verbs: Array = []
-	if _dcc.herd_compose_available(herd):
+	# A worked herd is opened by its workers' name, so the heading line does not say it twice.
+	if _dcc.herd_compose_available(herd) and workers.is_empty():
 		verbs.append(_verb(V.HERDERS if _dcc.herd_is_managed(herd) else V.HUNT,
 			{V.ACTION: V.ACT_HERD, "herd": herd_id}, true, "",
 			_dcc.is_compose_sheet_open() and _compose.kind() == ComposeState.KIND_HERD))
 	return {"kind": V.KIND_HERD, "heading": species, "quiet": quiet, "columns": columns, "verbs": verbs,
 		"painting": HudPaintingVocab.for_herd(String(herd.get("label", species)), RungQuotes.is_enclosed(herd))}
+
+
+## The people on a herd or pen (`{}` when none of ours are): hands, what a pen needs, who sends them or what
+## they bring, with the sheet on the name.
+func _herd_workers(herd: Dictionary, herd_id: String, crew: int, rows: Dictionary) -> Dictionary:
+	var by_need := _need_hunt(herd_id)
+	if crew <= 0 and not bool(by_need["need"]):
+		return {}
+	var rate := _food_rate(SourceForecast.LABOR_KIND_HUNT, int(herd.get("x", -1)), int(herd.get("y", -1)),
+		herd_id)
+	var needed := int(herd.get("herders_needed", 0))
+	var lines: Array[String] = [_card.herd_site_words(herd)]
+	var note := String(rows["chief"])
+	if needed > 0:
+		var needs := V.NEEDS_KEEPERS % needed
+		lines.append(needs)
+		if note == "":
+			note = needs
+	if note == "" and rate >= SourceForecast.FOOD_FLOW_MIN:
+		note = V.FOOD_A_TURN % SourceForecast.format_signed(rate)
+	var door := {}
+	if _dcc.herd_compose_available(herd):
+		door = {V.ACTION: V.ACT_HERD, "herd": herd_id}
+	var job := {"id": "workers",
+		"name": HudComposeVocab.HERD_CREW_LABEL if _dcc.herd_is_managed(herd) else HudComposeVocab.HUNT_CREW_LABEL,
+		"crew": crew, "kit_short": rows["kit_short"], "note": note, "name_action": door,
+		"stepper": rows["stepper"], "tooltip": HudFormat.join_tooltip_lines(lines)}
+	# Builders with nobody hunting: the figure is theirs, and says so.
+	if crew > 0 and _card.herd_site_hunters(herd) <= 0:
+		job["stock"] = V.CREW_BUILDING
+	if bool(by_need["need"]):
+		# The sheet's own words for a need row: how many are out, or that it hunts when needed.
+		var out := int(by_need["out"])
+		job["has_crew"] = crew + out > 0
+		job["crew"] = crew + out
+		job["stock"] = V.NEED_OUT if out > 0 else V.NEED_WAITING
+	return LandPanelModel.job_column(job)
 
 
 ## Food a turn at the food peak, and what else a kill gives.
@@ -876,18 +986,29 @@ func _herd_gives(herd: Dictionary) -> Dictionary:
 	return {"food": food, "goods": goods}
 
 
-## The rung above, or a pen's keepers and feed once it stands.
+## Where a pen's feed came from, in plain words (`DetailFormat.pen_feed_value`'s rule: what the pasture did not
+## give of what arrived came from stores).
+func _feed_source(herd: Dictionary) -> String:
+	var pasture := float(herd.get("pen_pasture_fraction", 0.0))
+	if pasture >= DetailFormat.PEN_PASTURE_COVERS_ALL - PenStatus.FED_EPSILON:
+		return V.FROM_PASTURE
+	var pasture_percent := roundi(pasture * HudConst.PROGRESS_PERCENT_SCALE)
+	if float(herd.get("fodder_draw", 0.0)) < SourceForecast.FODDER_FLOW_MIN:
+		return V.FROM_PASTURE if pasture_percent > 0 else V.NOTHING_TO_EAT
+	if pasture_percent <= 0:
+		return V.FROM_STORES
+	var fed_percent := roundi(PenStatus.fed_fraction(herd) * HudConst.PROGRESS_PERCENT_SCALE)
+	return V.FROM_BOTH % [pasture_percent, maxi(0, fed_percent - pasture_percent)]
+
+
+## The rung above, or a pen's feed once it stands.
 func _herd_next(herd: Dictionary) -> Dictionary:
 	if RungQuotes.is_enclosed(herd):
 		var starving := PenStatus.is_starving(PenStatus.fed_fraction(herd))
 		var feed := DetailFormat.pen_feed_value(herd)
-		var keepers := int(herd.get("herders_needed", 0))
-		var keeper_words := V.KEEPER_ONE if keepers == 1 else V.KEEPERS % keepers
-		var sources := feed.get_slice(V.FEED_SPLIT, 1).split(V.FEED_PARTS)
 		return LandPanelModel.column("pen", V.PEN_FEED, {
 			"figure": V.PERCENT % roundi(PenStatus.fed_fraction(herd) * HudConst.PROGRESS_PERCENT_SCALE),
-			"side": sources[0], "side_short": "", "tooltip": feed,
-			"note": keeper_words if keepers > 0 else "",
+			"side": V.FED, "tooltip": feed, "note": _feed_source(herd),
 			"side_tone": LookStyle.Tone.DANGER if starving else LookStyle.Tone.INK,
 			"figure_tone": LookStyle.Tone.DANGER if starving else LookStyle.Tone.INK,
 			"rank": V.RANK_DANGER if starving else V.RANK_PLAIN})
@@ -959,7 +1080,7 @@ func _press_verb(mission: String, band_entity: int) -> void:
 	var was_open := _card_open
 	set_card_open(true)
 	_bandpanel.dispatch_verb(mission, band)
-	_card_from_verb = not was_open
+	_card_from_verb = _card_from_verb or not was_open
 	refresh()
 
 

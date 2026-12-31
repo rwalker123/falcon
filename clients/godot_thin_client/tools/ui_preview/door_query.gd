@@ -14,7 +14,8 @@ const URL_OPEN := "[url="
 static func metas_for(hud: Node, key: String) -> Array[String]:
 	var out: Array[String] = []
 	var markup := _markup(hud)
-	var needle := "][color=#%s]%s[/color][/url]" % [HudStyle.INK_DIM_HEX, key]
+	# A door's name is the link: full ink, underlined.
+	var needle := "][u][color=#%s]%s[/color][/u][/url]" % [_hex(HudStyle.INK_HEX), key]
 	var at := markup.find(needle)
 	while at >= 0:
 		var open := markup.rfind(URL_OPEN, at)
@@ -86,38 +87,47 @@ static func cell_tags(hud: Node, key: String, nth: int = 0) -> Array[String]:
 		at = markup.find(URL_OPEN + meta + "]", at + 1)
 	return out
 
-## Which door rows (by meta) currently wear the given wash hex.
+## Which door rows (by meta) currently wear the given wash hex (the old palette's; the card re-inks it).
 static func washed(hud: Node, wash_hex: String) -> Array[String]:
 	var out: Array[String] = []
 	for meta in all_metas(hud):
 		var markup := _markup(hud)
-		if markup.contains("[cell bg=#%s][url=%s]" % [wash_hex, meta]) and not out.has(meta):
+		if markup.contains("[cell bg=#%s][url=%s]" % [_hex(wash_hex), meta]) and not out.has(meta):
 			out.append(meta)
 	return out
+
+## The card's own spelling of one of the old palette's hexes.
+static func _hex(old: String) -> String:
+	return DetailCardLook.recolor_hex(old)
 
 static func _markup(hud: Node) -> String:
 	return hud.tile_detail.text
 
-# ---- THE TRAILING WORKERS MARK (the worker figure + crew count every door row ends in) -------------------
+# ---- THE CREW WORDS (`3 work here`, at the end of a row's value) -----------------------------------------------
 # Read off the RENDERED markup of one row, never the producer's registry. A row is cut out of the markup from its
-# key cell to the end of its value cell.
+# key cell to the end of its mark cell.
 
 const IMG_OPEN := "[img="
-const MARK_PATH_SPRITE_ID := "workers"
 const IMG_CLOSE := "[/img]"
-const NBSP := " "
+const WORKERS_SPRITE_ID := "workers"
+const NBSP := "\u00a0"
 
 ## The markup of the `nth` row named `key` -- both cells, door or readout. `""` when there is no such row.
 static func row_markup(hud: Node, key: String, nth: int = 0) -> String:
 	var markup := _markup(hud)
-	var needle := "[color=#%s]%s[/color]" % [HudStyle.INK_DIM_HEX, key]
-	var at := markup.find(needle)
-	for _i in range(nth):
-		if at < 0:
-			break
-		at = markup.find(needle, at + needle.length())
-	if at < 0:
+	var starts: Array[int] = []
+	for ink in [HudStyle.INK_DIM_HEX, HudStyle.INK_HEX]:
+		var needle := "[color=#%s]%s[/color]" % [_hex(ink), key]
+		var found := markup.find(needle)
+		while found >= 0:
+			# An ink-coloured run is a row's name only where it is the underlined link.
+			if ink == HudStyle.INK_DIM_HEX or markup.substr(maxi(found - 3, 0), 3) == "[u]":
+				starts.append(found)
+			found = markup.find(needle, found + needle.length())
+	starts.sort()
+	if nth >= starts.size():
 		return ""
+	var at := starts[nth]
 	# key, value and mark cells (the land card is a `[table=3]`).
 	var end := at
 	for _i in range(3):
@@ -126,49 +136,15 @@ static func row_markup(hud: Node, key: String, nth: int = 0) -> String:
 			return ""
 	return markup.substr(at, end - at)
 
-## How many door pills the row carries.
-static func mark_images(hud: Node, key: String, nth: int = 0) -> int:
-	return row_markup(hud, key, nth).count(DoorChipArt.PATH_PREFIX)
-
-## The pill's texture path in the row ("" for none): it names the crewed / empty kind and the rest / hover / selected state.
-static func mark_pill_path(hud: Node, key: String, nth: int = 0) -> String:
-	var row := row_markup(hud, key, nth)
-	var at := row.find(DoorChipArt.PATH_PREFIX)
-	if at < 0:
-		return ""
-	return row.substr(at, row.find(DoorChipArt.PATH_SUFFIX, at) + DoorChipArt.PATH_SUFFIX.length() - at)
-
-## The state the row's pill wears: `{crewed, state}` (`{}` for no pill).
-static func mark_state(hud: Node, key: String, nth: int = 0) -> Dictionary:
-	return DoorChipArt.state_of(mark_pill_path(hud, key, nth))
-
-## The row's readout figure tint as the 8-digit `RRGGBBAA` hex, `""` for none (a door wears a pill, not a tinted figure).
-static func mark_tint(hud: Node, key: String, nth: int = 0) -> String:
-	var row := row_markup(hud, key, nth)
-	var img := _mark_img_start(row)
-	if img < 0:
-		return ""
-	var at := row.find("color=#", img)
-	return row.substr(at + 7, 8) if at >= 0 else ""
-
-## The row's crew count and any warn mark, as one string: the count is read from the PILL (it is drawn inside it), the warn
-## mark from the text beside it.
-static func mark_text(hud: Node, key: String, nth: int = 0) -> String:
-	var count := int(mark_state(hud, key, nth).get("count", 0))
-	var beside := mark_beside_text(hud, key, nth)
-	if count <= 0:
-		return beside
-	return str(count) + (" " + beside if beside != "" else "")
-
-## The plain text of the row's MARK cell (BBCode tags stripped, spaces trimmed): what sits BESIDE the pill (a warn mark; a
-## readout's count). A crewed door's own count is inside its pill and is not here.
-static func mark_beside_text(hud: Node, key: String, nth: int = 0) -> String:
-	var row := row_markup(hud, key, nth)
-	var cells := row.split("[/cell]")
+## The plain text of the row's MARK cell (BBCode tags stripped, spaces trimmed).
+static func mark_cell_text(hud: Node, key: String, nth: int = 0) -> String:
+	var cells := row_markup(hud, key, nth).split("[/cell]")
 	if cells.size() < 3:
 		return ""
-	var tail := String(cells[2])
-	tail = tail.replace(SymbolSprites.bbcode(SymbolSprites.KEY_WARN, SymbolSprites.INLINE_PX,
+	return _plain(String(cells[2]))
+
+static func _plain(source: String) -> String:
+	var tail := source.replace(SymbolSprites.bbcode(SymbolSprites.KEY_WARN, SymbolSprites.INLINE_PX,
 		HudStyle.WARN), SymbolSprites.WARN_GLYPH)
 	# An image's body is its path, not text: cut every `[img…]…[/img]` out before the tags are stripped.
 	var img_open := tail.find(IMG_OPEN)
@@ -189,45 +165,53 @@ static func mark_beside_text(hud: Node, key: String, nth: int = 0) -> String:
 			plain += ch
 	return plain.replace(NBSP, " ").replace("\u0002", "").strip_edges()
 
+## The row's crew words read back: `{count, crewed}`, `{}` where there is no such row.
+static func mark_state(hud: Node, key: String, nth: int = 0) -> Dictionary:
+	if row_markup(hud, key, nth) == "":
+		return {}
+	var words := mark_cell_text(hud, key, nth)
+	var count := words.to_int() if words.contains(" here") else 0
+	return {"count": count, "crewed": count > 0}
+
+## The row's crew count and any warn mark, as one string (`4 ⚠`): the words are asserted to be exactly the
+## crew words for that count, so a row that says them wrong reads as `?…`.
+static func mark_text(hud: Node, key: String, nth: int = 0) -> String:
+	var words := mark_cell_text(hud, key, nth)
+	var count := int(mark_state(hud, key, nth).get("count", 0))
+	if count <= 0:
+		return words
+	var said := DetailFormat.crew_words(count).replace(NBSP, " ")
+	if not words.begins_with(said):
+		return "?" + words
+	var rest := words.trim_prefix(said).strip_edges()
+	return str(count) + (" " + rest if rest != "" else "")
+
 ## True when the warn glyph is wrapped in the WARN ink.
 static func warn_mark_in_warn_ink(hud: Node, key: String, nth: int = 0) -> bool:
 	var suffix := HudSelectionVocab.DOOR_WARN_SUFFIX.replace(" ", NBSP)
 	var art := SymbolSprites.swap_glyph_hex(suffix, HudStyle.WARN_HEX)
 	return row_markup(hud, key, nth).contains("[color=#%s]%s[/color]" % [HudStyle.WARN_HEX, art])
 
-## True when the mark (pill or readout figure) sits in the row's THIRD cell (the mark column).
+## True when the crew words sit in the row's THIRD cell (the mark column).
 static func mark_in_column(hud: Node, key: String, nth: int = 0) -> bool:
-	var row := row_markup(hud, key, nth)
-	var img := row.find(DoorChipArt.PATH_PREFIX)
-	if img < 0:
-		img = _mark_img_start(row)
-	return img > 0 and row.substr(0, img).count("[/cell]") == 2
+	return mark_cell_text(hud, key, nth).contains(" here")
 
-## The card-wide claims every chapter that renders door rows makes: each named door row carries the workers image
-## EXACTLY once and sits behind its pad, and the whole card carries as many images as it has doors, so a readout
-## row carries none.
-static func assert_marks(h: Object, label: String, door_keys: Array, aligned: bool = true,
-		crewed_readouts: int = 0) -> void:
+## True when the row's name is underlined, which is what says it opens.
+static func underlined(hud: Node, key: String, nth: int = 0) -> bool:
+	return is_door(hud, key, nth)
+
+## The card-wide claims every chapter that renders door rows makes: each named door row has its name underlined,
+## states a crew in words in the mark column (or nothing), and the card draws no worker figure anywhere.
+static func assert_marks(h: Object, label: String, door_keys: Array, aligned: bool = true) -> void:
 	for key in door_keys:
 		var k := String(key)
-		h._assert_hud("%s: door row `%s` carries the workers image exactly once (%d)" % [label, k,
-				mark_images(h._hud, k)],
-			mark_images(h._hud, k) == 1)
-		if aligned:
-			h._assert_hud("%s: door row `%s` wears its mark in the shared mark column" % [label, k],
+		h._assert_hud("%s: door row `%s` has its name underlined" % [label, k], underlined(h._hud, k))
+		var count := int(mark_state(h._hud, k).get("count", 0))
+		var words := mark_cell_text(h._hud, k)
+		h._assert_hud("%s: door row `%s` says its crew in words or says nothing (`%s`)" % [label, k, words],
+			words.begins_with(DetailFormat.crew_words(count).replace(NBSP, " ")) if count > 0 else words == "")
+		if aligned and count > 0:
+			h._assert_hud("%s: door row `%s` says it in the shared mark column" % [label, k],
 				mark_in_column(h._hud, k))
-	var images: int = _markup(h._hud).count(DoorChipArt.PATH_PREFIX) + _markup(h._hud).count(_mark_path())
-	var doors: int = all_metas(h._hud).size()
-	h._assert_hud("%s: one workers image per door, plus one per readout that states a crew, none on any other readout (%d images, %d doors, %d crewed readouts)"
-			% [label, images, doors, crewed_readouts],
-		images == doors + crewed_readouts)
-
-## Where the WORKERS mark's `[img=` opens in a row, `-1` for none. Other images ride a row too (the warn art,
-## a rung badge), so "the first image" is not the mark.
-static func _mark_img_start(row: String) -> int:
-	var path_at := row.find(_mark_path())
-	return -1 if path_at < 0 else row.rfind(IMG_OPEN, path_at)
-
-## The workers sprite's `res://` path, the needle that tells a door's mark from the basket rows' `[img]`s.
-static func _mark_path() -> String:
-	return String(HudSprites.SPRITE_PATHS.get(MARK_PATH_SPRITE_ID, "no-such-mark"))
+	var path := String(HudSprites.SPRITE_PATHS.get(WORKERS_SPRITE_ID, "no-such-mark"))
+	h._assert_hud("%s: no row draws the worker figure" % label, not _markup(h._hud).contains(path))

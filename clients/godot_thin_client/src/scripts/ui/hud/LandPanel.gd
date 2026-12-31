@@ -47,6 +47,8 @@ var _paintings: Array[TextureRect] = []
 var _painting_path := ""
 var _band: ColorRect = null
 var _blocker: Control = null
+## Holds the words at the panel's own coordinates, inside `_blocker`.
+var _content: Control = null
 var _heading_row: HBoxContainer = null
 var _verb_row: HBoxContainer = null
 var _close: Button = null
@@ -72,19 +74,26 @@ func _init() -> void:
 	_blocker = Control.new()
 	_blocker.name = "Blocker"
 	_blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	_blocker.mouse_force_pass_scroll_events = false
 	add_child(_blocker)
+	# Everything from the heading line down is the blocker's child, so a press or a wheel on a word the
+	# word itself does not take stops there instead of reaching the map.
+	_content = Control.new()
+	_content.name = "Content"
+	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_blocker.add_child(_content)
 	_heading_row = HBoxContainer.new()
 	_heading_row.name = "Heading"
 	_heading_row.add_theme_constant_override("separation", V.HEADING_GAP)
-	add_child(_heading_row)
+	_content.add_child(_heading_row)
 	_verb_row = HBoxContainer.new()
 	_verb_row.name = "Verbs"
 	_verb_row.alignment = BoxContainer.ALIGNMENT_END
 	_verb_row.add_theme_constant_override("separation", V.VERB_GAP)
-	add_child(_verb_row)
+	_content.add_child(_verb_row)
 	_close = LookStyle.close_button(func() -> void: closed.emit())
 	_close.name = "Close"
-	add_child(_close)
+	_content.add_child(_close)
 
 
 static func _shade_material() -> ShaderMaterial:
@@ -122,6 +131,7 @@ func place(panel: Rect2, text: Rect2) -> void:
 	var top := text.position.y - panel.position.y
 	_blocker.position = Vector2(0.0, top)
 	_blocker.size = Vector2(panel.size.x, maxf(panel.size.y - top, 0.0))
+	_content.position = Vector2(0.0, -top)
 	var box := Rect2(V.PAINTING_BOX.position,
 		Vector2(minf(V.PAINTING_BOX.size.x, panel.size.x - V.PAINTING_BOX.position.x), V.PAINTING_BOX.size.y))
 	_art.size = box.size
@@ -162,6 +172,9 @@ func _layout_model() -> void:
 	var verbs_left := _set_verbs(_model.get("verbs", []))
 	_set_heading(verbs_left - _text_left - V.HEADING_GAP)
 	_set_columns(_model.get("columns", []), int(_model.get("more", 0)))
+	# A press on the panel never takes the keyboard from the map.
+	for node: Node in _content.find_children("*", "BaseButton", true, false):
+		(node as BaseButton).focus_mode = Control.FOCUS_NONE
 
 
 # ---- painting ---------------------------------------------------------------
@@ -275,8 +288,14 @@ func _press(button: Control) -> void:
 func _set_heading(width: float) -> void:
 	var parts: Array = []
 	var names: Array = _model.get("names", [])
+	# A deadly warning keeps its room: the names give way before it does.
+	var held := 0.0
+	for quiet: Dictionary in _model.get("quiet", []):
+		if quiet.get("tone", LookStyle.Tone.QUIET) == LookStyle.Tone.DANGER:
+			held += _heading_width({"text": quiet["text"], "big": false}) + V.HEADING_GAP
+			break
 	if names.size() > 1:
-		var shown := _names_that_fit(names, width)
+		var shown := _names_that_fit(names, width - held)
 		for index in shown:
 			var entry: Dictionary = names[index]
 			var lit := bool(entry.get("lit", false))
@@ -376,7 +395,6 @@ func _dress_heading(button: Button, part: Dictionary) -> void:
 	button.disabled = action.is_empty()
 	button.mouse_default_cursor_shape = Control.CURSOR_ARROW if action.is_empty() \
 		else Control.CURSOR_POINTING_HAND
-	button.focus_mode = Control.FOCUS_NONE if action.is_empty() else Control.FOCUS_ALL
 	button.tooltip_text = String(part.get("tooltip", ""))
 	button.queue_redraw()
 
@@ -389,7 +407,7 @@ func _set_columns(columns: Array, more: int) -> void:
 		var column := Column.new()
 		column.pressed.connect(func(action: Dictionary, source: Control) -> void:
 			action_requested.emit(action, source))
-		add_child(column)
+		_content.add_child(column)
 		_columns.append(column)
 	for index in _columns.size():
 		var column := _columns[index]
@@ -411,7 +429,7 @@ func _set_more(more: int, pitch: float, shown: int) -> void:
 		_more.name = "More"
 		_more.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_more.pressed.connect(_press.bind(_more))
-		add_child(_more)
+		_content.add_child(_more)
 	_more.visible = more > 0
 	if more <= 0:
 		return

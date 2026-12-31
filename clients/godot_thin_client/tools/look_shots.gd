@@ -22,6 +22,7 @@ const SETTINGS_FILE := "settings.cfg"
 
 const REVEAL_TIMEOUT_MSEC := 75_000
 const SETTLE_FRAMES := 30
+const PANE_FADE_WAIT := 0.5
 const SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 800), Vector2i(3840, 1050)]
 const BASE := Vector2(1920, 1080)
 const UI_SCALE := 1.0
@@ -37,12 +38,19 @@ const RIVAL_ARMY := "rival_army"
 ## The detail card open over a hex with several jobs, and a compose sheet hung from a column of the panel.
 const DETAIL_CARD := "detail_card"
 const COLUMN_SHEET := "column_sheet"
+## The detail card over one subject: the picture's name to the selection it is opened on.
+const CARD_OF := {"detail_card_band": "own_band", "detail_card_herd": "wild_herd",
+	"detail_card_rival": "rival_band"}
+## The sizes whose frame time is taken, with the panel over the map and without it, and over how many frames.
+const TIMED_SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(3840, 1050)]
+const TIMED_FRAMES := 240
+const USEC_PER_MSEC := 1000.0
 
 ## The selections, in the order they are shot.
 const KINDS: Array[String] = [
 	NOTHING, "worked_farm", "several_jobs", "wood_or_stone", "bare_land", "water", "own_band",
 	"wild_herd", "pen", "store", "sacred_site", "rival_band", "remembered", "unexplored",
-	DETAIL_CARD, COLUMN_SHEET,
+	DETAIL_CARD, "detail_card_band", "detail_card_herd", "detail_card_rival", COLUMN_SHEET,
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY,
 ]
@@ -166,6 +174,8 @@ func _run() -> void:
 	for kind in KINDS:
 		if not found.has(kind):
 			missing.append(kind)
+	if _only == "" and found.has("bare_land"):
+		await _time_frames(found["bare_land"])
 	print("%s: not on this map: %s" % [TAG, ", ".join(missing) if not missing.is_empty() else "nothing"])
 
 
@@ -187,6 +197,9 @@ func _find_selections() -> Dictionary:
 			for kind: String in _kinds_at(tile, farmed, dug, stores, sacred):
 				if not found.has(kind):
 					found[kind] = tile
+	for card: String in CARD_OF:
+		if found.has(CARD_OF[card]):
+			found[card] = found[CARD_OF[card]]
 	return found
 
 
@@ -264,14 +277,18 @@ func _store_tiles(snapshot: Dictionary) -> Dictionary:
 
 func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	if tile != NONE:
-		_select(tile, String(OCCUPANT_OF.get(kind, LAND)), kind)
+		var subject := String(CARD_OF.get(kind, kind))
+		_select(tile, String(OCCUPANT_OF.get(subject, LAND)), subject)
 	await _settle()
 	_clear_the_screen()
 	var hud: HudLayer = _main.get("hud")
-	if kind == DETAIL_CARD:
+	if kind == DETAIL_CARD or CARD_OF.has(kind):
 		hud.set_detail_card_open(true)
 	elif kind == COLUMN_SHEET:
 		_press_first_door(hud)
+	await _settle()
+	# A pane that has just appeared fades in by the clock, and frames can run faster than it.
+	await get_tree().create_timer(PANE_FADE_WAIT).timeout
 	await _settle()
 	var image := _view.get_texture().get_image()
 	if image == null:
@@ -287,6 +304,38 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	hud.close_detail_card()
 	if kind == RIVAL_ARMY:
 		_press_escape()
+
+
+## The render time of a frame with the panel open on `tile`, and with it closed, printed per size.
+func _time_frames(tile: Vector2i) -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var hud: HudLayer = _main.get("hud")
+	for pixels in TIMED_SIZES:
+		_resize(pixels)
+		await _settle()
+		_select(tile, LAND, "bare_land")
+		await _settle()
+		_clear_the_screen()
+		await _settle()
+		var open := await _mean_frame_msec()
+		hud.close_land_panel()
+		await _settle()
+		_clear_the_screen()
+		var closed := await _mean_frame_msec()
+		print("%s: frame time %dx%d: panel open %.2f ms, closed %.2f ms (a drawn frame, mean of %d)"
+			% [TAG, pixels.x, pixels.y, open, closed, TIMED_FRAMES])
+
+
+func _mean_frame_msec() -> float:
+	var total := 0
+	for _i in range(TIMED_FRAMES):
+		_watchdog.call("note_progress")
+		await get_tree().process_frame
+		var from := Time.get_ticks_usec()
+		RenderingServer.force_draw(false)
+		RenderingServer.force_sync()
+		total += Time.get_ticks_usec() - from
+	return float(total) / TIMED_FRAMES / USEC_PER_MSEC
 
 
 ## The Telling's parchment and any stage screen waiting on the player would cover the subject.

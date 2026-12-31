@@ -6012,6 +6012,7 @@ func set_clear_rect(clear: Rect2, covers: Array[Rect2] = []) -> void:
 	if drawn:
 		settle_layout()
 	var origin := last_origin
+	var radius := last_hex_radius
 	_clear_canvas = clear
 	if not drawn:
 		return
@@ -6024,7 +6025,9 @@ func set_clear_rect(clear: Rect2, covers: Array[Rect2] = []) -> void:
 	_pan_slack_high = (held - limits[1]).max(Vector2.ZERO)
 	pan_offset = held
 	last_origin = last_base_origin + pan_offset
-	_invalidate_map_cache()
+	# The cache holds what is drawn: only a map that moved or changed size needs drawing again.
+	if not last_origin.is_equal_approx(origin) or not is_equal_approx(last_hex_radius, radius):
+		_invalidate_map_cache()
 	queue_redraw()
 	_minimap.queue_indicator_redraw()
 

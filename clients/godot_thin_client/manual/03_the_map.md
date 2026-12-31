@@ -61,13 +61,14 @@ Its heading names what you have selected. When more than one thing is on the hex
 Under the heading are up to five columns, each one job or thing on the hex: the plants, wood, stone, stores, a sacred site, a road, grazing, a herd. A column whose job is in danger comes first and is written in red (*lost in 2 turns*, *10 sleds short*). What does not fit stands behind **N more**.
 
 - **The big figure** is how many people work it, and the words beside it say what is there.
+- **A herd or pen your people work** has its own **Hunters** or **Herders** column, apart from the animals.
 - **Click a column's name** to choose who works it.
 - **At most − +** sets the most people your band may put on that job. It shows when one band works the job and you send its people yourself.
 - **Point at a column** for the rest of what is known about it.
 
 Selecting your band shows its people, hands free, food, morale and output, with **move it**, **scout**, **send a trade party** and **found a new band** beside its name. A herd shows its size, what it could give and what it could become, with **Hunt**. Another people's band or army shows only what you know of it.
 
-Click the heading to open the **details card** above the panel, with everything about the hex: every fact, the list of what is there, and the orders for the one you picked. Click the heading again, or press **Esc**, to close it.
+Click the heading to open the **details card** above the panel, with everything about the hex: every fact, the list of what is there, and the orders for the one you picked. An underlined name opens more about it, and *3 work here* says how many people are on it. Click the heading again, press the card's **✕**, or press **Esc**, to close it. A hex where the cold or heat kills says so first, in red.
 
 On ground you only remember, the panel says *remembered* and gives what the ground can hold, not what is there now. On unexplored ground it says *Unexplored*.
 

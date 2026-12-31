@@ -9,7 +9,7 @@ const BAND_ACTIVITY_IDLE := "idle"
 # Occupants roster row chrome.
 const ROSTER_DOT_SIZE := 9.0
 
-const ROSTER_ROW_MIN_HEIGHT := 30.0
+const ROSTER_ROW_MIN_HEIGHT := 44.0
 
 const ROSTER_ROW_SEPARATION := 8
 
@@ -17,7 +17,9 @@ const ROSTER_ROW_H_PADDING := 10.0
 
 const ROSTER_ACCENT_WIDTH := 3.0
 
-const ROSTER_HEADER_FONT_SIZE := 10
+const ROSTER_HEADER_FONT_SIZE := 18
+## Between two words that can be pressed, on one line of the card.
+const CARD_LINK_SEPARATION := 22
 ## The tile card's battle rows: a header, one row per battle held on the hex (the button carries its battle id as meta, so a harness can find and press it).
 const BATTLES_HEADER := "Battle this turn"
 const BATTLE_ROW_ID_META := "battle_id"
@@ -32,12 +34,12 @@ const BATTLE_ROW_TOOLTIP := "Open this battle's results."
 ## told apart from the plain rung.
 const HELD_TIER_MARKS := {"ranch": "★"}
 
-const ROSTER_ROW_ICON_BOX := 18.0
+const ROSTER_ROW_ICON_BOX := 22.0
 
 # The emoji FALLBACK's size. It matches the size the row's own name label renders at — the stock
 # default, this client applying no `Theme` — because the glyph used to live INSIDE that label, and
 # splitting it out must not resize it.
-const ROSTER_ROW_ICON_FONT_SIZE := 16
+const ROSTER_ROW_ICON_FONT_SIZE := 18
 
 # A module-less land row wears NO SYMBOL. There was a neutral `◈` here; it was not a site but the
 # ABSENCE of one, sitting beside a meta that already reads `No forage`, so the row said "nothing
@@ -61,7 +63,7 @@ const LAND_META_NO_FORAGE := "No forage"
 const HERD_META_WORKERS_FORMAT := "%d"
 
 # Chip strip font: one notch under the row labels — a chip is a standing condition, not a heading.
-const CHIP_FONT_SIZE := 11
+const CHIP_FONT_SIZE := 18
 
 # Tag chips are skipped when the tile reports this literal (the `tags_text` "no tags" value): an
 # absent condition earns no chip, exactly as it earns no row.

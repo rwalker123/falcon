@@ -39,6 +39,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 size of what stands in the corner and whether the panel is open. A new surface reads a rect from it
 and places nothing itself; the band-dock rules in `Main.gd` are not extended for it.
 
+- **The work bar keeps beside the open detail card** (`set_card_shown`, `work_bar_room`).
 - **`small` is the canvas under 1600x900**, so a high Interface scale reaches the small layout too.
 - **A short room costs painting, not text.** The panel is 336 high at most and its text block keeps
   176 from the foot, so the heading line stays put under a bottom-docked band panel.
@@ -86,6 +87,15 @@ column's tooltip, or in the card.
 - **Presses reuse the card's own paths.** A name goes through the roster's selection, so the map's
   click cycle stays in step. A column name opens the same sheet or popup as the card's row, hung
   above the column.
+- **A herd or pen the player's people work has a `Hunters` / `Herders` column**, after danger: the hands on it, the
+  stepper or who sends them, the sheet on its name. The heading then drops its duplicate verb; an unworked herd keeps
+  it. Builders with nobody hunting read `building` beside the figure. A hunt by need has no stepper (the server holds
+  its count at 0) and says `out` or `hunts when needed`. A pen's `Feed` column is how well fed and where from.
+- **A deadly climate is the first word of the heading line**, in the danger colour, over land, bands and parties.
+- **The words and figures take the mouse.** They are children of the panel's `STOP` blocker, so a click, wheel or
+  right press on them never reaches the map; the painting above lets it through. No panel button takes focus.
+- **The panel reads its facts once a snapshot** (`request_refresh`), also while a stage screen hides it, and reads
+  again when `panel_allowed_changed` fires.
 - **The stepper sets the row's Max** through `BandPanelController.set_source_max`, and shows only
   where one band of the player's works the job and no chief runs it.
 - **A column has one line under the figure.** A stepper takes the place of the bar and the note,
@@ -116,8 +126,9 @@ column's tooltip, or in the card.
 One row per file and per terrain id. `focus_y` is the fraction of the picture's height that stands in
 the middle of the panel's strip.
 
-- **No painting is better than the wrong ground.** A missing file, a herd species with no picture or
-  a party answers `{}` and the panel shows glass.
+- **A subject with no painting of its own stands on the ground's** (a herd or pen of an unpainted species, a
+  party, an army without one): `LandPanelController` falls back to `land_painting` for the hex. Unexplored
+  ground has none.
 - **People appear only for work done on the hex.** `hills`, `emmer`, `land0` and `land1` show workers
   and are reached only through `for_land`'s `jobs`.
 - **`pen.webp` shows aurochs**, so only an aurochs pen wears it.

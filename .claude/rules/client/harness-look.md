@@ -41,3 +41,7 @@ modelled on `site_shots` (`harness-site-shots.md`), and the same points hold: `M
 - **Every "nothing selected" picture is taken first**: once a hex is held no click lets it go.
 - **It reaches private names by string** (`MapView._tile_info_at`, `_occupants_on_tile`,
   `_visibility_state_at`, `Main._on_map_*_selected`). Renaming one breaks the next run, not a test.
+
+The detail card is shot over the land, a band, a herd and a rival band (`detail_card*`), after the glass pane's
+fade has run by the clock. A full run also prints the mean drawn frame time with the panel open and closed at
+1920x1080 and 3840x1050.

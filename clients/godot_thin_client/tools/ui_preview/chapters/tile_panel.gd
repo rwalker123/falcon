@@ -1557,7 +1557,7 @@ func run(harness) -> void:
 	var unlit_stage_ink := _band_row_glyph_ink_pair()
 	h._assert_hud("an UNLIT band row's stage emoji dims with its name (INK_DIM), never stock white",
 		unlit_stage_ink.size() == 2 and unlit_stage_ink[0] == unlit_stage_ink[1] \
-			and unlit_stage_ink[1] == HudStyle.INK_DIM)
+			and unlit_stage_ink[1] == LookStyle.QUIET)
 	# THE LIT half, and the half that can only be made on the PATCH path: lighting the band brightens
 	# the row WITHOUT rebuilding it, so a glyph coloured only where it is BUILT would keep the ink it
 	# was born with while the name beside it brightens. The precondition is what makes that a real
@@ -1572,7 +1572,7 @@ func run(harness) -> void:
 	var lit_stage_ink := _band_row_glyph_ink_pair()
 	h._assert_hud("…and the LIT one brightens with it (INK), through the patch path, not the build",
 		lit_stage_ink.size() == 2 and lit_stage_ink[0] == lit_stage_ink[1] \
-			and lit_stage_ink[1] == HudStyle.INK)
+			and lit_stage_ink[1] == LookStyle.INK)
 	await h._save("tile_panel_stage_glyph_lit")
 	# …and back to ART, because the swap has to work in BOTH directions and only one of them is the
 	# branch `_set_row_icon` takes first. `mark_flip_idle` is the same band on the bundled rung.
@@ -1750,8 +1750,8 @@ func run(harness) -> void:
 	# clause, every line of the summary on the row's hover -- crew count, rate, the overstaff note.
 	var standing_text := String(h._hud.tile_detail.text)
 	var standing_hover: String = DoorQ.hover_text(h._hud, HudFloraVocab.FORAGING_KEY)
-	h._assert_hud("the Foraging row carries the hex's crew inside its pill, and the over-take warning in WARN ink (%s | %s)"
-			% [DoorQ.mark_pill_path(h._hud, HudFloraVocab.FORAGING_KEY), DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY)],
+	h._assert_hud("the Foraging row says the hex's crew in words, and the over-take warning in WARN ink (%s)"
+			% DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY),
 		DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY) == "4" + HudSelectionVocab.DOOR_WARN_SUFFIX
 			and DoorQ.mark_state(h._hud, HudFloraVocab.FORAGING_KEY).get("crewed", false) == true
 			and DoorQ.warn_mark_in_warn_ink(h._hud, HudFloraVocab.FORAGING_KEY))
@@ -2116,7 +2116,7 @@ func run(harness) -> void:
 			and not Q.has_label_containing(h._hud.tile_chips.get_child(LETHAL_CHIP_SLOTS.find("climate")),
 				SymbolSprites.WARN_GLYPH))
 	h._assert_hud("…and it wears DANGER, the palette this chip once refused on principle",
-		_chip_ink(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == HudStyle.DANGER)
+		_chip_ink(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LookStyle.DANGER)
 	h._assert_hud("…its hover names what happens to the people, and the rate it happens at",
 		_chip_tooltip(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LETHAL_COLD_TOOLTIP)
 	# **THE TWO CUT CLAUSES, ASSERTED ABSENT.** The old hover restated the degrees the face already
@@ -2176,7 +2176,7 @@ func run(harness) -> void:
 	h._assert_hud("…and the climate chip is still there carrying its temperature (the strip rendered)",
 		_chip_text(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == SURVIVABLE_CLIMATE_CHIP)
 	h._assert_hud("…in the NEUTRAL ink it wears whenever the ground is survivable",
-		_chip_ink(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == HudStyle.INK_DIM)
+		_chip_ink(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == LookStyle.QUIET)
 	h._assert_hud("…and with no mortality hover on it, there being no mortality",
 		_chip_tooltip(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == "")
 
@@ -2194,7 +2194,7 @@ func run(harness) -> void:
 		_child_instance_ids(h._hud.tile_chips) == flip_chip_ids and not flip_chip_ids.is_empty())
 	h._assert_hud("…and the patched chip took the ⚠, the DANGER ink and the hover",
 		_chip_text(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LETHAL_COLD_CLIMATE_CHIP \
-			and _chip_ink(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == HudStyle.DANGER \
+			and _chip_ink(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LookStyle.DANGER \
 			and _chip_tooltip(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate"))
 				== LETHAL_COLD_TOOLTIP)
 	h._hud.reapply_selection("tile", _survivability_tile_fixture(SURVIVABLE_TEMPERATURE))
@@ -2203,7 +2203,7 @@ func run(harness) -> void:
 		_child_instance_ids(h._hud.tile_chips) == flip_chip_ids)
 	h._assert_hud("…and the red and the hover BOTH come off, never a stale warning on safe ground",
 		_chip_text(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == SURVIVABLE_CLIMATE_CHIP \
-			and _chip_ink(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == HudStyle.INK_DIM \
+			and _chip_ink(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == LookStyle.QUIET \
 			and _chip_tooltip(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == "")
 
 	# **THE THREE-WAY BRANCH ITSELF, PNG-LESS.** The model stopped being one symmetric formula and

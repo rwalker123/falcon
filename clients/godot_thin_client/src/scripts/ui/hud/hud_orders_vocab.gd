@@ -453,6 +453,22 @@ static func row_kit_short(toe: Array, item_names: Dictionary) -> Dictionary:
         short[item] = int(short.get(item, 0)) + maxi(ceili(required - filled), 0)
     return short
 
+## `{lower-cased display name: {one, many}}`, from the roster's own singular and plural.
+static var _item_words: Dictionary = {}
+
+static func set_item_words(display_names: Dictionary, count_names: Dictionary) -> void:
+    _item_words = {}
+    for id in count_names:
+        var name := String(display_names.get(id, "")).strip_edges().to_lower()
+        if name != "":
+            _item_words[name] = count_names[id]
+
+## The item `count` of which are meant: `1 axe`, `3 sleds`. A name the roster gives no words for stands.
+static func counted_item(name: String, count: int) -> String:
+    var words: Dictionary = _item_words.get(name, {})
+    var key: String = HudStoresVocab.COUNT_NAME_ONE if count == 1 else HudStoresVocab.COUNT_NAME_MANY
+    return String(words.get(key, name)).to_lower()
+
 ## `3 hoes, 2 spears`: items sorted by the count short, descending (ties by name).
 static func kit_items_text(short: Dictionary) -> String:
     var names: Array = short.keys()
@@ -462,7 +478,8 @@ static func kit_items_text(short: Dictionary) -> String:
         return a < b)
     var parts: Array[String] = []
     for item in names:
-        parts.append(KIT_ITEM_FORMAT % [int(short[item]), item])
+        var count := int(short[item])
+        parts.append(KIT_ITEM_FORMAT % [count, counted_item(item, count)])
     return KIT_ITEM_SEPARATOR.join(PackedStringArray(parts))
 
 ## **THE ORDER LINE'S KIT CLAUSE** from `entries` (`{name, short}` per chief row of the order):

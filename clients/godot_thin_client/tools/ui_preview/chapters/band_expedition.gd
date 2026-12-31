@@ -1925,7 +1925,7 @@ func _culture_pressure_states() -> void:
 	h._assert_hud("culture pressure: no pressure sentence is printed under the Beliefs row",
 		not plain.contains("Pulled by") and not plain.contains("Wants to join") and not plain.contains("forced to join"))
 	h._assert_hud("...the Beliefs row wears the worst tone's (danger) mark with its count",
-		String(h._hud.occupant_detail.text).contains("[color=#%s]%d[/color]" % [HudStyle.DANGER_HEX, PRESSURE_ROWS.size()]))
+		String(h._hud.occupant_detail.text).contains("[color=#%s]%d[/color]" % [DetailCardLook.recolor_hex(HudStyle.DANGER_HEX), PRESSURE_ROWS.size()]))
 	_click_disclosure(PRESSURE_BELIEFS_KEY % PRESSURE_BAND_ENTITY)
 	await h._settle()
 	await h._save("band_culture_pressure")

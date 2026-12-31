@@ -1069,7 +1069,7 @@ func run(harness) -> void:
 	# card; this one can only be satisfied by the cultivation value itself.
 	h._assert_hud("a meter a crew IS building leads with the sim's turn count, in neutral ink",
 		building_row.contains(_rung_value_markup(
-			_building_value(BaseFx.BUILD_TURNS_REMAINING), HudStyle.INK_HEX)))
+			_building_value(BaseFx.BUILD_TURNS_REMAINING), DetailCardLook.recolor_hex(HudStyle.INK_HEX))))
 	#   (b) **HELD ON PURPOSE — the SAME patch at the SAME percentage with nobody building it, and it
 	#   is NOT a failure** (`docs/plan_standing_upkeep.md` §4.6a). The band is working a different tile,
 	#   so the patch is improved and unworked — and the band's keeping pool is covering it, which is
@@ -1097,7 +1097,7 @@ func run(harness) -> void:
 	# the only signal a rung is fine, so marking a deliberate hold would teach the player to ignore the
 	# mark on the three states that need it.
 	h._assert_hud("the SAME meter with nobody on it and its keeping covered reads as HELD, in neutral ink",
-		reverting_row.contains(_rung_value_markup(_held_value(), HudStyle.INK_HEX)))
+		reverting_row.contains(_rung_value_markup(_held_value(), DetailCardLook.recolor_hex(HudStyle.INK_HEX))))
 	# THE NEGATIVE THAT NAMES THE RETIRED ROW: the hazard mark must be nowhere on this rung's value.
 	h._assert_hud("…and carries no hazard mark at all — parking a build is a decision, not a warning",
 		not Readout.detail_excerpt(reverting_row, CULTIVATION_ROW_KEY).contains(
@@ -1186,7 +1186,7 @@ func run(harness) -> void:
 	# holding row's amber — which is the schema's promised red/yellow split existing on the wire and
 	# nowhere on screen.
 	h._assert_hud("a committed crew UNDER the rate reads ∞ AND *losing ground*, in DANGER ink",
-		rotting_row.contains(_rung_value_markup(_rotting_value(), HudStyle.DANGER_HEX)))
+		rotting_row.contains(_rung_value_markup(_rotting_value(), DetailCardLook.recolor_hex(HudStyle.DANGER_HEX))))
 	# **THE NEGATIVE THAT NAMES THE DEFECT.** Silence is what shipped, and a positive claim above
 	# passes on a card that renders BOTH rows — so the holding row's exact value must be absent from
 	# this frame, or the two sentinels are still being rendered as one answer.
@@ -1365,7 +1365,7 @@ func run(harness) -> void:
 	# **THE INK IS THE OTHER HALF OF THE RULE: a missing good is RED where missing hands are amber.**
 	# Read off the rendered BBCode rather than the parsed text, which has dropped every tag.
 	h._assert_hud("…in the DANGER ink, where a staffing shortfall takes the warn amber",
-		h._hud.tile_detail.text.contains("[color=#%s]%s%s" % [HudStyle.DANGER_HEX,
+		h._hud.tile_detail.text.contains("[color=#%s]%s%s" % [DetailCardLook.recolor_hex(HudStyle.DANGER_HEX),
 			DetailFormat.MORALE_BREAKDOWN_INDENT, materials_sentence]))
 	# **AND THE UNNAMED FORM, PNG-LESS**: an empty pile means *this rung eats nothing*, which cannot be
 	# true of a build blocked ON materials — so the client says so rather than inventing a good.
@@ -1659,7 +1659,7 @@ func run(harness) -> void:
 	# built and that no band is building it; the mark is the ROTTING twin's alone (below).
 	var lapsed_value := HudSelectionVocab.RUNG_UNQUEUED_FORMAT % FERAL_FIELD_PERCENT
 	h._assert_hud("the stranded Field row states `%s`, unmarked and in neutral ink" % lapsed_value,
-		feral_row.contains(_rung_value_markup(lapsed_value, HudStyle.INK_HEX)))
+		feral_row.contains(_rung_value_markup(lapsed_value, DetailCardLook.recolor_hex(HudStyle.INK_HEX))))
 	h._assert_hud("…and the retired word and its mark are gone from that row",
 		not Readout.detail_excerpt(feral_row, HudFloraVocab.FIELD_ROW).contains(RETIRED_LAPSED_WORD)
 			and not Readout.detail_excerpt(feral_row, HudFloraVocab.FIELD_ROW).contains(
@@ -2216,11 +2216,11 @@ func _both_live_meters_get_their_own_row() -> void:
 		Readout.detail_excerpt(card, HudFloraVocab.FIELD_ROW)])
 	h._assert_hud("the rung the patch HOLDS states its badge and how full it still is",
 		card.contains(_rung_value_markup("%s %d%%" % [DetailFormat.cultivation_built_label(),
-			HudConst.PROGRESS_PERCENT_SCALE], HudStyle.SIGNAL_HEX)))
+			HudConst.PROGRESS_PERCENT_SCALE], DetailCardLook.recolor_hex(HudStyle.SIGNAL_HEX))))
 	h._assert_hud("…and the build in FLIGHT gets its OWN row, leading with the sim's count",
 		card.contains(_rung_value_markup(HudSelectionVocab.RUNG_TURNS_FORMAT % [
 			BOTH_METERS_FIELD_TURNS,
-			HudFormat.progress_percent(BOTH_METERS_FIELD_PROGRESS)], HudStyle.INK_HEX)))
+			HudFormat.progress_percent(BOTH_METERS_FIELD_PROGRESS)], DetailCardLook.recolor_hex(HudStyle.INK_HEX))))
 	# **THE PAIR IS THE CLAIM**, and the silence is its third half: a card whose keeping is paid must
 	# carry NO hazard mark on either row, or the mark that the four failure states rely on means
 	# nothing.
@@ -2268,7 +2268,7 @@ func _both_live_meters_get_their_own_row() -> void:
 	# …AND AS RENDERED: the tended row keeps its badge, unmarked, on a card that IS short of keeping.
 	h._assert_hud("…and the tended row renders its badge with no mark, the ground under it being fine",
 		short_card.contains(_rung_value_markup("%s %d%%" % [DetailFormat.cultivation_built_label(),
-			HudConst.PROGRESS_PERCENT_SCALE], HudStyle.SIGNAL_HEX)))
+			HudConst.PROGRESS_PERCENT_SCALE], DetailCardLook.recolor_hex(HudStyle.SIGNAL_HEX))))
 	# **AND THE SHORTFALL IS NOT SILENT FOR IT** — the routing withholds the mark from one ROW, never
 	# the fact: the FIELD's row carries the state word and the hover naming who pays, on the same card
 	# whose tended row is deliberately bare.

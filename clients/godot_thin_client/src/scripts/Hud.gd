@@ -560,9 +560,12 @@ const RIGHT_DOCK_MARGIN_BOTTOM := &"margin_bottom"
 const RIGHT_DOCK_MARGIN_UNCAPTURED := -1
 ## The left dock's top margin, which steps down below the events.
 const LEFT_DOCK_MARGIN_TOP := &"margin_top"
-## The build stamp's box, standing in the bottom left of the room.
+## The build stamp, at the top right of the room.
 const BUILD_LABEL_PAD := 8.0
-const BUILD_LABEL_HEIGHT := 20.0
+## Under the debug chat tab, which stands in the window's top right.
+const BUILD_LABEL_TOP := 44.0
+const BUILD_LABEL_FONT_SIZE := 13
+const BUILD_LABEL_COLOR := Color(0.85, 0.9, 1.0, 0.5)
 var _right_dock_margin_bottom: int = RIGHT_DOCK_MARGIN_UNCAPTURED
 var _right_column_band_clearance: float = 0.0
 var _left_dock_margin_top := RIGHT_DOCK_MARGIN_UNCAPTURED
@@ -1295,13 +1298,13 @@ func _ready() -> void:
 func _apply_hud_style() -> void:
     for detail in [tile_detail, occupant_detail]:
         if detail != null:
-            detail.add_theme_color_override("default_color", HudStyle.INK_DIM)
+            detail.add_theme_color_override("default_color", LookStyle.QUIET)
             detail.add_theme_stylebox_override("normal", HudStyle.empty_stylebox())
             detail.add_theme_constant_override("table_h_separation", 16)
             detail.add_theme_constant_override("table_v_separation", 3)
     # The list ↔ drawer hairline: the palette owns the rule, the node owns its thickness.
     if subject_divider != null:
-        subject_divider.add_theme_stylebox_override("panel", HudStyle.hairline_stylebox())
+        subject_divider.add_theme_stylebox_override("panel", DetailCardLook.divider_stylebox())
         subject_divider.custom_minimum_size = Vector2(0.0, HudSelectionVocab.SUBJECT_DIVIDER_HEIGHT)
         subject_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
     if victory_panel != null:
@@ -1341,25 +1344,32 @@ func notify_hex_hovered(tile_info: Dictionary) -> void:
     _targeting.note_hover(tile_info)
 
 ## The version overlay showing the client build and the streamed server build, so the running builds
-## can be confirmed at a glance. It stands dim in the bottom left of the room, over the panel when that
-## is up (`_apply_screen_layout`), and is mouse-transparent.
+## can be confirmed at a glance. It stands small and dim at the top right of the room, under the chat tab,
+## where no panel, card or corner stands, and hides where one would. It is mouse-transparent.
 func _setup_build_overlay() -> void:
     _build_label = Label.new()
     _build_label.name = "BuildOverlay"
     _build_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    _build_label.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0, 0.65))
+    _build_label.add_theme_font_size_override("font_size", BUILD_LABEL_FONT_SIZE)
+    _build_label.add_theme_color_override("font_color", BUILD_LABEL_COLOR)
     add_child(_build_label)
     _refresh_build_overlay()
+    tile_panel.item_rect_changed.connect(_place_build_label)
+    tile_panel.visibility_changed.connect(_place_build_label)
     _place_build_label()
 
 func _place_build_label() -> void:
     if _build_label == null or _layout == null:
         return
     var room := _layout.rect(ScreenLayout.ROOM)
-    var foot := _layout.rect(ScreenLayout.PANEL).position.y if _layout.panel_shown() else room.end.y
-    # Past the left column, whose card runs to the foot of the room.
-    _build_label.position = Vector2(room.position.x + left_column_width() + BUILD_LABEL_PAD,
-        foot - BUILD_LABEL_HEIGHT - BUILD_LABEL_PAD)
+    var wide := _build_label.get_combined_minimum_size()
+    var at := Rect2(room.end.x - right_column_width() - wide.x - BUILD_LABEL_PAD,
+        room.position.y + BUILD_LABEL_TOP, wide.x, wide.y)
+    _build_label.position = at.position
+    var covered := not _layout.panel_allowed() or at.intersects(_layout.events_rect()) \
+        or at.intersects(_layout.rect(ScreenLayout.CORNER)) \
+        or (tile_panel != null and tile_panel.visible and at.intersects(tile_panel.get_global_rect()))
+    _build_label.visible = not covered
 
 func _refresh_build_overlay() -> void:
     if _build_label != null:
@@ -2058,6 +2068,7 @@ func update_equipment_config(config_json: Variant) -> void:
     _landpanel.set_item_names(_loadout.item_display_names())
     _supply.set_item_names(_loadout.item_display_names())
     _supply.set_item_count_names(_loadout.item_count_names())
+    HudOrdersVocab.set_item_words(_loadout.item_display_names(), _loadout.item_count_names())
     TradeLedger.set_item_names(_loadout.item_display_names())
 
 ## Open / close the OPENING LOADOUT picker. Reached BY NAME from the preview harnesses, which stand
@@ -2810,6 +2821,8 @@ func reset_world_state() -> void:
     # Whatever the controllers left held or waiting on the stage belongs to the world that is gone.
     _stage.reset()
     _warn_places.reset()
+    # The selection names a hex of the world being replaced: it goes, with the panel and the card.
+    close_land_panel()
 
 ## **A BATTLE IS A STOP OF THE HEX'S CLICK CYCLE** (`.claude/rules/client/hud-modules.md` -> "One battle panel"): the map's
 ## select-then-cycle reached the battle `id` on the selected hex (or its "Battle this turn" row was pressed). The land card
@@ -3019,7 +3032,7 @@ func _render_selection_panel(_tile_info: Dictionary, _unit_data: Dictionary, _he
     _selectioncard.render(_selection.tile_info())
     _drawer.render_subject_drawer(from_selection)
     if _landpanel != null:
-        _landpanel.refresh()
+        _landpanel.request_refresh()
 
 ## The controller changed the lit subject via a roster/land CLICK. Re-render BOTH halves: close the
 ## compose sheet (a selection change invalidates the subject being composed, §15) then re-run the whole

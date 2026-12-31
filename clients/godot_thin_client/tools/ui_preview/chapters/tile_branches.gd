@@ -218,16 +218,22 @@ func _collect_meta(root: Node, meta: String, out: Array[Control] = []) -> Array[
 ## `Sacred site` row for the belief site term, the branch's display name for the other).
 func _row_key(branch: String) -> String:
 	# A store of ours that stands is keyed by its own name (`Storage pit  14 / 400`), not by its branch's.
-	if branch == STORES_BRANCH and String(h._hud.tile_detail.text).contains("[color=#%s]%s[/color]" % [HudStyle.INK_DIM_HEX, PIT_NAME]):
+	if branch == STORES_BRANCH and _store_keyed_by_name():
 		return PIT_NAME
 	var ladder := HudTileVocab.tile_ladder(_catalog())
 	return HudTileVocab.readout_row_key(HudTileVocab.first_buildable(ladder, branch),
 		h._hud._topbar.ladder_branches())
 
+## Whether the pit's own name is a row's key: an underlined link, or the quiet ink of a row with no door.
+func _store_keyed_by_name() -> bool:
+	var markup := String(h._hud.tile_detail.text)
+	return markup.contains("][u][color=#%s]%s[/color][/u]" % [DetailCardLook.recolor_hex(HudStyle.INK_HEX), PIT_NAME]) \
+		or markup.contains("[color=#%s]%s[/color]" % [DetailCardLook.recolor_hex(HudStyle.INK_DIM_HEX), PIT_NAME])
+
 ## Is the branch's row on the card at all (door or readout)?
 func _row_present(branch: String) -> bool:
 	return String(h._hud.tile_detail.text).contains("[color=#%s]%s[/color]" % [
-		HudStyle.INK_DIM_HEX, _row_key(branch)])
+		DetailCardLook.recolor_hex(HudStyle.INK_DIM_HEX), _row_key(branch)])
 
 func _is_door(branch: String) -> bool:
 	return DoorQ.is_door(h._hud, _row_key(branch))
@@ -422,12 +428,10 @@ func run(harness) -> void:
 	refused["crew"] = CREW_TWO
 	h._hud._drawer._append_tile_row(refused_lines, refused_ctx, DetailFormat.sacred_ground_line(h._hud._selection.tile_info(), [_band(CREW_NONE, CREW_NONE)]), refused)
 	var refused_markup := DetailFormat.detail_bbcode(refused_lines, refused_ctx)
-	h._assert_hud("a refused (readout) branch with a crew states it: SIGNAL-ink figure and the count, outside any url (%s)"
+	h._assert_hud("a refused (readout) branch with a crew states it: the crew in words, outside any url (%s)"
 			% refused_markup.substr(0, 40),
 		not refused["door"] and refused_ctx.door_metas.is_empty()
-			and refused_markup.count(HudSprites.SPRITE_PATHS["workers"]) == 1
-			and refused_markup.contains("color=#%sff" % HudStyle.INK_HEX)
-			and refused_markup.contains("\u00a0%d" % CREW_TWO)
+			and refused_markup.count(DetailFormat.crew_words(CREW_TWO)) == 1
 			and not refused_markup.contains("[url=door:"))
 	refused["crew"] = CREW_NONE
 	var bare_lines: Array[String] = []
@@ -619,8 +623,8 @@ func _door_state_claims() -> void:
 	h._assert_hud("hovering a door washes that row, both cells, with the hover wash (and keeps it a frame later)",
 		DoorQ.washed(h._hud, HudStyle.DOOR_HOVER_WASH_HEX) == [meta_a]
 			and DoorQ.cell_tags(h._hud, ancestors).size() == 2
-			and DoorQ.cell_tags(h._hud, ancestors)[0].contains("bg=#" + HudStyle.DOOR_HOVER_WASH_HEX)
-			and DoorQ.cell_tags(h._hud, ancestors)[1].contains("bg=#" + HudStyle.DOOR_HOVER_WASH_HEX))
+			and DoorQ.cell_tags(h._hud, ancestors)[0].contains("bg=#" + DetailCardLook.recolor_hex(HudStyle.DOOR_HOVER_WASH_HEX))
+			and DoorQ.cell_tags(h._hud, ancestors)[1].contains("bg=#" + DetailCardLook.recolor_hex(HudStyle.DOOR_HOVER_WASH_HEX)))
 	h._assert_hud("…and the card is still its two tables (the door block, then the land facts under the rule)",
 		String(h._hud.tile_detail.text).count("[table=") == 2)
 	await h._save("tile_branches_door_hovered")
@@ -668,14 +672,14 @@ func _door_state_claims() -> void:
 	_stage(_band(CREW_TWO, CREW_NONE), [], 1.0, 1.0)
 	h._show_tile(_tile(BELIEF_PRESENT))
 	await h._settle()
-	h._assert_hud("a crew on the belief branch shows its count inside its pill on the Sacred site row (%s | %s)"
-			% [DoorQ.mark_pill_path(h._hud, ancestors), DoorQ.mark_text(h._hud, ancestors)],
+	h._assert_hud("a crew on the belief branch is counted in words on the Sacred site row (%s)"
+			% DoorQ.mark_cell_text(h._hud, ancestors),
 		DoorQ.mark_text(h._hud, ancestors) == str(CREW_TWO)
 			and DoorQ.mark_state(h._hud, ancestors).get("crewed", false) == true)
-	h._assert_hud("…and the store row, with nobody on it, shows the dim figure alone and no count (%s | %s)"
-			% [DoorQ.mark_pill_path(h._hud, stores), DoorQ.mark_text(h._hud, stores)],
+	h._assert_hud("…and the store row, with nobody on it, says no crew (`%s`)"
+			% DoorQ.mark_cell_text(h._hud, stores),
 		DoorQ.mark_text(h._hud, stores) == ""
-			and DoorQ.mark_images(h._hud, stores) == 1
+			and DoorQ.is_door(h._hud, stores)
 			and DoorQ.mark_state(h._hud, stores).get("crewed", true) == false)
 	await h._save("tile_branches_door_crews")
 	_stage(_band(CREW_NONE, CREW_NONE), [], 0.0, 0.0)
@@ -906,7 +910,7 @@ func _warn_value(markup: String, value: String) -> bool:
 	return markup.contains("[color=#%s]%s" % [HudStyle.WARN_HEX, value])
 
 func _plain_value(markup: String, value: String) -> bool:
-	return markup.contains("[color=#%s]%s" % [HudStyle.INK_HEX, value])
+	return markup.contains("[color=#%s]%s" % [DetailCardLook.recolor_hex(HudStyle.INK_HEX), value])
 
 # ---- A HELD DRYING RACK KEEPS TWO CLASSES: ONE `held_stores` ROW EACH, ONE LINE --------------------
 const RACK_BRANCH := "camp_stores"

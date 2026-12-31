@@ -809,7 +809,10 @@ func _build() -> void:
 
 	var link_row := HBoxContainer.new()
 	link_row.name = "EventLinkRow"
-	link_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# As wide as its words, which take the press and the wheel; the map keeps the rest of the strip.
+	link_row.mouse_filter = Control.MOUSE_FILTER_STOP
+	link_row.mouse_force_pass_scroll_events = false
+	link_row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	link_row.add_theme_constant_override("separation", LINK_SEPARATION)
 	link_row.custom_minimum_size.y = ROW_HEIGHT
 	_column.add_child(link_row)
@@ -985,6 +988,7 @@ func _make_message_row(text: String) -> Control:
 func _make_event_row(event: Dictionary, row_width: float) -> Control:
 	var row := PanelContainer.new()
 	row.name = "EventRow"
+	row.mouse_force_pass_scroll_events = false
 	row.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	row.custom_minimum_size.y = ROW_HEIGHT
 	row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -1492,6 +1496,8 @@ func _apply_layout() -> void:
 	box.content_margin_top = PAD_TOP
 	_panel.add_theme_stylebox_override("panel", box)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP if _expanded else Control.MOUSE_FILTER_IGNORE
+	# The open log scrolls itself; at its ends the wheel stops there too.
+	_panel.mouse_force_pass_scroll_events = not _expanded
 	_log.visible = _expanded
 	_root.position = rect.position
 	_root.size = Vector2(rect.size.x, height)

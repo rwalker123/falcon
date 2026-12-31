@@ -617,6 +617,8 @@ func _ready() -> void:
 	for chapter in chapters:
 		_note_progress()
 		var checkpoints_before := _checkpoint_count
+		# A chapter before may have reset the world, which closes the card; each one starts with it on request.
+		_open_detail_card()
 		await chapter.run(self)
 		_assert_chapter_completed(chapter, _checkpoint_count - checkpoints_before)
 

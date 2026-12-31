@@ -1802,6 +1802,9 @@ func _assert_foot_in_card(label: String) -> void:
 		h._assert_hud("%s: %s is in view" % [label, button.tooltip_text], card.encloses(button.get_global_rect()) and button.size.x > 0.0)
 
 
+const CLEAR_DRIFT := 0.01
+const CLEAR_SHRINK := 0.5
+
 # ---- real scale over a real MapView ---------------------------------------------------------------------------------------------
 
 ## A flat wrapping world, shaped as the native decoder hands `display_snapshot` one.
@@ -2012,6 +2015,20 @@ func _worked_band() -> Dictionary:
 
 
 ## Wire a real map the way `Main` does: the HUD emits, the map holds, a click on the map goes back.
+## The map is held where it stands when its clear area changes, so the drawn map is kept, not drawn again.
+func _assert_clear_rect_keeps_cache(map: MapView) -> void:
+	var held := map._clear_canvas
+	var base := map.get_viewport_rect()
+	map.set_clear_rect(base)
+	var origin := map.last_origin
+	var radius := map.last_hex_radius
+	map._cache_valid = true
+	map.set_clear_rect(Rect2(base.position, base.size * CLEAR_SHRINK))
+	h._assert_hud("real: a clear area that leaves the map where it was drawn keeps its cache",
+		map.last_origin.distance_to(origin) < CLEAR_DRIFT and is_equal_approx(map.last_hex_radius, radius)
+		and map._cache_valid)
+	map.set_clear_rect(held)
+
 func _wire_map(map: MapView) -> void:
 	h._hud.places_view_changed.connect(map.set_places_view)
 	h._hud.place_tile_requested.connect(map.select_and_reveal_tile)
@@ -2061,6 +2078,7 @@ func _real_scale_states() -> void:
 	h._assert_hud("real: %d of the %d places are Farms (got %d)" % [FARMS_AMONG_MANY, BIG_PLACES, farm_names], farm_names >= FARMS_AMONG_MANY)
 	h._hud._band_labor.set_foreign_bands([])
 	await h._save("warn_places_38")
+	_assert_clear_rect_keeps_cache(map)
 	# The stepper moves to the next site and selects its hex.
 	h._hud.warn_places().step_site(1)
 	# One frame on, the card already fits its content: no tall flash before the layout runs.

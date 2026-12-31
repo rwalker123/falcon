@@ -109,11 +109,6 @@ func _assemble_roster(tile_info: Dictionary) -> void:
 func _render_tile_card(tile_info: Dictionary) -> void:
 	if _tile_panel == null:
 		return
-	_tile_panel.set_card_kind("Tile")
-	var title_text := "—"
-	if not tile_info.is_empty():
-		title_text = "(%d, %d)" % [int(tile_info.get("x", -1)), int(tile_info.get("y", -1))]
-	_tile_panel.set_card_title(title_text)
 	_render_people_marks(tile_info)
 	_build_tile_chips(tile_info)
 
@@ -151,6 +146,7 @@ func _people_mark(people: int, hex: Vector2i, link: bool) -> Control:
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.tooltip_text = HudWarnVocab.NAME_TIP
 	HudStyle.apply_link_button(button, color)
+	button.set_meta(DetailCardLook.OWN_DRESS_META, true)
 	button.add_theme_font_size_override("font_size", HudWarnVocab.NAME_CHIP_FONT_SIZE)
 	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		button.add_theme_color_override(item, color)
@@ -316,7 +312,7 @@ func _update_chip(chip: PanelContainer, descriptor: Dictionary) -> void:
 	var tint: Color = descriptor["tint"]
 	var text: String = descriptor["text"]
 	var tooltip: String = descriptor["tooltip"]
-	chip.add_theme_stylebox_override("panel", HudStyle.chip_stylebox(tint))
+	chip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	if tooltip != "" and tooltip != text:
 		chip.tooltip_text = tooltip
 		chip.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -333,7 +329,7 @@ const CHIP_TEXT_META := &"tile_chip_text"
 ## without one stays mouse-transparent, exactly as before.
 func _make_chip(text: String, tint: Color, tooltip: String = "") -> PanelContainer:
 	var chip := PanelContainer.new()
-	chip.add_theme_stylebox_override("panel", HudStyle.chip_stylebox(tint))
+	chip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if tooltip != "" and tooltip != text:
 		chip.tooltip_text = tooltip
@@ -353,15 +349,16 @@ func _fill_chip(chip: PanelContainer, text: String, tint: Color) -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", SymbolSprites.MARK_GAP_PX)
 	var face := text
+	var ink := DetailCardLook.color(tint)
 	if text.begins_with(HudSelectionVocab.CHIP_CLIMATE_LETHAL_PREFIX):
-		var warn_art := SymbolSprites.warn_rect(HudSelectionVocab.CHIP_FONT_SIZE, tint)
+		var warn_art := SymbolSprites.warn_rect(HudSelectionVocab.CHIP_FONT_SIZE, ink)
 		if warn_art != null:
 			row.add_child(warn_art)
 			face = text.trim_prefix(HudSelectionVocab.CHIP_CLIMATE_LETHAL_PREFIX)
 	var label := Label.new()
 	label.text = face
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_color_override("font_color", tint)
+	label.add_theme_color_override("font_color", ink)
 	label.add_theme_font_size_override("font_size", HudSelectionVocab.CHIP_FONT_SIZE)
 	row.add_child(label)
 	chip.add_child(row)
@@ -460,6 +457,10 @@ func _select_sighted(army: Dictionary, as_force: bool = true) -> void:
 		if ArmyTree.is_force(members):
 			army[FORCE_MEMBERS_KEY] = members.duplicate(true)
 	_selection.select_army(army)
+
+## The in-sight units of `army`'s people on its hex, empty of meaning unless `ArmyTree.is_force`.
+func force_members_of(army: Dictionary) -> Array:
+	return ArmyTree.force_members(_sighted_cache, army)
 
 ## A unit row of the force card: open that unit's own enemy-army card.
 func open_force_unit(unit: int) -> void:
@@ -696,7 +697,6 @@ func _build_land_row(tile_info: Dictionary) -> Button:
 ## always exists — the `_update_land_row` patch relies on that.
 func _update_land_row(button: Button, tile_info: Dictionary) -> void:
 	var selected := _selection.subject() == HudSelectionState.SUBJECT_LAND
-	_apply_row_selection(button, selected)
 	var patch_phase := String(tile_info.get("patch_ecology_phase", "")).strip_edges()
 	_set_row_dot(button, _ecology_tier_color(patch_phase) if patch_phase != "" else HudStyle.INK_FAINT)
 	_set_row_icon(button, _land_row_sprite(tile_info), _land_row_glyph(tile_info), selected)
@@ -895,8 +895,8 @@ func _build_battle_row(row_data: Dictionary, lit: bool) -> Button:
 
 func _roster_group_header(title: String, count: int) -> Label:
 	var label := Label.new()
-	label.text = "%s (%d)" % [title.to_upper(), count]
-	label.add_theme_color_override("font_color", HudStyle.INK_FAINT)
+	label.text = "%s (%d)" % [title, count]
+	label.add_theme_color_override("font_color", LookStyle.QUIET)
 	label.add_theme_font_size_override("font_size", HudSelectionVocab.ROSTER_HEADER_FONT_SIZE)
 	return label
 
@@ -949,7 +949,6 @@ func _update_band_row(button: Button, unit: Dictionary) -> void:
 	var entity_id := int(unit.get("entity", -1))
 	var is_player := HudConst.is_player_unit(unit)
 	var selected := not _selection.unit().is_empty() and int(_selection.unit().get("entity", -1)) == entity_id
-	_apply_row_selection(button, selected)
 	var dot_color := HudStyle.INK_FAINT
 	if is_player:
 		dot_color = BandFoodStatus.color_for_turns(float(unit.get("turns_of_food", BandFoodStatus.UNLIMITED_TURNS)))
@@ -1012,7 +1011,6 @@ func _build_herd_row(herd: Dictionary) -> Button:
 func _update_herd_row(button: Button, herd: Dictionary) -> void:
 	var herd_id := String(herd.get("id", ""))
 	var selected := not _selection.herd().is_empty() and String(_selection.herd().get("id", "")) == herd_id
-	_apply_row_selection(button, selected)
 	_set_row_dot(button, _ecology_tier_color(String(herd.get("ecology_phase", ""))))
 	var label := String(herd.get("label", herd.get("id", "Herd")))
 	var glyph := FoodIcons.for_herd(label)
@@ -1086,7 +1084,7 @@ func _make_roster_button(selected: bool) -> Button:
 	var button := Button.new()
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(0, HudSelectionVocab.ROSTER_ROW_MIN_HEIGHT)
-	HudStyle.apply_button(button, "primary" if selected else "ghost")
+	_dress_row(button)
 	return button
 
 ## The mouse-transparent HBox overlaying a roster button, anchored to fill it,
@@ -1100,7 +1098,7 @@ func _make_roster_row(selected: bool, dot_color: Color) -> HBoxContainer:
 	row.add_theme_constant_override("separation", HudSelectionVocab.ROSTER_ROW_SEPARATION)
 	var accent := ColorRect.new()
 	accent.custom_minimum_size = Vector2(HudSelectionVocab.ROSTER_ACCENT_WIDTH, 0)
-	accent.color = HudStyle.SIGNAL if selected else Color(0, 0, 0, 0)
+	accent.color = Color(0, 0, 0, 0)
 	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(accent)
 	var dot := ColorRect.new()
@@ -1141,11 +1139,12 @@ func _store_row_refs(button: Button, row: HBoxContainer, name_label: Label, meta
 	if icon != null:
 		button.set_meta("row_icon", icon)
 
-## Re-apply a row's selection styling in place: the button's primary/ghost chrome + the left accent.
-func _apply_row_selection(button: Button, selected: bool) -> void:
-	HudStyle.apply_button(button, "primary" if selected else "ghost")
-	if button.has_meta("accent"):
-		(button.get_meta("accent") as ColorRect).color = HudStyle.SIGNAL if selected else Color(0, 0, 0, 0)
+## A roster row is its words: no box of any kind, and only the keyboard's outline when it is on it.
+func _dress_row(button: Button) -> void:
+	for item in ["normal", "hover", "pressed", "disabled", "hover_pressed", "focus"]:
+		button.add_theme_stylebox_override(item, StyleBoxEmpty.new())
+	button.set_meta(DetailCardLook.OWN_DRESS_META, true)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 func _set_row_dot(button: Button, color: Color) -> void:
 	if button.has_meta("dot"):
@@ -1156,7 +1155,7 @@ func _set_row_dot(button: Button, color: Color) -> void:
 ## and `_row_icon`/`_set_row_icon` read it; a glyph mark that picked its own colour is exactly the
 ## drift this exists to make impossible.
 func _roster_row_ink(selected: bool) -> Color:
-	return HudStyle.INK if selected else HudStyle.INK_DIM
+	return LookStyle.INK if selected else LookStyle.QUIET
 
 ## The row's leading MARK, built through the ONE shared builder every HUD text surface uses, so a
 ## roster row and a work row can never render one species two different ways.
@@ -1271,7 +1270,7 @@ func _roster_meta_label(text: String) -> Label:
 	label.clip_text = true
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS_FORCE
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_color_override("font_color", HudStyle.INK_DIM)
+	label.add_theme_color_override("font_color", LookStyle.QUIET)
 	return label
 
 ## A row's TRAILING ACTIVITY MARK — bundled art where the activity has any (issue #249), its
@@ -1314,7 +1313,7 @@ func _roster_activity_mark(activity: String) -> Control:
 ## The glyph fallback's ink: faint while the band is idle, dim otherwise — the pair this mark has
 ## always worn, decided in one place so the build and the patch paths cannot disagree.
 func _activity_mark_ink(activity: String) -> Color:
-	return HudStyle.INK_FAINT if activity == HudSelectionVocab.BAND_ACTIVITY_IDLE else HudStyle.INK_DIM
+	return LookStyle.OFF if activity == HudSelectionVocab.BAND_ACTIVITY_IDLE else LookStyle.QUIET
 
 ## Patch a row's activity mark in place — and REPLACE the node when the art⇄glyph kind flips.
 ##
@@ -1436,6 +1435,13 @@ func press_people(people: int, hex: Vector2i) -> void:
 
 func herd_site_crew(herd: Dictionary) -> int:
 	return _herd_site_crew(herd)
+
+## Of the hands on a herd, the ones hunting or herding it (the rest build).
+func herd_site_hunters(herd: Dictionary) -> int:
+	return _hunt_workers_on_herd(String(herd.get("id", "")).strip_edges())
+
+func herd_site_words(herd: Dictionary) -> String:
+	return _herd_site_words(herd)
 
 ## A name on the panel's heading line was pressed: exactly what that subject's row does.
 func choose_name(kind: String, payload: Variant) -> void:

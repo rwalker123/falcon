@@ -1063,6 +1063,18 @@ static func ladder_rung_name(ladder: Array[Dictionary], rung_key: String) -> Str
 	var entry := ladder_entry_of(ladder, rung_key)
 	return catalog_display_name(entry) if not entry.is_empty() else rung_key
 
+## What a working is called on screen: the rung's name, except stone picked up off the ground, which is
+## `Loose stone` rather than the act of gathering it. The hex panel and the detail card both read this.
+static func ground_name(ladder: Array[Dictionary], rung_key: String) -> String:
+	if rung_key.get_slice(":", 1) == GATHERING_RUNG or rung_key == GATHERING_RUNG:
+		return NAME_LOOSE_STONE
+	return ladder_rung_name(ladder, rung_key)
+
+const GATHERING_RUNG := "gathering"
+const NAME_LOOSE_STONE := "Loose stone"
+const STOCK_HERE_FORMAT := "%d here"
+const FLOOR_VALUE_FORMAT := "%s, %s"
+
 ## The branch's FREE FLOOR — its lowest row. `{}` for a branch the catalog does not carry. It is what
 ## a rung's payoff is measured AGAINST: *reaches 85% of the seam* is a claim about the gap between this
 ## rung's reach and the floor's.
@@ -1205,6 +1217,12 @@ static func deposit_lines(deposit: Dictionary, ladder: Array[Dictionary],
 static func deposit_land_value(deposit: Dictionary, ladder: Array[Dictionary]) -> String:
 	var clauses: Array[String] = [deposit_stock_clause(deposit),
 		ladder_rung_name(ladder, rung_of(deposit))]
+	# What is picked up by hand off a branch's floor is named first, in the panel's words: `Loose stone, 30 here`.
+	if rung_of(deposit) == catalog_rung_key(branch_floor_entry(ladder, branch_of(deposit))):
+		var stock := stock_of(deposit)
+		var amount := STOCK_HERE_FORMAT % int(stock) if stock >= capacity_of(deposit) \
+			else deposit_stock_clause(deposit)
+		clauses = [FLOOR_VALUE_FORMAT % [ground_name(ladder, rung_of(deposit)), amount]]
 	var hazard := hazard_clause(deposit)
 	if hazard == "" and overdraws(deposit):
 		# **THE OVER-CUT WORD IS THE SECOND HAZARD THIS ROW CAN CARRY**, and it is the food webs' own

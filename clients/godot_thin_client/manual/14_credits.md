@@ -22,3 +22,13 @@
 ## Music
 
 The music is played with recordings of real instruments from VCSL and VSCO 2 Community Edition, by Versilian Studios.
+
+## Fonts
+
+| Font | Made by |
+|---|---|
+| Alegreya and Alegreya Sans | The Alegreya Project Authors, Huerta Tipografica -- License: SIL Open Font License 1.1 |
+| Fraunces | The Fraunces Project Authors, Undercase Type -- License: SIL Open Font License 1.1 |
+| Caveat Brush, in the Telling | Pablo Impallari -- License: SIL Open Font License 1.1 |
+| Homemade Apple and Rock Salt, in the Telling | Font Diner -- License: Apache License 2.0 |
+| Noto Sans Symbols and Noto Sans Math | The Noto Project Authors -- License: SIL Open Font License 1.1 |

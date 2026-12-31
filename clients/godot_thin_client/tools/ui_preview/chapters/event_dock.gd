@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 173
+const EXPECTED_CHECKPOINTS := 176
 
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
@@ -1715,6 +1715,7 @@ func run(harness) -> void:
 	await _rung_slip_states(event_dock)
 
 	await _battle_focus_states(event_dock)
+	await _pinned_states(event_dock)
 
 	h._hud.screen_layout_changed.disconnect(push_layout)
 	event_dock.queue_free()
@@ -1723,6 +1724,31 @@ func run(harness) -> void:
 	await h._settle()
 	WorldFx.occupy_right_dock(h._hud, false)
 	await h._settle()
+
+## ---- AN UNREAD RAID KEEPS THE LEADING SLOT ----------------------------------------------------
+## An alert too old for the rows stands first until the log has been opened.
+func _pinned_states(event_dock: EventDockPanel) -> void:
+	event_dock.set_expanded(false)
+	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
+	event_dock.set_detail_level(HudEventVocab.RUNG_NOTABLE)
+	event_dock.reset()
+	event_dock.ingest_events(_event_dock_pin_fixture())
+	await h._settle()
+	await h._save("event_dock_pinned_alert")
+	var alert: String = _event_dock_pin_fixture()[0]["label"]
+	var newest: String = _event_dock_pin_fixture().back()["label"]
+	h._assert_hud("pinned alert: the unread raid holds the LEADING slot (%s)" % _leading_message(event_dock),
+		_leading_message(event_dock) == alert)
+	event_dock.set_expanded(true)
+	event_dock.set_expanded(false)
+	await h._settle()
+	h._assert_hud("…and once the log has been opened the newest leads again (%s)" % _leading_message(event_dock),
+		_leading_message(event_dock) == newest)
+
+func _leading_message(event_dock: EventDockPanel) -> String:
+	var row := event_dock._rows.get_child(0)
+	var label := row.find_child("EventMessage", true, false) as Label
+	return label.text if label != null else ""
 
 ## ---- WHERE THE EVENTS STAND -------------------------------------------------------------------
 ## The height the collapsed block must have: its rows and the link under them.

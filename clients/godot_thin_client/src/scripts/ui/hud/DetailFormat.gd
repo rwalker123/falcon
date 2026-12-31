@@ -1144,10 +1144,8 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
     var table_key_widths: Array[float] = []
     var table_widest_marked: Array[float] = []
     var fills := context.fill_width > 0.0 and context.fill_font != null
-    # The widest count text any mark on the card carries (` 4 ⚠`): every figure reserves it after itself, so the
-    # figures of crewed and uncrewed rows sit on one x and the counts trail them out to the right edge.
+    # The widest crew words any mark on the card carries: the mark column's width.
     var max_count_width := 0.0
-    var max_readout_width := 0.0
     for line_index in range(lines.size()):
         var line := String(lines[line_index])
         if line == "":
@@ -1265,23 +1263,19 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
             # is padded, up to the label's right edge less the mark column; every other value rides the column.
             var mark_cell := ""
             var has_mark := door != "" or int(crew_entry.get("crew", 0)) > 0
-            var mark := door_mark(crew_entry, door != "", door == context.hovered_door and door != "",
-                door == context.selected_door and door != "", context) if has_mark else {}
+            var mark := door_mark(crew_entry) if has_mark else {}
             if has_mark and fills:
                 var value_width := _rendered_width(context, String(kv[1]))
-                var lead_width := _rendered_width(context, String(mark["lead_plain"]))
+                # The words as the label lays them out: summed glyph advances run wide of a shaped run.
+                var lead_width := _run_width(context, String(mark["bbcode"]), String(mark["lead_plain"])) \
+                    if String(mark["bbcode"]) != "" else 0.0
                 table_widest_marked[table_index] = maxf(table_widest_marked[table_index], value_width)
                 value_run += "%s%d|%f%s" % [FILL_TOKEN, table_index, value_width, FILL_TOKEN]
-                if door != "":
-                    # The pills differ in width (a crewed one carries its count), so the column is as wide as the widest
-                    # warning-plus-pill and each row's filler tops its own up to that, ending every pill on one x.
-                    var mark_width := lead_width + float(mark["pill_width"])
-                    max_count_width = maxf(max_count_width, mark_width)
-                    mark_cell = "%s%f%s" % [FILL_COUNT_TOKEN, mark_width, FILL_COUNT_TOKEN] + String(mark["bbcode"])
-                else:
-                    max_readout_width = maxf(max_readout_width, lead_width + float(mark["readout_width_extra"]))
-                    mark_cell = String(mark["bbcode"])
-            elif has_mark:
+                # The column is as wide as the widest words and each row's filler tops its own up to that,
+                # ending every mark on one x.
+                max_count_width = maxf(max_count_width, lead_width)
+                mark_cell = "%s%f%s" % [FILL_COUNT_TOKEN, lead_width, FILL_COUNT_TOKEN] + String(mark["bbcode"])
+            elif has_mark and String(mark["bbcode"]) != "":
                 # The inline fallback: a no-break gap separates the value from its mark, never flush.
                 value_run += HudDisclosureVocab.DOOR_MARK_INLINE_GAP + String(mark["bbcode"])
             if door != "":
@@ -1290,6 +1284,9 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
                 # sentence is `row_tooltips[row_key]`, handed to the host through `door_tooltips`). The
                 # workers mark closes the row so it reads as something that opens.
                 context.door_tooltips[door] = String(context.row_tooltips.get(row_key, ""))
+                # The row's name is the link: full ink and underlined, like every other link.
+                if not context.disclosures.has(row_key):
+                    key_run = "[u]%s[/u]" % key_run.replace(HudStyle.INK_DIM_HEX, HudStyle.INK_HEX)
                 value_run = door_wrap(door, value_run)
                 key_run = door_wrap(door, key_run)
                 if mark_cell != "":
@@ -1328,8 +1325,7 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
     if table_open:
         out += "[/table]"
     if fills:
-        out = _fill_door_values(out, context, table_key_widths, table_widest_marked,
-            max_count_width, max_readout_width)
+        out = _fill_door_values(out, context, table_key_widths, table_widest_marked, max_count_width)
     return out
 
 ## Marks where a marked value's pad goes (`<table>|<value width>` between two of them) until every table's
@@ -1352,10 +1348,7 @@ const FILL_PIECE := "\u0008"
 const FILL_SAFETY_MARGIN := 6.0
 
 static func _fill_door_values(markup: String, context: Context, key_widths: Array[float],
-        widest_marked: Array[float], max_count_width: float, max_readout_width: float) -> String:
-    # The mark column's width: the widest count then the pill (every pill shares one left edge and one width), or the
-    # widest readout figure + count, whichever is wider.
-    var mark_col_width := maxf(max_count_width, max_readout_width)
+        widest_marked: Array[float], mark_col_width: float) -> String:
     markup = _split_wide_rows(markup, context, key_widths, widest_marked, mark_col_width)
     markup = _pad_keys(markup, context, key_widths)
     # Each piece of a split table pads its OWN widest marked value, so every piece reaches the label's right edge and the
@@ -1369,7 +1362,7 @@ static func _fill_door_values(markup: String, context: Context, key_widths: Arra
         if j % 2 == 0:
             finished += counts[j]
         else:
-            finished += _pad_run(context, max_count_width - float(counts[j]))
+            finished += _pad_run(context, mark_col_width - float(counts[j]))
     # A half left empty by a lifted first or last row is no table at all.
     return finished.replace("\n[table=3][/table]", "").replace("[table=3][/table]\n", "")
 
@@ -1504,46 +1497,26 @@ static func hover_wrap(key: String, inner: String, ctx: Context) -> String:
         return inner
     return "[url=%s%s]%s[/url]" % [HudDisclosureVocab.ROW_HOVER_META_PREFIX, key, inner]
 
-## ⛔ **THE DOOR MARK -- the worker figure and the crew count, right-aligned at the end of a door row's value.**
-## `crew_info` is the row's `Context.door_crews` entry (`{}` for none). Returns `bbcode` (the run to append
-## AFTER the fill pad), and `plain` (the text beside the image, for measuring). A crewed door wears the full-ink figure, the count in `INK`, and the `WARN` suffix where the
-## standing summary warns; an uncrewed door wears the figure alone in `INK_DIM` -- the dim figure is the
-## "nobody is on this" read. The image is `HudSprites`' `workers` mark, resolved through its path table.
-static func door_mark(crew_info: Dictionary, is_door: bool = true, hovered: bool = false, selected: bool = false,
-        ctx: Context = null) -> Dictionary:
+## ⛔ **THE CREW MARK IS WORDS** — `3 work here` at the end of a row's value, on a door and a readout alike; the
+## door itself is the row's underlined name. `crew_info` is the row's `Context.door_crews` entry (`{}` for none),
+## plus the `WARN` suffix where the standing summary warns. No crew, no words. Returns `bbcode` (the run to
+## append AFTER the fill pad) and `lead_plain` (its text, for measuring).
+static func door_mark(crew_info: Dictionary) -> Dictionary:
     var crew := int(crew_info.get("crew", 0))
-    var lit := hovered or selected
-    # A DOOR: the crew count (and its `⚠`) as plain text, then the pill image (`DoorChipArt`). A READOUT that states a
-    # crew keeps the plain figure and count, with no pill.
-    var ink_hex := HudStyle.INK_HEX
-    if is_door and lit:
-        ink_hex = HudStyle.SIGNAL_HEX
-    var count_plain := ""
-    var count_text := ""
-    if crew > 0 and not is_door:
-        count_plain = HudDisclosureVocab.DOOR_MARK_COUNT_FORMAT % crew
-        count_text = "[color=#%s]%s[/color]" % [ink_hex, count_plain]
-    # A DOOR's crew count is drawn INSIDE its pill (`DoorChipArt`); only the standing summary's warning stays as text
-    # (after the count on a readout, ahead of the pill on a door).
-    if crew > 0 and bool(crew_info.get("warn", false)):
+    if crew <= 0:
+        return {"bbcode": "", "lead_plain": ""}
+    var plain := crew_words(crew)
+    var text := "[color=#%s]%s[/color]" % [HudStyle.INK_DIM_HEX, plain]
+    if bool(crew_info.get("warn", false)):
         var warn := HudSelectionVocab.DOOR_WARN_SUFFIX.replace(" ", HudDisclosureVocab.DOOR_MARK_NBSP)
-        count_plain += warn
-        count_text += "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX, SymbolSprites.swap_glyph_hex(warn, HudStyle.WARN_HEX)]
-    if not is_door:
-        var px := HudDisclosureVocab.DOOR_MARK_ICON_PX
-        var path := String(HudSprites.SPRITE_PATHS.get(HudDisclosureVocab.DOOR_MARK_ICON_ID, ""))
-        var img := ""
-        if path != "":
-            img = HudDisclosureVocab.DOOR_MARK_IMG_FORMAT % [px, px, ink_hex + HudDisclosureVocab.DOOR_MARK_OPAQUE_ALPHA_HEX, path]
-        return {"bbcode": img + count_text, "lead": img + count_text, "lead_plain": count_plain, "pill": "",
-            "readout_width_extra": float(px)}
-    var font: Font = ctx.fill_font if ctx != null else null
-    var font_size := ctx.fill_font_size if ctx != null else 0
-    var pill_width := DoorChipArt.width_for(crew, font, font_size)
-    var pill := HudDisclosureVocab.DOOR_PILL_IMG_FORMAT % [pill_width, DoorChipArt.PILL_HEIGHT_PX,
-        DoorChipArt.path_for(crew > 0, hovered, selected, crew, font, font_size)]
-    return {"bbcode": count_text + pill, "lead": count_text, "lead_plain": count_plain,
-        "pill": pill, "pill_width": float(pill_width), "readout_width_extra": 0.0}
+        plain += warn
+        text += "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX, SymbolSprites.swap_glyph_hex(warn, HudStyle.WARN_HEX)]
+    return {"bbcode": text, "lead_plain": plain}
+
+## `1 works here` / `3 work here`, unbreakable: the mark column never wraps inside its words.
+static func crew_words(crew: int) -> String:
+    var form := HudDisclosureVocab.CREW_WORDS_ONE if crew == 1 else HudDisclosureVocab.CREW_WORDS_MANY
+    return (form % crew).replace(" ", HudDisclosureVocab.DOOR_MARK_NBSP)
 
 ## A door row's cell content under its `door:` meta (see `Context.door_metas`).
 static func door_wrap(meta: String, inner: String) -> String:

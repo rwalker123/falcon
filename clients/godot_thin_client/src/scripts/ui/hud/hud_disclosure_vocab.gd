@@ -116,22 +116,13 @@ const DOOR_KIND_ROAD := "road"
 const DOOR_KIND_TILE := "tile"
 const DOOR_PAYLOAD_SEPARATOR := ":"
 
-## The trailing mark a door row's value ends in, marking the row as something that opens: the worker figure
-## (`HudSprites` mark `workers`) boxed square at the label's text height, then the crew count where a crew
-## is on the source. `[img=WxH color=#RRGGBBAA]path[/img]`; the engine's default inline alignment centres
-## it on the text line.
-const DOOR_MARK_ICON_ID := "workers"
+## The height of a small picture set in a line of the card (the rung badge).
 const DOOR_MARK_ICON_PX := 16
-const DOOR_MARK_IMG_FORMAT := "[img=%dx%d color=#%s]%s[/img]"
-const DOOR_MARK_OPAQUE_ALPHA_HEX := "ff"
-## The count beside a crewed figure; the leading NON-BREAKING space is the gap between the two and keeps the
-## count on the figure's line (a plain space let `2` wrap away from the figure it counts).
-const DOOR_MARK_COUNT_FORMAT := "\u00a0%d"
+## The space inside the crew words: non-breaking, so they never wrap apart.
 const DOOR_MARK_NBSP := "\u00a0"
-## ⛔ **A DOOR'S MARK IS ONE BARE-INK IMAGE** (`DoorChipArt`, no pill): the worker figure, the crew count in a smaller font beside
-## it, and a `›` chevron, drawn straight onto the row. `DOOR_PILL_IMG_FORMAT` is its `[img=WxH]path[/img]` run;
-## `DOOR_MARK_INLINE_GAP` is the space between a value and its mark in the inline fallback (never flush).
-const DOOR_PILL_IMG_FORMAT := "[img=%dx%d]%s[/img]"
+## The crew mark's words, and the space between a value and its mark in the inline fallback (never flush).
+const CREW_WORDS_ONE := "%d works here"
+const CREW_WORDS_MANY := "%d work here"
 const DOOR_MARK_INLINE_GAP := "\u00a0 "
 ## The pad's remainder (under one NBSP) is filled with NBSPs at this font size, which are a fraction of a pixel
 ## wide each: every no-break, so the tail never splits, and the figures land within about a pixel of one x.

@@ -31,6 +31,8 @@ const BAR_HEIGHT := 52.0
 const LEFT_WIDTH := 150.0
 const CHIP_WIDTH := 96.0
 const CHIP_GAP := 6.0
+## A chip narrower than this cannot hold its figures: the bar is hidden rather than drawn squeezed.
+const CHIP_MIN_WIDTH := 64.0
 const EYE_WIDTH := 34.0
 const SECTION_GAP := 8.0
 ## Clear of the build stamp that rides the bottom edge, and of the screen edges the minimap and the turn
@@ -231,6 +233,8 @@ func place(bounds: Rect2, clearance: float = BOTTOM_CLEARANCE, avoid: Rect2 = Re
 		var left := bounds.position.x + SIDE_CLEARANCE
 		width = minf(width, maxf(avoid.position.x - SIDE_CLEARANCE - left, 0.0))
 		at.x = maxf(minf(at.x, avoid.position.x - SIDE_CLEARANCE - width), left)
+	# Beside an open detail card a small window can have no room for the bar; it returns when there is.
+	canvas_layer.visible = width >= width_for(_kinds.size()) - float(_kinds.size()) * (CHIP_WIDTH - CHIP_MIN_WIDTH)
 	position = at
 	size = Vector2(width, BAR_HEIGHT)
 	_rect = Rect2(position, size)
@@ -275,7 +279,7 @@ func place(bounds: Rect2, clearance: float = BOTTOM_CLEARANCE, avoid: Rect2 = Re
 
 ## The bar's rect in canvas units as last placed; `Rect2()` while hidden.
 func placed_rect() -> Rect2:
-	return _rect if visible else Rect2()
+	return _rect if visible and canvas_layer.visible else Rect2()
 
 func chip_count() -> int:
 	return _kinds.size()

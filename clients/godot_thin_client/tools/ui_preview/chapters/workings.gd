@@ -654,10 +654,8 @@ func run(harness) -> void:
 		h._hud._selection.tile_info())
 	h._assert_hud("untouched ground states its full seam as ONE figure, under the floor's own name (%s)"
 			% Readout.detail_row_value(unopened_lines, "Wood"),
-		Readout.detail_row_value(unopened_lines, "Wood") == "%s%s%s" % [
-			HudDepositVocab.DEPOSIT_STOCK_FULL_FORMAT % DetailFormat.format_trimmed(
-				WOOD_CAPACITY, HudDepositVocab.CARD_STOCK_DECIMALS),
-			HudDepositVocab.DEPOSIT_CLAUSE_SEPARATOR, CATALOG_DEADFALL_NAME])
+		Readout.detail_row_value(unopened_lines, "Wood") == HudDepositVocab.FLOOR_VALUE_FORMAT % [
+			CATALOG_DEADFALL_NAME, HudDepositVocab.STOCK_HERE_FORMAT % int(WOOD_CAPACITY)])
 	h._assert_hud("…and carries no hazard word of either kind (%s | %s)"
 			% [Readout.detail_row_value(unopened_lines, "Wood"),
 				Readout.detail_row_value(unopened_lines, "Stone")],
@@ -1283,8 +1281,8 @@ func run(harness) -> void:
 		h._hud._selection.tile_info(), crew_ctx)
 	await h._save("workings_tile_crews")
 	DoorQ.assert_marks(h, "workings_tile_crews", ["Wood", "Stone"])
-	h._assert_hud("the wood row states its own crew inside its pill (%s | %s)"
-			% [DoorQ.mark_text(h._hud, "Wood"), DoorQ.mark_pill_path(h._hud, "Wood")],
+	h._assert_hud("the wood row states its own crew in words (%s)"
+			% DoorQ.mark_text(h._hud, "Wood"),
 		DoorQ.mark_text(h._hud, "Wood") == str(CARD_WOOD_CUTTERS)
 			and DoorQ.mark_state(h._hud, "Wood").get("crewed", false) == true)
 	h._assert_hud("…and the rock states a DIFFERENT one on the same hex (%s)" % DoorQ.mark_text(h._hud, "Stone"),
@@ -1338,7 +1336,7 @@ func run(harness) -> void:
 	await h._settle()
 	var untouched_lines: Array[String] = h._hud._drawer._tile_terrain_lines(
 		h._hud._selection.tile_info())
-	h._assert_hud("untouched ground shows the empty pill and no crew count (%s | %s)"
+	h._assert_hud("untouched ground says no crew count (%s | %s)"
 			% [DoorQ.mark_text(h._hud, "Wood"), DoorQ.mark_text(h._hud, "Stone")],
 		DoorQ.mark_text(h._hud, "Wood") == "" and DoorQ.mark_text(h._hud, "Stone") == ""
 			and DoorQ.mark_state(h._hud, "Wood").get("crewed", true) == false

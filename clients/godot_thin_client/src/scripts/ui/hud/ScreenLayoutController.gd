@@ -27,6 +27,7 @@ var _map_yields := false
 var _reservations: Dictionary = {}
 var _events_height := 0.0
 var _events_glass := false
+var _card_shown := false
 var _panel_open := false
 var _stage_showing := false
 var _rects: Dictionary = {}
@@ -71,6 +72,13 @@ func set_panel_open(open: bool) -> void:
 	if open == _panel_open:
 		return
 	_panel_open = open
+	request()
+
+## The detail card stands at the left of the room, and the work bar keeps to the right of it.
+func set_card_shown(shown: bool) -> void:
+	if shown == _card_shown:
+		return
+	_card_shown = shown
 	request()
 
 func set_stage_showing(showing: bool) -> void:
@@ -132,6 +140,11 @@ func work_bar_room() -> Rect2:
 	var room := rect(ScreenLayout.ROOM)
 	if panel_shown():
 		room.size.y = maxf(rect(ScreenLayout.PANEL).position.y - room.position.y, 0.0)
+	var sheet := rect(ScreenLayout.SHEET)
+	if _card_shown and sheet.has_area():
+		var right := room.end.x
+		room.position.x = clampf(sheet.end.x, room.position.x, right)
+		room.size.x = right - room.position.x
 	return room
 
 ## The events rows as drawn. Empty while they are hidden.
@@ -165,9 +178,17 @@ func apply_now() -> void:
 	_corner.position = (rects[ScreenLayout.CORNER] as Rect2).position
 	_corner.size = (rects[ScreenLayout.CORNER] as Rect2).size
 	_rects = rects
+	_hold_wheel()
 	_apply_events_pane()
 	_apply_corner_pane()
 	layout_changed.emit()
+
+## A wheel over the small map, its rail or the orb stops there: it does not zoom the map under the corner.
+## Read at every pass, since the small map is added after `setup`.
+func _hold_wheel() -> void:
+	for root: Control in [_nav, _turn]:
+		for node: Node in [root] + root.find_children("*", "Control", true, false):
+			(node as Control).mouse_force_pass_scroll_events = false
 
 ## The pane runs from the room's bottom right corner, solid from the corner's own top left.
 func _apply_corner_pane() -> void:

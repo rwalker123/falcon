@@ -8,8 +8,8 @@ class_name MeterBarArt
 ## a single-ink bar (Height) and a per-source split (Sacred site) are the same call.
 ##
 ## Textures are cached by (height, length, stretches) -- the fill is quantized to whole pixels, so the key is small -- and
-## registered under a `res://` path with `take_over_path`, which is how a runtime texture is named from BBCode (see
-## `DoorChipArt`). Static-only: a pure builder with no node state.
+## registered under a `res://` path with `take_over_path`, which is how a runtime texture is named from BBCode.
+## Static-only: a pure builder with no node state.
 
 const PATH_PREFIX := "res://.meter_bar/"
 const PATH_SUFFIX := ".png"

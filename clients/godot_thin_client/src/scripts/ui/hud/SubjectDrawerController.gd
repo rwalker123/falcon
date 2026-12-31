@@ -218,7 +218,8 @@ func _render_army_drawer() -> void:
     _occupant_detail.visible = true
     if String(army.get("side", "")) == HudArmyVocab.SIDE_OWN:
         # MY army: a short card, no Attack.
-        _occupant_detail.text = DetailFormat.detail_bbcode(HudArmyVocab.own_card_lines(army))
+        _occupant_detail.text = DetailCardLook.recolor(
+            DetailFormat.detail_bbcode(HudArmyVocab.own_card_lines(army)))
         if _allocation_panel != null:
             HudWidgets.clear_children(_allocation_panel)
             _allocation_panel.visible = false
@@ -482,7 +483,8 @@ func _flush_markup() -> String:
     if width <= 0.0 or absf(width - target) <= FLUSH_TOLERANCE_PX or absf(width - target) > FLUSH_MAX_CORRECTION_PX:
         return markup
     _land_ctx.fill_correction = target - width
-    return DetailFormat.detail_bbcode(_land_lines, _land_ctx)
+    var again := DetailFormat.detail_bbcode(_land_lines, _land_ctx)
+    return again
 
 ## How wide `run` draws on one line, in the scratch label (0 when it cannot be laid out).
 func _measure_run(run: String) -> float:
@@ -504,9 +506,8 @@ func _tables_width(scratch: RichTextLabel, markup: String) -> float:
         if end < 0:
             break
         end += TABLE_CLOSE.length()
-        # Only a table that carries a door mark says where the marks end: a bar-only table (the facts under the rule)
-        # has no mark column, and a wide one is no measure of it.
-        if not markup.substr(at, end - at).contains(DoorChipArt.PATH_PREFIX):
+        # Only a table with a door in it says where the column ends: a wide table of plain facts is no measure of it.
+        if not markup.substr(at, end - at).contains("[url=" + HudDisclosureVocab.DOOR_META_PREFIX):
             at = markup.find(TABLE_OPEN, end)
             continue
         scratch.text = markup.substr(at, end - at)
@@ -586,6 +587,7 @@ func _scrollbar_width() -> float:
     return _subject_scroll.get_v_scroll_bar().get_combined_minimum_size().x if _subject_scroll != null else 0.0
 
 func _write_land_markup(markup: String) -> void:
+    markup = DetailCardLook.recolor(markup)
     if markup == _tile_detail_lines_cache:
         return
     _writing_markup = true
@@ -709,7 +711,7 @@ func _render_unknown_contents_note(force: bool) -> void:
     var message := HudConst.OCCUPANTS_UNKNOWN_UNEXPLORED \
         if String(_selection.tile_info().get("visibility_state", "")) == HudConst.VISIBILITY_UNEXPLORED \
         else HudConst.OCCUPANTS_UNKNOWN_REMEMBERED
-    _occupant_detail.text = DetailFormat.detail_bbcode([message])
+    _occupant_detail.text = DetailCardLook.recolor(DetailFormat.detail_bbcode([message]))
 
 ## Cap the drawer against the room left in the dock beneath the card, so a crowded hex scrolls
 ## INSIDE the drawer rather than dragging the whole dock.
@@ -1636,7 +1638,8 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
         # The drawer is now VISIBLE furniture rather than a hidden card, so an empty one reads as a
         # rendering fault. Point at where the band's detail actually went instead of leaving a gap.
         _occupant_detail.visible = true
-        _occupant_detail.text = DetailFormat.detail_bbcode([HudSelectionVocab.BAND_PANEL_POINTER_TEXT])
+        _occupant_detail.text = DetailCardLook.recolor(
+            DetailFormat.detail_bbcode([HudSelectionVocab.BAND_PANEL_POINTER_TEXT]))
         # The band's orders that stay HERE (§18): the verb row, the Band panel's own list. Player
         # resident bands only — this branch is already player-band-gated, and a foreign band's orders
         # aren't ours.
@@ -1673,7 +1676,7 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
             _band_labor.working_floor_hunt(String(_selection.herd().get("id", ""))),
             _band_labor.builder_label(RungQuotes.builder_band(_selection.herd())),
             _band_labor.builder_label(int(_selection.herd().get("heading_for_band", HudConst.NO_BAND_ID))))
-    _occupant_detail.text = DetailFormat.detail_bbcode(lines, ctx)
+    _occupant_detail.text = DetailCardLook.recolor(DetailFormat.detail_bbcode(lines, ctx))
     # …and the animal web's half of the same hover, on the drawer that describes one herd.
     DetailFormat.wire_row_hovers(_occupant_detail, ctx)
     if is_expedition:
@@ -1742,14 +1745,12 @@ func _make_band_verb_row(band: Dictionary) -> HBoxContainer:
     if live.is_empty():
         live = band
     var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", BandCityPanel.ACTION_BAR_SEPARATION)
+    row.add_theme_constant_override("separation", HudSelectionVocab.CARD_LINK_SEPARATION)
     for verb in HudComposeVocab.BAND_VERBS:
         var mission := String(verb[HudComposeVocab.VERB_KEY_MISSION])
-        var button := BandCityPanel.make_icon_button(String(verb[HudComposeVocab.VERB_KEY_GLYPH]),
-            String(verb[HudComposeVocab.VERB_KEY_TOOLTIP]),
-            HudSprites.for_mark(String(verb[HudComposeVocab.VERB_KEY_MARK])))
+        var button := LookStyle.link(String(verb[HudComposeVocab.VERB_KEY_TOOLTIP]))
         button.set_meta(HudWidgets.VERB_BUTTON_META, StringName(verb[HudComposeVocab.VERB_KEY_ID]))
-        button.disabled = not _bandpanel.verb_enabled(mission, live)
+        LookStyle.set_link_enabled(button, _bandpanel.verb_enabled(mission, live))
         # **A GREYED VERB SAYS WHY** — the gate's own reasons lead the hover, the verb's name follows
         # (`selection-card.md` → "A DISABLED CONTROL SAYS WHY"). An available verb keeps its name.
         button.tooltip_text = _bandpanel.verb_tooltip(mission, live)
@@ -1805,13 +1806,12 @@ func _build_expedition_panel(expedition: Dictionary) -> void:
     if phase == HudExpeditionVocab.EXPEDITION_PHASE_AWAITING:
         # THE ARRIVAL ANSWERS, named in the order the buttons below sit in.
         var callout := HudWidgets.alloc_hint_label(HudExpeditionVocab.EXPEDITION_AWAITING_CALLOUT)
-        callout.add_theme_color_override("font_color", HudStyle.WARN)
+        callout.add_theme_color_override("font_color", LookStyle.GOLD)
         _allocation_panel.add_child(callout)
     var actions := HBoxContainer.new()
     actions.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    var move_btn := Button.new()
+    var move_btn := LookStyle.link("")
     move_btn.text = "Move"
-    HudStyle.apply_button(move_btn, "ghost")
     move_btn.tooltip_text = "Send the expedition onward, then click a target tile."
     move_btn.pressed.connect(_targeting.begin_move_band)
     actions.add_child(move_btn)
@@ -1821,9 +1821,8 @@ func _build_expedition_panel(expedition: Dictionary) -> void:
     # `BandPanelController.recall_verb`/`recall_tooltip` pair the parties zone's row and inspector read,
     # so the three surfaces cannot disagree about one press.
     var returning := phase == HudExpeditionVocab.EXPEDITION_PHASE_RETURNING
-    var recall_btn := Button.new()
+    var recall_btn := LookStyle.link("")
     recall_btn.text = HudExpeditionVocab.EXPEDITION_RETURNING_WORD if returning else _bandpanel.recall_verb(expedition)
-    HudStyle.apply_button(recall_btn, "primary")
     recall_btn.tooltip_text = HudExpeditionVocab.EXPEDITION_RETURNING_TOOLTIP if returning \
         else _bandpanel.recall_tooltip(expedition)
     recall_btn.disabled = returning
