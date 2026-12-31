@@ -191,7 +191,7 @@ func _sync_card() -> void:
 	var shown := _card_open and _layout.panel_allowed() and not _selection.tile_info().is_empty()
 	_tile_panel.visible = shown
 	_dock.visible = shown
-	_layout.set_card_shown(shown)
+	_layout.set_card_shown(shown, _card_open and not _selection.tile_info().is_empty())
 	if not shown:
 		return
 	var sheet := _layout.rect(ScreenLayout.SHEET)

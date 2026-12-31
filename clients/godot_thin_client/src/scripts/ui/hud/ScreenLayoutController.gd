@@ -38,6 +38,8 @@ var _reservations: Dictionary = {}
 var _events_height := 0.0
 var _events_glass := false
 var _card_shown := false
+## The player's own open state of the card, which a stage screen hiding it does not change.
+var _card_asked := false
 var _panel_open := false
 var _panel_columns := true
 var _stage_showing := false
@@ -101,14 +103,18 @@ func set_panel_columns(columns: bool) -> void:
 	request()
 
 ## The detail card stands at the left of the room, and the work bar keeps to the right of it.
-func set_card_shown(shown: bool) -> void:
+## `shown` is whether it is drawn, `asked` whether the player has it open: `card_opened` / `card_closed`
+## speak of the second alone.
+func set_card_shown(shown: bool, asked: bool) -> void:
+	if asked != _card_asked:
+		_card_asked = asked
+		if asked:
+			card_opened.emit()
+		else:
+			card_closed.emit()
 	if shown == _card_shown:
 		return
 	_card_shown = shown
-	if shown:
-		card_opened.emit()
-	else:
-		card_closed.emit()
 	request()
 
 ## The hex or what is picked on it changed: the small map goes away again.

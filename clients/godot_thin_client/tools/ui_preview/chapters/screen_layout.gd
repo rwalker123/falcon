@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## One chapter of the `ui_preview` state walk, appended LAST in `CHAPTERS` so no earlier frame moves.
 
-const EXPECTED_CHECKPOINTS := 29
+const EXPECTED_CHECKPOINTS := 32
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
@@ -23,6 +23,8 @@ const CORNER_OVERLAP := 12.0
 const OFF_CENTRE_HEXES := 2.0
 ## Across the ultrawide: under the card once the window has shrunk about its middle.
 const FOOT_ACROSS := 0.1
+## Of the clear rect's width.
+const FAR_PAN := 0.6
 const NO_TILE := Vector2i(-1, -1)
 const SMALL_WINDOW := Vector2i(1280, 800)
 const RESIZE_SETTLES := 4
@@ -50,6 +52,7 @@ func run(harness) -> void:
 	await _centre_and_resize(layout)
 	await _resize_keeps_the_pick(layout)
 	await _painting_click(layout)
+	await _player_keeps_the_map(layout)
 	h._canvas_size = FULL_CANVAS
 	await h._settle()
 	# The canvas changes let the panel's own pass close it again, there being nothing selected.
@@ -235,12 +238,13 @@ func _resize_keeps_the_pick(layout: ScreenLayoutController) -> void:
 		forward.call()
 		view.focus_on_tile(MAP_TILE.x, MAP_TILE.y)
 		view.settle_layout()
-		# A hex low at the far left, which the card stands over once the window has shrunk.
+		# A hex at the far left, in sight now, which the card stands over once the window has shrunk.
 		var area: Rect2 = view._view_clear()
-		var foot := Vector2(area.position.x + area.size.x * FOOT_ACROSS, area.end.y - view.last_hex_radius)
+		var foot := Vector2(area.position.x + area.size.x * FOOT_ACROSS, area.get_center().y)
 		var tile: Vector2i = view._point_to_offset(foot)
 		if not picked_during:
 			view.selected_tile = tile
+			await h._settle()
 		h._canvas_size = SMALL_WINDOW
 		if picked_during:
 			await h.get_tree().process_frame
@@ -289,6 +293,85 @@ func _painting_click(layout: ScreenLayoutController) -> void:
 	view.queue_free()
 	h._hud.release_selection()
 	await h._settle()
+
+## Once the player has moved the map, a resize, a closing card and a stage screen leave it where they put it.
+func _player_keeps_the_map(layout: ScreenLayoutController) -> void:
+	h._show_tile(BaseFx.food_tile_fixture())
+	await h._settle()
+	h._canvas_size = ULTRAWIDE_CANVAS
+	await h._settle()
+	await h._settle()
+	var view: Node2D = MAP_VIEW_SCRIPT.new()
+	h.add_child(view)
+	view.display_snapshot({"grid": {"width": MAP_GRID.x, "height": MAP_GRID.y, "wrap_horizontal": false}})
+	view.settle_layout()
+	view.zoom_factor = MAP_ZOOM
+	var forward := func() -> void: MAIN_SCRIPT.forward_screen_layout(layout, view, null)
+	layout.layout_changed.connect(forward)
+	forward.call()
+	view.focus_on_tile(MAP_TILE.x, MAP_TILE.y)
+	view.selected_tile = MAP_TILE
+	view.glide_selection_into_view()
+	await h._settle()
+	view._apply_pan(Vector2(view._view_clear().size.x * FAR_PAN, 0.0))
+	await h._settle()
+	view.settle_layout()
+	var held: Vector2 = (view._view_clear().get_center() - view.last_origin) / view.last_hex_radius
+	h._canvas_size = SMALL_WINDOW
+	for _i in range(RESIZE_SETTLES):
+		await h._settle()
+	view.settle_layout()
+	var now: Vector2 = (view._view_clear().get_center() - view.last_origin) / view.last_hex_radius
+	h._assert_hud("a resize does not go back to a hex the player panned away from (%s, %s)" % [held, now],
+		now.distance_to(held) <= RESIZE_SLACK)
+	# Wired as `Main` wires them.
+	h._canvas_size = FULL_CANVAS
+	await h._settle()
+	layout.card_opened.connect(view.centre_covered_selection)
+	layout.card_closed.connect(view.recentre_after_card)
+	h._show_tile(BaseFx.food_tile_fixture())
+	view.focus_on_tile(MAP_TILE.x, MAP_TILE.y)
+	view.glide_selection_into_view()
+	await h._settle()
+	h._hud.set_detail_card_open(true)
+	await h._settle()
+	await h._settle()
+	_pan_under(view, view._clear_local(layout.panel_solid_rect()))
+	var heard := [0]
+	var count := func() -> void: heard[0] += 1
+	layout.card_opened.connect(count)
+	layout.card_closed.connect(count)
+	var left: Vector2 = view.last_origin
+	h._hud.open_knowledge_panel()
+	await h._settle()
+	var drawn := layout.card_shown()
+	h._hud.close_knowledge_panel()
+	await h._settle()
+	await h._settle()
+	view.settle_layout()
+	h._assert_hud("a stage screen coming and going opens and closes no card (%d, drawn under it %s, moved %s)"
+			% [heard[0], drawn, view.last_origin - left],
+		heard[0] == 0 and not drawn and layout.card_shown() and view.last_origin.is_equal_approx(left))
+	left = view.last_origin
+	h._hud.set_detail_card_open(false)
+	await h._settle()
+	await h._settle()
+	view.settle_layout()
+	h._assert_hud("closing the card leaves a map the player moved, its hex covered (%s)" % (view.last_origin - left),
+		heard[0] == 1 and view.last_origin.is_equal_approx(left))
+	for wire: Array in [[layout.card_opened, view.centre_covered_selection],
+			[layout.card_closed, view.recentre_after_card], [layout.card_opened, count],
+			[layout.card_closed, count], [layout.layout_changed, forward]]:
+		(wire[0] as Signal).disconnect(wire[1])
+	view.queue_free()
+	h._hud.release_selection()
+	await h._settle()
+
+## The player drags the picked hex under `cover`.
+func _pan_under(view: Node2D, cover: Rect2) -> void:
+	view.settle_layout()
+	view._apply_pan(cover.get_center() - view._selected_box().get_center())
+	view.settle_layout()
 
 ## With nothing picked, a window that shrinks keeps the point that was in the middle.
 func _resize_holds_the_middle(layout: ScreenLayoutController) -> void:

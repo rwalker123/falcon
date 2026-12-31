@@ -4447,8 +4447,8 @@ func _connect_event_dock() -> void:
         if not card_opened.is_connected(map_view.centre_covered_selection):
             card_opened.connect(map_view.centre_covered_selection)
         var card_closed: Signal = hud.screen_layout().card_closed
-        if not card_closed.is_connected(map_view.centre_covered_selection):
-            card_closed.connect(map_view.centre_covered_selection)
+        if not card_closed.is_connected(map_view.recentre_after_card):
+            card_closed.connect(map_view.recentre_after_card)
     # The dock's one PER-ROW signal: the `Work tab` link on a cut, dropped or narrowed labor row.
     if event_dock.has_signal("band_work_tab_requested") and not event_dock.is_connected(
             "band_work_tab_requested", Callable(self, "_on_event_dock_band_work_tab_requested")):

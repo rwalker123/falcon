@@ -1172,6 +1172,10 @@ var _resize_frames := 0
 ## The middle of the clear area as last seen at this window size: once the size has changed, the old
 ## clear rect is cut by the new viewport and no longer says where it was.
 var _seen_centre := Vector2.ZERO
+## Whether the picked hex was in view and uncovered, kept the same way; `_resize_pick_seen` holds it for
+## the resize being settled, so a hex the player had panned away from is not brought back.
+var _seen_pick := false
+var _resize_pick_seen := false
 ## The viewport's pixels: an interface-scale change resizes the canvas alone, and the map holds still for it.
 var _window_pixels := Vector2i.ZERO
 var _glide_frames := 0
@@ -6058,6 +6062,9 @@ func set_clear_rect(clear: Rect2, covers: Array[Rect2] = []) -> void:
 
 func glide_selection_into_view() -> void:
 	_map_moved = false
+	# A pick made while a resize settles is the player's own, so the resize may not drop it.
+	if _resize_frames > 0:
+		_resize_pick_seen = true
 	_arm_glide(false, false)
 
 func _arm_glide(centred: bool, always: bool) -> void:
@@ -6066,10 +6073,15 @@ func _arm_glide(centred: bool, always: bool) -> void:
 	_glide_always = always
 	_glide_frames = GLIDE_SETTLE_FRAMES
 
-## The detail card opened or closed: the picked hex moves to the middle of what is left to see. A map the
+## The detail card opened: the picked hex moves to the middle of what is left to see. A map the
 ## player has moved since picking stays where they put it unless the hex is hidden.
 func centre_covered_selection() -> void:
 	_arm_glide(true, not _map_moved)
+
+## The detail card shut: the picked hex goes back to the middle, unless the player has moved the map.
+func recentre_after_card() -> void:
+	if not _map_moved:
+		_arm_glide(true, true)
 
 ## The same world point stays in the middle of the clear area across a window resize. The point is read
 ## before anything is laid out for the new size, and put back once the layout has settled.
@@ -6082,11 +6094,23 @@ func _on_window_resized() -> void:
 		return
 	if _resize_frames == 0:
 		_resize_anchor = (_seen_centre - last_origin) / last_hex_radius
+		_resize_pick_seen = _seen_pick or _glide_frames > 0 \
+			or (_glide_tween != null and _glide_tween.is_running())
 	_resize_frames = GLIDE_SETTLE_FRAMES
 
 func _see_centre() -> void:
 	if get_viewport().size == _window_pixels:
 		_seen_centre = _view_clear().get_center()
+		_seen_pick = _pick_in_sight()
+
+func _pick_in_sight() -> bool:
+	if selected_tile.x < 0 or selected_tile.y < 0 or last_hex_radius <= 0.0:
+		return false
+	var box := _selected_box()
+	if not _clear_local(Rect2()).encloses(box):
+		return false
+	return not _covers.any(func(cover: Rect2) -> bool:
+		return cover.has_area() and _clear_local(cover).intersects(box))
 
 func _restore_resize_anchor() -> void:
 	var centring := _glide_centred and (_glide_frames > 0 or (_glide_tween != null and _glide_tween.is_running()))
@@ -6102,7 +6126,7 @@ func _restore_resize_anchor() -> void:
 	queue_redraw()
 	_minimap.queue_indicator_redraw()
 	# The resize may have put the picked hex under something, or off the screen.
-	if selected_tile.x >= 0 and selected_tile.y >= 0:
+	if selected_tile.x >= 0 and selected_tile.y >= 0 and (_resize_pick_seen or centring):
 		_arm_glide(centring, always or not _clear_local(Rect2()).encloses(_selected_box()))
 
 ## The picked hex's bounds, map-local, on the copy of the world nearest the screen.
@@ -6704,6 +6728,7 @@ func _ensure_input_actions() -> void:
 	KeyboardArbiter.ensure_action_bindings(KeyboardArbiter.CLASS_MAP_MOTION)
 
 func _fit_map_to_view() -> void:
+	_map_moved = true
 	_cancel_glide()
 	_drop_pan_slack()
 	zoom_factor = 1.0
@@ -7098,6 +7123,7 @@ func focus_on_tile(col: int, row: int, focus_point: Vector2 = NO_FOCUS_POINT) ->
 ## change would drop the very band whose panel asked) and shade the holder band's published reach there.
 func show_belief_place(col: int, row: int, holder_entity: int) -> void:
 	_band_overlays.show_belief_place(Vector2i(col, row), holder_entity)
+	_map_moved = true
 	focus_on_tile(col, row)
 
 ## Centre the view on a tile AND select it (as if the hex were clicked), so a jump

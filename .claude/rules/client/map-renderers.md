@@ -460,18 +460,23 @@ counter-scales by.
 - **The pan limits let any edge hex be brought into it**, and the minimap's frame shows it.
 - **A change of rect never moves the map.** The on-screen origin is held, with slack in the pan
   limits where it now lies outside them; a pan, zoom or new world drops the slack.
-- **The layout moves the map only by the glide.** `glide_selection_into_view()`, on a player's own selection
-  of a hex, acts only if a cover overlaps that hex once the layout has settled and moves the least distance
-  that shows all of it. `centre_covered_selection()`, on the detail card opening or closing, centres the hex;
-  once the player has panned or zoomed since picking, it moves only if the hex is covered.
-  `focus_and_select_tile` arms the same centring after its jump, since the press may open the card too
-  (Split does) before the narrower layout has arrived. A glide runs over
-  `GLIDE_SECONDS`, is cancelled by any pan or zoom, and lands at once while the clock is frozen.
+- **The layout moves the map only by the glide, and once the player has moved the map only their own next
+  pick or their own opening of the card may move it.** `glide_selection_into_view()`, on a player's own
+  selection of a hex, acts only if a cover overlaps that hex once the layout has settled and moves the least
+  distance that shows all of it. `centre_covered_selection()`, on the card opening, centres the hex; on a map
+  moved since the pick, only if it is covered. `recentre_after_card()`, on the card closing, centres it only
+  on a map not moved. `card_opened` / `card_closed` follow the player's own open state
+  (`set_card_shown`'s `asked`), so a stage screen hiding the card emits neither. `focus_and_select_tile`
+  arms the centring after its jump, since the press may open the card too (Split does) before the narrower
+  layout has arrived. A glide runs over `GLIDE_SECONDS`, is cancelled by any pan or zoom, and lands at once
+  while the clock is frozen. A pan, a zoom, a fit, the small map and a jump to a belief place all count as
+  the player moving the map.
 - **A window resize keeps the same world point in the middle of the clear rect** (`_on_window_resized`, put
   back once the new layout has arrived). It compares the viewport's pixels, so an Interface-scale change,
-  which resizes the canvas alone, holds the map still. The middle is read from the
-  last one seen at the old size (`_seen_centre`): the old clear rect, cut by the new viewport, is elsewhere.
-  A picked hex the resize left covered or off the screen then glides in.
+  which resizes the canvas alone, holds the map still. The middle is read from the last one seen at the old
+  size (`_seen_centre`): the old clear rect, cut by the new viewport, is elsewhere. A picked hex the resize
+  left covered or off the screen then glides in, but only if it was in view and uncovered before
+  (`_seen_pick`), or was picked while the resize settled.
 - **The corner counts as its solid part** (`_corner_solid_rect`). A cover standing in the clear rect, the
   corner or the painting, is passed by whichever side needs the shorter move.
 
