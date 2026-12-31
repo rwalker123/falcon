@@ -54,7 +54,7 @@ A bar along the bottom of the map lists the band's kinds of work (and a Trade ch
 
 ## The panel for a hex
 
-Click a hex and a panel rises along the foot of the map, over a painting of that ground. It closes with **✕**, or with **Esc**.
+Click a hex and a panel rises along the foot of the map, over a painting of that ground, or of the herd you picked. It closes with **✕**, or with **Esc**.
 
 Its heading names what you have selected. When more than one thing is on the hex, the others stand beside it in fainter letters: click a name to select it, or click the hex again. The land's name is followed by a few words about it.
 

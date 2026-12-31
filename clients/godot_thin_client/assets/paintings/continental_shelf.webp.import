@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dfabq8acaplda"
-path="res://.godot/imported/emmer.webp-f7742cfb67b1b3d41dc83dacc2ad6d88.ctex"
+uid="uid://c2wdjfn62lp87"
+path="res://.godot/imported/continental_shelf.webp-987404e6695fc119e812bf6fd8087606.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/paintings/emmer.webp"
-dest_files=["res://.godot/imported/emmer.webp-f7742cfb67b1b3d41dc83dacc2ad6d88.ctex"]
+source_file="res://assets/paintings/continental_shelf.webp"
+dest_files=["res://.godot/imported/continental_shelf.webp-987404e6695fc119e812bf6fd8087606.ctex"]
 
 [params]
 

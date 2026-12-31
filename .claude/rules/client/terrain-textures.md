@@ -71,6 +71,11 @@ rolling-hills grass came back ~2× the set's brightness and was brought to the o
 because the gain alone flattened the grass into a solid fill. A generation with DIRECTIONAL structure
 (ripples or crevasses all running one way) is rejected rather than fixed: it rotates visibly at hex seams.
 
+**A hex and its painting look like the same place.** Every ground has a painting in the bottom panel
+(`assets/paintings/`, `land-panel.md`), so a changed texture is checked against its painting and its flat
+`color` in `terrain_config.json` (the small map) against both. How `10_alluvial_plain`, `14_peat_heath` and
+`20_tundra` were made and graded is in `texture_prompts.txt`.
+
 ## Terrain Texture System
 
 Optional terrain texture graphics for the 2D map view.

@@ -165,15 +165,19 @@ column's tooltip, or in the card.
 
 ## The paintings
 
-One row per file and per terrain id. `focus_y` is the fraction of the picture's height that stands in
-the middle of the panel's strip.
+One row per terrain id and per fauna species. `focus_y` is the fraction of the picture's height that stands
+in the middle of the panel's strip (`FOCUS`, `FOCUS_DEFAULT` for a file not listed); an animal's stands it
+whole in the strip.
 
-- **A subject with no painting of its own stands on the ground's** (a herd or pen of an unpainted species, a
-  party, an army without one): `LandPanelController` falls back to `land_painting` for the hex. Unexplored
-  ground has none.
-- **People appear only for work done on the hex.** `hills`, `emmer`, `land0` and `land1` show workers
+- **A ground's file is its `terrain_config.json` `name`**, except the older short names the `TERRAIN` rows
+  spell out.
+- **A species' file is its `FoodIcons.species_key_for` key**, spaces as underscores.
+- **A subject with no painting of its own stands on the ground's** (an unknown species, a party, an army
+  without one): `LandPanelController` falls back to `land_painting` for the hex. Unexplored ground has none.
+- **People appear only for work done on the hex.** `hills`, `emmer_field`, `land0` and `land1` show workers
   and are reached only through `for_land`'s `jobs`.
-- **`pen.webp` shows aurochs**, so only an aurochs pen wears it; sheep, goats and ibex wear `sheep_pen`.
+- **`pen.webp` shows aurochs**, so only an aurochs pen wears it; sheep, goats and ibex wear `sheep_pen`, and
+  any other penned species its wild picture.
 - **A band wears its settlement stage** (`camp`, `village`, `city` for a town or city; `camp` when unknown).
 - **A food store wears `granary`** where nothing else is worked on the hex.
-- **`snow` is drawn darker** (`SHADES`), not a second file.
+- **A bright ground (snow, salt, steam) is drawn darker** (`SHADES`), not a second file.

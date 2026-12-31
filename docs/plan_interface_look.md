@@ -243,8 +243,10 @@ Two ideas from the turn orb round come after the main build: letting leaders alw
 - **Events stand at the top only.** The choice of docking them at the bottom is gone, since the bottom panel
   is there.
 - **A band's painting follows its stage:** a camp, a thatched village, then a town.
+- **Every ground and every animal has its own painting**: 38 grounds, 20 species.
+- **A hex on the map and its painting look like the same place.** Alluvial plain, tundra and peatland got new
+  hexes for this: meadow green, moss and rust, heather.
 
 ## 10. Not decided
 
-- **Paintings.** One ground per kind of terrain (38), with people, crops, animals and buildings laid over
-  it. Until a ground is painted, the nearest one stands in.
+- **People, crops and buildings on each ground.** Today a worked hex has four paintings to choose from.

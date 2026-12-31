@@ -9,11 +9,19 @@ extends RefCounted
 const TUNDRA_ID := 20
 const PERIGLACIAL_ID := 21
 const SNOWFIELD_ID := 23
+const TERRAIN_CONFIG := "res://assets/terrain/terrain_config.json"
+## The grounds whose picture is not filed under the terrain's own name.
+const FILE_OF_TERRAIN := {"deep_ocean": "sea", "inland_sea": "lakeside", "freshwater_marsh": "marsh",
+	"prairie_steppe": "steppe", "mixed_woodland": "forest", "boreal_taiga": "taiga",
+	"hot_desert_erg": "desert", "glacier": "snow", "alpine_mountain": "mountain",
+	"active_volcano_slope": "volcanic"}
+## From the client project's folder.
+const FAUNA_CONFIG := "../../core_sim/src/data/fauna_config.json"
 const STORES_CHAPTER := preload("res://tools/ui_preview/chapters/logistics_stores.gd")
 const NARROW_COLUMN := 120.0
 ## A 1280x720 window's canvas scale.
 const SHRUNK_SCALE := 0.9
-const EXPECTED_CHECKPOINTS := 608
+const EXPECTED_CHECKPOINTS := 610
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -840,7 +848,8 @@ func _verb_forms() -> void:
 
 # ---- paintings -------------------------------------------------------------------------------------------
 
-const UNPAINTED_SPECIES := "Steppe Runners"
+## A label naming no species there is a picture for.
+const UNPAINTED_SPECIES := "Wild Yaks"
 
 ## A herd, party or army with no painting of its own stands on the ground's.
 func _ground_paintings() -> void:
@@ -1359,16 +1368,42 @@ func _paintings_by_kind() -> void:
 		return file.call(HudPaintingVocab.for_band(stage)))
 	h._assert_hud("a band wears its stage's picture, an unknown one the camp's %s" % [bands],
 		bands == ["camp", "village", "city", "city", "camp"])
-	h._assert_hud("tundra and periglacial steppe wear the tundra",
+	h._assert_hud("tundra and periglacial steppe each wear their own",
 		file.call(HudPaintingVocab.for_land(TUNDRA_ID)) == "tundra"
-		and file.call(HudPaintingVocab.for_land(PERIGLACIAL_ID)) == "tundra")
-	h._assert_hud("sheep and goats are penned in their own picture, deer on the ground",
+		and file.call(HudPaintingVocab.for_land(PERIGLACIAL_ID)) == "periglacial_steppe")
+	h._assert_hud("sheep and goats are penned in their own picture, deer in the wild one",
 		file.call(HudPaintingVocab.for_herd("Wild Sheep", true)) == "sheep_pen"
 		and file.call(HudPaintingVocab.for_herd("Crag Goats", true)) == "sheep_pen"
-		and HudPaintingVocab.for_herd("Red Deer", true).is_empty())
+		and file.call(HudPaintingVocab.for_herd("Red Deer", true)) == "deer")
+	_every_subject_painted(file)
 	var snow := HudPaintingVocab.for_land(SNOWFIELD_ID)
 	h._assert_hud("snow is drawn darker (%s)" % snow.get(HudPaintingVocab.SHADE),
 		float(snow.get(HudPaintingVocab.SHADE, 1.0)) < 1.0)
+
+## Every ground of the terrain config and every species of the sim's fauna has a picture that is there.
+func _every_subject_painted(file: Callable) -> void:
+	var terrains: Array = (JSON.parse_string(FileAccess.get_file_as_string(TERRAIN_CONFIG)) as Dictionary)["terrains"]
+	var wrong: Array = []
+	for terrain: Dictionary in terrains:
+		var painting := HudPaintingVocab.for_land(int(terrain["id"]))
+		var own := String(terrain["name"])
+		# Some grounds keep the shorter file name their picture was first given.
+		var expected := String(FILE_OF_TERRAIN.get(own, own))
+		if painting.is_empty() or file.call(painting) != expected:
+			wrong.append(own)
+	h._assert_hud("every terrain id has its own picture, and the file is there (%d; wrong %s)"
+			% [terrains.size(), wrong], not terrains.is_empty() and wrong.is_empty())
+	var fauna: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		ProjectSettings.globalize_path("res://").path_join(FAUNA_CONFIG)))
+	var unpainted: Array = []
+	for species: Dictionary in (fauna["species"] as Dictionary).values():
+		var label := String(species["display_name"])
+		var own := FoodIcons.species_key_for(label).replace(" ", "_")
+		if own == "" or file.call(HudPaintingVocab.for_herd(label, false)) != own \
+				or HudPaintingVocab.for_herd(label, true).is_empty():
+			unpainted.append(label)
+	h._assert_hud("every species of the fauna has its picture, wild and penned %s" % [unpainted],
+		not (fauna["species"] as Dictionary).is_empty() and unpainted.is_empty())
 
 # ---- what a snapshot does --------------------------------------------------------------------------------
 

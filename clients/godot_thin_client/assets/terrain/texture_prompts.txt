@@ -14,6 +14,13 @@
 # A vignette or a large-scale colour cast survives any seam fix and repeats across the map as a
 # grid of squares, so base prompts ask for even flat lighting and uniform tone.
 #
+# 10_alluvial_plain, 14_peat_heath and 20_tundra came from google/gemini-nano-banana-3 (1024x1024, style
+# "None", prompt enhance off), which has no Tiling toggle. The outer 40 px were cropped, the large-scale
+# tone flattened, the edges joined to an offset copy along a patchy mask, and the colour graded to match
+# the bottom panel's painting of the same ground (assets/paintings/). A hex and its painting must look
+# like the same place: change one, look at the other. The "concept-art" model with Tiling on was tried
+# first and drew objects instead of ground.
+#
 # After generating:
 #   1. Ensure textures are seamless/tileable: `python3 scripts/texture/make_seamless.py --check`
 #      must pass (without --check it cross-fades the wrap edges of any texture over the bar).
@@ -49,7 +56,7 @@
 
 09_floodplain: Seamless tileable floodplain texture, top-down view, fertile silty soil, seasonal water marks, rich brown earth, painterly style, 512x512 game asset
 
-10_alluvial_plain: Seamless tileable alluvial plain texture, top-down view, fine-grained fertile loam soil, freshly tilled dark rich brown earth, smooth even crumbly texture, uniform fine silt with tiny soil aggregates, no large rocks, no stones, no pebbles, low contrast, soft even flat lighting, muted dark earth tones, painterly style, 512x512 game asset
+10_alluvial_plain: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: a continuous even carpet of very short fine meadow grass filling the whole square, seen from high up so single blades are tiny. Fresh mid green, a little lighter and yellower than forest green, with many tiny flecks of dark rich brown earth showing evenly between the grass everywhere. Perfectly uniform from edge to edge: no patches, no clusters, no flowers, no leaves, no stones, no paths, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted natural colour, low contrast.
 
 # Temperate (11-14)
 11_prairie_steppe: Seamless tileable prairie steppe texture, top-down view, tall golden grass, windswept patterns, painterly style, warm yellows and tans, 512x512 game asset
@@ -58,7 +65,7 @@
 
 13_boreal_taiga: Seamless tileable boreal taiga texture, top-down view, conifer forest canopy, dark green spruce, painterly style, muted colors, 512x512 game asset
 
-14_peat_heath: Seamless tileable peat heath texture, top-down view, boggy moorland, heather and moss, purple and brown tones, painterly style, 512x512 game asset
+14_peat_heath: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: peat moorland seen from high up, so every plant is tiny. A continuous fine even mix of low dusky purple heather, dark olive moss and dark brown peat earth, filling the whole square. Overall a dark purple-brown, clearly not black. Perfectly uniform from edge to edge: no patches, no clusters, no stones, no water, no paths, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted earthy colour, low contrast.
 
 # Arid (15-19)
 15_hot_desert_erg: Seamless tileable desert sand texture, top-down view, soft golden sand with small wind ripples curving in varied directions, gently swirling, no dominant direction, no large dunes, no dune shadows, uniform brightness, no vignette, even flat overhead lighting, painterly hand-painted game-art style, pale warm muted sand beige, 512x512 game asset
@@ -72,7 +79,7 @@
 19_oasis_basin: Seamless tileable desert oasis texture, top-down view, palm trees around water, lush green amid sand, painterly style, 512x512 game asset
 
 # Polar (20-23)
-20_tundra: Seamless tileable arctic tundra texture, top-down view, frozen moss and lichen, permafrost patterns, painterly style, grey-green, 512x512 game asset
+20_tundra: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: arctic tundra ground seen from high up, so every plant is tiny. A continuous fine even mix of low grey-green moss, small flecks of rust-red dwarf shrub, small flecks of pale cream lichen and a few tiny grey pebbles, filling the whole square. Overall a muted grey olive green with rust. Perfectly uniform from edge to edge: no patches, no clusters, no bushes, no big stones, no water, no snow, no paths, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted cold earthy colour, low contrast.
 
 21_periglacial_steppe: Seamless tileable periglacial steppe texture, top-down view, frost-heaved ground, polygon patterns, sparse vegetation, painterly style, 512x512 game asset
 

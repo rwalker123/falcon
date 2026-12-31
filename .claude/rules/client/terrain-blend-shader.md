@@ -270,8 +270,10 @@ speckle, and the height term is a no-op on smooth low-variance water anyway.
       with the grey hex; the bank is a slim annulus with its own soft alpha. State 17's fixture carries no
       `underlying_terrain`, so its hexes still key on the bank layer and its sweep still bites — judge a
       profile there only for that reason; `BANK_shipped` now renders as `BANK_off`.
-    * **Shipped:** `alluvial_plain` (id 10) **(2.2 / 1.9 / 2.2)** — the dark outlier (mean luma ~55) that is
-      high-contrast against most of its neighbours, prairie (~112) above all. Chosen on `blend_probe` state
+    * **Shipped:** `alluvial_plain` (id 10) **(2.2 / 1.9 / 2.2)**. The profile was tuned when the texture was
+      dark tilled soil (mean luma ~55) and high-contrast against most of its neighbours, prairie (~112) above
+      all. The texture is meadow green now (mean luma ~112): the tone gap is gone, the hue gap against prairie
+      is not, and the wide seam still serves it. Chosen on `blend_probe` state
       **22 (ECO)**, AFTER the antisymmetric-wobble fix (with the step gone, the global ecotone still left an
       isolated alluvial hex a soft-rimmed hexagon). `1.6/1.4/1.8` still read as a hexagon; `2.6/2.2/2.6` (the
       bank's) hazed the isolated alluvial hex into a smear. Both isolated-hex crops keep solid interiors at
