@@ -9,6 +9,7 @@ extends RefCounted
 signal layout_changed
 ## The detail card has just opened, which may cover the selected hex.
 signal card_opened
+signal card_closed
 ## A stage screen came or went: the bottom panel hides while one is showing.
 signal panel_allowed_changed(allowed: bool)
 
@@ -19,6 +20,7 @@ const CORNER_PANE := &"corner"
 const MAP_WORD := "Map"
 ## The word's distance in from the corner's edge.
 const MAP_LINK_INSET := 24.0
+const CORNER_COVER_MARGIN := 8.0
 
 var _host: CanvasLayer = null
 var _glass: GlassLayer = null
@@ -105,6 +107,8 @@ func set_card_shown(shown: bool) -> void:
 	_card_shown = shown
 	if shown:
 		card_opened.emit()
+	else:
+		card_closed.emit()
 	request()
 
 ## The hex or what is picked on it changed: the small map goes away again.
@@ -132,6 +136,9 @@ func panel_shown() -> bool:
 ## The panel is drawn: up, and not given up to a card that needs the whole room.
 func panel_drawn() -> bool:
 	return panel_shown() and not card_fills()
+
+func card_shown() -> bool:
+	return _card_shown
 
 func card_fills() -> bool:
 	return bool(_rects.get(ScreenLayout.CARD_FILLS, false))
@@ -207,7 +214,15 @@ func covered_rects() -> Array[Rect2]:
 	if card_over_events():
 		events = Rect2()
 	var card := rect(ScreenLayout.SHEET) if _card_shown else Rect2()
-	return [events, panel_solid_rect(), card, _corner_pane_rect()]
+	var panel := rect(ScreenLayout.PANEL_HIDES) if panel_drawn() else Rect2()
+	return [events, panel, card, _corner_solid_rect()]
+
+## The solid part of the corner's glass, and a little around it: its faded lead hides no hex.
+func _corner_solid_rect() -> Rect2:
+	if not _corner_pane_rect().has_area():
+		return Rect2()
+	var from := rect(ScreenLayout.CORNER).position - Vector2.ONE * CORNER_COVER_MARGIN
+	return Rect2(from, rect(ScreenLayout.ROOM).end - from)
 
 ## The bottom panel's glass: solid under all of its words, and to its own edge where a docked panel
 ## stands against that edge.

@@ -11,6 +11,8 @@ const FAIL_FORMAT := "%s: FAIL — %s"
 const CANVASES: Array[Vector2] = [
 	Vector2(1920, 1080), Vector2(1280, 800), Vector2(1280, 720), Vector2(3840, 1050),
 	Vector2(2560, 1440),
+	# A 1280x720 window's canvas: wider than the panel, and still the small layout.
+	Vector2(1422, 800),
 ]
 ## The band panel: nowhere, on each edge, and folded on each edge.
 const DOCK_SIDE := 440.0
@@ -108,6 +110,9 @@ func _check_layout(canvas: Vector2, insets: Dictionary, state: Dictionary, map_a
 	var room: Rect2 = layout[ScreenLayout.ROOM]
 	var fills: bool = layout[ScreenLayout.CARD_FILLS]
 	_expect(room.encloses(panel), "%s: panel %s leaves the room %s" % [at, panel, room])
+	if panel.end.x < room.end.x:
+		_expect(text.end.x <= panel.end.x - ScreenLayout.CARD_FADE,
+			"%s: the words %s reach the faded right edge of the panel %s" % [at, text, panel])
 	_expect(panel.size.x <= ScreenLayout.PANEL_WIDTH and text.size.x > 0.0,
 		"%s: panel %s, text %s" % [at, panel, text])
 	if open and not fills:

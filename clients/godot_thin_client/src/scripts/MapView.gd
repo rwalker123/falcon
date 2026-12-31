@@ -1162,6 +1162,18 @@ var _pan_slack_high := Vector2.ZERO
 ## The glide that brings a selected hex out from under the panels: the wait for the layout to settle,
 ## the tween, the move it is making and how much of it is done.
 var _glide_centred := false
+## A card opening or closing: centre the picked hex even where it is not covered.
+var _glide_always := false
+## The player has panned or zoomed since picking the hex; the map then stays put unless it hides it.
+var _map_moved := false
+## The world point in the middle of the clear area, in hex radii from the origin, while a resize settles.
+var _resize_anchor := Vector2.ZERO
+var _resize_frames := 0
+## The middle of the clear area as last seen at this window size: once the size has changed, the old
+## clear rect is cut by the new viewport and no longer says where it was.
+var _seen_centre := Vector2.ZERO
+## The viewport's pixels: an interface-scale change resizes the canvas alone, and the map holds still for it.
+var _window_pixels := Vector2i.ZERO
 var _glide_frames := 0
 var _glide_tween: Tween = null
 var _glide_move := Vector2.ZERO
@@ -1170,6 +1182,7 @@ var _glide_done := 0.0
 var _work_bar_room := Rect2()
 var _work_bar_above_panel := false
 var _work_bar_avoid := Rect2()
+var _work_bar_beside_card := false
 var base_hex_radius: float = 1.0
 var zoom_factor: float = 1.0
 # Cached hex point offsets (pre-computed trig values for hex corners)
@@ -1457,6 +1470,8 @@ func _ready() -> void:
 	_profiling_enabled = TurnProfile.is_enabled()
 	# Use nearest-neighbor filtering to prevent seams from bilinear interpolation
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_window_pixels = get_viewport().size
+	get_viewport().size_changed.connect(_on_window_resized)
 	_load_fow_config()
 	_ensure_input_actions()
 	_terrain = TerrainRenderer.new(self)
@@ -6010,6 +6025,9 @@ func set_clear_rect(clear: Rect2, covers: Array[Rect2] = []) -> void:
 	_covers = covers
 	if clear == _clear_canvas:
 		return
+	# The layout for a new window size is still arriving: the held point is put back after the last of it.
+	if _resize_frames > 0:
+		_resize_frames = GLIDE_SETTLE_FRAMES
 	var drawn := grid_width > 0 and grid_height > 0 and last_hex_radius > 0.0
 	if drawn:
 		settle_layout()
@@ -6032,19 +6050,66 @@ func set_clear_rect(clear: Rect2, covers: Array[Rect2] = []) -> void:
 		_invalidate_map_cache()
 	queue_redraw()
 	_minimap.queue_indicator_redraw()
+	_see_centre()
 
 ## **A PLAYER'S OWN SELECTION** (a map click, a pick from a list): if the panel or the events cover the
 ## selected hex once the layout has settled, the map glides the least distance that shows all of it.
 ## Never called for a snapshot.
+
 func glide_selection_into_view() -> void:
+	_map_moved = false
+	_arm_glide(false, false)
+
+func _arm_glide(centred: bool, always: bool) -> void:
 	_cancel_glide()
-	_glide_centred = false
+	_glide_centred = centred
+	_glide_always = always
 	_glide_frames = GLIDE_SETTLE_FRAMES
 
-## The detail card opened: a hex it hides moves to the middle of what is left to see.
+## The detail card opened or closed: the picked hex moves to the middle of what is left to see. A map the
+## player has moved since picking stays where they put it unless the hex is hidden.
 func centre_covered_selection() -> void:
-	glide_selection_into_view()
-	_glide_centred = true
+	_arm_glide(true, not _map_moved)
+
+## The same world point stays in the middle of the clear area across a window resize. The point is read
+## before anything is laid out for the new size, and put back once the layout has settled.
+func _on_window_resized() -> void:
+	var pixels: Vector2i = get_viewport().size
+	if pixels == _window_pixels:
+		return
+	_window_pixels = pixels
+	if grid_width <= 0 or grid_height <= 0 or last_hex_radius <= 0.0:
+		return
+	if _resize_frames == 0:
+		_resize_anchor = (_seen_centre - last_origin) / last_hex_radius
+	_resize_frames = GLIDE_SETTLE_FRAMES
+
+func _see_centre() -> void:
+	if get_viewport().size == _window_pixels:
+		_seen_centre = _view_clear().get_center()
+
+func _restore_resize_anchor() -> void:
+	var centring := _glide_centred and (_glide_frames > 0 or (_glide_tween != null and _glide_tween.is_running()))
+	var always := centring and _glide_always
+	_cancel_glide()
+	_drop_pan_slack()
+	_update_layout_metrics()
+	var origin := _view_clear().get_center() - _resize_anchor * last_hex_radius
+	pan_offset = origin - last_base_origin
+	_clamp_pan_offset()
+	_update_layout_metrics()
+	_invalidate_map_cache()
+	queue_redraw()
+	_minimap.queue_indicator_redraw()
+	# The resize may have put the picked hex under something, or off the screen.
+	if selected_tile.x >= 0 and selected_tile.y >= 0:
+		_arm_glide(centring, always or not _clear_local(Rect2()).encloses(_selected_box()))
+
+## The picked hex's bounds, map-local, on the copy of the world nearest the screen.
+func _selected_box() -> Rect2:
+	var half := Vector2(SQRT3 * 0.5, 1.0) * last_hex_radius
+	var centre := _hex_center_wrapped(selected_tile.x, selected_tile.y, last_hex_radius, last_origin)
+	return Rect2(centre - half, half * 2.0)
 
 func _cancel_glide() -> void:
 	_glide_frames = 0
@@ -6056,34 +6121,35 @@ func _start_glide() -> void:
 	if selected_tile.x < 0 or selected_tile.y < 0:
 		return
 	settle_layout()
-	var half := Vector2(SQRT3 * 0.5, 1.0) * last_hex_radius
-	var centre := _hex_center_wrapped(selected_tile.x, selected_tile.y, last_hex_radius, last_origin)
-	var box := Rect2(centre - half, half * 2.0)
+	var box := _selected_box()
 	var covered := false
 	for cover in _covers:
 		if cover.has_area() and _clear_local(cover).intersects(box):
 			covered = true
-	if not covered:
+	if not covered and not _glide_always:
 		return
 	var area := _view_clear()
-	# A cover in the area's own corner (the orb's glass) cuts it short on that side.
+	# A cover standing in the area (the panel's painting, the orb's glass) cuts it short, at its foot or at
+	# its right, whichever is the shorter move.
 	for cover in _covers:
-		var local := _clear_local(cover) if cover.has_area() else Rect2()
-		if local.intersects(box) and local.intersects(area) and local.position.x > area.position.x:
-			area.size.x = local.position.x - area.position.x
-	_glide_move = Vector2.ZERO
-	if _glide_centred:
-		_glide_move = area.get_center() - centre
-	for axis in [Vector2.AXIS_X, Vector2.AXIS_Y]:
-		var low := area.position[axis] - box.position[axis]
-		var high := area.end[axis] - box.end[axis]
-		# `low` is at or under zero and `high` at or over it when the hex is already between the edges.
-		if _glide_centred:
+		if not cover.has_area():
 			continue
-		if low > 0.0:
-			_glide_move[axis] = low
-		elif high < 0.0:
-			_glide_move[axis] = high
+		var local := _clear_local(cover)
+		var target := Rect2(box.position + _move_into(area, box), box.size)
+		if not (local.intersects(target) and local.intersects(area)):
+			continue
+		var cuts: Array[Rect2] = []
+		if local.position.x > area.position.x:
+			cuts.append(Rect2(area.position, Vector2(local.position.x - area.position.x, area.size.y)))
+		if local.position.y > area.position.y:
+			cuts.append(Rect2(area.position, Vector2(area.size.x, local.position.y - area.position.y)))
+		if cuts.is_empty():
+			continue
+		if cuts.size() > 1 and _move_into(cuts[1], box).length() < _move_into(cuts[0], box).length():
+			area = cuts[1]
+		else:
+			area = cuts[0]
+	_glide_move = _move_into(area, box)
 	if _glide_move == Vector2.ZERO:
 		return
 	# A frozen clock never finishes a tween, so the move lands at once.
@@ -6094,15 +6160,31 @@ func _start_glide() -> void:
 	_glide_tween = create_tween()
 	_glide_tween.tween_method(_glide_to, 0.0, 1.0, GLIDE_SECONDS).set_trans(Tween.TRANS_SINE)
 
+## The pan that puts `box` in `area`: to its middle when centring, else the least that brings it inside.
+func _move_into(area: Rect2, box: Rect2) -> Vector2:
+	if _glide_centred:
+		return area.get_center() - box.get_center()
+	var move := Vector2.ZERO
+	for axis in [Vector2.AXIS_X, Vector2.AXIS_Y]:
+		var low := area.position[axis] - box.position[axis]
+		var high := area.end[axis] - box.end[axis]
+		# `low` is at or under zero and `high` at or over it when the hex is already between the edges.
+		if low > 0.0:
+			move[axis] = low
+		elif high < 0.0:
+			move[axis] = high
+	return move
+
 func _glide_to(share: float) -> void:
 	_pan_by(_glide_move * (share - _glide_done))
 	_glide_done = share
 
 ## Where the work bar stands: at the foot of `room`, clear of `avoid` (the corner).
-func set_work_bar_room(room: Rect2, above_panel: bool, avoid: Rect2) -> void:
+func set_work_bar_room(room: Rect2, above_panel: bool, avoid: Rect2, beside_card: bool = false) -> void:
 	_work_bar_room = room
 	_work_bar_above_panel = above_panel
 	_work_bar_avoid = avoid
+	_work_bar_beside_card = beside_card
 	_place_work_bar()
 
 func _place_work_bar() -> void:
@@ -6112,7 +6194,8 @@ func _place_work_bar() -> void:
 		_work_bar.place(unreserved_screen_rect())
 		return
 	_work_bar.place(_work_bar_room,
-		WorkBar.PANEL_CLEARANCE if _work_bar_above_panel else WorkBar.BOTTOM_CLEARANCE, _work_bar_avoid)
+		WorkBar.PANEL_CLEARANCE if _work_bar_above_panel else WorkBar.BOTTOM_CLEARANCE, _work_bar_avoid,
+		_work_bar_beside_card)
 
 func get_world_center() -> Vector2:
 	return last_origin + last_map_size * 0.5
@@ -6180,6 +6263,12 @@ func _process(delta: float) -> void:
 	if mouse_pan_active and mouse_pan_button != -1 and not Input.is_mouse_button_pressed(mouse_pan_button):
 		mouse_pan_active = false
 		mouse_pan_button = -1
+	if _resize_frames == 0:
+		_see_centre()
+	if _resize_frames > 0:
+		_resize_frames -= 1
+		if _resize_frames == 0:
+			_restore_resize_anchor()
 	if _glide_frames > 0:
 		_glide_frames -= 1
 		if _glide_frames == 0:
@@ -6452,6 +6541,7 @@ func _hex_distance(a_col: int, a_row: int, b_col: int, b_row: int) -> int:
 ## The player's own pan.
 func _apply_pan(delta: Vector2) -> void:
 	_cancel_glide()
+	_map_moved = true
 	_pan_by(delta)
 
 func _pan_by(delta: Vector2) -> void:
@@ -6477,6 +6567,7 @@ func _apply_zoom(delta_zoom: float, pivot: Vector2) -> void:
 	if is_zero_approx(delta_zoom):
 		return
 	_cancel_glide()
+	_map_moved = true
 	_drop_pan_slack()
 	_update_layout_metrics()
 	var previous_zoom: float = zoom_factor
@@ -7021,9 +7112,12 @@ func show_belief_place(col: int, row: int, holder_entity: int) -> void:
 ## `note_selection_occupant` then closed the verb the press had just opened: Split, Scout and
 ## Trade all did nothing. The hex is already selected, so there is nothing to select; only centre it.
 func focus_and_select_tile(col: int, row: int) -> void:
+	_map_moved = false
 	if Vector2i(col, row) != selected_tile:
 		handle_hex_click(col, row, MOUSE_BUTTON_LEFT)
 	focus_on_tile(col, row)
+	# The press that jumps may also open the card: centre again once the layout has settled.
+	_arm_glide(true, true)
 
 ## **THE AREA THE PLAYER CAN SEE**, in map-local units: `clear` is a rect in canvas units (the HUD's: the stage region right of the
 ## panel), converted through the one conversion pair so the interface scale and the dock insets count, and cut to the map's own
@@ -7049,6 +7143,7 @@ func _hex_box_inside(centre: Vector2, area: Rect2) -> bool:
 ## Select a tile as a click would, and bring it into the area the player can see only when it is not wholly inside it (a pick
 ## from the "Shared sites" screen must not shove a hex that is already in view). A move centres the hex in that area.
 func select_and_reveal_tile(col: int, row: int, clear: Rect2 = Rect2()) -> void:
+	_map_moved = false
 	if Vector2i(col, row) != selected_tile:
 		handle_hex_click(col, row, MOUSE_BUTTON_LEFT)
 	var area := _clear_local(clear)

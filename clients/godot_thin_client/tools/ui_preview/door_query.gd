@@ -189,7 +189,8 @@ static func mark_text(hud: Node, key: String, nth: int = 0) -> String:
 	if not words.begins_with(said):
 		return "?" + words
 	# The warning word after the count is `mark_cell_text`'s to check.
-	var rest := words.trim_prefix(said).trim_prefix(", " + HudSelectionVocab.WARN_WORD_TOO_MANY).strip_edges()
+	var rest := words.trim_prefix(said).trim_prefix(", " + HudSelectionVocab.WARN_WORD_TOO_MANY) \
+		.trim_prefix(", " + HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH).strip_edges()
 	return str(count) + (" " + rest if rest != "" else "")
 
 ## True when the warn glyph is wrapped in the WARN ink.

@@ -449,8 +449,9 @@ which loads on all four. **Do not restate its invariants here**; one home per fa
 ## The map is centred and limited by the clear rect
 
 `MapView.set_clear_rect(clear, covers)` takes, in canvas units, the part of the screen nothing stands
-over (`ScreenLayout.CLEAR`) and what covers the rest (the events rows, the bottom panel's solid
-part). `Main.forward_screen_layout` is the one caller. It converts with the factor the map already
+over (`ScreenLayout.CLEAR`) and what covers the rest (the events rows, the bottom panel from its
+painting's top, `PANEL_HIDES`; the mouse is still taken from the heading line down, and centring uses
+`CLEAR`, whose foot is the heading line: the painting is only as wide as the panel). `Main.forward_screen_layout` is the one caller. It converts with the factor the map already
 counter-scales by.
 
 - **Centring uses it**: `focus_on_tile`, `H`/`C`, the cover fit and the zoom pivot. A map that can
@@ -459,10 +460,20 @@ counter-scales by.
 - **The pan limits let any edge hex be brought into it**, and the minimap's frame shows it.
 - **A change of rect never moves the map.** The on-screen origin is held, with slack in the pan
   limits where it now lies outside them; a pan, zoom or new world drops the slack.
-- **The glide is the only movement the layout causes**: `glide_selection_into_view()`, called on a
-  player's own selection of a hex, never on a snapshot. It acts only if a cover overlaps that hex
-  once the layout has settled, moves the least distance that shows all of it over `GLIDE_SECONDS`,
-  is cancelled by any pan or zoom, and lands at once while the clock is frozen.
+- **The layout moves the map only by the glide.** `glide_selection_into_view()`, on a player's own selection
+  of a hex, acts only if a cover overlaps that hex once the layout has settled and moves the least distance
+  that shows all of it. `centre_covered_selection()`, on the detail card opening or closing, centres the hex;
+  once the player has panned or zoomed since picking, it moves only if the hex is covered.
+  `focus_and_select_tile` arms the same centring after its jump, since the press may open the card too
+  (Split does) before the narrower layout has arrived. A glide runs over
+  `GLIDE_SECONDS`, is cancelled by any pan or zoom, and lands at once while the clock is frozen.
+- **A window resize keeps the same world point in the middle of the clear rect** (`_on_window_resized`, put
+  back once the new layout has arrived). It compares the viewport's pixels, so an Interface-scale change,
+  which resizes the canvas alone, holds the map still. The middle is read from the
+  last one seen at the old size (`_seen_centre`): the old clear rect, cut by the new viewport, is elsewhere.
+  A picked hex the resize left covered or off the screen then glides in.
+- **The corner counts as its solid part** (`_corner_solid_rect`). A cover standing in the clear rect, the
+  corner or the painting, is passed by whichever side needs the shorter move.
 
 ## Minimap System
 

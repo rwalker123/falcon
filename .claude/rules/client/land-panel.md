@@ -44,7 +44,8 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
 - **The events, the card and the panel's words share one left edge** (`ScreenLayout.text_inset`).
 - **The small layout with the panel open puts the small map behind the word `Map`** above the orb; a new pick
   puts it away again.
-- **The work bar keeps beside the open detail card** (`set_card_shown`, `work_bar_room`).
+- **The work bar keeps beside the open detail card** (`set_card_shown`, `work_bar_room`), and is not drawn
+  there when it has no room for the band's name.
 - **`small` is the canvas under 1600x900**, so a high Interface scale reaches the small layout too.
 - **A short room costs painting, not text.** The panel is 336 high at most and its text block keeps
   176 from the foot, so the heading line stays put under a bottom-docked band panel.
@@ -57,6 +58,7 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
   its left, and `Map` is offered only where the opened map fits above them.
 - **The small layout's text ends at the room's right edge less 20**, or at the panel's edge when the
   panel is narrower than the room.
+- **A panel that ends short of the room fades there, and the words stop `CARD_FADE` short of that edge.**
 - `cargo xtask screen-layout-guard` checks every canvas and dock edge, and `UiScaler`'s size rule.
 
 ## The live layout
@@ -84,7 +86,8 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
   `SymbolFonts.add_to`; any other new font must do the same or ✕ and − draw from the OS.
 - **Nothing under 18 px**: the builders clamp to `MIN_FONT_SIZE`.
 - **A link's underline is drawn by the button**, `UNDERLINE_GAP` under the word's baseline; a
-  disabled one has none and carries its reason as the tooltip (`set_link_enabled`).
+  disabled one has none and carries its reason as the tooltip (`set_link_enabled`). It is never thinner than
+  one screen pixel (`underline_thickness`), or a shrunk canvas drops it.
 
 ## The panel
 
@@ -106,18 +109,23 @@ column's tooltip, or in the card.
   the other names, `N more` (the card lists everything), then the climate's reading, which goes to hover.
   A landmark hex is headed by the wonder's name, with the terrain first among the words.
 - **Red is for real danger only**: food under the critical runway, critical morale, a place being lost, a
-  deadly climate, a kit shortfall, a people at war with us, a predator on the herd.
-- **A job's figure line is its hands, a comma and one thing**: the danger (`lost in 2 turns`, `1 axe short`, red),
-  else the warning word, else what it is doing (`building, 3 turns`), else what it brings (`+6.8 food`). What that
-  pushes out is in the hover; a pair too long for the column puts the second part on the line under. One nobody
-  works leads with what is there (`30 here`, `90 of 100`), a paused build reads `0 building`, and a store with
-  hands on it says what it holds on the line below.
+  deadly climate, a people at war with us, a predator on the herd.
+- **A job's figure line is its hands, a comma and one thing**: the loss (`farm lost in 2 turns`, red), else a
+  short kit (`1 axe short`), else the warning word, else what it is doing (`building, 3 turns`), else what it
+  brings (`+6.8 food`). What that pushes out is in the hover. A pair too long for the column puts the second
+  part on the line under, and the first then has no comma. One nobody works leads with what is there
+  (`30 here`, `90 of 100`), a paused build reads `0 building`, and a store with hands on it says what it holds
+  on the line below.
+- **The loss names what is lost**, in the rung's own word (`patch` where nothing is built), so it does not
+  read as the hands. A herd is never `lost`: short of keeping it sheds animals, reads `drifting` in main ink,
+  and the turns until they start are in the hover.
 - **The column has 124 px under the heading line.** With the second part on its own line the note loses its
   stepper-height box; with a stepper under it too, that line gives up the spare height round its letters
   (`UNDER_TUCK_TOP`/`UNDER_TUCK_FOOT`), so the figures stay level with their neighbours.
-- **Warning words are main ink, never a glyph** (`HudSelectionVocab.WARN_WORD_*`): `slipping` (a rung going back with
-  nothing yet to lose, or short of a good), `too many`, `out of reach`, `food spoiling`. The card's matching rows say
-  the same words.
+- **Warning words are main ink, never a glyph** (`HudSelectionVocab.WARN_WORD_*`): `slipping` (a plant rung
+  going back with nothing yet to lose, or short of a good), `drifting` (the same of a herd), `taking too much`
+  (a take past the regrowth, said over `too many`), `too many`, `out of reach`, `food spoiling`. The card's
+  matching rows say the same words.
 - **Stores not built are one `Build` column** of links, only those the hex takes today.
 - **A worked herd `Gives` its real rate**; one nobody works `Could give`.
 - **Rates have one decimal, stocks are whole with thousands separated**, and a stepper at 0 reads `no limit`.

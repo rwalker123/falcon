@@ -53,14 +53,14 @@ const ROSTER_ROW_ICON_FONT_SIZE := 18
 # (`SelectionCardController._roster_activity_mark`, the slot the band row's activity mark already
 # used), so the meta is the COUNT alone and the row still reads `2 <forage>`. Same split, same
 # reason, as the LEADING subject mark's in issue #439.
-const LAND_META_WORKERS_FORMAT := "%d"
+const LAND_META_WORKERS_FORMAT := "%d %s"
 
 const LAND_META_NO_FORAGE := "No forage"
 
 # Herd-row meta: the same `<count> <activity mark>` form the land row uses, so a hunted herd and a
 # foraged hex state their staffing identically down the subject list — and, since issue #249, in the
 # same COLUMN of drawn marks. The count alone, for the reason `LAND_META_WORKERS_FORMAT` records.
-const HERD_META_WORKERS_FORMAT := "%d"
+const HERD_META_WORKERS_FORMAT := "%d %s"
 
 # Chip strip font: one notch under the row labels — a chip is a standing condition, not a heading.
 const CHIP_FONT_SIZE := 18
@@ -330,6 +330,8 @@ const WARN_WORD_SLIPPING := "slipping"
 ## How the decoder joins a hex's tags into `tags_text`.
 const CHIP_TAGS_SEPARATOR := ", "
 const WARN_WORD_TOO_MANY := "too many"
+## A take past what grows back.
+const WARN_WORD_TAKING_TOO_MUCH := "taking too much"
 const WARN_WORD_OUT_OF_REACH := "out of reach"
 const WARN_WORD_SPOILING := "food spoiling"
 

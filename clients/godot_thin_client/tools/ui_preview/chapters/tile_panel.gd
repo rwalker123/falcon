@@ -1759,10 +1759,10 @@ func run(harness) -> void:
 	# clause, every line of the summary on the row's hover -- crew count, rate, the overstaff note.
 	var standing_text := String(h._hud.tile_detail.text)
 	var standing_hover: String = DoorQ.hover_text(h._hud, HudFloraVocab.FORAGING_KEY)
-	h._assert_hud("the Foraging row says the hex's crew in words, `too many`, and no warning mark for the over-take (%s)"
+	h._assert_hud("the Foraging row says the hex's crew in words, `taking too much`, and no warning mark for the over-take (%s)"
 			% DoorQ.mark_cell_text(h._hud, HudFloraVocab.FORAGING_KEY),
 		DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY) == "4"
-			and DoorQ.mark_cell_text(h._hud, HudFloraVocab.FORAGING_KEY).ends_with(HudSelectionVocab.WARN_WORD_TOO_MANY)
+			and DoorQ.mark_cell_text(h._hud, HudFloraVocab.FORAGING_KEY).ends_with(HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH)
 			and DoorQ.mark_state(h._hud, HudFloraVocab.FORAGING_KEY).get("crewed", false) == true
 			and not DoorQ.row_markup(h._hud, HudFloraVocab.FORAGING_KEY).contains(SymbolSprites.WARN_GLYPH))
 	DoorQ.assert_marks(h, "tile_panel_standing", [HudFloraVocab.FORAGING_KEY])

@@ -214,7 +214,7 @@ func _site_crew_states() -> void:
 	var meta: String = h._hud._selectioncard._land_row_meta(tile)
 	h._assert_hud("the tile card's land row counts everyone on the site (want %d, got `%s`)"
 			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, meta],
-		meta == str(SITE_CREW_HANDS + SITE_CREW_BUILDERS))
+		meta == _crew_meta(SITE_CREW_HANDS + SITE_CREW_BUILDERS))
 	h._assert_hud("…and its hover is the split (got `%s`)" % [land_row.tooltip_text if land_row != null else "<none>"],
 		land_row != null and land_row.tooltip_text == SITE_CREW_WORDS)
 
@@ -296,7 +296,12 @@ func _late_data_foraging_count() -> void:
 	for node in h._hud.subject_list.get_child(0).find_children("*", "Label", true, false):
 		land_texts.append((node as Label).text)
 	h._assert_hud("...and the land row, refreshed by the same hook, agrees (got %s)" % str(land_texts),
-		land_texts.has(str(SITE_CREW_HANDS + SITE_CREW_BUILDERS)))
+		land_texts.has(_crew_meta(SITE_CREW_HANDS + SITE_CREW_BUILDERS)))
+
+## A roster row's count, as it is written.
+func _crew_meta(count: int) -> String:
+	return HudSelectionVocab.LAND_META_WORKERS_FORMAT % [count, HudLandPanelVocab.HAND if count == 1
+		else HudLandPanelVocab.HANDS]
 
 ## A herd's roster row counts the hunters PLUS the builders on its pen/taming, and says the split on hover.
 func _herd_site_crew_claims() -> void:
@@ -304,7 +309,7 @@ func _herd_site_crew_claims() -> void:
 	var card = h._hud._selectioncard
 	h._assert_hud("a herd row with no hunters and %d builders counts the builders (got `%s`)"
 			% [SITE_CREW_BUILDERS, card._herd_row_meta(herd)],
-		card._herd_row_meta(herd) == str(SITE_CREW_BUILDERS))
+		card._herd_row_meta(herd) == _crew_meta(SITE_CREW_BUILDERS))
 	h._assert_hud("...and its hover says so (got `%s`)" % card._herd_site_words(herd),
 		card._herd_site_words(herd) == "%d building" % SITE_CREW_BUILDERS)
 

@@ -74,10 +74,10 @@ static func rate(value: float) -> String:
 	return SourceForecast.format_signed(value) if absf(text.to_float()) <= 0.0 and value != 0.0 else text
 
 
-static func lost_words(grace: int) -> String:
-	if grace <= 0:
-		return V.LOST_NOW
-	return V.LOST_IN_ONE if grace == 1 else V.LOST_IN % grace
+## `thing` names what is lost where the words stand beside a count of hands.
+static func lost_words(grace: int, thing: String = "") -> String:
+	var words := V.LOST_NOW if grace <= 0 else V.LOST_IN_ONE if grace == 1 else V.LOST_IN % grace
+	return words if thing == "" else V.THING_LOST % [thing, words]
 
 
 ## The rank of a work column: in danger, worked, open to be worked, or neither.
@@ -107,7 +107,7 @@ static func job_column(job: Dictionary) -> Dictionary:
 	var warn := String(job.get("warn", ""))
 	var danger := ""
 	if lost >= 0:
-		danger = lost_words(lost)
+		danger = lost_words(lost, String(job.get("thing", "")))
 	elif short != "":
 		danger = V.SHORT % short
 	var told := danger if danger != "" else warn
@@ -132,7 +132,8 @@ static func job_column(job: Dictionary) -> Dictionary:
 		var lines: Array[String] = displaced.duplicate()
 		lines.append(tooltip)
 		tooltip = HudFormat.join_tooltip_lines(lines)
-	var tone := LookStyle.Tone.DANGER if danger != "" else LookStyle.Tone.INK
+	# Red is for something about to be lost; a short kit is main ink.
+	var tone := LookStyle.Tone.DANGER if lost >= 0 else LookStyle.Tone.INK
 	var openable: bool = not (job.get("name_action", {}) as Dictionary).is_empty()
 	var figure := ""
 	if has_crew:

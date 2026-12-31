@@ -1787,6 +1787,29 @@ func _bar_words(event_dock: EventDockPanel) -> void:
 	h._assert_hud("the turn going up tags last turn's rows with it (%s)" % [tags],
 		tags.size() == BAR_ROWS
 			and tags.all(func(text: String) -> bool: return text == HudEventVocab.ROW_TURN_FORMAT % turn))
+	var last_out: Array = []
+	for row: Node in event_dock._rows.find_children("EventTurn", "Label", true, false):
+		var line := row.get_parent()
+		var detail := line.get_node_or_null("EventDetail")
+		last_out.append(detail == null or detail.get_index() < row.get_index())
+	h._assert_hud("the turn word goes last, after any detail (%s)" % [last_out],
+		not last_out.is_empty() and not last_out.has(false))
+	# Alike in headline but not in what they are about: each keeps its own line.
+	var base := {"tick": turn, "label": BAR_TWICE, "rung": HudEventVocab.RUNG_NOTABLE, "detail": "band=1"}
+	var failed_base := base.duplicate()
+	failed_base["label"] = BAR_FAILED
+	for case: Array in [
+			["another band", base, {"detail": "band=2"}],
+			["another source", base, {"detail": "band=1 source=herd:a"}],
+			["an alert", base, {"rung": HudEventVocab.RUNG_ALERT}],
+			["another reason for a failed order", failed_base, {"detail": "band=1 why"}]]:
+		var other: Dictionary = (case[1] as Dictionary).duplicate()
+		other.merge(case[2], true)
+		var pool: Array[Dictionary] = [case[1], other]
+		h._assert_hud("%s is not folded away" % case[0], event_dock._folded(pool).size() == 2)
+	var same: Array[Dictionary] = [base, base.duplicate()]
+	h._assert_hud("two that say the same are one line", event_dock._folded(same).size() == 1)
+
 
 func _bar_labels(event_dock: EventDockPanel) -> Array:
 	return event_dock._rows.find_children("EventMessage", "Label", true, false) \

@@ -79,6 +79,8 @@ func setup(parts: Dictionary) -> void:
 	_tile_panel.visible = false
 	_dock.visible = false
 	_layout.layout_changed.connect(_place)
+	# The row the dock stands in may be resized after the layout changed: the card's margin is read off it.
+	(_dock.get_parent() as Control).resized.connect(_sync_card, CONNECT_DEFERRED)
 	_layout.panel_allowed_changed.connect(func(_allowed: bool) -> void: refresh())
 	_card_look = DetailCardLook.new()
 	_card_look.name = "DetailCardLook"
@@ -489,7 +491,7 @@ func _assignment(band: Dictionary, kind: String, x: int, y: int, herd_id: String
 ## (only for a job exactly one band works and the player crews).
 func _job_rows(kind: String, x: int, y: int, herd_id: String, material: String,
 		never_renews: bool) -> Dictionary:
-	var out := {"kit_short": "", "chief": "", "stepper": {}, "wasted": false}
+	var out := {"kit_short": "", "chief": "", "stepper": {}, "wasted": false, "overdraws": false}
 	var bands := _bands_on(kind, x, y, herd_id, material)
 	var by_need := false
 	var chief_owned := false
@@ -501,6 +503,7 @@ func _job_rows(kind: String, x: int, y: int, herd_id: String, material: String,
 		if out["kit_short"] == "" and not short.is_empty():
 			out["kit_short"] = HudOrdersVocab.kit_items_text(short)
 		out["wasted"] = out["wasted"] or _dcc.row_overstaffed(assignment, kind)
+		out["overdraws"] = out["overdraws"] or bool(assignment.get("overdraws", false))
 		if bool(assignment.get(HudOrdersVocab.ROW_CHIEF_OWNED_KEY, false)):
 			chief_owned = true
 			# Said of hands that are there to be sent.
@@ -580,13 +583,17 @@ func _whole(value: float) -> String:
 	return HudArmyVocab.grouped(roundi(value))
 
 
-## The warning word of a worked source: a rung going back with nothing yet to lose, else hands past what
-## the take needs.
-func _warn_word(src: Dictionary, prefix: String, wasted: bool) -> String:
-	var slipping := SourceForecast.is_under_kept(src, prefix) or DetailFormat.rung_material_is_short(src, prefix)
-	if slipping and _lost_turns(src, prefix) < 0:
-		return HudSelectionVocab.WARN_WORD_SLIPPING
-	return HudSelectionVocab.WARN_WORD_TOO_MANY if wasted else ""
+## The warning word of a worked source: a rung going back, else a take past the regrowth, else hands past
+## what the take needs. A plant rung with something to lose says that in the danger's place instead; a herd
+## sheds animals and is not lost, so it says `drifting` however long it has.
+func _warn_word(src: Dictionary, prefix: String, rows: Dictionary,
+		kind: String = SourceForecast.SOURCE_KIND_FORAGE) -> String:
+	var under := SourceForecast.is_under_kept(src, prefix) or DetailFormat.rung_material_is_short(src, prefix)
+	if under and (kind == SourceForecast.SOURCE_KIND_HERD or _lost_turns(src, prefix) < 0):
+		return DetailFormat.rung_under_kept_word(kind)
+	if bool(rows["overdraws"]):
+		return HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH
+	return HudSelectionVocab.WARN_WORD_TOO_MANY if bool(rows["wasted"]) else ""
 
 
 func _lost_turns(src: Dictionary, prefix: String) -> int:
@@ -637,11 +644,13 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 	if open:
 		door = {V.ACTION: V.ACT_DOOR, "meta": HudDisclosureVocab.door_meta(
 			HudDisclosureVocab.DOOR_KIND_FORAGE, _dcc.forage_subject_key(tile))}
+	var rung := RungQuotes.held(tile, FP)
 	return LandPanelModel.job_column({"id": "forage", "name": name,
+		"thing": V.THING_PATCH if rung.is_empty() else RungQuotes.name_of(rung).to_lower(),
 		"name_short": _plant_short_name(tile), "crew": crew, "stock": building,
 		"amount": _whole(float(tile.get("patch_biomass", 0.0))), "amount_side": V.OF % _whole(capacity),
 		"brings": _brings(SourceForecast.LABOR_KIND_FORAGE, x, y, ""),
-		"warn": _warn_word(tile, FP, bool(rows["wasted"])),
+		"warn": _warn_word(tile, FP, rows),
 		"lost": _lost_turns(tile, FP), "kit_short": rows["kit_short"], "note": note,
 		"name_action": door, "stepper": rows["stepper"],
 		"tooltip": HudFormat.join_tooltip_lines(tip_lines)})
@@ -693,6 +702,8 @@ func _deposit_column(working: Dictionary, remembered: bool) -> Dictionary:
 	var lost := -1
 	if HudDepositVocab.is_at_risk(working):
 		lost = HudDepositVocab.neglect_grace_remaining_of(working)
+	# The deposit predicate's: the dig must be able to reach below the peak.
+	rows["overdraws"] = bool(rows["overdraws"]) and HudDepositVocab.overdraws(working)
 	var note := String(rows["chief"])
 	if note == "":
 		note = HudDepositVocab.deposit_payoff_clause(
@@ -706,9 +717,10 @@ func _deposit_column(working: Dictionary, remembered: bool) -> Dictionary:
 		door = {V.ACTION: V.ACT_DOOR, "meta": HudDisclosureVocab.door_meta(
 			HudDisclosureVocab.DOOR_KIND_DEPOSIT, _dcc.deposit_subject_key(working))}
 	return LandPanelModel.job_column({"id": id, "name": name, "crew": crew, "amount": _whole(stock),
+		"thing": LandPanelModel.lower_first(name),
 		"amount_side": amount_side,
 		"brings": _brings(HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material), "lost": lost,
-		"warn": _warn_word(working, P, bool(rows["wasted"])),
+		"warn": _warn_word(working, P, rows),
 		"kit_short": rows["kit_short"], "note": note, "name_action": door, "stepper": rows["stepper"],
 		"tooltip": HudFormat.join_tooltip_lines(tip_lines)})
 
@@ -760,7 +772,8 @@ func _store_columns(tile: Dictionary) -> Array:
 		var column := LandPanelModel.job_column({"id": "store:%s" % branch, "name": row_key, "crew": crew,
 			"amount": amount, "amount_side": amount_side, "note": side if crew > 0 and amount != "" else "",
 			"stock": "" if amount != "" else LandPanelModel.lower_first(side), "lost": lost, "warn": warn,
-			"keeps_amount": true, "name_action": door, "tooltip": tip})
+			"keeps_amount": true, "name_action": door, "tooltip": tip,
+			"thing": LandPanelModel.lower_first(String(model["rung_name"]))})
 		column["name_tooltip"] = HudTileVocab.refusal_hover(model["refusal"]) if door.is_empty() else ""
 		out.append(column)
 	if not links.is_empty():
@@ -1142,10 +1155,13 @@ func _herd_workers(herd: Dictionary, herd_id: String, crew: int, rows: Dictionar
 	var door := {}
 	if _dcc.herd_compose_available(herd):
 		door = {V.ACTION: V.ACT_HERD, "herd": herd_id}
+	var drift := _lost_turns(herd, P)
+	if drift >= 0:
+		lines.append(V.DRIFTS_NOW if drift == 0 else V.DRIFTS_IN_ONE if drift == 1 else V.DRIFTS_IN % drift)
 	var job := {"id": "workers",
 		"name": HudComposeVocab.HERD_CREW_LABEL if _dcc.herd_is_managed(herd) else HudComposeVocab.HUNT_CREW_LABEL,
 		"crew": crew, "held": held, "kit_short": rows["kit_short"], "note": note, "name_action": door,
-		"warn": _warn_word(herd, P, bool(rows["wasted"])), "lost": _lost_turns(herd, P),
+		"warn": _warn_word(herd, P, rows, SourceForecast.SOURCE_KIND_HERD),
 		"stepper": rows["stepper"], "tooltip": HudFormat.join_tooltip_lines(lines)}
 	# Builders with nobody hunting: the figure is theirs, and says so.
 	if crew > 0 and _card.herd_site_hunters(herd) <= 0:

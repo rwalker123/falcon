@@ -9,6 +9,8 @@ const ROOM := "room"
 const EVENTS := "events"
 const PANEL := "panel"
 const PANEL_TEXT := "panel_text"
+## The part of the panel a hex cannot be seen under: its painting, else the heading line down.
+const PANEL_HIDES := "panel_hides"
 const CORNER := "corner"
 const SHEET := "sheet"
 const CLEAR := "clear"
@@ -106,6 +108,9 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 		text_right = minf(room.end.x - SMALL_TEXT_RIGHT, panel.end.x)
 	else:
 		text_right = minf(text_left + TEXT_WIDTH, panel.end.x)
+	# A panel that ends short of the room fades out there, and the words stop before the fade.
+	if panel.end.x < room.end.x:
+		text_right = minf(text_right, panel.end.x - CARD_FADE)
 	# A corner that cannot stand above the words stands beside them.
 	if corner.x > 0.0 and corner.y > 0.0 and corner_rect.end.y > heading_y:
 		text_right = minf(text_right, corner_rect.position.x - TEXT_CORNER_GAP)
@@ -120,9 +125,11 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 	var sheet := Rect2(room.position.x, sheet_top,
 		minf(text_inset(small) + CARD_TEXT_WIDTH + CARD_FADE, room.size.x), sheet_foot - sheet_top)
 
-	# What hides the map: the events and their fading foot, an open card, and the panel's words.
+	# What hides the map: the events and their fading foot, an open card, and the panel's words. The painting
+	# (`PANEL_HIDES`) hides a hex too, but only across the panel's own width, so it is a cover and not a cut.
 	var clear_left := sheet.end.x if card_open else room.position.x
 	var clear_top := events.end.y + (events_foot if events_height > 0.0 else 0.0)
+	var hides_from := panel.position.y if panel_drawn and panel_height >= PANEL_HEIGHT else heading_y
 	var clear_foot := heading_y if panel_drawn else room.end.y
 	var clear := Rect2(clear_left, clear_top, maxf(room.end.x - clear_left, 0.0),
 		maxf(clear_foot - clear_top, 0.0))
@@ -131,6 +138,7 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 
 	return {
 		ROOM: room,
+		PANEL_HIDES: Rect2(panel.position.x, hides_from, panel.size.x, panel.end.y - hides_from),
 		EVENTS: events,
 		PANEL: panel,
 		PANEL_TEXT: panel_text,

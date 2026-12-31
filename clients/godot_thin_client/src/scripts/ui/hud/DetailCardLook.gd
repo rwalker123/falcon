@@ -30,6 +30,7 @@ var _close: Button = null
 var _pane_rect := Rect2()
 ## How far the events' fade reaches down over the card (`0` with no events above it).
 var _head_fade := 0.0
+const HEAD_OF_BODY: Array[String] = ["TileChips", "SubjectList", "SubjectDivider"]
 var _width := 0.0
 var _inset := 0.0
 var _dress_queued := false
@@ -128,9 +129,27 @@ func _keep_close_last() -> void:
 
 func _dress_body() -> void:
 	var chips := _card.find_child("TileChips", true, false) as HFlowContainer
+	_scroll_under_heading()
 	if chips != null:
 		chips.add_theme_constant_override("h_separation", CHIP_GAP.x)
 		chips.add_theme_constant_override("v_separation", CHIP_GAP.y)
+
+
+## The name line and its `✕` stay: the chips, the list and the divider move into the drawer's scroll, so
+## everything under the heading scrolls as one.
+func _scroll_under_heading() -> void:
+	var body := _card.find_child("SubjectBody", true, false) as VBoxContainer
+	if body == null:
+		return
+	body.add_theme_constant_override("separation",
+		_card.get_content().get_theme_constant("separation"))
+	var at := 0
+	for name: String in HEAD_OF_BODY:
+		var node := _card.find_child(name, true, false)
+		if node != null:
+			node.reparent(body, false)
+			body.move_child(node, at)
+			at += 1
 
 
 ## The hairline between the list and what is said about the picked row.
@@ -191,7 +210,14 @@ func _tidy_divider() -> void:
 	var body := _card.find_child("SubjectBody", true, false) as Control
 	if list == null or divider == null or body == null:
 		return
-	var wanted := list.visible and body.get_combined_minimum_size().y > 0.0
+	var said := false
+	for child: Node in body.get_children():
+		var control := child as Control
+		if control == null or not control.visible or HEAD_OF_BODY.has(String(control.name)):
+			continue
+		if control.get_combined_minimum_size().y > 0.0:
+			said = true
+	var wanted := list.visible and said
 	if divider.visible != wanted:
 		divider.visible = wanted
 

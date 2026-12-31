@@ -2058,7 +2058,7 @@ static func rung_row_value(src: Dictionary, prefix: String, improvement: String,
             # too — the sentence is the row's HOVER (`note_under_kept_hover`), and the warning ink keys
             # off the glyph (`rung_value_hex`), so nothing here needs a word.
             return HudSelectionVocab.RUNG_UNDER_KEPT_FORMAT % [face, "%s %s"
-                % [HudSelectionVocab.RUNG_HAZARD_GLYPH, HudSelectionVocab.WARN_WORD_SLIPPING]]
+                % [HudSelectionVocab.RUNG_HAZARD_GLYPH, rung_under_kept_word(kind)]]
         return face
     if declared_rung == improvement and progress <= BUILD_METER_EMPTY:
         return BUILD_UNSTARTED_VALUE
@@ -4611,7 +4611,8 @@ static func herd_summary_lines(herd_data: Dictionary, world_herds: Array,
                 if not rung_value.contains(HudSelectionVocab.RUNG_HAZARD_GLYPH) \
                         and SourceForecast.is_under_kept(herd_data, herd_prefix) \
                         and rung_is_at_risk(herd_data, herd_prefix, SourceForecast.SOURCE_KIND_HERD, verb):
-                    rung_value = HudSelectionVocab.RUNG_UNDER_KEPT_FORMAT % [rung_value, HudSelectionVocab.RUNG_HAZARD_GLYPH]
+                    rung_value = HudSelectionVocab.RUNG_UNDER_KEPT_FORMAT % [rung_value, "%s %s"
+                        % [HudSelectionVocab.RUNG_HAZARD_GLYPH, HudSelectionVocab.RUNG_UNDER_KEPT_ANIMAL_WORD]]
                 lines.append("%s: %s" % [row_key, rung_value])
                 note_lapsed_hover(ctx, row_key, rung_value, progress,
                     SourceForecast.meter_rot_per_turn(herd_data, herd_prefix))

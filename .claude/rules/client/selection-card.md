@@ -35,6 +35,10 @@ the column separation, so rows start on the title's edge. The list of what is on
 healthy inks are the quiet ink. Pip glyph rows are drawn as the new look's pips (`MeterBarArt.pips_bbcode`).
 `Extend pen` stays: nothing else carries it.
 
+The name line and its `✕` are pinned: chips, the list of what is on the hex and the divider scroll with the
+body, so there is one scrollbar, on the card's own words' edge. A roster row's count is `N hands`. A herd the
+panel offers `Hunt` on leaves the `hunt only` line out.
+
 ## The land row and the Foraging row count everyone on the site
 
 The land row's count and the Foraging door's crew are `HudWorkVocab.site_crew` — the hex's foragers plus the

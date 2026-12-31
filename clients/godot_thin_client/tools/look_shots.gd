@@ -301,6 +301,11 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		_select(tile, String(OCCUPANT_OF.get(subject, LAND)), subject)
 	await _settle()
 	_clear_the_screen()
+	if tile != NONE:
+		# As after a player's click, with the panel up: a map that cannot be centred on the hex still shows it.
+		await _settle()
+		_map.call("glide_selection_into_view")
+		await _settle()
 	var hud: HudLayer = _main.get("hud")
 	if kind == SPLIT_FORM:
 		_press_verb(hud, HudComposeVocab.VERB_SPLIT)
@@ -328,6 +333,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	hud.close_detail_card()
 	if kind == RIVAL_ARMY:
 		_press_escape()
+	# The map centres again for the closed card, on the layout of a later frame.
+	await _settle()
 
 
 ## Hand the panel the facts of a state this map does not hold.

@@ -246,12 +246,21 @@ static func _dress_button(button: Button, font: Font, size: int) -> void:
 
 
 ## The underline sits `UNDERLINE_GAP` under the baseline of the word, the width of the word.
+## The underline's canvas px on a viewport drawn at `scale`.
+static func underline_thickness(scale: float) -> float:
+	return maxf(UNDERLINE_WIDTH, 1.0 / maxf(scale, 0.01))
+
+
 class LookLink:
 	extends Button
 
 	func _init() -> void:
 		mouse_entered.connect(queue_redraw)
 		mouse_exited.connect(queue_redraw)
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_ENTER_TREE and not get_viewport().size_changed.is_connected(queue_redraw):
+			get_viewport().size_changed.connect(queue_redraw)
 
 	func _draw() -> void:
 		if disabled:
@@ -269,7 +278,9 @@ class LookLink:
 		var baseline := (size.y - font.get_height(size_px)) * 0.5 + font.get_ascent(size_px)
 		var y := roundf(baseline + UNDERLINE_GAP) + UNDERLINE_WIDTH * 0.5
 		var ink := INK if is_hovered() else UNDERLINE
-		draw_line(Vector2(left, y), Vector2(left + wide, y), ink, UNDERLINE_WIDTH)
+		# Never under one screen pixel, or a canvas drawn smaller than the window loses the line.
+		var thick := LookStyle.underline_thickness(get_viewport().get_final_transform().get_scale().y)
+		draw_rect(Rect2(left, y - UNDERLINE_WIDTH * 0.5, wide, thick), ink)
 
 
 ## `− value +`. A side that cannot move is dim and says why on hover.

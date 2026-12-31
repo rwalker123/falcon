@@ -6,9 +6,10 @@ extends RefCounted
 ##
 ## One chapter of the `ui_preview` state walk, appended LAST in `CHAPTERS` so no earlier frame moves.
 
-const EXPECTED_CHECKPOINTS := 20
+const EXPECTED_CHECKPOINTS := 29
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const MAP_VIEW_SCRIPT := preload("res://src/scripts/MapView.gd")
 
 const FULL_CANVAS := Vector2i(1920, 1080)
@@ -16,6 +17,18 @@ const FULL_CANVAS := Vector2i(1920, 1080)
 const SMALL_SCALE := 1.5
 const MAP_GRID := Vector2i(60, 40)
 const MAP_ZOOM := 3.0
+const ULTRAWIDE_CANVAS := Vector2i(3840, 1050)
+## How far the clicked hex reaches under the small map.
+const CORNER_OVERLAP := 12.0
+const OFF_CENTRE_HEXES := 2.0
+## Across the ultrawide: under the card once the window has shrunk about its middle.
+const FOOT_ACROSS := 0.1
+const NO_TILE := Vector2i(-1, -1)
+const SMALL_WINDOW := Vector2i(1280, 800)
+const RESIZE_SETTLES := 4
+const HALF := 0.5
+## In hex radii.
+const RESIZE_SLACK := 0.2
 ## A hex in the middle of the map, so no map edge limits what can be brought into view.
 const MAP_TILE := Vector2i(30, 20)
 const PIXEL := 1.0
@@ -33,6 +46,15 @@ func run(harness) -> void:
 	await h._settle()
 	await _scale(ClientSettings.UI_SCALE_DEFAULT)
 	await _map(layout)
+	await _corner_click(layout)
+	await _centre_and_resize(layout)
+	await _resize_keeps_the_pick(layout)
+	await _painting_click(layout)
+	h._canvas_size = FULL_CANVAS
+	await h._settle()
+	# The canvas changes let the panel's own pass close it again, there being nothing selected.
+	layout.set_panel_open(true)
+	await h._settle()
 	await _stage(layout)
 	layout.set_panel_open(false)
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
@@ -109,7 +131,7 @@ func _map(layout: ScreenLayoutController) -> void:
 	await h._settle()
 	h._assert_hud("selecting a hex already in view moves nothing", view.last_origin.is_equal_approx(before))
 	# Stand the selected hex under the panel, then select it.
-	var cover: Rect2 = view._clear_local(layout.panel_solid_rect())
+	var cover: Rect2 = view._clear_local(layout.rect(ScreenLayout.PANEL_HIDES))
 	at = view._hex_center_wrapped(MAP_TILE.x, MAP_TILE.y, view.last_hex_radius, view.last_origin)
 	view._pan_by(cover.get_center() - at)
 	view.settle_layout()
@@ -122,11 +144,212 @@ func _map(layout: ScreenLayoutController) -> void:
 	var area: Rect2 = view._view_clear()
 	h._assert_hud("…one under the panel glides until the whole hex is clear of it (%s in %s)" % [box, area],
 		area.grow(PIXEL).encloses(box) and not box.intersects(cover.grow(-PIXEL)))
-	h._assert_hud("…by the least distance: it stops at the clear rect's foot (%.0f, %.0f)" % [box.end.y, area.end.y],
-		absf(box.end.y - area.end.y) <= PIXEL)
+	h._assert_hud("…by the least distance: it stops at the painting's top (%.0f, %.0f)" % [box.end.y, cover.position.y],
+		absf(box.end.y - cover.position.y) <= PIXEL)
+	view.queue_free()
+
+## A card opening or closing centres the picked hex, unless the player has moved the map; a window that
+## changes size keeps the same point in the middle of what can be seen.
+func _centre_and_resize(layout: ScreenLayoutController) -> void:
+	h._canvas_size = FULL_CANVAS
+	await h._settle()
+	await h._settle()
+	var view: Node2D = MAP_VIEW_SCRIPT.new()
+	h.add_child(view)
+	view.display_snapshot({"grid": {"width": MAP_GRID.x, "height": MAP_GRID.y, "wrap_horizontal": false}})
+	view.settle_layout()
+	view.zoom_factor = MAP_ZOOM
+	MAIN_SCRIPT.forward_screen_layout(layout, view, null)
+	view.focus_on_tile(MAP_TILE.x, MAP_TILE.y)
+	view.settle_layout()
+	view.selected_tile = MAP_TILE
+	view.glide_selection_into_view()
+	await h._settle()
+	var off := Vector2(view.last_hex_radius, view.last_hex_radius) * OFF_CENTRE_HEXES
+	view._pan_by(off)
+	view.settle_layout()
+	view.centre_covered_selection()
+	await h._settle()
+	view.settle_layout()
+	var gap := _hex_off_centre(view)
+	h._assert_hud("a card opening or closing centres the picked hex, covered or not (%.0f off)" % gap,
+		gap <= view.last_hex_radius)
+	view._apply_pan(off)
+	view.settle_layout()
+	var left: Vector2 = view.last_origin
+	view.centre_covered_selection()
+	await h._settle()
+	view.settle_layout()
+	h._assert_hud("…but a map the player has moved stays where it was put (%s)" % (view.last_origin - left),
+		view.last_origin.is_equal_approx(left))
+	# A verb opens the card and jumps to its band in one press, before the narrower layout has arrived.
+	view.centre_covered_selection()
+	view.focus_and_select_tile(MAP_TILE.x, MAP_TILE.y)
+	var full: Rect2 = layout.rect(ScreenLayout.CLEAR)
+	view.set_clear_rect(Rect2(full.position + Vector2(full.size.x * HALF, 0.0), full.size * Vector2(HALF, 1.0)))
+	await h._settle()
+	view.settle_layout()
+	h._assert_hud("a jump made as the card opens still centres in what is left (%.0f off)" % _hex_off_centre(view),
+		_hex_off_centre(view) <= view.last_hex_radius)
+	MAIN_SCRIPT.forward_screen_layout(layout, view, null)
+	view.centre_covered_selection()
+	await h._settle()
+	view.settle_layout()
+	view.selected_tile = NO_TILE
+	var held: Vector2 = (view._view_clear().get_center() - view.last_origin) / view.last_hex_radius
+	# As `Main` does: the new layout is forwarded as it arrives.
+	var forward := func() -> void: MAIN_SCRIPT.forward_screen_layout(layout, view, null)
+	layout.layout_changed.connect(forward)
+	h._canvas_size = ULTRAWIDE_CANVAS
+	for _i in range(RESIZE_SETTLES):
+		await h._settle()
+	view.settle_layout()
+	var now: Vector2 = (view._view_clear().get_center() - view.last_origin) / view.last_hex_radius
+	h._assert_hud("with nothing picked a resized window keeps the same point in the middle (%s, %s)" % [held, now],
+		now.distance_to(held) <= RESIZE_SLACK)
+	layout.layout_changed.disconnect(forward)
+	view.queue_free()
+	h._canvas_size = FULL_CANVAS
+	await h._settle()
+
+func _hex_off_centre(view: Node2D) -> float:
+	var at: Vector2 = view._hex_center_wrapped(MAP_TILE.x, MAP_TILE.y, view.last_hex_radius, view.last_origin)
+	return at.distance_to(view._view_clear().get_center())
+
+## A hex picked while a resize settles, or left under something by one, ends clear of every cover.
+func _resize_keeps_the_pick(layout: ScreenLayoutController) -> void:
+	# The panel stands, as it does once a hex is picked.
+	h._show_tile(BaseFx.food_tile_fixture())
+	await _resize_holds_the_middle(layout)
+	for picked_during: bool in [true, false]:
+		h._canvas_size = ULTRAWIDE_CANVAS
+		await h._settle()
+		await h._settle()
+		var view: Node2D = MAP_VIEW_SCRIPT.new()
+		h.add_child(view)
+		view.display_snapshot({"grid": {"width": MAP_GRID.x, "height": MAP_GRID.y, "wrap_horizontal": false}})
+		view.settle_layout()
+		view.zoom_factor = MAP_ZOOM
+		var forward := func() -> void: MAIN_SCRIPT.forward_screen_layout(layout, view, null)
+		layout.layout_changed.connect(forward)
+		forward.call()
+		view.focus_on_tile(MAP_TILE.x, MAP_TILE.y)
+		view.settle_layout()
+		# A hex low at the far left, which the card stands over once the window has shrunk.
+		var area: Rect2 = view._view_clear()
+		var foot := Vector2(area.position.x + area.size.x * FOOT_ACROSS, area.end.y - view.last_hex_radius)
+		var tile: Vector2i = view._point_to_offset(foot)
+		if not picked_during:
+			view.selected_tile = tile
+		h._canvas_size = SMALL_WINDOW
+		if picked_during:
+			await h.get_tree().process_frame
+			view.selected_tile = tile
+			view.glide_selection_into_view()
+		for _i in range(RESIZE_SETTLES):
+			await h._settle()
+		view.settle_layout()
+		var box: Rect2 = view._selected_box().grow(-PIXEL)
+		var over: Array = view._covers.filter(func(cover: Rect2) -> bool:
+			return cover.has_area() and view._clear_local(cover).intersects(box))
+		h._assert_hud("%s ends clear of every cover (%s under %s)" % ["a hex picked as the window shrinks"
+				if picked_during else "a picked hex the shrunk window would cover", box, over],
+			over.is_empty() and view._clear_local(Rect2()).encloses(box))
+		layout.layout_changed.disconnect(forward)
+		view.queue_free()
+	h._canvas_size = FULL_CANVAS
+	h._hud.release_selection()
+	await h._settle()
+
+## A hex picked under the panel's painting, above its words, glides out from under the painting.
+func _painting_click(layout: ScreenLayoutController) -> void:
+	h._show_tile(BaseFx.food_tile_fixture())
+	await h._settle()
+	await h._settle()
+	var view: Node2D = MAP_VIEW_SCRIPT.new()
+	h.add_child(view)
+	view.display_snapshot({"grid": {"width": MAP_GRID.x, "height": MAP_GRID.y, "wrap_horizontal": false}})
+	view.settle_layout()
+	view.zoom_factor = MAP_ZOOM
+	MAIN_SCRIPT.forward_screen_layout(layout, view, null)
+	view.focus_on_tile(MAP_TILE.x, MAP_TILE.y)
+	view.settle_layout()
+	view.selected_tile = MAP_TILE
+	var painted: Rect2 = view._clear_local(layout.rect(ScreenLayout.PANEL))
+	var words: Rect2 = view._clear_local(layout.panel_solid_rect())
+	view._pan_by(Vector2(painted.get_center().x, (painted.position.y + words.position.y) * HALF)
+		- view._selected_box().get_center())
+	view.settle_layout()
+	view.glide_selection_into_view()
+	await h._settle()
+	view.settle_layout()
+	var box: Rect2 = view._selected_box()
+	h._assert_hud("a hex picked under the painting glides out from under it (%s, painting from %.0f)"
+			% [box, painted.position.y], box.end.y <= painted.position.y + PIXEL)
+	view.queue_free()
+	h._hud.release_selection()
+	await h._settle()
+
+## With nothing picked, a window that shrinks keeps the point that was in the middle.
+func _resize_holds_the_middle(layout: ScreenLayoutController) -> void:
+	h._canvas_size = ULTRAWIDE_CANVAS
+	await h._settle()
+	await h._settle()
+	var view: Node2D = MAP_VIEW_SCRIPT.new()
+	h.add_child(view)
+	view.display_snapshot({"grid": {"width": MAP_GRID.x, "height": MAP_GRID.y, "wrap_horizontal": false}})
+	view.settle_layout()
+	view.zoom_factor = MAP_ZOOM
+	var forward := func() -> void: MAIN_SCRIPT.forward_screen_layout(layout, view, null)
+	layout.layout_changed.connect(forward)
+	forward.call()
+	view.focus_on_tile(MAP_TILE.x, MAP_TILE.y)
+	await h._settle()
+	var held: Vector2 = (view._view_clear().get_center() - view.last_origin) / view.last_hex_radius
+	h._canvas_size = SMALL_WINDOW
+	for _i in range(RESIZE_SETTLES):
+		await h._settle()
+	view.settle_layout()
+	var now: Vector2 = (view._view_clear().get_center() - view.last_origin) / view.last_hex_radius
+	h._assert_hud("a shrunk window keeps the same point in the middle (%s, %s)" % [held, now],
+		now.distance_to(held) <= RESIZE_SLACK)
+	layout.layout_changed.disconnect(forward)
+	view.queue_free()
+
+## A click on a hex just above the small map at the widest canvas: the map moves no further than clears it.
+func _corner_click(layout: ScreenLayoutController) -> void:
+	h._canvas_size = ULTRAWIDE_CANVAS
+	await h._settle()
+	await h._settle()
+	var view: Node2D = MAP_VIEW_SCRIPT.new()
+	h.add_child(view)
+	view.display_snapshot({"grid": {"width": MAP_GRID.x, "height": MAP_GRID.y, "wrap_horizontal": false}})
+	view.settle_layout()
+	view.zoom_factor = MAP_ZOOM
+	MAIN_SCRIPT.forward_screen_layout(layout, view, null)
+	view.focus_on_tile(MAP_TILE.x, MAP_TILE.y)
+	view.settle_layout()
+	view.selected_tile = MAP_TILE
+	var corner: Rect2 = view._clear_local(layout.covered_rects().back())
+	var half: Vector2 = Vector2(MAP_VIEW_SCRIPT.SQRT3 * 0.5, 1.0) * view.last_hex_radius
+	var at: Vector2 = view._hex_center_wrapped(MAP_TILE.x, MAP_TILE.y, view.last_hex_radius, view.last_origin)
+	# Wholly on screen across, so only the small map is in its way.
+	view._pan_by(Vector2(view._view_clear().end.x - half.x, corner.position.y - half.y + CORNER_OVERLAP) - at)
+	view.settle_layout()
+	var before: Vector2 = view.last_origin
+	view.glide_selection_into_view()
+	await h._settle()
+	view.settle_layout()
+	var moved: Vector2 = view.last_origin - before
+	h._assert_hud("a hex just above the small map moves no further than clears it (%s for %.0f over)"
+			% [moved, CORNER_OVERLAP],
+		corner.has_area() and moved != Vector2.ZERO and moved.length() <= CORNER_OVERLAP + PIXEL)
 	view.queue_free()
 
 func _stage(layout: ScreenLayoutController) -> void:
+	# A picked hex, so the panel's own pass keeps it up when the stage screen leaves.
+	h._show_tile(BaseFx.food_tile_fixture())
+	await h._settle()
 	h._assert_hud("precondition: the panel is up", layout.panel_shown() and layout.panel_allowed())
 	h._hud.open_knowledge_panel()
 	await h._settle()
@@ -137,3 +360,5 @@ func _stage(layout: ScreenLayoutController) -> void:
 	h._hud.close_knowledge_panel()
 	await h._settle()
 	h._assert_hud("…which comes back when it closes", layout.panel_shown())
+	h._hud.release_selection()
+	await h._settle()

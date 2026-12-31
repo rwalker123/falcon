@@ -539,6 +539,9 @@ class Column:
 		add_child(_figure_row)
 		_figure = LookStyle.figure()
 		_figure_row.add_child(_figure)
+		# A row with no figure is as tall as one with, so what stands under it keeps the common line.
+		_figure_row.custom_minimum_size.y = maxf(V.FIGURE_ROW,
+			LookStyle.strong_font().get_height(LookStyle.FIGURE_SIZE))
 		_side = LookStyle.text(LookStyle.SIDE_SIZE)
 		_side.clip_text = true
 		_side.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -667,7 +670,8 @@ class Column:
 		_side.add_theme_color_override("font_color", LookStyle.color_of(data.get("side_tone", LookStyle.Tone.INK)))
 		var under := _set_tail(String(data.get("tail", "")), data.get("tail_tone", LookStyle.Tone.INK),
 			width - figure_width, tip)
-		_figure_row.visible = figure != "" or side != ""
+		var pips_lead := figure == "" and side == "" and not (data.get("pips", {}) as Dictionary).is_empty()
+		_figure_row.visible = figure != "" or side != "" or pips_lead
 		_hover(_side, tip if tip != "" else side)
 		_hover(_figure, tip)
 		var bar: Dictionary = data.get("bar", {})
@@ -699,8 +703,15 @@ class Column:
 			if _pips == null:
 				_pips = LookStyle.pips()
 				_bar_slot.add_child(_pips)
+			var home: Control = _figure_row if pips_lead else _bar_slot
+			if _pips.get_parent() != home:
+				_pips.reparent(home, false)
+				if pips_lead:
+					home.move_child(_pips, 0)
 			_pips.set_values(int(pips["filled"]), int(pips["count"]))
-			_pips.position = Vector2(0.0, V.BAR_PAD)
+			_pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			if not pips_lead:
+				_pips.position = Vector2(0.0, V.BAR_PAD)
 		if _pips != null:
 			_pips.visible = not pips.is_empty()
 		_stepper_row.visible = not stepper.is_empty()
@@ -735,7 +746,7 @@ class Column:
 		var size_px := _side.get_theme_font_size("font_size")
 		var fits := tail != "" and wide.get_string_size(beside, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x \
 			+ V.FIGURE_SIDE_GAP + wide.get_string_size(tail, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x <= room
-		if tail != "":
+		if fits:
 			_side.text = beside
 		# Unclipped beside its tail, so it takes its own width; alone it takes the row.
 		_side.clip_text = not fits

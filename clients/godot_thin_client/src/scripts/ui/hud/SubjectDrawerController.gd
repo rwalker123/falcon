@@ -219,7 +219,7 @@ func _render_army_drawer() -> void:
     if String(army.get("side", "")) == HudArmyVocab.SIDE_OWN:
         # MY army: a short card, no Attack.
         _occupant_detail.text = DetailCardLook.recolor(
-            DetailFormat.detail_bbcode(HudArmyVocab.own_card_lines(army)))
+            DetailFormat.detail_bbcode(HudArmyVocab.own_card_lines(army), _occupant_context()))
         if _allocation_panel != null:
             HudWidgets.clear_children(_allocation_panel)
             _allocation_panel.visible = false
@@ -714,7 +714,7 @@ func _render_unknown_contents_note(force: bool) -> void:
     var message := HudConst.OCCUPANTS_UNKNOWN_UNEXPLORED \
         if String(_selection.tile_info().get("visibility_state", "")) == HudConst.VISIBILITY_UNEXPLORED \
         else HudConst.OCCUPANTS_UNKNOWN_REMEMBERED
-    _occupant_detail.text = DetailCardLook.recolor(DetailFormat.detail_bbcode([message]))
+    _occupant_detail.text = DetailCardLook.recolor(DetailFormat.detail_bbcode([message], _occupant_context()))
 
 ## Cap the drawer against the room left in the dock beneath the card, so a crowded hex scrolls
 ## INSIDE the drawer rather than dragging the whole dock.
@@ -1232,9 +1232,9 @@ func _tile_terrain_lines(tile_info: Dictionary,
                         else HudWorkVocab.site_crew(cutters, cutting_builders),
                     bool(working_facts.get("warn", false)))
                 mark["recount"] = func() -> int: return _deposit_crew(working)
-                mark["word"] = _drawercompose.standing_overstaff_word(HudConst.LABOR_KIND_EXTRACT,
+                mark["word"] = _drawercompose.standing_take_word(HudConst.LABOR_KIND_EXTRACT,
                     HudDepositVocab.tile_of(working).x, HudDepositVocab.tile_of(working).y,
-                    HudDepositVocab.material_of(working))
+                    HudDepositVocab.material_of(working), working)
                 mark["hover_key"] = HudDepositVocab.material_label(working)
                 mark["words"] = working_words
                 mark["rewords"] = func() -> String: return _deposit_words(working)
@@ -1345,7 +1345,7 @@ func _tile_terrain_lines(tile_info: Dictionary,
         if ctx != null:
             ctx.door_crews[lines.size()] = {
                 "crew": forage_crew, "warn": bool(forage_facts.get("warn", false)),
-                "word": _drawercompose.standing_overstaff_word(SourceForecast.LABOR_KIND_FORAGE,
+                "word": _drawercompose.standing_take_word(SourceForecast.LABOR_KIND_FORAGE,
                     int(tile_info.get("x", -1)), int(tile_info.get("y", -1)), ""),
                 "recount": func() -> int: return _crew_on_forage(tile_info),
                 "hover_key": HudFloraVocab.FORAGING_KEY, "words": forage_words,
@@ -1615,6 +1615,12 @@ func _stock_value(biomass: float, capacity: float, phase: String, stock_known: b
 ## The detail drawer + action buttons for the currently-selected occupant. Shares the one drawer
 ## with the land, so it hides the land's content first — exactly one subject fills it.
 ##
+## The occupant rows' context: the key cells are pulled onto the title's edge, as the land's are.
+func _occupant_context() -> DetailFormat.Context:
+    var ctx := DetailFormat.Context.new()
+    ctx.fill_h_separation = float(_occupant_detail.get_theme_constant("table_h_separation"))
+    return ctx
+
 ## `from_selection` is `render_subject_drawer`'s — see the band branch below, which is its only reader.
 func _render_occupant_drawer(from_selection: bool = false) -> void:
     if _occupant_detail == null:
@@ -1623,7 +1629,7 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
         _tile_detail.visible = false
     # This render's tint context, constructed LOCALLY: the band line producers below fill it as they
     # emit rows, and it is handed to the formatter at the bottom. Nothing outlives this call.
-    var ctx := DetailFormat.Context.new()
+    var ctx := _occupant_context()
     var is_band := not _selection.unit().is_empty()
     var is_herd := not _selection.herd().is_empty()
     var is_expedition := is_band and bool(_selection.unit().get("is_expedition", false))
@@ -1696,6 +1702,10 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
             _band_labor.working_floor_hunt(String(_selection.herd().get("id", ""))),
             _band_labor.builder_label(RungQuotes.builder_band(_selection.herd())),
             _band_labor.builder_label(int(_selection.herd().get("heading_for_band", HudConst.NO_BAND_ID))))
+    # The panel's `Hunt` already says it can only be hunted.
+    if is_herd and _drawercompose.herd_compose_available(_selection.herd()):
+        lines = lines.filter(func(line: String) -> bool:
+            return line != DetailFormat.HUSBANDRY_WILD_HINT and line != DetailFormat.HUSBANDRY_WILD_PREDATOR_HINT)
     # The heading line says where this is.
     if not ctx.value_runs and not ctx.door_metas:
         lines = lines.filter(func(line: String) -> bool: return not line.begins_with(HudSelectionVocab.POSITION_ROW))

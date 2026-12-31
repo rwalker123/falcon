@@ -4987,12 +4987,20 @@ func row_overstaffed(assignment: Dictionary, kind: String) -> bool:
     return SourceForecast.crew_is_wasted(int(assignment.get("workers", 0)),
         _overstaff_note_ceiling(assignment, kind))
 
-## `too many` where the standing row at this source holds more hands than the take needs, else `""`.
-func standing_overstaff_word(kind: String, x: int, y: int, material: String) -> String:
+## The word beside the standing crew at this source: `taking too much` for a take past the regrowth, else
+## `too many` for more hands than the take needs, else `""`. `working` is a deposit's row.
+func standing_take_word(kind: String, x: int, y: int, material: String, working: Dictionary = {}) -> String:
     var standing := _standing_assignment_extract(x, y, material) if kind == HudConst.LABOR_KIND_EXTRACT \
         else _standing_assignment(kind, x, y, "")
-    return HudSelectionVocab.WARN_WORD_TOO_MANY \
-        if not standing.is_empty() and row_overstaffed(standing, kind) else ""
+    if standing.is_empty():
+        return ""
+    var over := bool(standing.get("overdraws", false))
+    if over and kind == HudConst.LABOR_KIND_EXTRACT:
+        over = HudDepositVocab.overdraws(working,
+            float(standing.get("floor", HudDepositVocab.ROW_FLOOR_UNSTATED)))
+    if over:
+        return HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH
+    return HudSelectionVocab.WARN_WORD_TOO_MANY if row_overstaffed(standing, kind) else ""
 
 ## A standing-summary model as a door row's facts. **The hover carries EVERY line the retired control
 ## drew**, in the order it drew them: the summary text, the overstaff / material-short note, the muted

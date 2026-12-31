@@ -228,8 +228,10 @@ static func bare_width_for(chips: int) -> float:
 	return width_for(chips) - LEFT_WIDTH - SECTION_GAP
 
 ## Place the bar bottom-centre of `bounds`, `clearance` off its foot, beside `avoid` (what stands in the
-## corner) when the two would meet, and lay out every child off the same arithmetic.
-func place(bounds: Rect2, clearance: float = BOTTOM_CLEARANCE, avoid: Rect2 = Rect2()) -> void:
+## corner) when the two would meet, and lay out every child off the same arithmetic. Beside an open card
+## (`beside_card`) a bar with no room for the band's name is not drawn.
+func place(bounds: Rect2, clearance: float = BOTTOM_CLEARANCE, avoid: Rect2 = Rect2(),
+		beside_card: bool = false) -> void:
 	if _kinds.is_empty():
 		return
 	var count := _kinds.size()
@@ -251,7 +253,7 @@ func place(bounds: Rect2, clearance: float = BOTTOM_CLEARANCE, avoid: Rect2 = Re
 	if not named:
 		chip_w = minf((width - bare_width_for(count)) / float(count) + CHIP_WIDTH, CHIP_WIDTH)
 	var compact := chip_w < CHIP_MIN_WIDTH
-	canvas_layer.visible = chip_w >= CHIP_COMPACT_WIDTH
+	canvas_layer.visible = chip_w >= CHIP_COMPACT_WIDTH and (named or not beside_card)
 	position = at
 	size = Vector2(width, BAR_HEIGHT)
 	_rect = Rect2(position, size)

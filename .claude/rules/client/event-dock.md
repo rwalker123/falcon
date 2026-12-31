@@ -23,8 +23,10 @@ to keep closed.
 
 A row from this turn carries no turn tag; an older one says `turn 7`. A bar row whose headline is a
 sentence (`SENTENCE_WORDS` words or more) has no detail after it: the hover and the log hold it, except on a
-refused order (`FAILED_SUFFIX`), which always says why. Two events of a turn with one headline are one row
-(`_folded`), both still counted by `N more` and listed in the log. A
+refused order (`FAILED_SUFFIX`), which always says why. The turn tag comes
+last, after any detail. Events are one row (`_folded`) only when turn, headline, importance, the
+`band=` / `source=` target and, for a refused order, the detail all match (`_fold_key`); both are still
+counted by `N more` and listed in the log. A
 settle site found reads `Good place to settle: <name>`.
 
 ## Three questions, kept apart

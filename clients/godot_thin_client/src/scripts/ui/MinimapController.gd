@@ -306,3 +306,4 @@ func _on_pan_requested(normalized_pos: Vector2) -> void:
 	var target_col := mini(int(normalized_pos.x * float(_view.grid_width)), _view.grid_width - 1)
 	var target_row := mini(int(normalized_pos.y * float(_view.grid_height)), _view.grid_height - 1)
 	_view.focus_on_tile(target_col, target_row)
+	_view._map_moved = true

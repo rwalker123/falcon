@@ -757,15 +757,15 @@ func run(harness) -> void:
 	h._assert_hud("an under-kept herd prints no sentence about it: the mark and its hover carry the news",
 		not _lines_any_contain(under_lines, "drifting off")
 		and not _lines_any_contain(under_lines, "Under-herded"))
-	# **THE ROW IS THE MARK AND `slipping`** (the mark is stripped in the card's look) — and the remedy on the row's hover
+	# **THE ROW IS THE MARK AND `drifting`** (the mark is stripped in the card's look) — and the remedy on the row's hover
 	# is the Husbandry note rather than the Agriculture one. The two
 	# webs' pair is asserted together, since one picker answering both is a wrong answer that looks
 	# like a right one.
-	h._assert_hud("…and the built rung reads `slipping`, with what is lost and the hands wanted on its hover",
+	h._assert_hud("…and the built rung reads `drifting`, with what is lost and the hands wanted on its hover",
 		_line_with_key(under_lines, DetailFormat.HUSBANDRY_ROW).ends_with(
-			"%s %s" % [HudSelectionVocab.RUNG_HAZARD_GLYPH, HudSelectionVocab.WARN_WORD_SLIPPING])
+			"%s %s" % [HudSelectionVocab.RUNG_HAZARD_GLYPH, HudSelectionVocab.RUNG_UNDER_KEPT_ANIMAL_WORD])
 		and not _line_with_key(under_lines, DetailFormat.HUSBANDRY_ROW).contains(
-			HudSelectionVocab.RUNG_UNDER_KEPT_ANIMAL_WORD)
+			HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD)
 		and _herd_under_kept_hover(_under_herded_herd_fixture())
 			== DetailFormat.HERDERS_SHED_HOVER_FORMAT % SourceForecast.keepers_wanted(
 				_under_herded_herd_fixture(), HudComposeVocab.BARE_FORECAST_PREFIX))
@@ -816,6 +816,14 @@ func run(harness) -> void:
 		and _herd_under_kept_hover(unpaid_tame).begins_with("Animals")
 		and not _lines_any_contain(unpaid_lines, RETIRED_AT_RISK_ROW_NEEDLE)
 		and not _lines_any_contain(unpaid_lines, "the pool covers"))
+
+	# A half-tamed herd whose build still has a count of turns says it is shedding all the same.
+	var shedding := unpaid_tame.duplicate(true)
+	shedding["build_turns_remaining"] = HerdFx.ANIMAL_BUILD_TURNS_REMAINING
+	var shedding_row := _line_with_key(DetailFormat.herd_summary_lines(shedding,
+		h._hud._band_labor.world_herds()), DetailFormat.HUSBANDRY_ROW)
+	h._assert_hud("a half-tamed herd that is shedding reads `drifting` on its row (%s)" % shedding_row,
+		shedding_row.contains(HudSelectionVocab.RUNG_UNDER_KEPT_ANIMAL_WORD))
 
 	# State 2d-γ self-feeding pen — a radius-2 pen (19 fenced tiles) on lush land: the fenced footprint
 	# grazes the WHOLE feed and no fodder is carried in, so the `Fed:` row reads "100% — all pasture" —

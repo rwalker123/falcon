@@ -699,10 +699,15 @@ func _update_land_row(button: Button, tile_info: Dictionary) -> void:
 	# The count is everyone on the site; the hover says what they are doing.
 	button.tooltip_text = forage_site_words(tile_info)
 
+## A row's count says what it counts.
+static func _hands(count: int) -> String:
+	return HudLandPanelVocab.HAND if count == 1 else HudLandPanelVocab.HANDS
+
 ## No bare `0` beside a name: the count is drawn once there is someone to count.
 func _hide_nought(label: Variant) -> void:
 	if label is Label:
-		(label as Label).visible = (label as Label).text != HudSelectionVocab.LAND_META_WORKERS_FORMAT % 0
+		(label as Label).visible = (label as Label).text \
+			!= HudSelectionVocab.LAND_META_WORKERS_FORMAT % [0, _hands(0)]
 
 ## The land row's meta, shortest true form: the foragers on this hex · else that the patch is
 ## unworked · else that there is nothing to gather here.
@@ -718,7 +723,7 @@ func _land_row_meta(tile_info: Dictionary) -> String:
 		# ONE place the name truncated (`Savanna Gras…`) while the drawer's `Forage:` row and the
 		# compose sheet's header both printed it whole. The zero form is parallel to the staffed
 		# one, so "nobody is working this" reads at a glance instead of needing a comparison.
-		return HudSelectionVocab.LAND_META_WORKERS_FORMAT % workers
+		return HudSelectionVocab.LAND_META_WORKERS_FORMAT % [workers, _hands(workers)]
 	return HudSelectionVocab.LAND_META_NO_FORAGE
 
 ## Which ACTIVITY a band row's trailing mark states — the band's own, `""` for a FOREIGN band (we
@@ -1036,7 +1041,7 @@ func _herd_row_meta(herd: Dictionary) -> String:
 	var herd_id := String(herd.get("id", "")).strip_edges()
 	var workers := _herd_site_crew(herd)
 	if workers > 0 or bool(herd.get("huntable", false)):
-		return HudSelectionVocab.HERD_META_WORKERS_FORMAT % workers
+		return HudSelectionVocab.HERD_META_WORKERS_FORMAT % [workers, _hands(workers)]
 	return ""
 
 ## Which ACTIVITY the herd row's trailing mark states, `""` for none — the deliberate twin of

@@ -701,16 +701,26 @@ func _bar_rows() -> Array[Dictionary]:
 	_pinned_order = alert_order
 	return pinned_rows
 
-## `pool` with one line for each headline of a turn: a second of the same is counted and listed, not drawn.
+## `pool` with one line for events that say the same thing: a second is counted and listed, not drawn.
 func _folded(pool: Array[Dictionary]) -> Array[Dictionary]:
 	var said := {}
 	var out: Array[Dictionary] = []
 	for event in pool:
-		var line := "%d|%s" % [int(event["tick"]), _row_label(event)]
+		var line := _fold_key(event)
 		if not said.has(line):
 			said[line] = true
 			out.append(event)
 	return out
+
+## Alike means the same headline, turn, rung (so an alert never hides under a lesser event) and target,
+## and for a failed order the same reason.
+func _fold_key(event: Dictionary) -> String:
+	var detail := String(event["detail"])
+	var label := _row_label(event)
+	return "|".join([str(int(event["tick"])), label, String(event["rung"]),
+		_detail_token(detail, HudEventVocab.DETAIL_BAND_KEY),
+		_detail_token(detail, HudWarnVocab.DETAIL_SOURCE_KEY),
+		detail if label.ends_with(HudEventVocab.FAILED_SUFFIX) else ""])
 
 ## The distinct turns present in the visible pool, newest first.
 func _visible_turns(pool: Array[Dictionary]) -> Array[int]:
@@ -1034,7 +1044,6 @@ func _make_event_row(event: Dictionary, row_width: float, in_bar: bool = false) 
 	stamp.name = "EventTurn"
 	# This turn's events carry no turn tag.
 	stamp.visible = stamp.text != ""
-	line.add_child(stamp)
 
 	# THE PHRASE, never the raw tokens — see `detail_phrase`. Some labels already say everything their
 	# tokens do: `HudEventVocab.LABEL_ONLY_KINDS`.
@@ -1068,6 +1077,7 @@ func _make_event_row(event: Dictionary, row_width: float, in_bar: bool = false) 
 			line.add_child(detail_label)
 		else:
 			detail_label.free()
+	line.add_child(stamp)
 	for extra: Control in links:
 		line.add_child(extra)
 	return row

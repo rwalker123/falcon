@@ -4129,7 +4129,7 @@ static func forward_screen_layout(layout: ScreenLayoutController, map: Node, doc
         map.call("set_clear_rect", layout.rect(ScreenLayout.CLEAR), layout.covered_rects())
     if map != null and map.has_method("set_work_bar_room"):
         map.call("set_work_bar_room", layout.work_bar_room(), layout.panel_drawn(),
-            layout.rect(ScreenLayout.CORNER))
+            layout.rect(ScreenLayout.CORNER), layout.card_shown())
     if dock != null and dock.has_method("set_layout"):
         dock.call("set_layout", layout.rect(ScreenLayout.EVENTS), layout.is_small(), layout.card_over_events())
 
@@ -4446,6 +4446,9 @@ func _connect_event_dock() -> void:
         var card_opened: Signal = hud.screen_layout().card_opened
         if not card_opened.is_connected(map_view.centre_covered_selection):
             card_opened.connect(map_view.centre_covered_selection)
+        var card_closed: Signal = hud.screen_layout().card_closed
+        if not card_closed.is_connected(map_view.centre_covered_selection):
+            card_closed.connect(map_view.centre_covered_selection)
     # The dock's one PER-ROW signal: the `Work tab` link on a cut, dropped or narrowed labor row.
     if event_dock.has_signal("band_work_tab_requested") and not event_dock.is_connected(
             "band_work_tab_requested", Callable(self, "_on_event_dock_band_work_tab_requested")):
