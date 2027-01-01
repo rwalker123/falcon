@@ -3836,7 +3836,7 @@ spelled and never a raw count.
     and the **hunted herds** (red ring on the herd tile + a band→herd link, drawn wherever the herd is
     since a far crew posts a work party). **The per-source RATE is no longer drawn on the map at
     all** (issue #650): a rate pill is ~90px and two markers in one hex's edge slots are ~55px apart,
-    so the rates left the markers and became the **work bar's** chips and the goods travelling
+    so the rates left the markers for the hover of the band panel's work groups and the goods travelling
     on the selected band's trails. `overlay-channels.md` owns that grammar and the autopsy on the on-tile pill that preceded
     it; what belongs here is only that a staffed assignment's rate reaches the player through the ROW's
     `rate_text` rather than through a label over its tile, and that the row's producers are still this

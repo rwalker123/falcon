@@ -22,7 +22,7 @@ A small mark beside **Food**, **Morale**, **Beliefs** or **Growth** means someth
 
 ## Band orders
 
-The action bar holds the band's orders. A greyed-out order explains why in its tooltip.
+The band's orders are on its action bar, and beside its name in the panel at the foot of the map. A greyed-out order explains why in its tooltip. **Scout**, **Trade** and **Split** open large, over the map: set the people and the goods, then press the big button. **Esc** closes one and sends nothing.
 
 | Order | What it does |
 |---|---|

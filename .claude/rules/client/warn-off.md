@@ -165,8 +165,7 @@ point), and a clear area narrower than a hex still centres it there. The screen 
 (`_pick_first`). Whatever it opens on, a place a caller named included, is shown on the map a frame later
 (`_reveal_pick`); a step or a pick moves to that place and selects its hex, and a hex already in the area leaves
 the map alone. Near a
-pole the map's own pan clamp stops a hex reaching the centre. The work bar rides its own canvas layer (100)
-above the shade, so the shade never dims it.
+pole the map's own pan clamp stops a hex reaching the centre.
 
 `StageController.is_showing(ID_WARN_PLACES)` decides the view: it is on only while the screen SHOWS, off while
 it is held behind another tab and while the stage is suspended for a map pick (`suspended_changed`).

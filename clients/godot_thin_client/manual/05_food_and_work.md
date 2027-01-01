@@ -4,26 +4,29 @@ Food is the first argument of every run. Your people hunt, gather, herd and, in 
 
 ## Putting people to work
 
-Click a hex with plants to gather, then click the ground's name in the hex's panel. The panel shows its **job**:
+Click a hex with plants to gather, then click the plants in its panel. The panel shows the **job**:
 
-- **Hands**: how many gather, and what they bring home
-- **Leave standing**: how much of the patch to leave
-- **Kit**, **Priority** and **Improve**
-- **Crop**, where one is being chosen or grown
+- **The people**: how many will go, or are at work
+- **What they bring home** each turn
+- **Take**: how hard to work the patch
+- **The next improvement**, or the crop, on ground that is to be a farm
+- **Run by**, once the band has a leader: you, or the leader
 
-Click the name at the top of the panel for the whole job: the chart, **Carry home** to choose which plants are brought back, the crops, and the patch's next steps.
+Press **Start** to begin. That is all a job needs; the game sends a sensible number of hands with the kit for the work.
 
-| Leave standing | Leaves | Use it to |
+Click the job's name for everything else. The first page has what you can set: **At most**, the most hands it may take, the **Kit**, the **Priority**, and the chart. The next page has the patch's improvements, and **Carry home** to choose which plants are brought back, or the **Crop**.
+
+| Take | Leaves | Use it to |
 |---|---|---|
 | Everything | 0% | Strip it now |
 | Best | 50% | Get the most food over time |
-| Learning | 80% | Work it gently while your people learn |
+| Gently | 80% | Work it gently while your people learn |
 
-You can also drag the floor line on the chart. A new job begins when you press **Start**; a running one changes as you set it.
+You can also drag the floor line on the chart to leave any share you like. A running job changes as you set it.
 
-Herds, wood and stone have jobs too. Click the herd, **Wood** or **Stone** in the hex's panel. A herd and wood have the same **Leave standing** settings. Stone never grows back, so it shows what is **Left**.
+Herds, wood and stone have jobs too, set the same way. Stone never grows back, so it shows what is **Left** instead of **Take**.
 
-A herd's panel also has its **Hands** (or **Herders**), **Kit**, **Priority** and **Improve**, and a pen shows its **Feed**. Click the herd's name for the whole job: the chart, the coming turns when meat will arrive, the herd's next steps, and what distance costs. A new hunt begins when you press **Start**; a running one changes as you set it. A herd that moves takes its panel with it.
+Click a herd on the map and its hunt opens at once. Click the herd's name for the whole job: the chart, the coming turns when meat will arrive, the herd's next steps, a pen's **Feed**, and what distance costs. A herd that moves takes its panel with it.
 
 Every place your people work shows them at it on the map, including fields sown away from a gathering site. The number on each is how many work there (**N** changes what is shown). A small tag appears on a place when its next step is ready or being built.
 
@@ -39,7 +42,7 @@ A big kill needs enough hunters to carry it, and what is left behind rots. The w
 
 ## Improving land and herds
 
-Every job has **Build** under **Improve**. Improvements cost work, and the build meter falls back if you neglect it. An improvement that has slipped below finished (a farm at 95%) is a **repair**, not a new build: its work row shows a mallet on an amber fill, its tile line reads "needs repair" until builders are on it, then "being repaired". It is crewed like any other build.
+A job's panel shows its next improvement; click it, then **Build** under its picture in the large view. Improvements cost work, and the build meter falls back if you neglect it. An improvement that has slipped below finished (a farm at 95%) is a **repair**, not a new build: its work row shows a mallet on an amber fill, its tile line reads "needs repair" until builders are on it, then "being repaired". It is crewed like any other build.
 
 | Kind | First step | Next step |
 |---|---|---|
@@ -63,7 +66,7 @@ Other improvements follow the same pattern:
 
 Once a band has a leader, the Work tab shows the chief's orders for food, fodder and materials, each with a target and a priority. The chief crews the work for you. **Crew it yourself** takes an order back.
 
-Click an order to open it at the foot of the screen. **Hands** is how many are on it and what they bring in, **Keep in store** is the goal (**−** and **+** change it, the same goal as on the Stores tab), **Priority** says how it ranks, and **Places** counts where it is worked. **See all** lists those places; click one to open the work there. A leader's stone or wood order has **Crew it all yourself**. An order you crew has **Let** and the leader's name, to hand it back.
+Click an order to open it at the foot of the screen: who is on it, what they bring in, and **Keep in store**, the goal (**−** and **+** change it, the same goal as on the Stores tab). **Places** counts where it is worked; click it for the list, and click one to open the work there. **Run by** says who crews a place, or a whole stone or wood order: step it to **You** to send the hands yourself, or to the leader's name to hand it back.
 
 ## Keeping food
 

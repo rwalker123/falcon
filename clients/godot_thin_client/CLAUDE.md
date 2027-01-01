@@ -283,6 +283,7 @@ shown build can never go stale.
 | `R` | Show/hide the **event dock** (the notification bar; **shown by default**, persisted) |
 | `B` | Open/close the **order of battle** (a panel-stage work screen) (see `.claude/rules/client/hud-modules.md`) |
 | `F1` | Playtest report: freeze frame, mark up, send to the Claude session and chat with it — debug builds only (see `.claude/rules/client/playtest-report.md`) |
+| `Page Up` / `Page Down` | Turn the pages of an open big view |
 | `Esc` | Cancel an armed Workbench tile pick, else close the Supply sheet, else close the leader sheet, else cancel targeting, else close a band verb's form, else close the Band panel's work inspector, else put away what is open inside the order of battle (a rename, a chooser, the muster list, a send mode), else close the knowledge screen's open reading, else step Back on the panel stage (the tab to the left; on the leftmost, close a work screen or park a question), else close a job's big view, then the job, else close the hex's panel, else open/close the pause menu (`Main.escape_claimant`) |
 
 **EVERY KEY ABOVE IS INERT WHILE SOMETHING ELSE OWNS THE KEYBOARD** — while a `LineEdit`/`TextEdit`

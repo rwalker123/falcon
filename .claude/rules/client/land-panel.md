@@ -5,9 +5,18 @@ paths:
   - "clients/godot_thin_client/src/scripts/ui/hud/LandPanel*.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/hud_land_panel_vocab.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/Job*.gd"
-  - "clients/godot_thin_client/src/scripts/ui/hud/BigView.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/Big{View,Front,Pages}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/Band{FormController,FormView,FormGoods,GroupsModel,Row}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/{Scout,Trade,Split}FormModel.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/FormParts.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/hud_form_vocab.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/AboutData.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/hud_job_vocab.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/hud_object_vocab.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/ObjectPicture.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/ThingsRow.gd"
+  - "clients/godot_thin_client/tools/ui_preview/chapters/{picture_panels,band_groups,party_forms}.gd"
+  - "clients/godot_thin_client/assets/objects/**"
   - "clients/godot_thin_client/tools/ui_preview/chapters/land_panel.gd"
   - "clients/godot_thin_client/src/scripts/ui/LookStyle.gd"
   - "clients/godot_thin_client/src/scripts/ui/GlassLayer.gd"
@@ -33,7 +42,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/GlassLayer.gd` | The panes under the surfaces (`assets/overlay/glass*.gdshader*`) |
 | `ui/hud/hud_painting_vocab.gd` | Which painting each selection wears |
 | `ui/hud/LandPanelModel.gd` | What the panel says, as a plain Dictionary; column order |
-| `ui/hud/LandPanel.gd` | The view: painting, names, verbs, columns, the column pager, ✕ |
+| `ui/hud/LandPanel.gd` | The view: painting, names, verbs, the things or job row (or columns), the pager, ✕ |
 | `ui/hud/LandPanelController.gd` | Gathers the selection's facts, answers presses, owns when the left card shows |
 | `ui/hud/JobModelAbout.gd` | The big view of what is picked: every column written out, the card's lines as `name value` rows, plants, units, what is on the hex |
 | `ui/hud/AboutData.gd` | Reads what that view is written from off the drawer, the chips and the sighted armies |
@@ -43,10 +52,26 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/hud/JobModelHunt.gd` | The same for a herd's job |
 | `ui/hud/JobModelGather.gd` | The same for a plant patch's job |
 | `ui/hud/JobModelKind.gd` | The same for a whole order's job |
-| `ui/hud/BigView.gd` | The big view: heading line, sections in one or two columns, scrolling |
+| `ui/hud/BigView.gd` | The big view: heading line, the pages and the foot (pager, reason, go button) |
+| `ui/hud/JobBigFront.gd` | What page one of a source's big view says, and what is left for the later pages |
+| `ui/hud/BigFront.gd` | The view of page one: what the player sets |
+| `ui/hud/BigPages.gd` | Deals the later pages' sections into columns and pages; heights in, indices out |
+| `ui/hud/FormParts.gd` | The parts both the forms and the jobs are built from: picture, spinner, pager, go button, reason |
+| `ui/hud/BandGroupsModel.gd` | What our own band's panel says: one group per kind of work, food and morale |
+| `ui/hud/BandRow.gd` | The view of those groups |
+| `ui/hud/BandFormController.gd` | Opens, draws and presses Scout, Trade and Split in the big view; the form's state and command lines stay `BandPanelController`'s |
+| `ui/hud/BandFormView.gd` | The view of a party form: its blocks, its goods lists by pages, the typed amount |
+| `ui/hud/BandFormGoods.gd` | A goods list's rows as data, and how an amount reads |
+| `ui/hud/{Scout,Trade,Split}FormModel.gd` | One form each, as data |
+| `ui/hud/hud_form_vocab.gd` | Every word and number of the forms |
 | `ui/hud/JobFloorChart.gd` | The floor chart in the new look, on `HarvestFloorChart`'s model and input |
 | `ui/hud/hud_job_vocab.gd` | Every word and number of a job |
 | `ui/hud/JobModelStore.gd` | The store's job: heading, columns, big-view sections, goods order and goal steps |
+| `ui/hud/JobParts.gd` | A job's small panel: turns its model into parts (people, yield, spins, next, go) and the heading words it keeps |
+| `ui/hud/JobRow.gd` | The view of those parts, and which leave when the row is narrow |
+| `ui/hud/ThingsRow.gd` | The hex's things as pictures, with the gold ring and the tag that names a press |
+| `ui/hud/ObjectPicture.gd` | One object picture at a height, lit or dimmed |
+| `ui/hud/hud_object_vocab.gd` | Which picture each thing, good, tool, rung and crew wears (`assets/objects/`) |
 | `ui/hud/JobModelRoad.gd` | The road's job: heading, columns, ladder rows and notes |
 | `ui/hud/JobNotes.gd` | A job's own sentences: rewords every Work-tab note the model carries |
 
@@ -61,11 +86,9 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
 - **The events, the card and the panel's words share one left edge** (`ScreenLayout.text_inset`).
 - **The small layout with the panel open puts the small map behind the word `Map`** above the orb; a new pick
   puts it away again.
-- **The work bar keeps beside the open detail card** (`set_card_shown`, `work_bar_room`), and is not drawn
-  there when it has no room for the band's name.
 - **`small` is the canvas under 1600x900**, so a high Interface scale reaches the small layout too.
 - **A short room costs painting, not text.** The panel is 336 high at most and its text block keeps
-  176 from the foot, so the heading line stays put under a bottom-docked band panel.
+  176 from the foot (212 for a job, whose people stand taller), so the heading line stays put under a bottom-docked band panel.
 - **`clear` never falls below 320x240**, and then lies under the events or the panel. A bottom or top
   dock at 720 high leaves less room than the panel and a map view need together.
 - **The detail card rises over the events** rather than stand lower than `CARD_MIN_HEIGHT` (the collapsed
@@ -107,11 +130,27 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
   be pressed keeps its mark and full ink. It is never thinner than one screen pixel (`underline_thickness`),
   or a shrunk canvas drops it.
 
+## Pictures
+
+**Objects and people are pictures; ideas are words.** A plant, a good, a tool, a building and a worker are
+painted; `Take`, `Morale`, `Run by` are written.
+
+- **A picture stands for one thing on every screen** (`HudObjectVocab`). A key with no file falls to a named
+  stand-in there, never to an empty box. A file is `assets/objects/<key>.webp`; `object_prompts.txt` holds the
+  prompt each was painted from.
+- **No crew shows one figure twice.** A crew lists up to `CREW_MOST` different people (`GATHER_CREW`,
+  `HUNT_CREW`, …); a larger crew is the same three and the count says how many. Figures stand at one scale: a
+  crouched one has a height factor.
+- **The small panel holds only what a player usually sets**: at most two spins (`Take`, `Run by`) and one go
+  button. Most hands, the exact share left standing, the kit and the priority are in the big view.
+- **A press is named before it is made**: pointing at or focusing a thing rings it gold and its tag says what
+  a press does.
+
 ## The panel
 
 The panel stands whenever a hex is selected and `panel_allowed()`. The **left card** (the Tile card, in
-the layout's `sheet` rect) stands only while a verb's form is open, and holds the form under the sending
-band's name. It holds nothing else.
+the layout's `sheet` rect) stands only for a station, the answer to a dealing, a treaty and a warning to
+leave, under the band's name. Scout, Trade and Split open in the big view.
 
 Pressing the heading opens the **big view of what is picked** (`JobController` subject `about`); `N more`
 opens it at `Here`. The panel under it stays the picked thing's own. A new pick, the heading, `✕` and Esc
@@ -122,10 +161,14 @@ value the columns already say, are left out.
 - **Presses reuse the card's own paths.** A name goes through the roster's selection, so the map's
   click cycle stays in step. A column name opens the same sheet or popup as the card's row, hung
   above the column.
-- **A herd or pen the player's people work has a `Hunters` / `Herders` column**, after danger: the hands on it, the
-  stepper or who sends them, the sheet on its name. The heading then drops its duplicate verb; an unworked herd keeps
-  it. Builders with nobody hunting read `building` beside the figure. A hunt by need has no stepper (the server holds
-  its count at 0) and says `out` or `hunts when needed`. A pen's `Feed` column is how well fed and where from.
+- **The model's columns are its facts; the panel draws pictures of them.** `layout: "things"` (a hex) draws
+  `items` through `ThingsRow`, `layout: "job"` draws `parts` through `JobRow`; the columns are written out in the
+  big view. A band, an army and a party with no `layout` still draw columns.
+- **Picking a herd opens its job** (`JobController.adopt_herd`; nothing is sent) wherever
+  `herd_compose_available` says it can be hunted or herded. Any other herd is its picture, its head and a dim
+  button with the reason. The herd's job is the pick itself, so Esc lets both go and the ground's name goes back.
+- **A hunt by need** has no stepper (the server holds its count at 0) and says `out` or `hunts when needed`.
+  Builders with nobody hunting read `building`.
 - **A deadly climate is the first word of the heading line**, in the danger colour, over land, bands and parties.
 - **The heading line's quiet words are one comma-joined lower-case list, no word twice.** A people's, a
   site's and a leader's name keep their capitals. Every danger word keeps its room. What gives way for it, in order:
@@ -160,7 +203,7 @@ value the columns already say, are left out.
 - **The stepper sets the row's Max** through `BandPanelController.set_source_max`, and shows only
   where one band of the player's works the job and no chief runs it.
 - **A stock that is thriving says so under its number** where the column has a free line, else on the
-  hover; a herd under predators or in a starving pen, whose verb reads `Send herders`, says it nowhere. The Hunters / Herders hover carries the standing summary of the hunt.
+  hover; a herd under predators or in a starving pen, whose verb reads `Send herders`, says it nowhere.
 - **A rival's strength has a bar only beside our own figure.**
 - **A column has one line under the figure.** A stepper takes the place of the bar and the note,
   and the note moves to the hover.
@@ -175,6 +218,36 @@ value the columns already say, are left out.
 - `left_column_width()` is 0: the left column holds only the floating detail card, so neither the
   events nor the band panel make room for it.
 
+## Our own band
+
+`layout: "crew"`: the band's people by what they do, in place of columns (`BandGroupsModel`, `BandRow`).
+
+- **One group per kind of work the band has hands on**, in `WorkOverlayModel.build_kinds`' order: a picture,
+  the count and one word. Roads and food say what is short of them, a kind at full count does not.
+- **The idle stand on every page and last in the row**, and are not drawn when nobody is idle. The row shrinks
+  its figures to the smallest size before it pages.
+- **Food and morale stand at the right**: turns of food (with how fast it changes on hover), and morale with its
+  direction. Food falling is red.
+- **Looking at a group lights its places on the map, and a press pins them** (`overlay-channels.md`). A group whose
+  hands are all on one job opens that job.
+- **The band's verbs are the heading line's** (`Move`, `Scout`, `Trade`, `Split`), from `HudComposeVocab.BAND_VERBS`.
+
+## The party forms
+
+Scout, Trade and Split open in the big view (`BandFormController`). The controller asks the form's model for its
+blocks and the view draws them; `BandPanelController` keeps the state and composes the commands.
+
+- **`form_state()` is a reader.** What a snapshot takes away (hands, pack room) is settled in one step that runs
+  on every snapshot while a verb is pending, with the form drawn or stepped aside for a map pick.
+- **A map pick puts the form away and brings it back**, as it was. Its stage screen stays suspended through the
+  pick. Choosing who to trade with rings the known bands and the banner says so. Nobody left to send ends the pick.
+- **A dim go button says one reason in words beside it**, the first to mend; its hover lists them all.
+- **A typed amount is committed before whatever takes the press**, so the first click on another control acts.
+- **Amounts read with one decimal, none when whole** (`BandFormGoods.amount_text`). Display only.
+- **Each goods list has its own pager.** Page Up and Page Down turn the list holding the focus, else the first
+  (`KeyboardArbiter`, `CLASS_PAGE`).
+- **Two lists that do not fit side by side are two pages** at the small size, with the same words and smaller pictures.
+
 ## One job
 
 A wood or stone working, a herd, a plant patch and a whole order open in this panel as a **job**.
@@ -186,10 +259,29 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
   priority rides no pending row, so a pressed one holds only until a snapshot replaces the band. A press
   redraws the job before it is composed (`JobController._pressed_facts`), and nothing is adopted while a dial
   is held.
-- **The heading line** is the material, `‹ ›` over the hex's workings, the ground as the way back, the band and
-  who sends the hands, then the verbs. A working the leader runs shows facts and `Crew it yourself`.
+- **The heading line** is the material, `‹ ›` over the hex's workings, the band, then the verbs. The big view's
+  adds the ground as the way back and who sends the hands.
+- **The row** is the people, what they bring (the main good; the rest on hover), `Take`, the next improvement,
+  `Run by` and the go button. Where it is too narrow the pictures shrink first, then parts leave in
+  `JobParts.DROP_ORDER`. `Start` and `Build` are the one go button; `Stop` stays a word in the heading.
+- **`Run by` is the claim and release commands as a spin.** On a job not yet started it is held in
+  `ComposeState.run_by_leader`, and `Start` then sends the leader's claim.
+- **`Take` steps the three presets** in the order of what they leave. A share set by hand reads `leaves N%`.
+- **The big view's first page is what the player sets** (`JobBigFront`): the crew and its most hands, what it
+  brings and what it settles to, the kit, the priority and who runs it; beside them `Take`, the share left standing and the
+  chart. **The later pages are what there is to know**: the improvements, the plants, the coming turns, the
+  herd's facts, the notes. A figure is said once in the whole view.
+- **The foot is the same on every page**: the pager, one reason or warning, the go button. A dim button always
+  has its reason there. Notes that do not reach the foot stand at the end of the later pages.
+- **A page not turned to cannot be seen or pressed**, also while it is being measured: `BigView._layout`
+  itself makes it transparent, so no frame between a snapshot and the next cut shows two pages. No page
+  ends on a heading.
+- **The view is as tall as its tallest page, on every page**, and stands on the bottom edge. A section that
+  draws nothing is left out of the model (a ground with no painting), since a section's height is counted.
+- **A section goes in its own column, else the other one, else the next page** (`BigPages.deal`).
+- **Nothing scrolls.** What does not fit is on a page (`‹ 1 of 2 ›`).
 - **The big view** is `ScreenLayout`'s `BIG` rect, as wide as what it holds (`ScreenLayout.big_fit`): its
-  columns, a tail holding the thin scrollbar, then the fade, inside the room less the corner (the whole room on
+  columns, then the fade, inside the room less the corner (the whole room on
   a small screen). Columns narrow before anything enters the fade. The panel, card, events and build label are
   not drawn under it.
 - **A job's hex is left in sight**: opening one, stepping to the next and going back to the ground each emit
@@ -221,7 +313,7 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
   when another thing is picked or the herd is gone. `‹ ›` steps the hex's herds, then its workings.
 - **It reads and sends through the coordinator**: `DrawerComposeController.herd_facts` and `herd_*` share
   `_hunt_reading`, so a command line is the sheet's own. `JobModelHunt` holds the words.
-- **Columns:** Hands or Herders, Leave standing, Kit, Priority (none on a follow hunt), Feed (a pen),
+- **Columns** (the big view's): Hands or Herders, Take, Kit, Priority (none on a follow hunt), Feed (a pen),
   Improve. `Move camp` is a switch in the heading, gold under it when on.
 - **Turn bars stand only on a worked row's arrival schedule**; a new hunt states its take in words.
 - **A worked herd states its row's published rates**, the Work tab's. The forecast is for a new hunt and a
@@ -236,7 +328,7 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
   herds, then workings. The gather sheet is gone.
 - **`_forage_reading` is what the job reads**, so `patch_facts` and the `patch_*` presses send the gather's
   command lines. `JobModelGather` holds the words.
-- **Columns:** Hands, Leave standing, Kit, Priority, Crop (a crop rung declared, building or committed, or
+- **Columns** (the big view's): Hands, Take, Kit, Priority, Crop (a crop rung declared, building or committed, or
   ground off the gathering sites), Improve. The plants carried home are quiet words in the heading and
   `Carry home` in the big view.
 - **A plant's share of the take** is its share of the basket times its per-biomass rate, so the lines sum to
@@ -282,7 +374,7 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
   sets None, `+` sets held plus one step. `store_goal <f> <x> <y> <branch> <good> <n|clear>`. Steppers need a
   tribe with a leader; without one the goals read as text. A tribe's goods store lists every good it can take;
   a band's own and a food store list what they hold. The order is fixed when the job opens (held most first,
-  then goals with none held, then by name) and a press never moves a row or the scroll.
+  then goals with none held, then by name) and a press never moves a row or the page.
 - **Only the bands' share counts as theirs:** every reader uses `held_part` (`amount - sheltered`); the Holds
   figure counts the whole `stored_weight`. A sheltered line lists the bands' own goods on hover. A bench tool
   lying in the store is a row with no stepper.

@@ -27,14 +27,14 @@ paths:
 Move, Scout, Trade and Split are one list (`HudComposeVocab.BAND_VERBS`), pressed from the Band
 panel's action bar or the bottom panel's verbs, and routed to ONE dispatch
 (`BandPanelController.dispatch_verb`). Move arms its tile pick straight away. The other three open their
-SHEET in the left card (the band is selected on its own hex), and the pending verb — which one,
+FORM in the big view (`land-panel.md`, "The party forms"; the band is selected on its own hex), and the pending verb — which one,
 for which band, anchored on which hex — is shared state on `ComposeState` (`open_verb` / `clear_verb`).
 
 | verb | the sheet | its send | the click |
 |---|---|---|---|
 | Move | — | — | emits `move_band_requested` |
 | Scout | party + kit | arms `begin_verb_pick(band, scout, commit)`, tile | `send_expedition_to` the clicked tile |
-| Trade | To + porters + pack + cargo | with a destination: commits `send_trade_expedition`; without: greyed, its reason saying to pick a band | — (the destination is the pre-selection click below) |
+| Trade | To + porters + pack + cargo | with a destination: commits `send_trade_expedition`; without: greyed, its reason `Choose who` | the `To` name arms a pick among the ringed bands; a click on one fills `To` and brings the form back |
 | Split | workers | commits `split_band` itself | — |
 
 - **An open Trade sheet HIGHLIGHTS every band its Send could reach, and a click on one PRE-SELECTS
@@ -48,8 +48,9 @@ for which band, anchored on which hex — is shared state on `ComposeState` (`op
   (`AnnotationRenderer.highlighted_at`) into `targeting_clicked`, and `try_dispatch`, with nothing
   armed, runs the pre-select path (`_try_preselect`): the sheet's `choose` is handed the same target
   dictionary a commit gets — the known band standing there. Nothing is sent and nothing is selected; the
-  sheet then shows its `To` row with a `✕` to clear it, and its Send commits straight away. **Trade has
-  no armed pick**: the pre-selection click is the only way its destination is set.
+  form then shows its name under `To`, and its Send commits straight away. Pressing that name (or `Choose
+  who`) puts the form away and arms a pick of the same bands, with a banner; backing out keeps the band that was
+  chosen.
 - **THE TRADE RING IS EVERY BAND THE PEOPLE KNOWS, AND THERE IS NO REFUSAL PATH.** Where a band is belongs
   to the whole people; tie strength stays per band and gates nothing here. The people knows a band when it
   is one of the player's own bands, is visible this frame, or any of the player's bands holds a connection

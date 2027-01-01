@@ -534,6 +534,21 @@ incoming block called `_find_crew_target`, a helper the split had moved to `Q.fi
 run rendered **zero** frames. Git cannot see that seam, so any merge touching this harness must be
 rendered before it is trusted — an empty conflict list proves nothing here.
 
+## The pictures and the party forms (issue #1235)
+
+| Chapter | Holds |
+|---|---|
+| `chapters/picture_panels.gd` | Every picture key has a file; the things and the job's parts by keyboard; a crowded hex |
+| `chapters/band_groups.gd` | Our own band's panel: one to eight kinds, the idle last, nobody idle, the docks |
+| `chapters/party_forms.gd` | Scout, Trade and Split: every choice, a typed amount, a pick from end to end with a snapshot in the middle |
+| `chapters/big_pages.gd` | Every page of every kind of big view at 1280x800, 1920x1080 and 3840x1050 (`big_<what>_<size>_<page>`): one height per view, two pages at most at 1280, the spinners in line with their labels |
+
+They render with `UiScaler.fit_in_harness`, so 1280x800 is the game's own 1280x800 with its interface scale; the other
+chapters draw at scale 1, where type looks smaller than in play. The big view keeps every page built:
+`job_readouts.gd` reads and presses a control on a page not turned to (`PAGED_NODES`, `on_a_page`).
+`ui_preview.gd`'s `_watch_pages` reads every frame about to be drawn, through the whole walk, and fails on
+anything drawn from a page not turned to; a saved frame is taken after the view has settled and cannot show it.
+
 ## `chapters/work_strip.gd` — the crew and the rungs of a site (issue #877)
 
 What a source's job, the tile card and the Work row say about a site. Its job frames are

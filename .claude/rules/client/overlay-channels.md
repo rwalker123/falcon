@@ -1,6 +1,6 @@
 ---
 paths:
-  - "clients/godot_thin_client/src/scripts/ui/{BandOverlayRenderer,HexRegionBorder,AnnotationRenderer,WorkBar,WorkTrailsLayer,WorkOverlayModel,WorkTradeModel}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/{BandOverlayRenderer,HexRegionBorder,AnnotationRenderer,WorkTrailsLayer,WorkOverlayModel,WorkTradeModel}.gd"
   - "clients/godot_thin_client/src/scripts/ui/overlay/**"
 ---
 
@@ -752,12 +752,12 @@ legend button wears `◐` rather than a swatch that could only name one stop of 
 
 ## A worked source's RATE carries ONE component (issues #337 / #449 / #527 / #650)
 
-> #### ⛔ THE RATE IS NOT ON THE MAP'S MARKERS — IT IS THE WORK BAR'S CHIP AND THE DOTS ON A TRAIL
+> #### ⛔ THE RATE IS NOT ON THE MAP'S MARKERS — IT IS THE BAND PANEL'S GROUP AND THE DOTS ON A TRAIL
 >
 > Selecting a band puts ~20 floating elements over four hexes. A rate pill is ~90px wide, two markers in
 > one hex's edge slots sit ~55px apart, and a hex holds three slots — **a rate cannot live above its own
 > marker at those numbers**, and a collision pass over the pills was tried and removed. The selected
-> band's rates are the work bar's chips (`WorkBar`, one per kind of work) and the goods travelling on the
+> band's rates are the hover of the band panel's groups (`BandGroupsModel`, one per kind of work) and the goods travelling on the
 > trails (`WorkTrailsLayer`); see "THE SELECTED BAND'S WORK OVERLAY" below. `_queue_yield_label` /
 > `_draw_yield_label` / `_deferred_yield_labels` and the plate's const family are deleted;
 > `flush_yield_labels` keeps its name (MapView reaches it by name) and draws the badge batch and the
@@ -875,17 +875,15 @@ not part of that set and still draws.
   build's dots run outward from camp. Dots fade over `END_FADE_SPAN` at each end. Account colours are
   `HudStyle.WORK_*` tokens, looked up by material id with `WORK_MATERIAL_FALLBACK`; nothing branches on
   which material a good is.
-- **Highlight state lives on `MapView`.** `work_highlight_kind()` is the hovered chip's kind, else the
+- **Highlight state lives on `MapView`.** `work_highlight_kind()` is the kind of the group pointed at or focused, else the
   pinned one; `_kind_alpha` / `WorkTrailsLayer._tile_alpha` drop every other kind to `WORK_DIM_ALPHA`.
   `work_overlay_hidden` (the eye held) skips the outline, ring, trails, dots and marks. Hover, pin
   and hidden state belong to the selected band: any change of `selected_unit_id` (another band, or
-  none) clears all three and the bar's pin (`_clear_work_overlay_choice`).
-- **The bar.** `WorkBar` is a `Control` on its own `CanvasLayer` (`LAYER_INDEX` 100: above the map's
-  `Node2D` at 0, below every docked HUD surface, 101 … 105), placed by arithmetic off
-  `MapView.unreserved_screen_rect()` in `place()`, raised `BOTTOM_CLEARANCE` off the bottom edge so it
-  clears the build stamp. Width is `width_for(chips)`, so it grows with the number of kinds and never with
-  the number of sites. It derives nothing; chip hover / click / the eye are signals `MapView` handles.
-  **The food chip is the larder's NET after eating**: when the band holds a `provisions` store row,
+  none) clears all three (`_clear_work_overlay_choice`).
+- **The figures stand in the band's bottom panel** (`BandGroupsModel` off `WorkOverlayModel.build_kinds`, sent by
+  `MapView.work_groups_changed`), one group per kind and never per site. The groups derive nothing. The eye that
+  hides the lines is on the small map's button row (`OverlayPicker`).
+  **The food group's rate is the larder's NET after eating**: when the band holds a `provisions` store row,
   `WorkOverlayModel._kind` shows that row's `net` (`−0.72 food`, `KIND_RATE_WARN` -> `HudStyle.WARN`
   when negative) so it agrees with the Stores trend arrow, and the tooltip reads
   `Brings in <net + use> food a turn · eats <use>` before any by-product rate. A band with no store
@@ -1166,7 +1164,7 @@ so the bare tile-outline fallback is only the LOD / overflow case.
 - **A WORKED WORKING WEARS EVERY PART A HUNTED HERD WEARS** (issue #650) — the ring, the tile
   outline and the band link, through the SAME routines, differing only in the colour
   the ring already states. **The RATE is not among them and has not been since the same issue** — it
-  is the work bar's chip and the dots on a trail; see the boxed note at the head of
+  is the band panel's group and the dots on a trail; see the boxed note at the head of
   "A worked source's RATE carries ONE component" above. The wood and stone workings are a THIRD kind of worked source and they
   arrive at this pass differently from the two food webs, in ways worth keeping straight:
   - **The set is resolved in a pass of its own, `compute_worked_workings`, which `MapView._draw` runs

@@ -15,8 +15,9 @@ paths:
 # The selection: what is picked on a hex
 
 **A selection is read on the bottom panel and its big view** (`land-panel.md`). The left card
-(`%TilePanel`) holds only an open verb's form (Trade, Scout, Split) and shows only while one stands
-(`LandPanelController`; `close_form` is its `✕` and Esc). Its look is `DetailCardLook`.
+(`%TilePanel`) holds only a station, the answer to a dealing, a treaty or a warning to leave, and shows only
+while one stands (`LandPanelController`; `close_form` is its `✕` and Esc). Scout, Trade and Split stand in the
+big view (`land-panel.md`, "The party forms"). Its look is `DetailCardLook`.
 
 The card can also draw the subject's lines as text in `%TileDetail` / `%OccupantDetail`, but only under
 `Hud.set_detail_card_open(true)`, which nothing in the game calls: about twenty ui_preview chapters read the
@@ -105,7 +106,9 @@ people's band. A band of ours has none: its page is the band panel's.
   the hex, the land or a herd never show it. `render_subject_drawer` detaches the previous form FIRST,
   synchronously (`BandPanelController.detach_verb_form`), because it may hold a focused cargo field whose
   `focus_exited` must land inside the teardown window.
-- **The form's target is a map click that selects nothing** (`targeting.md`), so the card keeps the form
+- **Scout, Trade and Split are drawn by `BandFormController` in the big view**, over the same pending verb; the
+  card mounts the others.
+- **The form's target is a map click that selects nothing** (`targeting.md`), so the form is still pending
   while the player picks.
 - **The Band panel's subject stays on the sender** while a verb is pending for it
   (`BandPanelController.holds_panel_subject`).
@@ -160,7 +163,7 @@ back depended on frame timing.
   body, not for a frame (the old fit sized it 707 over a 574 body).
   `_assert_split_card_fits_through_stepper` also walks the stepper up and down by real clicks and
   checks card height = its combined minimum and drawer = its body after every press.
-- Every band verb's form mounts in this one drawer (`_mount_verb_form`), so the one fit covers them
+- Every form the left card holds mounts in this one drawer (`_mount_verb_form`), so the one fit covers them
   all.
 
 

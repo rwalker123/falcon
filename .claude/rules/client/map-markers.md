@@ -120,7 +120,7 @@ marker into the chip).
 holding a worked rock and a worked log: *"remove the wood and stone text, it is obvious from the icon
 what it is."* A working's rate reads `+0.40 ♻`, the shape the forage rate beside it already had.
 
-**THE CONDITION MOVED FROM THE HEX'S MARKER TO THE ROW'S ICON** (issue #650): the rate is the work bar's chip
+**THE CONDITION MOVED FROM THE HEX'S MARKER TO THE ROW'S ICON** (issue #650): the rate is the band panel's group
 now, and the row model draws the material's mark itself, through the same
 `SecondaryMarkerRenderer.face_for_material` the marker goes through. So the test is *does this row
 render a face at all* rather than `secondary_slot_of(key) >= 0` — which is why the noun stays only
