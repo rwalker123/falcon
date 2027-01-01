@@ -36,9 +36,10 @@ const FORAGE_Y := 18
 
 ## A band's working-age people, all of them spoken for: forage 5, scouts 2, warriors 2.
 const BAND_WORKING_AGE := 9
+const CAMP_HEXES_WEST := 3
 
 const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
-const PENDING_LINE_FRAGMENT := "Costing what this crew"
+const PENDING_LINE_FRAGMENT := "Working out the take"
 
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
 var h
@@ -71,6 +72,9 @@ func _full_band() -> Dictionary:
 	band["labor_assignments"] = kept
 	band["working_age"] = BAND_WORKING_AGE
 	band["idle_workers"] = 0
+	# The camp stands off the patch, so the patch has a way from it.
+	band["current_x"] = FORAGE_X - CAMP_HEXES_WEST
+	band["current_y"] = FORAGE_Y
 	return band
 
 func _preview(workers: int, losses: Array, idle_before: int, idle_after: int) -> Dictionary:
@@ -108,13 +112,14 @@ func _hunt_job_takes_the_previewed_crew() -> void:
 	await h._save("staffing_preview_hunt")
 	h._assert_hud("a band with 0 idle hands is priced at the PREVIEW's crew (the job says %d hands, want %d)"
 			% [JobReadout.hands(job), PREVIEW_CREW], JobReadout.hands(job) == PREVIEW_CREW)
-	var line := JobReadout.line_containing(job, "%d from Harvest" % (FORAGE_BEFORE - FORAGE_AFTER))
+	var line := JobReadout.line_containing(job, "from harvest")
 	h._assert_hud("…and the line under it says where they come from, the figure naming the crew (got \"%s\")"
 		% line, line != "" and JobReadout.hands(job) == PREVIEW_CREW)
-	h._assert_hud("…the forage row it takes from, named as the Work tab names it",
-		line.contains("%d from Harvest (%d, %d)" % [FORAGE_BEFORE - FORAGE_AFTER, FORAGE_X, FORAGE_Y]))
-	h._assert_hud("…and the build's builders, as `the <site> build`",
-		line.contains("1 from the Harvest (%d, %d) build" % [FORAGE_X, FORAGE_Y]))
+	var forage_hands := FORAGE_BEFORE - FORAGE_AFTER
+	h._assert_hud("…the forage row it takes from, by what it is and which way, no coordinates (%s)" % line,
+		line.contains("Takes %s from harvest, " % ("1 hand" if forage_hands == 1 else "%d hands" % forage_hands))
+			and line.contains(" hex") and not line.contains("(%d, %d)" % [FORAGE_X, FORAGE_Y]))
+	h._assert_hud("…and the build's builders, as `the <site> build`", line.contains("1 from the harvest build, %d hex" % CAMP_HEXES_WEST))
 	h._assert_hud("…and a bench order's crafters, as `the <order> order` (got \"%s\")" % line,
 		line.contains("%d from the %s order" % [CRAFTERS_BEFORE - CRAFTERS_AFTER, BENCH_ORDER_NAME]))
 	h._assert_hud("…and no `Costing...` line is left on the job",
@@ -135,9 +140,9 @@ func _hunt_job_nobody_would_come() -> void:
 	ForecastFx.staffing_preview_canned = _preview(0, [], 0, 0)
 	var job := await _open_hunt()
 	await h._save("staffing_preview_hunt_nobody")
-	var line := JobReadout.line_containing(job, "No one would come")
+	var line := JobReadout.line_containing(job, "Nobody would come")
 	h._assert_hud("a preview of nobody is the amber line at Normal (got \"%s\")" % line,
-		line == HudComposeVocab.STAFFING_PREVIEW_NOBODY_AT_FORMAT % "Normal")
+		line == "Nobody would come at Normal priority. Raise it to High.")
 	h._assert_hud("…and the empty pool reads an answered EMPTY curve, not the `Costing...` line",
 		not JobReadout.has_text(job, PENDING_LINE_FRAGMENT))
 	h._assert_hud("…the job counts nobody", JobReadout.hands(job) == 0)
@@ -146,7 +151,7 @@ func _hunt_job_nobody_would_come() -> void:
 	await h._settle()
 	await h._settle()
 	h._assert_hud("…and at High the words say every worker is on a High row",
-		JobReadout.has_text(job, HudComposeVocab.STAFFING_PREVIEW_NOBODY_AT_HIGH))
+		JobReadout.has_text(job, "Nobody would come. Every hand is on High priority work."))
 	h._hud._compose.set_hunt_priority(HudWorkVocab.WORK_PRIORITY_NORMAL)
 
 func _hunt_job_pending_falls_back() -> void:
@@ -156,8 +161,8 @@ func _hunt_job_pending_falls_back() -> void:
 	await h._save("staffing_preview_hunt_pending")
 	h._assert_hud("a preview still in flight falls back to the idle estimate (the job says %d hands, want 0)"
 			% JobReadout.hands(job), JobReadout.hands(job) == 0)
-	h._assert_hud("…states no preview line", not JobReadout.has_text(job, " from Harvest") and not JobReadout.has_text(job, "idle hand")
-		and not JobReadout.has_text(job, "No one would come"))
+	h._assert_hud("…states no preview line", not JobReadout.has_text(job, " from harvest") and not JobReadout.has_text(job, "idle hand")
+		and not JobReadout.has_text(job, "Nobody would come"))
 	h._assert_hud("…and an empty pool shows no `Costing...` line either",
 		not JobReadout.has_text(job, PENDING_LINE_FRAGMENT))
 
@@ -173,9 +178,9 @@ func _forage_job_takes_the_previewed_crew() -> void:
 	await h._settle()
 	var view: BigView = h._hud._jobs.view
 	await h._save("staffing_preview_forage")
-	var line := JobReadout.line_containing(view, "%d from Harvest" % (FORAGE_BEFORE - FORAGE_AFTER))
+	var line := JobReadout.line_containing(view, "from harvest")
 	h._assert_hud("the patch's job states its preview line (got \"%s\")" % line,
-		line.contains("%d from Harvest" % (FORAGE_BEFORE - FORAGE_AFTER))
+		line.contains("from harvest")
 			and line.contains("%d idle" % (PREVIEW_CREW - (FORAGE_BEFORE - FORAGE_AFTER))))
 	h._assert_hud("…and prices the previewed crew (the job says %d hands, want %d)"
 			% [JobReadout.hands(view), PREVIEW_CREW], JobReadout.hands(view) == PREVIEW_CREW)

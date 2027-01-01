@@ -117,6 +117,7 @@ var _host: Node = null
 var _stage: StageController = null
 
 var _panel: StartingLoadoutPanel = null
+var _covered := false
 
 # --- The CAMPAIGN's half (`opening_loadout`), one per world ---
 ## ⛔ **THE TWO PRE-FILLS ARE GONE FROM HERE, AND NOTHING MAY DRAW THEM AGAIN.** `openingLoadout`
@@ -654,6 +655,12 @@ func covers(rect: Rect2) -> bool:
 	if not is_expanded() or not _panel.is_visible_in_tree():
 		return false
 	return _panel.is_fit_pending() or _panel.card().get_global_rect().intersects(rect)
+
+## The big view opened or closed: the reopen pill is not drawn over it.
+func set_map_covered(covered: bool) -> void:
+	_covered = covered
+	if _panel != null and is_instance_valid(_panel):
+		_panel.set_covered(covered)
 
 ## Show the full card. Reached by name from the preview harnesses and from the orb's row.
 func open() -> void:
@@ -1508,6 +1515,7 @@ func _ensure_panel() -> void:
 	_panel = StartingLoadoutPanel.new()
 	_panel.room_bounds = _stage.region()
 	_host.add_child(_panel)
+	_panel.set_covered(_covered)
 	_panel.dismissed.connect(_on_dismissed)
 	_panel.reopened.connect(_on_reopened)
 	_panel.band_selected.connect(_on_band_selected)

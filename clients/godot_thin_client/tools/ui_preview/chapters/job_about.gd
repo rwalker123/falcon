@@ -141,9 +141,14 @@ func _ground(band: Dictionary) -> void:
 		h._hud._jobs.is_about() and _view().visible and not h._hud.is_detail_card_open()
 		and _model()["title"] == (h._hud._landpanel as LandPanelController).facts()["heading"])
 	var rows := _rows(Job.SECTION_ABOUT)
-	h._assert_hud("…with the height, climate, living and sight rows (%s)" % str(rows),
-		rows.get("Height", "") == str(HEIGHT) and rows.get("Climate", "") == "temperate, 18.0 °C"
-		and rows.has("How good to live on") and rows.get("Seen", "") == "now")
+	h._assert_hud("…with the height, living and sight rows, and no second climate: the heading says it (%s / %s)" % [str(rows), str(_model()["quiet"])],
+		rows.get("Height", "") == str(HEIGHT) and not rows.has("Climate")
+		and (_model()["quiet"] as Array).any(
+			func(q: Dictionary) -> bool: return String(q["text"]) == "temperate, 18.0 °C")
+		and not rows.has("How good to live on")
+		and (_model()["quiet"] as Array).any(
+			func(q: Dictionary) -> bool: return String(q["text"]) == "hospitable")
+		and rows.get("Seen", "") == "now")
 	var plants: Array = _section(Job.SECTION_PLANTS).get("pens", [])
 	h._assert_hud("…each plant with its share and tags (%s)" % str(plants),
 		plants.size() == 2 and plants[0]["hay"] == "62%" and String(plants[0]["name"]).contains("staple"))
@@ -198,11 +203,16 @@ func _rival() -> void:
 	await _open()
 	var rows := _rows(Job.SECTION_ABOUT)
 	h._assert_hud("a rival army says whose, what it does, how strong and how ready (%s)" % str(rows),
-		rows.has("People") and rows.has("Doing") and String(rows.get("Strength", "")).contains("best guess")
+		rows.has("People") and rows.has("Doing") and not rows.has("Strength")
+		and (_section(Job.ABOUT_COLUMN_ID % "strength").get("lines", []) as Array).has(HudArmyVocab.ENEMY_COUNT_GUESS)
 		and String(rows.get("Readiness", "")).contains("Worn"))
 	h._assert_hud("…and its orders, what is not learned said as such",
 		rows.get("Stance", "") == "40% defence" and rows.get("Front line", "") == "unknown")
-	h._assert_hud("…and what recon and attack do", rows.has("Recon") and rows.has("Attack"))
+	h._assert_hud("…no row for a verb that can be pressed, and the dim one's reason kept (%s / %s)"
+			% [str(rows), str(h._hud._jobs.model()["verbs"])],
+		not rows.has("Attack") and String(rows.get("Recon", "")) == "No one free to send as recon."
+		and (h._hud._jobs.model()["verbs"] as Array).all(
+			func(verb: Dictionary) -> bool: return String(verb.get("tooltip", "")) != ""))
 	Readout.assert_columns_written_out(h, "rival army")
 	Readout.assert_well_formed(h, "rival army")
 	await h._save("about_army")

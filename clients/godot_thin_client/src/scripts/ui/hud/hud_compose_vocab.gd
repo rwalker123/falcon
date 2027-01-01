@@ -415,10 +415,10 @@ const BUILD_PRICE_UPKEEP_FORMAT := "%s · %s work a turn from %s to hold"
 # `CULTIVATE`). The verb is already on the box two rows up; what this row adds is when the number
 # beside it starts arriving, which is a condition and reads as one.
 const IMPROVEMENT_PAYOFF_ROW_LABELS := {
-    "cultivate": "once tended",
-    "sow": "once sown",
-    "tame": "once tamed",
-    "corral": "once penned",
+    "cultivate": "once a tended patch",
+    "sow": "once a farm",
+    "tame": "once a tamed herd",
+    "corral": "once a pen",
 }
 
 # ---- WHY THE DEAL READS ZERO: THE CREW IS ALL KEEPERS -------------------------------------------
@@ -692,12 +692,12 @@ const PARTY_RECALL_ONE_CONFIRM_OK := "Recall"
 ## stood, and the new one moves under the ordinary move order.
 ## The split's ONE input, and deliberately NOT `Party`: what is being composed is a band, and the
 ## sheet's whole claim is that it is not sending anyone out.
-const SPLIT_STEPPER_LABEL := "Workers"
+const SPLIT_STEPPER_LABEL := "Hands"
 ## The split stepper's greyed `+`: every working-age person is already in the new band.
-const SPLIT_AT_MAX_REASON := "That is every worker the band has."
+const SPLIT_AT_MAX_REASON := "That is every hand the band has."
 
 ## What the share works out to. The player is choosing a size, so the size is what the sheet echoes
-## back - as the first line of the Workers label's tooltip, which carries every readout the sheet
+## back - as the first line of the Hands label's tooltip, which carries every readout the sheet
 ## used to draw as rows (the sheet itself is the stepper and the button).
 const SPLIT_SHARE_FORMAT := "%d%% of the band goes with them"
 
@@ -705,15 +705,15 @@ const SPLIT_SHARE_FORMAT := "%d%% of the band goes with them"
 ## larder genuinely divides on the share.
 const SPLIT_STOCK_FORMAT := "%.1f"
 
-## The Workers label's tooltip, one fact per line. `new band` = people, then the three brackets
+## The Hands label's tooltip, one fact per line. `new band` = people, then the three brackets
 ## already apportioned to whole bodies (`workers children elders`), then the larder share.
-const SPLIT_TIP_NEW_FORMAT := "The new band: %d people (%d workers · %d children · %d elders) · %s provisions"
+const SPLIT_TIP_NEW_FORMAT := "The new band: %d people (%d hands · %d children · %d elders) · %s provisions"
 ## The families clauses (issue #691): the founding lines the new band takes, and the home band's
 ## `before -> after`. Appended only where the band publishes founding lines.
 const SPLIT_TIP_NEW_FAMILIES_FORMAT := " · %d families"
 ## Every `now` is the two halves added back up and every `after` is from the SAME apportionment
 ## pass, so the halves sum to the band's own displayed total.
-const SPLIT_TIP_HOME_FORMAT := "The home band, after: workers %d → %d · children %d → %d · elders %d → %d · provisions %s → %s"
+const SPLIT_TIP_HOME_FORMAT := "The home band, after: hands %d → %d · children %d → %d · elders %d → %d · provisions %s → %s"
 const SPLIT_TIP_HOME_FAMILIES_FORMAT := " · families %d → %d"
 ## The FAMILY LIMIT line - drawn only for a people still under a breeding ceiling: the shared
 ## ceiling while the halves stay in touch, then each half priced alone (`new`, `home`).
@@ -726,7 +726,7 @@ const SPLIT_BAND_BUTTON := "Form the band"
 
 const SPLIT_BAND_HINT := "Split this band in two where it stands. The new band moves like any other."
 
-## The last line of the Workers label's tooltip, VIABLE OR NOT - the things that are easy to miss about
+## The last line of the Hands label's tooltip, VIABLE OR NOT - the things that are easy to miss about
 ## a verb whose result appears on the tile you are already looking at. It describes the VERB, not this
 ## composition, so it is the same sentence whether or not the split is legal.
 ##
@@ -749,9 +749,9 @@ const SPLIT_BAND_AFTER_NOTE := "It appears on this tile. Move it like any band. 
 ## list — fixing one otherwise just reveals the other, one refusal at a time.
 ##
 ## Each `%d` is a floor the SIM published on the cohort, never a client-side copy of the config.
-const SPLIT_BLOCKED_NEW_TOO_SMALL := "Too few people — a new band starts with %d workers."
+const SPLIT_BLOCKED_NEW_TOO_SMALL := "Too few people — a new band starts with %d hands."
 
-const SPLIT_BLOCKED_PARENT_TOO_SMALL := "This band would keep %d workers, below the %d it must hold."
+const SPLIT_BLOCKED_PARENT_TOO_SMALL := "This band would keep %d hands, below the %d it must hold."
 
 const SPLIT_BLOCKED_SEPARATOR := "\n"
 
@@ -813,8 +813,8 @@ const STATION_SHEET_NAME := "Station"
 const STATION_TITLE_FORMAT := "Station people with %s"
 const STATION_FIELD_WITH := "With"
 const STATION_PEOPLE_LABEL := "People"
-const STATION_PEOPLE_SUB_FORMAT := "%d of %d free workers · fed from %s's food"
-const STATION_PEOPLE_AT_MAX_REASON := "No more free workers. Take someone off a work row to station another."
+const STATION_PEOPLE_SUB_FORMAT := "%d of %d free hands · fed from %s's food"
+const STATION_PEOPLE_AT_MAX_REASON := "No more free hands. Take someone off a work row to station another."
 ## The sheet's one explanation: the tie stays full, and what they see reaches home a walk late.
 const STATION_NEWS_LATE_FORMAT := "Keeps the tie from fading. Their news reaches you about %d turns late."
 const STATION_NEWS_LATE_ONE := "Keeps the tie from fading. Their news reaches you about 1 turn late."
@@ -822,7 +822,7 @@ const STATION_NEWS_SAME_TURN := "Keeps the tie from fading. Their news reaches y
 const STATION_NEWS_LATE_UNKNOWN := "Keeps the tie from fading. Their news reaches you a walk late."
 const STATION_SEND_BUTTON := "Station them"
 const STATION_SEND_HINT := "Post these people with them. You feed them; they come home when you recall them."
-const STATION_SEND_NO_FREE_REASON := "No free workers — take someone off a work row to station them."
+const STATION_SEND_NO_FREE_REASON := "No free hands — take someone off a work row to station them."
 const STATION_SEND_UNKNOWN_REASON := "Your people have not met them yet."
 const STATION_SEND_ALREADY_REASON := "Your people are already posted with them."
 
@@ -865,8 +865,8 @@ const VERB_KEY_ACTION := "action"
 ## **A DISABLED VERB SAYS WHY, AND WHAT TO DO** — the reasons `BandPanelController.verb_block_reasons`
 ## returns, one clause per failed condition of the very gate that greys the face. They LEAD the hover
 ## (`HudWidgets.disabled_tooltip`); the verb's own name follows them.
-const VERB_BLOCKED_NO_IDLE_FORMAT := "No free workers — take someone off a work row to %s."
-const VERB_BLOCKED_SPLIT_NO_WORKERS := "No working-age people — a new band needs workers to split off."
+const VERB_BLOCKED_NO_IDLE_FORMAT := "No free hands — take someone off a work row to %s."
+const VERB_BLOCKED_SPLIT_NO_WORKERS := "No working-age people — a new band needs hands to split off."
 const VERB_BLOCKED_NO_BAND := "No band selected — pick one of your bands first."
 const VERB_BLOCKED_NOT_PLAYER := "Not one of your bands — you can only order your own."
 const VERB_BLOCKED_PARTY := "This is a party in the field — select its home band to give orders."
@@ -902,10 +902,6 @@ static func verb_for_id(id: StringName) -> Dictionary:
             return verb
     return {}
 
-## The line over a verb's sheet in its band's drawer: the verb, and the band that carries it out.
-## **The band is stated, never offered** — it was chosen when the verb was pressed, so the sheet names
-## it as text rather than as a picker.
-const VERB_FORM_HEADER_FORMAT := "%s · from %s"
 ## The verb sheet's send, at rest and while its map pick is armed (`HudStyle.apply_button` variants) —
 ## `armed` is the HUD's own face for "an action awaiting its target or its cancellation".
 const VERB_SEND_STYLE := "primary"
@@ -1074,9 +1070,9 @@ const TRADE_DESTINATION_NONE := "Pick a band on the map"
 
 ## The party stepper's key, and the sentence under it.
 const TRADE_PORTERS_LABEL := "Porters"
-const TRADE_PORTERS_SUB_FORMAT := "%d of %d free workers · each carries %s"
+const TRADE_PORTERS_SUB_FORMAT := "%d of %d free hands · each carries %s"
 ## The porters' greyed `+`: every free worker is already carrying.
-const TRADE_PORTERS_AT_MAX_REASON := "No more free workers. Take someone off a work row to add a porter."
+const TRADE_PORTERS_AT_MAX_REASON := "No more free hands. Take someone off a work row to add a porter."
 
 ## The pack meter: its key on the left, `<carried> of <capacity> carried` on the right, a bar below.
 const TRADE_PACK_LABEL := "Pack"
@@ -1469,7 +1465,6 @@ const FORECAST_FAILED_FORMAT := "No forecast available (%s)."
 ## the ONE token that is not the server's: a socket that never answered has no `query_error` to give.
 const QUERY_ERROR_TRANSPORT := "transport"
 
-const COMPOSE_CANCEL_TOOLTIP := "Cancel"
 
 const CANCEL_SCOPE_ALL := "all"
 
@@ -1841,33 +1836,71 @@ static func staffing_preview_line(reply: Dictionary, verb: String, crew_noun: St
     return {"text": text, "warn": false}
 
 ## **THE JOB PANEL'S ONE LINE**: whose hands a new row would take. `Takes 1 idle hand.` /
-## `2 from Harvest.`; the nobody-would-come reading is `staffing_preview_line`'s.
+## `Takes 2 hands from stone, 3 hexes NW.`; the nobody-would-come reading is `staffing_preview_line`'s.
+## `way_of(x, y)` says how far and which way a losing row lies from the camp (`, 3 hexes NW`, `""` at it).
 static func staffing_takes_line(reply: Dictionary, priority: String,
-        herd_label_for_id: Callable) -> Dictionary:
+        herd_label_for_id: Callable, way_of: Callable = Callable()) -> Dictionary:
     if int(reply.get("workers", 0)) <= 0:
         return staffing_preview_line(reply, "", "", priority, herd_label_for_id)
     var parts: Array[String] = []
     for loss_variant in reply.get("losses", []):
         var loss: Dictionary = loss_variant
         var lost := int(loss.get("before", 0)) - int(loss.get("after", 0))
-        if lost > 0:
-            parts.append(STAFFING_PREVIEW_FROM_FORMAT % [lost, staffing_loss_name(loss,
-                herd_label_for_id)])
+        if lost <= 0:
+            continue
+        var name := staffing_job_loss_name(loss, herd_label_for_id, way_of)
+        if not parts.is_empty():
+            parts.append(STAFFING_PREVIEW_FROM_FORMAT % [lost, name])
+        else:
+            parts.append(Job.TAKES_ONE_HAND % name if lost == STAFFING_PREVIEW_ONE
+                else Job.TAKES_HANDS % [lost, name])
     var idle_used := int(reply.get("idle_before", 0)) - int(reply.get("idle_after", 0))
     var idle := Job.IDLE_ONE if idle_used == STAFFING_PREVIEW_ONE else Job.IDLE_MANY % idle_used
     if parts.is_empty():
         return {"text": Job.TAKES_IDLE % idle, "warn": false}
     if idle_used > 0:
         parts.append(idle)
-    return {"text": Job.TAKES_FROM % STAFFING_PREVIEW_JOIN.join(PackedStringArray(parts)), "warn": false}
+    return {"text": Job.TAKES_FROM % Job.TAKES_JOIN.join(PackedStringArray(parts)), "warn": false}
+
+## A losing row as the job says it: what it is and which way it lies, with no coordinates.
+static func staffing_job_loss_name(loss: Dictionary, herd_label_for_id: Callable,
+        way_of: Callable) -> String:
+    var kind := String(loss.get("kind", ""))
+    if kind.begins_with(STAFFING_PREVIEW_BUILD_KIND_PREFIX):
+        var inner := loss.duplicate()
+        inner["kind"] = kind.substr(STAFFING_PREVIEW_BUILD_KIND_PREFIX.length())
+        var built := STAFFING_PREVIEW_BUILD_FORMAT % staffing_job_loss_name(inner, herd_label_for_id, Callable())
+        if way_of.is_valid() and loss.has("x"):
+            built += String(way_of.call(int(loss.get("x", 0)), int(loss.get("y", 0))))
+        return built
+    var name := ""
+    if kind == SourceForecast.LABOR_KIND_HUNT:
+        if herd_label_for_id.is_valid():
+            name = String(herd_label_for_id.call(String(loss.get("herd_id", ""))))
+        if name == "":
+            name = Job.LOSS_HUNT
+    elif kind == SourceForecast.LABOR_KIND_FORAGE:
+        name = Job.LOSS_HARVEST
+    elif kind == HudConst.LABOR_KIND_EXTRACT:
+        name = HudLoadoutVocab.material_label(String(loss.get("material", ""))).to_lower()
+    elif kind == STAFFING_PREVIEW_BENCH_KIND or kind == HudConst.LABOR_KIND_ROADWORK \
+            or kind == STAFFING_PREVIEW_BAND_KIND:
+        return staffing_loss_name(loss, herd_label_for_id)
+    else:
+        name = String(loss.get("branch", kind)).replace("_", " ")
+    if way_of.is_valid() and loss.has("x"):
+        name += String(way_of.call(int(loss.get("x", 0)), int(loss.get("y", 0))))
+    return name
 
 ## The hover: each row's before → after, then the idle pool's.
-static func staffing_preview_tooltip(reply: Dictionary, herd_label_for_id: Callable) -> String:
+static func staffing_preview_tooltip(reply: Dictionary, herd_label_for_id: Callable,
+        way_of: Callable = Callable()) -> String:
     var lines: Array[String] = []
     for loss_variant in reply.get("losses", []):
         var loss: Dictionary = loss_variant
         lines.append(STAFFING_PREVIEW_TIP_ROW_FORMAT % [
-            staffing_loss_name(loss, herd_label_for_id), int(loss.get("before", 0)),
+            staffing_job_loss_name(loss, herd_label_for_id, way_of) if way_of.is_valid()
+                else staffing_loss_name(loss, herd_label_for_id), int(loss.get("before", 0)),
             int(loss.get("after", 0))])
     lines.append(STAFFING_PREVIEW_TIP_IDLE_FORMAT % [int(reply.get("idle_before", 0)),
         int(reply.get("idle_after", 0))])

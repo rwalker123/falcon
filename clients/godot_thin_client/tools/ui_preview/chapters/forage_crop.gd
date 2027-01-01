@@ -652,4 +652,4 @@ func _presses() -> Array:
 
 
 func _rung_name(tile: Dictionary, verb: String) -> String:
-	return DetailFormat.rung_badge_word(verb, tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
+	return JobModel.rung_name(verb, tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)

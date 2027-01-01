@@ -367,6 +367,10 @@ func _set_heading(width: float) -> void:
 			part["text"] = String(quiet["short"])
 			part["tooltip"] = "%s\n%s" % [quiet["text"], part["tooltip"]]
 		var wide := _heading_width(part)
+		if used + wide > width and quiet.has("short") and String(part["text"]) != String(quiet["short"]):
+			part["text"] = String(quiet["short"])
+			part["tooltip"] = "%s\n%s" % [quiet["text"], part["tooltip"]]
+			wide = _heading_width(part)
 		if used + wide > width:
 			break
 		if listed > 0:

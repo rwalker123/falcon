@@ -116,9 +116,10 @@ const FLOOR_CHART_ALLEE_STOCK_FRACTION := 0.08
 ## **THEY LOST THEIR SECOND CLAUSE WITH THE TRADE AXIS** (arc #527). Each face read `… · 0.37 trade`
 ## beside its food half; a herd's non-food product is materials now, and the wire quotes none per rung,
 ## so a prepared herd's payoff is a food figure alone again.
-const BOAR_TAME_PAYOFF_FACE := "1.48 food"
+const WITH_THESE_HANDS := " a turn with these hands"
+const BOAR_TAME_PAYOFF_FACE := "1.48 food a turn with these hands"
 
-const BOAR_CORRAL_PAYOFF_FACE := "2.95 food"
+const BOAR_CORRAL_PAYOFF_FACE := "2.95 food a turn with these hands"
 
 # ---- THE FAR HERD'S WORK PARTY (`herd_hunt_far_party`) ------------------------------------------
 ## The crew the far-herd sheet is composed at — the figure the ask must carry. Two hunters, Ray's
@@ -1510,7 +1511,7 @@ func run(harness) -> void:
 	var tame_once := _once_lines(job)
 	h._assert_hud("Tame's payoff names BOTH products, food leading (%s)" % str(tame_once),
 		tame_once.size() == 1 and tame_once[0].ends_with(BOAR_TAME_PAYOFF_FACE))
-	var tame_row := JobReadout.improve_row(job, DetailFormat.rung_badge_word(
+	var tame_row := JobReadout.improve_row(job, JobModel.rung_name(
 		SourceForecast.IMPROVEMENT_TAME, payoff_boar, HudComposeVocab.BARE_FORECAST_PREFIX))
 	h._assert_hud("…and states them ONCE, the rung's row carrying no terms of its own (%s)" % tame_row,
 		tame_row != "" and not tame_row.contains(ForageFx.IMPROVEMENT_PAYOFF_NEEDLE))
@@ -1678,10 +1679,11 @@ func _tame_deal_reads_the_curve() -> void:
 	h._assert_hud("once tamed — precondition: the curve's food differs from the crew-blind quote (%s)"
 			% SourceForecast.format_magnitude(food),
 		food > 0.0 and SourceForecast.PICKER_FOOD_PRODUCT_FORMAT
-			% SourceForecast.format_magnitude(food) != BOAR_TAME_PAYOFF_FACE)
+			% SourceForecast.format_magnitude(food) + WITH_THESE_HANDS != BOAR_TAME_PAYOFF_FACE)
 	h._assert_hud("…and ONCE TAMED is the curve row at crew %d (\"%s\")"
 			% [h._hud._compose.hunt_max(), deal],
-		deal == SourceForecast.PICKER_FOOD_PRODUCT_FORMAT % SourceForecast.format_magnitude(food))
+		deal == SourceForecast.PICKER_FOOD_PRODUCT_FORMAT % SourceForecast.format_magnitude(food)
+			+ WITH_THESE_HANDS)
 	ForecastFx.install(h._hud)
 	query.reset()
 	h._hud._jobs.close()
@@ -1785,7 +1787,7 @@ func _combat_gate_states() -> void:
 	# none, which is the shortfall line's business one row up. So the remedy is GET the weapon.
 	h._assert_hud("…and the refusal says how to FIX it: \"%s\"" % bare_line,
 		bare_line == SourceForecast.HUNT_GATE_BLOCKED_ARMED_FORMAT % [
-			SourceForecast.HUNT_FORECAST_WARN_GLYPH, GATE_MAMMOTH_NAME])
+			"", GATE_MAMMOTH_NAME])
 	h._assert_hud("…and the refusal is inked as a warning",
 		JobReadout.kit_short_ink(job) == LookStyle.DANGER)
 	h._assert_hud("…and said once, under Kit", JobReadout.lines(job).filter(func(line: String) -> bool:
@@ -1817,7 +1819,7 @@ func _combat_gate_states() -> void:
 		pen_line != "")
 	h._assert_hud("…and that refusal reads the same at the pen as on the range: \"%s\"" % pen_line,
 		pen_line == SourceForecast.HUNT_GATE_BLOCKED_ARMED_FORMAT % [
-			SourceForecast.HUNT_FORECAST_WARN_GLYPH, GATE_PEN_NAME])
+			"", GATE_PEN_NAME])
 	# ⛔ **THE OTHER REMEDY, ON THE SAME HERD AND THE SAME BAND — the pair is the claim.** A producer
 	# that always says *they need weapons* passes the two claims above; one that always says *pick a
 	# kit* passes this one. Only the two together say the sentence is chosen on whether the SELECTED
@@ -1840,7 +1842,7 @@ func _combat_gate_states() -> void:
 	var none_line := JobReadout.gate_line(job)
 	h._assert_hud("…while a kit that names NO weapon is told to pick one: \"%s\"" % none_line,
 		none_line == SourceForecast.HUNT_GATE_BLOCKED_UNARMED_FORMAT % [
-			SourceForecast.HUNT_FORECAST_WARN_GLYPH, GATE_PEN_NAME])
+			"", GATE_PEN_NAME])
 	h._assert_hud("…and the two remedies are genuinely different sentences",
 		none_line != armed_line and armed_line != "")
 	h._hud._compose.set_hunt_kit_id(kit_before)
@@ -4588,7 +4590,7 @@ func _crew_take_follows_the_drag_assertions() -> void:
 			% JobReadout.limit_line(job),
 		not JobReadout.has_text(job, _drag_take_needle(dragged_take)))
 	h._assert_hud("…and says which it is waiting on rather than leaving the slot blank",
-		JobReadout.notes(job).has(HudComposeVocab.HUNT_TAKE_PENDING))
+		JobReadout.notes(job).has("Working out the take…"))
 
 	# Release the drag and put the seam, the composition and the band back the way every other block
 	# runs on. The release is a real commit, so the sheet ends this block rebuilt rather than refilled.

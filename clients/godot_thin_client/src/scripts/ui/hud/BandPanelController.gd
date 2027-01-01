@@ -6260,14 +6260,6 @@ func _build_compose_sheet(band: Dictionary, idle: int) -> VBoxContainer:
         title.text = _warn_title()
     title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     head.add_child(title)
-    var cancel := Button.new()
-    cancel.text = HudWorkVocab.INSPECTOR_CLOSE_GLYPH
-    cancel.focus_mode = Control.FOCUS_NONE
-    cancel.tooltip_text = HudComposeVocab.COMPOSE_CANCEL_TOOLTIP
-    HudStyle.apply_button(cancel, "ghost")
-    cancel.pressed.connect(func() -> void:
-        close_verb_form())
-    head.add_child(cancel)
     sheet.add_child(head)
     if is_trade:
         _fill_trade_compose_sheet(sheet, band, idle)
@@ -6338,11 +6330,9 @@ func _build_compose_sheet(band: Dictionary, idle: int) -> VBoxContainer:
     var strangers := _strangers_order
     var workers := _send_expedition_count
     if strangers != HudDealingsVocab.STRANGERS_KEEP and pack_lines.is_empty():
-        var why := HudWidgets.alloc_hint_label(HudDealingsVocab.SCOUT_STRANGERS_NEEDS_PACK)
-        why.add_theme_color_override("font_color", HudStyle.WARN)
-        sheet.add_child(why)
         sheet.add_child(_blocked_send_button(HudComposeVocab.SEND_EXPEDITION_BUTTON,
             HudDealingsVocab.SCOUT_STRANGERS_NEEDS_PACK))
+        sheet.add_child(_blocked_reason_label(HudDealingsVocab.SCOUT_STRANGERS_NEEDS_PACK))
         return sheet
     sheet.add_child(_build_verb_send(HudComposeVocab.COMPOSE_MISSION_SCOUT,
         HudComposeVocab.SEND_EXPEDITION_BUTTON, HudComposeVocab.SEND_EXPEDITION_HINT,
@@ -6395,7 +6385,7 @@ func _build_verb_send(mission: String, face: String, tooltip: String, meta: Stri
 ##
 ## **THE PLAYER PICKS ONE NUMBER HERE, AND THE GEAR IS PICKED SOMEWHERE ELSE.** The share the worker
 ## count implies still divides the people, the larder and the material by itself; those readouts ride
-## the tooltip on the `Workers` label (`_split_tooltip`) so the sheet stays two controls tall. What the
+## the tooltip on the `Hands` label (`_split_tooltip`) so the sheet stays two controls tall. What the
 ## worker count no longer settles is the new band's OUTFIT: since the per-band loadout arc a split
 ## opens an outfitting window on the splinter, standing at the proportional take it was just handed
 ## and revisable until the turn advances (`.claude/rules/client/starting-loadout.md`). The tooltip's
@@ -6414,8 +6404,7 @@ func _fill_split_compose_sheet(sheet: VBoxContainer, band: Dictionary) -> void:
     # published verdict would need one field per possible composition; what crosses the wire is the
     # pair of thresholds (`SPLIT_MIN_WORKERS_KEY` / `SPLIT_PARENT_MIN_WORKERS_KEY`), never a copy of
     # the rule. Both are checked and BOTH are reported — fixing one otherwise just reveals the other.
-    # The refusal rides the disabled button's tooltip: a footer line that came and went with the
-    # stepper would change the bottom-anchored sheet's height and jump it under the cursor.
+    # A refusal is the button's tooltip and the line under it.
     var blocked := split_blocked_reason(band, _split_workers, pool)
     var confirm := Button.new()
     confirm.text = HudComposeVocab.SPLIT_BAND_BUTTON
@@ -6429,8 +6418,16 @@ func _fill_split_compose_sheet(sheet: VBoxContainer, band: Dictionary) -> void:
             close_verb_form()
             _on_split_band_pressed(band, workers))
     sheet.add_child(confirm)
+    if blocked != "":
+        sheet.add_child(_blocked_reason_label(blocked))
 
-## **THE SPLIT'S READOUTS, as the `Workers` label's tooltip** — plain text, one fact per line: the
+## Why a send button is dim, printed under it.
+func _blocked_reason_label(reason: String) -> Label:
+    var why := HudWidgets.alloc_hint_label(reason)
+    why.add_theme_color_override("font_color", HudStyle.WARN)
+    return why
+
+## **THE SPLIT'S READOUTS, as the `Hands` label's tooltip** — plain text, one fact per line: the
 ## share, the new band, the home band after, the family limit (+ its warning) where the people is
 ## under one, and the after-note. This is the client's OWN arithmetic: dividing whole people by a
 ## share the player chose genuinely needs rounding, unlike the brackets themselves, which arrive
@@ -6645,8 +6642,7 @@ func _fill_trade_compose_sheet(sheet: VBoxContainer, band: Dictionary, idle: int
     if not reasons.is_empty():
         var reason := HudComposeVocab.TRADE_SEND_REASON_SEPARATOR.join(reasons)
         sheet.add_child(_blocked_send_button(face, reason))
-        var why := HudWidgets.alloc_hint_label(reason)
-        why.add_theme_color_override("font_color", HudStyle.WARN)
+        var why := _blocked_reason_label(reason)
         why.set_meta(TRADE_SEND_REASON_META, true)
         sheet.add_child(why)
     else:
@@ -9191,20 +9187,10 @@ func build_verb_form() -> Control:
     if band.is_empty():
         return null
     var mission := _compose.verb_mission()
-    var verb := HudComposeVocab.verb_for_mission(mission)
     var form := VBoxContainer.new()
     form.name = HudWidgets.VERB_FORM_NAME
     form.set_meta(HudWidgets.VERB_FORM_META, mission)
     form.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
-    var verb_name := mission
-    if mission == HudComposeVocab.COMPOSE_MISSION_STATION:
-        verb_name = HudComposeVocab.STATION_SHEET_NAME
-    elif mission == HudDealingsVocab.COMPOSE_MISSION_DEALING:
-        verb_name = HudDealingsVocab.SHEET_NAME
-    # The treaty and peace sheets are the whole people's, so they name no band here; their title says what and to whom.
-    if not [HudDealingsVocab.COMPOSE_MISSION_TREATY, HudWarnVocab.COMPOSE_MISSION_WARN].has(mission):
-        form.add_child(HudWidgets.alloc_section_label(HudComposeVocab.VERB_FORM_HEADER_FORMAT % [
-            String(verb.get(HudComposeVocab.VERB_KEY_TOOLTIP, verb_name)), HudFormat.band_name(band)]))
     form.add_child(_build_compose_sheet(band, _band_labor.orderable_hands(band)))
     _verb_form_node = form
     # **THE SHEET SCROLLS INSIDE THE DRAWER, so it keeps a gutter the scrollbar's width on its right**,

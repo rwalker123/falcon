@@ -114,8 +114,8 @@ func run(harness) -> void:
 	var far := _army(FAR_UNIT, FAR_TILE, "Riverfolk Spears", FAR_LOW, FAR_HIGH, FAR_CERTAINTY)
 	await _show([far], FAR_TILE, "about_army_far")
 	h._assert_hud("army far: not enough to judge with how to learn it, no bar",
-		_value(Job.ABOUT_STRENGTH) == HudArmyVocab.ENEMY_STRENGTH_UNKNOWN
-		and _tip(Job.ABOUT_STRENGTH) == "Get within 2 hexes to see their arms"
+		_strength_figure() == Land.UNKNOWN
+		and _strength_lines().has("Get within 2 hexes to see their arms")
 		and (_column("strength").get("bar", {}) as Dictionary).is_empty())
 	h._assert_hud("army far: the soldiers count, marching, Readiness unknown with how to learn it (%s)" % _column("soldiers"),
 		_column("soldiers").get("figure", "") == "%d–%d" % [FAR_LOW, FAR_HIGH]
@@ -141,13 +141,13 @@ func run(harness) -> void:
 	h._assert_hud("army close: marching on the camp, the Strength range and our camp's against it (%s)" % str(bar),
 		_value(Job.ABOUT_NOW) == Job.ABOUT_COUNT_WORDS % [HudArmyVocab.ENEMY_STATUS_MARCHING_ON_FORMAT % String(camp["name"]),
 			HudArmyVocab.ENEMY_STATUS_AWAY_FORMAT % CLOSE_TURNS]
-		and _value(Job.ABOUT_STRENGTH) == Job.ABOUT_COUNT_WORDS % ["%d–%d" % [CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH],
-			HudArmyVocab.ENEMY_COUNT_GUESS]
+		and _strength_figure() == "%d–%d" % [CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH]
+		and _strength_lines().has(HudArmyVocab.ENEMY_COUNT_GUESS)
 		and not bar.is_empty()
 		and _column("strength").get("note", "") == _ours(camp))
 	h._assert_hud("army close: the soldiers and arms, Worn with its reasons and read turn (%s)" % _value(Job.ABOUT_READINESS),
 		_soldiers() == ["%d–%d" % [CLOSE_LOW, CLOSE_HIGH], "mostly spears, some bows"]
-		and _value(Job.ABOUT_READINESS) == "Worn, %d wounded, Tired, read turn %d" % [CLOSE_WOUNDED, TURN - WOUNDED_SEEN_AGO])
+		and _value(Job.ABOUT_READINESS) == "Worn, %d wounded, tired, read turn %d" % [CLOSE_WOUNDED, TURN - WOUNDED_SEEN_AGO])
 	Readout.assert_columns_written_out(h, "army close")
 	Readout.assert_well_formed(h, "army close")
 	await Readout.close_about(h)
@@ -168,7 +168,7 @@ func run(harness) -> void:
 	h._hud.update_band_alerts([camp, StoryFx.recon_party(band_id)])
 	await _show([followed], close_tile, "about_army_followed")
 	h._assert_hud("army followed: the exact Strength, Fresh with no reasons (%s)" % _value(Job.ABOUT_READINESS),
-		_value(Job.ABOUT_STRENGTH) == Job.ABOUT_COUNT_WORDS % [str(FOLLOWED_STRENGTH), HudArmyVocab.ENEMY_COUNT_EXACT]
+		_strength_figure() == str(FOLLOWED_STRENGTH) and _strength_lines().has(HudArmyVocab.ENEMY_COUNT_EXACT)
 		and _value(Job.ABOUT_READINESS) == "Fresh")
 	h._assert_hud("army followed: orders in the own-orders words, Recall recon, all five pips",
 		_value(Job.ABOUT_ORDERS) == HudArmyVocab.ENEMY_ORDERS_FOLLOWED_FORMAT % FOLLOWED_TURNS
@@ -223,7 +223,7 @@ func run(harness) -> void:
 	_strength(unread, CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH)
 	await _show([unread], close_tile, "about_army_readiness_unknown")
 	h._assert_hud("army readiness unknown: the Strength shows, the weapons are listed (none over half), Readiness reads Unknown",
-		_value(Job.ABOUT_STRENGTH).begins_with("%d–%d" % [CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH])
+		_strength_figure() == "%d–%d" % [CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH]
 		and _soldiers() == ["%d–%d" % [CLOSE_LOW, CLOSE_HIGH], "spears, bows"]
 		and _value(Job.ABOUT_READINESS) == HudArmyVocab.READINESS_UNKNOWN_WORD
 		and _tip(Job.ABOUT_READINESS) == HudArmyVocab.readiness_unknown_hint())
@@ -246,10 +246,10 @@ func run(harness) -> void:
 		h._hud._jobs.model()["title"] == "Riverfolk army"
 		and _value(Job.ABOUT_PEOPLE) == "Riverfolk · %d units seen" % FORCE_UNITS)
 	h._assert_hud("force: Strength is not shown while one unit's is unread (not enough to judge, no bar)",
-		_value(Job.ABOUT_STRENGTH) == HudArmyVocab.ENEMY_STRENGTH_UNKNOWN
+		_strength_figure() == Land.UNKNOWN
 		and (_column("strength").get("bar", {}) as Dictionary).is_empty())
 	h._assert_hud("force: Readiness is the weighted mean of the units that have one (Worn), the wounded summed",
-		_value(Job.ABOUT_READINESS) == "Worn, %d wounded, Tired" % FORCE_WOUNDED)
+		_value(Job.ABOUT_READINESS) == "Worn, %d wounded, tired" % FORCE_WOUNDED)
 	var names := _unit_names()
 	h._assert_hud("force: the shared leaders stand over their units (%s)" % str(names),
 		names.find("Fen Host") == 0 and names.find("Red Company") == 1 and names.find("Red Spears") > 1
@@ -284,7 +284,7 @@ func run(harness) -> void:
 	var total := ArmyTree.force_strength(known_force)
 	var summed := HudArmyVocab.grouped_range(int(total["low"]), int(total["high"]))
 	h._assert_hud("force known: the summed range %s, titled by the shared leader, no can't-make-out row" % summed,
-		_value(Job.ABOUT_STRENGTH).begins_with(summed) and h._hud._jobs.model()["title"] == "Fen Host"
+		_strength_figure() == summed and h._hud._jobs.model()["title"] == "Fen Host"
 		and Readout.about_row(h, HudArmyVocab.FORCE_UNKNOWN_ROW_TITLE, Job.SECTION_UNITS).is_empty()
 		and _column("strength").get("figure", "") == summed)
 	# Attack / Send recon act on the largest unit by strength_high (Blue Spears, 4th), else by size_high.
@@ -372,6 +372,15 @@ func _ours(camp: Dictionary) -> String:
 func _orders() -> Array:
 	return [_value(HudArmyVocab.ENEMY_ORDERS_STANCE_LABEL), _value(HudArmyVocab.ENEMY_ORDERS_FRONT_LABEL),
 		_value(HudArmyVocab.ENEMY_ORDERS_PURSUE_LABEL)]
+
+## The Strength column as the big view writes it out.
+func _strength_figure() -> String:
+	var section := Readout.about_section(h, Job.ABOUT_COLUMN_ID % "strength")
+	return String(section.get("figure", "")) if String(section.get("figure", "")) != "" \
+		else String(section.get("words", ""))
+
+func _strength_lines() -> Array:
+	return Readout.about_section(h, Job.ABOUT_COLUMN_ID % "strength").get("lines", [])
 
 ## The panel column of that id, `{}` where there is none.
 func _column(id: String) -> Dictionary:

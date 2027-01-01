@@ -104,7 +104,7 @@ func _terrace_states() -> void:
 			and not JobReadout.improve_button(view, TERRACE_VERB).disabled)
 	h._assert_hud("…it is named by the catalog's own label on the rung card, not a client table",
 		_track_names(tile, "").any(func(n: String) -> bool: return n.contains(TERRACE_LABEL)))
-	var farm := JobReadout.improve_row(view, DetailFormat.rung_badge_word("sow", tile,
+	var farm := JobReadout.improve_row(view, JobModel.rung_name("sow", tile,
 		HudComposeVocab.FORAGE_FORECAST_PREFIX))
 	h._assert_hud("…and the rung below it is a DONE state, not a second offer (got `%s`)" % farm,
 		JobReadout.improve_button(view, "sow") == null and farm.contains(JobVocab.NOW_WORD))

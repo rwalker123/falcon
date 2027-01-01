@@ -776,6 +776,23 @@ func run(harness) -> void:
 	h._job_herd(_extending_pen_herd_fixture())
 	await h._settle()
 	await h._save("herd_pen_extending")
+	var pen_improve: Array = (h._hud._jobs.model()["columns"] as Array).filter(
+		func(column: Dictionary) -> bool: return String(column["id"]) == "improve")
+	h._assert_hud("a pen's Improve takes the narrow width, so it stays on the first page",
+		pen_improve.size() == 1 and float(pen_improve[0]["width"]) == float(JobVocab.PANEL_WIDTHS["improve"]))
+	var pen_view: BigView = h._hud._jobs.view
+	h._hud._jobs.open_big()
+	await h._settle()
+	h._assert_hud("…its big view writes out the feed, and says nothing of growth a penned herd has none of",
+		JobReadout.unwritten(h._hud._jobs.model(), pen_view).is_empty()
+			and not JobReadout.has_text(pen_view, "at best"))
+	var pen_chart: Dictionary = (h._hud._jobs.model()["sections"] as Array).filter(
+		func(section: Dictionary) -> bool: return String(section[JobVocab.KIND]) == JobVocab.S_CHART)[0]
+	h._assert_hud("…and still what stands in it (%s)" % str(pen_chart["note"]),
+		bool((pen_chart["model"] as Dictionary).get("known", false))
+			or String(pen_chart["note"]).begins_with("now "))
+	h._hud._jobs.close_big()
+	await h._settle()
 
 	# State F3 foddered pen — the pen's TWO feed sources, both stated as SHARES of the one demand:
 	# "Fed: 100% — 88% pasture · 12% fodder", the 12% being `pen_fed_fraction` less
@@ -1050,7 +1067,8 @@ func run(harness) -> void:
 		JobReadout.section_text(job, JobVocab.S_NOTES).contains(
 			SourceForecast.PICKER_FOOD_PRODUCT_FORMAT % SourceForecast.format_magnitude(0.0)))
 	h._assert_hud("…and the job carries the `Too depleted to pen` warning the retired control wore",
-		JobReadout.has_text(job, HudComposeVocab.IMPROVEMENT_DEAL_DEPLETED_NOTE))
+		JobReadout.has_text(job, HudComposeVocab.IMPROVEMENT_DEAL_DEPLETED_NOTE.trim_prefix("⚠ "))
+			and not JobReadout.has_text(job, "⚠"))
 	h._assert_hud("…and the rung's own row carries no payoff to state it a second time",
 		depleted_row != "" and not depleted_row.contains(ForageFx.IMPROVEMENT_PAYOFF_NEEDLE))
 
@@ -1219,7 +1237,7 @@ func run(harness) -> void:
 	h._hud._jobs.close()
 
 func _rung_name(verb: String, herd: Dictionary) -> String:
-	return DetailFormat.rung_badge_word(verb, herd, HudComposeVocab.BARE_FORECAST_PREFIX)
+	return JobModel.rung_name(verb, herd, HudComposeVocab.BARE_FORECAST_PREFIX)
 
 ## The gated Corral's knowledge reason at this chapter's part-learned Penning.
 func _penning_reason() -> String:

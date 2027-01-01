@@ -22,7 +22,8 @@ static func road(gathered: Dictionary) -> Dictionary:
 		columns.append(condition)
 	return JobModel.plain({
 		"title": title_of(f["road"]), "quiet": _quiet(gathered), "verbs": _verbs(f), "columns": columns,
-		"sections": _sections(gathered),
+		"sections": JobModel.written_columns(columns,
+			["hands", "condition"] + ([] if JobModelStore._has_choice(f) else ["keeper"])) + _sections(gathered),
 	})
 
 
@@ -66,8 +67,9 @@ static func ladder_rows(track: Array, builders_by_rung: Dictionary, builders: in
 			asides.push_front({"text": clause, "warn": false})
 		if state == RungLadder.STATE_LOCKED:
 			row["cost"] = price
-			row["gate"] = String(step.get(RungLadder.ROW_GATE_KEY, ""))
-			asides.push_front({"text": row["gate"], "warn": false})
+			row["gate"] = JobModel.blocker_words(String(step.get(RungLadder.ROW_GATE_KEY, "")), builders > 0)
+			if String(row["gate"]) != "":
+				asides.push_front({"text": row["gate"], "warn": false})
 		elif state == RungLadder.STATE_UNORDERED:
 			row["cost"] = RungLadder.row_face(step).replace(HudRouteVocab.ROAD_CLAUSE_SEPARATOR, J.CLAUSE_JOIN)
 	return out

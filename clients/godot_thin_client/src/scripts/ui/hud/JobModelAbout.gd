@@ -26,7 +26,8 @@ static func about(data: Dictionary) -> Dictionary:
 		sections.append(section)
 	sections.append({J.KIND: J.S_PAINTING, J.SIDE: SIDE_RIGHT, "painting": panel.get("painting", {})})
 	var kind := String(panel.get("kind", ""))
-	var rows: Array = (data.get("facts", []) as Array).duplicate()
+	var quiet_words: Array = (panel.get("quiet", []) as Array).duplicate(true)
+	var rows: Array = _unheard(data.get("facts", []), quiet_words)
 	rows.append_array(line_rows(data.get("lines", []), data.get("tips", {}), data.get("said", []),
 		data.get("plant_lines", []), _bare(said_text)))
 	if not rows.is_empty():
@@ -39,7 +40,7 @@ static func about(data: Dictionary) -> Dictionary:
 		sections.append(_facts(J.SECTION_UNITS, J.ABOUT_UNITS, data["units"]))
 	if not (data.get("here", []) as Array).is_empty():
 		sections.append(_facts(J.SECTION_HERE, J.ABOUT_HERE, data["here"]))
-	return {"title": String(panel.get("heading", "")), "quiet": panel.get("quiet", []),
+	return {"title": String(panel.get("heading", "")), "quiet": quiet_words,
 		"verbs": panel.get("verbs", []), "columns": [], "sections": sections}
 
 
@@ -85,6 +86,24 @@ static func _column(column: Dictionary) -> Dictionary:
 			if tail == "" else column.get("tail_tone", LookStyle.Tone.INK),
 		"bar": column.get("bar", {}), "note": clean(note),
 		"note_tone": column.get("note_tone", LookStyle.Tone.INK), "lines": lines, "links": links}
+
+
+## The ground's rows less those the heading already says in one word; that word takes the row's hover.
+static func _unheard(rows: Array, quiet_words: Array) -> Array:
+	var out: Array = []
+	for item: Dictionary in rows:
+		var said := {}
+		if String(item["name"]) in [J.ABOUT_CLIMATE, J.ABOUT_LAND_WORDS]:
+			for quiet: Dictionary in quiet_words:
+				var value := String(item["value"])
+				var said_as := String(V.HABITABILITY_WORDS.get(value.to_lower(), value))
+				if _bare(String(quiet["text"])) in [_bare(value), _bare(said_as)]:
+					said = quiet
+		if said.is_empty():
+			out.append(item)
+		elif String(said.get("tooltip", "")) == "":
+			said["tooltip"] = item["tooltip"]
+	return out
 
 
 static func _section_text(section: Dictionary) -> String:

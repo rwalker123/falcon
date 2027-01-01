@@ -322,7 +322,7 @@ func _new_near() -> void:
 		(_section(Job.S_TURNS).get("values", []) as Array).is_empty()
 		and String(_section(Job.S_TURNS).get("words", "")) != "")
 	h._assert_hud("…and who would leave which work on Hands' hover (%s)" % _col("hands")["tooltip"],
-		String(_col("hands")["tooltip"]).contains("4") and _notes().contains("2 from"))
+		String(_col("hands")["tooltip"]).contains("4") and _notes().contains("Takes 2 hands from "))
 	await h._save("job_hunt_new")
 	h._hud._jobs.open_big()
 	await h._settle()
@@ -378,8 +378,11 @@ func _cannot_hurt() -> void:
 	var band := _band(BAND_TILE, String(herd["id"]), false)
 	await _stand(band, herd)
 	await _open(herd)
-	h._assert_hud("a hunt that cannot hurt it says so in the Kit column (%s)" % _col("kit").get("note", ""),
-		String(_col("kit").get("note", "")) == Job.CANNOT_HURT)
+	h._assert_hud("a hunt that cannot hurt it says so in the Kit column (%s)" % _col("kit").get("side", ""),
+		String(_col("kit").get("side", "")) == Job.CANNOT_HURT)
+	h._assert_hud("…in red, on the figure's line, so no note pushes the kit picker off the foot",
+		_col("kit").get("side_tone") == LookStyle.Tone.DANGER and String(_col("kit").get("note", "")) == ""
+		and not (_col("kit").get("pick", {}) as Dictionary).is_empty())
 	h._assert_hud("…the whole sentence on hover and in the big view",
 		String(_col("kit")["tooltip"]) != "" and String(_section(Job.S_KIT).get("short", "")) != "")
 	await h._save("job_hunt_cannot_hurt")

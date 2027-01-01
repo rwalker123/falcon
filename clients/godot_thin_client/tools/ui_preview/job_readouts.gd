@@ -321,3 +321,17 @@ static func plant_row(view: BigView, kind: String, name: String) -> Dictionary:
 		if String(row["name"]) == name:
 			return row
 	return {}
+
+## The panel's column figures the big view does not say, as `column: figure`. The panel may never say
+## something its big view leaves out.
+static func unwritten(model: Dictionary, view: BigView) -> Array[String]:
+	var said := "\n".join(PackedStringArray(lines(view))).to_lower()
+	var out: Array[String] = []
+	for column: Dictionary in model.get("columns", []):
+		var figure := String(column.get("figure", "")).strip_edges()
+		# What is left standing is drawn, on the chart's own line.
+		if String(column.get("id", "")) == "stand" and view.section(J.S_CHART) != null:
+			continue
+		if figure != "" and not said.contains(figure.to_lower()):
+			out.append("%s: %s" % [column.get("id", ""), figure])
+	return out

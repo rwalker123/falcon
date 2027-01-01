@@ -30,7 +30,7 @@ static func _standing(gathered: Dictionary) -> Dictionary:
 		columns.append(who_column(f, J.WHO, "who"))
 	return {
 		"title": String(f["name"]), "quiet": _quiet(gathered), "verbs": _verbs(f), "columns": columns,
-		"sections": _standing_sections(gathered),
+		"sections": JobModel.written_columns(columns, ["holds", "hands"] + _who_ids(f)) + _standing_sections(gathered),
 	}
 
 
@@ -39,9 +39,13 @@ static func _quiet(gathered: Dictionary) -> Array:
 	var out: Array = [{"text": String(gathered["ground"]), "action": JobModel.action(J.OP_BACK)},
 		{"text": keeper_words(f)}]
 	var state := String(f["state"])
+	# A build the ladder calls stalled is not "building" in the heading.
+	var stalled := _stalled_face(gathered)
+	if stalled != "":
+		state = stalled
 	if state != "":
 		var entry := {"text": LandPanelModel.lower_first(state)}
-		if bool(f["state_warn"]):
+		if bool(f["state_warn"]) or stalled != "":
 			entry["tone"] = LookStyle.Tone.DANGER
 		out.append(entry)
 	if String(f["reach"]) != "":
@@ -56,6 +60,14 @@ static func keeper_words(f: Dictionary) -> String:
 	if bool(f["owned"]):
 		return J.UNKEPT % owner
 	return owner
+
+
+static func _stalled_face(gathered: Dictionary) -> String:
+	for row: Dictionary in gathered.get("rows", []):
+		var face := String(row["cost"]).get_slice("\n", 0)
+		if face.contains(J.STALLED):
+			return face.trim_prefix("%s " % HudSelectionVocab.RUNG_HAZARD_GLYPH)
+	return ""
 
 
 static func _verbs(f: Dictionary) -> Array:
@@ -111,6 +123,11 @@ static func who_column(f: Dictionary, title: String, id: String) -> Dictionary:
 		parts["links"] = [{"text": J.CHANGE, "action": open}]
 		parts["name_action"] = open
 	return JobModel.column(id, title, parts)
+
+
+## The id of the who columns a big view must write out: none where its `Who` section lists them.
+static func _who_ids(f: Dictionary) -> Array:
+	return [] if _has_choice(f) and bool(f.get("picker", true)) else ["who", "keeper"]
 
 
 static func _has_choice(f: Dictionary) -> bool:
@@ -320,7 +337,7 @@ static func _first_build(gathered: Dictionary) -> Dictionary:
 			warn = String(aside["text"])
 	if refusal != "":
 		var refused: Dictionary = f["refusal"]
-		warn = String(refused.get("short", refusal))
+		warn = JobModel.blocker_words(String(refused.get("short", refusal)), false)
 	# A refused rung's face is its lock, so the price stands and the refusal is said under it.
 	var cost := String(f["price"]) if refusal != "" else String(quote.get("cost", f["price"]))
 	var price := String(JobModel.plain(cost.get_slice("\n", 0)))
@@ -348,11 +365,13 @@ static func _first_build(gathered: Dictionary) -> Dictionary:
 		quiet.append({"text": LandPanelModel.lower_first(HudStorageVocab.state_line(HudStorageVocab.StoreState.BUILDING,
 			HudStorageVocab.NO_BUILD_FRACTION, [], false))})
 		verbs = []
+	var columns: Array = [JobModel.column("needs", J.NEEDS, needs), who_column(f, J.KEPT_BY, "keeper")]
+	sections = JobModel.written_columns(columns, [] if _has_choice(f) else ["keeper"]) + sections
 	return {
 		"title": J.NEW_PLACE % String(f["name"]).to_lower(),
 		"quiet": quiet,
 		"verbs": verbs,
-		"columns": [JobModel.column("needs", J.NEEDS, needs), who_column(f, J.KEPT_BY, "keeper")],
+		"columns": columns,
 		"sections": sections,
 	}
 

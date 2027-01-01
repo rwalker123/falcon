@@ -47,6 +47,8 @@ func gather(facts: Dictionary, names: Array, climate: Callable) -> Dictionary:
 			said = J.ABOUT_HERD_SAID
 			lines = _danger_lines(lines, _selection.herd())
 		HudSelectionState.SUBJECT_UNIT:
+			# Coordinates are not something the player reads.
+			said = [HudSelectionVocab.POSITION_ROW.trim_suffix(":")]
 			if String(_selection.unit().get("expedition_phase", "")) == HudExpeditionVocab.EXPEDITION_PHASE_AWAITING:
 				rows.append(JobModelAbout.row("", HudExpeditionVocab.EXPEDITION_AWAITING_CALLOUT))
 			if _card.tile_contents_unseen(tile):
@@ -161,7 +163,7 @@ func _readiness_row(known: bool, word: String, wounded: int, tired: bool, seen: 
 	var words: Array[String] = [word]
 	var tips: Array[String] = [HudArmyVocab.READINESS_GAUGE_TOOLTIP]
 	for chip: Dictionary in HudArmyVocab.readiness_chips(wounded, tired):
-		words.append(String(chip["text"]))
+		words.append(LandPanelModel.lower_first(String(chip["text"])))
 		tips.append(String(chip["tip"]))
 	var said := J.ABOUT_JOIN.join(words)
 	if seen >= 0 and seen < _band_labor.current_turn():
@@ -169,29 +171,15 @@ func _readiness_row(known: bool, word: String, wounded: int, tired: bool, seen: 
 	return JobModelAbout.row(J.ABOUT_READINESS, said, "\n".join(PackedStringArray(tips)))
 
 
-## The Strength in words. Ours against it is the column's note.
-func _strength_rows(known: bool, low: int, high: int) -> Array:
-	if not known:
-		return [JobModelAbout.row(J.ABOUT_STRENGTH, HudArmyVocab.ENEMY_STRENGTH_UNKNOWN,
-			HudArmyVocab.ENEMY_STRENGTH_HINT_FORMAT % HudArmyVocab.intel_weapons_tiles)]
-	return [JobModelAbout.row(J.ABOUT_STRENGTH, J.ABOUT_COUNT_WORDS % [HudArmyVocab.grouped_range(low, high),
-		HudArmyVocab.ENEMY_COUNT_EXACT if low >= high else HudArmyVocab.ENEMY_COUNT_GUESS])]
-
-
-## The recon and attack verbs' own words, while it is in sight.
+## A verb that cannot be pressed says why here; a live one says it on its hover.
 func _verb_rows(army: Dictionary, unit: int, in_sight: bool, scouts: bool) -> Array:
-	if not in_sight:
+	if not in_sight or scouts:
 		return []
-	var rows: Array = [JobModelAbout.row(J.ABOUT_ATTACK, HudArmyVocab.SIGHTED_CARD_ATTACK_TOOLTIP)]
-	if not scouts:
-		var recon := _drawer.recon_of(army, unit)
-		var words := HudArmyVocab.ENEMY_BUTTON_RECON_TOOLTIP
-		if bool(recon.get(HudArmyVocab.RECON_FOLLOWING_KEY, false)):
-			words = HudArmyVocab.ENEMY_BUTTON_RECALL_TOOLTIP
-		elif not bool(recon.get(HudArmyVocab.RECON_FREE_KEY, true)):
-			words = HudArmyVocab.ENEMY_BUTTON_RECON_NONE_FREE
-		rows.append(JobModelAbout.row(J.ABOUT_RECON, JobModelAbout.clean(words)))
-	return rows
+	var recon := _drawer.recon_of(army, unit)
+	if bool(recon.get(HudArmyVocab.RECON_FOLLOWING_KEY, false)) \
+			or bool(recon.get(HudArmyVocab.RECON_FREE_KEY, true)):
+		return []
+	return [JobModelAbout.row(J.ABOUT_RECON, JobModelAbout.clean(HudArmyVocab.ENEMY_BUTTON_RECON_NONE_FREE))]
 
 
 func _army_rows(army: Dictionary) -> Array:
@@ -205,9 +193,6 @@ func _army_rows(army: Dictionary) -> Array:
 		rows.append(JobModelAbout.row(J.ABOUT_SOLDIERS, J.ABOUT_COUNT_WORDS % [HudArmyVocab.range_text(
 			HudArmyVocab.sighted_low(army), HudArmyVocab.sighted_high(army)), HudArmyVocab.ENEMY_COUNT_UNIT_HANDS]))
 	else:
-		rows.append_array(_strength_rows(bool(army.get(HudArmyVocab.SIGHTED_HAS_STRENGTH_KEY, false)),
-			int(army.get(HudArmyVocab.SIGHTED_STRENGTH_LOW_KEY, 0)),
-			int(army.get(HudArmyVocab.SIGHTED_STRENGTH_HIGH_KEY, 0))))
 		rows.append(_readiness_row(bool(army.get(HudArmyVocab.SIGHTED_HAS_READINESS_KEY, false)),
 			String(army.get(HudArmyVocab.SIGHTED_READINESS_WORD_KEY, "")).capitalize(),
 			int(army.get(HudArmyVocab.SIGHTED_WOUNDED_KEY, 0)),
@@ -241,6 +226,8 @@ func _order_rows(army: Dictionary) -> Array:
 	if bool(army.get(HudArmyVocab.SIGHTED_HAS_PURSUE_KEY, false)):
 		pursuit = HudArmyVocab.ORDERS_PURSUE_ON if bool(army.get(HudArmyVocab.SIGHTED_PURSUE_KEY, false)) \
 			else HudArmyVocab.ORDERS_PURSUE_OFF
+	if stance == J.ABOUT_UNKNOWN and front == J.ABOUT_UNKNOWN and pursuit == J.ABOUT_UNKNOWN:
+		return [JobModelAbout.row(J.ABOUT_ORDERS, follow if followed > 0 else J.ORDERS_UNREAD)]
 	return [JobModelAbout.row(J.ABOUT_ORDERS, follow),
 		JobModelAbout.row(HudArmyVocab.ENEMY_ORDERS_STANCE_LABEL, stance, stance_tip),
 		JobModelAbout.row(HudArmyVocab.ENEMY_ORDERS_FRONT_LABEL, front),
@@ -259,7 +246,6 @@ func _force_rows(army: Dictionary, members: Array) -> Array:
 			tired = tired or float(entry.get(HudArmyVocab.SIGHTED_FATIGUE_KEY, 0.0)) > 0.0
 	var rows: Array = [_people_row(HudArmyVocab.FORCE_SUBTITLE_FORMAT % [ArmyTree.force_people(members), members.size()], ""),
 		_status_row(lead, String(camp.get(HudArmyVocab.ENEMY_RECON_NAME_KEY, "")))]
-	rows.append_array(_strength_rows(bool(total["known"]), int(total["low"]), int(total["high"])))
 	var mean := HudArmyVocab.weighted_readiness(members, HudArmyVocab.SIGHTED_READINESS_KEY,
 		HudArmyVocab.SIGHTED_HAS_READINESS_KEY, HudArmyVocab.SIGHTED_STRENGTH_HIGH_KEY)
 	var tier := HudArmyVocab.readiness_tier(clampf(float(mean["value"]), 0.0, 1.0))

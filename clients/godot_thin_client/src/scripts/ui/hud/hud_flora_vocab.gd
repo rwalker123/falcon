@@ -539,7 +539,7 @@ const TAKE_STATE_UNSELECTED := "unselected"
 # still declines the edit and the chip still does not move. The click is a silent no-op by intent,
 # and the chips are NOT greyed to signal it.
 const TAKE_NOTE_CULTIVATE_NARROWED_FORMAT := "%s weeds the rest out of the ground."
-const TAKE_NOTE_CULTIVATE_DEFAULT_FORMAT := "Nothing picked — this ground would be committed to %s."
+const TAKE_NOTE_CULTIVATE_DEFAULT_FORMAT := "%s, unless you pick another."
 
 # **THE NUMBERS FOR A NARROWED CREW ARE COMPOSED FROM THE WIRE'S PER-SPECIES RATES.**
 # `provisionsPerBiomass` on the patch is the BASKET AVERAGE, which is why this sheet once sat still

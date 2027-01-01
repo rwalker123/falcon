@@ -11,13 +11,14 @@ const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
 static func kind(gathered: Dictionary) -> Dictionary:
 	var f: Dictionary = gathered["facts"]
+	var columns: Array = [_hands_column(gathered), _keep_column(gathered), _priority_column(f),
+		_places_column(gathered)]
 	return JobModel.plain({
 		"title": HudOrdersVocab.order_name(String(f["kind"])),
 		"quiet": _quiet(f),
 		"verbs": _verbs(f),
-		"columns": [_hands_column(gathered), _keep_column(gathered), _priority_column(f),
-			_places_column(gathered)],
-		"sections": _sections(gathered),
+		"columns": columns,
+		"sections": JobModel.written_columns(columns, ["hands"]) + _sections(gathered),
 	})
 
 
@@ -72,7 +73,7 @@ static func state(f: Dictionary) -> Dictionary:
 	if full:
 		text = J.FULL_IN % HudOrdersVocab.turns(eta)
 	return {"text": text, "tip": String(said.get("tip", "")), "full": full,
-		"warn": tone == HudOrdersVocab.TONE_WARN or tone == HudOrdersVocab.TONE_BAD}
+		"warn": tone == HudOrdersVocab.TONE_BAD}
 
 
 # ---- panel columns ------------------------------------------------------------
@@ -210,7 +211,8 @@ static func _place_aside(place: Dictionary, led: bool) -> String:
 	var parts := PackedStringArray()
 	var away := int(place.get("away", -1))
 	if away >= 0:
-		parts.append(J.HERE if away == 0 else JobModel.distance_words(away))
+		var way := String(place.get("way", ""))
+		parts.append(J.HERE if away == 0 else ("%s %s" % [JobModel.distance_words(away), way]).strip_edges())
 	if led and bool(place["yours"]):
 		parts.append(J.YOURS)
 	return ", ".join(parts)
@@ -252,9 +254,16 @@ static func _places_section(gathered: Dictionary) -> Dictionary:
 			"action": JobModel.action(J.OP_ALL_PLACES, {"value": not all})}
 		if not all:
 			rows = rows.slice(0, shown)
-	return {J.KIND: J.S_PLACES, J.SIDE: 0, "title": J.PLACES, "sum": take_words(f),
+	return {J.KIND: J.S_PLACES, J.SIDE: 0, "title": J.PLACES_TITLE % [J.PLACES, (gathered["places"] as Array).size()], "sum": take_words(f),
 		"sum_tip": BandOrdersSheets.take_split_tip(f["band"], sources, String(f["kind"])),
-		"heads": [J.HEAD_HANDS, J.HEAD_LEFT, J.A_TURN], "rows": rows, "fold": fold}
+		"heads": [J.HEAD_HANDS, J.HEAD_LEFT, J.A_TURN], "rows": rows, "fold": fold,
+		"none": J.NO_PLACES % String(f["kind"])}
+
+
+## The sentences less the order's state, which Hands says above them.
+static func _unsaid(gathered: Dictionary) -> Array:
+	var state_text := String(state(gathered["facts"]).get("text", ""))
+	return sentences(gathered).filter(func(line: Dictionary) -> bool: return String(line["text"]) != state_text)
 
 
 ## The sheet's sentences, each once.
@@ -269,7 +278,9 @@ static func sentences(gathered: Dictionary) -> Array:
 	var take := float(order.get("take", 0.0))
 	var goal := int(order.get("target", 0))
 	var crew := HudOrdersVocab.crew_of(order)
-	var at_target := int(order.get("refill_wanted", 0)) == 0 and crew == 0
+	# The store is full only where it holds its target: an order may want no refill yet hold far less.
+	var full_store := goal > 0 and float(order.get("on_hand", 0.0)) >= float(goal)
+	var at_target := int(order.get("refill_wanted", 0)) == 0 and crew == 0 and full_store
 	var said := state(f)
 	var lines: Array = []
 	if led:
@@ -279,7 +290,7 @@ static func sentences(gathered: Dictionary) -> Array:
 		elif at_target:
 			lines.append(JobModel.line(HudOrdersVocab.AT_TARGET_NOBODY_FORMAT
 				% String(HudOrdersVocab.NOBODY_VERBS.get(kind_id, "works"))))
-		else:
+		elif crew > 0:
 			lines.append(JobModel.line(HudOrdersVocab.SENDS_FORMAT % [HudOrdersVocab.who_verb(band, "sends"),
 				crew, String(HudOrdersVocab.CREW_NOUNS.get(kind_id, "workers"))]))
 	if not said.is_empty() and not bool(said["full"]):
@@ -302,8 +313,10 @@ static func sentences(gathered: Dictionary) -> Array:
 				String(HudOrdersVocab.SPLIT_KIT_WORDS.get(kind_id, "kits")), bare]))
 		if kind_id == J.WOOD:
 			if led:
+				var leader := HudOrdersVocab.who(band)
 				lines.append(JobModel.line(HudOrdersVocab.LEAVES_STANDS_COUNCIL
-					if HudOrdersVocab.is_council(band) else HudOrdersVocab.LEAVES_STANDS))
+					if HudOrdersVocab.is_council(band) or leader == ""
+					else HudOrdersVocab.LEAVES_STANDS_FORMAT % leader))
 			var sustainable := float(order.get("sustainable", 0.0))
 			if sustainable < draw:
 				lines.append(JobModel.line(HudOrdersVocab.STANDS_SHORT_FORMAT % [sustainable,
@@ -317,12 +330,12 @@ static func sentences(gathered: Dictionary) -> Array:
 	var eta := HudOrdersVocab.eta_turns(order)
 	var short_of := take - draw
 	var says_falls := false
-	if not turns_kind and int(order.get("refill_wanted", 0)) == 0:
+	if not turns_kind and int(order.get("refill_wanted", 0)) == 0 and full_store:
 		lines.append(JobModel.line(HudOrdersVocab.NEXT_TURN_NOTHING_FORMAT % ("dug" if kind_id == J.STONE else "cut")))
 	elif eta > 0:
 		# A refill's eta is said once, as the state's own words.
 		if said.is_empty() or not bool(said["full"]):
-			lines.append(JobModel.line(HudOrdersVocab.NEXT_TURN_BACK_FORMAT % [HudOrdersVocab.target_text(order),
+			lines.append(JobModel.line(HudOrdersVocab.NEXT_TURN_BACK_FORMAT % [goal_figure(f, int(order.get("target", 0))),
 				HudOrdersVocab.turns(eta)]))
 	elif short_of < 0.0:
 		says_falls = true
@@ -375,7 +388,7 @@ static func _eats_section(f: Dictionary) -> Dictionary:
 
 static func _sections(gathered: Dictionary) -> Array:
 	var f: Dictionary = gathered["facts"]
-	var out: Array = [_places_section(gathered), {J.KIND: J.S_NOTES, J.SIDE: 0, "lines": sentences(gathered)}]
+	var out: Array = [_places_section(gathered), {J.KIND: J.S_NOTES, J.SIDE: 0, "lines": _unsaid(gathered)}]
 	var stepper := goal_stepper(gathered)
 	out.append({J.KIND: J.S_KEEP, J.SIDE: 1, "title": J.KEEP, "has": has_words(f), "bar": goal_bar(gathered),
 		"figure": goal_figure(f, gathered["goal"]["value"]), "stepper": stepper})

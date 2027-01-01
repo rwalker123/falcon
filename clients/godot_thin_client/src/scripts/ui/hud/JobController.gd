@@ -513,7 +513,15 @@ func _place_of(row: Dictionary, kind: String, band: Dictionary) -> Dictionary:
 					"", knowledge, band, labels), herd)
 		SourceForecast.LABOR_KIND_FORAGE:
 			var patch: Dictionary = _labor.forage_patch_lookup().get(Vector2i(x, y), {})
-			name = _orders.ground_name(x, y)
+			name = ""
+			if not patch.is_empty():
+				# The wire's patch keys, spelled as a tile's, so the place is named as its job is.
+				var as_tile := {}
+				for key: String in patch:
+					as_tile[HudComposeVocab.FORAGE_FORECAST_PREFIX + key] = patch[key]
+				name = LandPanelModel.sentence_case(LandPanelController.plant_name(as_tile))
+			if name == "":
+				name = _orders.ground_name(x, y)
 			if name == "":
 				name = BandOrdersSheets.source_name(row, _dcc.herd_name)
 			if not patch.is_empty():
@@ -534,7 +542,9 @@ func _place_of(row: Dictionary, kind: String, band: Dictionary) -> Dictionary:
 	var camp := SourceForecast.band_tile(band)
 	var away := -1 if at.x < 0 or at.y < 0 else SourceForecast.hex_distance_wrapped(camp.x, camp.y, at.x, at.y,
 		_labor.grid_width(), _labor.wrap_horizontal())
-	return {"row": row, "name": name, "rung": rung, "away": away, "terrain": _orders.terrain_id_at(x, y), "herd": herd,
+	var way := "" if away <= 0 else SourceForecast.compass_bearing(camp.x, camp.y, at.x, at.y,
+		_labor.grid_width(), _labor.wrap_horizontal())
+	return {"row": row, "name": name, "rung": rung, "away": away, "way": way, "terrain": _orders.terrain_id_at(x, y), "herd": herd,
 		"open": {} if model.is_empty() else JobModel.action(J.OP_PLACE, {"model": model})}
 
 
@@ -561,6 +571,7 @@ func _kind_painting(band: Dictionary, kind: String, most: Dictionary) -> Diction
 
 
 func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
+	_model = JobNotes.say(_model)
 	var out := {
 		"kind": "job", "heading": _model["title"], "heading_action": JobModel.action(J.OP_BIG),
 		"quiet": _model["quiet"], "names": [], "verbs": _model["verbs"], "columns": _model["columns"],

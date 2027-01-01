@@ -899,7 +899,7 @@ func _part_built_press_path() -> void:
 			"repair":
 				h._assert_hud("press path (repair): the job offers the Cancel AND lists the other rung",
 					rung != null and rung.text == JobVocab.CANCEL
-						and Job.improve_row(view, DetailFormat.rung_badge_word(SourceForecast.IMPROVEMENT_SOW, tile,
+						and Job.improve_row(view, JobModel.rung_name(SourceForecast.IMPROVEMENT_SOW, tile,
 							HudComposeVocab.FORAGE_FORECAST_PREFIX)) != "")
 		h._hud.improvement_requested.disconnect(on_build)
 		h._hud.unqueue_requested.disconnect(on_stop)

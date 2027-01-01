@@ -21,7 +21,7 @@ static func patch(gathered: Dictionary) -> Dictionary:
 	var crop := _crop_column(gathered, facts_only)
 	if not crop.is_empty():
 		# What a new farm grows is its first question, so it stays on the first page of a narrow panel.
-		columns.insert(1 if _is_new_farm(f) else columns.size(), crop)
+		columns.insert(0 if _is_new_farm(f) else columns.size(), crop)
 	var improve := JobModel.ladder_column(rows)
 	var deal := _deal_words(f)
 	if deal != "":
@@ -125,7 +125,7 @@ static func _deal_words(f: Dictionary) -> String:
 		return ""
 	var label := String(HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS.get(deal["rung"], deal["rung"]))
 	var keeping: Dictionary = deal["keeping"]
-	return HudFormat.join_tooltip_lines([J.ONCE % [JobModel.capitalised(label), _bringing_words(deal["payoff"])] + " " + J.A_TURN,
+	return HudFormat.join_tooltip_lines([J.ONCE % [JobModel.capitalised(label), J.WITH_THESE % _bringing_words(deal["payoff"])],
 		String(keeping.get("text", ""))])
 
 
@@ -266,13 +266,14 @@ static func crop_rows(gathered: Dictionary, facts_only: bool) -> Array:
 				price = (HudFloraVocab.FLORA_CROP_WORK_CLAUSE_FORMAT % DetailFormat.format_work_units(
 					float(entry_quote.get(RungQuotes.KEY_WORK_COST, 0.0)))).trim_prefix(
 						HudFloraVocab.FLORA_CROP_CLAUSE_LEAD)
+		var taken := "" if goods.is_empty() else "%s %s" % [JobModel.goods_words(goods), J.A_TURN]
 		var words := (J.CANNOT_SOW if sown else J.CANNOT_TEND) if not can \
-			else J.NOTHING_YET if goods.is_empty() else "%s %s" % [JobModel.goods_words(goods), J.A_TURN]
+			else J.NOTHING_YET if goods.is_empty() else taken
 		var ratio := float(entry_quote.get(RungQuotes.KEY_YIELD_RATIO, SourceForecast.FLORA_CROP_RATIO_NONE))
 		if can and not goods.is_empty() and ratio > SourceForecast.FLORA_CROP_RATIO_NONE:
 			words = J.CROP_AGAINST_WILD % [words, ratio]
 		rows.append({"name": String(entry.get("display_name", species)), "species": species,
-			"share": J.SHARE % int(entry.get("percent", 0)), "gives": words, "quiet": not can,
+			"share": J.SHARE % int(entry.get("percent", 0)), "gives": words, "takes": taken, "quiet": not can,
 			"price": price, "chosen": not declaring and species == String(f["species"]),
 			"enabled": can and not facts_only, "reason": "" if can else words,
 			"action": JobModel.action(J.OP_CROP_DECLARE if declaring else J.OP_CROP,
@@ -304,9 +305,19 @@ static func _crop_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
 		if ids.is_empty():
 			return {}
 		return JobModel.action(J.OP_CROP, {"species": ids[posmod(index + direction, ids.size())]})
-	return JobModel.column("crop", J.CROP, {"pick": {"label": name, "can_step": ids.size() > 1,
+	var parts := {"pick": {"label": name, "can_step": ids.size() > 1,
 		"can_open": true, "prev": step.call(-1), "next": step.call(1),
-		"open": JobModel.action(J.OP_BIG, {"section": J.SECTION_CROP}), "tooltip": ""}})
+		"open": JobModel.action(J.OP_BIG, {"section": J.SECTION_CROP}), "tooltip": ""}}
+	if not _is_new_farm(f):
+		return JobModel.column("crop", J.CROP, parts)
+	# A new farm has no hands to price yet, so what the crop gives stands over the pick.
+	for row: Dictionary in legal:
+		if String(row["species"]) == species:
+			parts["side"] = String(row["takes"])
+	var column := JobModel.column("crop", J.CROP, parts)
+	column["width"] = J.NEW_FARM_CROP_WIDTH
+	column["min_width"] = J.NEW_FARM_CROP_MIN_WIDTH
+	return column
 
 
 static func _crop_note(f: Dictionary) -> String:
@@ -332,13 +343,8 @@ static func _quiet(gathered: Dictionary) -> Array:
 	var out: Array = [{"text": String(gathered["ground"]), "action": JobModel.action(J.OP_BACK)},
 		{"text": HudFormat.band_name(band),
 			"action": JobModel.action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {}}]
-	var distance := JobModel.distance_of(gathered, band)
-	var party: Dictionary = f["party_view"]
-	if distance > 0 and bool(f["past_apron"]):
-		out.append({"text": JobModel.far_words(distance, party.get("answer", {})),
-			"action": JobModel.action(J.OP_BIG, {"section": J.SECTION_PARTY})})
-	elif distance > 0 and not bool(f["is_working"]):
-		out.append({"text": JobModel.far_words(distance, {})})
+	out.append_array(JobModel.far_quiet(gathered,
+		JobModel.action(J.OP_BIG, {"section": J.SECTION_PARTY}) if bool(f["past_apron"]) else {}))
 	if bool(f["chief_owned"]):
 		out.append({"text": J.LEADER_SENDS % JobModel.leader_says(band, "sends"),
 			"tooltip": _sentence(f, true), "action": JobModel.action(J.OP_ORDER)})
@@ -439,7 +445,8 @@ static func improve_rows(gathered: Dictionary) -> Array:
 	var f: Dictionary = gathered["facts"]
 	var strip: Dictionary = gathered["strip"]
 	var out := JobModel.ladder_rows(gathered["track"], f["tile_info"], PREFIX, gathered["builders"],
-		JobModel.in_flight_verb(strip), String(strip.get(WorkStrip.M_LADDER_TIP, "")))
+		JobModel.in_flight_verb(strip), String(strip.get(WorkStrip.M_LADDER_TIP, "")),
+		int(f["staffed_crew"]) > 0)
 	# On a new farm `Start` is the offsite rung's own order: that rung is the next one and has no Build.
 	if _is_new_farm(f):
 		for row: Dictionary in out:
@@ -460,7 +467,7 @@ static func _turns_section(gathered: Dictionary) -> Dictionary:
 	var words := goods_text(gathered)
 	if words != "" and words != J.NONE_HOME and words != J.NOTHING_YET:
 		words = "%s %s" % [words, J.A_TURN]
-	if takes.is_empty():
+	if not JobModel.takes_something(takes):
 		var new_posting := not _states_the_row(gathered) and bool((gathered["take"]["home"] as Dictionary).get(
 			DrawerComposeController.YIELD_MODEL_HOME_RATE, false))
 		return {} if words == "" else {J.KIND: J.S_TURNS, J.SIDE: 0,
@@ -482,10 +489,16 @@ static func _sections(gathered: Dictionary, rows: Array, kit: Dictionary, facts_
 	if SourceForecast.has_growth_curve(samples):
 		peak = maxf(SourceForecast.regrowth_at(samples, SourceForecast.FLOOR_FOOD_PEAK), 0.0) \
 			* float(take_tile.get(PREFIX + SourceForecast.FORECAST_PROVISIONS_PER_BIOMASS_KEY, 0.0))
+	var new_farm := _is_new_farm(f)
+	var drawn := chart.duplicate()
+	# The curve is the wild stand's, which the farm replaces: only the settings stand.
+	if new_farm:
+		drawn["known"] = false
 	out.append({J.KIND: J.S_CHART, J.SIDE: 0, "title": J.STAND,
 		"note": J.GROWS % [SourceForecast.format_magnitude(peak), SourceForecast.YIELD_ACCOUNT_FOOD]
-			if peak > 0.0 else "",
-		"model": chart.duplicate(), "enabled": not facts_only, "value": float(f["floor"]),
+			if peak > 0.0 and not new_farm \
+				and not SourceForecast.improvement_is_done(f["tile_info"], PREFIX, HudConst.LABOR_POLICY_SOW) else "",
+		"model": drawn, "enabled": not facts_only, "value": float(f["floor"]),
 		"choices": JobModel.floor_choices(f["floor"], not facts_only, gathered["floor_takes"]),
 		"stepper": not facts_only})
 	var turns := _turns_section(gathered)
@@ -503,8 +516,13 @@ static func _sections(gathered: Dictionary, rows: Array, kit: Dictionary, facts_
 	if declaring or (_single_pick(f) and not bool(f["is_committed"])):
 		var crops := crop_rows(gathered, facts_only)
 		if not crops.is_empty():
-			out.append({J.KIND: J.S_CROP, J.SIDE: 1, "title": J.CROP, "rows": crops,
-				"note": "" if declaring else _crop_note(f)})
+			var section := {J.KIND: J.S_CROP, J.SIDE: 1, "title": J.CROP, "rows": crops,
+				"note": "" if declaring else _crop_note(f)}
+			if new_farm:
+				section[J.SIDE] = 0
+				out.push_front(section)
+			else:
+				out.append(section)
 	elif not _single_pick(f) and not _named(f).is_empty():
 		out.append({J.KIND: J.S_CARRY, J.SIDE: 1, "title": J.CARRY, "rows": carry_rows(gathered, facts_only),
 			"note": ""})
@@ -536,8 +554,9 @@ static func _party_lines(gathered: Dictionary) -> Array:
 	var answer: Dictionary = view.get("answer", {})
 	if not bool(answer.get("posts_a_party", false)):
 		return out
-	for text: String in DrawerComposeController.work_party_section_lines(answer):
-		out.append(JobModel.line(text))
+	var distance := JobModel.distance_of(gathered, f["band"])
+	if distance > 0:
+		out.append(JobModel.line(JobModel.far_words(distance, answer)))
 	var rot := String((gathered["take"]["home"] as Dictionary).get(DrawerComposeController.YIELD_MODEL_ROT, ""))
 	if rot != "":
 		out.append(JobModel.line(rot, true))

@@ -952,7 +952,9 @@ func run(harness) -> void:
 	await h._save("improvement_offered_gated")
 	# A rung the GROUND refuses is shown locked, with nothing to press.
 	h._assert_hud("a SOURCE-gated rung is listed locked and offers no Build",
-		_rung_row(TileFx.tended_tile_fixture(), "sow").contains(HudWorkVocab.RUNG_LOCKED_FACE_FORMAT.get_slice(" ", 0))
+		_rung_row(TileFx.tended_tile_fixture(), "sow") != ""
+			and not _rung_row(TileFx.tended_tile_fixture(), "sow").contains(
+				HudWorkVocab.RUNG_LOCKED_FACE_FORMAT.get_slice(" ", 0))
 			and _press_word("sow") == "")
 	# THE CROP LIST IS PART OF COMMITTING, so a refused commitment offers none.
 	h._assert_hud("…and offers no crop CHOICE, this job composing a plain gather",
@@ -2633,14 +2635,14 @@ func _press_hover(verb: String) -> String:
 	return "" if button == null else button.tooltip_text
 
 func _nobody_building(verb: String) -> bool:
-	return _press_hover(verb).contains(HudWorkVocab.BUILD_CREW_NO_HANDS)
+	return _press_hover(verb).contains("Nobody is building. Every hand is busy.")
 
 func _building(verb: String) -> bool:
 	return _press_hover(verb).contains(BUILDING_NEEDLE) and not _nobody_building(verb)
 
 func _rung_row(tile: Dictionary, verb: String) -> String:
 	return Job.improve_row(_view(),
-		DetailFormat.rung_badge_word(verb, tile, HudComposeVocab.FORAGE_FORECAST_PREFIX))
+		JobModel.rung_name(verb, tile, HudComposeVocab.FORAGE_FORECAST_PREFIX))
 
 func _preset_button(preset: String) -> Button:
 	return Job.button(_view().section(JobVocab.S_CHART), String(JobVocab.FLOOR_WORDS[preset]))

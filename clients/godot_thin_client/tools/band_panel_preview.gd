@@ -5571,10 +5571,11 @@ func _assert_verb_sheet_mounted(state_name: String, mission: String) -> void:
 		_find_meta_control(_panel, HudWidgets.VERB_FORM_META) == null)
 	# The band is PRE-CHOSEN — stated in the sheet's header, never offered as a picker.
 	var band_name := HudFormat.band_name(_hud._band_labor.panel_band())
-	_assert_band_panel("%s: …under a header naming the band it is for (%s)" % [state_name, band_name],
-		sheet != null and _has_label_containing(sheet, (HudComposeVocab.VERB_FORM_HEADER_FORMAT % [
-			String(HudComposeVocab.verb_for_mission(mission)[HudComposeVocab.VERB_KEY_TOOLTIP]),
-			band_name]).to_upper()))
+	var heading := _hud._landpanel._card_look._card.find_child("CardTitle", true, false) as Label
+	_assert_band_panel("%s: …under the card's heading naming the band it is for (%s), once" % [state_name, band_name],
+		sheet != null and heading.text.to_lower() == band_name.to_lower()
+			and not _has_label_containing(sheet, "from %s" % band_name)
+			and not _has_label_containing(sheet, ("from %s" % band_name).to_upper()))
 
 ## **THE SHEET HAS NO TARGET FIELD.** The target is the click the send arms, so the sheet must name no
 ## herd standing in the world and hold no chooser — a sheet that did would be asking the question twice.
@@ -5910,6 +5911,8 @@ func _assert_split_blocked(state_name: String, want_lines: Array) -> void:
 	var want := HudComposeVocab.SPLIT_BLOCKED_SEPARATOR.join(want_lines)
 	_assert_band_panel("%s — the Send names all %d reasons (got \"%s\")" % [
 		state_name, want_lines.size(), send.tooltip_text], send.tooltip_text == want)
+	_assert_band_panel("%s — …and they are printed under the dim button" % state_name,
+		_has_label_containing(_sheet_root(), want))
 
 ## The two refusal sentences at THIS file's fixture floors, composed from the vocabulary's own
 ## formats so a re-worded refusal moves the expectation with it, and never spelled out as literals.

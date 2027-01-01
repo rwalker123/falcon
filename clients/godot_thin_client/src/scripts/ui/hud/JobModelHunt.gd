@@ -32,13 +32,21 @@ static func herd(gathered: Dictionary) -> Dictionary:
 		column["align_foot"] = true
 		column["width"] = J.PANEL_WIDTHS.get("priority", 0.0)
 		columns.append(column)
-	columns.append(JobModel.ladder_column(rows))
+	var improve := JobModel.ladder_column(rows)
+	# A pen has a column more than a herd, and its ladder's names are short: narrow keeps it on page one.
+	if RungQuotes.is_enclosed(f["herd"], PREFIX):
+		improve["width"] = J.PANEL_WIDTHS["improve"]
+		# The narrow column has no line for the price under the name and still its press: hover says it.
+		improve["tooltip"] = HudFormat.join_tooltip_lines([String(improve["side"]), String(improve["tooltip"])])
+		improve["side"] = ""
+		improve.erase("side_short")
+	columns.append(improve)
 	return JobModel.plain({
 		"title": String((gathered["panel"] as Dictionary).get("heading", "")),
 		"quiet": _quiet(gathered),
 		"verbs": _verbs(f),
 		"columns": columns,
-		"sections": _sections(gathered, rows, kit, facts_only),
+		"sections": JobModel.written_columns(columns, ["pen"]) + _sections(gathered, rows, kit, facts_only),
 	})
 
 
@@ -136,9 +144,7 @@ static func _quiet(gathered: Dictionary) -> Array:
 	var several: bool = (gathered["bands"] as Array).size() > 1
 	var out: Array = [{"text": HudFormat.band_name(band),
 		"action": JobModel.action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {}}]
-	var distance := JobModel.distance_of(gathered, band)
-	if not bool(f["is_working"]) and distance > 0:
-		out.append({"text": JobModel.far_words(distance, {})})
+	out.append_array(JobModel.far_quiet(gathered, {}))
 	if bool(f["chief_owned"]):
 		out.append({"text": J.LEADER_SENDS % JobModel.leader_says(band, "sends"),
 			"tooltip": _hunt_sentence(f, true), "action": JobModel.action(J.OP_ORDER)})
@@ -273,8 +279,10 @@ static func _kit_column(gathered: Dictionary, kit: Dictionary, facts_only: bool)
 	var column := JobModel.kit_column(kit, facts_only)
 	var gate: Dictionary = f["gate"]
 	if not gate.is_empty():
-		column["note"] = J.CANNOT_HURT
-		column["note_tone"] = LookStyle.Tone.DANGER
+		# On the figure's line, so the kit picker under it stays on screen.
+		column.erase("figure")
+		column["side"] = J.CANNOT_HURT
+		column["side_tone"] = LookStyle.Tone.DANGER
 		column["tooltip"] = HudFormat.join_tooltip_lines([String(gate["text"]), String(kit["shortfall"])])
 	return column
 
@@ -286,7 +294,8 @@ static func improve_rows(gathered: Dictionary) -> Array:
 	var herd_row: Dictionary = gathered["facts"]["herd"]
 	var strip: Dictionary = gathered["strip"]
 	var out := JobModel.ladder_rows(gathered["track"], herd_row, PREFIX, gathered["builders"],
-		JobModel.in_flight_verb(strip), String(strip.get(WorkStrip.M_LADDER_TIP, "")))
+		JobModel.in_flight_verb(strip), String(strip.get(WorkStrip.M_LADDER_TIP, "")),
+		int(gathered["facts"]["staffed_crew"]) > 0)
 	var next_found := out.any(func(row: Dictionary) -> bool: return bool(row["next"]))
 	var ring: Dictionary = gathered["ring"]
 	if not ring.is_empty():
@@ -323,7 +332,7 @@ static func _turns_section(gathered: Dictionary) -> Dictionary:
 	var words := goods_text(gathered)
 	if words != "" and words != J.NONE_HOME and words != J.NOTHING_YET:
 		words = "%s %s" % [words, J.A_TURN]
-	if takes.is_empty():
+	if not JobModel.takes_something(takes):
 		var new_posting := not _states_the_row(gathered) and bool((gathered["take"]["home"] as Dictionary).get(
 			DrawerComposeController.YIELD_MODEL_HOME_RATE, false))
 		return {} if words == "" else {J.KIND: J.S_TURNS, J.SIDE: 0,
@@ -341,9 +350,13 @@ static func _sections(gathered: Dictionary, rows: Array, kit: Dictionary, facts_
 	var chart: Dictionary = f["chart"]
 	var out: Array = []
 	var peak := LandPanelModel.herd_peak_food(f["herd"], PREFIX)
+	var enclosed := RungQuotes.is_enclosed(f["herd"], PREFIX)
+	# A pen with no curve draws no chart, and still says what stands in it.
+	var pen_now := J.NOW % SourceForecast.floor_percent(float(chart.get("stock_fraction", _now_fraction(f)))) \
+		if enclosed and not bool(chart.get("known", false)) else ""
 	out.append({J.KIND: J.S_CHART, J.SIDE: 0, "title": J.STAND,
 		"note": J.GROWS % [SourceForecast.format_magnitude(peak), SourceForecast.YIELD_ACCOUNT_FOOD]
-			if peak > 0.0 else "",
+			if peak > 0.0 and not enclosed else pen_now,
 		"model": chart.duplicate(), "enabled": not facts_only, "value": float(f["floor"]),
 		"choices": JobModel.floor_choices(f["floor"], not facts_only, gathered["floor_takes"]),
 		"stepper": not facts_only})
@@ -460,7 +473,7 @@ static func _notes(gathered: Dictionary) -> Array:
 		var label := String(HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS.get(deal["rung"], deal["rung"]))
 		var keeping: Dictionary = deal["keeping"]
 		lines.append(JobModel.line(HudFormat.join_tooltip_lines([
-			J.ONCE % [JobModel.capitalised(label), deal["payoff"]], String(keeping.get("text", ""))])))
+			J.ONCE % [JobModel.capitalised(label), J.WITH_THESE % deal["payoff"]], String(keeping.get("text", ""))])))
 	var keepers := int((f["herd"] as Dictionary).get("herders_needed", 0))
 	var drift := ""
 	for care: String in gathered["care"]:

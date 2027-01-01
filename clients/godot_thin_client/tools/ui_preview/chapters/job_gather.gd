@@ -30,6 +30,7 @@ const IDLE := 9
 const CREW := 3
 const FLOOR_HELD := 0.5
 const PLANT_FOOD_RATE := 0.012
+const SOW_WORK := 20.0
 const OFFSITE_X := 68
 const OFFSITE_Y := 12
 
@@ -137,11 +138,12 @@ func _off_site(legal: bool = true) -> Dictionary:
 	tile["patch_sow_needs_lesson"] = ""
 	# The sim refuses a tended patch off the gathering sites.
 	tile["patch_cultivate_site_refusal"] = "not_gathering_site"
-	if not legal:
-		var basket: Array = (tile["patch_composition"] as Array).duplicate(true)
-		for entry: Dictionary in basket:
-			entry["can_sow"] = false
-		tile["patch_composition"] = basket
+	var basket: Array = (tile["patch_composition"] as Array).duplicate(true)
+	for entry: Dictionary in basket:
+		entry["can_sow"] = legal
+		# A crop with no work to it cannot be sown.
+		entry["sow_work_cost"] = SOW_WORK
+	tile["patch_composition"] = basket
 	return RungFx.stamp_patch(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 
 
@@ -414,18 +416,23 @@ func _off_site_states_check(legal: bool) -> void:
 	h._assert_hud("…its hands are set once it starts, with no count (%s)" % str(_col("hands")),
 		String(_col("hands").get("figure", "")) == "" and String(_col("hands").get("side", "")) == Job.HANDS_LATER)
 	var said: Array = (_section(Job.S_NOTES).get("lines", []) as Array).filter(func(line: Dictionary) -> bool:
-		return String(line["text"]).contains("No one would come"))
+		return String(line["text"]).contains("Nobody would come"))
 	h._assert_hud("…and it never says no one would come", said.is_empty())
-	h._assert_hud("…with its crop the second column", String((_model()["columns"] as Array)[1].get("id", "")) == "crop")
+	h._assert_hud("…with its crop the first column, over what it gives (%s %s)" % [str(legal), str(_col("crop"))],
+		String((_model()["columns"] as Array)[0].get("id", "")) == "crop"
+			and (not legal or String(_col("crop").get("side", "")).contains("food")))
 	if legal:
 		h._assert_hud("…a crop is chosen and Start is live", bool(start.get("enabled", true))
 			and not (_col("crop").get("pick", {}) as Dictionary).is_empty())
+		h._assert_hud("…and its big view opens on Crop, with no wild stand drawn",
+			String((_model()["sections"] as Array)[0].get(Job.KIND, "")) == Job.S_CROP
+				and not bool((_section(Job.S_CHART).get("model", {}) as Dictionary).get("known", true)))
 		h._assert_hud("…with no Carry home and no Build of its own", _section(Job.S_CARRY).is_empty()
 			and (_col("improve").get("links", []) as Array).is_empty())
 	else:
-		h._assert_hud("…with no crop to name Start is dim and says why",
+		h._assert_hud("…with no crop to name Start is dim and says why (%s)" % str(start),
 			not bool(start.get("enabled", true))
-			and String(start.get("reason", "")) == HudFloraVocab.OFFSITE_NEEDS_CROP_HINT)
+			and String(start.get("reason", "")) == "Pick a crop to sow. Ground like this is worked only to raise a farm.")
 
 
 func _off_site_states() -> void:

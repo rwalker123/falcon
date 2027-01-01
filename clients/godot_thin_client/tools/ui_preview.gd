@@ -30,6 +30,11 @@ extends Node
 ## `_instantiate_chapters` can name it, print the `FAIL` token and exit non-zero before a single
 ## frame is written. The compile check the `preload`s gave is not lost — every chapter is still
 ## loaded and instantiated, just up front and with the failure reported rather than fatal.
+const JOB_READOUTS := preload("res://tools/ui_preview/job_readouts.gd")
+## What `_walk_job_figures` has seen.
+var _job_kinds_walked := {}
+var _job_figures_unwritten := {}
+
 const CHAPTERS := [
 	"res://tools/ui_preview/chapters/band_expedition.gd",
 	"res://tools/ui_preview/chapters/land_readouts.gd",
@@ -107,6 +112,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/job_store.gd",
 	"res://tools/ui_preview/chapters/job_road.gd",
 	"res://tools/ui_preview/chapters/job_about.gd",
+	"res://tools/ui_preview/chapters/look_words.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in
@@ -644,6 +650,8 @@ func _ready() -> void:
 	_assert_hud("every herd fixture keeps the herders_needed pair consistent (%d herd dicts carrying it)"
 		% _herd_pair_scans, _herd_pair_violations == 0)
 
+	_assert_hud("every job's panel figures are in its big view, with no Work-tab mark (walked %s; missing %s)"
+		% [str(_job_kinds_walked.keys()), str(_job_figures_unwritten.keys())], _job_figures_unwritten.is_empty())
 	_finish()
 
 
@@ -768,6 +776,7 @@ func _save(name: String) -> void:
 	# frame that could not be captured is already its own reported failure; charging the chapter for it
 	# as well would report one fault twice and, under `--headless`, would fail every chapter at once.
 	_checkpoint_count += 1
+	_walk_job_figures()
 	# Check the herd fixtures RENDERING IN THIS FRAME, so a half-set field pair fails against the state
 	# it silently mis-renders rather than against nothing at all.
 	_guard_frame_herd_fields(name)
@@ -779,6 +788,19 @@ func _save(name: String) -> void:
 		_fail("failed to save %s (err %d)" % [name, err])
 	else:
 		print("ui_preview: saved ", name, ".png")
+
+## On every frame with a job's big view open: each of the panel's figures is in it.
+func _walk_job_figures() -> void:
+	var jobs = _hud._jobs
+	if jobs == null or not jobs.is_big_open() or jobs.is_about() or not jobs.view.visible:
+		return
+	var kind: String = jobs.subject_key().get_slice(":", 0)
+	_job_kinds_walked[kind] = true
+	for line: String in JOB_READOUTS.lines(jobs.view):
+		if line.contains("⚠") or line.contains("Fix:"):
+			_job_figures_unwritten["%s says `%s`" % [kind, line]] = true
+	for miss: String in JOB_READOUTS.unwritten(jobs.model(), jobs.view):
+		_job_figures_unwritten["%s %s" % [kind, miss]] = true
 
 ## Walk the open reasons popover to its `Advance ▸` footer button (last body row's child).
 func _turn_orb_advance_button() -> Button:

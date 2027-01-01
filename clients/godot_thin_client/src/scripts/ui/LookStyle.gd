@@ -109,12 +109,16 @@ static func strong_font() -> Font:
 	return _strong_font
 
 
+## The text face kerns a `1` against the space before it; this much is given back to every word gap.
+const WORD_GAP_EXTRA := 2
+
 ## Lining figures, the bundled symbol fonts as fallbacks, and for a variable face its weight.
 static func _make_font(path: String, weight: int = 0) -> Font:
 	var font := FontVariation.new()
 	font.base_font = load(path) as Font
 	var server := TextServerManager.get_primary_interface()
 	font.opentype_features = {server.name_to_tag(LINING_FIGURES): 1}
+	font.spacing_space = WORD_GAP_EXTRA if weight == 0 else 0
 	if weight > 0:
 		font.variation_opentype = {server.name_to_tag(WEIGHT_AXIS): weight}
 	SymbolFonts.add_to(font)
@@ -307,7 +311,8 @@ class LookLink:
 			get_viewport().size_changed.connect(queue_redraw)
 
 	func _draw() -> void:
-		if disabled or plain:
+		# A chosen word that cannot be pressed still wears its mark.
+		if plain or (disabled and not marked):
 			return
 		var font := get_theme_font("font")
 		var size_px := get_theme_font_size("font_size")
@@ -403,6 +408,7 @@ class LookChoices:
 			for name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
 					"font_hover_pressed_color"]:
 				button.add_theme_color_override(name, colour)
+			button.add_theme_color_override("font_disabled_color", INK if chosen else OFF)
 			(button as LookLink).marked = chosen
 			button.plain = not chosen
 			button.queue_redraw()

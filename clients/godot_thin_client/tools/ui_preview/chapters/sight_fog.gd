@@ -187,11 +187,13 @@ func run(harness) -> void:
 	h._assert_hud("a patch past the apron is no longer REFUSED — `Start` is live",
 		start != null and not start.disabled
 			and not Job.has_text(view, RETIRED_RANGE_REFUSAL_NEEDLE))
-	var want_patch := HudComposeVocab.WORK_PARTY_AWAY_FORMAT \
-		% (HudComposeVocab.WORK_PARTY_TILES_FORMAT % FAR_PATCH_WALK_TILES) \
-		+ HudComposeVocab.WORK_PARTY_FIRST_LOAD_CLAUSE_FORMAT \
-		% (HudComposeVocab.WORK_PARTY_TURNS_FORMAT % FAR_PATCH_FIRST_LOAD)
+	# Hexes in a straight line, as the heading counts them, then when the first load gets home.
+	var want_patch := JobModel.far_words(_far_hexes(), {"first_load_turn": FAR_PATCH_FIRST_LOAD})
 	var got_patch := Job.party_lines(view)
+	var heading: Array = (h._hud._jobs.model()["quiet"] as Array).map(
+		func(q: Dictionary) -> String: return String(q["text"]))
+	h._assert_hud("…and the heading says how far and when the first load is in (%s)" % str(heading),
+		heading.has("%d hexes away, first load in %d turns" % [_far_hexes(), FAR_PATCH_FIRST_LOAD]))
 	h._assert_hud("…and it states the party's distance and first load in one line — want %s, got %s"
 			% [want_patch, str(got_patch)],
 		not got_patch.is_empty() and got_patch[0] == want_patch)
@@ -255,3 +257,8 @@ func run(harness) -> void:
 	h._hud._band_labor._player_bands = []
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
+
+
+func _far_hexes() -> int:
+	var jobs = h._hud._jobs
+	return JobModel.distance_of(jobs._gathered, jobs._gathered["facts"]["band"])

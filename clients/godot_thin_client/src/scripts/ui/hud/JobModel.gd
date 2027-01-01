@@ -175,7 +175,7 @@ static func said_once(lines: Array) -> Array:
 ## `in_flight` is the verb being built, which that rung offers to cancel; `build_tip` is its hover's
 ## builders and turns.
 static func ladder_rows(track: Array, source: Dictionary, prefix: String, builders: Dictionary,
-		in_flight: String = "", build_tip: String = "") -> Array:
+		in_flight: String = "", build_tip: String = "", hands: bool = false) -> Array:
 	var out: Array = []
 	var next_found := false
 	for row: Dictionary in track:
@@ -189,6 +189,8 @@ static func ladder_rows(track: Array, source: Dictionary, prefix: String, builde
 			cost = J.NOW_WORD
 		elif state == RungLadder.STATE_BANKED:
 			cost = J.DONE_WORD
+		elif state == RungLadder.STATE_LOCKED:
+			cost = blocker_words(String(row.get(RungLadder.ROW_BLOCKER_KEY, "")), hands)
 		var word := ""
 		if building:
 			word = J.CANCEL
@@ -209,11 +211,29 @@ static func ladder_rows(track: Array, source: Dictionary, prefix: String, builde
 		var is_next := building or (not next_found and not current and state != RungLadder.STATE_BANKED)
 		next_found = next_found or is_next
 		out.append({"name": HudWorkVocab.RUNG_TRACK_WILD_NAME if verb == "" \
-				else DetailFormat.rung_badge_word(verb, source, prefix),
+				else rung_name(verb, source, prefix),
 			"current": current, "cost": cost, "verb": verb, "word": word, "building": building,
 			"next": is_next, "pays": "",
 			"tooltip": HudFormat.join_tooltip_lines(tips), "asides": asides})
 	return out
+
+
+## A locked rung's bare reason, with no lock mark. The crew gate says nothing where hands are on the job.
+static func blocker_words(words: String, hands: bool) -> String:
+	if words != HudTileVocab.GATE_SHORT_NO_CREW and words != HudDepositVocab.DEPOSIT_IDLE_WORD:
+		return words
+	return "" if hands else J.NEEDS_HANDS
+
+
+## A rung under its own published name, which every surface of the panel and the job says.
+static func rung_name(verb: String, source: Dictionary, prefix: String) -> String:
+	var quote := RungQuotes.quote_of_verb(source, prefix, verb)
+	return DetailFormat.rung_badge_word(verb, source, prefix) if quote.is_empty() else RungQuotes.name_of(quote)
+
+
+## A chart of nothing but 0 is not drawn.
+static func takes_something(takes: Array) -> bool:
+	return takes.any(func(value: float) -> bool: return value > 0.0)
 
 
 ## The verb of the work row's build, else of the build declared on a source nobody works.
@@ -244,6 +264,9 @@ static func ladder_column(rows: Array) -> Dictionary:
 		if String(row["word"]) != "":
 			parts["links"] = [{"text": String(row["word"]), "tooltip": String(row["tooltip"]),
 				"action": row_action(row)}]
+		# A countdown that does not fit beside the name drops its hedge rather than take a line.
+		if String(parts["side"]).begins_with(J.ESTIMATE_GLYPH):
+			parts["side_short"] = String(parts["side"]).trim_prefix(J.ESTIMATE_GLYPH)
 		var out := column("improve", J.IMPROVE, parts)
 		out["width"] = J.HERD_IMPROVE_WIDTH
 		return out
@@ -274,6 +297,7 @@ static func _quiet(gathered: Dictionary) -> Array:
 	var several: bool = (gathered["bands"] as Array).size() > 1
 	out.append({"text": HudFormat.band_name(band),
 		"action": action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {}})
+	out.append_array(far_quiet(gathered, {}))
 	if bool(f["chief_owned"]):
 		var chiefs := bool(f["row_is_chiefs"])
 		out.append({"text": J.LEADER_SENDS % leader_says(band, "sends") if chiefs \
@@ -461,6 +485,22 @@ static func kit_column(kit: Dictionary, facts_only: bool) -> Dictionary:
 	return column("kit", J.KIT, parts)
 
 
+## The panel columns named by `ids`, written out at the head of a big view that says them nowhere else.
+static func written_columns(columns: Array, ids: Array) -> Array:
+	var out: Array = []
+	for panel_column: Dictionary in columns:
+		if not ids.has(panel_column["id"]):
+			continue
+		var said := panel_column.duplicate()
+		said["tooltip"] = ""
+		said["links"] = []
+		said["name_action"] = {}
+		var section := JobModelAbout._column(said)
+		section[J.SIDE] = 0
+		out.append(section)
+	return out
+
+
 static func priority_choices(current: String) -> Array:
 	var out: Array = []
 	for level: String in J.PRIORITY_ORDER:
@@ -495,6 +535,8 @@ static func improve_rows(gathered: Dictionary) -> Array:
 			cost = J.NOW_WORD
 		elif state == RungLadder.STATE_BANKED:
 			cost = J.DONE_WORD
+		elif state == RungLadder.STATE_LOCKED:
+			cost = blocker_words(String(row.get(RungLadder.ROW_BLOCKER_KEY, "")), int(f["staffed_crew"]) > 0)
 		var word := ""
 		if building:
 			word = J.CANCEL
@@ -592,7 +634,7 @@ static func _sections(gathered: Dictionary, take: Dictionary, kit: Dictionary, f
 			"of": J.STOCK_OF % number(capacity), "stock": stock, "capacity": capacity,
 			"reachable": reachable, "note": J.IN_REACH % number(reachable)})
 	var takes := next_takes(f)
-	if not takes.is_empty():
+	if takes_something(takes):
 		var total := 0.0
 		for value: float in takes:
 			total += value
@@ -707,6 +749,34 @@ static func _party_lines(gathered: Dictionary) -> Array:
 		return out
 	out.append(line(far_words(distance, answer)))
 	return out
+
+
+## How far the site is, in the quiet words: `[]` at camp. Where nothing reaches home yet it says why,
+## and `short` is the distance alone.
+static func far_quiet(gathered: Dictionary, opens: Dictionary) -> Array:
+	var f: Dictionary = gathered["facts"]
+	var distance := distance_of(gathered, f["band"])
+	if distance <= 0:
+		return []
+	var far := J.FAR % distance_words(distance)
+	var entry := {"text": far, "action": opens}
+	var view: Dictionary = f.get("party_view", {})
+	if String(view.get("state", "")) != ForecastQuery.STATE_READY:
+		return [entry]
+	var answer: Dictionary = view.get("answer", {})
+	if not bool(answer.get("posts_a_party", false)):
+		return [entry]
+	var first_load := int(answer.get("first_load_turn", 0))
+	var why := ""
+	if first_load > 0:
+		why = J.FIRST_LOAD_IN % (HudComposeVocab.WORK_PARTY_TURNS_ONE \
+			if first_load == HudComposeVocab.WORK_PARTY_COUNT_SINGULAR \
+			else HudComposeVocab.WORK_PARTY_TURNS_FORMAT % first_load)
+	else:
+		why = J.TOO_FAR
+	entry["text"] = J.CLAUSE_JOIN.join(PackedStringArray([far, why]))
+	entry["short"] = far
+	return [entry]
 
 
 ## `12 hexes away · first load home in 4 turns`.

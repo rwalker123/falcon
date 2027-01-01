@@ -445,7 +445,7 @@ func run(harness) -> void:
 		# `workings_floor_stripped` below drags the dial under the peak and asserts the note arrives.
 		h._assert_hud("…and a crew held at the default dial reaches no lower than the peak: no overdraw note (%s)"
 				% _note_text(),
-			not _note_text().to_lower().contains(HudComposeVocab.LOCAL_EXTRACT_OVERDRAW_NOTE.to_lower()))
+			not _note_text().to_lower().contains("taking more than grows back"))
 		# ⛔ **A CHARTED SHEET STATES NO VERDICT SENTENCE** (issue #650). The chart above the take draws
 		# whether this crew gets the stand down to the floor, so a sentence under it said the same
 		# thing twice. The over-cut fact is the ⚠ on the row above, asserted a line up.
@@ -639,6 +639,9 @@ func run(harness) -> void:
 			% [Readout.detail_row_value(unopened_lines, "Wood"),
 				Readout.detail_row_value(unopened_lines, "Stone")],
 		not "\n".join(unopened_lines).contains(HudSelectionVocab.RUNG_HAZARD_GLYPH))
+	var ground_columns := str((h._hud._landpanel as LandPanelController).facts().get("columns", []))
+	h._assert_hud("…and the panel's hover tells nobody to assign cutters to a deposit nobody works",
+		ground_columns.to_lower().contains("wood") and not ground_columns.contains("assign cutters"))
 	# ⛔ **AND THE PREDICATE IS NOT `actual_take == 0`.** The idle quarry takes nothing either, and it
 	# is a working somebody opened and walked away from — a drawn-down seam that will run out.
 	h._assert_hud("…yet a WORKING that merely took nothing still reads as one (%s)"
@@ -1636,7 +1639,7 @@ func _crew_curve_states() -> void:
 		h._assert_hud(("…while the curve is in flight the sheet says it is costing the crew, and "
 				+ "states no take and no deal (%s | %s)")
 				% [_note_text(), _deal()],
-			_note_text().contains(HudDepositVocab.DEPOSIT_TAKE_PENDING)
+			_note_text().contains("Working out the take…")
 				and _take_text() == ""
 				and _deal() == "")
 		await h._settle()
@@ -3005,7 +3008,7 @@ func _job_words() -> void:
 	var drawn := HudComposeVocab.staffing_takes_line({"workers": 2, "idle_before": 0, "idle_after": 0,
 		"losses": [{"kind": SourceForecast.LABOR_KIND_FORAGE, "x": 1, "y": 2, "before": 3, "after": 1}]}, "normal", label)
 	h._assert_hud("a new job says whose hands it takes (%s / %s)" % [alone["text"], drawn["text"]],
-		String(alone["text"]) == "Takes 1 idle hand." and String(drawn["text"]).begins_with("2 from ")
+		String(alone["text"]) == "Takes 1 idle hand." and String(drawn["text"]).begins_with("Takes 2 hands from ")
 			and not String(drawn["text"]).contains("idle"))
 
 ## No kit name reaches the next column.

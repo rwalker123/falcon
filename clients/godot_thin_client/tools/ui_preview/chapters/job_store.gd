@@ -313,8 +313,9 @@ func _own_crew(band: Dictionary) -> Dictionary:
 	return band
 
 
-func _raising() -> Dictionary:
-	return _fx._house({"store_capacity": 0.0, "stored_weight": 0.0, "stored_goods": [], "current_rung": "goods_stores:unstored",
+func _raising(builders: int = 2) -> Dictionary:
+	# The countdown the sim publishes for a build with hands on it; with none it has no estimate.
+	return _fx._house({"builders_staffed": builders, "build_turns_remaining": 3 if builders > 0 else -1, "store_capacity": 0.0, "stored_weight": 0.0, "stored_goods": [], "current_rung": "goods_stores:unstored",
 		"is_queued": true, "build_destination_rung": "goods_stores:storehouse", "build_fraction": 0.4,
 		"turns_until_lost": -1, "builders_cap": Fx.BUILD_CREW_CAP, "upkeep_workers_needed": 0,
 		"has_owner_tribe": true, "owner_tribe": Fx.TRIBE_ID, "open_to_people": false})
@@ -508,6 +509,13 @@ func _building() -> void:
 	await h._save("job_store_building")
 	h._assert_hud("a store being built says so and lists no goods (%s / %s)" % [str(_quiet()), str(_cols())],
 		_quiet().has("building, 40%") and not _cols().has("holds") and _section(Job.S_GOODS).is_empty())
+	await _stand([band, _fx._neighbour()], [_raising(0)])
+	await _open()
+	h._assert_hud("a build nobody is on reads stalled in the heading, as Improve does (%s)" % str(_quiet()),
+		_quiet().has("stalled 40%") and str(_col("improve")).contains("Stalled 40%")
+			and not str(_col("improve")).contains(HudSelectionVocab.RUNG_HAZARD_GLYPH))
+	await _stand([band, _fx._neighbour()], [_raising()])
+	await _open()
 	h._assert_hud("…Hands reads the build's crew (%s)" % str(_col("hands")),
 		String(_col("hands").get("figure", "")) == "2" and String(_col("hands").get("side", "")) == "of %d it needs" % Fx.BUILD_CREW_CAP)
 	_jobs().open_big()
@@ -520,7 +528,7 @@ func _building() -> void:
 	await h._settle()
 	var found := _buttons(h._hud._landpanel.view, Job.CANCEL)
 	var improve: Button = found[0] if not found.is_empty() else null
-	h._assert_hud("…drawn in the panel above its foot (%s in %s)" % [improve.get_global_rect() if improve else null, h._hud._landpanel.view.get_global_rect()],
+	h._assert_hud("…drawn in the panel above its foot (%s in %s %s)" % [improve.get_global_rect() if improve else null, h._hud._landpanel.view.get_global_rect(), str(_col("improve"))],
 		improve != null and h._hud._landpanel.view.get_global_rect().grow(1.0).encloses(improve.get_global_rect()))
 	if improve != null:
 		await _click(improve)

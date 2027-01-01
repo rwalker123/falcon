@@ -203,7 +203,7 @@ func _patch_links(row: Container, entries: Array, size_px: int, word_key: String
 			else Control.CURSOR_POINTING_HAND
 		# A switch (`chosen`) is underlined gold when on.
 		button.marked = bool(entry.get("chosen", false))
-		button.plain = button.plain or (entry.has("chosen") and not button.marked)
+		button.plain = (button.plain and not button.marked) or (entry.has("chosen") and not button.marked)
 		button.tooltip_text = String(entry.get("tooltip", ""))
 		var ink := LookStyle.INK if button.marked or word_key != "text" else LookStyle.QUIET
 		if entry.get("tone", LookStyle.Tone.QUIET) == LookStyle.Tone.DANGER:
@@ -775,7 +775,8 @@ func _fill_places(root: Control, data: Dictionary) -> void:
 		for i in words.size():
 			(line.get_child(i + 1) as Label).text = words[i]
 	var none := _part(root, "None", func() -> Control:
-		return LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET, J.NO_PLACES)) as Label
+		return LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET)) as Label
+	none.text = String(data.get("none", ""))
 	none.visible = rows.is_empty()
 	var fold: Dictionary = data["fold"]
 	var more := _part(root, "Fold", func() -> Control:

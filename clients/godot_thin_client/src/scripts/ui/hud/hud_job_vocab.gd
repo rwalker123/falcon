@@ -84,7 +84,7 @@ const BEST := "Best"
 const LEARNING := "Learning"
 ## The three settings by `SourceForecast.FLOOR_PRESETS` name, in the order they are offered.
 const FLOOR_WORDS := {"strip": EVERYTHING, "peak": BEST, "learn": LEARNING}
-const NOW := "%d%% now"
+const NOW := "now %d%%"
 const LEAVE_PERCENT := "%d%%"
 const STOCK_OF := "of %s"
 const IN_REACH := "%s in reach"
@@ -104,6 +104,11 @@ const NOW_WORD := "now"
 const DEFAULT_KIT := "The usual kit here."
 const SETTLES := "%s %s a turn once it settles."
 const DONE_WORD := "done"
+const NEEDS_HANDS := "needs hands first"
+## The word `HudSelectionVocab.RUNG_STALLED_FORMAT` opens a stalled rung with.
+const STALLED := "Stalled"
+## The mark a countdown opens with, which a job says as `about`.
+const ESTIMATE_GLYPH := "≈"
 const NO_NEXT := "nothing further"
 const PRIORITY_ORDER := ["low", "normal", "high"]
 const NEXT_TURNS := 20
@@ -136,11 +141,19 @@ const UNDER_TAKE := "under 0.1 %s"
 const NONE_HOME := "none reaches home"
 const LEADER_KEEPS := "%s %s"
 const FAR := "%s away"
+const FIRST_LOAD_IN := "first load in %s"
+const TOO_FAR := "too far for these hands to bring any home"
 ## The preview of a new job's hands, and where they come from.
 const TAKES_IDLE := "Takes %s."
 const IDLE_ONE := "1 idle hand"
 const IDLE_MANY := "%d idle hands"
 const TAKES_FROM := "%s."
+const TAKES_ONE_HAND := "Takes 1 hand from %s"
+const TAKES_HANDS := "Takes %d hands from %s"
+const TAKES_JOIN := "; "
+const LOSS_HUNT := "a hunt"
+const LOSS_HARVEST := "harvest"
+const WAY_FROM_CAMP := ", %s %s"
 ## The ground step's own limit on Leave standing, under the step's name.
 const LIMIT := "%s stops at %d%%"
 const AWAY := "%s hexes"
@@ -162,6 +175,8 @@ const CARRY_HOME := "Carry it home"
 const LEAVE_IT := "Leave it"
 const LEAVING := "leaving the kill"
 const ONCE := "%s: %s"
+## The figure at the hands chosen here, which the panel's own for the finished rung is not.
+const WITH_THESE := "%s a turn with these hands"
 const NEXT_SUM_FOOD := "+%s food"
 const KEEPING_TAKES_ONE := "Keeping them takes 1 hand."
 const KEEPING_TAKES := "Keeping them takes %d hands."
@@ -268,7 +283,9 @@ const KEEP := "Keep in store"
 const PLACES := "Places"
 const SEE_ALL := "See all"
 const PLACES_WORKED := "%d worked"
-const NO_PLACES := "None yet"
+## The big view's Places heading, with the count the panel gives.
+const PLACES_TITLE := "%s · %d"
+const NO_PLACES := "No %s places near camp."
 ## Rows shown before the idle places fold behind a link.
 const PLACES_SHOWN := 8
 const PLACES_MORE := "%d more, nobody there"
@@ -287,7 +304,7 @@ const PEN_KEY := "The filled part is what each herd's range covers; the rest is 
 const KIND_HANDS_WIDTH := 300.0
 ## Room past the goal's mark on its bar.
 const BAR_HEADROOM := 1.15
-const KIND_RUNG_WIDTH := 120.0
+const KIND_RUNG_WIDTH := 100.0
 const KIND_HANDS_CELL := 48.0
 const KIND_LEFT_CELL := 44.0
 const KIND_TAKE_CELL := 60.0
@@ -307,7 +324,7 @@ const CHART_FLOOR_WIDTH := 4.0
 const CHART_DOT := 6.0
 const CHART_LIMIT_GAP := 8.0
 const CHART_ZONE_ALPHA := 0.22
-const CHART_NOW := "%d%% now"
+const CHART_NOW := "now %d%%"
 const CHART_LEAVE := "leave %d%%"
 
 # ---- the big view -----------------------------------------------------------
@@ -345,6 +362,9 @@ const DOT := 7.0
 const PANEL_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority": 196.0, "improve": 196.0, "crop": 196.0,
 	"keep": 260.0, "places": 150.0,
 	"holds": 268.0, "needs": 300.0, "keeper": 228.0, "who": 228.0, "condition": 228.0}
+## Wide enough for `Wild Tubers` between its arrows.
+const NEW_FARM_CROP_WIDTH := 240.0
+const NEW_FARM_CROP_MIN_WIDTH := 224.0
 ## A herd's rung names are long, and their cost stands beside them.
 const HERD_IMPROVE_WIDTH := 290.0
 ## …and what a column's own controls need, below which the next column goes to the next page.
@@ -379,6 +399,7 @@ const ABOUT_STRENGTH := "Strength"
 const ABOUT_SOLDIERS := "Soldiers"
 const ABOUT_READINESS := "Readiness"
 const ABOUT_ORDERS := "Their orders"
+const ORDERS_UNREAD := "send recon to learn them"
 const ABOUT_READ := "%s, read turn %d"
 const ABOUT_SHARE := "%d%%"
 const ABOUT_SHARE_TAGS := "%s  %s"

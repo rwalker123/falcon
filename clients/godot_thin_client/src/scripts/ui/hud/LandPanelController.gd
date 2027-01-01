@@ -402,6 +402,12 @@ func _verb(word: String, action: Dictionary, enabled: bool = true, reason: Strin
 	return {"word": word, "enabled": enabled, "reason": reason, "action": action, "active": active}
 
 
+## A live verb's own words, on its hover.
+func _said(verb: Dictionary, tooltip: String) -> Dictionary:
+	verb["tooltip"] = tooltip
+	return verb
+
+
 # ---- land ---------------------------------------------------------------------
 
 ## The terrain's name, or a landmark's own where one stands on the hex.
@@ -641,7 +647,7 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 	var workable := DetailFormat.tile_is_workable(tile)
 	if capacity <= 0.0 or (not remembered and not workable):
 		return {}
-	var name := LandPanelModel.sentence_case(_plant_name(tile))
+	var name := LandPanelModel.sentence_case(plant_name(tile))
 	if remembered:
 		return LandPanelModel.column("forage", name,
 			{"name_short": _plant_short_name(tile), "figure": V.UP_TO % _whole(capacity)})
@@ -696,7 +702,7 @@ func _phase_word(phase: String) -> String:
 	return DetailFormat.ecology_phase_label(phase).trim_prefix("%s " % HudSelectionVocab.RUNG_HAZARD_GLYPH)
 
 
-## The first of the plants alone, for a column too narrow for `_plant_name`.
+## The first of the plants alone, for a column too narrow for `plant_name`.
 func _plant_short_name(tile: Dictionary) -> String:
 	if String(tile.get("patch_committed_display_name", "")).strip_edges() != "" \
 			or not RungQuotes.held(tile, FP).is_empty():
@@ -706,7 +712,8 @@ func _plant_short_name(tile: Dictionary) -> String:
 
 
 ## The crop or rung standing on the patch, else what mostly grows there.
-func _plant_name(tile: Dictionary) -> String:
+## A patch's one name, which its job and an order's places say too.
+static func plant_name(tile: Dictionary) -> String:
 	var crop := String(tile.get("patch_committed_display_name", "")).strip_edges()
 	var held := RungQuotes.held(tile, FP)
 	var rung := RungQuotes.name_of(held) if not held.is_empty() else ""
@@ -752,7 +759,8 @@ func _deposit_column(working: Dictionary, remembered: bool) -> Dictionary:
 			HudDepositVocab.branch_floor_entry(ladder, HudDepositVocab.branch_of(working)))
 	var facts := _dcc.deposit_standing_facts(working) if open else {}
 	var tip_lines: Array[String] = [HudDepositVocab.deposit_stock_clause(working),
-		HudDepositVocab.deposit_card_tooltip(working), String(facts.get("hover", ""))]
+		"" if HudDepositVocab.is_unopened(working) else HudDepositVocab.deposit_card_tooltip(working),
+		String(facts.get("hover", ""))]
 	var door := {}
 	if open:
 		door = {V.ACTION: V.ACT_DOOR, "meta": HudDisclosureVocab.door_meta(
@@ -1018,17 +1026,18 @@ func _army_facts(army: Dictionary) -> Dictionary:
 	var scouts := String(army.get(HudArmyVocab.SIGHTED_KIND_KEY, "")) == HudArmyVocab.SIGHTED_KIND_SCOUTS
 	var verbs: Array = []
 	if bool(lead.get("in_sight", true)):
-		verbs.append(_verb(V.ATTACK, {V.ACTION: V.ACT_ATTACK, "unit": unit}))
+		verbs.append(_said(_verb(V.ATTACK, {V.ACTION: V.ACT_ATTACK, "unit": unit}),
+			HudArmyVocab.SIGHTED_CARD_ATTACK_TOOLTIP))
 		if not scouts:
 			var recon := _drawer.recon_of(lead, unit)
 			var following := bool(recon.get(HudArmyVocab.RECON_FOLLOWING_KEY, false))
 			var free := bool(recon.get(HudArmyVocab.RECON_FREE_KEY, true))
 			if following:
-				verbs.append(_verb(HudArmyVocab.ENEMY_BUTTON_RECALL,
-					{V.ACTION: V.ACT_RECON_RECALL, "unit": unit}))
+				verbs.append(_said(_verb(HudArmyVocab.ENEMY_BUTTON_RECALL,
+					{V.ACTION: V.ACT_RECON_RECALL, "unit": unit}), HudArmyVocab.ENEMY_BUTTON_RECALL_TOOLTIP))
 			else:
-				verbs.append(_verb(HudArmyVocab.ENEMY_BUTTON_RECON, {V.ACTION: V.ACT_RECON, "unit": unit}, free,
-					HudArmyVocab.ENEMY_BUTTON_RECON_NONE_FREE))
+				verbs.append(_said(_verb(HudArmyVocab.ENEMY_BUTTON_RECON, {V.ACTION: V.ACT_RECON, "unit": unit}, free,
+					HudArmyVocab.ENEMY_BUTTON_RECON_NONE_FREE), HudArmyVocab.ENEMY_BUTTON_RECON_TOOLTIP))
 	return {"kind": V.KIND_FORCE if is_force else V.KIND_RIVAL,
 		"heading": ArmyTree.force_title(members) if is_force else String(army.get(HudArmyVocab.SIGHTED_NAME_KEY, "")),
 		"quiet": ([_quiet(V.AT_WAR, LookStyle.Tone.DANGER)] if _band_labor.warn_off().is_hostile(
@@ -1069,7 +1078,8 @@ func _sighted_columns(units: Array, camp: Dictionary, turn: int) -> Array:
 		if readiness == "":
 			readiness = String(unit.get(HudArmyVocab.SIGHTED_READINESS_WORD_KEY, "")).capitalize()
 		seen = maxi(seen, int(unit.get(HudArmyVocab.SIGHTED_LAST_SEEN_KEY, turn)))
-	var strength := LandPanelModel.column("strength", V.STRENGTH, {"side": V.UNKNOWN})
+	var strength := LandPanelModel.column("strength", V.STRENGTH, {"side": V.UNKNOWN,
+		"tooltip": HudArmyVocab.ENEMY_STRENGTH_HINT_FORMAT % HudArmyVocab.intel_weapons_tiles})
 	if strength_known:
 		var mine := int(camp.get(HudArmyVocab.ENEMY_RECON_STRENGTH_KEY, -1))
 		strength = LandPanelModel.column("strength", V.STRENGTH, {
@@ -1078,6 +1088,8 @@ func _sighted_columns(units: Array, camp: Dictionary, turn: int) -> Array:
 			"bar": {} if mine < 0
 				else LandPanelModel.bar(strength_high, float(maxi(strength_high, mine)), float(mine)),
 			"keep_bar_row": true,
+			"tooltip": HudArmyVocab.ENEMY_COUNT_EXACT if strength_low >= strength_high
+				else HudArmyVocab.ENEMY_COUNT_GUESS,
 			"note": "" if mine < 0 else V.RIVAL_STRENGTH % [
 				String(camp.get(HudArmyVocab.ENEMY_RECON_NAME_KEY, V.RIVAL_STRENGTH_CAMP)), HudArmyVocab.grouped(mine)]})
 	var columns: Array = [strength,
@@ -1293,7 +1305,7 @@ func _herd_next(herd: Dictionary) -> Dictionary:
 	var quote := RungQuotes.next(herd, P)
 	if quote.is_empty() or not RungQuotes.admits(herd, P, quote):
 		return {}
-	var name := V.A_PEN if RungQuotes.has_trait(quote, RungQuotes.TRAIT_ENCLOSED) else RungQuotes.name_of(quote)
+	var name := RungQuotes.name_of(quote)
 	var food := float(quote.get(RungQuotes.KEY_FOOD_YIELD, 0.0))
 	var note := ""
 	if RungQuotes.has_trait(quote, RungQuotes.TRAIT_ENCLOSED) and RungQuotes.held(herd, P).is_empty():

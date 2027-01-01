@@ -447,7 +447,7 @@ func _hold_floor(job: BigView, floor: float) -> void:
 	job.action_requested.emit(JobModel.action(JobVocab.OP_FLOOR, {"value": floor, "committed": false}), job)
 
 func _rung_name(verb: String, herd: Dictionary) -> String:
-	return DetailFormat.rung_badge_word(verb, herd, HudComposeVocab.BARE_FORECAST_PREFIX)
+	return JobModel.rung_name(verb, herd, HudComposeVocab.BARE_FORECAST_PREFIX)
 
 ## The job's `Once <rung>: <payoff>` lines.
 func _once_lines(job: BigView) -> Array[String]:

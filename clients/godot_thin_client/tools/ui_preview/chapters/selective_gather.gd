@@ -760,7 +760,7 @@ func run(harness) -> void:
 	h._assert_hud("cultivating lights exactly ONE chip, whatever the take selection was",
 		lit.size() == 1)
 	h._assert_hud("…and with nothing picked the sheet NAMES the crop it would settle on",
-		_job_says(HudFloraVocab.TAKE_NOTE_CULTIVATE_DEFAULT_FORMAT % "Wild Grain"))
+		_job_says("Wild Grain, unless you pick another."))
 	# Ticking a crop is what turns the game's answer into the player's, and only then does the
 	# consequence line state what committing costs the rest of the stand.
 	#

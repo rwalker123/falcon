@@ -1719,10 +1719,12 @@ func run(harness) -> void:
 	h._assert_hud("…its hover names what happens to the people, and the rate it happens at",
 		cold.get("tooltip", "") == LETHAL_COLD_TOOLTIP)
 	await Readout.open_about(h)
-	var cold_row := Readout.about_row(h, Job.ABOUT_CLIMATE)
-	h._assert_hud("…and the big view says the same, in DANGER, the warning on its hover (%s)" % cold_row,
-		cold_row.get("value", "") == LETHAL_COLD_CLIMATE_WORDS and cold_row.get("tone") == LookStyle.Tone.DANGER
-			and cold_row.get("tooltip", "") == JobModelAbout.clean(LETHAL_COLD_TOOLTIP))
+	var said: Array = (h._hud._jobs.model()["quiet"] as Array).filter(func(q: Dictionary) -> bool:
+		return String(q["text"]) == LETHAL_COLD_CLIMATE_WORDS)
+	h._assert_hud("…and the big view says it once, in its heading, in DANGER, the warning on its hover (%s)" % str(said),
+		said.size() == 1 and said[0].get("tone") == LookStyle.Tone.DANGER
+			and JobModelAbout.clean(String(said[0].get("tooltip", ""))) == JobModelAbout.clean(LETHAL_COLD_TOOLTIP)
+			and Readout.about_row(h, Job.ABOUT_CLIMATE).is_empty())
 	await Readout.close_about(h)
 	# **THE TWO CUT CLAUSES, ASSERTED ABSENT.** The old hover restated the degrees the face already
 	# carries in order to derive a distance from the line, and added "regardless of food" on top — and

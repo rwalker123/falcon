@@ -144,6 +144,8 @@ const BAND_TABS_MIN_ROWS := 2
 
 var _card: PanelContainer = null
 var _pill: Button = null
+## The big view covers the map, so the pill is put away under it.
+var _covered := false
 var _scroll: ScrollContainer = null
 var _body: VBoxContainer = null
 var _header: VBoxContainer = null
@@ -255,6 +257,7 @@ func render(payload: Dictionary) -> void:
 	_payload = payload
 	_card.visible = true
 	_pill.visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	_rebuild()
 	# **VISIBLE BEFORE THE FIT, and that is load-bearing**: `Container._sort_children` early-returns
 	# on a hidden subtree, so a card kept hidden until it had been measured would never lay its
@@ -340,11 +343,19 @@ func _arrangement_is_stale() -> bool:
 ## is; `close()` is the one that takes the whole surface off screen.
 func collapse() -> void:
 	_card.visible = false
-	_pill.visible = true
 	visible = true
+	set_covered(_covered)
 	if _scroll != null:
 		_scroll.scroll_vertical = 0
 	refit()
+
+## Hides the collapsed pill while the big view is open. The expanded card is a stage surface and is left alone.
+func set_covered(covered: bool) -> void:
+	_covered = covered
+	if _card.visible:
+		return
+	_pill.visible = not covered
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if covered else Control.MOUSE_FILTER_STOP
 
 ## The window has shut (the sim says `open == false`, or the world was rebuilt). Everything goes.
 func close() -> void:

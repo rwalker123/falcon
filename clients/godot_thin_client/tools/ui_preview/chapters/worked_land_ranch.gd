@@ -44,7 +44,7 @@ const PEN_FOOTPRINT_SHORT := 7
 const PEN_FOOTPRINT_AT_TIER := 19
 
 ## The words the claims spell out, as the player reads them (never composed through the producers).
-const CREW_LINE := "The crew will raise a farm of Wild Tubers here."
+const CREW_LINE := "These hands will raise a farm of Wild Tubers here."
 const LESSON_LINE := "Needs Worked Land"
 const LESSON_TIP := "Working a farm teaches Worked Land; then ground like this can be farmed."
 ## Seed Selection short of complete: the Farm's own gate is unmet, so this people cannot raise one yet.

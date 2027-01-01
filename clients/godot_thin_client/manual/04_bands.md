@@ -29,7 +29,7 @@ The action bar holds the band's orders. A greyed-out order explains why in its t
 | ➜ Move | Move the band to a tile you click |
 | ⚑ Scout | Send a party with a kit to look at a tile |
 | 📦 Trade | Send porters with food, fodder or materials to a band you know |
-| ⌂ Split | Divide the band where it stands; choose how many workers go, then move the new band |
+| ⌂ Split | Divide the band where it stands; choose how many hands go, then move the new band |
 
 ### Outfitting a new band
 

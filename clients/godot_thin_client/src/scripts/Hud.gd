@@ -2617,6 +2617,8 @@ func _apply_screen_layout() -> void:
     _apply_right_dock_margin()
     _place_build_label()
     _refit_floating_cards()
+    if _loadout != null:
+        _loadout.set_map_covered(_layout.big_open())
     screen_layout_changed.emit()
 
 ## The left column's detail card starts at the layout's `sheet` top: under the events, or over them when

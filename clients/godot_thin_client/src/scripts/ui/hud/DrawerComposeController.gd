@@ -4705,10 +4705,22 @@ func staffing_line(facts: Dictionary) -> Dictionary:
         return {"text": HudComposeVocab.FORECAST_FAILED_FORMAT % String(view.get("error", "")),
             "warn": true, "tip": ""}
     var reply: Dictionary = view.get("answer", {})
+    var way_of := _way_from_camp.bind(facts["band"])
     var line := HudComposeVocab.staffing_takes_line(reply, facts["priority"],
-        _herd_label_for_id_fn)
-    line["tip"] = HudComposeVocab.staffing_preview_tooltip(reply, _herd_label_for_id_fn)
+        _herd_label_for_id_fn, way_of)
+    line["tip"] = HudComposeVocab.staffing_preview_tooltip(reply, _herd_label_for_id_fn, way_of)
     return line
+
+## `, 3 hexes NW` from `band`'s camp, `""` at the camp.
+func _way_from_camp(x: int, y: int, band: Dictionary) -> String:
+    var camp := SourceForecast.band_tile(band)
+    var width := _band_labor.grid_width()
+    var wrap := _band_labor.wrap_horizontal()
+    var away := SourceForecast.hex_distance_wrapped(camp.x, camp.y, x, y, width, wrap)
+    if away <= 0:
+        return ""
+    return JOB_VOCAB.WAY_FROM_CAMP % [JobModel.distance_words(away),
+        SourceForecast.compass_bearing(camp.x, camp.y, x, y, width, wrap)]
 
 ## The take this crew brings next turn, as `_deposit_yield_model` rows (`model`, at the working) and with
 ## the caravan's home rate put on the headline (`home`).

@@ -56,11 +56,11 @@ const BAND_FODDER_TAKE := 0.65
 const OWN_HERD_ID := "game_own"
 const OWN_FOOD := 1.2
 const FOOD_TAKE_WITH_OWN := BAND_FOOD_TAKE + OWN_FOOD
-const FOOD_SPLIT_TIP := "Orrin's crews: +6.86\nYour crews: +1.20"
-const COUNCIL_SPLIT_TIP := "The elders' crews: +6.86\nYour crews: +1.20"
+const FOOD_SPLIT_TIP := "Orrin's: +6.86\nYours: +1.20"
+const COUNCIL_SPLIT_TIP := "The elders': +6.86\nYours: +1.20"
 ## The wood order with the working-tile stand in the player's hands: his other stand, then yours.
 const WOOD_TAKE := 2.2
-const WOOD_SPLIT_TIP := "Orrin's crews: +0.80\nYour crews: +1.40"
+const WOOD_SPLIT_TIP := "Orrin's: +0.80\nYours: +1.40"
 
 var _sent: Array = []
 
@@ -79,6 +79,7 @@ func run(harness) -> void:
 	await _food_store_rows_sheet()
 	await _total_sheets()
 	await _hunt_sheets()
+	await _empty_order()
 	h._hud._bandorders.set_terrain_label_lookup(Callable())
 	h._hud.alert_focus_requested.disconnect(_on_focus)
 	h._hud._jobs.close()
@@ -309,7 +310,7 @@ func _stone_sheets() -> void:
 	h._assert_hud("the stone order's job names him and the material (%s, %s)"
 			% [h._hud._jobs.model().get("title"), _quiet_words()],
 		h._hud._jobs.model().get("title") == "Stone" and _quiet_words().has("Orrin sends them"))
-	h._assert_hud("…and says what he sends (%s)" % [_job_notes()], _job_says("Orrin sends 5 diggers this turn"))
+	h._assert_hud("…and says what he sends (%s)" % [_job_notes()], _job_says("Orrin sends 5 hands to dig this turn"))
 	h._assert_hud("…and the kitted/bare split", _job_says("2 with sleds · 3 bare-handed"))
 	h._assert_hud("…and the ETA", _job_says("Back to 30 in about 18 turns."))
 	h._assert_hud("…with no commit row", not _view_says("Stop working here"))
@@ -375,7 +376,12 @@ func _wood_sheets() -> void:
 		h._hud._jobs.model().get("title") == "Wood" and _quiet_words().has(HudFormat.band_name(band)))
 	h._assert_hud("…names each stand he works by its ground, with no tile `here` mark (%s)" % [_place_names()],
 		_place_names() == ["Karst Highland", "Mixed Woodland"] and not _view_says("· here"))
-	h._assert_hud("…and that he leaves them to grow back", _job_says("He leaves every stand to grow back."))
+	h._assert_hud("…and the big view says the order's state once",
+		JobReadout.lines(h._hud._jobs.view).filter(func(line: String) -> bool:
+			return line.begins_with("Falling")).size() <= 1)
+	h._assert_hud("…each stand saying which way it lies (%s)" % str(h._hud._jobs.view.section(JobVocab.S_PLACES)),
+		_view_matches("\\d+ hex(es)? (N|S|E|W|NE|NW|SE|SW)\\b"))
+	h._assert_hud("…and that he leaves them to grow back", _job_says("%s leaves every stand to grow back." % (band["leader_name"] if band.has("leader_name") else "Orrin")))
 	h._assert_hud("…and no short warning while the stands regrow enough", not _job_says("Stands in reach"))
 	h._assert_hud("…with `Crew it all yourself` carrying the stand count",
 		_job_verbs() == ["Crew it all yourself"]
@@ -387,7 +393,10 @@ func _wood_sheets() -> void:
 	await _refresh_order(chief_band(true, true, true, 12.0, 0.7))
 	await h._save("band_orders_wood_short")
 	h._assert_hud("stands that regrow too little draw the warning line (%s)" % [_job_notes()],
-		_job_says("⚠ Stands in reach regrow 0.7 wood a turn"))
+		_job_says("Stands in reach regrow 0.7 wood a turn") and not _job_says("⚠"))
+	h._assert_hud("…and the heading's state is plain ink, short of danger",
+		(h._hud._jobs.model()["quiet"] as Array).all(
+			func(q: Dictionary) -> bool: return q.get("tone") != LookStyle.Tone.DANGER))
 
 	# 2. The job on a stand the chief works.
 	_push(band)
@@ -415,7 +424,7 @@ func _wood_sheets() -> void:
 	await h._settle()
 	await h._save("band_orders_wood_site_empty")
 	h._assert_hud("an empty site says hand work counts (%s)" % [_job_notes()],
-		_job_says("Orrin keeps wood — what you cut here counts toward his order."))
+		_job_says("Orrin keeps wood — what you cut here counts toward that order."))
 	h._assert_hud("…with `Start` and no offer (%s)" % [_job_verbs()], _job_verbs() == ["Start"])
 	h._hud._jobs.close()
 
@@ -447,16 +456,16 @@ func _food_sheets() -> void:
 	h._assert_hud("…lists a hunt source (%s)" % [_place_names()], _place_names().has("Red Deer"))
 	h._assert_hud("…and names a patch by its real tile, not (-1, -1)",
 		_place_names().has("Alluvial Plain") and not _view_says("(-1, -1)"))
-	h._assert_hud("…and that he works every row at Best", _job_says("Every row works at Best and never overdraws."))
+	h._assert_hud("…and that he works every row at Best", _job_says("Every place is worked at Best and never overdrawn."))
 	h._assert_hud("…and the by-products (%s)" % [_job_notes()],
 		_job_says("Also brings in hide +0.4 and bone +0.2 a turn."))
 	await _refresh_order(chief_band(true, true, true, 26.0))
 	await h._save("band_orders_food_above")
 	h._assert_hud("above the target he eases every row to Learning",
-		_job_says("Above 20 turns, every row eases to Learning."))
+		_job_says("Above 20 turns, every place eases to Learning."))
 	await _refresh_order(chief_band(true, true, false, 26.0))
 	h._assert_hud("…and a food order the player crews himself says nothing of easing",
-		not _job_says("eases every row") and not _job_says("works at Best and never"))
+		not _job_says("eases to Learning") and not _job_says("worked at Best and never"))
 
 	await _open_order(band, "fodder")
 	await h._save("band_orders_fodder")
@@ -562,7 +571,7 @@ func _assert_total(label: String, take: float, tip: String) -> void:
 		is_equal_approx(_figure_sum(figures), take))
 	h._assert_hud("%s: the tooltip splits it (got `%s`)" % [label, got.c_escape()],
 		got == tip and is_equal_approx(_tip_sum(got), take))
-	h._assert_hud("%s: with no separate `yours` line" % label, not _view_says("crews:"))
+	h._assert_hud("%s: with no separate `yours` line" % label, not _view_says("crews:") and not _view_says("Yours:"))
 
 func _band_with_own_hunt() -> Dictionary:
 	var band := chief_band()
@@ -640,3 +649,22 @@ func _hunt_sheets() -> void:
 	h._assert_hud("Let Orrin claims that herd (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d food claim %s" % [int(mine["band_id"]), HERD_ID])
 	h._hud._jobs.close()
+
+
+## A wood order nobody cuts for: nothing near camp, and a store far under its goal.
+func _empty_order() -> void:
+	var band := chief_band()
+	band["band_orders"][3] = _order("wood", 30, "low", true, 0.0, 8.0, [0, 0], [0, 0], 0.0, 4.0)
+	band["labor_assignments"] = (band["labor_assignments"] as Array).filter(
+		func(row: Dictionary) -> bool: return String(row.get("material", "")) != "wood")
+	await _open_order(band, "wood")
+	h._assert_hud("an order with no places says so (%s)" % [_job_notes()], _view_says("No wood places near camp."))
+	h._assert_hud("…and says nothing of a full pile while the store is under its goal",
+		not str(h._hud._jobs.model()).contains("Nothing cut while"))
+	h._hud._jobs.close()
+
+
+func _view_matches(pattern: String) -> bool:
+	var regex := RegEx.create_from_string(pattern)
+	return JobReadout.lines(h._hud._jobs.view).any(
+		func(line: String) -> bool: return regex.search(line) != null)

@@ -47,6 +47,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/hud/hud_job_vocab.gd` | Every word and number of a job |
 | `ui/hud/JobModelStore.gd` | The store's job: heading, columns, big-view sections, goods order and goal steps |
 | `ui/hud/JobModelRoad.gd` | The road's job: heading, columns, ladder rows and notes |
+| `ui/hud/JobNotes.gd` | A job's own sentences: rewords every Work-tab note the model carries |
 
 ## One layout owner
 
@@ -101,8 +102,9 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
   `SymbolFonts.add_to`; any other new font must do the same or ✕ and − draw from the OS.
 - **Nothing under 18 px**: the builders clamp to `MIN_FONT_SIZE`.
 - **A link's underline is drawn by the button**, `UNDERLINE_GAP` under the word's baseline; a
-  disabled one has none and carries its reason as the tooltip (`set_link_enabled`). It is never thinner than
-  one screen pixel (`underline_thickness`), or a shrunk canvas drops it.
+  disabled one has none and carries its reason as the tooltip (`set_link_enabled`). A chosen word that cannot
+  be pressed keeps its mark and full ink. It is never thinner than one screen pixel (`underline_thickness`),
+  or a shrunk canvas drops it.
 
 ## The panel
 
@@ -196,6 +198,17 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
 - **Kit bars count this job's hands** (`KitRoster.item_coverage`): the scarcest item is the kit's `N of M
   equipped`. The stepper drops ` kit` from the name; the big view keeps it.
 - **A job says `a turn` and `about`** (`JobModel.plain`), never `/turn` or `≈`.
+- **A job's notes are its own sentences** (`JobNotes`, over the whole model): no glyph, no `Fix:`, no `row`,
+  no `worker`. Advice is kept only where that setting is live in this job. A Work-tab string a job can show
+  gets a rule there; a harness check that asserts a note's absence spells the job's words, not the tab's.
+- **Nothing the panel says is missing from its big view.** Store, road, order and pen feed columns are
+  written out there (`JobModel.written_columns`); `ui_preview` checks the figures on every job frame.
+- **A far site says `N hexes away` in every job's heading** (`JobModel.far_quiet`), with the first load's
+  turns, or that none gets home, where nothing reaches home yet. A column too narrow uses `short`.
+- **A rung goes by its published name** (`JobModel.rung_name`) in the panel, the job and the big view. The
+  `Once` line's figure is the crew on the job (`with these hands`), not the finished rung's lasting yield.
+- **A new farm asks Crop first**: the first column, with what the pick gives over it, and the first
+  section of the big view, which draws no wild stand.
 - **Past the band's reach the take is what reaches home**: `none reaches home` at zero, `under 0.1 <material>`
   where it prints as zero, and nothing while the answer is awaited.
   The next turns' sum counts what is cut at the working, and says `cut there`.

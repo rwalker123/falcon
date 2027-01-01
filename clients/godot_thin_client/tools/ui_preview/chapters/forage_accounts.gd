@@ -299,7 +299,7 @@ func _warns_overdraw() -> bool:
 
 ## The rung's name on the job's ladder.
 func _rung_name(tile: Dictionary, verb: String) -> String:
-	return DetailFormat.rung_badge_word(verb, tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
+	return JobModel.rung_name(verb, tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 
 ## **THE PLAYED TILE — a FINISHED Tended Patch whose crew a stale `Cultivate` was still dipping.**
 ##
