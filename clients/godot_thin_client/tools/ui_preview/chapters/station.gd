@@ -192,10 +192,10 @@ func run(harness) -> void:
 	await h._save("station_peoples_known_through")
 	if sibling_trade != null:
 		await _real_click(sibling_trade)
-	var sibling_form := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) as Control
-	var sibling_to := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.READ_ONLY_FIELD_META)
+	var sibling_form := Readout.verb_form(h)
+	var sibling_to := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.READ_ONLY_FIELD_META)
 	h._assert_hud("station: the sibling-known row's Trade link opens the sheet with To = %s" % SIBLING_SUBJECT_NAME,
-		sibling_form != null and String(sibling_form.get_meta(HudWidgets.VERB_FORM_META, ""))
+		sibling_form != null and Readout.verb_form_mission(h)
 			== HudComposeVocab.COMPOSE_MISSION_TRADE
 			and sibling_to != null and _text_of(sibling_to).contains(SIBLING_SUBJECT_NAME))
 	h._hud.close_verb_form()
@@ -205,7 +205,7 @@ func run(harness) -> void:
 	if live_parked_link != null:
 		live_parked_link.emit_signal("pressed")
 		await h._settle()
-	var parked_send := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_STATION_CONFIRM_META) as Button
+	var parked_send := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_STATION_CONFIRM_META) as Button
 	h._assert_hud("station: the Station send for a parked-only host is enabled",
 		parked_send != null and not parked_send.disabled)
 	h._hud.close_verb_form()
@@ -217,15 +217,15 @@ func run(harness) -> void:
 	open_trade = _trade_link_of(_row_for(_roster_rows(fresh_block), OPEN_NAME))
 	if open_trade != null:
 		await _real_click(open_trade)
-	var trade_form := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) as Control
+	var trade_form := Readout.verb_form(h)
 	h._assert_hud("station: a click on the row's Trade link opens the Trade sheet in the sender's drawer",
-		trade_form != null and String(trade_form.get_meta(HudWidgets.VERB_FORM_META, ""))
+		trade_form != null and Readout.verb_form_mission(h)
 			== HudComposeVocab.COMPOSE_MISSION_TRADE)
-	var to_row := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.READ_ONLY_FIELD_META)
+	var to_row := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.READ_ONLY_FIELD_META)
 	h._assert_hud("station: …with `To` already set to that row's band (%s)" % OPEN_NAME,
 		to_row != null and _text_of(to_row).contains(OPEN_NAME))
 	h._assert_hud("station: …carrying the ✕ that clears it",
-		Q.find_meta_node(h._hud.allocation_panel, HudWidgets.FIELD_CLEAR_META) != null)
+		Q.find_meta_node(Readout.verb_surface(h), HudWidgets.FIELD_CLEAR_META) != null)
 	await h._save("station_trade_from_peoples")
 	h._hud.close_verb_form()
 	await h._settle()
@@ -287,9 +287,9 @@ func run(harness) -> void:
 		link.emit_signal("pressed")
 	await h._settle()
 	await h._save("station_sheet")
-	var form := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) as Control
+	var form := Readout.verb_form(h)
 	h._assert_hud("station: pressing the link opens the station sheet in the sender's drawer",
-		form != null and String(form.get_meta(HudWidgets.VERB_FORM_META, ""))
+		form != null and Readout.verb_form_mission(h)
 			== HudComposeVocab.COMPOSE_MISSION_STATION)
 	var sheet_text := _text_of(form)
 	h._assert_hud("station: …titled with the host (\"%s\")" % (HudComposeVocab.STATION_TITLE_FORMAT % OPEN_NAME),
@@ -305,7 +305,7 @@ func run(harness) -> void:
 	_set_people(SHEET_PEOPLE)
 	await h._settle()
 	await h._save("station_sheet_people")
-	var send := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_STATION_CONFIRM_META) as Button
+	var send := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_STATION_CONFIRM_META) as Button
 	h._assert_hud("station: the sheet carries a live send", send != null and not send.disabled)
 	h._assert_hud("station: the stepper's count is what the sheet will send",
 		_stepper_count() == SHEET_PEOPLE)
@@ -320,7 +320,7 @@ func run(harness) -> void:
 			SHEET_PEOPLE, BandFx.FIXTURE_BAND_ID_OFFSET + OPEN_ENTITY]
 		h._assert_hud("station: …and Main spells it `%s` (got `%s`)" % [expected, line], line == expected)
 	h._assert_hud("station: the order closes the sheet",
-		Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) == null)
+		Readout.verb_form(h) == null)
 	h._assert_hud("station: a payload with no host builds no command",
 		MAIN_SCRIPT.format_station_expedition({"band_id": 1, "party_workers": 2}).is_empty())
 
@@ -339,7 +339,7 @@ func run(harness) -> void:
 		near_link.emit_signal("pressed")
 	await h._settle()
 	await h._save("station_sheet_near")
-	var near_form := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) as Control
+	var near_form := Readout.verb_form(h)
 	var near_text := _text_of(near_form) if near_form != null else ""
 	h._assert_hud("station: a host inside messenger reach says the news arrives the same turn",
 		near_text.contains(HudComposeVocab.STATION_NEWS_SAME_TURN) and not near_text.contains("turns late"))
@@ -543,14 +543,14 @@ func _text_of(root: Node) -> String:
 	return text
 
 func _stepper_count() -> int:
-	var row := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.PARTY_STEPPER_COUNT_META)
+	var row := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.PARTY_STEPPER_COUNT_META)
 	return int(row.get_meta(HudWidgets.PARTY_STEPPER_COUNT_META)) if row != null else -1
 
 ## Press the stepper's `+` until it reads `target` — the player's own control, not a state poke.
 func _set_people(target: int) -> void:
 	var guard := 0
 	while _stepper_count() < target and guard < target * 2:
-		var row := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.PARTY_STEPPER_COUNT_META)
+		var row := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.PARTY_STEPPER_COUNT_META)
 		var plus: Button = null
 		for child in row.get_children():
 			if child is Button and (child as Button).text == "+":

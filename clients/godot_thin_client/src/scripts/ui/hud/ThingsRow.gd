@@ -6,6 +6,8 @@ extends Control
 ## dark tag over it. Nodes are patched in place; the row decides nothing and reports the press.
 
 signal pressed(action: Dictionary, source: Control)
+## The pointer or the keyboard came to a thing (`on`) or left it.
+signal looked(id: String, on: bool)
 
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 
@@ -75,16 +77,39 @@ static func _caption_width(name_words: String, item: Dictionary) -> float:
 ## The px `item` takes of the row, its gap not counted.
 static func slot_width(item: Dictionary, narrow: bool) -> float:
 	var words := caption_of(item)
-	var art := ObjectPicture.width_for(String(item.get("art", "")), art_height(narrow), V.THING_ART_MOST)
+	var key := String(item.get("art", ""))
+	var art := ObjectPicture.width_for(key, art_height(narrow), V.THING_ART_MOST) if key != "" else 0.0
 	var warn := _wide_of(String(item.get("warn", "")), LookStyle.text_font(), V.THING_WARN_SIZE)
 	return maxf(maxf(art, _caption_width(words[0], item)), maxf(warn, V.THING_MIN_WIDTH))
 
 
-## Stand `items` from the row's left edge, `room` px wide.
-func show_things(items: Array, narrow: bool, room: float) -> void:
+## `items` split into pages that each fit `space` px.
+static func pages(items: Array, narrow: bool, space: float) -> Array:
+	var out: Array = []
+	var used := 0.0
+	for item: Dictionary in items:
+		var wide := slot_width(item, narrow)
+		if out.is_empty() or used + wide > space:
+			out.append([])
+			used = 0.0
+		(out.back() as Array).append(item)
+		used += wide + V.THING_GAP
+	return out
+
+
+## The px `items` take side by side.
+static func row_width(items: Array, narrow: bool) -> float:
+	var total := 0.0
+	for item: Dictionary in items:
+		total += slot_width(item, narrow) + (V.THING_GAP if total > 0.0 else 0.0)
+	return total
+
+
+## Stand `items` from the row's left edge, `room` px wide; without `warns` no line is kept under the captions.
+func show_things(items: Array, narrow: bool, room: float, warns: bool = true) -> void:
 	_narrow = narrow
 	_tag.visible = false
-	var height := V.THING_CAPTION_ROW + V.THING_WARN_ROW + art_height(narrow)
+	var height: float = V.THING_CAPTION_ROW + (V.THING_WARN_ROW if warns else 0) + art_height(narrow)
 	size = Vector2(room, height)
 	while _things.size() < items.size():
 		var thing := Thing.new()
@@ -127,7 +152,8 @@ func tag_text() -> String:
 
 func _look(thing: Thing, on: bool) -> void:
 	var words := String(thing.item.get("hover", ""))
-	thing.set_lit(on and thing.openable)
+	thing.set_lit((on and thing.openable) or bool(thing.item.get("lit", false)))
+	looked.emit(String(thing.item.get("id", "")), on)
 	if not on or not thing.openable or words == "":
 		_tag.visible = false
 		return
@@ -217,6 +243,7 @@ class Thing:
 		tooltip_text = String(data.get("tooltip", ""))
 		if ThingsRow._wide_of(whole, LookStyle.text_font(), V.THING_CAPTION_SIZE) > V.THING_NAME_MOST:
 			tooltip_text = HudFormat.join_tooltip_lines([whole, tooltip_text] as Array[String])
+		picture.set_lit(bool(data.get("lit", false)) or (openable and is_looked_at()))
 		picture.faded = bool(data.get("dim", false))
 		picture.position = Vector2.ZERO
 		picture.show_art(String(data.get("art", "")), Vector2(box.x, art_tall))
@@ -244,6 +271,8 @@ class Thing:
 			labels[index].position = Vector2(at, art_tall)
 			labels[index].size = Vector2(widths[index], V.THING_CAPTION_ROW)
 			at += widths[index] + V.THING_CAPTION_GAP
+		_figure.add_theme_color_override("font_color",
+			LookStyle.DANGER if bool(data.get("danger_figure", false)) else LookStyle.INK)
 		_warn.text = String(data.get("warn", ""))
 		_warn.visible = _warn.text != ""
 		_warn.add_theme_color_override("font_color",

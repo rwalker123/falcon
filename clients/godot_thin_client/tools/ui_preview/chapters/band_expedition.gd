@@ -3226,7 +3226,7 @@ func _expedition_kit_states() -> void:
 	await h._save("expedition_kit_ranging")
 	var sheet: Control = _scout_sheet()
 	h._assert_hud("the scout sheet mounts in the band's own drawer",
-		sheet != null and String(sheet.get_meta(HudWidgets.VERB_FORM_META, ""))
+		sheet != null and Readout.verb_form_mission(h)
 			== HudComposeVocab.COMPOSE_MISSION_SCOUT)
 	h._assert_hud("the scout launch sheet mounts a kit picker at all",
 		Q.find_meta_node(sheet, KitRoster.KIT_PICKER_META) != null)
@@ -3429,6 +3429,12 @@ func _expedition_sight_clause(tiles: float) -> String:
 ## expectation re-derived through the builder under test asserts nothing about what was rendered.
 ## (`compose_rungs.gd` carries the same reader for the hunt sheets; a chapter owns the query it uses.)
 func _picker_entries(surface: Node) -> Array:
+	if surface is BandFormView:
+		# The spinner withholds none: it steps every kit the block counts.
+		var offered: Array = []
+		for _index in int(Readout.form_block(h, "kit").get("count", 0)):
+			offered.append({"disabled": false})
+		return offered
 	var picker := Q.find_meta_node(surface, KitRoster.KIT_PICKER_META) as OptionButton
 	var rows: Array = []
 	if picker == null:
@@ -3444,6 +3450,9 @@ func _picker_entries(surface: Node) -> Array:
 ## mounted. **It is a `RichTextLabel` on this job** (the gear clause is quiet and only the shortfall
 ## run is tinted), so `get_parsed_text` is what strips the bbcode; `""` when no hint rendered at all.
 func _kit_hint_text(surface: Node) -> String:
+	# On the form the gear line is the kit's hover.
+	if surface is BandFormView:
+		return String(Readout.form_block(h, "kit").get("tooltip", ""))
 	var node := Q.find_meta_node(surface, KitRoster.KIT_HINT_META)
 	if node is RichTextLabel:
 		return (node as RichTextLabel).get_parsed_text()
@@ -3468,7 +3477,7 @@ func _open_scout_sheet(band: Dictionary) -> void:
 
 ## The Scout sheet as mounted in the band's drawer, or `null`.
 func _scout_sheet() -> Control:
-	return Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) as Control
+	return Readout.verb_form(h)
 
 func _expedition_command_line() -> String:
 	var confirm := Q.find_meta_node(_scout_sheet(),

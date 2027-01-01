@@ -8,6 +8,11 @@ extends Control
 
 signal action_requested(action: Dictionary, source: Control)
 signal closed
+## The map's work groups for the band it has selected (`MapView.work_groups_changed`).
+signal work_groups_given(data: Dictionary)
+## A work group looked at (`""` for none) and one pinned by a press, which the map draws.
+signal work_kind_looked(kind_id: String)
+signal work_kind_pinned(kind_id: String)
 
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 const HudJobVocabRef = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
@@ -56,6 +61,7 @@ var _close: Button = null
 var _columns: Array[Column] = []
 var _things: ThingsRow = null
 var _job: JobRow = null
+var _band_row: BandRow = null
 
 
 func _init() -> void:
@@ -193,6 +199,7 @@ func _layout_model() -> void:
 	_set_columns(_model.get("columns", []), int(_model.get("page", 0)), int(_model.get("pages", 1)))
 	_set_things(things)
 	_set_job(String(_model.get(V.LAYOUT, "")) == V.LAYOUT_JOB)
+	_set_band(String(_model.get(V.LAYOUT, "")) == V.LAYOUT_CREW)
 	# A press on the panel never takes the keyboard from the map; a thing is reached by it, and lets go
 	# after a mouse press.
 	for node: Node in _content.find_children("*", "BaseButton", true, false):
@@ -225,6 +232,35 @@ func _set_job(shown: bool) -> void:
 	_job.visible = shown
 	_job.position = Vector2(_text_left, HudJobVocabRef.PARTS_TOP)
 	_job.show_parts(_model.get("parts", []) if shown else [], _text_width)
+
+
+func set_work_groups(data: Dictionary) -> void:
+	work_groups_given.emit(data)
+
+
+func _set_band(shown: bool) -> void:
+	if _band_row == null:
+		_band_row = BandRow.new()
+		_band_row.pressed.connect(func(action: Dictionary, source: Control) -> void:
+			action_requested.emit(action, source))
+		_band_row.looked.connect(func(kind_id: String, on: bool) -> void:
+			work_kind_looked.emit(kind_id if on else ""))
+		_content.add_child(_band_row)
+	_band_row.visible = shown
+	if not shown:
+		return
+	_band_row.position = Vector2(_text_left, HudJobVocabRef.PARTS_TOP)
+	var paged := _band_row.show_band(_model.get(V.GROUPS, []), _model.get(V.STATS, {}),
+		int(_model.get("page", 0)), _text_width)
+	# The row stands on the foot a job's parts stand on.
+	_band_row.position.y = HudJobVocabRef.PARTS_TOP + HudJobVocabRef.PARTS_HEIGHT - _band_row.size.y
+	if int(paged["pages"]) > 1:
+		_set_pager(int(paged["page"]), int(paged["pages"]))
+		_pager.position = _band_row.position + _band_row.pager_at()
+
+
+func band_row() -> BandRow:
+	return _band_row
 
 
 func job_row() -> JobRow:

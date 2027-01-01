@@ -414,6 +414,8 @@ func _ready() -> void:
     # Wire HUD reference to MapView for embedded minimap (must happen before first snapshot)
     if map_view != null and map_view.has_method("set_hud_reference") and hud != null:
         map_view.call("set_hud_reference", hud)
+    if map_view != null and map_view.has_signal("work_groups_changed") and hud != null:
+        wire_work_groups(hud, map_view)
 
     # Deliberately apply NO initial snapshot: the map/HUD stay blank behind the loading overlay
     # until the new world's first full snapshot arrives (see the _process reveal gate).
@@ -4133,16 +4135,22 @@ static func push_hud_strip(hud_layer: Node, id: StringName, edge: int, size: flo
     if hud_layer.has_method("set_layout_reservation"):
         hud_layer.call("set_layout_reservation", id, edge, size)
 
+## Wire the map's work overlay to the band's panel. A `static` so a harness wires the same. (The eye
+## among the small map's controls wires itself, in `OverlayPicker`.)
+static func wire_work_groups(hud_node: Node, map: Node) -> void:
+    var panel := hud_node.get_node_or_null("LandPanel") as LandPanel
+    if panel != null:
+        map.connect("work_groups_changed", panel.set_work_groups)
+        panel.work_kind_looked.connect(Callable(map, "hover_work_kind"))
+        panel.work_kind_pinned.connect(Callable(map, "pin_work_kind"))
+
 ## Hand a new screen layout to the two surfaces outside the HUD's layer: the map (what it centres in,
-## what covers it, where its work bar stands) and the events. A `static` so a harness wires the same.
+## what covers it) and the events. A `static` so a harness wires the same.
 static func forward_screen_layout(layout: ScreenLayoutController, map: Node, dock: Node) -> void:
     if layout == null:
         return
     if map != null and map.has_method("set_clear_rect"):
         map.call("set_clear_rect", layout.rect(ScreenLayout.CLEAR), layout.covered_rects())
-    if map != null and map.has_method("set_work_bar_room"):
-        map.call("set_work_bar_room", layout.work_bar_room(), layout.panel_drawn(),
-            layout.rect(ScreenLayout.CORNER), layout.card_shown())
     if dock != null and dock.has_method("set_layout"):
         dock.call("set_layout", layout.rect(ScreenLayout.EVENTS), layout.is_small(),
             layout.card_over_events() or layout.big_open())

@@ -275,7 +275,7 @@ func _press_goods(meta: String, good: String, shift: bool = false) -> void:
 	if control == null:
 		h._assert_hud("goods: %s has a `%s` press" % [good, meta], false)
 		return
-	_scroll_of(control).ensure_control_visible(control)
+	_jobs().view.show_control(control)
 	await h._settle()
 	await _click(_meta_of(meta, good), shift)
 
@@ -660,7 +660,7 @@ func _full_list() -> void:
 		not dimmed.has("hide") and not dimmed.has("pitch") and not dimmed.has("salt") and dimmed.size() == goods.size() - 4)
 	var target := String(rest[rest.size() / 2])
 	var less := _meta_of("store_goal_less", target)
-	_scroll_of(less).ensure_control_visible(less)
+	_jobs().view.show_control(less)
 	await h._settle()
 	var kept := _scroll_of(less).scroll_vertical
 	_lines = []
@@ -852,8 +852,9 @@ func _sizes() -> void:
 		var rows := _metas("store_goal_row")
 		var last := rows[rows.size() - 1] as Control
 		var scroll := _scroll_of(last)
-		h._assert_hud("%s: a long list scrolls" % tag, scroll.get_v_scroll_bar().max_value > scroll.size.y)
-		scroll.ensure_control_visible(last)
+		h._assert_hud("%s: a long list is read in pages, with no scroll bar (%d)" % [tag, _jobs().view.pages()],
+			_jobs().view.pages() > 1 and not scroll.get_v_scroll_bar().is_visible_in_tree())
+		_jobs().view.show_control(last)
 		await h._settle()
 		h._assert_hud("%s: and its last good can be reached" % tag, scroll.get_global_rect().grow(1.0).encloses(last.get_global_rect()))
 		h._assert_hud("%s: the big view lies inside the window" % tag,

@@ -246,7 +246,7 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("family_limit_split")
 	var sheet := _workers_tooltip()
-	h._assert_band_panel("family limit: the Workers tooltip states the lines each half holds (`4 → 2`; %s)"
+	h._assert_band_panel("family limit: the picture's tooltip states the lines each half holds (`4 → 2`; %s)"
 			% sheet.replace("\n", " | "),
 		sheet.contains("families 4 → 2") and sheet.contains("2 families"))
 	h._assert_band_panel("family limit: …the family-limit line prices both halves (`200 · home 400`)",
@@ -278,25 +278,25 @@ func run(harness) -> void:
 	FactionNames.reset()
 	await h._pin_canvas(start_canvas)
 
-## The split sheet's readouts ride the tooltip on its `Workers` key label (a Label tooltip is only
-## live with a non-ignore mouse filter, which is asserted along with the text).
+## The split form's readouts ride the tooltip on its parties' pictures (a tooltip is only live with a
+## non-ignore mouse filter, which is how the control is found).
 func _workers_tooltip() -> String:
-	var label := _find_workers_label(h._sheet_root())
-	if label == null:
-		h._fail("family limit: the split sheet has no `%s` key label" % HudComposeVocab.SPLIT_STEPPER_LABEL)
-		return ""
-	h._assert_band_panel("family limit: the Workers label can show its tooltip",
-		label.mouse_filter == Control.MOUSE_FILTER_STOP)
-	return label.tooltip_text
+	var tip := _live_tooltip(h._sheet_root())
+	if tip == "":
+		h._fail("family limit: the split form has no picture whose tooltip states the new band")
+	return tip
 
-func _find_workers_label(node: Node) -> Label:
-	if node is Label and (node as Label).text == HudComposeVocab.SPLIT_STEPPER_LABEL:
-		return node as Label
+func _live_tooltip(node: Node) -> String:
+	var control := node as Control
+	if control != null and control.is_visible_in_tree() \
+			and control.mouse_filter != Control.MOUSE_FILTER_IGNORE \
+			and control.tooltip_text.contains("The new band: "):
+		return control.tooltip_text
 	for child in node.get_children():
-		var found := _find_workers_label(child)
-		if found != null:
+		var found := _live_tooltip(child)
+		if found != "":
 			return found
-	return null
+	return ""
 
 ## Every visible Label's text on the sheet (tooltips are not text, so this is what is DRAWN).
 func _sheet_visible_labels() -> String:

@@ -81,8 +81,8 @@ const LEGEND_TOOLTIP_FORMAT := "Legend — %s"
 ## uncovered glyph draws as a two-pixel stub with no error.
 const LAYERS_GLYPH := "☰"
 const LAYERS_TOOLTIP := "Map layers"
-## How many buttons the bar holds — the channel menu, the legend, the map layers.
-const BUTTON_COUNT := 3
+## How many buttons the bar holds — the eye, the channel menu, the legend, the map layers.
+const BUTTON_COUNT := 4
 ## The whole bar's width, which is what `MinimapPanel` reserves on the border for it.
 const BAR_WIDTH := float(BUTTON_COUNT) * BUTTON_SIZE + float((BUTTON_COUNT - 1) * BUTTON_GAP)
 
@@ -178,11 +178,21 @@ var _legend: Dictionary = {}
 ## True while the picker's own `set_overlay_channel` is running, so the legend signal that call emits
 ## does not run the ADOPT branch against the picker's own echo.
 var _syncing: bool = false
+var _eye_button: Button = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", BUTTON_GAP)
 	custom_minimum_size = Vector2(BAR_WIDTH, BUTTON_SIZE)
+
+	# The eye: held, the map shows without the work overlay.
+	_eye_button = _build_button("WorkEyeButton", HudWorkTrailsVocab.EYE_TOOLTIP)
+	_eye_button.text = HudWorkTrailsVocab.EYE_GLYPH
+	_eye_button.disabled = true
+	_eye_button.button_down.connect(_hold_work_overlay.bind(true))
+	_eye_button.button_up.connect(_hold_work_overlay.bind(false))
+	add_child(_eye_button)
+	_paint_eye()
 
 	_channel_button = _build_button("OverlayChannelButton", CHANNEL_TOOLTIP)
 	_channel_button.text = CHANNEL_GLYPH
@@ -198,6 +208,19 @@ func _ready() -> void:
 	_layers_button.text = LAYERS_GLYPH
 	_layers_button.pressed.connect(toggle_layers)
 	add_child(_layers_button)
+
+func _hold_work_overlay(held: bool) -> void:
+	if _map_view != null and _map_view.has_method("hold_work_overlay_hidden"):
+		_map_view.call("hold_work_overlay_hidden", held)
+
+func _on_work_groups_changed(_data: Dictionary) -> void:
+	_paint_eye()
+
+func _paint_eye() -> void:
+	if _eye_button == null:
+		return
+	_eye_button.disabled = _map_view == null or not _map_view.has_method("has_work_overlay") \
+		or not bool(_map_view.call("has_work_overlay"))
 
 func _build_button(node_name: String, tooltip: String) -> Button:
 	var button := Button.new()
@@ -222,6 +245,8 @@ func set_map_view(view: Node) -> void:
 			_map_view.disconnect("overlay_channels_ingested", _on_overlay_channels_ingested)
 		if _map_view.has_method("note_channel_picked") and channel_picked.is_connected(_map_view.note_channel_picked):
 			channel_picked.disconnect(_map_view.note_channel_picked)
+		if _map_view.is_connected("work_groups_changed", _on_work_groups_changed):
+			_map_view.disconnect("work_groups_changed", _on_work_groups_changed)
 	_map_view = view
 	if _map_view == null:
 		_roster = []
@@ -234,6 +259,9 @@ func set_map_view(view: Node) -> void:
 		_map_view.connect("overlay_channels_ingested", _on_overlay_channels_ingested)
 	if _map_view.has_method("note_channel_picked"):
 		channel_picked.connect(_map_view.note_channel_picked)
+	if _map_view.has_signal("work_groups_changed"):
+		_map_view.connect("work_groups_changed", _on_work_groups_changed)
+	_paint_eye()
 	if _map_view.has_method("current_overlay_legend"):
 		_legend = _map_view.call("current_overlay_legend")
 	# ADOPT on attach, never re-assert: the MapView may already be painting a channel (a harness

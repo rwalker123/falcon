@@ -88,6 +88,8 @@ signal diplomacy_command_requested(payload: Dictionary)
 # The warn-off work panel's form (this controller built as the panel's form host, `become_warn_form_host`): its draft changed
 # and it must be drawn again, or it was sent and the draft is cleared.
 signal warn_form_changed
+## The open Scout, Trade or Split form changed, opened or closed (`BandFormController` redraws it).
+signal form_changed
 ## The Peoples row or the waiting line asked for the "Shared sites" screen: the people, and a place `{}` or the dealing's.
 signal warn_places_requested(people: int, source: Dictionary)
 signal warn_form_sent
@@ -6237,7 +6239,6 @@ func _on_recall_all_parties_pressed(parties: Array) -> void:
 ## the order. `✕` is the only way back.
 func _build_compose_sheet(band: Dictionary, idle: int) -> VBoxContainer:
     var mission := _compose.verb_mission()
-    var is_trade := mission == HudComposeVocab.COMPOSE_MISSION_TRADE
     var is_station := mission == HudComposeVocab.COMPOSE_MISSION_STATION
     var is_dealing := mission == HudDealingsVocab.COMPOSE_MISSION_DEALING
     var is_treaty := mission == HudDealingsVocab.COMPOSE_MISSION_TREATY
@@ -6245,12 +6246,7 @@ func _build_compose_sheet(band: Dictionary, idle: int) -> VBoxContainer:
     var sheet := HudWidgets.make_zone_block()
     var head := HBoxContainer.new()
     var title := Label.new()
-    title.text = HudComposeVocab.COMPOSE_TITLE_SCOUT
-    if is_trade:
-        title.text = HudComposeVocab.COMPOSE_TITLE_TRADE
-    elif mission == HudComposeVocab.COMPOSE_MISSION_SPLIT:
-        title.text = HudComposeVocab.COMPOSE_TITLE_SPLIT
-    elif is_station:
+    if is_station:
         title.text = HudComposeVocab.STATION_TITLE_FORMAT % _station_host_label()
     elif is_dealing:
         title.text = _dealing_sheet_title()
@@ -6261,9 +6257,6 @@ func _build_compose_sheet(band: Dictionary, idle: int) -> VBoxContainer:
     title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     head.add_child(title)
     sheet.add_child(head)
-    if is_trade:
-        _fill_trade_compose_sheet(sheet, band, idle)
-        return sheet
     if is_station:
         _fill_station_compose_sheet(sheet, band, idle)
         return sheet
@@ -6276,156 +6269,7 @@ func _build_compose_sheet(band: Dictionary, idle: int) -> VBoxContainer:
     if is_warn:
         _fill_warn_sheet(sheet, band, idle)
         return sheet
-    if mission == HudComposeVocab.COMPOSE_MISSION_SPLIT:
-        _fill_split_compose_sheet(sheet, band)
-        return sheet
-    # SCOUT — TWO inputs: how many go, and what they carry. The destination is not on the sheet: Send
-    # arms the tile pick, and the map click on the destination commits.
-    #
-    # **THE KIT IS A REAL QUESTION HERE, and until the ranging kit existed it was not asked at all** —
-    # the launch stamped the hunt job's default on the party and the player never saw it. A
-    # provisioned party drains its larder every turn and is the only party in the game that has to
-    # REPLACE what it eats out of contact with its band, which it does by gathering off the stands it
-    # passes and, only if that was not enough, by taking the game it meets. One kit arms both halves,
-    # so what is picked here decides how far the party can range before it starves
-    # (`KitRoster.JOB_EXPEDITION`).
-    #
-    # **THE CEILING IS THE BAND'S IDLE WORKERS**, as it is on all three launch verbs: the sim carries no
-    # rules cap on party size, and `max_expedition_party_size` — which nothing here reads — echoed how
-    # far the retired estimate tables were sampled, never a limit anyone may send under.
-    var party_max := idle
-    _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
-    sheet.add_child(HudWidgets.build_party_stepper_row(_send_expedition_count, party_max,
-        func(n: int) -> void:
-            _send_expedition_count = clampi(n, HudConst.WORKER_STEP, party_max)
-            rerender()))
-    sheet.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.COMPOSE_OF_IDLE_FORMAT % idle))
-    # **THE KIT ROW SITS BETWEEN THE STEPPER AND THE HINT**, the rule every other sheet and role card
-    # follows: a kit describes the crew, so its row goes with the crew.
-    #
-    # ⛔ **NO QUARRY IS PASSED, AND THAT IS THE POINT RATHER THAN AN OMISSION.** A herd's job greys a
-    # kit that cannot hurt the chosen animal and derive a per-quarry default from it; a scouting party
-    # does not know what it will meet, so no kit is ever withheld here — the choice is a bet on the
-    # terrain being walked into, not a solved answer. `KitRoster.kit_offer` withholds nothing on a job
-    # that is not `hunt`, so the empty quarry below is the whole of the mechanism.
-    var kits := _band_labor.kits()
-    var default_kit := _band_labor.default_kit_id(KitRoster.JOB_EXPEDITION)
-    # The pick is PER BAND (`_role_kit_key`): the parties zone cycles bands, and a per-job key alone
-    # would carry a choice made for one band's party onto every other band's sheet.
-    var kit_id := KitRoster.resolve_selection(kits, KitRoster.JOB_EXPEDITION, default_kit,
-        _composed_role_kit_id(band, KitRoster.JOB_EXPEDITION))
-    _mount_kit_row(sheet, kits, KitRoster.JOB_EXPEDITION, kit_id, default_kit, band,
-        func(picked: String) -> void:
-            _role_kit_ids[_role_kit_key(band, KitRoster.JOB_EXPEDITION)] = picked
-            rerender(),
-        {}, "", _send_expedition_count)
-    sheet.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.SEND_EXPEDITION_HINT))
-    # **THE PACK AND WHAT IT IS FOR** (early diplomacy): an optional load for the first strangers the party
-    # meets, drawn off the band's stores by the SHIPMENT'S OWN picker, and the order that says what to do
-    # with it -- keep it (the default), give it, or offer it. Give and offer need something to hand over, so
-    # either one with an empty pack is refused here, with its reason, rather than by the server's.
-    sheet.add_child(_build_strangers_row())
-    var pack_rows := _mount_cargo_picker(sheet, band, HudDealingsVocab.SCOUT_PACK_SECTION)
-    var pack_lines := _trade_manifest_lines(pack_rows)
-    var strangers := _strangers_order
-    var workers := _send_expedition_count
-    if strangers != HudDealingsVocab.STRANGERS_KEEP and pack_lines.is_empty():
-        sheet.add_child(_blocked_send_button(HudComposeVocab.SEND_EXPEDITION_BUTTON,
-            HudDealingsVocab.SCOUT_STRANGERS_NEEDS_PACK))
-        sheet.add_child(_blocked_reason_label(HudDealingsVocab.SCOUT_STRANGERS_NEEDS_PACK))
-        return sheet
-    sheet.add_child(_build_verb_send(HudComposeVocab.COMPOSE_MISSION_SCOUT,
-        HudComposeVocab.SEND_EXPEDITION_BUTTON, HudComposeVocab.SEND_EXPEDITION_HINT,
-        HudWidgets.SEND_EXPEDITION_CONFIRM_META,
-        func() -> void:
-            _targeting.begin_verb_pick(band, HudComposeVocab.COMPOSE_MISSION_SCOUT,
-                func(target: Dictionary) -> String:
-                    var tile: Vector2i = target.get(TargetingController.PICK_TILE_KEY,
-                        ComposeState.VERB_NO_TARGET)
-                    close_verb_form()
-                    # `Main._kit_token` omits the kit tail when the pick equals the job default,
-                    # which is why the default travels beside it.
-                    _targeting.send_expedition_to(band, workers, tile, kit_id, default_kit,
-                        strangers, pack_lines)
-                    return TargetingController.PICK_COMMITTED)))
     return sheet
-
-## **THE SEND ARMS THE MAP PICK** (issue #529). A verb's sheet is filled in on the band's own drawer and
-## its target is the LAST step: the send button arms the pick with the sheet's values captured, the
-## sheet stays open, and the valid click commits. The button is a TOGGLE drawn `armed` while its pick is
-## up, so the sheet itself says the pick is waiting; pressing it again takes the pick down.
-##
-## **THE CAPTURE IS RE-TAKEN ON EVERY RENDER WHILE ARMED** — `arm` runs again, and the controller swaps
-## the pick's callables in place (`TargetingController.begin_verb_pick` on a pick
-## already armed for this verb) — so a stepper tick or a kit switch while the pick is up changes what
-## the click sends.
-func _build_verb_send(mission: String, face: String, tooltip: String, meta: String,
-        arm: Callable) -> Button:
-    var armed := _targeting.is_verb_pick_armed(mission)
-    if armed:
-        arm.call()
-    var confirm := Button.new()
-    confirm.text = face
-    confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    confirm.toggle_mode = true
-    confirm.button_pressed = armed
-    confirm.tooltip_text = tooltip
-    confirm.set_meta(meta, true)
-    HudStyle.apply_button(confirm, HudComposeVocab.VERB_SEND_ARMED_STYLE if armed
-        else HudComposeVocab.VERB_SEND_STYLE)
-    confirm.pressed.connect(func() -> void:
-        if _targeting.is_verb_pick_armed(mission):
-            _targeting.disarm_verb_picks()
-        else:
-            arm.call()
-        rerender())
-    return confirm
-
-## **The SPLIT form** (`docs/plan_band_fission.md` §Q6) — one stepper and one button.
-##
-## **THE PLAYER PICKS ONE NUMBER HERE, AND THE GEAR IS PICKED SOMEWHERE ELSE.** The share the worker
-## count implies still divides the people, the larder and the material by itself; those readouts ride
-## the tooltip on the `Hands` label (`_split_tooltip`) so the sheet stays two controls tall. What the
-## worker count no longer settles is the new band's OUTFIT: since the per-band loadout arc a split
-## opens an outfitting window on the splinter, standing at the proportional take it was just handed
-## and revisable until the turn advances (`.claude/rules/client/starting-loadout.md`). The tooltip's
-## last line says where the other question is answered.
-func _fill_split_compose_sheet(sheet: VBoxContainer, band: Dictionary) -> void:
-    var pool := _split_worker_pool(band)
-    _split_workers = clampi(_split_workers, HudConst.WORKER_STEP, pool)
-    sheet.add_child(HudWidgets.build_party_stepper_row(_split_workers, pool,
-        func(n: int) -> void:
-            _split_workers = clampi(n, HudConst.WORKER_STEP, pool)
-            rerender(),
-        HudComposeVocab.SPLIT_STEPPER_LABEL, HudComposeVocab.SPLIT_AT_MAX_REASON,
-        _split_tooltip(band, pool)))
-
-    # **THE FLOORS COME FROM THE SIM, THE SENTENCE IS THE CLIENT'S.** The sheet moves a stepper, so a
-    # published verdict would need one field per possible composition; what crosses the wire is the
-    # pair of thresholds (`SPLIT_MIN_WORKERS_KEY` / `SPLIT_PARENT_MIN_WORKERS_KEY`), never a copy of
-    # the rule. Both are checked and BOTH are reported — fixing one otherwise just reveals the other.
-    # A refusal is the button's tooltip and the line under it.
-    var blocked := split_blocked_reason(band, _split_workers, pool)
-    var confirm := Button.new()
-    confirm.text = HudComposeVocab.SPLIT_BAND_BUTTON
-    confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    HudStyle.apply_button(confirm, "primary")
-    confirm.disabled = blocked != ""
-    confirm.tooltip_text = blocked if confirm.disabled else HudComposeVocab.SPLIT_BAND_HINT
-    if not confirm.disabled:
-        confirm.pressed.connect(func() -> void:
-            var workers := _split_workers
-            close_verb_form()
-            _on_split_band_pressed(band, workers))
-    sheet.add_child(confirm)
-    if blocked != "":
-        sheet.add_child(_blocked_reason_label(blocked))
-
-## Why a send button is dim, printed under it.
-func _blocked_reason_label(reason: String) -> Label:
-    var why := HudWidgets.alloc_hint_label(reason)
-    why.add_theme_color_override("font_color", HudStyle.WARN)
-    return why
 
 ## **THE SPLIT'S READOUTS, as the `Hands` label's tooltip** — plain text, one fact per line: the
 ## share, the new band, the home band after, the family limit (+ its warning) where the people is
@@ -6514,155 +6358,11 @@ func split_blocked_reason(band: Dictionary, workers: int, pool: int) -> String:
         lines.append(HudComposeVocab.SPLIT_BLOCKED_PARENT_TOO_SMALL % [remaining, min_parent])
     return HudComposeVocab.SPLIT_BLOCKED_SEPARATOR.join(lines)
 
-## Mount the kit row where a sheet wants it — a no-op when the roster offers this job no kit at all,
-## so a sheet rendered before the first snapshot (or against a world whose roster does not cover the
-## verb) is byte-identical to what it was before the picker existed.
-##
-## `quarry` / `prefix` are what a kit's greying is resolved against (`KitRoster.kit_offer`).
-## **`crew` IS THE PARTY STEPPER ABOVE IT**, handed on so the hint can state how far the band's gear
-## reaches into the party being composed. A caller with none keeps the pre-clause line.
-func _mount_kit_row(sheet: VBoxContainer, kits: Array, job: String, kit_id: String,
-        default_kit: String, band: Dictionary, on_pick: Callable, quarry: Dictionary = {},
-        prefix: String = "", crew: int = KitRoster.KIT_CREW_UNCOMPOSED) -> void:
-    var row := KitRoster.build_kit_row(kits, job, kit_id, default_kit, band, on_pick, quarry, prefix,
-        HudComposeVocab.COMPOSE_FIELD_KIT, false, crew)
-    if row != null:
-        sheet.add_child(row)
-
 ## BBCode's text alone — a tooltip renders tags literally.
 static func _plain_text(bbcode: String) -> String:
     var tags := RegEx.new()
     tags.compile(BBCODE_TAG_PATTERN)
     return tags.sub(bbcode, "", true)
-
-## **THE SHIPMENT FORM** (arc #527, issue #517, reworked to the approved prototype): `To` → PORTERS →
-## the PACK meter → CARGO, one row per good → Send, and its reasons while it is greyed.
-##
-## **IT SHARES NO FIELD WITH THE HUNT FORM, which is why it is a mission and not a mode of one.** No
-## quarry, no floor, no policy picker, no trip forecast: what a shipment needs to know is who it is
-## for, how many hands carry it and what goes in the packs. Every one of those is a control the hunt
-## grammar has nowhere to put, and every hunt control is a lever `send_trade_expedition` cannot carry.
-##
-## **THE TIE IS THE GATE, AND THE FORM TEACHES IT.** A destination is a band this one holds a live
-## connection with; a PARKED tie (strength 0 — "we know such a people exist and have no current
-## dealings") is listed DISABLED with that as its reason rather than hidden, because the thing the
-## player has to learn is that the tie is what gates trade, not that some bands are missing.
-##
-## **THE DESTINATION IS REMEMBERED, NEVER SEEN.** A connection can only ever grant `Discovered`
-## (`.claude/rules/core_sim/connections.md` → the keystone), so the position under the picker is
-## where they WERE and the walk quoted from it wears a `≈`. A remembered band behaves exactly like a
-## remembered herd, which the player has already been taught by every herd that moved.
-##
-## **THE MASS METER IS A COURTESY, NOT THE AUTHORITY.** `send_trade_expedition` refuses an over-cap
-## manifest and its refusal names both numbers; this meter exists so the player never meets it. Both
-## terms come off the wire (`carry_per_worker`,
-## `carry_fodder_weight`, and each material's catalogue `carry_weight`) — a lever typed
-## here would be one config edit from a meter that disagrees with the refusal it exists to prevent.
-##
-## **THE CARRY NUMBER ARRIVES RESOLVED, AND THAT IS WHY THIS SHEET MAY HOLD THE EXPRESSION AT ALL**
-## (issue #626). `carry_per_worker` is not a config lever: it is the sim's own answer
-## to *"what does one worker on this shipment carry"*, with whatever carry depends on already applied.
-## The only part of the rule this client owns is the multiplication by the party, so when a cart, a
-## wagon or a road grade enters the model the published number moves and nothing here is edited. The
-## two cargo weights beside it ARE verbatim levers, deliberately — what a unit of hay or hide costs in
-## pack space is a property of the goods, not of who is carrying them.
-func _fill_trade_compose_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> void:
-    var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
-    if _band_labor.known_bands(band_id).is_empty():
-        # Visible-and-disabled-with-its-reason: a shipment needs a band to go to, and a people that has
-        # met nobody else has nobody the pick could accept. The sentence says how a band becomes known,
-        # because that is the action the player has to take and no control on this sheet can take it.
-        sheet.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.COMPOSE_DESTINATION_NO_TIES))
-        sheet.add_child(_blocked_trade_send(HudComposeVocab.COMPOSE_DESTINATION_NO_TIES))
-        return
-    # **THE DESTINATION IS PICKED ON THE MAP, AND IT IS WHAT THE SEND WAITS FOR.** While this sheet is
-    # open the map rings every band the PEOPLE knows (`TargetingController.set_preselect`) -- visible ones
-    # where they stand, remembered ones at the freshest sighting any of its bands holds -- and a click on
-    # one sets it here without committing or selecting. Re-resolved LIVE each render: a band the people
-    # no longer knows drops the destination.
-    _targeting.set_preselect(band, HudComposeVocab.COMPOSE_MISSION_TRADE,
-        func(target: Dictionary) -> void:
-            _set_trade_destination(int(target.get(TargetingController.PICK_DESTINATION_KEY,
-                HudConst.NO_BAND_ID))))
-    var known := _band_labor.people_last_known(_trade_destination)
-    if _trade_destination == band_id or known.is_empty():
-        _trade_destination = HudConst.NO_BAND_ID
-    sheet.add_child(_build_trade_destination_row(band, _trade_destination, known))
-    # **HOW IT IS SENT** (early diplomacy): a gift, an offer, or -- where the sim published a standing
-    # link between this band and the destination -- a proposed trade. The link is never derived here.
-    _settle_trade_mode(band)
-    sheet.add_child(_build_trade_mode_row(band))
-    # **THE PORTERS ARE THE CAP'S OTHER TERM**, so they are settled before the manifest is priced. The
-    # ceiling is the band's IDLE WORKERS and nothing else: the sim carries no rules cap on party size,
-    # and a shipment's own bound is the pack below rather than a head count.
-    var party_max: int = maxi(idle, HudConst.WORKER_STEP)
-    _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
-    sheet.add_child(HudWidgets.build_party_stepper_row(_send_expedition_count, party_max,
-        func(n: int) -> void:
-            _send_expedition_count = clampi(n, HudConst.WORKER_STEP, party_max)
-            rerender(),
-        HudComposeVocab.TRADE_PORTERS_LABEL, HudComposeVocab.TRADE_PORTERS_AT_MAX_REASON))
-    sheet.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.TRADE_PORTERS_SUB_FORMAT % [
-        _send_expedition_count, idle, HudCraftingVocab.BATCH_AMOUNT_FORMAT
-            % float(band.get("carry_per_worker", 0.0))]))
-    var proposing := _trade_mode == HudDealingsVocab.TRADE_MODE_PROPOSE
-    # **A SMALLER PARTY TRIMS THE LOAD, IT DOES NOT REFUSE IT.** Fewer porters can leave the pack
-    # over-full, so the manifest is fitted from the bottom up before it is priced -- inside the picker.
-    var rows := _mount_cargo_picker(sheet, band,
-        HudDealingsVocab.TRADE_YOU_GIVE_SECTION if proposing else HudComposeVocab.COMPOSE_CARGO_SECTION)
-    var mass := _trade_manifest_mass(band, rows)
-    var cap := _trade_carry_cap(band)
-    if proposing:
-        # The other side of the bargain: what we ask for. It is the other people's to hold, so it has
-        # no ceiling but the pack. A proposal may give nothing (a request), but must ask for something:
-        # goods for nothing are the Gift mode's.
-        sheet.add_child(HudWidgets.alloc_section_label(HudDealingsVocab.TRADE_YOU_ASK_SECTION))
-        _mount_leg_editor(sheet, _propose_ask, band, HudDealingsVocab.TRADE_ASK_EMPTY)
-    elif rows.is_empty():
-        sheet.add_child(_blocked_trade_send(HudComposeVocab.COMPOSE_CARGO_NO_STORES))
-        return
-    # **THE SEND SAYS EVERY REASON IT IS OFF, ON ITS HOVER AND UNDER IT.** One clause per failed
-    # condition; over-cap stays as a guard behind the fit above, which leaves it unreachable in play.
-    var reasons := PackedStringArray()
-    if _trade_destination == HudConst.NO_BAND_ID:
-        reasons.append(HudDealingsVocab.TRADE_PROPOSE_NEEDS_DESTINATION if proposing \
-            else HudComposeVocab.TRADE_SEND_NEEDS_DESTINATION)
-    if proposing and HudDealingsVocab.leg_is_empty(_propose_ask):
-        reasons.append(HudDealingsVocab.TRADE_PROPOSE_NEEDS_ASK)
-    if mass <= 0.0:
-        if not proposing:
-            reasons.append(HudComposeVocab.TRADE_SEND_NEEDS_CARGO)
-    elif cap > 0.0 and mass > cap:
-        reasons.append(HudComposeVocab.COMPOSE_CARGO_OVER_CAP_REASON)
-    # The button keeps its mode's own name while it is off, so the reason reads against the right verb.
-    var face := HudDealingsVocab.TRADE_PROPOSE_BUTTON if proposing \
-        else (HudDealingsVocab.TRADE_SEND_OFFER_BUTTON \
-            if _trade_mode == HudDealingsVocab.TRADE_MODE_OFFER \
-        else HudComposeVocab.SEND_TRADE_EXPEDITION_BUTTON)
-    if not reasons.is_empty():
-        var reason := HudComposeVocab.TRADE_SEND_REASON_SEPARATOR.join(reasons)
-        sheet.add_child(_blocked_send_button(face, reason))
-        var why := _blocked_reason_label(reason)
-        why.set_meta(TRADE_SEND_REASON_META, true)
-        sheet.add_child(why)
-    else:
-        var destination := _trade_destination
-        var workers := _send_expedition_count
-        var manifest := _trade_manifest_lines(rows)
-        var ask_rows := HudDealingsVocab.leg_rows(_propose_ask)
-        var confirm := Button.new()
-        confirm.text = face
-        confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        confirm.tooltip_text = HudDealingsVocab.TRADE_PROPOSE_HINT if proposing \
-            else HudComposeVocab.SEND_TRADE_EXPEDITION_HINT
-        confirm.set_meta(HudWidgets.SEND_TRADE_CONFIRM_META, true)
-        HudStyle.apply_button(confirm, HudComposeVocab.VERB_SEND_STYLE)
-        confirm.pressed.connect(func() -> void:
-            if proposing:
-                _commit_propose(band, destination, workers, manifest, ask_rows)
-            else:
-                _commit_trade(band, destination, workers, manifest))
-        sheet.add_child(confirm)
 
 # ---- EARLY DIPLOMACY (#233): the cargo picker, the choice rows, the leg editor, the answer sheet ----
 
@@ -6692,67 +6392,6 @@ func _mount_cargo_picker(sheet: VBoxContainer, band: Dictionary, section_label: 
     goods_box.add_child(cargo)
     return rows
 
-## A row of mutually exclusive choices -- the trade sheet's gift / offer / propose, the scout's keep / give
-## / offer. `options` is `[{id, text, tip, disabled, reason}]`; the chosen one wears the primary style, the
-## rest the ghost one, and a disabled one says why on its hover. Each button carries
-## `HudDealingsVocab.CHOICE_META` = its id.
-func _build_choice_row(options: Array, current: String, on_pick: Callable) -> HBoxContainer:
-    var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    for option_variant in options:
-        var option: Dictionary = option_variant
-        var id := String(option["id"])
-        var button := Button.new()
-        button.text = String(option["text"])
-        button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        button.focus_mode = Control.FOCUS_NONE
-        button.toggle_mode = true
-        button.button_pressed = id == current
-        var blocked := String(option.get("reason", ""))
-        button.disabled = bool(option.get("disabled", false))
-        button.tooltip_text = blocked if button.disabled and blocked != "" else String(option.get("tip", ""))
-        button.set_meta(HudDealingsVocab.CHOICE_META, id)
-        HudStyle.apply_button(button, "primary" if id == current else "ghost")
-        HudWidgets.compact(button, HudWorkVocab.WORK_STEPPER_FONT_SIZE, HudWorkVocab.WORK_STEPPER_PADDING_V)
-        button.pressed.connect(func() -> void: on_pick.call(id))
-        row.add_child(button)
-    return row
-
-## **GIFT / OFFER / PROPOSE**, the shipment's mode row, with the current mode's one-line meaning under it.
-## Propose is offered only where `treaties.standing_links` names this band and the picked destination:
-## greyed with its reason otherwise, and never computed from the road here.
-func _build_trade_mode_row(band: Dictionary) -> VBoxContainer:
-    var box := VBoxContainer.new()
-    box.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    box.add_child(HudWidgets.alloc_section_label(HudDealingsVocab.TRADE_MODE_SECTION))
-    var linked := not _propose_link(band).is_empty()
-    var propose_reason := ""
-    var hostile_reason := HudWarnVocab.HOSTILE_REFUSAL if _band_labor.is_band_hostile(_trade_destination) else ""
-    if _trade_destination == HudConst.NO_BAND_ID:
-        propose_reason = HudDealingsVocab.TRADE_PROPOSE_NEEDS_DESTINATION
-    elif hostile_reason != "":
-        propose_reason = hostile_reason
-    elif not linked:
-        propose_reason = HudDealingsVocab.TRADE_MODE_PROPOSE_NO_LINK
-    box.add_child(_build_choice_row([
-        {"id": HudDealingsVocab.TRADE_MODE_GIFT, "text": HudDealingsVocab.TRADE_MODE_GIFT_LABEL,
-            "tip": HudDealingsVocab.TRADE_MODE_GIFT_HINT},
-        {"id": HudDealingsVocab.TRADE_MODE_OFFER, "text": HudDealingsVocab.TRADE_MODE_OFFER_LABEL,
-            "tip": HudDealingsVocab.TRADE_MODE_OFFER_HINT, "disabled": hostile_reason != "", "reason": hostile_reason},
-        {"id": HudDealingsVocab.TRADE_MODE_PROPOSE, "text": HudDealingsVocab.TRADE_MODE_PROPOSE_LABEL,
-            "tip": HudDealingsVocab.TRADE_MODE_PROPOSE_HINT, "disabled": propose_reason != "",
-            "reason": propose_reason},
-    ], _trade_mode, func(picked: String) -> void:
-        _trade_mode = picked
-        rerender()))
-    var hint := HudDealingsVocab.TRADE_MODE_GIFT_HINT
-    if _trade_mode == HudDealingsVocab.TRADE_MODE_OFFER:
-        hint = HudDealingsVocab.TRADE_MODE_OFFER_HINT
-    elif _trade_mode == HudDealingsVocab.TRADE_MODE_PROPOSE:
-        hint = HudDealingsVocab.TRADE_MODE_PROPOSE_HINT
-    box.add_child(HudWidgets.alloc_hint_label(hint))
-    return box
-
 ## The published standing link between the sheet's band and its picked destination, or `{}`.
 func _propose_link(band: Dictionary) -> Dictionary:
     if _trade_destination == HudConst.NO_BAND_ID:
@@ -6770,31 +6409,6 @@ func _settle_trade_mode(band: Dictionary) -> void:
         _trade_mode = HudDealingsVocab.TRADE_MODE_GIFT
 
 ## The scout sheet's strangers order: keep the pack (the default), give it, or offer it.
-func _build_strangers_row() -> VBoxContainer:
-    var box := VBoxContainer.new()
-    box.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    box.add_child(HudWidgets.alloc_section_label(HudDealingsVocab.SCOUT_STRANGERS_SECTION))
-    box.add_child(_build_choice_row([
-        {"id": HudDealingsVocab.STRANGERS_KEEP, "text": HudDealingsVocab.SCOUT_STRANGERS_KEEP_LABEL,
-            "tip": HudDealingsVocab.SCOUT_STRANGERS_KEEP_HINT},
-        {"id": HudDealingsVocab.STRANGERS_GIVE, "text": HudDealingsVocab.SCOUT_STRANGERS_GIVE_LABEL,
-            "tip": HudDealingsVocab.SCOUT_STRANGERS_GIVE_HINT},
-        {"id": HudDealingsVocab.STRANGERS_OFFER, "text": HudDealingsVocab.SCOUT_STRANGERS_OFFER_LABEL,
-            "tip": HudDealingsVocab.SCOUT_STRANGERS_OFFER_HINT},
-    ], _strangers_order, func(picked: String) -> void:
-        _strangers_order = picked
-        rerender()))
-    var hint := HudDealingsVocab.SCOUT_STRANGERS_KEEP_HINT
-    if _strangers_order == HudDealingsVocab.STRANGERS_GIVE:
-        hint = HudDealingsVocab.SCOUT_STRANGERS_GIVE_HINT
-    elif _strangers_order == HudDealingsVocab.STRANGERS_OFFER:
-        hint = HudDealingsVocab.SCOUT_STRANGERS_OFFER_HINT
-    box.add_child(HudWidgets.alloc_hint_label(hint))
-    return box
-
-## **THE PROPOSAL'S ORDER** -- `propose_trade` with both legs named. Nothing is drawn until the other
-## people accepts, so the sheet closes on the press: the dealing appears on the Dealings tab as an
-## outgoing row the moment the server confirms it.
 func _commit_propose(band: Dictionary, destination: int, workers: int, give_rows: Array,
         ask_rows: Array) -> void:
     var label := _band_labor.host_label_for_id(destination)
@@ -6875,15 +6489,8 @@ func _build_leg_step(leg: Dictionary, key: String, face: String, step: float, ti
         rerender())
     return button
 
-## `Add a good` -- every account and material the leg does not name yet. Materials are the world's
-## catalogue plus whatever this band holds or the dealing already names.
-func _build_leg_add_menu(leg: Dictionary, band: Dictionary) -> MenuButton:
-    var menu := MenuButton.new()
-    menu.text = HudDealingsVocab.SHEET_ADD_GOOD
-    menu.tooltip_text = HudDealingsVocab.SHEET_ADD_GOOD_TOOLTIP
-    menu.focus_mode = Control.FOCUS_NONE
-    menu.set_meta(HudDealingsVocab.LEG_ADD_META, true)
-    HudStyle.apply_button(menu, "ghost")
+## Every good a leg may name: food, hay, and each material the world or the band knows.
+func _leg_keys(band: Dictionary) -> Array[String]:
     var keys: Array[String] = [HudDealingsVocab.LEG_KEY_FOOD, HudDealingsVocab.LEG_KEY_FODDER]
     var materials: Dictionary = {}
     for id in _band_labor.material_ids():
@@ -6896,6 +6503,18 @@ func _build_leg_add_menu(leg: Dictionary, band: Dictionary) -> MenuButton:
     for id in ids:
         if String(id) != "":
             keys.append(HudDealingsVocab.LEG_KEY_MATERIAL_PREFIX + String(id))
+    return keys
+
+## `Add a good` -- every account and material the leg does not name yet. Materials are the world's
+## catalogue plus whatever this band holds or the dealing already names.
+func _build_leg_add_menu(leg: Dictionary, band: Dictionary) -> MenuButton:
+    var menu := MenuButton.new()
+    menu.text = HudDealingsVocab.SHEET_ADD_GOOD
+    menu.tooltip_text = HudDealingsVocab.SHEET_ADD_GOOD_TOOLTIP
+    menu.focus_mode = Control.FOCUS_NONE
+    menu.set_meta(HudDealingsVocab.LEG_ADD_META, true)
+    HudStyle.apply_button(menu, "ghost")
+    var keys := _leg_keys(band)
     var entries: Array = []
     for key in keys:
         if leg.has(key):
@@ -7938,35 +7557,6 @@ func _clear_trade_destination() -> void:
     _trade_destination = HudConst.NO_BAND_ID
     rerender()
 
-## **THE `To` ROW, ALWAYS DRAWN** — `To  Brackwater · 8 tiles NE` with a `✕` that clears it, or
-## `To  Pick a band on the map` in WARN ink while nothing is picked. The name is the Peoples tab's
-## (`ConnectionsRoster.subject_label`); the distance and bearing are to where the tie last
-## SAW them, and the remembered sighting and its walk ride the value's hover
-## (`_trade_destination_notes`). Only the picked row carries `READ_ONLY_FIELD_META`, so "is a
-## destination set" stays one meta lookup.
-func _build_trade_destination_row(band: Dictionary, destination: int, known: Dictionary) -> HBoxContainer:
-    if known.is_empty():
-        var unset := HBoxContainer.new()
-        unset.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-        unset.add_child(HudWidgets.build_field_key(HudComposeVocab.COMPOSE_FIELD_DESTINATION))
-        var hint := Label.new()
-        hint.text = HudComposeVocab.TRADE_DESTINATION_NONE
-        hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        hint.add_theme_color_override("font_color", HudStyle.WARN)
-        unset.add_child(hint)
-        unset.set_meta(TRADE_DESTINATION_UNSET_META, true)
-        return unset
-    var label := _band_labor.host_label_for_id(destination)
-    var where := _trade_destination_where(band, known)
-    var row := HudWidgets.build_read_only_field(HudComposeVocab.COMPOSE_FIELD_DESTINATION,
-        label if where == "" else HudComposeVocab.TRADE_DESTINATION_FORMAT % [label, where])
-    var value := row.get_child(row.get_child_count() - 1) as Label
-    if value != null:
-        HudWidgets.set_label_tooltip(value, "\n".join(_trade_destination_notes(band, known)))
-    row.add_child(_build_field_clear_button(HudComposeVocab.COMPOSE_DESTINATION_CLEAR_TOOLTIP,
-        _clear_trade_destination))
-    return row
-
 ## `8 tiles NE` — the wrap-aware distance from this band to where the tie last saw the destination,
 ## and the compass bearing to it; `here` on the band's own tile; `""` where either tile is unknown.
 func _trade_destination_where(band: Dictionary, known: Dictionary) -> String:
@@ -7985,17 +7575,6 @@ func _trade_destination_where(band: Dictionary, known: Dictionary) -> String:
             else HudComposeVocab.TRADE_DESTINATION_TILE_MANY,
         SourceForecast.compass_bearing(home.x, home.y, x, y,
             _band_labor.grid_width(), _band_labor.wrap_horizontal())]
-
-## A read-only field row's `✕` (`HudWidgets.FIELD_CLEAR_META`) — the Prey row's and the `To` row's.
-func _build_field_clear_button(tooltip: String, on_clear: Callable) -> Button:
-    var clear := Button.new()
-    clear.text = HudWorkVocab.INSPECTOR_CLOSE_GLYPH
-    clear.focus_mode = Control.FOCUS_NONE
-    clear.tooltip_text = tooltip
-    clear.set_meta(HudWidgets.FIELD_CLEAR_META, true)
-    HudStyle.apply_button(clear, "ghost")
-    clear.pressed.connect(on_clear)
-    return clear
 
 ## **THE `Station people` PRESS** (issue #774) — the Peoples roster's link. Opens the station sheet on
 ## the band's own drawer through the verb machinery the shipment's sheet rides, but with its host
@@ -8141,12 +7720,6 @@ func _commit_trade(band: Dictionary, destination: int, workers: int, cargo: Arra
     })
     close_verb_form()
     return TargetingController.PICK_COMMITTED
-
-## The Trade send when it cannot be pressed, showing its own reason — the "visible and disabled with
-## its reason" convention this zone uses everywhere, in one place because the shipment form reaches it
-## from three dead ends (no live tie, no stores, an unsendable manifest).
-func _blocked_trade_send(reason: String) -> Button:
-    return _blocked_send_button(HudComposeVocab.SEND_TRADE_EXPEDITION_BUTTON, reason)
 
 ## A send that cannot be pressed, showing its own reason.
 func _blocked_send_button(face: String, reason: String) -> Button:
@@ -9187,6 +8760,10 @@ func build_verb_form() -> Control:
     if band.is_empty():
         return null
     var mission := _compose.verb_mission()
+    # Scout, Trade and Split are the big view's (`BandFormController`); the card draws no sheet for them.
+    if HudFormVocab.MISSIONS.has(mission):
+        _announce_form()
+        return null
     var form := VBoxContainer.new()
     form.name = HudWidgets.VERB_FORM_NAME
     form.set_meta(HudWidgets.VERB_FORM_META, mission)
@@ -9260,6 +8837,7 @@ func _reset_verb_state() -> void:
     _warn_dealing_id = 0
     _warn_their_leg = {}
     _targeting.clear_preselect()
+    _announce_form()
     # …and the manifest with it: goods loaded for a shipment the player cancelled are not goods they
     # asked to send. `_clear_trade_manifest` carries the pairing rule.
     _clear_trade_manifest()
@@ -9402,6 +8980,7 @@ func _on_split_band_pressed(band: Dictionary, workers: int) -> void:
 ## selection (`_render_occupant_drawer`) and the per-snapshot refresh (`refresh_snapshot`), so
 ## the panel is a persistent command center that survives selection changes.
 func render_band(unit: Dictionary) -> void:
+    form_verb()
     if _panel == null or unit.is_empty():
         return
     # Leaving the faction page is a subject change like any other, so the composing act it interrupted
@@ -10255,6 +9834,14 @@ func _focus_hunt_source(herd_id: String, fallback_x: int, fallback_y: int) -> vo
     focus_labor_source(x, y, herd_id)
 
 func rerender() -> void:
+    _rerender_surfaces()
+    if _warn_form_host:
+        return
+    _sync_form_pick()
+    # At once, not on the next frame: a second press must land on the redrawn control.
+    _send_form_changed()
+
+func _rerender_surfaces() -> void:
     if _warn_form_host:
         warn_form_changed.emit()
         return
@@ -10666,3 +10253,310 @@ func _select_band_on_map(band: Dictionary) -> void:
         emit_signal("roster_occupant_selected", "unit", entity)
     else:
         render_band(band)
+
+# ---- the party forms (Scout, Trade, Split) -------------------------------------
+# What `BandFormController` reads and presses. The forms' models and view take the Dictionary of
+# `form_state` and hold no game state of their own.
+
+var _form_announced := false
+
+## One `form_changed` for however much changed this frame.
+func _announce_form() -> void:
+    if _form_announced:
+        return
+    _form_announced = true
+    _send_form_changed.call_deferred()
+
+var _form_sending := false
+
+func _send_form_changed() -> void:
+    _form_announced = false
+    if _form_sending:
+        return
+    _form_sending = true
+    form_changed.emit()
+    _form_sending = false
+
+## Is the open verb one of the big view's three forms? Asked by whoever redraws, so the form is redrawn too.
+func form_verb() -> bool:
+    if not _compose.verb_has_target() or not HudFormVocab.MISSIONS.has(_compose.verb_mission()):
+        return false
+    _announce_form()
+    return true
+
+## The mission of the form the big view draws, or "": no form verb is open, or its map pick is up.
+func form_mission() -> String:
+    if not _compose.verb_has_target() or verb_band().is_empty():
+        return ""
+    var mission := _compose.verb_mission()
+    if not HudFormVocab.MISSIONS.has(mission) or _targeting.is_verb_pick_armed(mission):
+        return ""
+    return mission
+
+## Keeps the map's side of an open form current: Trade's ringed bands, and the scout pick's captured values.
+func _sync_form_pick() -> void:
+    if not _compose.verb_has_target():
+        return
+    var band := verb_band()
+    var mission := _compose.verb_mission()
+    if band.is_empty():
+        return
+    if mission == HudComposeVocab.COMPOSE_MISSION_SCOUT and _targeting.is_verb_pick_armed(mission):
+        _arm_scout_pick(band)
+    elif mission == HudComposeVocab.COMPOSE_MISSION_TRADE and not _targeting.is_verb_pick_armed(mission):
+        _targeting.set_preselect(band, mission, func(target: Dictionary) -> void:
+            _set_trade_destination(int(target.get(TargetingController.PICK_DESTINATION_KEY,
+                HudConst.NO_BAND_ID))))
+
+## Everything the open form is drawn from, with its numbers held within what the band has now.
+func form_state() -> Dictionary:
+    var band := verb_band()
+    if band.is_empty():
+        return {}
+    var idle := _band_labor.orderable_hands(band)
+    var state := {"from": HudFormat.band_name(band), "idle": idle}
+    match _compose.verb_mission():
+        HudComposeVocab.COMPOSE_MISSION_SPLIT:
+            var pool := _split_worker_pool(band)
+            _split_workers = clampi(_split_workers, HudConst.WORKER_STEP, pool)
+            state.merge({"workers": _split_workers, "pool": pool,
+                "blocked": split_blocked_reason(band, _split_workers, pool),
+                "tooltip": _split_tooltip(band, pool),
+                "stage": String(HudFormat.settlement_stage_view(band)["id"])})
+        HudComposeVocab.COMPOSE_MISSION_SCOUT:
+            _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, idle)
+            state.merge({"workers": _send_expedition_count, "strangers": _strangers_order,
+                "kit": _form_kit(band)})
+            if _strangers_order != HudDealingsVocab.STRANGERS_KEEP:
+                var rows := _form_goods_state(band, state)
+                state["packed"] = not _trade_manifest_lines(rows).is_empty()
+        HudComposeVocab.COMPOSE_MISSION_TRADE:
+            _form_trade_state(band, idle, state)
+    return state
+
+func _form_trade_state(band: Dictionary, idle: int, state: Dictionary) -> void:
+    var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
+    state["knows_any"] = not _band_labor.known_bands(band_id).is_empty()
+    state["mode"] = _trade_mode
+    if not bool(state["knows_any"]):
+        return
+    # Re-resolved each time: a band the people no longer knows drops the destination.
+    var known := _band_labor.people_last_known(_trade_destination)
+    if _trade_destination == band_id or known.is_empty():
+        _trade_destination = HudConst.NO_BAND_ID
+        known = {}
+    _settle_trade_mode(band)
+    _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP,
+        maxi(idle, HudConst.WORKER_STEP))
+    var hostile := HudWarnVocab.HOSTILE_REFUSAL if _band_labor.is_band_hostile(_trade_destination) else ""
+    var propose := ""
+    if _trade_destination == HudConst.NO_BAND_ID:
+        propose = HudDealingsVocab.TRADE_PROPOSE_NEEDS_DESTINATION
+    elif hostile != "":
+        propose = hostile
+    elif _propose_link(band).is_empty():
+        propose = HudDealingsVocab.TRADE_MODE_PROPOSE_NO_LINK
+    state.merge({"workers": _send_expedition_count, "mode": _trade_mode, "hostile_reason": hostile,
+        "propose_reason": propose, "carry": float(band.get("carry_per_worker", 0.0)),
+        "destination": _form_destination(band, known)}, true)
+    _form_goods_state(band, state)
+    var proposing := _trade_mode == HudDealingsVocab.TRADE_MODE_PROPOSE
+    state["asks"] = not HudDealingsVocab.leg_is_empty(_propose_ask)
+    if proposing:
+        state["ask"] = _form_ask(band)
+
+func _form_destination(band: Dictionary, known: Dictionary) -> Dictionary:
+    if known.is_empty():
+        return {}
+    var out := {"name": _band_labor.host_label_for_id(_trade_destination), "distance": -1, "bearing": "",
+        "tooltip": "\n".join(_trade_destination_notes(band, known))}
+    var home := SourceForecast.band_tile(band)
+    var tile: Vector2i = known.get("tile", Vector2i(-1, -1))
+    if home.x >= 0 and home.y >= 0 and tile.x >= 0 and tile.y >= 0:
+        out["distance"] = SourceForecast.hex_distance_wrapped(home.x, home.y, tile.x, tile.y,
+            _band_labor.grid_width(), _band_labor.wrap_horizontal())
+        if int(out["distance"]) > 0:
+            out["bearing"] = SourceForecast.compass_bearing(home.x, home.y, tile.x, tile.y,
+                _band_labor.grid_width(), _band_labor.wrap_horizontal())
+    return out
+
+## Fits the load to the pack, writes it into `state` and answers its rows.
+func _form_goods_state(band: Dictionary, state: Dictionary) -> Array:
+    _fit_manifest_to_pack(band)
+    var rows := _trade_cargo_rows(band)
+    var goods: Array = []
+    for good: Dictionary in _trade_cargo_goods(band, rows):
+        var batches: Array = []
+        for batch: Dictionary in good.get("batches", []):
+            var ceiling := _trade_row_max(band, rows, batch)
+            batches.append({"key": batch["key"], "name": batch.get("grade_label", ""), "held": batch["held"],
+                "amount": batch["amount"], "ceiling": ceiling, "all": _cargo_floor(ceiling)})
+        var first: Dictionary = (good["batches"] as Array)[0]
+        var ceiling := _trade_good_max(band, rows, good)
+        goods.append({"key": good["key"], "name": good["name"], "id": first["id"], "held": good["held"],
+            "amount": good["amount"], "ceiling": ceiling, "all": _cargo_floor(ceiling),
+            "batches": batches if batches.size() > 1 else [],
+            "open": _trade_open_goods.has(good["key"]), "tooltip": _trade_good_subline(good)})
+    var mass := _trade_manifest_mass(band, rows)
+    var cap := _trade_carry_cap(band)
+    state.merge({"goods": goods, "mass": mass, "cap": cap, "epsilon": CARGO_RESIDUE_EPSILON,
+        "full": _trade_pack_is_full(mass, cap), "over": cap > 0.0 and mass > cap + CARGO_RESIDUE_EPSILON}, true)
+    return rows
+
+## The goods that may be asked for, each with the amount asked.
+func _form_ask(band: Dictionary) -> Array:
+    var out: Array = []
+    for key: String in _leg_keys(band):
+        var id := key.trim_prefix(HudDealingsVocab.LEG_KEY_MATERIAL_PREFIX)
+        var label := HudDealingsVocab.leg_label(key)
+        out.append({"key": key, "id": id, "name": label.capitalize() if id != key else label,
+            "amount": float(_propose_ask.get(key, 0.0))})
+    return out
+
+func _form_kit(band: Dictionary) -> Dictionary:
+    var kits := _band_labor.kits()
+    var offered := KitRoster.kits_for_job(kits, KitRoster.JOB_EXPEDITION)
+    if offered.is_empty():
+        return {}
+    var kit_id := _form_kit_id(band)
+    var kit := KitRoster.kit_by_id(offered, kit_id)
+    var index := 0
+    for i in offered.size():
+        if String((offered[i] as Dictionary).get(KitRoster.KIT_ID_KEY, "")) == kit_id:
+            index = i
+    var items := KitRoster.kit_item_ids(kit)
+    var covered := KitRoster.coverage(kit, band, KitRoster.JOB_EXPEDITION, _send_expedition_count)
+    return {"name": KitRoster.kit_display_name(kit), "lead_item": String(items[0]) if not items.is_empty() else "",
+        "count": offered.size(), "index": index,
+        "sight": int(kit.get(KitRoster.KIT_EXPEDITION_SIGHT_KEY, 0)),
+        "held": int(covered.get(KitRoster.COVERAGE_HELD, _send_expedition_count)),
+        "crew": int(covered.get(KitRoster.COVERAGE_CREW, _send_expedition_count)),
+        "tooltip": _plain_text(KitRoster.tier_hint(kits, kit, band, KitRoster.JOB_EXPEDITION,
+            _send_expedition_count))}
+
+func _form_kit_id(band: Dictionary) -> String:
+    return KitRoster.resolve_selection(_band_labor.kits(), KitRoster.JOB_EXPEDITION,
+        _band_labor.default_kit_id(KitRoster.JOB_EXPEDITION),
+        _composed_role_kit_id(band, KitRoster.JOB_EXPEDITION))
+
+func form_step_workers(step: int) -> void:
+    if _compose.verb_mission() == HudComposeVocab.COMPOSE_MISSION_SPLIT:
+        _split_workers += step
+    else:
+        _send_expedition_count += step
+    rerender()
+
+func form_step_kit(direction: int) -> void:
+    var band := verb_band()
+    var offered := KitRoster.kits_for_job(_band_labor.kits(), KitRoster.JOB_EXPEDITION)
+    if band.is_empty() or offered.is_empty():
+        return
+    var kit_id := _form_kit_id(band)
+    var index := 0
+    for i in offered.size():
+        if String((offered[i] as Dictionary).get(KitRoster.KIT_ID_KEY, "")) == kit_id:
+            index = i
+    var next: Dictionary = offered[posmod(index + direction, offered.size())]
+    _role_kit_ids[_role_kit_key(band, KitRoster.JOB_EXPEDITION)] = String(next[KitRoster.KIT_ID_KEY])
+    rerender()
+
+func form_set_strangers(order: String) -> void:
+    _strangers_order = order
+    rerender()
+
+func form_set_mode(mode: String) -> void:
+    _trade_mode = mode
+    rerender()
+
+func form_step_cargo(key: String, step: float) -> void:
+    _step_cargo_amount(key, step)
+
+func form_max_cargo(key: String) -> void:
+    _max_cargo_amount(key)
+
+func form_toggle_grades(key: String) -> void:
+    _toggle_trade_grades(key)
+
+func form_step_ask(key: String, direction: int) -> void:
+    var next := float(_propose_ask.get(key, 0.0)) + HudDealingsVocab.LEG_STEP * direction
+    if next <= 0.0:
+        _propose_ask.erase(key)
+    else:
+        _propose_ask[key] = next
+    rerender()
+
+func form_clear_destination() -> void:
+    _clear_trade_destination()
+
+## **CHOOSE WHO**: a map pick of a known band; the form comes back with it set.
+func form_choose_destination() -> void:
+    var band := verb_band()
+    if band.is_empty():
+        return
+    _targeting.clear_preselect()
+    _targeting.begin_verb_pick(band, HudComposeVocab.COMPOSE_MISSION_TRADE,
+        func(target: Dictionary) -> String:
+            var tile: Vector2i = target.get(TargetingController.PICK_TILE_KEY, ComposeState.VERB_NO_TARGET)
+            var found := _targeting.trade_destination_at(band, tile.x, tile.y)
+            if found == HudConst.NO_BAND_ID:
+                return HudComposeVocab.TRADE_SEND_NEEDS_DESTINATION
+            _trade_destination = found
+            rerender.call_deferred()
+            return TargetingController.PICK_COMMITTED)
+    rerender()
+
+## **THE FORM'S ONE BUTTON**: arms the scout's destination pick, or sends the shipment, or forms the band.
+func form_go() -> void:
+    var band := verb_band()
+    if band.is_empty():
+        return
+    match _compose.verb_mission():
+        HudComposeVocab.COMPOSE_MISSION_SPLIT:
+            var workers := _split_workers
+            if split_blocked_reason(band, workers, _split_worker_pool(band)) != "":
+                return
+            close_verb_form()
+            _on_split_band_pressed(band, workers)
+        HudComposeVocab.COMPOSE_MISSION_SCOUT:
+            _flush_pending_cargo_field()
+            _arm_scout_pick(band)
+            rerender()
+        HudComposeVocab.COMPOSE_MISSION_TRADE:
+            _flush_pending_cargo_field()
+            var rows := _trade_cargo_rows(band)
+            if _trade_mode == HudDealingsVocab.TRADE_MODE_PROPOSE:
+                _commit_propose(band, _trade_destination, _send_expedition_count, _trade_manifest_lines(rows),
+                    HudDealingsVocab.leg_rows(_propose_ask))
+            else:
+                _commit_trade(band, _trade_destination, _send_expedition_count, _trade_manifest_lines(rows))
+
+## Arms the map pick with the scout form's values as they stand; the valid click sends the party.
+func _arm_scout_pick(band: Dictionary) -> void:
+    var workers := _send_expedition_count
+    var kit_id := _form_kit_id(band)
+    var default_kit := _band_labor.default_kit_id(KitRoster.JOB_EXPEDITION)
+    var strangers := _strangers_order
+    # Keeping sends no pack: the form shows none, so nothing loaded under another order goes unseen.
+    var pack_lines: Array = [] if strangers == HudDealingsVocab.STRANGERS_KEEP \
+        else _trade_manifest_lines(_trade_cargo_rows(band))
+    if strangers != HudDealingsVocab.STRANGERS_KEEP and pack_lines.is_empty():
+        return
+    _targeting.begin_verb_pick(band, HudComposeVocab.COMPOSE_MISSION_SCOUT,
+        func(target: Dictionary) -> String:
+            var tile: Vector2i = target.get(TargetingController.PICK_TILE_KEY, ComposeState.VERB_NO_TARGET)
+            close_verb_form()
+            # `Main._kit_token` omits the kit tail when the pick equals the job default, which is why
+            # the default travels beside it.
+            _targeting.send_expedition_to(band, workers, tile, kit_id, default_kit, strangers, pack_lines)
+            return TargetingController.PICK_COMMITTED)
+
+## The typed cargo field for `key`, wired to commit and to keep the keyboard across a redraw.
+func build_cargo_field(key: String, amount: float, ceiling: float) -> LineEdit:
+    return _build_cargo_field(key, amount, ceiling)
+
+## Bracket a redraw that frees cargo fields: a field losing focus inside it commits nothing.
+func begin_form_rebuild() -> void:
+    _trade_cargo_zones_rebuilding = true
+
+func end_form_rebuild() -> void:
+    _trade_cargo_zones_rebuilding = false

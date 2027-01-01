@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## One chapter of the `ui_preview` state walk, appended LAST in `CHAPTERS` so no earlier frame moves.
 
-const EXPECTED_CHECKPOINTS := 32
+const EXPECTED_CHECKPOINTS := 30
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
@@ -93,9 +93,6 @@ func _corner(layout: ScreenLayoutController, scale: float, small: bool) -> void:
 	else:
 		h._assert_hud("%s: with the panel open the corner is clear of it (orb %s, panel %s)" % [tag, orb, panel],
 			h._hud.nav_backing.visible and not orb.intersects(panel))
-	h._assert_hud("%s: the work bar's room ends at the panel's top (%.0f, %.0f)"
-			% [tag, layout.work_bar_room().end.y, panel.position.y],
-		absf(layout.work_bar_room().end.y - panel.position.y) <= PIXEL)
 	# A long list of reasons: an empty one opens no popover in the game.
 	var reasons: Array = []
 	for i in REASON_COUNT:

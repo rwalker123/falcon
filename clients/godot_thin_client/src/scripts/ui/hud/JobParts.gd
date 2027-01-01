@@ -194,11 +194,13 @@ static func _source(parts: Array, model: Dictionary, gathered: Dictionary, type:
 	var facts: Dictionary = gathered["facts"]
 	var hands := _column(model, "hands")
 	var need: bool = type == TYPE_HERD and bool(facts.get("needs_hunt", false))
-	var new_farm := type == TYPE_PATCH and JobModelGather._is_new_farm(facts)
+	var new_farm := type == TYPE_PATCH and JobModelGather.is_new_farm(facts)
 	if not hands.is_empty():
 		var arts: Array = HudObjectVocab.GATHER_CREW
 		if type == TYPE_HERD:
-			arts = HudObjectVocab.HERD_CREW if JobModelHunt._hands_name(facts) == J.HERDERS \
+			# Builders with nobody hunting are drawn as herders.
+			arts = HudObjectVocab.HERD_CREW if JobModelHunt.hands_name(facts) == J.HERDERS \
+					or String(hands.get("tail", "")) == V.CREW_BUILDING \
 				else HudObjectVocab.HUNT_CREW
 		elif type == TYPE_DEPOSIT:
 			arts = HudObjectVocab.WOOD_CREW if String(facts["material"]) == V.MATERIAL_WOOD \

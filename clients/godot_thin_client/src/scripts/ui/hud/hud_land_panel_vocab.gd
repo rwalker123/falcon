@@ -36,6 +36,7 @@ const ACT_RECON := "recon"
 const ACT_RECON_RECALL := "recon_recall"
 const ACT_BATTLE := "see_battle"
 const ACT_STEP := "step"
+const ACT_KIND := "kind"
 
 # ---- column order: lower first ------------------------------------------------
 const RANK_DANGER := 0
@@ -238,6 +239,25 @@ const PIPS_WORDS := "%d of %d"
 const LAYOUT := "layout"
 const LAYOUT_THINGS := "things"
 const LAYOUT_JOB := "job"
+## Our own band: a person for each kind of work.
+const LAYOUT_CREW := "crew"
+const GROUPS := "groups"
+const STATS := "stats"
+## The one word under a group.
+const FOOD_WORD := "food"
+const FOOD_JOB_WORDS := {"forage": "gathering", "hunt": "hunting"}
+const CREW_WORDS := {"craft": "crafting", "build": "building", "roads": "roads", "scout": "scouting",
+	"trade": "trading", "idle": "idle"}
+const SHORT_OF := "%d of %d"
+const OF_FOOD := "of food"
+const MORALE_SIDE := "morale"
+const MORALE_TREND := "morale, %s"
+## Between the last group and food.
+const BAND_STAT_GAP := 44.0
+## Between food and morale, between food's picture and its words, and the figure's own line.
+const BAND_STATS_BETWEEN := 40.0
+const BAND_STAT_ART_GAP := 14.0
+const BAND_STAT_FIGURE_ROW := 34.0
 ## A text width under this puts the heading on its own line, the things under it.
 const THINGS_WIDE_FROM := 1000.0
 ## The picture's box: its top and height, wide and narrow. Every picture stands on the box's foot.
@@ -282,9 +302,6 @@ const ITEMS := "items"
 ## Why nobody can be sent to a picked herd.
 const HERD_NOT_HUNTED := "cannot be hunted"
 const HERD_NO_BAND := "no band to send"
-const HERD_UNSEEN := "not seen now"
-const HERD_THEIRS := "another people's"
-const HERD_NOBODY_FREE := "nobody free"
 const HERD_HERE := "%s here"
 const HERD_OF_FEEDS := "%s of the %s this land feeds"
 const ACT_BUILD_OPEN := "build_open"

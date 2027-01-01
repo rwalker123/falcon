@@ -1783,8 +1783,7 @@ func _ready() -> void:
 	_press_verb_send(HudWidgets.SEND_EXPEDITION_CONFIRM_META)
 	await _settle()
 	await _save("band_panel_compose_scout")
-	_assert_send_armed("band_panel_compose_scout", HudComposeVocab.COMPOSE_MISSION_SCOUT,
-		HudWidgets.SEND_EXPEDITION_CONFIRM_META)
+	_assert_send_armed("band_panel_compose_scout", HudComposeVocab.COMPOSE_MISSION_SCOUT)
 	_assert_zones_within_bounds()
 	_assert_work_zone_readable()
 	_assert_zone_content_fits()
@@ -5520,20 +5519,22 @@ func _open_split_sheet(workers: int) -> void:
 func _close_split_sheet() -> void:
 	_hud._bandpanel.close_verb_form()
 
-## The split sheet's Send, found by its face under the drawer the sheet is mounted in. `null` when the
-## sheet is not open at all, which every caller treats as a failure rather than as "not blocked".
+## The split form's button, by its name and face. `null` when the form is not open, which every caller
+## treats as a failure rather than as "not blocked".
 func _split_send_button() -> Button:
-	return _button_with_exact_text(_sheet_root(), HudComposeVocab.SPLIT_BAND_BUTTON)
+	var go := _sheet_root().find_child("Go", true, false) as Button
+	return go if go != null and go.text == HudFormVocab.GO_SPLIT else null
 
-## **WHERE A PENDING VERB'S SHEET IS MOUNTED** (issue #529): the selection drawer's allocation host —
-## the drawer of the band the verb is for, never the Band panel. Every assertion about a sheet's content
-## reads here.
+## **WHERE A PENDING VERB'S FORM STANDS**: the big view, never the Band panel. Every assertion about a
+## form's content reads here. While a map pick is up the view is closed and this holds no form.
 func _sheet_root() -> Node:
-	return _hud.allocation_panel
+	var forms: BandFormController = _hud._jobs.forms
+	return forms.view if forms.is_open() else _hud.allocation_panel
 
-## The mounted verb sheet (its `HudWidgets.VERB_FORM_META` wrapper), or `null`.
+## The open form's view, or `null`.
 func _verb_sheet() -> Control:
-	return _find_meta_control(_sheet_root(), HudWidgets.VERB_FORM_META)
+	var forms: BandFormController = _hud._jobs.forms
+	return forms.view if forms.is_open() else null
 
 ## Open a verb's sheet the way a player does: the verb from the panel's REAL action bar, on the panel
 ## band. **THE BAND IS SELECTED ON ITS OWN HEX FIRST** — the verb selects it there in the live client
@@ -5559,23 +5560,32 @@ func _press_verb_send(meta: String) -> void:
 		return
 	send.emit_signal("pressed")
 
-## THE SHEET IS IN ITS BAND'S DRAWER, AS THE VERB THAT OPENED IT, AND NOWHERE ON THE PANEL.
+## THE FORM IS IN THE BIG VIEW, AS THE VERB THAT OPENED IT, AND NOWHERE ON THE PANEL.
 func _assert_verb_sheet_mounted(state_name: String, mission: String) -> void:
-	var sheet := _verb_sheet()
-	_assert_band_panel("%s: the %s sheet is mounted in the band's drawer" % [state_name, mission],
-		sheet != null and String(sheet.get_meta(HudWidgets.VERB_FORM_META, "")) == mission)
+	var sheet := _verb_sheet() as BandFormView
+	_assert_band_panel("%s: the %s form stands in the big view" % [state_name, mission],
+		sheet != null and sheet.visible and sheet.mission() == mission)
 	_assert_band_panel("%s: …with the band the verb is for as the selection" % state_name,
 		int(_hud._selection.unit().get("entity", -1))
 			== int(_hud._band_labor.panel_band().get("entity", -2)))
-	_assert_band_panel("%s: …and the Band panel carries no sheet at all" % state_name,
-		_find_meta_control(_panel, HudWidgets.VERB_FORM_META) == null)
-	# The band is PRE-CHOSEN — stated in the sheet's header, never offered as a picker.
+	_assert_band_panel("%s: …and the Band panel carries no form at all" % state_name,
+		_find_meta_control(_panel, HudWidgets.VERB_FORM_META) == null
+			and not _panel.is_ancestor_of(sheet))
+	# The band is PRE-CHOSEN — stated under the form's title, never offered as a picker.
 	var band_name := HudFormat.band_name(_hud._band_labor.panel_band())
-	var heading := _hud._landpanel._card_look._card.find_child("CardTitle", true, false) as Label
-	_assert_band_panel("%s: …under the card's heading naming the band it is for (%s), once" % [state_name, band_name],
-		sheet != null and heading.text.to_lower() == band_name.to_lower()
-			and not _has_label_containing(sheet, "from %s" % band_name)
-			and not _has_label_containing(sheet, ("from %s" % band_name).to_upper()))
+	var said := HudFormVocab.FROM % band_name
+	_assert_band_panel("%s: …saying \"%s\" once" % [state_name, said],
+		sheet != null and _labels_containing(sheet, said) == 1)
+
+func _labels_containing(node: Node, needle: String) -> int:
+	var count := 0
+	if node is Label and (node as Control).is_visible_in_tree() \
+			and (node as Label).text.to_lower().contains(needle.to_lower()):
+		count = 1
+	for child in node.get_children():
+		if not child.is_queued_for_deletion():
+			count += _labels_containing(child, needle)
+	return count
 
 ## **THE SHEET HAS NO TARGET FIELD.** The target is the click the send arms, so the sheet must name no
 ## herd standing in the world and hold no chooser — a sheet that did would be asking the question twice.
@@ -5600,20 +5610,18 @@ func _first_menu_button(node: Node) -> MenuButton:
 			return found
 	return null
 
-## **THE SEND ARMED THE PICK AND THE SHEET SAYS SO.** Targeting is up for this verb, the sheet is still
-## open, and its send is drawn pressed.
-func _assert_send_armed(state_name: String, mission: String, meta: String) -> void:
-	var send := _find_meta_control(_sheet_root(), meta) as Button
+## **THE SEND ARMED THE PICK AND THE VIEW CLOSED FOR THE MAP.** Targeting is up for this verb, the verb
+## is still open, and no form stands over the map.
+func _assert_send_armed(state_name: String, mission: String) -> void:
 	_assert_band_panel("%s: the send armed the %s pick" % [state_name, mission],
 		_hud._targeting.is_verb_pick_armed(mission) and _hud.is_targeting_active())
-	_assert_band_panel("%s: …the sheet stays open" % state_name,
-		_verb_sheet() != null and _hud.is_verb_form_open())
-	_assert_band_panel("%s: …and its send is drawn armed" % state_name,
-		send != null and send.toggle_mode and send.button_pressed)
+	_assert_band_panel("%s: …the verb stays open" % state_name, _hud.is_verb_form_open())
+	_assert_band_panel("%s: …and its form is off the map" % state_name,
+		_verb_sheet() == null and not _hud.screen_layout().big_open())
 
-## **ESC TAKES THE PICK DOWN FIRST AND LEAVES THE SHEET.** `Main.escape_claimant` with the real HUD's
-## readers: armed, Esc belongs to targeting; after the cancel the sheet is still open with its send
-## un-armed, and the NEXT Esc is the sheet's own claimant. Re-arms the send before it returns.
+## **ESC TAKES THE PICK DOWN FIRST AND BRINGS THE FORM BACK.** `Main.escape_claimant` with the real HUD's
+## readers: armed, Esc belongs to targeting; after the cancel the form stands again, and the NEXT Esc is
+## its own claimant. Re-arms the send before it returns.
 func _assert_escape_cancels_the_pick_first(meta: String) -> void:
 	var main_script: Script = load("res://src/scripts/Main.gd")
 	_assert_band_panel("Esc while the pick is armed belongs to targeting",
@@ -5622,10 +5630,9 @@ func _assert_escape_cancels_the_pick_first(meta: String) -> void:
 	_hud.cancel_active_targeting()
 	await _settle()
 	var send := _find_meta_control(_sheet_root(), meta) as Button
-	_assert_band_panel("…cancelling it leaves the sheet open, its send no longer armed",
-		_verb_sheet() != null and not _hud.is_targeting_active()
-			and send != null and not send.button_pressed)
-	_assert_band_panel("…and the second Esc is the sheet's own",
+	_assert_band_panel("…cancelling it brings the form back",
+		_verb_sheet() != null and not _hud.is_targeting_active() and send != null)
+	_assert_band_panel("…and the second Esc is the form's own",
 		main_script.escape_claimant(false, _hud.is_targeting_active(),
 			false, false, _hud.is_verb_form_open()) == main_script.ESC_VERB_FORM)
 	_press_verb_send(meta)
@@ -5703,13 +5710,11 @@ func _assert_move_replaces_verb_pick() -> void:
 	var band: Dictionary = _hud._band_labor.panel_band()
 	_hud._targeting.begin_move_band(band)
 	await _settle()
-	var send := _find_meta_control(_sheet_root(), HudWidgets.SEND_EXPEDITION_CONFIRM_META) as Button
 	_assert_band_panel("Move over an armed Scout pick takes the banner to MOVE (\"%s\")"
 			% _hud._targeting.banner_text(),
 		_hud._targeting.banner_text().begins_with(TargetingController.MOVE_COMMAND.to_upper())
 			and not _hud._targeting.is_verb_pick_armed(HudComposeVocab.COMPOSE_MISSION_SCOUT))
-	_assert_band_panel("…and the sheet's send is no longer drawn armed",
-		send != null and not send.button_pressed)
+	_assert_band_panel("…and the Scout form stands again", _verb_sheet() != null)
 	var orders := {}
 	var recorders := _record_orders(orders)
 	_hud.notify_targeting_click(_scout_click_tile_info())
@@ -5869,36 +5874,36 @@ func _assert_split_send(state_name: String, want_enabled: bool) -> void:
 	_assert_band_panel("%s — Send is %s" % [
 		state_name, "live" if want_enabled else "blocked"], send.disabled != want_enabled)
 
-## **THE SPLIT SHEET IS THE STEPPER AND THE BUTTON**; every readout rides the `Workers` key label's
-## tooltip. Asserted as a PAIR: no visible Label on the sheet carries a readout header (or the
-## after-note), AND the tooltip is there and states the new band's people count - a sheet that lost
-## the readouts entirely satisfies the first half alone.
+## **THE SPLIT FORM IS THE TWO PARTIES AND THE BUTTON**; every readout rides the pictures' tooltip.
+## Asserted as a PAIR: no visible Label on the form carries a readout header (or the after-note), AND the
+## tooltip is there and states the new band's people count - a form that lost the readouts entirely
+## satisfies the first half alone.
 func _assert_split_sheet_is_stepper_and_button(state_name: String) -> void:
 	var gone: Array[String] = [
 		HudComposeVocab.SPLIT_SHARE_FORMAT.split("%")[0], "The new band", "The home band, after",
 		"Family limit", HudComposeVocab.SPLIT_BAND_AFTER_NOTE]
-	var key: Label = null
+	var head := "The new band: "
+	var tip := ""
 	var strays: Array[String] = []
 	var pending: Array[Node] = [_sheet_root()]
 	while not pending.is_empty():
 		var node: Node = pending.pop_back()
 		pending.append_array(node.get_children())
-		if not (node is Label) or not (node as Control).is_visible_in_tree():
+		if not (node is Control) or not (node as Control).is_visible_in_tree():
 			continue
-		var label := node as Label
-		if label.text == HudComposeVocab.SPLIT_STEPPER_LABEL:
-			key = label
+		var control := node as Control
+		if control.tooltip_text.contains(head) and control.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			tip = control.tooltip_text
+		if not (node is Label):
+			continue
 		for needle in gone:
-			if label.text.to_lower().contains(needle.to_lower()):
-				strays.append(label.text)
-	_assert_band_panel("%s — no visible Label on the split sheet carries a readout (%s)" % [
+			if (node as Label).text.to_lower().contains(needle.to_lower()):
+				strays.append((node as Label).text)
+	_assert_band_panel("%s — no visible Label on the split form carries a readout (%s)" % [
 		state_name, strays], strays.is_empty())
-	var head := "The new band: "
-	var tip := key.tooltip_text if key != null else ""
 	var people := int(tip.get_slice(head, 1).get_slice(" ", 0)) if tip.contains(head) else 0
-	_assert_band_panel("%s — the Workers label's tooltip states the new band's people (%d)" % [
-		state_name, people], key != null and people > 0
-			and key.mouse_filter == Control.MOUSE_FILTER_STOP)
+	_assert_band_panel("%s — a picture's tooltip states the new band's people (%d)" % [
+		state_name, people], people > 0)
 
 ## **EVERY APPLICABLE REASON, NEVER THE FIRST ONE.** The tooltip is compared by EQUALITY against the
 ## joined set — a `contains` on one sentence passes on a build that reports only that one, which is

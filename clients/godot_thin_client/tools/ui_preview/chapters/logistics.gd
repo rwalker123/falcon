@@ -1122,29 +1122,24 @@ func _below_goal_cases() -> void:
 	}
 	var kinds := WorkOverlayModel.build_kinds(lowfen, [food_source])
 	var chip: Dictionary = kinds[0]
-	h._assert_hud("work bar: the food chip shows the larder's net, `−0.72 food` (got `%s`)" % chip[WorkOverlayModel.KIND_RATE_TEXT],
+	h._assert_hud("food kind: the food chip shows the larder's net, `−0.72 food` (got `%s`)" % chip[WorkOverlayModel.KIND_RATE_TEXT],
 		String(chip[WorkOverlayModel.KIND_RATE_TEXT]) == "−0.72 food" and bool(chip[WorkOverlayModel.KIND_RATE_WARN]))
-	h._assert_hud("work bar: the tooltip states both halves and the by-product (got `%s`)" % chip[WorkOverlayModel.KIND_TOOLTIP],
+	h._assert_hud("food kind: the tooltip states both halves and the by-product (got `%s`)" % chip[WorkOverlayModel.KIND_TOOLTIP],
 		String(chip[WorkOverlayModel.KIND_TOOLTIP]).contains("Brings in 5.91 food a turn · eats 6.62")
 		and String(chip[WorkOverlayModel.KIND_TOOLTIP]).contains("+0.40 fodder a turn"))
 	var rising := _lowfen()
 	(rising["store_rows"][0] as Dictionary)["net"] = 2.1
 	var rising_chip: Dictionary = WorkOverlayModel.build_kinds(rising, [food_source])[0]
-	h._assert_hud("work bar: a rising larder reads `+2.1`-style, not warned (got `%s`)" % rising_chip[WorkOverlayModel.KIND_RATE_TEXT],
+	h._assert_hud("food kind: a rising larder reads `+2.1`-style, not warned (got `%s`)" % rising_chip[WorkOverlayModel.KIND_RATE_TEXT],
 		String(rising_chip[WorkOverlayModel.KIND_RATE_TEXT]) == "+2.10 food" and not bool(rising_chip[WorkOverlayModel.KIND_RATE_WARN]))
 	var foreign := _band(9300, "Elsewhere", "", [], [])
 	var foreign_chip: Dictionary = WorkOverlayModel.build_kinds(foreign, [food_source])[0]
-	h._assert_hud("work bar: a band with no store row keeps the old chip (got `%s`)" % foreign_chip[WorkOverlayModel.KIND_RATE_TEXT],
+	h._assert_hud("food kind: a band with no store row keeps the old chip (got `%s`)" % foreign_chip[WorkOverlayModel.KIND_RATE_TEXT],
 		String(foreign_chip[WorkOverlayModel.KIND_RATE_TEXT]) == "+5.91 food" and not bool(foreign_chip[WorkOverlayModel.KIND_RATE_WARN]))
-	var bar := WorkBar.new()
-	bar.setup(h)
-	bar.update_model("Lowfen", null, kinds)
-	bar.place(Rect2(Vector2.ZERO, h.get_viewport().get_visible_rect().size))
-	await h._settle()
-	await h._save("work_bar_food_after_eating")
-	h._assert_hud("work bar: the chip draws in the warning ink", bar._chip_parts[0]["rate"].get_theme_color("font_color") == HudStyle.WARN)
-	bar.canvas_layer.queue_free()
-	await h._settle()
+	var group: Dictionary = BandGroupsModel.groups(kinds, "")[0]
+	h._assert_hud("band panel: the food group's hover carries what is brought in and eaten (%s)" % group["tooltip"],
+		String(group["tooltip"]).contains("Brings in 5.91 food a turn · eats 6.62"))
+
 
 ## The line under the open job's hands, `""` when it has none.
 func _job_note() -> String:

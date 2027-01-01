@@ -50,6 +50,17 @@ const PERSON_WOOD_3 := "person_wood_3"
 const PERSON_STONE_2 := "person_stone_2"
 const PERSON_STONE_3 := "person_stone_3"
 const PERSON_ROAD_2 := "person_road_2"
+const PERSON_CRAFT := "person_craft"
+const PERSON_GUARD := "person_guard"
+const PERSON_IDLE := "person_idle"
+const PARTY_TRADE := "party_trade"
+const PARTY_FOUND := "party_found"
+const PLACE_CAMP := "place_camp"
+const PLACE_TOWN := "place_town"
+## The person doing a kind of work (`WorkOverlayModel.KIND_ID`); any other kind is a gatherer.
+const KIND_PERSONS := {"wood": PERSON_WOOD, "stone": PERSON_STONE, "craft": PERSON_CRAFT,
+	"build": PERSON_BUILD, "roads": PERSON_ROAD, "scout": PERSON_SCOUT, "trade": PARTY_TRADE,
+	"idle": PERSON_IDLE}
 ## Each work's people, first to third: a crew never shows the same person twice.
 const GATHER_CREW: Array[String] = [PERSON_GATHER, PERSON_GATHER_2, PERSON_GATHER_3]
 const HUNT_CREW: Array[String] = [PERSON_HUNT, PERSON_HUNT_2, PERSON_HUNT_3]
@@ -65,7 +76,7 @@ const CREW_MOST := 3
 const PERSONS: Array[String] = [PERSON_GATHER, PERSON_GATHER_2, PERSON_GATHER_3, PERSON_HUNT, PERSON_HERD,
 	PERSON_WOOD, PERSON_STONE, PERSON_BUILD, PERSON_ROAD, PERSON_SCOUT, PERSON_HUNT_2, PERSON_HUNT_3,
 	PERSON_HERD_2, PERSON_HERD_3, PERSON_WOOD_2, PERSON_WOOD_3, PERSON_STONE_2, PERSON_STONE_3,
-	PERSON_ROAD_2]
+	PERSON_ROAD_2, PERSON_CRAFT, PERSON_GUARD, PERSON_IDLE]
 
 const GOODS_FOOD := "goods_food"
 const GOODS_MEAT := "goods_meat"
@@ -180,7 +191,7 @@ static func known_keys() -> Array[String]:
 			out.append(rung(branch, rung_id))
 	for stage in STAGE_IDS:
 		out.append(place(stage))
-	out.append_array([ARMY_OWN, ARMY_RIVAL, BATTLE])
+	out.append_array([ARMY_OWN, ARMY_RIVAL, BATTLE, PARTY_TRADE, PARTY_FOUND])
 	out.append_array(PERSONS)
 	for good in GOODS_IDS:
 		out.append(goods(good))

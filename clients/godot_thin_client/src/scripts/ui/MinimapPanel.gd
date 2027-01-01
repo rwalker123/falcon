@@ -237,7 +237,7 @@ func setup_embedded(container: Control, style: StyleBox = null) -> void:
 ## its own top edge, which is what puts the button ON the border rather than inside the map.
 ##
 ## It is added LAST, after `viewport_indicator`, so it draws over the indicator rather than under it.
-## It is a BAR of three buttons — the channel menu, the legend and the map layers — so the reservation
+## It is a BAR of four buttons — the eye, the channel menu, the legend and the map layers — so the reservation
 ## is `OverlayPicker.BAR_WIDTH`, not one button's.
 func _build_overlay_picker() -> void:
 	overlay_picker = OverlayPicker.new()

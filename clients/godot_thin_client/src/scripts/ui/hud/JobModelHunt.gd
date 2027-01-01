@@ -182,7 +182,11 @@ static func _verbs(f: Dictionary) -> Array:
 	if bool(f["is_working"]):
 		out.append({"word": J.STOP, "action": JobModel.action(J.OP_STOP)})
 	else:
-		out.append({"word": J.START, "action": JobModel.action(J.OP_START)})
+		var start := {"word": J.START, "action": JobModel.action(J.OP_START)}
+		# Nobody idle, and the forecast takes no hand from other work: the order would staff nobody.
+		if not bool(f["needs_hunt"]) and int(f["assignable"]) <= 0 and int(f["staffed_crew"]) <= 0:
+			start.merge({"enabled": false, "reason": J.NOBODY_FREE, "tooltip": J.NOBODY_FREE}, true)
+		out.append(start)
 	return out
 
 
@@ -230,10 +234,10 @@ static func _hands_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
 	for key in ["tail", "tail_tone"] if facts_only else ["tail", "tail_tone", "note", "note_tone"]:
 		if panel.has(key):
 			parts[key] = panel[key]
-	return JobModel.column("hands", _hands_name(f), parts)
+	return JobModel.column("hands", hands_name(f), parts)
 
 
-static func _hands_name(f: Dictionary) -> String:
+static func hands_name(f: Dictionary) -> String:
 	return J.HERDERS if String(f["crew_label"]) == HudComposeVocab.HERD_CREW_LABEL else J.HANDS
 
 
@@ -367,7 +371,7 @@ static func _sections(gathered: Dictionary, rows: Array, kit: Dictionary, facts_
 	var turns := _turns_section(gathered)
 	if not turns.is_empty():
 		out.append(turns)
-	out.append({J.KIND: J.S_CREW, J.SIDE: 0, "title": _hands_name(f),
+	out.append({J.KIND: J.S_CREW, J.SIDE: 0, "title": hands_name(f),
 		"figure": "" if need else JobModel.site_figure(f, gathered["strip"]),
 		"take": _need_words(gathered) if need else take_text(gathered),
 		"words": HudComposeVocab.NEED_BLOCK_HINT_FORMAT % int(f["useful"]) if need \

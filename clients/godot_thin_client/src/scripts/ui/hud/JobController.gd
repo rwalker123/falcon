@@ -18,6 +18,8 @@ const LEAVES_COMPOSED := [J.OP_BIG, J.OP_CLOSE_BIG, J.OP_BACK, J.OP_STEP]
 signal hex_wanted
 
 var view: BigView = null
+## The party forms, which share the big view's place.
+var forms: BandFormController = null
 
 var _layout: ScreenLayoutController = null
 var _selection: HudSelectionState = null
@@ -74,8 +76,11 @@ func setup(parts: Dictionary) -> void:
 	_panel = parts["landpanel"]
 	_compose = parts["compose"]
 	view = BigView.new()
+	view.height_wanted.connect(_on_height)
 	var hud: CanvasLayer = parts["hud"]
 	hud.add_child(view)
+	forms = BandFormController.new()
+	forms.setup(hud, _layout, _bandpanel, self, parts["stage"])
 	hud.move_child(view, _panel.view.get_index() + 1)
 	view.visible = false
 	view.action_requested.connect(on_action)
@@ -782,7 +787,12 @@ func _place() -> void:
 			view.visible = false
 		return
 	view.visible = _layout.big_open()
-	view.place(_layout.rect(ScreenLayout.BIG), _layout.big_fit())
+	view.place(_layout.rect(ScreenLayout.BIG), _layout.big_fit(), _layout.big_room().size.y)
+
+
+func _on_height(height: float) -> void:
+	if view.visible and is_big_open():
+		_layout.set_big_height(height)
 
 
 # ---- presses ---------------------------------------------------------------------

@@ -85,7 +85,7 @@ static func width_for(art: String, height: float, most: float) -> float:
 
 func show_art(art: String, box: Vector2) -> void:
 	key = art
-	_texture = HudObjectVocab.texture(art)
+	_texture = HudObjectVocab.texture(art) if art != "" else null
 	# The minimum first: a node patched to a smaller box must be free to shrink.
 	custom_minimum_size = box
 	size = box

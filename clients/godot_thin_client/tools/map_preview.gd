@@ -3250,12 +3250,6 @@ func _places_view_states() -> void:
 	_places_ok(is_equal_approx(float(shade.get_shader_parameter("radius")), _map.last_hex_radius)
 		and Vector2(shade.get_shader_parameter("origin")) == _map.last_origin,
 		"places: the shade follows the map's own layout")
-	var bar: WorkBar = _map._work_bar
-	var shade_layer := layer.get_canvas_layer_node()
-	var shade_index: int = shade_layer.layer if shade_layer != null else 0
-	_places_ok(bar != null and bar.canvas_layer != null and bar.get_parent() == bar.canvas_layer
-		and bar.canvas_layer.layer == WorkBar.LAYER_INDEX and bar.canvas_layer.layer > shade_index,
-		"places: the work bar rides a canvas layer above the shade (%d over %d), so the shade never dims it" % [WorkBar.LAYER_INDEX, shade_index])
 	var shaded: Image = await _capture()
 	if bare != null and shaded != null:
 		var unlit := _places_pixel(shaded, PLACES_UNLIT_AT)
@@ -7346,43 +7340,62 @@ func _work_overlay_busy_states() -> void:
 			% [source_hands, worker_sum], source_hands == worker_sum)
 	_assert_map("map_work_trails_busy — the selected band's sources wear the outline, not the ring (%d keys)"
 			% overlays._selected_source_keys.size(), overlays._selected_source_keys.size() >= WORK_BUSY_MIN_SOURCES)
-	# THE BAR: one chip per kind, inside the unreserved rect and clear of the bottom edge's stamp.
-	var bar: WorkBar = _map._work_bar
-	var room: Rect2 = _map.unreserved_screen_rect()
-	var placed := bar.placed_rect()
-	_assert_map("map_work_trails_busy — the bar shows one chip per kind (%d) inside the unreserved rect (%s in %s)"
-			% [bar.chip_count(), placed, room],
-		bar.visible and bar.chip_count() == kinds.size() and room.encloses(placed)
-		and placed.end.y <= room.end.y - WorkBar.BOTTOM_CLEARANCE + 1.0)
+	# THE PANEL'S GROUPS: the map sends one kind of work each, for the band it has selected.
+	var sent: Array = []
+	var on_groups := func(data: Dictionary) -> void: sent.append(data)
+	_map.work_groups_changed.connect(on_groups)
+	var kind_count := kinds.size()
+	_map._work_groups_sent = 0
+	_map.queue_redraw()
+	await _settle()
+	_map.work_groups_changed.disconnect(on_groups)
+	var sent_count := (sent.back()["kinds"] as Array).size() if not sent.is_empty() else -1
+	_assert_map("map_work_trails_busy — the map sends every kind (%d of %d) for the selected band"
+			% [sent_count, kind_count], kind_count > 0 and sent_count == kind_count
+		and int(sent.back()["band"]) == BAND_ENTITY)
 	# THE ANIMATION LAYER ticks only while there is something to animate.
 	_assert_map("map_work_trails_busy — the trails layer is processing while a band is selected",
 		_map._work_trails.is_processing() and _map._work_trails.visible)
 	# HOVER A CHIP: everything of another kind drops to the dim alpha.
-	_map._on_work_kind_hovered("food")
+	_map.hover_work_kind("food")
 	await _settle()
 	await _save("map_work_trails_focus")
 	_assert_map("map_work_trails_busy — hovering the food chip highlights food",
 		_map.work_highlight_kind() == "food")
-	_map._on_work_kind_unhovered()
-	_map._on_work_kind_pressed(WORKING_MATERIAL_WOOD)
+	_map.hover_work_kind("")
+	_map.pin_work_kind(WORKING_MATERIAL_WOOD)
 	_assert_map("map_work_trails_busy — a click pins a kind, and the pin outlives the pointer",
 		_map.work_highlight_kind() == WORKING_MATERIAL_WOOD)
-	_map._on_work_kind_pressed(WORKING_MATERIAL_WOOD)
+	_map.pin_work_kind(WORKING_MATERIAL_WOOD)
 	_assert_map("map_work_trails_busy — clicking the pinned chip again clears it",
 		_map.work_highlight_kind() == "")
 	# THE EYE, HELD: no outline, trail, dot, mark or ring.
-	_map._on_work_eye_held(true)
+	_map.hold_work_overlay_hidden(true)
 	await _settle()
 	await _save("map_work_trails_eye")
 	_assert_map("map_work_trails_busy — while the eye is held the trails layer is off",
 		not _map._work_trails.visible and not _map._work_trails.is_processing())
-	_map._on_work_eye_held(false)
+	_map.hold_work_overlay_hidden(false)
 	await _settle()
 	_assert_map("map_work_trails_busy — releasing the eye brings the overlay back",
 		_map._work_trails.visible and _map._work_trails.is_processing())
+	# The eye among the small map's controls: live while there is work to hide, and held it hides it.
+	var picker := OverlayPicker.new()
+	add_child(picker)
+	picker.set_map_view(_map)
+	var eye := picker.find_child("WorkEyeButton", true, false) as Button
+	_assert_map("map_work_trails_busy — the small map's eye is live while the overlay has work",
+		eye != null and not eye.disabled and eye.tooltip_text == HudWorkTrailsVocab.EYE_TOOLTIP)
+	if eye != null:
+		eye.button_down.emit()
+		var held: bool = _map.work_overlay_hidden
+		eye.button_up.emit()
+		_assert_map("map_work_trails_busy — …held it hides the overlay, and released it brings it back",
+			held and not _map.work_overlay_hidden)
+	picker.queue_free()
 	# A BAND SWITCH forgets the pinned chip and the held-hidden state; they belonged to the old band.
-	_map._on_work_kind_pressed("food")
-	_map._on_work_eye_held(true)
+	_map.pin_work_kind("food")
+	_map.hold_work_overlay_hidden(true)
 	_map.selected_unit_id = -1
 	_assert_map("map_work_trails_busy — deselecting the band clears the pinned chip and the hidden state",
 		_map.work_highlight_kind() == "" and not _map.work_overlay_hidden)
@@ -7438,12 +7451,17 @@ func _work_overlay_busy_states() -> void:
 	_map._add_hex_card_payload(remembered, card_tile)
 	_assert_map("map_work_trails_busy — a remembered hex carries no work rows",
 		not remembered.has(HudHexCardVocab.INFO_WORK_ROWS))
-	# DESELECT: the bar is gone and the layer stops ticking.
+	# DESELECT: no kind is sent and the layer stops ticking.
+	var cleared: Array = []
+	var on_cleared := func(data: Dictionary) -> void: cleared.append(data)
+	_map.work_groups_changed.connect(on_cleared)
 	_map.selected_unit_id = -1
 	_map.queue_redraw()
 	await _settle()
-	_assert_map("map_work_trails_busy — with nothing selected the bar is hidden and the layer is idle",
-		not bar.visible and not _map._work_trails.is_processing())
+	_map.work_groups_changed.disconnect(on_cleared)
+	_assert_map("map_work_trails_busy — with nothing selected no kind is sent and the layer is idle",
+		not cleared.is_empty() and (cleared.back()["kinds"] as Array).is_empty()
+		and not _map._work_trails.is_processing())
 	_map.selected_unit_id = BAND_ENTITY
 
 ## ---- TRADE ON THE WORK OVERLAY (docs/plan_work_trails.md "Trade") ---------------------------------
@@ -7523,15 +7541,15 @@ func _work_overlay_trade_states() -> void:
 	_display_snapshot(_snapshot_trade(true))
 	_map.selected_unit_id = BAND_ENTITY
 	_map._fit_map_to_view()
-	_map._on_work_kind_unhovered()
+	_map.hover_work_kind("")
 	await _settle()
 	await _save("map_trade_quiet")
 	var overlays: BandOverlayRenderer = _map._band_overlays
 	var trade: Dictionary = overlays.trade().duplicate()
 	var kind := _trade_kind(overlays.work_kinds())
 	var sentence := String(kind.get("tooltip", ""))
-	_assert_map("map_trade — the Trade chip is on the bar with the party's hands (%s)" % kind.get("hands", -1),
-		not kind.is_empty() and int(kind["hands"]) == TRADE_PARTY_SIZE and _map._work_bar.visible)
+	_assert_map("map_trade — the Trade group has the party's hands (%s)" % kind.get("hands", -1),
+		not kind.is_empty() and int(kind["hands"]) == TRADE_PARTY_SIZE)
 	_assert_map("map_trade — the chip sentence names food, hide, stone and bone and the party's cargo and "
 			+ "destination (%s)" % sentence,
 		sentence.contains("+1.2 food") and sentence.contains("+0.4 hide") and sentence.contains("−3 stone")
@@ -7574,15 +7592,15 @@ func _work_overlay_trade_states() -> void:
 		party_card_rows.size() == 1 and String(party_card_rows[0]["sub"]).contains("20 stone")
 		and String(party_card_rows[0]["sub"]).contains(TRADE_DEST_NAME))
 	# FOCUS (a hover) and the PIN.
-	_map._on_work_kind_hovered("trade")
+	_map.hover_work_kind("trade")
 	await _settle()
 	await _save("map_trade_focus")
 	_assert_map("map_trade — hovering the chip highlights trade", _map.work_highlight_kind() == "trade")
-	_map._on_work_kind_unhovered()
-	_map._on_work_kind_pressed("trade")
+	_map.hover_work_kind("")
+	_map.pin_work_kind("trade")
 	await _settle()
 	await _save("map_trade_pinned")
-	_map._on_work_kind_pressed("trade")
+	_map.pin_work_kind("trade")
 	# POOLING ALONE: no party, so no hands and no ring slice — only the party adds one.
 	_display_snapshot(_snapshot_trade(false))
 	_map.selected_unit_id = BAND_ENTITY

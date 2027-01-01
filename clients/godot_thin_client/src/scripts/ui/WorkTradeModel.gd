@@ -2,7 +2,7 @@ class_name WorkTradeModel
 extends RefCounted
 
 ## **THE SELECTED BAND'S TRADE, AS ONE MODEL** (`docs/plan_work_trails.md` "Trade") — the local-exchange links
-## to its supply-network partners, the goods each way, and its trade parties in flight. The work bar's Trade chip,
+## to its supply-network partners, the goods each way, and its trade parties in flight. The band panel's Trade group,
 ## the trails layer and the hex card all read this one dictionary. All-`static`.
 ##
 ## ⛔ **IT DERIVES NO AMOUNT PER LINK.** A link is REACH, not a flow (`ExchangeNetworkRenderer`):

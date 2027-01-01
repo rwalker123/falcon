@@ -21,7 +21,7 @@ const STORES_CHAPTER := preload("res://tools/ui_preview/chapters/logistics_store
 const NARROW_COLUMN := 120.0
 ## A 1280x720 window's canvas scale.
 const SHRUNK_SCALE := 0.9
-const EXPECTED_CHECKPOINTS := 609
+const EXPECTED_CHECKPOINTS := 560
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const JobReadouts := preload("res://tools/ui_preview/job_readouts.gd")
@@ -158,7 +158,8 @@ func _columns() -> Array:
 	# A job's columns are the job's model: the panel draws them as parts.
 	if String(_model().get(HudLandPanelVocab.LAYOUT, "")) == HudLandPanelVocab.LAYOUT_JOB:
 		return h._hud._jobs.model().get("columns", [])
-	if String(_model().get(HudLandPanelVocab.LAYOUT, "")) != HudLandPanelVocab.LAYOUT_THINGS:
+	if not [HudLandPanelVocab.LAYOUT_THINGS, HudLandPanelVocab.LAYOUT_CREW].has(
+			String(_model().get(HudLandPanelVocab.LAYOUT, ""))):
 		return _model().get("columns", [])
 	var written := _controller().facts().duplicate()
 	written.erase(HudLandPanelVocab.LAYOUT)
@@ -208,6 +209,17 @@ func _assert_fits(what: String) -> void:
 		if rect.position.x < last_end - PIXEL:
 			overlaps.append(String(column["id"]))
 		last_end = rect.end.x
+	if String(_model().get(HudLandPanelVocab.LAYOUT, "")) == HudLandPanelVocab.LAYOUT_CREW:
+		last_end = -INF
+		var row := _panel().band_row()
+		for thing in row.group_buttons() + row.stat_figures():
+			var rect: Rect2 = thing.get_global_rect()
+			var label := String(thing.item.get("id", ""))
+			if not window.grow(PIXEL).encloses(rect):
+				outside.append("%s %s" % [label, rect])
+			if rect.position.x < last_end - PIXEL:
+				overlaps.append(label)
+			last_end = rect.end.x
 	if _is_job():
 		last_end = -INF
 		for id: String in _panel().job_row().shown_parts():
@@ -610,9 +622,9 @@ const SECOND_RIVAL := 812
 const HALF := 0.5
 const SLIVER := 0.001
 const FIGURE_GAP := 6.0
-## Seven kinds of work, and as many as a late band has.
-const KIND_COUNTS: Array[int] = [7, 10]
 const DOCKS := [-1, SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]
+## More kinds of work than one page of a small panel holds.
+const MANY_KINDS := 12
 const LAYOUT_CANVASES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1280, 800),
 	Vector2i(1920, 1080), Vector2i(3840, 1050)]
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
@@ -897,8 +909,19 @@ func _page_words() -> String:
 	return (pager.get_child(1) as Label).text if pager != null and pager.visible else ""
 
 
-func _column_ids() -> Array:
-	return _columns().map(func(column: Dictionary) -> String: return String(column["id"]))
+func _group_ids() -> Array:
+	return _panel().band_row().group_buttons().map(
+		func(thing: ThingsRow.Thing) -> String: return String(thing.item["id"]))
+
+
+## Hand the band's panel `count` kinds of work, as the map would.
+func _give_groups(count: int) -> void:
+	var kinds: Array = []
+	for index in count:
+		kinds.append({WorkOverlayModel.KIND_ID: "kind%d" % index, WorkOverlayModel.KIND_LABEL: "Kind %d" % index,
+			WorkOverlayModel.KIND_HANDS: HUNTERS, WorkOverlayModel.KIND_WANTED: HUNTERS,
+			WorkOverlayModel.KIND_HAS_WANTED: false, WorkOverlayModel.KIND_TOOLTIP: ""})
+	_panel().set_work_groups({"band": OWN_BAND, "kinds": kinds, "pinned": ""})
 
 
 func _verb_band() -> void:
@@ -922,19 +945,24 @@ func _verb_forms() -> void:
 	h._assert_hud("the band has two verbs with a form to press %s" % [words], words.size() >= 2)
 	if words.size() < 2:
 		return
+	var forms: BandFormController = h._hud._jobs.forms
 	await _click(_verb_button(words[0]))
-	h._assert_hud("a verb opens the card with its form",
-		h._hud.is_detail_card_open() and _controller()._bandpanel.has_pending_verb())
-	await _click(_heading_button(_lit_names()[0]))
-	h._assert_hud("the heading closes the card and the form with it",
-		not h._hud.is_detail_card_open() and not _controller()._bandpanel.has_pending_verb())
+	h._assert_hud("a verb opens its form in the big view, the card shut",
+		forms.is_open() and forms.view.visible and not h._hud.is_detail_card_open()
+		and _controller()._bandpanel.has_pending_verb())
+	await _click(forms.view.find_child("Close", true, false) as Button)
+	h._assert_hud("the form's ✕ closes it with nothing pending",
+		not forms.is_open() and not _controller()._bandpanel.has_pending_verb())
 	await _verb_band()
 	await _click(_verb_button(words[0]))
-	await _click(_verb_button(words[1]))
+	h._hud._bandpanel.dispatch_verb(String(_model()["verbs"].filter(
+		func(verb: Dictionary) -> bool: return String(verb["word"]) == words[1])[0]["action"]["mission"]),
+		_controller()._bandpanel.verb_band())
+	await h._settle()
 	h._hud.close_verb_form()
 	await h._settle()
-	h._assert_hud("a card a verb opened still closes with the form after a second verb",
-		not h._hud.is_detail_card_open())
+	h._assert_hud("a second verb's form closes the same way, and no card is left",
+		not forms.is_open() and not h._hud.is_detail_card_open())
 
 # ---- paintings -------------------------------------------------------------------------------------------
 
@@ -1428,17 +1456,17 @@ func _short_room() -> void:
 	for _i in range(FORM_SETTLES):
 		await h._settle()
 	await h._save("land_panel_split_short")
-	var send: Button = null
-	for node: Node in h._hud.tile_panel.find_children("*", "Button", true, false):
-		if (node as Button).is_visible_in_tree() and (node as Button).text == HudComposeVocab.SPLIT_BAND_BUTTON:
-			send = node as Button
-	var shown := _card_drawn_rect()
-	h._assert_hud("a short room gives the card all of it, and the panel is not drawn (%s)" % shown,
-		layout.card_fills() and not _panel().visible)
-	h._assert_hud("…with the Split form's button on screen, unscrolled by the player (%s in %s)"
-			% [send.get_global_rect() if send != null else Rect2(), shown],
-		send != null and shown.encloses(send.get_global_rect()))
-	# The scroll claims below want a card longer than the room: read in full, with the form under it.
+	var forms: BandFormController = h._hud._jobs.forms
+	var send := forms.view.find_child("Go", true, false) as Button
+	var window: Rect2 = h.get_viewport().get_visible_rect()
+	h._assert_hud("a short room gives the Split form the big view, the card shut",
+		forms.is_open() and forms.view.visible and not h._hud.tile_panel.visible)
+	h._assert_hud("…with the Split form's button on screen, unscrolled by the player (%s)"
+			% (send.get_global_rect() if send != null else Rect2()),
+		send != null and send.text == HudFormVocab.GO_SPLIT and window.encloses(send.get_global_rect()))
+	h._hud.close_verb_form()
+	await h._settle()
+	# The scroll claims below want a card longer than the room: read in full.
 	h._hud.set_detail_card_open(true)
 	for _i in range(FORM_SETTLES):
 		await h._settle()
@@ -1573,8 +1601,6 @@ func _nothing_overlaps() -> void:
 	dock.ingest_events(WorldFx.event_dock_fixture())
 	push_height.call(dock.drawn_height(), true)
 	push_layout.call()
-	var bar := WorkBar.new()
-	bar.setup(h)
 	await h._settle()
 	var event_row := dock._rows.get_child(0) as Control
 	var on_events: Array = await _any_reaches_map(event_row.get_global_rect().get_center())
@@ -1597,31 +1623,16 @@ func _nothing_overlaps() -> void:
 			h._hud.set_detail_card_open(true)
 			await h._settle()
 			await h._settle()
-			_assert_apart("%dx%d dock %d" % [canvas.x, canvas.y, edge], dock, panel, bar)
+			_assert_apart("%dx%d dock %d" % [canvas.x, canvas.y, edge], dock, panel)
 			h._hud.close_detail_card()
 			await h._settle()
-			if canvas == SMALL_CANVAS and (edge == SIDE_LEFT or edge == SIDE_RIGHT):
-				for count: int in KIND_COUNTS:
-					_assert_full_bar(bar, count, "dock %d" % edge)
 			if panel != null:
 				h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, 0.0, false)
 				panel.queue_free()
 				await h.get_tree().process_frame
 				await h._settle()
 		if canvas != LAYOUT_CANVASES.back():
-			await _moved_under_the_card(canvas, dock, bar)
-	bar.update_model("Band", null, [_work_kind(), _work_kind()])
-	bar.place(Rect2(Vector2.ZERO, Vector2(WorkBar.width_for(2) * HALF * HALF, FULL_CANVAS.y)))
-	h._assert_hud("a work bar with no room for its figures is not drawn", not bar.placed_rect().has_area())
-	bar.place(Rect2(Vector2.ZERO, Vector2(FULL_CANVAS)))
-	h._assert_hud("…and is drawn again where there is room", bar.placed_rect().has_area())
-	var unnamed := Rect2(Vector2.ZERO, Vector2(WorkBar.width_for(1), FULL_CANVAS.y))
-	bar.update_model("Band", null, [_work_kind()])
-	bar.place(unnamed)
-	h._assert_hud("with the card shut a bar too narrow for the name is still drawn", bar.placed_rect().has_area())
-	bar.place(unnamed, WorkBar.BOTTOM_CLEARANCE, Rect2(), true)
-	h._assert_hud("…and beside an open card it is not", not bar.placed_rect().has_area())
-	bar.canvas_layer.queue_free()
+			await _moved_under_the_card(canvas, dock)
 	h._hud.screen_layout_changed.disconnect(push_layout)
 	dock.queue_free()
 	h._hud.set_events_extent(0.0, false)
@@ -1629,7 +1640,7 @@ func _nothing_overlaps() -> void:
 	await h._settle()
 
 ## The dock changes edge, folds and unfolds while the card stands open; nothing is left on anything else.
-func _moved_under_the_card(canvas: Vector2i, dock: EventDockPanel, bar: WorkBar) -> void:
+func _moved_under_the_card(canvas: Vector2i, dock: EventDockPanel) -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
@@ -1653,7 +1664,7 @@ func _moved_under_the_card(canvas: Vector2i, dock: EventDockPanel, bar: WorkBar)
 			edge == SIDE_TOP)
 		await h._settle()
 		await h._settle()
-		_assert_apart("%dx%d card open, %s %s" % [canvas.x, canvas.y, step[0], step[1]], dock, panel, bar)
+		_assert_apart("%dx%d card open, %s %s" % [canvas.x, canvas.y, step[0], step[1]], dock, panel)
 	panel.set_collapsed(was_collapsed)
 	h._hud.close_detail_card()
 	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, 0.0, false)
@@ -1758,16 +1769,13 @@ func _assert_orb_clear(what: String) -> void:
 	h._assert_hud("%s: the orb is on none of the heading's words, verbs or close mark %s" % [what, under],
 		under.is_empty())
 
-## The events, the panel's words, the detail card, the small map, the orb, the job bar and the build stamp
+## The events, the panel's words, the detail card, the small map, the orb and the build stamp
 ## stand clear of each other and of a docked panel.
-func _assert_apart(what: String, dock: EventDockPanel, band_panel: BandCityPanel, bar: WorkBar) -> void:
+func _assert_apart(what: String, dock: EventDockPanel, band_panel: BandCityPanel) -> void:
 	var layout: ScreenLayoutController = h._hud.screen_layout()
-	bar.update_model("Band", null, [_work_kind()])
-	bar.place(layout.work_bar_room(), WorkBar.PANEL_CLEARANCE, layout.rect(ScreenLayout.CORNER))
 	var events_shown := dock._root.visible
 	var rects := {"events": dock._root.get_global_rect() if events_shown else Rect2(), "panel": layout.panel_solid_rect(),
-		"card": _card_drawn_rect(), "orb": h._hud.turn_orb.get_global_rect(),
-		"job bar": bar.placed_rect()}
+		"card": _card_drawn_rect(), "orb": h._hud.turn_orb.get_global_rect()}
 	if h._hud.nav_backing.is_visible_in_tree():
 		rects["small map"] = h._hud.nav_backing.get_global_rect()
 	if h._hud._build_label.visible:
@@ -1815,37 +1823,6 @@ func _assert_apart(what: String, dock: EventDockPanel, band_panel: BandCityPanel
 	var card := _card_drawn_rect()
 	h._assert_hud("%s: the card never lies over the painting (%.0f, %.0f)" % [what, card.end.y, panel_box.position.y],
 		not _panel()._art.is_visible_in_tree() or card.end.y <= panel_box.position.y + PIXEL)
-	var sheet := layout.rect(ScreenLayout.SHEET)
-	h._assert_hud("%s: the work bar's room is beside the detail card, not under it" % what,
-		not layout.work_bar_room().intersects(sheet.grow(-PIXEL)))
-
-## Many kinds of work beside a side-docked panel on the small canvas: a chip each, the band's name and total
-## given up first, then each chip's rate.
-func _assert_full_bar(bar: WorkBar, count: int, what: String) -> void:
-	var layout: ScreenLayoutController = h._hud.screen_layout()
-	var kinds: Array = []
-	for index in range(count):
-		kinds.append(_work_kind())
-	bar.update_model("Band", null, kinds)
-	bar.place(layout.work_bar_room(), WorkBar.PANEL_CLEARANCE, layout.rect(ScreenLayout.CORNER))
-	var drawn := bar.placed_rect()
-	var outside: Array = []
-	for index in range(count):
-		var chip: Button = bar._chips[index]
-		var hands: Label = bar._chip_parts[index]["hands"]
-		var wide := hands.get_theme_font("font").get_string_size(hands.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
-			hands.get_theme_font_size("font_size")).x
-		if not drawn.encloses(chip.get_global_rect()) or hands.size.x < wide:
-			outside.append(index)
-	h._assert_hud("%s: %d kinds of work are all on the bar (%s, out %s)" % [what, count, drawn, outside],
-		drawn.has_area() and outside.is_empty() and layout.work_bar_room().grow(PIXEL).encloses(drawn)
-		and not drawn.intersects(layout.rect(ScreenLayout.CORNER).grow(-PIXEL)))
-	var chip_wide: float = bar._chips[0].size.x
-	var rate_shown: bool = (bar._chip_parts[0]["rate"] as Label).visible
-	h._assert_hud("%s: %d kinds give up the name first, and the rate only below a full chip (%.0f, %s)"
-			% [what, count, chip_wide, rate_shown],
-		not bar._name_label.visible and rate_shown == (chip_wide >= WorkBar.CHIP_MIN_WIDTH))
-
 ## The panel's glass is solid under all of its words, and to the edge a docked panel stands against.
 func _assert_glass(what: String) -> void:
 	var layout: ScreenLayoutController = h._hud.screen_layout()
@@ -1893,14 +1870,18 @@ func _type_and_rows() -> void:
 		words.append(_baseline(node))
 	var spread: float = words.max() - words.min()
 	h._assert_hud("the names, the quiet words and the verbs stand on one baseline (%s)" % [words], spread <= PIXEL)
-	var free := _panel().column_control("free")
-	var gap: float = free._side.global_position.x - free._figure.get_global_rect().end.x
+	# A figure and its words are a column's grammar, which a party's panel still draws.
+	await _party()
+	var provisions := _panel().column_control("provisions")
+	var gap: float = provisions._side.global_position.x - provisions._figure.get_global_rect().end.x
 	h._assert_hud("a figure and its words share a baseline, 6 px apart (%.0f, %.0f, gap %.0f)"
-			% [_baseline(free._figure), _baseline(free._side), gap],
-		absf(_baseline(free._figure) - _baseline(free._side)) <= PIXEL and absf(gap - FIGURE_GAP) <= PIXEL)
+			% [_baseline(provisions._figure), _baseline(provisions._side), gap],
+		absf(_baseline(provisions._figure) - _baseline(provisions._side)) <= PIXEL
+		and absf(gap - FIGURE_GAP) <= PIXEL)
 	h._assert_hud("a column's name is quiet, so its figure leads",
-		free._name.get_theme_color("font_disabled_color") == LookStyle.QUIET
-		and free._name.get_theme_color("font_color") == LookStyle.QUIET)
+		provisions._name.get_theme_color("font_disabled_color") == LookStyle.QUIET
+		and provisions._name.get_theme_color("font_color") == LookStyle.QUIET)
+	await _verb_band()
 	var others: Array = []
 	for node: Node in heading.get_children():
 		var button := node as Button
@@ -1923,27 +1904,27 @@ func _type_and_rows() -> void:
 	h._canvas_size = SMALL_CANVAS
 	await h._settle()
 	await _verb_band()
-	free = _panel().column_control("free")
+	_give_groups(MANY_KINDS)
+	await h._settle()
 	var more: Control = _panel()._pager
-	var close: Button = _panel()._close
-	var first: Button = free._name
-	var on_note: Array = []
-	for column: Dictionary in _columns():
-		var control := _panel().column_control(String(column["id"]))
-		if control.get_global_rect().intersects(more.get_global_rect()):
-			on_note.append(column["id"])
-	h._assert_hud("the column pager stands on the names' row under the close mark, on no column (%s %s %s)"
-			% [more.get_global_rect(), first.global_position.y, on_note], more != null and more.visible and on_note.is_empty()
-		and absf(more.global_position.y - first.global_position.y) <= PIXEL
-		and absf(more.get_global_rect().end.x - close.get_global_rect().end.x) <= PIXEL)
+	var on_group: Array = []
+	var row := _panel().band_row()
+	for thing in row.group_buttons() + row.stat_figures():
+		if thing.get_global_rect().intersects(more.get_global_rect()):
+			on_group.append(thing.item.get("id", ""))
+	var text_end: float = h._hud.screen_layout().rect(ScreenLayout.PANEL_TEXT).end.x
+	h._assert_hud("too many kinds of work are pages, the pager on no group and no figure (%s %s)"
+			% [more.get_global_rect(), on_group], more != null and more.visible and on_group.is_empty()
+		and more.get_global_rect().end.x <= text_end + PIXEL)
 	(more.get_child(2) as Button).pressed.emit()
 	await h._settle()
-	var turned := [_page_words(), _column_ids()]
+	var turned := [_page_words(), _group_ids()]
 	h._hud.update_band_alerts([_working_band()])
+	_give_groups(MANY_KINDS)
 	await h._settle()
-	h._assert_hud("a snapshot keeps the column pager's page (%s then %s)" % [turned, [_page_words(), _column_ids()]],
-		turned[0] != "" and _page_words() == turned[0] and _column_ids() == turned[1]
-		and turned[0].begins_with("2 "))
+	h._assert_hud("a snapshot keeps the pager's page (%s then %s)" % [turned, [_page_words(), _group_ids()]],
+		turned[0] != "" and _page_words() == turned[0] and _group_ids() == turned[1]
+		and not turned[0].begins_with("1 "))
 	var next_door := BaseFx.food_tile_fixture()
 	next_door["x"] = int(next_door["x"]) + 1
 	next_door["units"] = [_working_band()]
@@ -1976,11 +1957,6 @@ func _card_drawn_rect() -> Rect2:
 	while node != null and not node is ScrollContainer:
 		node = node.get_parent()
 	return card.get_global_rect() if node == null else card.get_global_rect().intersection((node as Control).get_global_rect())
-
-func _work_kind() -> Dictionary:
-	return {WorkOverlayModel.KIND_ID: "forage", WorkOverlayModel.KIND_COLOR: Color.WHITE,
-		WorkOverlayModel.KIND_HANDS: HUNTERS, WorkOverlayModel.KIND_RATE_TEXT: "+1.0",
-		WorkOverlayModel.KIND_HAS_WANTED: false, WorkOverlayModel.KIND_TOOLTIP: ""}
 
 func _new_world() -> void:
 	await _show(BaseFx.food_tile_fixture())

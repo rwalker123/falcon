@@ -6,7 +6,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 110
+const EXPECTED_CHECKPOINTS := 113
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
@@ -64,6 +64,7 @@ func run(harness) -> void:
 	await _managed()
 	await _follows_and_steps()
 	await _band_picker()
+	await _nobody_free()
 	await _command_strings()
 	await _numbers()
 	_job_words()
@@ -580,6 +581,40 @@ func _follows_and_steps() -> void:
 func _step_of(side: String) -> Dictionary:
 	await h._settle()
 	return (h._hud._landpanel.view._model.get("heading_step", {}) as Dictionary).get(side, {})
+
+
+## The chosen band has nobody free: the herd still opens as its job, Start dim with why, and another
+## band with idle hands can be picked and sends the same command.
+func _nobody_free() -> void:
+	var herd := _herd()
+	var none := _band(BAND_TILE, String(herd["id"]), false, {"band": {"idle_workers": 0}})
+	var other := _band(Vector2i(BAND_TILE.x, BAND_TILE.y + 1), String(herd["id"]), false,
+		{"band": {"name": "Brookfell", "id": "Brookfell", "entity": BAND_ENTITY + 1}})
+	other = BandFx.with_band_id(other)
+	await _stand(none, herd)
+	h._hud._band_labor._player_bands = [none, other]
+	await _open(herd)
+	var start := _verb_entry(Job.START)
+	h._assert_hud("with nobody free the herd opens its job, Start dim and saying why (%s)" % str(start),
+		h._hud._jobs.is_open() and not bool(start.get("enabled", true))
+		and String(start.get("reason", "")) == Job.NOBODY_FREE)
+	var rows: Array = _section(Job.S_WHO).get("rows", [])
+	if rows.size() < 2:
+		h._assert_hud("…and another band can be picked (%d)" % rows.size(), false)
+		return
+	await _press(rows[1]["action"])
+	h._assert_hud("…the other band's Start is live (%s)" % str(_verb_entry(Job.START)),
+		bool(_verb_entry(Job.START).get("enabled", true)))
+	_lines = []
+	await _verb(Job.START)
+	h._assert_hud("…and sends the assignment for that band (%s)" % _sent(), _sent() == LINE_START_OTHER_BAND)
+
+
+func _verb_entry(word: String) -> Dictionary:
+	for entry: Dictionary in _model().get("verbs", []):
+		if String(entry["word"]) == word:
+			return entry
+	return {}
 
 
 func _band_picker() -> void:

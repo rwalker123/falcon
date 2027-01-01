@@ -96,6 +96,8 @@ const EQUIPPED := "of %d equipped"
 const NO_KIT := "No kit"
 const OF_ITEMS := "%d of %d %s"
 const START := "Start"
+## Why a job cannot be started with the chosen band.
+const NOBODY_FREE := "nobody free"
 const STOP := "Stop"
 const CREW_YOURSELF := "Crew it yourself"
 const LET_LEADER := "Let %s"
@@ -338,6 +340,10 @@ const COLUMN_GAP := 64.0
 const COLUMN_MIN_WIDTH := 480.0
 const COLUMN_SMALL_GAP := 36.0
 const PAD_TOP := 22.0
+## Under what a big view holds, the pager's row, and the px two heights may differ by and still fit.
+const PAD_FOOT := 18.0
+const PAGER_HEIGHT := 40.0
+const PAGE_SLACK := 1.0
 const SCROLL_GUTTER := 14.0
 const PAD_SIDE := 56.0
 const PAD_SMALL_SIDE := 24.0

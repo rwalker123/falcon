@@ -16,6 +16,8 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 const Readout := preload("res://tools/ui_preview/readouts.gd")
+## The presses that put the ask at two units.
+const ASK_STEPS := 2
 const EXPECTED_CHECKPOINTS := 242
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -703,7 +705,7 @@ func _answer_sheet_states(panel: BandCityPanel) -> void:
 	await h._save("dealings_answer_offer")
 	var form := _form()
 	h._assert_hud("answer: Accept on an offer opens the answer sheet in the receiving band's drawer",
-		form != null and String(form.get_meta(HudWidgets.VERB_FORM_META, ""))
+		form != null and Readout.verb_form_mission(h)
 			== HudDealingsVocab.COMPOSE_MISSION_DEALING)
 	var sheet := _text_of(form)
 	h._assert_hud("answer: …titled with the people (\"%s\")" % (HudDealingsVocab.SHEET_TITLE_OFFER_FORMAT % BRACK_PEOPLE),
@@ -851,28 +853,27 @@ func _trade_sheet_states(panel: BandCityPanel) -> void:
 	await h._settle()
 	h._assert_hud("trade: the panel offers the Trade verb", Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE))
 	await h._settle()
-	var modes := _choice_buttons()
+	var modes: Array = Readout.form_block(h, "pick", "mode").get("options", []).map(
+		func(option: Dictionary) -> String: return String(option["id"]))
 	h._assert_hud("trade: the sheet offers Gift, Offer and Propose, in that order",
-		modes.size() == 3 and String(modes[0].get_meta(HudDealingsVocab.CHOICE_META)) == "gift"
-			and String(modes[2].get_meta(HudDealingsVocab.CHOICE_META)) == "propose")
-	h._assert_hud("trade: Gift is the default", modes.size() == 3 and modes[0].button_pressed)
-	h._assert_hud("trade: Propose is GREYED with its reason until a destination is picked (\"%s\")" % (
-			modes[2].tooltip_text if modes.size() == 3 else ""),
-		modes.size() == 3 and modes[2].disabled
-			and modes[2].tooltip_text == HudDealingsVocab.TRADE_PROPOSE_NEEDS_DESTINATION)
+		modes == ["gift", "offer", "propose"])
+	h._assert_hud("trade: Gift is the default", Readout.form_chosen(h, "mode") == "gift")
+	var shut := String(Readout.form_option(h, "mode", "propose").get("reason", ""))
+	h._assert_hud("trade: Propose is GREYED with its reason until a destination is picked (\"%s\")" % shut,
+		shut == HudDealingsVocab.TRADE_PROPOSE_NEEDS_DESTINATION)
 	await h._save("dealings_trade_modes")
 	# Offer mode, on a destination with NO standing link (the Gorsemoor tie).
-	_choice_button("offer").emit_signal("pressed")
-	await h._settle()
+	await Readout.choose(h, "mode", "offer")
 	_load(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL, OFFER_HIDE)
 	h._hud.notify_targeting_click(_tile_info(MOOR_SEEN))
 	await h._settle()
 	h._assert_hud("trade: a destination with no published standing link keeps Propose greyed, saying why",
-		_choice_button("propose").disabled
-			and _choice_button("propose").tooltip_text == HudDealingsVocab.TRADE_MODE_PROPOSE_NO_LINK)
-	var offer_send := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META) as Button
-	h._assert_hud("trade: Offer mode names its button", offer_send != null
-		and offer_send.text == HudDealingsVocab.TRADE_SEND_OFFER_BUTTON)
+		String(Readout.form_option(h, "mode", "propose").get("reason", ""))
+			== HudDealingsVocab.TRADE_MODE_PROPOSE_NO_LINK)
+	var offer_send := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_TRADE_CONFIRM_META) as Button
+	h._assert_hud("trade: Offer mode is the one chosen, and its button sends",
+		offer_send != null and offer_send.text == HudFormVocab.GO_SEND
+		and Readout.form_chosen(h, "mode") == "offer")
 	var shipped: Array = []
 	var record := func(payload: Dictionary) -> void: shipped.append(payload)
 	h._hud.send_trade_expedition_requested.connect(record)
@@ -896,39 +897,37 @@ func _trade_sheet_states(panel: BandCityPanel) -> void:
 	await h._settle()
 	h._hud.notify_targeting_click(_tile_info(BRACK_SEEN))
 	await h._settle()
-	var propose := _choice_button("propose")
-	h._assert_hud("trade: with a published link Propose is LIVE", propose != null and not propose.disabled)
-	if propose != null:
-		propose.emit_signal("pressed")
-	await h._settle()
+	h._assert_hud("trade: with a published link Propose is LIVE",
+		String(Readout.form_option(h, "mode", "propose").get("reason", "?")) == "")
+	await Readout.choose(h, "mode", "propose")
 	_set_party(OFFER_PARTY)
 	await h._settle()
 	_load(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL, 6.0)
 	await h._settle()
-	var sheet := _text_of(h._hud.allocation_panel)
+	var sheet := _text_of(Readout.verb_surface(h))
 	h._assert_hud("trade: propose mode splits the sheet into what we give and what we ask for",
 		_has(sheet, HudDealingsVocab.TRADE_YOU_GIVE_SECTION) and _has(sheet, HudDealingsVocab.TRADE_YOU_ASK_SECTION))
-	h._assert_hud("trade: …the ask list starts empty and says what to do",
-		sheet.contains(HudDealingsVocab.TRADE_ASK_EMPTY))
-	var blocked := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META) as Button
-	h._assert_hud("trade: …and Propose trade is greyed with its reason until something is asked for",
+	var asked: Array = Readout.form_block(h, "ask").get("rows", [])
+	h._assert_hud("trade: …every good the ask list offers starts at nothing",
+		not asked.is_empty() and asked.all(func(row: Dictionary) -> bool: return float(row["amount"]) == 0.0))
+	var blocked := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_TRADE_CONFIRM_META) as Button
+	h._assert_hud("trade: …and Propose is greyed with its reason until something is asked for",
 		blocked != null and blocked.disabled
-			and blocked.text == HudDealingsVocab.TRADE_PROPOSE_BUTTON
+			and blocked.text == HudFormVocab.GO_PROPOSE
 			and sheet.contains(HudDealingsVocab.TRADE_PROPOSE_NEEDS_ASK))
 	await h._save("dealings_trade_propose")
-	# Name an ask through the editor's menu, then step it up.
-	_add_leg_good(HudDealingsVocab.LEG_KEY_MATERIAL_PREFIX + "flint")
-	await h._settle()
-	var step_up := _leg_step(h._hud.allocation_panel, "material:flint", HudWorkVocab.STEPPER_PLUS_FACE)
-	h._assert_hud("trade: Add a good puts flint on the ask list, with its own stepper", step_up != null)
-	if step_up != null:
-		step_up.emit_signal("pressed")
-	await h._settle()
+	# Ask for flint, then step it up.
+	for _step in ASK_STEPS:
+		var step_up := await _form_leg_step("material:flint")
+		h._assert_hud("trade: flint is on the ask list, with its own stepper", step_up != null)
+		if step_up != null:
+			step_up.emit_signal("pressed")
+		await h._settle()
 	await h._save("dealings_trade_propose_ask")
-	var propose_send := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META) as Button
+	var propose_send := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_TRADE_CONFIRM_META) as Button
 	h._assert_hud("trade: the proposal's send is live and named for what it does",
 		propose_send != null and not propose_send.disabled
-			and propose_send.text == HudDealingsVocab.TRADE_PROPOSE_BUTTON)
+			and propose_send.text == HudFormVocab.GO_PROPOSE)
 	_commands.clear()
 	if propose_send != null:
 		propose_send.emit_signal("pressed")
@@ -947,13 +946,12 @@ func _trade_sheet_states(panel: BandCityPanel) -> void:
 	await h._settle()
 	h._hud.notify_targeting_click(_tile_info(BRACK_SEEN))
 	await h._settle()
-	_choice_button("propose").emit_signal("pressed")
-	await h._settle()
+	await Readout.choose(h, "mode", "propose")
 	h._hud.update_treaties({"treaties": [], "standing_links": []})
 	await h._settle()
 	h._assert_hud("trade: when the sim stops publishing the link the sheet falls back to a gift",
-		_choice_button("gift") != null and _choice_button("gift").button_pressed
-			and _choice_button("propose").disabled)
+		Readout.form_chosen(h, "mode") == "gift"
+			and String(Readout.form_option(h, "mode", "propose").get("reason", "")) != "")
 	h._hud.update_treaties(_treaties())
 	h._hud.close_verb_form()
 	await h._settle()
@@ -966,18 +964,17 @@ func _scout_sheet_states(panel: BandCityPanel) -> void:
 	await h._settle()
 	h._assert_hud("scout: the panel offers the Scout verb", Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_SCOUT))
 	await h._settle()
-	var orders := _choice_buttons()
+	var orders: Array = Readout.form_block(h, "pick", "strangers").get("options", []).map(
+		func(option: Dictionary) -> String: return String(option["id"]))
 	h._assert_hud("scout: the sheet offers Keep, Give and Offer, with Keep the default",
-		orders.size() == 3 and orders[0].button_pressed
-			and String(orders[1].get_meta(HudDealingsVocab.CHOICE_META)) == "give")
-	h._assert_hud("scout: …and the pack is the shipment's own picker",
-		_has(_text_of(h._hud.allocation_panel), HudDealingsVocab.SCOUT_PACK_SECTION)
-			and _has(_text_of(h._hud.allocation_panel), HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL))
+		orders == ["keep", "give", "offer"] and Readout.form_chosen(h, "strangers") == "keep")
+	h._assert_hud("scout: …and keeping the pack shows no goods", Readout.form_block(h, "goods").is_empty())
 	await h._save("dealings_scout_sheet")
 	# Give needs a pack: greyed with its reason when empty.
-	_choice_button("give").emit_signal("pressed")
-	await h._settle()
-	var blocked := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META) as Button
+	await Readout.choose(h, "strangers", "give")
+	h._assert_hud("scout: …and giving it shows the pack, the shipment's own picker",
+		_has(_text_of(Readout.verb_surface(h)), HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL))
+	var blocked := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_EXPEDITION_CONFIRM_META) as Button
 	h._assert_hud("scout: Give with an empty pack cannot be sent, and says why",
 		blocked != null and blocked.disabled
 			and blocked.tooltip_text == HudDealingsVocab.SCOUT_STRANGERS_NEEDS_PACK)
@@ -985,7 +982,7 @@ func _scout_sheet_states(panel: BandCityPanel) -> void:
 	_load(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL, RETURN_FOOD)
 	await h._settle()
 	await h._save("dealings_scout_pack")
-	var send := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_EXPEDITION_CONFIRM_META) as Button
+	var send := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_EXPEDITION_CONFIRM_META) as Button
 	h._assert_hud("scout: with a pack the send is live", send != null and not send.disabled)
 	var scouted: Array = []
 	var record := func(payload: Dictionary) -> void: scouted.append(payload)
@@ -1345,7 +1342,7 @@ func _has(text: String, needle: String) -> bool:
 	return text.to_lower().contains(needle.to_lower())
 
 func _form() -> Control:
-	return Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) as Control
+	return Readout.verb_form(h)
 
 ## Our home band picked on its hex, as a map click does: the panel that carries its verbs stands only on one.
 func _show_home() -> void:
@@ -1355,23 +1352,6 @@ func _show_home() -> void:
 
 func _tile_info(tile: Vector2i) -> Dictionary:
 	return {"x": tile.x, "y": tile.y, "visibility_state": "active"}
-
-func _choice_buttons() -> Array:
-	var out: Array = []
-	_collect_choices(h._hud.allocation_panel, out)
-	return out
-
-func _collect_choices(root: Node, out: Array) -> void:
-	if root is Button and (root as Button).has_meta(HudDealingsVocab.CHOICE_META):
-		out.append(root)
-	for child in root.get_children():
-		_collect_choices(child, out)
-
-func _choice_button(id: String) -> Button:
-	for button in _choice_buttons():
-		if String((button as Button).get_meta(HudDealingsVocab.CHOICE_META)) == id:
-			return button
-	return null
 
 func _find_meta_all(root: Node, meta: StringName) -> Array:
 	var out: Array = []
@@ -1383,6 +1363,20 @@ func _collect_meta(root: Node, meta: StringName, out: Array) -> void:
 		out.append(root)
 	for child in root.get_children():
 		_collect_meta(child, meta, out)
+
+## The form's `+` for the asked good `key`, turning to the page that holds it.
+func _form_leg_step(key: String) -> Button:
+	var forms: BandFormController = h._hud._jobs.forms
+	for _page in forms.view.pages():
+		var found := _leg_step(forms.view, key, LookStyle.RAISE_GLYPH)
+		if found != null:
+			return found
+		var next := forms.view.find_child("page_next", true, false) as Button
+		if next == null or next.disabled:
+			break
+		next.pressed.emit()
+		await h._settle()
+	return null
 
 ## One of a leg row's step buttons: the `+` or `−` of the row keyed `key`.
 func _leg_step(root: Node, key: String, face: String) -> Button:
@@ -1422,7 +1416,7 @@ func _load(needle: String, amount: float) -> void:
 	var presses := int(round(amount / HudComposeVocab.COMPOSE_CARGO_STEP))
 	var pressed := 0
 	while pressed < presses:
-		var plus := _cargo_control(h._hud.allocation_panel, needle, HudWidgets.CARGO_CONTROL_PLUS)
+		var plus := _cargo_control(Readout.verb_surface(h), needle, HudWidgets.CARGO_CONTROL_PLUS)
 		if plus == null or plus.disabled:
 			break
 		plus.emit_signal("pressed")
@@ -1430,7 +1424,7 @@ func _load(needle: String, amount: float) -> void:
 	h._assert_hud("dealings: the cargo row for %s took the whole %.1f" % [needle, amount], pressed == presses)
 
 func _cargo_amount(needle: String) -> float:
-	var field := _cargo_control(h._hud.allocation_panel, needle, HudWidgets.CARGO_CONTROL_FIELD) as LineEdit
+	var field := _cargo_control(Readout.verb_surface(h), needle, HudWidgets.CARGO_CONTROL_FIELD) as LineEdit
 	return field.text.to_float() if field != null else -1.0
 
 func _cargo_control(root: Node, needle: String, control: String) -> Control:
@@ -1457,7 +1451,7 @@ func _line_names(root: Node, needle: String) -> bool:
 func _set_party(target: int) -> void:
 	var guard := 0
 	while guard < 30:
-		var row := _party_stepper_row(h._hud.allocation_panel)
+		var row := _party_stepper_row(Readout.verb_surface(h))
 		if row == null:
 			break
 		var count := int(row.get_meta(HudWidgets.PARTY_STEPPER_COUNT_META, 0))

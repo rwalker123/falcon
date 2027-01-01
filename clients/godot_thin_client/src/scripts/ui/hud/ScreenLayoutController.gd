@@ -43,6 +43,9 @@ var _card_shown := false
 var _card_asked := false
 var _panel_open := false
 var _big_open := false
+## The px the big view's content asks for, 0 for all the room; its foot stays where it is.
+var _big_height := 0.0
+var _big_room := Rect2()
 var _panel_columns := true
 var _panel_job := false
 var _stage_showing := false
@@ -107,7 +110,7 @@ func set_panel_columns(columns: bool, job: bool = false) -> void:
 	_panel_job = job
 	request()
 
-## The detail card stands at the left of the room, and the work bar keeps to the right of it.
+## The detail card stands at the left of the room.
 ## `shown` is whether it is drawn, `asked` whether the player has it open: `card_opened` / `card_closed`
 ## speak of the second alone.
 ## The big view of one job: the panel, the card and the events give way to it.
@@ -120,6 +123,18 @@ func set_big_open(open: bool) -> void:
 
 func big_open() -> bool:
 	return _big_open and not _stage_showing
+
+
+## The most the big view may take, whatever it asks for.
+func big_room() -> Rect2:
+	return _big_room
+
+
+func set_big_height(height: float) -> void:
+	if is_equal_approx(height, _big_height):
+		return
+	_big_height = height
+	apply_now()
 
 
 func set_card_shown(shown: bool, asked: bool) -> void:
@@ -208,22 +223,6 @@ func panel_solid_rect() -> Rect2:
 	var top := rect(ScreenLayout.PANEL_TEXT).position.y
 	return Rect2(panel.position.x, top, panel.size.x, panel.end.y - top)
 
-## The room the map's work bar stands at the foot of: the whole room, or the part above the panel.
-func work_bar_room() -> Rect2:
-	var room := rect(ScreenLayout.ROOM)
-	if panel_drawn():
-		# Over the painting when a panel docked along the top leaves less than the bar's height above it.
-		var above := rect(ScreenLayout.PANEL).position.y - room.position.y
-		var needed := WorkBar.BAR_HEIGHT + WorkBar.PANEL_CLEARANCE
-		var to_words := rect(ScreenLayout.PANEL_TEXT).position.y - room.position.y
-		room.size.y = maxf(maxf(above, minf(needed, to_words)), 0.0)
-	var sheet := rect(ScreenLayout.SHEET)
-	if _card_shown and sheet.has_area():
-		var right := room.end.x
-		room.position.x = clampf(sheet.end.x, room.position.x, right)
-		room.size.x = right - room.position.x
-	return room
-
 ## The events rows as drawn. Empty while they are hidden.
 func events_rect() -> Rect2:
 	return rect(ScreenLayout.EVENTS) if _events_height > 0.0 else Rect2()
@@ -294,6 +293,10 @@ func apply_now() -> void:
 		_corner.get_theme_constant("separation"), _map_link.get_combined_minimum_size(), _map_asked,
 		panel_shown(), _card_shown, _panel_columns, GlassLayer.EVENTS_FOOT if _events_glass else 0.0,
 		big_open(), _panel_job)
+	_big_room = rects[ScreenLayout.BIG]
+	if _big_height > 0.0 and _big_room.size.y > _big_height:
+		rects[ScreenLayout.BIG] = Rect2(_big_room.position.x, _big_room.end.y - _big_height,
+			_big_room.size.x, _big_height)
 	var offered := bool(rects[ScreenLayout.MAP_OFFERED])
 	if not offered:
 		_map_asked = false

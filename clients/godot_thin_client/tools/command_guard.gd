@@ -598,7 +598,7 @@ func _drive_send_expedition() -> void:
 	_hud._bandpanel._send_expedition_count = PARTY_WORKERS
 	_hud._bandpanel.rerender()
 	await _settle()
-	_press_meta_button(_hud.allocation_panel, HudWidgets.SEND_EXPEDITION_CONFIRM_META,
+	_press_meta_button(_sheet_root(), HudWidgets.SEND_EXPEDITION_CONFIRM_META,
 		"scout verb sheet")
 	await _settle()
 	_hud.notify_targeting_click({"x": TARGET_X, "y": TARGET_Y})
@@ -612,6 +612,46 @@ func _open_verb_sheet(mission: String) -> void:
 	band["tile_info"] = {"x": tile.x, "y": tile.y, "visibility_state": "active"}
 	_hud.show_unit_selection(band)
 	_hud._bandpanel.dispatch_verb(mission, _hud._band_labor.panel_band())
+
+## Where the open verb's sheet stands: the big view for Scout, Trade and Split, else the left card.
+func _sheet_root() -> Node:
+	var forms: BandFormController = _hud._jobs.forms
+	return forms.view if forms.is_open() else _hud.allocation_panel
+
+## Step a form's spinner (`strangers`, `mode`) to `id` by its own arrow.
+func _press_choice(id: String, block: String, where: String) -> void:
+	var forms: BandFormController = _hud._jobs.forms
+	for _press in HudDealingsVocab.CHOICE_COUNT:
+		var spinner := _find_meta_control_in(forms.view, HudDealingsVocab.CHOICE_META)
+		var found := false
+		for node: Node in _all_with_meta(forms.view, HudDealingsVocab.CHOICE_META):
+			if node.find_child(block + "_next", true, false) != null:
+				spinner = node as Control
+				found = true
+		if not found:
+			break
+		if String(spinner.get_meta(HudDealingsVocab.CHOICE_META)) == id:
+			return
+		var arrow := spinner.find_child(block + "_next", true, false) as Button
+		if arrow.disabled:
+			break
+		arrow.pressed.emit()
+	_fail("diplomacy: the %s offers no live `%s` choice" % [where, id])
+
+## The trade form's `+` for the asked good `key`, turning to the page that holds it.
+func _press_ask(key: String) -> void:
+	var forms: BandFormController = _hud._jobs.forms
+	for _page in forms.view.pages():
+		for node: Node in _all_with_meta(forms.view, HudDealingsVocab.LEG_STEP_META):
+			if node is Button and String(node.get_meta(HudDealingsVocab.LEG_STEP_META)) == key \
+					and (node as Button).text == LookStyle.RAISE_GLYPH:
+				(node as Button).pressed.emit()
+				return
+		var next := forms.view.find_child("page_next", true, false) as Button
+		if next == null or next.disabled:
+			break
+		next.pressed.emit()
+	_fail("diplomacy: the trade form asks for no `%s`" % key)
 
 ## `recall_expedition` — the parties zone's row `✕` (its confirm dialog wraps this same call).
 func _drive_recall_expedition() -> void:
@@ -1071,7 +1111,7 @@ func _drive_send_trade_expedition() -> void:
 	# every live tie's band, a click on one sets the destination, and only then is the Send live.
 	_hud.notify_targeting_click({"x": DESTINATION_LAST_SEEN_X, "y": DESTINATION_LAST_SEEN_Y})
 	await _settle()
-	_press_meta_button(_hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META, "trade verb sheet")
+	_press_meta_button(_sheet_root(), HudWidgets.SEND_TRADE_CONFIRM_META, "trade verb sheet")
 	await _settle()
 
 ## Press one cargo row's `+` until the pile is loaded whole — the button DISABLES at the ceiling, which
@@ -1079,7 +1119,7 @@ func _drive_send_trade_expedition() -> void:
 func _load_whole_pile(needle: String) -> void:
 	var presses := 0
 	while presses < CARGO_LOAD_MAX_PRESSES:
-		var plus := _cargo_control(_hud.allocation_panel, needle, HudWidgets.CARGO_CONTROL_PLUS)
+		var plus := _cargo_control(_sheet_root(), needle, HudWidgets.CARGO_CONTROL_PLUS)
 		if plus == null:
 			_fail("no cargo row for `%s` on the shipment sheet" % needle)
 			return
@@ -1097,7 +1137,7 @@ func _load_whole_pile(needle: String) -> void:
 ## ceiling. A `Max` that answered a press with nothing would otherwise leave this drive emitting a
 ## manifest line for a row at zero, which `format_send_trade_expedition` drops silently.
 func _load_pile_with_max(needle: String) -> void:
-	var button := _cargo_control(_hud.allocation_panel, needle, HudWidgets.CARGO_CONTROL_MAX)
+	var button := _cargo_control(_sheet_root(), needle, HudWidgets.CARGO_CONTROL_MAX)
 	if button == null:
 		_fail("no cargo row for `%s` on the shipment sheet, or its row offers no `Max`" % needle)
 		return
@@ -1107,7 +1147,7 @@ func _load_pile_with_max(needle: String) -> void:
 		return
 	button.pressed.emit()
 	await _settle()
-	var settled := _cargo_control(_hud.allocation_panel, needle, HudWidgets.CARGO_CONTROL_MAX)
+	var settled := _cargo_control(_sheet_root(), needle, HudWidgets.CARGO_CONTROL_MAX)
 	if settled == null or not settled.disabled:
 		_fail("`Max` on the cargo row for `%s` did not take the row to its ceiling — the button must come back disabled"
 			% needle)
@@ -2023,20 +2063,6 @@ func _press_sheet_action(where: String) -> void:
 		return
 	(buttons[0] as Button).pressed.emit()
 
-## One of a sheet's mutually exclusive choice buttons, by id.
-func _choice(id: String) -> Button:
-	for button in _all_with_meta(_hud.allocation_panel, HudDealingsVocab.CHOICE_META):
-		if button is Button and String(button.get_meta(HudDealingsVocab.CHOICE_META)) == id:
-			return button as Button
-	return null
-
-func _press_choice(id: String, where: String) -> void:
-	var button := _choice(id)
-	if button == null or button.disabled:
-		_fail("diplomacy: the %s offers no live `%s` choice" % [where, id])
-		return
-	button.pressed.emit()
-
 ## `Add a good` on the Nth leg editor of the open sheet, by the good's key.
 func _add_good(editor_index: int, key: String) -> void:
 	var menus := _all_with_meta(_hud.allocation_panel, HudDealingsVocab.LEG_ADD_META)
@@ -2159,13 +2185,13 @@ func _drive_trade_offer() -> void:
 	_hud._band_labor.reconcile_pending(_hud._band_labor.current_turn() + 1)
 	_open_verb_sheet(HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await _settle()
-	_press_choice(HudDealingsVocab.TRADE_MODE_OFFER, "trade sheet")
+	_press_choice(HudDealingsVocab.TRADE_MODE_OFFER, "mode", "trade sheet")
 	await _settle()
 	await _load_whole_pile(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL)
 	_hud.notify_targeting_click({"x": DESTINATION_LAST_SEEN_X, "y": DESTINATION_LAST_SEEN_Y})
 	await _settle()
 	_expect({"expected_offer": true})
-	_press_meta_button(_hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META, "offer sheet")
+	_press_meta_button(_sheet_root(), HudWidgets.SEND_TRADE_CONFIRM_META, "offer sheet")
 	await _settle()
 
 ## A trade PROPOSED over the standing link: both legs named before any party walks.
@@ -2175,13 +2201,13 @@ func _drive_trade_propose() -> void:
 	await _settle()
 	_hud.notify_targeting_click({"x": DESTINATION_LAST_SEEN_X, "y": DESTINATION_LAST_SEEN_Y})
 	await _settle()
-	_press_choice(HudDealingsVocab.TRADE_MODE_PROPOSE, "trade sheet")
+	_press_choice(HudDealingsVocab.TRADE_MODE_PROPOSE, "mode", "trade sheet")
 	await _settle()
 	await _load_whole_pile(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL)
-	_add_good(0, HudDealingsVocab.LEG_KEY_MATERIAL_PREFIX + TRADE_HIDE_MATERIAL)
+	_press_ask(HudDealingsVocab.LEG_KEY_MATERIAL_PREFIX + TRADE_HIDE_MATERIAL)
 	await _settle()
 	_expect({"destination_band_id": DESTINATION_ID, "destination_entity": DESTINATION_ENTITY})
-	_press_meta_button(_hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META, "propose sheet")
+	_press_meta_button(_sheet_root(), HudWidgets.SEND_TRADE_CONFIRM_META, "propose sheet")
 	await _settle()
 
 ## A scouting party sent with a pack and an order for the first strangers it meets.
@@ -2195,10 +2221,10 @@ func _drive_scout_pack() -> void:
 	_hud._bandpanel._send_expedition_count = PARTY_WORKERS
 	_hud._bandpanel.rerender()
 	await _settle()
-	await _load_whole_pile(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL)
-	_press_choice(HudDealingsVocab.STRANGERS_GIVE, "scout sheet")
+	_press_choice(HudDealingsVocab.STRANGERS_GIVE, "strangers", "scout sheet")
 	await _settle()
-	_press_meta_button(_hud.allocation_panel, HudWidgets.SEND_EXPEDITION_CONFIRM_META, "scout verb sheet")
+	await _load_whole_pile(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL)
+	_press_meta_button(_sheet_root(), HudWidgets.SEND_EXPEDITION_CONFIRM_META, "scout verb sheet")
 	await _settle()
 	_expect({"expected_strangers": HudDealingsVocab.STRANGERS_GIVE, "expected_pack_len": 1})
 	_hud.notify_targeting_click({"x": TARGET_X, "y": TARGET_Y})

@@ -131,7 +131,7 @@ static var CREW_BUILD := VOICE_INK.darkened(CREW_BUILD_DARKEN)
 static var CREW_BUILD_LINE := VOICE_INK.lightened(CREW_BUILD_LINE_LIGHTEN)
 
 # ---- Work trails: the kind of work, and the account a good belongs to ------------------------
-# The selected band's overlay (`WorkOverlayModel`, `WorkTrailsLayer`, `WorkBar`) names hands by KIND OF
+# The selected band's overlay (`WorkOverlayModel`, `WorkTrailsLayer`, `BandRow`) names hands by KIND OF
 # WORK on the map and the bar, and goods by ACCOUNT on the dots. Every one is DERIVED from an authored
 # token inside `apply_palette`, so a theme swap re-tints the overlay with the rest of the HUD.
 ## Blend weights for the accounts that are a mix of two authored tokens.

@@ -13,7 +13,7 @@ const V := preload("res://src/scripts/ui/hud/hud_hex_card_vocab.gd")
 const CARD_WIDTH := 340.0
 ## The fill's opacity: the map shows through a little, and the text stays readable over its markers.
 const FILL_ALPHA := 0.82
-## Gap between the hovered hex and the card, and between the card and the work bar.
+## Gap between the hovered hex and the card, and between the card and what it avoids.
 const PLACE_GAP := 10.0
 const MARGIN_H := 12
 const MARGIN_V := 9
@@ -120,7 +120,7 @@ func model() -> Dictionary:
 	return _model
 
 ## Place beside `hex_rect` (viewport coordinates): right of it, flipped left near the edge, clamped
-## inside `bounds` (the part of the screen nothing covers) and clear of `avoid` (the work bar) when
+## inside `bounds` (the part of the screen nothing covers) and clear of `avoid` when
 ## that is a real rect.
 func place(hex_rect: Rect2, bounds: Rect2, avoid: Rect2) -> void:
 	_placed = true

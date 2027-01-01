@@ -21,7 +21,7 @@ static func patch(gathered: Dictionary) -> Dictionary:
 	var crop := _crop_column(gathered, facts_only)
 	if not crop.is_empty():
 		# What a new farm grows is its first question, so it stays on the first page of a narrow panel.
-		columns.insert(0 if _is_new_farm(f) else columns.size(), crop)
+		columns.insert(0 if is_new_farm(f) else columns.size(), crop)
 	var improve := JobModel.ladder_column(rows)
 	var deal := _deal_words(f)
 	if deal != "":
@@ -38,25 +38,25 @@ static func patch(gathered: Dictionary) -> Dictionary:
 
 static func _title(gathered: Dictionary) -> String:
 	var f: Dictionary = gathered["facts"]
-	if _is_new_farm(f):
+	if is_new_farm(f):
 		return J.NEW_PLACE % DetailFormat.offsite_crop_label(f["tile_info"])
 	return String(gathered["name"])
 
 
 ## Ground off the gathering sites, not worked yet: `Start` raises the farm itself.
-static func _is_new_farm(f: Dictionary) -> bool:
+static func is_new_farm(f: Dictionary) -> bool:
 	return String(f["offsite_verb"]) != "" and not bool(f["is_working"])
 
 
 ## Whose hands a new row would take. The sim's dry run prices plain gathering and is told no crop, so a
 ## new farm has no answer from it.
 static func _preview(gathered: Dictionary) -> Dictionary:
-	return {} if _is_new_farm(gathered["facts"]) else gathered["preview"]
+	return {} if is_new_farm(gathered["facts"]) else gathered["preview"]
 
 
 static func _crew_figure(gathered: Dictionary) -> String:
 	var f: Dictionary = gathered["facts"]
-	return "" if _is_new_farm(f) else JobModel.site_figure(f, gathered["strip"])
+	return "" if is_new_farm(f) else JobModel.site_figure(f, gathered["strip"])
 
 
 # ---- the take -----------------------------------------------------------------
@@ -104,7 +104,7 @@ static func _no_goods_words(gathered: Dictionary) -> String:
 
 
 static func take_text(gathered: Dictionary) -> String:
-	if _is_new_farm(gathered["facts"]):
+	if is_new_farm(gathered["facts"]):
 		return J.HANDS_LATER
 	if not _has_answer(gathered):
 		return ""
@@ -113,7 +113,7 @@ static func take_text(gathered: Dictionary) -> String:
 
 
 static func goods_text(gathered: Dictionary) -> String:
-	if _is_new_farm(gathered["facts"]) or not _has_answer(gathered):
+	if is_new_farm(gathered["facts"]) or not _has_answer(gathered):
 		return ""
 	var goods := _goods(gathered)
 	return _no_goods_words(gathered) if goods.is_empty() else JobModel.goods_words(goods)
@@ -309,7 +309,7 @@ static func _crop_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
 		"can_open": true, "prev": step.call(-1), "next": step.call(1),
 		"labels": ids.map(func(id: String) -> String: return _display_name(f, id)),
 		"open": JobModel.action(J.OP_BIG, {"section": J.SECTION_CROP}), "tooltip": ""}}
-	if not _is_new_farm(f):
+	if not is_new_farm(f):
 		return JobModel.column("crop", J.CROP, parts)
 	# A new farm has no hands to price yet, so what the crop gives stands over the pick.
 	for row: Dictionary in legal:
@@ -449,7 +449,7 @@ static func improve_rows(gathered: Dictionary) -> Array:
 		JobModel.in_flight_verb(strip), String(strip.get(WorkStrip.M_LADDER_TIP, "")),
 		int(f["staffed_crew"]) > 0)
 	# On a new farm `Start` is the offsite rung's own order: that rung is the next one and has no Build.
-	if _is_new_farm(f):
+	if is_new_farm(f):
 		for row: Dictionary in out:
 			var placing := String(row["verb"]) == String(f["offsite_verb"])
 			row["next"] = placing
@@ -490,7 +490,7 @@ static func _sections(gathered: Dictionary, rows: Array, kit: Dictionary, facts_
 	if SourceForecast.has_growth_curve(samples):
 		peak = maxf(SourceForecast.regrowth_at(samples, SourceForecast.FLOOR_FOOD_PEAK), 0.0) \
 			* float(take_tile.get(PREFIX + SourceForecast.FORECAST_PROVISIONS_PER_BIOMASS_KEY, 0.0))
-	var new_farm := _is_new_farm(f)
+	var new_farm := is_new_farm(f)
 	var drawn := chart.duplicate()
 	# The curve is the wild stand's, which the farm replaces: only the settings stand.
 	if new_farm:

@@ -420,6 +420,65 @@ static func verb_ids(h) -> Array[StringName]:
 				String(action["mission"]))[HudComposeVocab.VERB_KEY_ID]))
 	return ids
 
+## Where the open verb's sheet stands: the big view for Scout, Trade and Split, else the left card.
+static func verb_surface(h) -> Node:
+	var forms: BandFormController = h._hud._jobs.forms
+	return forms.view if forms.is_open() else h._hud.allocation_panel
+
+
+## The open verb's sheet, or `null`.
+static func verb_form(h) -> Control:
+	var surface := verb_surface(h)
+	if surface is BandFormView:
+		return surface as Control
+	return Q.find_meta_node(surface, HudWidgets.VERB_FORM_META) as Control
+
+
+## The mission the open verb's sheet is for, "" with none.
+static func verb_form_mission(h) -> String:
+	var form := verb_form(h)
+	if form == null:
+		return ""
+	if form is BandFormView:
+		return (form as BandFormView).mission()
+	return String(form.get_meta(HudWidgets.VERB_FORM_META, ""))
+
+
+## One block of the open form's model, `{}` with none: by `kind`, and for a pick by its `id`.
+static func form_block(h, kind: String, id: String = "") -> Dictionary:
+	var forms: BandFormController = h._hud._jobs.forms
+	for block: Dictionary in forms.view.model().get("blocks", []):
+		if String(block["kind"]) == kind and (id == "" or String(block.get("id", "")) == id):
+			return block
+	return {}
+
+
+## One choice of a form's spinner (`strangers`, `mode`), `{}` with none.
+static func form_option(h, id: String, option: String) -> Dictionary:
+	for entry: Dictionary in form_block(h, "pick", id).get("options", []):
+		if String(entry["id"]) == option:
+			return entry
+	return {}
+
+
+static func form_chosen(h, id: String) -> String:
+	return String(form_block(h, "pick", id).get("chosen", ""))
+
+
+## Step the spinner's own arrow until `option` is chosen; `false` where the arrows do not reach it.
+static func choose(h, id: String, option: String) -> bool:
+	var forms: BandFormController = h._hud._jobs.forms
+	for _press in form_block(h, "pick", id).get("options", []).size():
+		if form_chosen(h, id) == option:
+			return true
+		var arrow := forms.view.find_child(id + "_next", true, false) as Button
+		if arrow == null or arrow.disabled:
+			break
+		arrow.pressed.emit()
+		await h._settle()
+	return form_chosen(h, id) == option
+
+
 ## Press the panel's verb as a click on it does; `false` where the panel offers none.
 static func press_verb(h, mission: String) -> bool:
 	var verb := panel_verb(h, mission)

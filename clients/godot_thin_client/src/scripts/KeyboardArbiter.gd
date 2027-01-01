@@ -67,6 +67,8 @@ const CLASS_MAP_MOTION := "map_motion"
 const CLASS_MAP_VIEW := "map_view"
 ## The HUD surfaces (I V R F and the backquote workbench) — polled in `Main._process`.
 const CLASS_PANEL_TOGGLE := "panel_toggle"
+## Turning a big view's pages (Page Up / Page Down) — read by the view that is up, through `page_direction`.
+const CLASS_PAGE := "page"
 ## The way out. **Allowed under every owner**, and routed by `Main.escape_claimant`.
 const CLASS_ESCAPE := "escape"
 
@@ -87,6 +89,7 @@ const SITE_MAP_PROCESS := "MapView._process"
 const SITE_MAP_UNHANDLED := "MapView._unhandled_input"
 const SITE_MAIN_PROCESS := "Main._process"
 const SITE_MAIN_UNHANDLED := "Main._unhandled_input"
+const SITE_PAGE_DIRECTION := "KeyboardArbiter.page_direction"
 
 ## **EVERY GAMEPLAY KEY THE CLIENT READS.** One row per key; `id` is the action name for the two
 ## action kinds and a descriptive name for a raw key. `keycode` is authoritative for
@@ -137,6 +140,10 @@ const REGISTRY := [
 	# with the rest of the class. It is the one panel-toggle row with no panel: the "panel" is the overlay.
 	{"id": "playtest_report", "class": CLASS_PANEL_TOGGLE, "kind": KIND_POLLED_ACTION,
 		"keycode": KEY_F1, "site": SITE_MAIN_PROCESS},
+	{"id": "ui_page_up", "class": CLASS_PAGE, "kind": KIND_EVENT_ACTION,
+		"keycode": KEY_PAGEUP, "site": SITE_PAGE_DIRECTION},
+	{"id": "ui_page_down", "class": CLASS_PAGE, "kind": KIND_EVENT_ACTION,
+		"keycode": KEY_PAGEDOWN, "site": SITE_PAGE_DIRECTION},
 	{"id": "ui_cancel", "class": CLASS_ESCAPE, "kind": KIND_EVENT_ACTION,
 		"keycode": KEY_ESCAPE, "site": SITE_MAIN_UNHANDLED},
 	{"id": "targeting_cancel", "class": CLASS_ESCAPE, "kind": KIND_KEYCODE,
@@ -207,6 +214,14 @@ static func is_escape_key(event: InputEvent) -> bool:
 	if key == null:
 		return false
 	return key.pressed and not key.echo and key.keycode == KEY_ESCAPE
+
+## Which way a Page Up / Page Down press turns: -1, 1, or 0 for any other event.
+static func page_direction(event: InputEvent) -> int:
+	if event.is_action_pressed("ui_page_down"):
+		return 1
+	if event.is_action_pressed("ui_page_up"):
+		return -1
+	return 0
 
 ## **THE SUBMIT CHORD** — Ctrl/Cmd+Enter, which the playtest report's note field sends with. Lives here
 ## because this file is the one place keycodes may be compared. Echo repeats are dropped.

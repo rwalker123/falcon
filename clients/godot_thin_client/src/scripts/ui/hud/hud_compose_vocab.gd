@@ -902,10 +902,8 @@ static func verb_for_id(id: StringName) -> Dictionary:
             return verb
     return {}
 
-## The verb sheet's send, at rest and while its map pick is armed (`HudStyle.apply_button` variants) —
-## `armed` is the HUD's own face for "an action awaiting its target or its cancellation".
+## A card sheet's send button (`HudStyle.apply_button` variant).
 const VERB_SEND_STYLE := "primary"
-const VERB_SEND_ARMED_STYLE := "armed"
 ## The arrow between a banner's band and what a click there would mean (the armed Move's warning).
 const VERB_HOVER_ARROW := "→"
 ## ⛔ **A LONG MOVE LEAVES BEHIND WHAT THE BAND CANNOT CARRY** (#732). Over a hex farther than the
@@ -934,18 +932,13 @@ const MOVE_STORES_FOOD_KEY := "long_move_stores_food"
 const MOVE_STORES_ITEMS_KEY := "long_move_stores_items"
 const MOVE_STORES_MATERIALS_KEY := "long_move_stores_materials"
 
-const COMPOSE_TITLE_TRADE := "Load a shipment"
-
 ## The send's hover text. It names the one thing that gates the verb — a live tie — because a player
 ## whose bands have met nobody has no band to pick on the map, and must be told why.
 const SEND_TRADE_EXPEDITION_HINT := "Detach a party to carry food and materials to another band you have a tie with."
 
-const SEND_TRADE_EXPEDITION_BUTTON := "Send shipment"
-
 ## The Trade sheet's `To` row — a tied band pre-selected on the map while the sheet is open, stated
 ## read-only. `To` rather than `Destination`: the key shares `COMPOSE_FIELD_KEY_WIDTH` with the rest of
 ## the field stack, and the short word leaves the name its share of the row.
-const COMPOSE_FIELD_DESTINATION := "To"
 ## The row's `✕`: clear the destination, after which the Send waits for another band to be picked.
 const COMPOSE_DESTINATION_CLEAR_TOOLTIP := "Clear the destination, then pick another band on the map."
 
@@ -973,8 +966,6 @@ const COMPOSE_DESTINATION_REMEMBERED_LABEL_FORMAT := "Band near (%d, %d)"
 ## band publishes no move rate or either tile is unknown, rather than quoting a fabricated 0.
 const COMPOSE_DESTINATION_ETA_FORMAT := "About %d turns out, if they are still there."
 const COMPOSE_DESTINATION_ETA_ONE := "About 1 turn out, if they are still there."
-
-const COMPOSE_CARGO_SECTION := "Cargo"
 
 ## The FOOD row's face. The larder is one commodity, so it is one row — beside one row per MATERIAL
 ## PILE, which are never summed into a second scalar (the retired trade axis under a new name).
@@ -1068,8 +1059,7 @@ const TRADE_DESTINATION_HERE := "here"
 ## The `To` row with nothing picked yet — in WARN ink, the instruction the Send's reason repeats.
 const TRADE_DESTINATION_NONE := "Pick a band on the map"
 
-## The party stepper's key, and the sentence under it.
-const TRADE_PORTERS_LABEL := "Porters"
+## The sentence over the party stepper.
 const TRADE_PORTERS_SUB_FORMAT := "%d of %d free hands · each carries %s"
 ## The porters' greyed `+`: every free worker is already carrying.
 const TRADE_PORTERS_AT_MAX_REASON := "No more free hands. Take someone off a work row to add a porter."
@@ -1113,10 +1103,6 @@ const TRADE_SEND_NEEDS_DESTINATION := "Pick a band on the map to trade with."
 const TRADE_SEND_NEEDS_CARGO := "Load something first."
 const TRADE_SEND_REASON_SEPARATOR := " "
 
-const COMPOSE_TITLE_SCOUT := "Setup a scouting party…"
-
-const COMPOSE_TITLE_SPLIT := "Form a new band…"
-
 ## **THE WIDTH EVERY FIELD ROW'S KEY LABEL RESERVES, so the three controls line up as one stack.**
 ## `Band:`, `Kit` and `Prey` are three different words in front of three different widget types
 ## (two `OptionButton`s and a `Button`), and each row is built by a different module — so without one
@@ -1146,8 +1132,6 @@ const COMPOSE_FIELD_PARTY := "Party"
 const PARTY_AT_MAX_REASON := "That is every free worker — take someone off a work row to send more."
 
 const COMPOSE_FIELD_POLICY := "Policy"
-
-const COMPOSE_OF_IDLE_FORMAT := "of %d idle"
 
 # ---- THE KIT (`equipment.json` `kits`) -------------------------------
 ## **A KIT DESCRIBES THE CREW, SO ITS ROW SITS DIRECTLY UNDER THE CREW STEPPER AND ABOVE EVERY

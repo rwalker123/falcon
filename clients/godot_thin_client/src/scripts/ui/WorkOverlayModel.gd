@@ -1,7 +1,7 @@
 class_name WorkOverlayModel
 extends RefCounted
 
-## **THE SELECTED BAND'S WORK, BY KIND** — the one aggregation the token ring, the work bar's chips and
+## **THE SELECTED BAND'S WORK, BY KIND** — the one aggregation the token ring, the band panel's groups and
 ## the dimming of every other kind read (`docs/plan_work_trails.md` sections 1d and 2). All-`static`.
 ##
 ## ⛔ **IT DERIVES NOTHING.** The per-source figures come off `BandOverlayRenderer.compute_source_rows`
@@ -61,6 +61,8 @@ const KIND_RATE_WARN := "rate_warn"
 const KIND_BUILDS := "builds"
 ## Text the chip shows in place of the hands figure ("" = the hands figure); Trade has no hands while only camps pool.
 const KIND_HANDS_TEXT := "hands_text"
+## The food kind's row jobs (`ROW_JOB`), each once.
+const KIND_JOBS := "jobs"
 
 ## The camp-side labor kinds as the wire names them (`LaborAssignment.kind`).
 const WIRE_KIND_ROADWORK := "roadwork"
@@ -138,6 +140,7 @@ static func build_kinds(band: Dictionary, rows: Array) -> Array[Dictionary]:
 	var food_hands := 0
 	var food_wanted := 0
 	var food_rates: Dictionary = {}
+	var food_jobs: Dictionary = {}
 	var material_hands: Dictionary = {}
 	var material_wanted: Dictionary = {}
 	var material_rates: Dictionary = {}
@@ -155,6 +158,7 @@ static func build_kinds(band: Dictionary, rows: Array) -> Array[Dictionary]:
 		if ring_kind == HudWorkTrailsVocab.KIND_FOOD:
 			food_hands += workers
 			food_wanted += wanted
+			food_jobs[String(row.get(ROW_JOB, ""))] = true
 			_add_rates(food_rates, row)
 		else:
 			material_hands[ring_kind] = int(material_hands.get(ring_kind, 0)) + workers
@@ -198,6 +202,7 @@ static func build_kinds(band: Dictionary, rows: Array) -> Array[Dictionary]:
 	if food_hands > 0:
 		out.append(_kind(HudWorkTrailsVocab.KIND_FOOD, food_hands, food_wanted, true, food_rates, 0,
 			HudStoresVocab.row_of(band, HudStoresVocab.GOOD_FOOD)))
+		out.back()[KIND_JOBS] = food_jobs.keys()
 	var material_ids: Array = material_hands.keys()
 	material_ids.sort()
 	for material_id in material_ids:

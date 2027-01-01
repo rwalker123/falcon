@@ -1182,11 +1182,6 @@ var _glide_frames := 0
 var _glide_tween: Tween = null
 var _glide_move := Vector2.ZERO
 var _glide_done := 0.0
-## Where the work bar stands (`set_work_bar_room`); no area means the unreserved screen.
-var _work_bar_room := Rect2()
-var _work_bar_above_panel := false
-var _work_bar_avoid := Rect2()
-var _work_bar_beside_card := false
 var base_hex_radius: float = 1.0
 var zoom_factor: float = 1.0
 # Cached hex point offsets (pre-computed trig values for hex corners)
@@ -1313,15 +1308,18 @@ var _fow_noise_amount: float = FOW_DEFAULT_NOISE_AMOUNT
 
 # 2D Minimap (owned by MinimapController — see ui/MinimapController.gd)
 var _minimap: MinimapController = null
-## The selected band's WORK BAR (a Control on its own CanvasLayer) and the animated trails layer (a child
-## `Node2D` with its own `_draw`/`_process`) — see `WorkBar` and `WorkTrailsLayer`. Created in `_ready`.
-var _work_bar: WorkBar = null
+## The selected band's animated trails layer (a child `Node2D` with its own `_draw`/`_process`, see
+## `WorkTrailsLayer`). Created in `_ready`.
 var _work_trails: WorkTrailsLayer = null
 ## The places view (`PlacesLayer`): the shade and marks the "Shared sites" screen puts on the map.
 var _places: PlacesLayer = null
 var _living_land: LivingLandLayer = null
 var _living_marks: LivingLandMarks = null
-## The work overlay's highlight: the kind a bar chip is HOVERED over and the kind a click PINNED, and the
+## The selected band's kinds of work, for its panel: `{band, kinds, pinned}`, sent when any of them moves.
+signal work_groups_changed(data: Dictionary)
+var _work_groups_sent := 0
+var _work_has_kinds := false
+## The work overlay's highlight: the kind a panel group is looked at and the kind a press PINNED, and the
 ## eye's held state, which hides the whole overlay (arcs, trails, dots, marks, ring).
 var _work_hover_kind: String = HudWorkTrailsVocab.KIND_NONE
 var _work_pinned_kind: String = HudWorkTrailsVocab.KIND_NONE
@@ -1492,12 +1490,6 @@ func _ready() -> void:
 	_annotations = AnnotationRenderer.new(self)
 	_exchange_network = ExchangeNetworkRenderer.new(self)
 	_production_marks = ProductionMarksRenderer.new(self)
-	_work_bar = WorkBar.new()
-	_work_bar.setup(self)
-	_work_bar.kind_hovered.connect(_on_work_kind_hovered)
-	_work_bar.kind_unhovered.connect(_on_work_kind_unhovered)
-	_work_bar.kind_pressed.connect(_on_work_kind_pressed)
-	_work_bar.eye_held.connect(_on_work_eye_held)
 	_living_land = LivingLandLayer.new()
 	_living_land.setup(self)
 	add_child(_living_land)
@@ -2853,13 +2845,11 @@ func reset_world_state() -> void:
 	if _command_range != null:
 		_command_range.reset()
 	_band_overlays.reset_world_state()
-	# The bar describes a band of the world we are leaving; its model is rebuilt from the next frame's
-	# selection, and until then it must not stand over the new map.
+	# The groups describe a band of the world we are leaving.
 	_work_hover_kind = HudWorkTrailsVocab.KIND_NONE
 	_work_pinned_kind = HudWorkTrailsVocab.KIND_NONE
 	work_overlay_hidden = false
-	if _work_bar != null:
-		_work_bar.hide_bar()
+	_send_work_groups(HudConst.NO_BAND_ID, [])
 	if _work_trails != null:
 		_work_trails.set_trade({})
 		_work_trails.set_state([], Vector2.ZERO, 0.0)
@@ -6212,24 +6202,6 @@ func _glide_to(share: float) -> void:
 	_pan_by(_glide_move * (share - _glide_done))
 	_glide_done = share
 
-## Where the work bar stands: at the foot of `room`, clear of `avoid` (the corner).
-func set_work_bar_room(room: Rect2, above_panel: bool, avoid: Rect2, beside_card: bool = false) -> void:
-	_work_bar_room = room
-	_work_bar_above_panel = above_panel
-	_work_bar_avoid = avoid
-	_work_bar_beside_card = beside_card
-	_place_work_bar()
-
-func _place_work_bar() -> void:
-	if _work_bar == null or not _work_bar.visible:
-		return
-	if not _work_bar_room.has_area():
-		_work_bar.place(unreserved_screen_rect())
-		return
-	_work_bar.place(_work_bar_room,
-		WorkBar.PANEL_CLEARANCE if _work_bar_above_panel else WorkBar.BOTTOM_CLEARANCE, _work_bar_avoid,
-		_work_bar_beside_card)
-
 func get_world_center() -> Vector2:
 	return last_origin + last_map_size * 0.5
 
@@ -6894,34 +6866,39 @@ func unreserved_screen_rect() -> Rect2:
 			maxf(0.0, full.x - _inset_left - _inset_right),
 			maxf(0.0, full.y - _inset_top - _inset_bottom)))
 
-## **PUSH THIS FRAME'S MODEL INTO THE WORK BAR AND THE TRAILS LAYER.** Called from `_draw`, immediately after
-## `BandOverlayRenderer.draw_band_work_highlights` has built the rows. The bar is visible iff a player band
-## is selected and has hands on any kind; the layer redraws itself only while there is something to animate.
+## **PUSH THIS FRAME'S ROWS INTO THE TRAILS LAYER AND SEND THE BAND'S KINDS OF WORK.** Called from `_draw`,
+## immediately after `BandOverlayRenderer.draw_band_work_highlights` has built the rows. The layer redraws
+## itself only while there is something to animate.
 func _update_work_overlay(_radius: float) -> void:
 	var rows: Array = _band_overlays.source_rows()
 	var kinds: Array = _band_overlays.work_kinds()
 	if _work_trails != null:
 		_work_trails.set_trade(_band_overlays.trade())
 		_work_trails.set_state(rows, _band_overlays.selected_band_center(), last_hex_radius)
-	if _work_bar == null:
-		return
-	if kinds.is_empty():
-		_work_bar.hide_bar()
-		return
 	var band: Dictionary = _band_overlays.selected_band()
-	var stage_sprite: Texture2D = StageSprites.for_stage(String(HudFormat.settlement_stage_view(band)["id"]))
-	_work_bar.set_pinned(_work_pinned_kind)
-	_work_bar.update_model(HudFormat.band_name(band), stage_sprite, kinds)
-	_place_work_bar()
+	_send_work_groups(int(band.get("entity", HudConst.NO_BAND_ID)), kinds)
 
-## The kind the overlay dims everything else against: a hovered chip wins over a pinned one.
+## Whether the overlay has any kind of work to show, which is when the eye has something to hide.
+func has_work_overlay() -> bool:
+	return _work_has_kinds
+
+func _send_work_groups(band_entity: int, kinds: Array) -> void:
+	_work_has_kinds = not kinds.is_empty()
+	var data := {"band": band_entity, "kinds": kinds, "pinned": _work_pinned_kind}
+	var seen := data.hash()
+	if seen == _work_groups_sent:
+		return
+	_work_groups_sent = seen
+	work_groups_changed.emit(data.duplicate(true))
+
+## The kind the overlay dims everything else against: a group looked at wins over a pinned one.
 func work_highlight_kind() -> String:
 	return _work_hover_kind if _work_hover_kind != HudWorkTrailsVocab.KIND_NONE else _work_pinned_kind
 
 ## **THE HEX CARD'S EXTRA PAYLOAD**, built once when the hovered hex changes (never per frame): the work
 ## rows of every player band on the hex, from the same row model the overlay draws (a remembered hex
 ## gets none — the fog-filtered info already leaves only the land), the hex's rect in viewport
-## coordinates for placement, and the work bar's rect so the card clears it.
+## coordinates for placement.
 func _add_hex_card_payload(info: Dictionary, tile: Vector2i) -> void:
 	info[HudHexCardVocab.INFO_GROUND_HERDS] = _secondary_markers.herds_bound_for(tile)
 	# What the map draws here that is no band, herd or source: the same lists the map reads, so the card names nothing it does not show.
@@ -6941,8 +6918,6 @@ func _add_hex_card_payload(info: Dictionary, tile: Vector2i) -> void:
 	var center: Vector2 = to_viewport * _hex_center_wrapped(tile.x, tile.y, last_hex_radius, last_origin)
 	var half := Vector2(SQRT3 * 0.5, 1.0) * last_hex_radius * to_viewport.get_scale()
 	info[HudHexCardVocab.INFO_HEX_RECT] = Rect2(center - half, half * 2.0)
-	if _work_bar != null:
-		info[HudHexCardVocab.INFO_AVOID_RECT] = _work_bar.placed_rect()
 
 const HEX_CORNER_COUNT := 6
 const HEX_CORNER_STEP_DEGREES := 60.0
@@ -7032,27 +7007,24 @@ func hover_info(tile: Vector2i) -> Dictionary:
 func hovered_tile() -> Vector2i:
 	return _hovered_tile
 
-## Forget the pinned and hovered chip and the held-hidden state, on the bar as well as here.
+## Forget the pinned and looked-at kind and the held-hidden state.
 func _clear_work_overlay_choice() -> void:
 	_work_hover_kind = HudWorkTrailsVocab.KIND_NONE
 	_work_pinned_kind = HudWorkTrailsVocab.KIND_NONE
 	work_overlay_hidden = false
-	if _work_bar != null:
-		_work_bar.set_pinned(HudWorkTrailsVocab.KIND_NONE)
 
-func _on_work_kind_hovered(kind_id: String) -> void:
+## Light `kind_id`'s places while its group is looked at; `KIND_NONE` lets go.
+func hover_work_kind(kind_id: String) -> void:
 	_work_hover_kind = kind_id
 	queue_redraw()
 
-func _on_work_kind_unhovered() -> void:
-	_work_hover_kind = HudWorkTrailsVocab.KIND_NONE
-	queue_redraw()
-
-func _on_work_kind_pressed(kind_id: String) -> void:
+## Hold `kind_id`'s places lit, or let go of them where they are already held.
+func pin_work_kind(kind_id: String) -> void:
 	_work_pinned_kind = HudWorkTrailsVocab.KIND_NONE if _work_pinned_kind == kind_id else kind_id
 	queue_redraw()
 
-func _on_work_eye_held(held: bool) -> void:
+## The eye: the whole work overlay is hidden while it is held.
+func hold_work_overlay_hidden(held: bool) -> void:
 	work_overlay_hidden = held
 	queue_redraw()
 

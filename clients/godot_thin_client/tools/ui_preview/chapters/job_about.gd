@@ -163,8 +163,8 @@ func _ground(band: Dictionary) -> void:
 		odd.size() == 1 and odd[0]["name"] == "Moon dust" and odd[0]["value"] == "3 hexes")
 
 
-## A herd with nobody free to send opens the view of what is picked; one with hands to send opens its job,
-## whose big view says the same of the herd.
+## A herd that may be hunted opens its job, with nobody free too; one that cannot be hunted opens the view
+## of what is picked. Both say the same of the herd.
 func _herd(band: Dictionary) -> void:
 	await _pick(_tile(band), "herd", String(HerdFx.herd_fixture()["id"]))
 	await _open()
@@ -187,6 +187,11 @@ func _herd(band: Dictionary) -> void:
 	h._hud._band_labor._pending_labor.clear()
 	h._hud.update_band_alerts([busy])
 	await _pick(_tile(busy), "herd", String(HerdFx.herd_fixture()["id"]))
+	h._assert_hud("a herd with nobody free to send still opens its job", h._hud._jobs.is_picked_herd())
+	var wild: Dictionary = HerdFx.herd_fixture()
+	wild["huntable"] = false
+	h._set_world_herds([wild])
+	await _pick(_tile(busy), "herd", String(wild["id"]))
 	# The strip before its big view: the dim go button and the one reason beside it.
 	await h._save("about_herd_strip")
 	await _open()
@@ -461,9 +466,10 @@ func _ways_out(band: Dictionary) -> void:
 	controller._press_verb(HudComposeVocab.COMPOSE_MISSION_SPLIT, int(band["entity"]))
 	await h._settle()
 	await h._settle()
-	h._assert_hud("a verb's form stands in the card, and nothing else does",
-		h._hud.is_detail_card_open() and not h._hud.tile_detail.visible)
+	h._assert_hud("a verb's form stands in the big view, and the card stays shut",
+		h._hud._jobs.forms.is_open() and not h._hud.is_detail_card_open())
 	await h._save("about_card_form")
-	h._hud.close_detail_card()
+	h._hud.close_verb_form()
 	await h._settle()
-	h._assert_hud("closing the form closes the card", not h._hud.is_detail_card_open())
+	h._assert_hud("closing the form leaves no big view and no card",
+		not h._hud._jobs.forms.is_open() and not h._hud.is_detail_card_open())

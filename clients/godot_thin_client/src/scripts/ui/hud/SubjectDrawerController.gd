@@ -1649,7 +1649,8 @@ func _clear_allocation_panel() -> void:
 ## no other — not another band on its hex, not the hex's land or herds. The drop rule is the other
 ## half: a selection that LEAVES the hex ends the verb (`BandPanelController.note_selection_tile`).
 func _verb_form_matches() -> bool:
-    if not _bandpanel.verb_is_open():
+    # Scout, Trade and Split open in the big view, never on the card.
+    if _bandpanel.form_verb() or not _bandpanel.verb_is_open():
         return false
     var sender := _bandpanel.verb_band()
     return not sender.is_empty() \

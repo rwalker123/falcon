@@ -2,13 +2,17 @@ class_name BigView
 extends Control
 
 ## **One job made large**: a heading line (the name, quiet words, the verbs, `✕`) over sections in two
-## columns, one where the room is under two, scrolling. It draws `JobModel`'s `sections` and reports
+## columns, one where the room is under two. It is as tall as what it holds; what is taller than the room
+## is read a page of whole rows at a time, with no scroll bar. It draws `JobModel`'s `sections` and reports
 ## presses; it decides nothing. Nodes are patched in place, so a snapshot under the pointer does not
 ## rebuild what is being pressed or dragged.
 
 signal action_requested(action: Dictionary, source: Control)
 signal closed
+## The height what it holds asks for; the layout gives it no more than the room.
+signal height_wanted(height: float)
 
+const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 const ACTION_META := &"job_action"
@@ -26,6 +30,16 @@ var _close: Button = null
 var _scroll: ScrollContainer = null
 var _grid: HBoxContainer = null
 var _columns: Array[VBoxContainer] = []
+var _pager: HBoxContainer = null
+var _previous: Button = null
+var _next: Button = null
+var _page_words: Label = null
+## The most height it may take (`ScreenLayout`'s big room).
+var _room_height := 0.0
+## Where each page starts, in the grid's px, and the page shown.
+var _starts: Array[float] = [0.0]
+var _page := 0
+var _repage_queued := false
 ## Section kind to its root, kept across snapshots.
 var _sections: Dictionary = {}
 
@@ -50,11 +64,14 @@ func _init() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.name = "Scroll"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_scroll.gui_input.connect(_on_wheel)
 	add_child(_scroll)
-	LookStyle.thin_scrollbar(_scroll)
+	_build_pager()
 	_grid = HBoxContainer.new()
 	_grid.add_theme_constant_override("separation", int(J.COLUMN_GAP))
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_grid.minimum_size_changed.connect(_queue_repage)
 	_scroll.add_child(_grid)
 	for index in 2:
 		var column := _stack(J.SECTION_GAP)
@@ -79,9 +96,15 @@ static func _stack(gap: float) -> VBoxContainer:
 	return stack
 
 
-## Stand in `rect` (screen px), laid out by `fit` (`ScreenLayout.big_fit`).
-func place(rect: Rect2, fit: Dictionary) -> void:
+func _enter_tree() -> void:
+	get_viewport().gui_focus_changed.connect(_on_focus_changed)
+
+
+## Stand in `rect` (screen px), laid out by `fit` (`ScreenLayout.big_fit`), with `room_height` the most it
+## may ask for.
+func place(rect: Rect2, fit: Dictionary, room_height: float) -> void:
 	_fit = fit
+	_room_height = room_height
 	position = rect.position
 	size = rect.size
 	_layout()
@@ -107,13 +130,167 @@ func show_section(kind: String) -> void:
 	if kind == "":
 		return
 	await get_tree().process_frame
+	await get_tree().process_frame
 	var found := section(kind)
 	if found != null:
-		_scroll.ensure_control_visible(found)
+		show_control(found)
 
 
 func to_top() -> void:
-	_scroll.scroll_vertical = 0
+	_page = 0
+	_show_page()
+
+
+func page() -> int:
+	return _page
+
+
+func pages() -> int:
+	return _starts.size()
+
+
+func _build_pager() -> void:
+	_pager = _row("Pager", J.ROW_GAP * 2)
+	_pager.alignment = BoxContainer.ALIGNMENT_CENTER
+	_pager.visible = false
+	_previous = _page_button(LookStyle.PREV_GLYPH, "page_previous", -1)
+	_page_words = LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET)
+	_pager.add_child(_page_words)
+	_next = _page_button(LookStyle.NEXT_GLYPH, "page_next", 1)
+	_pager.move_child(_page_words, _previous.get_index() + 1)
+	add_child(_pager)
+
+
+func _page_button(glyph: String, node_name: String, direction: int) -> Button:
+	var button := LookStyle.link(glyph, turn.bind(direction), LookStyle.SIDE_SIZE)
+	button.name = node_name
+	button.custom_minimum_size = Vector2.ONE * LookStyle.HIT_HEIGHT
+	_pager.add_child(button)
+	return button
+
+
+## Turn `direction` pages.
+func turn(direction: int) -> void:
+	_page = clampi(_page + direction, 0, _starts.size() - 1)
+	_show_page()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or _starts.size() < 2:
+		return
+	var direction := KeyboardArbiter.page_direction(event)
+	if direction == 0:
+		return
+	turn(direction)
+	get_viewport().set_input_as_handled()
+
+
+## The wheel turns pages, so a row is never left half shown.
+func _on_wheel(event: InputEvent) -> void:
+	var press := event as InputEventMouseButton
+	if press == null or press.button_index not in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		return
+	if press.pressed:
+		turn(1 if press.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+	_scroll.accept_event()
+
+
+func _on_focus_changed(control: Control) -> void:
+	if _grid.is_ancestor_of(control):
+		show_control(control)
+
+
+## Turn to the page holding `control`'s top.
+func show_control(control: Control) -> void:
+	var top := control.global_position.y - _grid.global_position.y
+	var held := 0
+	for index in _starts.size():
+		if _starts[index] <= top + J.PAGE_SLACK:
+			held = index
+	_page = held
+	_show_page()
+
+
+func _queue_repage() -> void:
+	if _repage_queued or not is_inside_tree():
+		return
+	_repage_queued = true
+	# The wrapped words and the columns settle a frame after they are filled.
+	await get_tree().process_frame
+	_repage_queued = false
+	_repage()
+
+
+## Cut what is held into pages of whole rows and ask for the height it needs.
+func _repage() -> void:
+	if _model.is_empty() or _fit.is_empty():
+		return
+	var top := _scroll.position.y
+	var content := _grid.get_combined_minimum_size().y
+	var room := _room_height - top - J.PAD_FOOT
+	_starts = [0.0]
+	if content > room + J.PAGE_SLACK:
+		room -= J.PAGER_HEIGHT
+		var rows: Array[Vector2] = []
+		for column in _columns:
+			if column.visible:
+				_collect_rows(column, rows, room)
+		var start := 0.0
+		while start + room < content - J.PAGE_SLACK:
+			start = _break_after(start, room, rows)
+			_starts.append(start)
+	_page = mini(_page, _starts.size() - 1)
+	_show_page()
+	var paged := _starts.size() > 1
+	height_wanted.emit(_room_height if paged else ceilf(top + content + J.PAD_FOOT))
+
+
+## The rows under `stack` as `(top, bottom)` in the grid's px: everything that is not itself a stack or a
+## wrapper of one, and anything else taller than `room` is read through to its own parts.
+func _collect_rows(stack: Control, rows: Array[Vector2], room: float) -> void:
+	for child in stack.get_children():
+		var control := child as Control
+		if control == null or not control.visible:
+			continue
+		var wraps := control is VBoxContainer or control is MarginContainer or control is PanelContainer
+		if wraps or (control.size.y > room and control.get_child_count() > 0):
+			_collect_rows(control, rows, room)
+		else:
+			var top := control.global_position.y - _grid.global_position.y
+			rows.append(Vector2(top, top + control.size.y))
+
+
+## The lowest cut at most `room` below `start` that runs through no row. A row taller than the room is cut.
+static func _break_after(start: float, room: float, rows: Array[Vector2]) -> float:
+	var cut := start + room
+	var moved := true
+	while moved:
+		moved = false
+		for row in rows:
+			if row.x > start and row.x < cut and row.y > cut:
+				cut = row.x
+				moved = true
+	return cut
+
+
+func _show_page() -> void:
+	var paged := _starts.size() > 1
+	var top := _scroll.position.y
+	var content := _grid.get_combined_minimum_size().y
+	var start: float = _starts[_page]
+	var end: float = _starts[_page + 1] if _page + 1 < _starts.size() else content
+	_scroll.size.y = maxf(end - start, 0.0) if paged else content
+	_scroll.scroll_vertical = roundi(start)
+	# And again once the container has taken the new height: the bar clamps to the old one until then.
+	_scroll.set_deferred("scroll_vertical", roundi(start))
+	_pager.visible = paged
+	if not paged:
+		return
+	_page_words.text = HudFormVocab.PAGE_OF % [_page + 1, _starts.size()]
+	_previous.disabled = _page == 0
+	_next.disabled = _page == _starts.size() - 1
+	_pager.position = Vector2(_scroll.position.x, _room_height - J.PAD_FOOT - J.PAGER_HEIGHT)
+	_pager.size = Vector2(_scroll.size.x - J.SCROLL_GUTTER, J.PAGER_HEIGHT)
 
 
 func _layout() -> void:
@@ -127,9 +304,9 @@ func _layout() -> void:
 	(_columns[0].get_parent() as Control).add_theme_constant_override("separation", roundi(gap))
 	var under := _set_heading(pad, width)
 	_scroll.position = Vector2(pad, J.PAD_TOP + J.HEADING_ROW + under)
-	# The scrollbar stands past the last column, inside the solid glass.
-	_scroll.size = Vector2(width + J.SCROLL_GUTTER, maxf(size.y - _scroll.position.y, 0.0))
+	_scroll.size.x = width + J.SCROLL_GUTTER
 	_set_sections(two, width, gap)
+	_queue_repage()
 
 
 ## Answers the height the quiet words take under the heading, 0 where they fit beside it.

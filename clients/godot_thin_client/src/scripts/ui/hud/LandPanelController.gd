@@ -48,6 +48,8 @@ var _queued := false
 var _facts: Dictionary = {}
 ## What is picked, so a new pick puts the small screen's map away again.
 var _picked: Array = []
+## The work groups the map last read (`LandPanel.work_groups_given`).
+var _work: Dictionary = {}
 
 
 ## `parts` is every collaborator by name: the HUD builds it once.
@@ -77,6 +79,7 @@ func setup(parts: Dictionary) -> void:
 	_hud.move_child(view, (parts["layout_root"] as Node).get_index() + 1)
 	view.action_requested.connect(_on_action)
 	view.closed.connect(close_panel)
+	view.work_groups_given.connect(_on_work_groups)
 	view.visible = false
 	_tile_panel.visible = false
 	_dock.visible = false
@@ -202,7 +205,7 @@ func refresh() -> void:
 				_facts = herd_job
 		_layout.set_panel_columns(not (_facts.get("columns", []) as Array).is_empty()
 			or not (_facts.get(V.ITEMS, []) as Array).is_empty(),
-			String(_facts.get(V.LAYOUT, "")) == V.LAYOUT_JOB)
+			[V.LAYOUT_JOB, V.LAYOUT_CREW].has(String(_facts.get(V.LAYOUT, ""))))
 		var tile := _selection.tile_info()
 		var picked := [tile.get("x", -1), tile.get("y", -1), _selection.subject(),
 			_selection.unit().get("entity", -1), _selection.herd().get("id", ""),
@@ -314,23 +317,11 @@ func _live_herd(selected: Dictionary) -> Dictionary:
 
 ## Why nobody can be sent to `herd` now, in a few words; `""` where its job opens.
 func _herd_block(herd: Dictionary) -> String:
-	var herd_id := String(herd.get("id", ""))
 	if not bool(herd.get("huntable", false)):
 		return V.HERD_NOT_HUNTED
-	var band := _dcc.job_seed_band()
-	if band.is_empty():
+	if _dcc.job_seed_band().is_empty():
 		return V.HERD_NO_BAND
-	var worked := _card.herd_site_crew(herd) > 0 or bool(_need_hunt(herd_id)["need"]) \
-		or not _bands_on(SourceForecast.LABOR_KIND_HUNT, int(herd.get("x", -1)), int(herd.get("y", -1)),
-			herd_id).is_empty()
-	if worked:
-		return ""
-	if _card.tile_contents_unseen(_selection.tile_info()):
-		return V.HERD_UNSEEN
-	if bool(herd.get("has_owner", false)) \
-			and int(herd.get("owner", -1)) != int(band.get("faction", HudConst.PLAYER_FACTION_ID)):
-		return V.HERD_THEIRS
-	return "" if _idle_hands() > 0 else V.HERD_NOBODY_FREE
+	return ""
 
 
 ## A herd nobody can be sent to: its picture and head, what endangers it, and the dim button with why.
@@ -421,6 +412,7 @@ func _as_things(facts: Dictionary, names: Array) -> void:
 		quiet.append(figure)
 		quiet.append(_quiet(V.IDLE_ONE if idle == 1 else V.IDLE_MANY))
 	facts[V.LAYOUT] = V.LAYOUT_THINGS
+	LandPanelModel.vary_people(items)
 	facts[V.ITEMS] = items
 	facts["panel_quiet"] = quiet
 
@@ -494,9 +486,12 @@ func _herd_item(item: Dictionary, selected: Dictionary) -> void:
 	if not workers.is_empty():
 		_mark_alert(item, workers)
 	if crew > 0:
-		item["art"] = HudObjectVocab.PERSON_HERD if _dcc.herd_is_managed(herd) else HudObjectVocab.PERSON_HUNT
+		# Builders with nobody hunting are drawn as herders, and say what they do.
+		var building := _card.herd_site_hunters(herd) <= 0
+		item["art"] = HudObjectVocab.PERSON_HERD if building or _dcc.herd_is_managed(herd) \
+			else HudObjectVocab.PERSON_HUNT
 		item["figure"] = HudArmyVocab.grouped(crew)
-		item["side"] = V.AT_WORK
+		item["side"] = V.BUILDING_WORD if building else V.AT_WORK
 		item["hover"] = V.TIP_CHANGE
 	elif _dcc.herd_compose_available(herd):
 		item["hover"] = V.TIP_HUNT % species.to_lower()
@@ -1219,21 +1214,17 @@ func _unit_facts(unit: Dictionary) -> Dictionary:
 	var idle := _band_labor.people_idle(unit)
 	columns.append(LandPanelModel.column("free", V.HANDS_FREE, {"figure": str(idle), "side": V.FREE_OF % working,
 		"bar": LandPanelModel.bar(idle, working)}))
-	var turns := float(unit.get("turns_of_food", BandFoodStatus.UNLIMITED_TURNS))
-	var food_words := DetailFormat.food_turns_text(turns) if BandFoodStatus.is_limited(turns) else V.FOOD_PLENTY
-	columns.append(LandPanelModel.column("food", V.FOOD, {"figure": food_words,
-		"figure_tone": LookStyle.Tone.DANGER if BandFoodStatus.is_critical(turns) else LookStyle.Tone.INK,
-		"rank": V.RANK_DANGER if BandFoodStatus.is_critical(turns) else V.RANK_PLAIN}))
-	var morale := float(unit.get("morale", 1.0))
-	var delta := float(unit.get("morale_delta", 0.0))
-	var trend := ""
-	if absf(delta) > DetailFormat.MORALE_TREND_EPSILON:
-		trend = V.RISING if delta > 0.0 else V.FALLING
-	var morale_low := morale < BandFoodStatus.critical_morale()
+	var stats := BandGroupsModel.stats(unit)
+	var food: Dictionary = stats["food"]
+	columns.append(LandPanelModel.column("food", V.FOOD, {"figure": food["words"],
+		"figure_tone": LookStyle.Tone.DANGER if food["critical"] else LookStyle.Tone.INK,
+		"rank": V.RANK_DANGER if food["critical"] else V.RANK_PLAIN}))
+	var morale: Dictionary = stats["morale"]
+	var morale_low: bool = morale["critical"]
 	var morale_tone := LookStyle.Tone.DANGER if morale_low else LookStyle.Tone.INK
 	columns.append(LandPanelModel.column("morale", V.MORALE, {
-		"figure": V.PERCENT % roundi(morale * 100.0), "figure_tone": morale_tone, "side": trend,
-		"bar": LandPanelModel.bar(morale, 1.0, LookStyle.BAR_NO_MARK, morale_tone),
+		"figure": morale["words"], "figure_tone": morale_tone, "side": morale["trend"],
+		"bar": LandPanelModel.bar(morale["value"], 1.0, LookStyle.BAR_NO_MARK, morale_tone),
 		"rank": V.RANK_DANGER if morale_low else V.RANK_PLAIN}))
 	var output := float(unit.get("output_multiplier", SourceForecast.OUTPUT_FULL))
 	var why_morale := output < SourceForecast.OUTPUT_FULL and float(unit.get("discontent_fraction", 0.0)) > 0.0
@@ -1254,7 +1245,29 @@ func _unit_facts(unit: Dictionary) -> Dictionary:
 			_compose.has_verb() and _compose.verb_mission() == mission))
 	# Food, morale and hands keep the order a player reads them in; only danger moves forward.
 	return {"kind": V.KIND_BAND, "heading": HudFormat.band_name(unit), "quiet": quiet, "columns": columns,
-		"verbs": verbs, "painting": painting}
+		"verbs": verbs, "painting": painting, V.LAYOUT: V.LAYOUT_CREW, V.STATS: stats,
+		V.GROUPS: _work_groups_of(band_entity)}
+
+
+## The map's groups for `band_entity`; none until the map has read that band.
+func _work_groups_of(band_entity: int) -> Array:
+	if int(_work.get("band", -1)) != band_entity:
+		return []
+	return BandGroupsModel.groups(_work.get("kinds", []), String(_work.get("pinned", "")))
+
+
+func _on_work_groups(data: Dictionary) -> void:
+	_work = data
+	request_refresh()
+
+
+## A group's press opens its job panel where it has one, else holds its light on the map.
+func _press_kind(kind: String) -> void:
+	var band := int(_selection.unit().get("entity", -1))
+	if jobs != null and not _dcc.kind_facts("%s%d:%s" % [HudJobVocabRef.KIND_SUBJECT, band, kind]).is_empty():
+		jobs.open_kind(band, kind)
+	else:
+		view.work_kind_pinned.emit(kind)
 
 
 func _plain(id: String, name: String, figure: String, note: String = "") -> Dictionary:
@@ -1647,6 +1660,8 @@ func _on_action(action: Dictionary, source: Control) -> void:
 			_dcc.open_road_job(_selection.tile_info(), int(action["index"]))
 		V.ACT_HERD:
 			_dcc.open_herd_job(String(action["herd"]))
+		V.ACT_KIND:
+			_press_kind(String(action["kind"]))
 		V.ACT_VERB:
 			_press_verb(String(action["mission"]), int(action["band"]))
 		V.ACT_PARTY_MOVE:

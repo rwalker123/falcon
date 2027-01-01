@@ -231,7 +231,7 @@ func run(harness) -> void:
 	# the band's drawer with no pick armed: the destination is the LAST step, so the sheet names none.
 	await h._save("trade_sheet")
 	h._assert_hud("pressing Trade opens the shipment sheet in the sender's drawer",
-		_verb_form() != null and String(_verb_form().get_meta(HudWidgets.VERB_FORM_META, ""))
+		_verb_form() != null and Readout.verb_form_mission(h)
 			== HudComposeVocab.COMPOSE_MISSION_TRADE
 			and int(h._hud._selection.unit().get("entity", -1)) == SHIPPER_ENTITY)
 	h._assert_hud("…with no pick armed yet", not h._hud.is_targeting_active())
@@ -1157,11 +1157,11 @@ const SHIPPER_DISPLAY_NAME := "Ashfell"
 ## The selection drawer's allocation host — where the pending verb's sheet is mounted, and so where
 ## every control this chapter drives lives.
 func _parties_zone() -> Node:
-	return h._hud.allocation_panel
+	return Readout.verb_surface(h)
 
 ## The mounted Trade sheet, or `null` when the drawer is showing none.
 func _verb_form() -> Control:
-	return Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) as Control
+	return Readout.verb_form(h)
 
 ## The reference manifest the loaded states compose: the party raised through its own stepper first,
 ## because the party is the CAP's other term, then the food and hide rows loaded through their own `+`
@@ -1407,13 +1407,9 @@ func _send_reason_text() -> String:
 
 ## The picked `To` row's value hover — where the remembered sighting and its walk ride.
 func _destination_tooltip() -> String:
-	var row := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META)
-	if row == null or row.get_child_count() == 0:
-		return ""
-	for child in row.get_children():
-		if child is Label and (child as Label).tooltip_text != "":
-			return (child as Label).tooltip_text
-	return ""
+	var name_link := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META) as Control
+	return name_link.tooltip_text if name_link != null else ""
+
 
 ## Open one good's grades with a REAL pointer gesture on its disclosure, and settle.
 func _open_grades(good_needle: String) -> void:
@@ -1461,21 +1457,18 @@ func _good_lines(root: Node, out: Array) -> Array:
 ## The names of every good on the cargo list, in list order.
 func _good_names() -> Array[String]:
 	var names: Array[String] = []
-	for line in _good_lines(_parties_zone(), []):
-		for child in (line as Node).get_children():
-			if child is VBoxContainer and (child as VBoxContainer).get_child_count() > 0 \
-					and (child as VBoxContainer).get_child(0) is Label:
-				names.append(((child as VBoxContainer).get_child(0) as Label).text)
+	for line: Node in _good_lines(_parties_zone(), []):
+		var head := line.get_child(0)
+		for child: Node in head.get_children():
+			if child is Label:
+				names.append((child as Label).text)
 	return names
 
 ## A good's second line (`30.2 held · 2 grades`, plus `weighs 1.5 each` off the unit).
 func _good_subline(good_needle: String) -> String:
 	for line in _good_lines(_parties_zone(), []):
-		if not _line_names(line, good_needle):
-			continue
-		for child in (line as Node).get_children():
-			if child is VBoxContainer and (child as VBoxContainer).get_child_count() > 1:
-				return ((child as VBoxContainer).get_child(1) as Label).text
+		if _line_names(line, good_needle):
+			return (line as Control).tooltip_text
 	return ""
 
 ## **THE OPENING SHEET** — no destination, nothing loaded, every good collapsed. The Send states BOTH
@@ -1613,10 +1606,11 @@ func _render_prototype_scene() -> void:
 	h._hud.notify_targeting_click(_tile_info(PROTOTYPE_DEST_TILE))
 	await h._settle()
 	await h._save("trade_sheet_prototype")
-	var to_row := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META)
-	h._assert_hud("the To row names the band and where it stands (%s)" % _collect_text(to_row).strip_edges(),
-		to_row != null and _collect_text(to_row).contains(HudComposeVocab.TRADE_DESTINATION_FORMAT % [
-			PROTOTYPE_DEST_NAME, PROTOTYPE_DEST_WHERE]))
+	var to_block := Readout.form_block(h, "to")
+	h._assert_hud("the To row names the band and where it stands (%s %s)" % [to_block.get("name", ""),
+			to_block.get("line", "")],
+		String(to_block.get("name", "")) == PROTOTYPE_DEST_NAME
+		and String(to_block.get("line", "")) == PROTOTYPE_DEST_WHERE.replace("tiles", "hexes"))
 	h._hud.close_verb_form()
 	h._hud.update_connections(_connections())
 	h._hud.update_band_alerts([_shipper_band(), _neighbour_band()])

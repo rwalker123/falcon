@@ -34,6 +34,12 @@ static func build(facts: Dictionary, column_limit: int, page: int = 0, room: flo
 		model[V.LAYOUT] = V.LAYOUT_JOB
 		model["parts"] = facts.get("parts", [])
 		return model
+	if String(facts.get(V.LAYOUT, "")) == V.LAYOUT_CREW:
+		model[V.LAYOUT] = V.LAYOUT_CREW
+		model[V.GROUPS] = facts.get(V.GROUPS, [])
+		model[V.STATS] = facts.get(V.STATS, {})
+		model["page"] = page
+		return model
 	if String(facts.get(V.LAYOUT, "")) == V.LAYOUT_THINGS:
 		_add_things(model, facts, page, room)
 		return model
@@ -83,9 +89,10 @@ static func _add_things(model: Dictionary, facts: Dictionary, page: int, room: f
 	var head := things_head_width(String(model["heading"]), quiet) if wide else 0.0
 	var space := room - (head + V.THINGS_HEAD_GAP if wide else 0.0) \
 		- (LookStyle.CLOSE_HIT.x + V.CLOSE_GAP if wide else 0.0)
-	var pages := _thing_pages(items, order, not wide, space)
+	var ordered: Array = order.map(func(index: int) -> Dictionary: return items[index])
+	var pages := ThingsRow.pages(ordered, not wide, space)
 	if pages.size() > 1:
-		pages = _thing_pages(items, order, not wide, space - V.THINGS_PAGER_WIDTH)
+		pages = ThingsRow.pages(ordered, not wide, space - V.THINGS_PAGER_WIDTH)
 	var shown := clampi(page, 0, maxi(pages.size() - 1, 0))
 	var on_page: Array = pages[shown] if not pages.is_empty() else []
 	model[V.LAYOUT] = V.LAYOUT_THINGS
@@ -98,19 +105,6 @@ static func _add_things(model: Dictionary, facts: Dictionary, page: int, room: f
 	model["more"] = items.size() - on_page.size()
 	model["page"] = shown
 	model["pages"] = pages.size()
-
-
-static func _thing_pages(items: Array, order: Array, narrow: bool, space: float) -> Array:
-	var pages: Array = []
-	var used := 0.0
-	for index: int in order:
-		var wide := ThingsRow.slot_width(items[index], narrow)
-		if pages.is_empty() or used + wide > space:
-			pages.append([])
-			used = 0.0
-		(pages.back() as Array).append(items[index])
-		used += wide + V.THING_GAP
-	return pages
 
 
 ## The wide heading's column: its name, and the quiet line under it.
@@ -145,6 +139,21 @@ static func bar(value: float, maximum: float, mark: float = LookStyle.BAR_NO_MAR
 
 
 ## `Alluvial Plain` as `Alluvial plain`: the first letter keeps its case, the rest is lower.
+## Several things worked the same way show different people: each further one takes the next figure of
+## that work's crew.
+static func vary_people(items: Array) -> void:
+	var crews: Array = [HudObjectVocab.GATHER_CREW, HudObjectVocab.HUNT_CREW, HudObjectVocab.HERD_CREW,
+		HudObjectVocab.WOOD_CREW, HudObjectVocab.STONE_CREW]
+	var seen: Dictionary = {}
+	for item: Dictionary in items:
+		var art := String(item.get("art", ""))
+		for crew: Array in crews:
+			if art == crew[0]:
+				var at := int(seen.get(art, 0))
+				item["art"] = crew[at % crew.size()]
+				seen[art] = at + 1
+
+
 static func sentence_case(text: String) -> String:
 	return text if text.is_empty() else text[0] + text.substr(1).to_lower()
 

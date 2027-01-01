@@ -34,6 +34,8 @@ const TRADE_MODE_PROPOSE := "propose"
 const STRANGERS_KEEP := "keep"
 const STRANGERS_GIVE := "give"
 const STRANGERS_OFFER := "offer"
+## How many choices the longest spinner steps through.
+const CHOICE_COUNT := 3
 
 ## The goods-list keys of a decoded `DealingGoodsState` (`dict/dealings.rs`), and its two accounts'
 ## command tokens.
@@ -178,30 +180,18 @@ const SHEET_TREATY_COUNTER_HINT := "Tick what you'll agree to."
 const SHEET_TREATY_NEEDS_TERMS := "Tick at least one, or refuse."
 
 # ---- THE TRADE SHEET'S TWO NEW MODES -------------------------------------------------------------------
-const TRADE_MODE_SECTION := "How it is sent"
-const TRADE_MODE_GIFT_LABEL := "Gift"
-const TRADE_MODE_OFFER_LABEL := "Offer"
-const TRADE_MODE_PROPOSE_LABEL := "Propose a trade"
 const TRADE_MODE_GIFT_HINT := "Give it to them for nothing. They'll like you more for it."
 const TRADE_MODE_OFFER_HINT := "Take them these goods and see what they'll give you."
 const TRADE_MODE_PROPOSE_HINT := "Ask for what you want and say what you'll pay.\nNothing leaves camp until they agree."
 const TRADE_MODE_PROPOSE_NO_LINK := "You need a road all the way to them, kept in repair."
 const TRADE_SEND_GIFT_BUTTON := "Send shipment"
-const TRADE_SEND_OFFER_BUTTON := "Offer shipment"
-const TRADE_PROPOSE_BUTTON := "Propose trade"
 const TRADE_PROPOSE_HINT := "Send word along the road."
 const TRADE_YOU_GIVE_SECTION := "You give"
 const TRADE_YOU_ASK_SECTION := "You ask for"
-const TRADE_ASK_EMPTY := "Add what you want from them."
 const TRADE_PROPOSE_NEEDS_ASK := "Ask for something, or send it as a gift."
 const TRADE_PROPOSE_NEEDS_DESTINATION := "Pick a band on the map to trade with."
 
 # ---- THE SCOUT SHEET'S PACK ------------------------------------------------------------------------------
-const SCOUT_PACK_SECTION := "Pack for strangers"
-const SCOUT_STRANGERS_SECTION := "When it meets strangers"
-const SCOUT_STRANGERS_KEEP_LABEL := "Keep"
-const SCOUT_STRANGERS_GIVE_LABEL := "Give"
-const SCOUT_STRANGERS_OFFER_LABEL := "Offer"
 const SCOUT_STRANGERS_KEEP_HINT := "Your scouts keep the pack."
 const SCOUT_STRANGERS_GIVE_HINT := "Your scouts give the pack to the first people they meet."
 const SCOUT_STRANGERS_OFFER_HINT := "Your scouts offer the pack to the first people they meet, to trade."
