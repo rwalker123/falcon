@@ -56,6 +56,7 @@ var _store_order: Array = []
 var _sent: Dictionary = {}
 var _gathered: Dictionary = {}
 var _model: Dictionary = {}
+var _compose: ComposeState = null
 
 
 ## `parts` is every collaborator by name: the HUD builds it once.
@@ -71,6 +72,7 @@ func setup(parts: Dictionary) -> void:
 	_labor = parts["labor"]
 	_topbar = parts["topbar"]
 	_panel = parts["landpanel"]
+	_compose = parts["compose"]
 	view = BigView.new()
 	var hud: CanvasLayer = parts["hud"]
 	hud.add_child(view)
@@ -239,6 +241,7 @@ func close() -> void:
 		return
 	_forget_composed()
 	_declaring = ""
+	_compose.forget_run_by()
 	_subject = ""
 	_big = false
 	_gathered = {}
@@ -572,10 +575,11 @@ func _kind_painting(band: Dictionary, kind: String, most: Dictionary) -> Diction
 
 func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 	_model = JobNotes.say(_model)
+	JobParts.apply(_model, _gathered, _job_type(), land, _compose.run_by_leader(_subject))
 	var out := {
 		"kind": "job", "heading": _model["title"], "heading_action": JobModel.action(J.OP_BIG),
-		"quiet": _model["quiet"], "names": [], "verbs": _model["verbs"], "columns": _model["columns"],
-		"painting": painting,
+		"quiet": _model["panel_quiet"], "names": [], "verbs": _model["panel_verbs"], "columns": _model["columns"],
+		"painting": painting, V.LAYOUT: V.LAYOUT_JOB, "parts": _model["parts"],
 	}
 	var keys := [] if _is_kind() else _step_keys(land)
 	if keys.size() > 1:
@@ -585,6 +589,18 @@ func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 			"next": JobModel.action(J.OP_STEP, {"key": keys[posmod(index + 1, keys.size())]})}
 	_show_big()
 	return out
+
+
+func _job_type() -> String:
+	if _is_herd():
+		return JobParts.TYPE_HERD
+	if _is_kind():
+		return JobParts.TYPE_KIND
+	if _is_patch():
+		return JobParts.TYPE_PATCH
+	if _is_tile():
+		return JobParts.TYPE_STORE
+	return JobParts.TYPE_ROAD if _is_road() else JobParts.TYPE_DEPOSIT
 
 
 ## The plants on the hex, its herds, then the workings in the order their columns stand.
@@ -785,6 +801,10 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 			return
 		J.OP_STEP:
 			open(String(action["key"]))
+			return
+		J.OP_RUN_BY:
+			_compose.set_run_by_leader(_subject, bool(action["leader"]))
+			_panel.refresh()
 			return
 		_ when _is_kind():
 			_kind_action(action, facts)

@@ -1234,7 +1234,8 @@ func _ready() -> void:
     _jobs = JobController.new()
     _jobs.setup({"hud": self, "layout": _layout, "selection": _selection, "drawercompose": _drawercompose,
         "rung": _rungcard, "card": _selectioncard, "bandpanel": _bandpanel, "topbar": _topbar,
-        "landpanel": _landpanel, "orders": _bandorders, "supply": _supply, "labor": _band_labor})
+        "landpanel": _landpanel, "orders": _bandorders, "supply": _supply, "labor": _band_labor,
+        "compose": _compose})
     _landpanel.jobs = _jobs
     _drawercompose.deposit_job_requested.connect(_jobs.open)
     _drawercompose.herd_job_requested.connect(_jobs.open_herd)

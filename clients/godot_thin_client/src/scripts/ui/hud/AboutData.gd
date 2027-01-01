@@ -24,7 +24,10 @@ func setup(parts: Dictionary) -> void:
 
 ## `facts` is the panel's; `names` the things on the hex; `climate` the panel's words for a climate chip's text.
 func gather(facts: Dictionary, names: Array, climate: Callable) -> Dictionary:
-	var panel := LandPanelModel.build(facts, (facts.get("columns", []) as Array).size())
+	# The big view writes every column and every quiet word, so it reads the facts as columns.
+	var written := facts.duplicate()
+	written.erase(V.LAYOUT)
+	var panel := LandPanelModel.build(written, (facts.get("columns", []) as Array).size())
 	var ctx := DetailFormat.Context.new()
 	var card: Dictionary = _drawer.about_lines(ctx)
 	var lines: Array = card["lines"]

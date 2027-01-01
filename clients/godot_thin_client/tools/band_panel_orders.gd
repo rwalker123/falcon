@@ -11,6 +11,7 @@ extends RefCounted
 ## short of hands to keep up with wood's stands regrowing too little (`band_orders_work_short`), and a
 ## leaderless band's Work tab (`band_orders_work_leaderless`) -- which must carry no group at all.
 
+const JobReadouts := preload("res://tools/ui_preview/job_readouts.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -528,7 +529,7 @@ func _food_sheet_beside_panel() -> void:
 		h._assert_band_panel("%s: the Wood job clears the Band panel's card too (%s vs %s)"
 				% [frame, big.get_global_rect(), panel_rect],
 			not big.get_global_rect().intersects(panel_rect)
-			and "\n".join(PackedStringArray(_texts(big))).contains("Crew it all yourself"))
+			and JobReadouts.run_by_value(big as BigView) != "")
 		h._hud._jobs.close()
 	h._hud.alert_focus_requested.disconnect(focus)
 	h._hud.release_selection()

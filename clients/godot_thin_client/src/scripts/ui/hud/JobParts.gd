@@ -1,0 +1,514 @@
+class_name JobParts
+extends RefCounted
+
+## **A job's small panel as pictures**: turns a job model and what it was read from into the parts the
+## panel draws (`parts`), the few words its heading keeps (`panel_quiet`) and the verbs left beside them
+## (`panel_verbs`). `Start` and `Build` become the one go button; who runs the job becomes `Run by`, on the
+## panel and in the big view. No nodes; every command is one the model already carried.
+
+const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
+
+const TYPE_DEPOSIT := "deposit"
+const TYPE_PATCH := "patch"
+const TYPE_HERD := "herd"
+const TYPE_STORE := "store"
+const TYPE_ROAD := "road"
+const TYPE_KIND := "kind"
+
+const PART := "part"
+const CREW := "crew"
+const YIELD := "yield"
+const SPIN := "spin"
+const NEXT := "next"
+const WORDS := "words"
+const GO := "go"
+## Which parts leave first where the row cannot hold them all.
+const DROP_ORDER: Array[String] = [NEXT, J.RUN_BY_ID, WORDS]
+
+
+## `draft` is true where a new job has been set to be started by the band's leader.
+static func apply(model: Dictionary, gathered: Dictionary, type: String, land: Dictionary,
+		draft: bool) -> void:
+	var facts: Dictionary = gathered.get("facts", {})
+	var band: Dictionary = facts.get("band", {})
+	var verbs: Array = (model.get("verbs", []) as Array).duplicate(true)
+	var run_by := _run_by(verbs, facts, band, type, draft)
+	var rest: Array = []
+	var go := {}
+	for verb: Dictionary in verbs:
+		var op := _op(verb)
+		if op == J.OP_CLAIM or op == J.OP_RELEASE:
+			continue
+		if op == J.OP_START and draft and not run_by.is_empty() and bool(run_by.get("draft", false)):
+			verb["action"] = run_by["claim"]
+		rest.append(verb)
+		if op == J.OP_START or op == J.OP_FIRST_BUILD:
+			go = {PART: GO, "id": GO, "word": verb["word"], "action": verb["action"],
+				"enabled": bool(verb.get("enabled", true)), "reason": String(verb.get("reason", "")),
+				"tooltip": String(verb.get("tooltip", ""))}
+	model["verbs"] = rest
+	model["panel_verbs"] = rest.filter(func(verb: Dictionary) -> bool:
+		return not [J.OP_START, J.OP_FIRST_BUILD].has(_op(verb)))
+	var parts: Array = []
+	match type:
+		TYPE_ROAD:
+			go = _road(parts, model, gathered, go)
+		TYPE_STORE:
+			_store(parts, model, gathered)
+		TYPE_KIND:
+			_kind(parts, model, gathered)
+		_:
+			_source(parts, model, gathered, type, land)
+	if not run_by.is_empty():
+		parts.append(run_by)
+		_add_to_big(model, run_by)
+	# The next improvement stands before who runs it, and gives way first.
+	var next := _next_of(model, gathered, type)
+	if type != TYPE_ROAD and not next.is_empty():
+		var at := parts.size()
+		for index in parts.size():
+			if String(parts[index]["id"]) == J.RUN_BY_ID:
+				at = index
+		parts.insert(at, next)
+	if not go.is_empty():
+		parts.append(go)
+	model["parts"] = parts
+	model["panel_quiet"] = _quiet(model.get("quiet", []))
+
+
+static func _op(verb: Dictionary) -> String:
+	return String((verb.get("action", {}) as Dictionary).get(J.OP, ""))
+
+
+static func _column(model: Dictionary, id: String) -> Dictionary:
+	for column: Dictionary in model.get("columns", []):
+		if String(column.get("id", "")) == id:
+			return column
+	return {}
+
+
+## The heading keeps what has no other home: not the way back to the ground, who sends them or what is
+## taken, which the big view's heading still says.
+static func _quiet(quiet: Array) -> Array:
+	return quiet.filter(func(entry: Dictionary) -> bool:
+		var action: Dictionary = entry.get("action", {})
+		var op := String(action.get(J.OP, ""))
+		if op == J.OP_BACK or op == J.OP_ORDER or String(entry.get("text", "")) == J.YOU_SEND:
+			return false
+		if op == J.OP_BIG and String(action.get("section", "")) == J.SECTION_CARRY:
+			return false
+		return not bool(entry.get("sends", false))).map(_without_why)
+
+
+## A far place's `too far` is said by the yield, so the heading keeps the distance alone.
+static func _without_why(entry: Dictionary) -> Dictionary:
+	if not entry.has("short") or not String(entry.get("text", "")).ends_with(J.TOO_FAR):
+		return entry
+	var out := entry.duplicate()
+	out["text"] = entry["short"]
+	return out
+
+
+# ---- run by -----------------------------------------------------------------------
+
+static func _run_by(verbs: Array, facts: Dictionary, band: Dictionary, type: String, draft: bool) -> Dictionary:
+	var claim := {}
+	var release := {}
+	var starts := false
+	for verb: Dictionary in verbs:
+		match _op(verb):
+			J.OP_CLAIM:
+				claim = verb
+			J.OP_RELEASE:
+				release = verb
+			J.OP_START:
+				starts = true
+	var led := type == TYPE_KIND and JobModelKind._led(facts)
+	if claim.is_empty() and release.is_empty() and not led:
+		return {}
+	var leader := HudOrdersVocab.who(band)
+	var out := {PART: SPIN, "id": J.RUN_BY_ID, "label": J.RUN_BY, "value": J.RUN_BY_YOU, "prev": {},
+		"next": {}, "tooltip": ""}
+	var press := {}
+	if not release.is_empty():
+		out["value"] = leader
+		press = release["action"]
+		out["tooltip"] = String(release.get("tooltip", ""))
+	elif led:
+		out["value"] = leader
+		out["tooltip"] = J.RUN_BY_PLACES
+	else:
+		press = claim["action"]
+		out["tooltip"] = String(claim.get("tooltip", ""))
+		if starts:
+			out["draft"] = true
+			out["claim"] = claim["action"]
+			out["value"] = leader if draft else J.RUN_BY_YOU
+			press = JobModel.action(J.OP_RUN_BY, {"leader": not draft})
+	out["prev"] = press
+	out["next"] = press
+	return out
+
+
+static func _add_to_big(model: Dictionary, run_by: Dictionary) -> void:
+	var sections: Array = model.get("sections", [])
+	for section: Dictionary in sections:
+		if String(section.get(J.KIND, "")) == J.S_CREW:
+			section[J.RUN_BY_ID] = run_by
+			return
+	sections.append({J.KIND: J.S_RUN_BY, J.SIDE: 0, J.RUN_BY_ID: run_by})
+
+
+# ---- a source: plants, a herd, a working --------------------------------------------
+
+static func _land_column(gathered: Dictionary, type: String, land: Dictionary) -> Dictionary:
+	if type == TYPE_PATCH:
+		return gathered.get("column", {})
+	if type == TYPE_HERD:
+		return _column(gathered.get("panel", {}), "workers")
+	var id := "deposit:%s" % String(gathered["facts"].get("material", ""))
+	return _column(land, id)
+
+
+static func _source(parts: Array, model: Dictionary, gathered: Dictionary, type: String,
+		land: Dictionary) -> void:
+	var facts: Dictionary = gathered["facts"]
+	var hands := _column(model, "hands")
+	var need: bool = type == TYPE_HERD and bool(facts.get("needs_hunt", false))
+	var new_farm := type == TYPE_PATCH and JobModelGather._is_new_farm(facts)
+	if not hands.is_empty():
+		var art := HudObjectVocab.PERSON_GATHER
+		var arts: Array = HudObjectVocab.GATHER_CREW
+		if type == TYPE_HERD:
+			art = HudObjectVocab.PERSON_HERD if JobModelHunt._hands_name(facts) == J.HERDERS \
+				else HudObjectVocab.PERSON_HUNT
+			arts = [art, art, art]
+		elif type == TYPE_DEPOSIT:
+			art = HudObjectVocab.PERSON_WOOD if String(facts["material"]) == V.MATERIAL_WOOD \
+				else HudObjectVocab.PERSON_STONE
+			arts = [art, art, art]
+		var working := bool(facts.get("is_working", false))
+		var row: Dictionary = (gathered.get("strip", {}) as Dictionary).get(WorkStrip.M_ROW, {})
+		var crew := _crew(String(hands.get("figure", "")), working, row, arts,
+			_land_column(gathered, type, land), hands)
+		if new_farm and String(crew["figure"]) == "":
+			crew["side"] = J.HANDS_LATER
+			crew["lit"] = 0
+		if need:
+			crew["side"] = String(hands.get("side", ""))
+			if String(crew["figure"]) == "":
+				crew["count"] = 1
+				crew["lit"] = 0
+		parts.append(crew)
+	if not need and not new_farm:
+		var made := _yield(gathered, type)
+		if not made.is_empty():
+			parts.append(made)
+	if type == TYPE_DEPOSIT and not bool(facts["offers_floor"]):
+		var stock := _column(model, "stand")
+		parts.append(_words(String(stock.get("name", "")), String(stock.get("figure", "")), {},
+			String(stock.get("tooltip", ""))))
+	if new_farm:
+		var pick: Dictionary = _column(model, "crop").get("pick", {})
+		if not pick.is_empty():
+			parts.append({PART: SPIN, "id": "crop", "label": J.GROWS_LABEL, "value": String(pick["label"]),
+				"prev": pick.get("prev", {}), "next": pick.get("next", {}), "open": pick.get("open", {}),
+				"tooltip": String(pick.get("tooltip", ""))})
+	elif type != TYPE_DEPOSIT or bool(facts["offers_floor"]):
+		var stand := _column(model, "stand")
+		if not stand.is_empty():
+			parts.append(_take(float(facts["floor"]), not (stand.get("choices", []) as Array).is_empty(),
+				String(stand.get("tooltip", ""))))
+	if type == TYPE_HERD:
+		var feed := _column(model, "pen")
+		var herd: Dictionary = facts["herd"]
+		if not feed.is_empty() and RungQuotes.is_enclosed(herd, HudComposeVocab.BARE_FORECAST_PREFIX) \
+				and PenStatus.is_starving(PenStatus.fed_fraction(herd)):
+			parts.append(_words(J.FEED, String(feed.get("figure", feed.get("side", ""))), {},
+				String(feed.get("tooltip", ""))))
+
+
+static func _crew(figure: String, working: bool, row: Dictionary, arts: Array, land: Dictionary,
+		hands: Dictionary) -> Dictionary:
+	var count := figure.to_int()
+	var shown := clampi(count, 1, HudObjectVocab.CREW_MOST)
+	var out := {PART: CREW, "id": CREW, "arts": arts.slice(shown - 1, shown) if shown == 1 else arts.slice(0, shown),
+		"count": shown, "lit": mini(count, shown), "figure": figure,
+		"side": J.AT_WORK if working else J.WILL_GO, "warn": "", "danger": false,
+		"action": JobModel.action(J.OP_BIG, {"section": J.S_CREW}), "link": false,
+		"tooltip": String(hands.get("tooltip", ""))}
+	var short := 0
+	if working and not row.is_empty():
+		short = HudWorkVocab.crew_shortfall(int(row.get("workers", 0)), int(row.get("max_workers", 0)),
+			int(row.get("useful_crew", 0)))
+	if short > 0 and int(row.get("max_workers", 0)) > 0:
+		var wanted := count + short
+		out["figure"] = J.OF_WANTED % [count, wanted]
+		out["side"] = J.CAME
+		out["link"] = true
+		var drawn := clampi(wanted, 1, HudObjectVocab.CREW_MOST)
+		out["arts"] = arts.slice(0, drawn)
+		out["count"] = drawn
+		out["lit"] = clampi(drawn - mini(short, drawn), 0, drawn)
+	var alert := String(land.get("alert", ""))
+	var kit_tail := V.SHORT.get_slice("%s", 1)
+	if alert != "" and kit_tail != "" and alert.ends_with(kit_tail):
+		out["side"] = "%s, %s" % [out["side"], alert]
+		out["link"] = true
+		out["count"] = maxi(int(out["count"]), 2)
+		var drawn := int(out["count"])
+		out["arts"] = arts.slice(0, drawn)
+		out["lit"] = mini(int(out["lit"]), drawn - 1)
+	elif alert != "":
+		out["warn"] = alert
+		out["danger"] = bool(land.get("alert_danger", false))
+	return out
+
+
+static func _words(label: String, figure: String, action: Dictionary, tooltip: String) -> Dictionary:
+	return {PART: WORDS, "id": "words:%s" % label, "label": label, "figure": figure, "action": action,
+		"tooltip": tooltip}
+
+
+## What the crew brings a turn: the main good, the rest on hover; greyed `0` and why when nothing comes.
+static func _yield(gathered: Dictionary, type: String) -> Dictionary:
+	var facts: Dictionary = gathered["facts"]
+	var goods: Array = []
+	var none := ""
+	var account := ""
+	match type:
+		TYPE_PATCH:
+			if not JobModelGather._has_answer(gathered):
+				return {}
+			goods = JobModelGather._goods(gathered)
+			none = JobModelGather._no_goods_words(gathered)
+		TYPE_HERD:
+			if not JobModelHunt._has_answer(gathered):
+				return {}
+			goods = JobModelHunt._goods(gathered)
+			none = JobModelHunt._no_goods_words(gathered)
+		TYPE_DEPOSIT:
+			account = String(facts["material"])
+			var take := JobModel._take_of(gathered["take"], account, facts["party_view"])
+			var value := float(take["value"])
+			if value < 0.0:
+				return {}
+			goods = [[account, value]] if value > 0.0 else []
+			none = String(take["text"])
+	var out := {PART: YIELD, "id": YIELD, "art": "", "figure": "", "side": "", "grey": false, "tooltip": ""}
+	if goods.is_empty():
+		out["art"] = HudObjectVocab.goods(account if account != "" else HudObjectVocab.FOOD_ACCOUNT)
+		if type == TYPE_HERD:
+			out["art"] = HudObjectVocab.goods("meat")
+		out["figure"] = "0"
+		out["side"] = J.YIELD_TOO_FAR if none == J.NONE_HOME else none
+		out["grey"] = true
+		out["tooltip"] = none
+		return out
+	var main: Array = goods[0]
+	for good: Array in goods:
+		if String(good[0]) == HudObjectVocab.FOOD_ACCOUNT:
+			main = good
+	var name := String(main[0])
+	var art_account := "meat" if type == TYPE_HERD and name == HudObjectVocab.FOOD_ACCOUNT else name
+	out["art"] = HudObjectVocab.goods(art_account)
+	var words := JobModel.good_words(main)
+	var word := JobModel.account_word(name)
+	if words.ends_with(" %s" % word):
+		out["figure"] = words.trim_suffix(" %s" % word)
+		out["side"] = "%s %s" % [word, J.A_TURN]
+	else:
+		out["side"] = "%s %s" % [words, J.A_TURN]
+	out["tooltip"] = "%s %s" % [JobModel.goods_words(goods), J.A_TURN]
+	return out
+
+
+## `Take ‹ Best ›`: the three settings in the order of what they leave standing; a value set by hand says
+## what it leaves and steps to the next setting that way.
+static func _take(floor_value: float, enabled: bool, tooltip: String) -> Dictionary:
+	var at := SourceForecast.floor_percent(floor_value)
+	var value := J.LEAVES % at
+	var below := {}
+	var above := {}
+	var best_below := -1
+	var best_above := 101
+	for preset_variant in SourceForecast.FLOOR_PRESETS:
+		var preset := String(preset_variant)
+		var floor_of := SourceForecast.floor_for_preset(preset)
+		var percent := SourceForecast.floor_percent(floor_of)
+		if percent == at:
+			value = String(J.FLOOR_WORDS[preset])
+			if preset == SourceForecast.FLOOR_PRESET_LEARN:
+				tooltip = HudFormat.join_tooltip_lines([J.GENTLY_TEACHES, tooltip] as Array[String])
+		elif percent < at and percent > best_below:
+			best_below = percent
+			below = JobModel.action(J.OP_FLOOR, {"value": floor_of, "committed": true})
+		elif percent > at and percent < best_above:
+			best_above = percent
+			above = JobModel.action(J.OP_FLOOR, {"value": floor_of, "committed": true})
+	return {PART: SPIN, "id": "take", "label": J.TAKE_LABEL, "value": value,
+		"prev": below if enabled else {}, "next": above if enabled else {}, "tooltip": tooltip}
+
+
+# ---- the next improvement ---------------------------------------------------------------
+
+static func _rows(model: Dictionary) -> Array:
+	for section: Dictionary in model.get("sections", []):
+		if String(section.get(J.KIND, "")) == J.S_IMPROVE:
+			return section.get("rows", [])
+	return []
+
+
+static func _next_row(rows: Array) -> Dictionary:
+	for row: Dictionary in rows:
+		if bool(row.get("next", false)):
+			return row
+	return {}
+
+
+## Whether a rung comes by use alone: there is nothing to order on it.
+static func _wearing_in(row: Dictionary) -> bool:
+	return String(row.get("state", "")) == RungLadder.STATE_UNORDERED
+
+
+static func _row_art(row: Dictionary) -> String:
+	if String(row.get("op", "")) == J.OP_EXTEND:
+		return HudObjectVocab.rung("animal", "pen")
+	var art := HudObjectVocab.rung_of_verb(String(row.get("verb", "")))
+	# A road's rung that wears in has no verb: its own rung names the picture.
+	var roads: Array = HudObjectVocab.RUNG_IDS["route"]
+	var worn := HudRouteVocab.RUNG_ORDER.find(String(row.get("rung", "")))
+	if art == "" and worn >= 0:
+		art = HudObjectVocab.rung("route", String(roads[worn]))
+	return art
+
+
+static func _next_of(model: Dictionary, gathered: Dictionary, type: String) -> Dictionary:
+	var row := _next_row(_rows(model))
+	if row.is_empty():
+		return {}
+	# The first build is the panel's own job, not a next one.
+	if type == TYPE_STORE and not bool(gathered["facts"].get("standing", false)):
+		return {}
+	var art := _row_art(row)
+	if art == "":
+		return {}
+	var label := J.NEXT_LABEL
+	if bool(row.get("building", false)):
+		var turns := String(row.get("turns", ""))
+		if turns == "":
+			var side := String(_column(model, "improve").get("side", ""))
+			turns = side if side.contains(J.TURN_WORD) else ""
+		label = J.BUILDING if turns == "" else "%s, %s" % [J.BUILDING, turns]
+	var worn := _wearing_in(row)
+	if worn:
+		label = "%s, %s" % [J.NEXT_LABEL, String(_column(model, "improve").get("side", ""))]
+	return {PART: NEXT, "id": NEXT, "art": art, "label": label, "name": String(row["name"]),
+		"action": JobModel.action(J.OP_BIG, {"section": J.S_IMPROVE}),
+		"tooltip": String(_column(model, "improve").get("tooltip", ""))}
+
+
+# ---- road, store, whole kind -------------------------------------------------------------
+
+static func _road(parts: Array, model: Dictionary, gathered: Dictionary, go: Dictionary) -> Dictionary:
+	var row := _next_row(_rows(model))
+	if not row.is_empty() and _row_art(row) != "":
+		parts.append(_next_of(model, gathered, TYPE_ROAD))
+		if not bool(row.get("building", false)) and not _wearing_in(row):
+			var word := String(row.get("word", ""))
+			var reason := String(row.get("gate", ""))
+			go = {PART: GO, "id": GO, "word": J.BUILD, "enabled": word != "",
+				"action": JobModel.row_action(row) if word != "" else {},
+				"reason": reason if reason != "" else String(row.get("cost", "")),
+				"tooltip": String(row.get("tooltip", ""))}
+	var hands := _column(model, "hands")
+	if not hands.is_empty():
+		var crew := _crew(String(hands.get("figure", "")), true, {},
+			[HudObjectVocab.PERSON_ROAD, HudObjectVocab.PERSON_ROAD, HudObjectVocab.PERSON_ROAD], {}, hands)
+		crew["side"] = String(hands.get("side", ""))
+		crew["action"] = JobModel.action(J.OP_BIG, {"section": "column:hands"})
+		if String(hands.get("note", "")) != "":
+			crew["warn"] = String(hands["note"])
+			crew["danger"] = hands.get("note_tone", LookStyle.Tone.INK) == LookStyle.Tone.DANGER
+		parts.append(crew)
+	var condition := _column(model, "condition")
+	if not condition.is_empty():
+		var said := _words(J.CONDITION, String(condition.get("figure", "")), {},
+			HudFormat.join_tooltip_lines([String(condition.get("side", "")), String(condition.get("note", "")),
+				String(condition.get("tooltip", ""))] as Array[String]))
+		said["danger"] = true
+		parts.append(said)
+	return go
+
+
+static func _store(parts: Array, model: Dictionary, gathered: Dictionary) -> void:
+	var facts: Dictionary = gathered["facts"]
+	var branch := String(facts["branch"])
+	var needs := _column(model, "needs")
+	if not bool(facts.get("standing", false)):
+		if not needs.is_empty():
+			var said := _words(J.NEEDS, String(needs.get("figure", "")), {}, String(needs.get("tooltip", "")))
+			said["under"] = String(needs.get("note", needs.get("side", "")))
+			said["danger"] = needs.get("note_tone", LookStyle.Tone.INK) == LookStyle.Tone.DANGER
+			parts.append(said)
+		var art := HudObjectVocab.rung_of_verb(String(facts.get("verb", "")))
+		if art != "":
+			parts.append({PART: YIELD, "id": YIELD, "art": art, "figure": "", "side": String(facts.get("name", "")),
+				"grey": false, "tooltip": ""})
+		return
+	var rung := String((facts.get("improvement", {}) as Dictionary).get("rung", ""))
+	var rungs: Array = HudObjectVocab.RUNG_IDS.get(branch, [""])
+	var holds := _column(model, "holds")
+	parts.append({PART: YIELD, "id": YIELD,
+		"art": HudObjectVocab.rung(branch, rung if rungs.has(rung) else String(rungs[0])),
+		"figure": String(holds.get("figure", "")), "side": String(holds.get("side", "")), "grey": false,
+		"tooltip": String(holds.get("tooltip", ""))})
+	var hands := _column(model, "hands")
+	if String(hands.get("figure", "")).to_int() > 0:
+		var crew := _crew(String(hands["figure"]), true, {}, HudObjectVocab.GATHER_CREW, {}, hands)
+		crew["action"] = JobModel.action(J.OP_BIG, {"section": "column:hands"})
+		parts.append(crew)
+
+
+static func _kind(parts: Array, model: Dictionary, gathered: Dictionary) -> void:
+	var facts: Dictionary = gathered["facts"]
+	var kind_id := String(facts["kind"])
+	var hands := _column(model, "hands")
+	var person := HudObjectVocab.PERSON_GATHER
+	if kind_id == V.MATERIAL_WOOD:
+		person = HudObjectVocab.PERSON_WOOD
+	elif kind_id == "stone":
+		person = HudObjectVocab.PERSON_STONE
+	var arts: Array = HudObjectVocab.GATHER_CREW if person == HudObjectVocab.PERSON_GATHER \
+		else [person, person, person]
+	var crew := _crew(String(hands.get("figure", "")), true, {}, arts, {}, hands)
+	crew["action"] = JobModel.action(J.OP_BIG, {"section": "column:hands"})
+	if String(hands.get("note", "")) != "":
+		crew["warn"] = String(hands["note"])
+		crew["danger"] = hands.get("note_tone", LookStyle.Tone.INK) == LookStyle.Tone.DANGER
+	parts.append(crew)
+	var take := float((facts["order"] as Dictionary).get("take", 0.0))
+	if take > 0.0:
+		var word := JobModel.account_word(kind_id)
+		parts.append({PART: YIELD, "id": YIELD, "art": HudObjectVocab.goods(kind_id),
+			"figure": "+%s" % SourceForecast.format_magnitude(take), "side": "%s %s" % [word, J.A_TURN],
+			"grey": false, "tooltip": ""})
+	var keep := _column(model, "keep")
+	if not keep.is_empty():
+		var nudge: Dictionary = keep.get("nudge", {})
+		var prev := {}
+		var next := {}
+		if not nudge.is_empty():
+			var press: Dictionary = nudge["action"]
+			if bool(nudge["can_lower"]):
+				prev = press.merged({"direction": -1}, true)
+			if bool(nudge["can_raise"]):
+				next = press.merged({"direction": 1}, true)
+		parts.append({PART: SPIN, "id": "keep", "label": J.KEEP, "value": String(keep.get("figure", "")),
+			"prev": prev, "next": next, "glyphs": [LookStyle.LOWER_GLYPH, LookStyle.RAISE_GLYPH],
+			"tooltip": String(keep.get("side", ""))})
+	var places := _column(model, "places")
+	if not places.is_empty():
+		parts.append(_words(J.PLACES, String(places.get("figure", "")),
+			JobModel.action(J.OP_BIG, {"section": J.S_PLACES}), String(places.get("side", ""))))

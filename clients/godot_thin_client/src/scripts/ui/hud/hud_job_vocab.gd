@@ -67,11 +67,13 @@ const S_EATS := "eats"
 const S_GOODS := "goods"
 const S_COLUMN := "column"
 const S_FACTS := "facts"
+const S_RUN_BY := "run_by"
+const OP_RUN_BY := "run_by"
 const SIDE := "side"
 
 # ---- words ------------------------------------------------------------------
 const HANDS := "Hands"
-const STAND := "Leave standing"
+const STAND := "Take"
 const LEFT := "Left"
 const KIT := "Kit"
 const PRIORITY := "Priority"
@@ -81,7 +83,7 @@ const WHO := "Who"
 const AT_MOST := "at most"
 const EVERYTHING := "Everything"
 const BEST := "Best"
-const LEARNING := "Learning"
+const LEARNING := "Gently"
 ## The three settings by `SourceForecast.FLOOR_PRESETS` name, in the order they are offered.
 const FLOOR_WORDS := {"strip": EVERYTHING, "peak": BEST, "learn": LEARNING}
 const NOW := "now %d%%"
@@ -434,3 +436,48 @@ const ABOUT_LEADER := "Leads"
 const ABOUT_UNKNOWN := "unknown"
 const ABOUT_CHIPS := {"sight": ABOUT_SIGHT, "habitability": ABOUT_LAND_WORDS, "climate": ABOUT_CLIMATE,
 	"tags": ABOUT_TAGS, "site": ABOUT_SITE}
+
+# ---- the small panel's pictures ------------------------------------------------
+const RUN_BY_ID := "run_by"
+const RUN_BY := "Run by"
+const RUN_BY_YOU := "You"
+const RUN_BY_PLACES := "Take a place back from its own job."
+const TAKE_LABEL := "Take"
+const GROWS_LABEL := "Grows"
+const LEAVES := "Leaves %d%%"
+const LEAVES_STANDING := "leaves %s standing"
+const GENTLY_TEACHES := "People learn faster."
+const NEXT_LABEL := "Next"
+const AT_WORK := "at work"
+const WILL_GO := "will go"
+const CAME := "came"
+const OF_WANTED := "%d of %d"
+const TURN_WORD := "turn"
+const YIELD_TOO_FAR := "too far to carry"
+
+# The parts row, in canvas px.
+const PARTS_TOP := 206.0
+const PARTS_HEIGHT := 126.0
+const PARTS_GAP := 36.0
+const PART_ART_HEIGHT := 72.0
+const PART_LINE := 26.0
+## The words beside a part's picture: their gap from it, their top and the figure's line.
+const PART_BESIDE_GAP := 14.0
+const BESIDE_TOP := 8.0
+const BESIDE_FIGURE := 34.0
+const CREW_ART_MOST := 60.0
+const CREW_OVERLAP := 16.0
+const SPIN_LABEL_TOP := 14.0
+const SPIN_ROW_TOP := 40.0
+const SPIN_VALUE_MIN := 96.0
+const PART_WARN_SIZE := 18
+const GO_SIZE := 36
+const GO_SIZE_SMALL := 30
+const GO_MIN_WIDTH := 150.0
+const GO_MIN_WIDTH_SMALL := 120.0
+const GO_HEIGHT := 60.0
+const GO_TOP := 30.0
+const GO_PAD := 24.0
+const GO_STRAW := Color("e3cfa0")
+const GO_INK := Color("2a1d10")
+const GO_DISABLED_ALPHA := 0.4

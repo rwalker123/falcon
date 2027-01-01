@@ -79,7 +79,7 @@ const FLOOR_STRIP_CONSEQUENCE := {
 const FLOOR_PRESET_LABELS := {
     "strip": "Everything",
     "peak": "Best",
-    "learn": "Learning",
+    "learn": "Gently",
 }
 
 # A dialled floor stated as itself — `35% left standing`. **"Left standing", not "floor"**: the wire's

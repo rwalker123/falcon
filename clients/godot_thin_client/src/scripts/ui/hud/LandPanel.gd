@@ -54,6 +54,8 @@ var _heading_row: Control = null
 var _verb_row: HBoxContainer = null
 var _close: Button = null
 var _columns: Array[Column] = []
+var _things: ThingsRow = null
+var _job: JobRow = null
 
 
 func _init() -> void:
@@ -184,11 +186,53 @@ func _layout_model() -> void:
 		return
 	_set_painting(_model.get("painting", {}))
 	var verbs_left := _set_verbs(_model.get("verbs", []))
-	_set_heading(verbs_left - _text_left - V.HEADING_GAP)
+	var things := String(_model.get(V.LAYOUT, "")) == V.LAYOUT_THINGS
+	var stacked := things and bool(_model.get("wide", false))
+	_set_heading(float(_model.get("head_width", 0.0)) if stacked else verbs_left - _text_left - V.HEADING_GAP,
+		stacked)
 	_set_columns(_model.get("columns", []), int(_model.get("page", 0)), int(_model.get("pages", 1)))
-	# A press on the panel never takes the keyboard from the map.
+	_set_things(things)
+	_set_job(String(_model.get(V.LAYOUT, "")) == V.LAYOUT_JOB)
+	# A press on the panel never takes the keyboard from the map; a thing is reached by it, and lets go
+	# after a mouse press.
 	for node: Node in _content.find_children("*", "BaseButton", true, false):
-		(node as BaseButton).focus_mode = Control.FOCUS_NONE
+		if not (node is ThingsRow.Thing or node.has_meta(JobRow.KEYS_META)):
+			(node as BaseButton).focus_mode = Control.FOCUS_NONE
+
+
+func _set_things(shown: bool) -> void:
+	if _things == null:
+		_things = ThingsRow.new()
+		_things.pressed.connect(func(action: Dictionary, source: Control) -> void:
+			action_requested.emit(action, source))
+		_content.add_child(_things)
+	_things.visible = shown
+	if not shown:
+		_things.show_things([], false, 0.0)
+		return
+	var wide := bool(_model.get("wide", false))
+	var left := _text_left + (float(_model.get("head_width", 0.0)) + V.THINGS_HEAD_GAP if wide else 0.0)
+	_things.position = Vector2(left, ThingsRow.art_top(not wide))
+	_things.show_things(_model.get(V.ITEMS, []), not wide, float(_model.get("things_room", 0.0)))
+
+
+func _set_job(shown: bool) -> void:
+	if _job == null:
+		_job = JobRow.new()
+		_job.pressed.connect(func(action: Dictionary, source: Control) -> void:
+			action_requested.emit(action, source))
+		_content.add_child(_job)
+	_job.visible = shown
+	_job.position = Vector2(_text_left, HudJobVocabRef.PARTS_TOP)
+	_job.show_parts(_model.get("parts", []) if shown else [], _text_width)
+
+
+func job_row() -> JobRow:
+	return _job
+
+
+func things_row() -> ThingsRow:
+	return _things
 
 
 ## Where a word's baseline falls in a button `height` tall.
@@ -313,7 +357,7 @@ func _press(button: Control) -> void:
 
 ## The names standing on the hex, or the one heading, then the quiet words. What does not fit gives way:
 ## names to "N more", quiet words by being left off.
-func _set_heading(width: float) -> void:
+func _set_heading(width: float, stacked: bool = false) -> void:
 	var parts: Array = []
 	var names: Array = _model.get("names", [])
 	# A danger word keeps its room. To make it: the other names give way, then "N more" (the card lists
@@ -348,6 +392,9 @@ func _set_heading(width: float) -> void:
 	var used := 0.0
 	for part: Dictionary in parts:
 		used += _heading_width(part) + V.HEADING_GAP
+	# Stacked, the quiet words have a line of their own, under the names.
+	if stacked:
+		used = 0.0
 	var tight := used + held > width
 	# The quiet words read as one comma-joined list.
 	var listed := 0
@@ -358,6 +405,8 @@ func _set_heading(width: float) -> void:
 		# A switch (`chosen`) is underlined gold when on and plain quiet ink when off.
 		if quiet.has("color"):
 			part["color"] = quiet["color"]
+		if quiet.has("strong"):
+			part["strong"] = true
 		if quiet.has("chosen"):
 			part["chosen"] = quiet["chosen"]
 			part["plain"] = not bool(quiet["chosen"])
@@ -371,9 +420,14 @@ func _set_heading(width: float) -> void:
 			part["text"] = String(quiet["short"])
 			part["tooltip"] = "%s\n%s" % [quiet["text"], part["tooltip"]]
 			wide = _heading_width(part)
+		if stacked:
+			part["under"] = true
+			used += wide + V.QUIET_GAP
+			parts.append(part)
+			continue
 		if used + wide > width:
 			break
-		if listed > 0:
+		if listed > 0 and String(_model.get(V.LAYOUT, "")) != V.LAYOUT_THINGS:
 			var before: Dictionary = parts.back()
 			used += _heading_width({"text": V.CLIMATE_JOIN.strip_edges(), "big": false})
 			before["text"] = String(before["text"]) + V.CLIMATE_JOIN.strip_edges()
@@ -387,6 +441,7 @@ func _set_heading(width: float) -> void:
 		extra.queue_free()
 	var baseline := _heading_baseline()
 	var x := 0.0
+	var under_x := 0.0
 	for index in parts.size():
 		var part: Dictionary = parts[index]
 		var button: Button = null
@@ -400,8 +455,14 @@ func _set_heading(width: float) -> void:
 		var big := bool(part["big"])
 		var own := _baseline_in(V.HEADING_HEIGHT, LookStyle.heading_font() if big else LookStyle.text_font(),
 			LookStyle.HEADING_SIZE if big else LookStyle.SIDE_SIZE)
-		button.position = Vector2(x, roundf(baseline - V.HEADING_TOP - own))
-		x += button.size.x + (V.QUIET_GAP if bool(part.get("joined", false)) else V.HEADING_GAP)
+		if stacked and bool(part.get("under", false)):
+			button.position = Vector2(under_x, V.THINGS_IDLE_TOP - V.HEADING_TOP)
+			under_x += button.size.x + V.QUIET_GAP
+			continue
+		button.position = Vector2(x, (V.THINGS_NAME_TOP - V.HEADING_TOP) if stacked
+			else roundf(baseline - V.HEADING_TOP - own))
+		x += button.size.x + (V.QUIET_GAP if bool(part.get("joined", false)) or bool(part.get("strong", false))
+			else V.HEADING_GAP)
 	_heading_row.position = Vector2(_text_left, V.HEADING_TOP)
 	_heading_row.size = Vector2(maxf(width, 0.0), V.HEADING_HEIGHT)
 
@@ -414,6 +475,8 @@ static func _arrow_part(glyph: String, action: Dictionary) -> Dictionary:
 func _heading_width(part: Dictionary) -> float:
 	var big := bool(part["big"])
 	var font := LookStyle.heading_font() if big else LookStyle.text_font()
+	if bool(part.get("strong", false)):
+		font = LookStyle.strong_font()
 	var size_px := LookStyle.HEADING_SIZE if big else LookStyle.SIDE_SIZE
 	return ceilf(font.get_string_size(String(part["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).x)
 
@@ -458,7 +521,8 @@ func _make_heading_button() -> Button:
 func _dress_heading(button: Button, part: Dictionary) -> void:
 	var big := bool(part["big"])
 	button.text = String(part["text"])
-	button.add_theme_font_override("font", LookStyle.heading_font() if big else LookStyle.text_font())
+	var face := LookStyle.heading_font() if big else LookStyle.text_font()
+	button.add_theme_font_override("font", LookStyle.strong_font() if bool(part.get("strong", false)) else face)
 	button.add_theme_font_size_override("font_size", LookStyle.HEADING_SIZE if big else LookStyle.SIDE_SIZE)
 	var ink: Color = part.get("color", LookStyle.color_of(part["tone"]))
 	for colour in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
@@ -534,7 +598,10 @@ func _set_pager(page: int, pages: int) -> float:
 	LookStyle.set_link_enabled(_pager.get_child(0) as Button, page > 0)
 	LookStyle.set_link_enabled(_pager.get_child(2) as Button, page < pages - 1)
 	var width := _pager.get_combined_minimum_size().x
-	_pager.position = Vector2(_text_left + _text_width - width, V.COLUMN_TOP)
+	var top := V.COLUMN_TOP
+	if String(_model.get(V.LAYOUT, "")) == V.LAYOUT_THINGS:
+		top = V.THINGS_PAGER_TOP if bool(_model.get("wide", false)) else V.THINGS_PAGER_TOP_NARROW
+	_pager.position = Vector2(_text_left + _text_width - width, top)
 	_pager.size = Vector2(width, V.NAME_ROW)
 	return width
 

@@ -239,6 +239,22 @@ var _hunt_leave_kill: bool = false
 
 # ---- Deposit accessors + mutators ---------------------------------------------------------------
 
+## A new job set to be started by the band's leader, by the job's subject.
+var _run_by_leader: String = ""
+
+
+func run_by_leader(subject: String) -> bool:
+	return subject != "" and _run_by_leader == subject
+
+
+func set_run_by_leader(subject: String, leader: bool) -> void:
+	_run_by_leader = subject if leader else ""
+
+
+func forget_run_by() -> void:
+	_run_by_leader = ""
+
+
 func deposit_key() -> String:
 	return _deposit_key
 

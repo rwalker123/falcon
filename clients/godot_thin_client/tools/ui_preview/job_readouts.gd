@@ -335,3 +335,68 @@ static func unwritten(model: Dictionary, view: BigView) -> Array[String]:
 		if figure != "" and not said.contains(figure.to_lower()):
 			out.append("%s: %s" % [column.get("id", ""), figure])
 	return out
+
+# ---- run by ----------------------------------------------------------------------
+
+## The big view's `Run by` control, `null` where the job offers none.
+static func run_by(view: BigView) -> LookStyle.LookStepper:
+	for kind: String in [J.S_CREW, J.S_RUN_BY]:
+		var section := view.section(kind)
+		var row := null if section == null else section.find_child("RunBy", true, false) as CanvasItem
+		if row != null and row.visible:
+			return row.get_child(1) as LookStyle.LookStepper
+	return null
+
+## Who `Run by` names, `""` with no control.
+static func run_by_value(view: BigView) -> String:
+	var control := run_by(view)
+	return "" if control == null else control.value_label.text
+
+## Step `Run by` as the player would; `false` where it is missing or cannot step.
+static func press_run_by(view: BigView) -> bool:
+	var control := run_by(view)
+	if control == null or control.raise_button.disabled:
+		return false
+	control.raise_button.pressed.emit()
+	return true
+
+# ---- a press, on the big view's own control --------------------------------------
+
+## Press the big view's control for `action`, as the player would: the floor chart or its words, the Max
+## stepper, else the word or button carrying the action. `false` where no live control offers it.
+static func press_action(view: BigView, action: Dictionary) -> bool:
+	var op := String(action.get(J.OP, ""))
+	if op == J.OP_MAX:
+		var stepper := max_stepper(view)
+		if stepper == null:
+			return false
+		var arrow: Button = stepper.raise_button if int(action["direction"]) > 0 else stepper.lower_button
+		if arrow.disabled:
+			return false
+		arrow.pressed.emit()
+		return true
+	var button := _carrying(view, action)
+	if button != null:
+		button.pressed.emit()
+		return true
+	if op == J.OP_FLOOR:
+		var drawn := chart(view)
+		if drawn == null or drawn.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+			return false
+		drawn.floor_changed.emit(float(action["value"]), bool(action["committed"]))
+		return true
+	return false
+
+static func _carrying(node: Node, action: Dictionary) -> Button:
+	if node is CanvasItem and not (node as CanvasItem).visible:
+		return null
+	if node is Button and not (node as Button).disabled:
+		for meta: StringName in [LookStyle.CHOICE_META, BigView.ACTION_META]:
+			var held: Variant = node.get_meta(meta) if node.has_meta(meta) else null
+			if held is Dictionary and held == action:
+				return node as Button
+	for child in node.get_children():
+		var found := _carrying(child, action)
+		if found != null:
+			return found
+	return null

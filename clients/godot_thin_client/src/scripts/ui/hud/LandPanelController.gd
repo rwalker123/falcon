@@ -16,6 +16,8 @@ var view: LandPanel = null
 var jobs: JobController = null
 
 var _page := 0
+## `Build` is open on the hex: the builds it offers stand as things.
+var _build_open := false
 var _page_hex := Vector2i(-1, -1)
 
 var _hud: CanvasLayer = null
@@ -176,6 +178,7 @@ func refresh() -> void:
 		if hex != _page_hex:
 			_page_hex = hex
 			_page = 0
+			_build_open = false
 		_facts = _gather()
 		if jobs != null and jobs.is_about():
 			jobs.show_about()
@@ -184,7 +187,8 @@ func refresh() -> void:
 			var job_facts := jobs.panel_facts(_land_facts(_selection.tile_info()), _facts)
 			if not job_facts.is_empty():
 				_facts = job_facts
-		_layout.set_panel_columns(not (_facts.get("columns", []) as Array).is_empty())
+		_layout.set_panel_columns(not (_facts.get("columns", []) as Array).is_empty()
+			or not (_facts.get(V.ITEMS, []) as Array).is_empty())
 		var tile := _selection.tile_info()
 		var picked := [tile.get("x", -1), tile.get("y", -1), _selection.subject(),
 			_selection.unit().get("entity", -1), _selection.herd().get("id", ""),
@@ -273,7 +277,144 @@ func _gather() -> Dictionary:
 	if (facts.get("painting", {}) as Dictionary).is_empty() and String(facts.get("kind", "")) != V.KIND_UNEXPLORED:
 		facts["painting"] = LandPanelModel.land_painting(int(tile.get("terrain_id", -1)), false, false)
 	facts["heading_action"] = {V.ACTION: V.ACT_MORE, "toggle": true}
+	var kind := String(facts.get("kind", ""))
+	if kind == V.KIND_LAND or kind == V.KIND_REMEMBERED:
+		_as_things(facts, names)
 	return facts
+
+
+# ---- the hex as things ---------------------------------------------------------
+
+## The land's things beside what else stands there, and the heading's few words: a climate that kills,
+## another people's name, that it is remembered, and the idle hands a job here would be seeded from.
+func _as_things(facts: Dictionary, names: Array) -> void:
+	var remembered := String(facts["kind"]) == V.KIND_REMEMBERED
+	var quiet: Array = []
+	var items: Array = []
+	var links: Array = []
+	for column: Dictionary in facts.get("columns", []):
+		if column.has("thing"):
+			items.append((column["thing"] as Dictionary).merged({"rank": int(column["rank"])}))
+		if String(column["id"]) == V.BUILD_ID:
+			links = column["links"]
+	if links.is_empty() or links.size() == 1:
+		_build_open = false
+	if _build_open:
+		items = []
+		for link: Dictionary in links:
+			items.append(_build_item(link, String(link["text"]), V.TIP_BUILD % String(link["text"])))
+		quiet.append(_quiet(V.BACK, LookStyle.Tone.QUIET, "", {V.ACTION: V.ACT_BUILD_BACK}))
+	else:
+		if not links.is_empty():
+			var one: Dictionary = links[0]
+			var build := _build_item(one, V.BUILD,
+				V.TIP_BUILD % String(one["text"]) if links.size() == 1 else V.TIP_BUILD_ANY)
+			if links.size() > 1:
+				build["action"] = {V.ACTION: V.ACT_BUILD_OPEN}
+			build["rank"] = V.RANK_BUILD
+			items.append(build)
+		var others := _name_items(names)
+		items = others + items
+	for entry: Dictionary in facts.get("quiet", []):
+		if entry.get("tone", LookStyle.Tone.QUIET) == LookStyle.Tone.DANGER or entry.has("color") \
+				or not (entry.get("action", {}) as Dictionary).is_empty() or String(entry["text"]) == V.REMEMBERED:
+			quiet.append(entry)
+	var idle := 0 if remembered else _idle_hands()
+	if idle > 0:
+		var figure := _quiet(str(idle), LookStyle.Tone.INK)
+		figure["strong"] = true
+		quiet.append(figure)
+		quiet.append(_quiet(V.IDLE_ONE if idle == 1 else V.IDLE_MANY))
+	facts[V.LAYOUT] = V.LAYOUT_THINGS
+	facts[V.ITEMS] = items
+	facts["panel_quiet"] = quiet
+
+
+func _build_item(link: Dictionary, name: String, tip: String) -> Dictionary:
+	var branch := String(link["branch"])
+	var rungs: Array = HudObjectVocab.RUNG_IDS.get(branch, [""])
+	return {"id": V.BUILD_ID if name == V.BUILD else "%s:%s" % [V.BUILD_ID, branch], "name": name,
+		"art": HudObjectVocab.rung(branch, String(rungs[0])), "action": link["action"], "hover": tip,
+		"tooltip": String(link.get("tooltip", ""))}
+
+
+## The idle hands of the band a job on this hex would open with.
+func _idle_hands() -> int:
+	var band := _dcc.job_seed_band()
+	return _band_labor.people_idle(band) if not band.is_empty() else 0
+
+
+## What else stands on the hex, each a thing that picks it as its name in the heading does.
+func _name_items(names: Array) -> Array:
+	var out: Array = []
+	for entry: Dictionary in names:
+		var kind := String(entry["kind"])
+		if kind == "land":
+			continue
+		var item := {"id": "name:%d" % out.size(), "name": String(entry["text"]), "action": entry["action"],
+			"tooltip": String(entry["tooltip"]), "rank": V.NAMES_RANK,
+			"hover": V.TIP_LOOK % String(entry["text"]), "art": HudObjectVocab.PARTY}
+		var payload: Variant = (entry["action"] as Dictionary).get("payload")
+		match kind:
+			"unit":
+				for unit: Dictionary in _selection.roster_units():
+					if int(unit.get("entity", -1)) == int(payload):
+						_band_item(item, unit)
+			"army":
+				var row: Dictionary = payload
+				item["art"] = HudObjectVocab.ARMY_OWN if String(row.get("side", "")) == HudArmyVocab.SIDE_OWN \
+					else HudObjectVocab.ARMY_RIVAL
+			"force_unit":
+				item["art"] = HudObjectVocab.ARMY_RIVAL
+			"battle":
+				item["art"] = HudObjectVocab.BATTLE
+			"herd":
+				for herd: Dictionary in _selection.roster_herds():
+					if String(herd.get("id", "")) == String(payload):
+						_herd_item(item, herd)
+		out.append(item)
+	return out
+
+
+func _band_item(item: Dictionary, unit: Dictionary) -> void:
+	item["figure"] = HudArmyVocab.grouped(int(unit.get("size", 0)))
+	if not bool(unit.get("is_expedition", false)):
+		item["art"] = HudObjectVocab.place(String(HudFormat.settlement_stage_view(unit)["id"]))
+
+
+## A herd: its head, or the people on it with the warning its job would give.
+func _herd_item(item: Dictionary, selected: Dictionary) -> void:
+	var herd_id := String(selected.get("id", ""))
+	var live := _band_labor.find_world_herd(herd_id)
+	var herd: Dictionary = live if not live.is_empty() else selected
+	var species := String(herd.get("species", herd.get("label", "")))
+	item["name"] = species
+	item["art"] = HudObjectVocab.animal(species)
+	var head := SourceForecast.animal_count(float(herd.get("biomass", 0.0)), float(herd.get("body_mass", 0.0)))
+	if head == SourceForecast.ANIMAL_COUNT_NONE:
+		head = roundi(float(herd.get("biomass", 0.0)))
+	item["figure"] = HudArmyVocab.grouped(head) if head > 0 else ""
+	var crew := _card.herd_site_crew(herd)
+	var rows := _job_rows(SourceForecast.LABOR_KIND_HUNT, int(herd.get("x", -1)), int(herd.get("y", -1)),
+		herd_id, "", false)
+	var workers := _herd_workers(herd, herd_id, crew, rows)
+	if not workers.is_empty():
+		_mark_alert(item, workers)
+	if crew > 0:
+		item["art"] = HudObjectVocab.PERSON_HERD if _dcc.herd_is_managed(herd) else HudObjectVocab.PERSON_HUNT
+		item["figure"] = HudArmyVocab.grouped(crew)
+		item["side"] = V.AT_WORK
+		item["hover"] = V.TIP_CHANGE
+	elif _dcc.herd_compose_available(herd):
+		item["hover"] = V.TIP_HUNT % species.to_lower()
+
+
+## A thing's second line: the job column's warning or danger, never dropped.
+static func _mark_alert(item: Dictionary, column: Dictionary) -> void:
+	var alert := String(column.get("alert", ""))
+	if alert != "":
+		item["warn"] = alert
+		item["danger"] = bool(column.get("alert_danger", false))
 
 
 ## The quiet words with no word said twice.
@@ -649,8 +790,11 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 		return {}
 	var name := LandPanelModel.sentence_case(plant_name(tile))
 	if remembered:
-		return LandPanelModel.column("forage", name,
+		var seen := LandPanelModel.column("forage", name,
 			{"name_short": _plant_short_name(tile), "figure": V.UP_TO % _whole(capacity)})
+		seen["thing"] = {"id": "forage", "name": name, "short": _plant_short_name(tile), "art": _plant_art(tile),
+			"figure": seen["figure"], "dim": true}
+		return seen
 	var crew := _card.forage_site_crew(tile)
 	var open := _dcc.forage_door_open(tile)
 	var rows := _job_rows(SourceForecast.LABOR_KIND_FORAGE, x, y, "", "", false)
@@ -673,7 +817,7 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 		door = {V.ACTION: V.ACT_DOOR, "meta": HudDisclosureVocab.door_meta(
 			HudDisclosureVocab.DOOR_KIND_FORAGE, _dcc.forage_subject_key(tile))}
 	var rung := RungQuotes.held(tile, FP)
-	return _with_phase(LandPanelModel.job_column({"id": "forage", "name": name,
+	var made := _with_phase(LandPanelModel.job_column({"id": "forage", "name": name,
 		"thing": V.THING_PATCH if rung.is_empty() else RungQuotes.name_of(rung).to_lower(),
 		"name_short": _plant_short_name(tile), "crew": crew, "stock": building,
 		"amount": _whole(float(tile.get("patch_biomass", 0.0))), "amount_side": V.OF % _whole(capacity),
@@ -682,6 +826,32 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 		"lost": _lost_turns(tile, FP), "kit_short": rows["kit_short"], "note": note,
 		"name_action": door, "stepper": rows["stepper"],
 		"tooltip": HudFormat.join_tooltip_lines(tip_lines)}), String(tile.get("patch_ecology_phase", "")))
+	var item := {"id": "forage", "name": name, "short": _plant_short_name(tile), "art": _plant_art(tile),
+		"figure": _whole(float(tile.get("patch_biomass", 0.0))), "action": door, "tooltip": made["tooltip"],
+		"hover": V.TIP_GATHER % LandPanelModel.lower_first(name)}
+	_staffed(item, crew, builders, building, HudObjectVocab.PERSON_GATHER)
+	_mark_alert(item, made)
+	made["thing"] = item
+	return made
+
+
+## Who is on a thing: the picture becomes their person and the figure counts them.
+func _staffed(item: Dictionary, crew: int, builders: int, building: String, person: String) -> void:
+	if crew <= 0 and builders <= 0:
+		return
+	var builds := building != "" and builders >= crew
+	item["art"] = HudObjectVocab.PERSON_BUILD if builds else person
+	item["figure"] = HudArmyVocab.grouped(crew if crew > 0 else builders)
+	item["side"] = V.BUILDING_WORD if builds else V.AT_WORK
+	item["hover"] = V.TIP_CHANGE
+
+
+func _plant_art(tile: Dictionary) -> String:
+	var plants := SourceForecast.flora_basket_entries(tile.get("patch_composition", []))
+	var species := String(tile.get("patch_committed_species", ""))
+	if species == "" and not plants.is_empty():
+		species = String(plants[0]["species"])
+	return HudObjectVocab.plant(species)
 
 
 ## A stock's phase under its number, quiet; in the hover where that line is taken.
@@ -739,8 +909,12 @@ func _deposit_column(working: Dictionary, remembered: bool) -> Dictionary:
 	var name := HudDepositVocab.ground_name(ladder, HudDepositVocab.rung_of(working))
 	var id := "deposit:%s" % material
 	var capacity := HudDepositVocab.capacity_of(working)
+	var called := LandPanelModel.sentence_case(HudLoadoutVocab.material_label(material))
 	if remembered:
-		return LandPanelModel.column(id, name, {"figure": V.UP_TO % _whole(capacity)})
+		var seen := LandPanelModel.column(id, name, {"figure": V.UP_TO % _whole(capacity)})
+		seen["thing"] = {"id": id, "name": called, "art": HudObjectVocab.deposit(material),
+			"figure": seen["figure"], "dim": true}
+		return seen
 	var crew := _drawer.deposit_crew(working)
 	var open := _dcc.deposit_door_open(working)
 	var rows := _job_rows(HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material,
@@ -765,13 +939,21 @@ func _deposit_column(working: Dictionary, remembered: bool) -> Dictionary:
 	if open:
 		door = {V.ACTION: V.ACT_DOOR, "meta": HudDisclosureVocab.door_meta(
 			HudDisclosureVocab.DOOR_KIND_DEPOSIT, _dcc.deposit_subject_key(working))}
-	return LandPanelModel.job_column({"id": id, "name": name, "crew": crew, "amount": _whole(stock),
+	var made := LandPanelModel.job_column({"id": id, "name": name, "crew": crew, "amount": _whole(stock),
 		"thing": LandPanelModel.lower_first(name),
 		"amount_side": amount_side,
 		"brings": _brings(HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material), "lost": lost,
 		"warn": _warn_word(working, P, rows),
 		"kit_short": rows["kit_short"], "note": note, "name_action": door, "stepper": rows["stepper"],
 		"tooltip": HudFormat.join_tooltip_lines(tip_lines)})
+	var wood := material == V.MATERIAL_WOOD
+	var item := {"id": id, "name": called, "art": HudObjectVocab.deposit(material), "figure": _whole(stock),
+		"action": door, "tooltip": made["tooltip"],
+		"hover": (V.TIP_CUT if wood else V.TIP_DIG) % called.to_lower()}
+	_staffed(item, crew, 0, "", HudObjectVocab.PERSON_WOOD if wood else HudObjectVocab.PERSON_STONE)
+	_mark_alert(item, made)
+	made["thing"] = item
+	return made
 
 
 func _has_food_store(tile: Dictionary) -> bool:
@@ -798,6 +980,7 @@ func _store_columns(tile: Dictionary) -> Array:
 		if improvement.is_empty() and crew <= 0:
 			if not door.is_empty():
 				links.append({"text": String(V.BUILD_LINKS.get(branch, row_key.to_lower())), "action": door,
+					"branch": branch,
 					"tooltip": String(model.get("crew_words", ""))})
 			continue
 		var side := String(model["rung_name"])
@@ -824,9 +1007,24 @@ func _store_columns(tile: Dictionary) -> Array:
 			"keeps_amount": true, "name_action": door, "tooltip": tip,
 			"thing": LandPanelModel.lower_first(String(model["rung_name"]))})
 		column["name_tooltip"] = HudTileVocab.refusal_hover(model["refusal"]) if door.is_empty() else ""
+		var rung := String(improvement.get("rung", ""))
+		var rungs: Array = HudObjectVocab.RUNG_IDS.get(branch, [""])
+		var item := {"id": "store:%s" % branch, "name": String(model["rung_name"]),
+			"art": HudObjectVocab.rung(branch, rung if rungs.has(rung) else String(rungs[0])),
+			"figure": "%s %s" % [amount, V.OF % amount_side.get_slice(" ", 1)] if amount != "" else "",
+			"action": door, "tooltip": column["tooltip"] if door.is_empty() else tip,
+			"hover": V.TIP_LOOK_AFTER % String(model["rung_name"]).to_lower()}
+		if amount != "":
+			item["figure"] = "%s %s" % [amount, amount_side.get_slice(" %s" % (
+				V.UNIT_GOODS if HudWorkVocab.is_goods_store(store["improvement"]) else V.UNIT_FOOD), 0)]
+		if crew > 0:
+			item["side"] = V.AT_WORK_COUNT % crew
+			item["hover"] = V.TIP_CHANGE
+		_mark_alert(item, column)
+		column["thing"] = item
 		out.append(column)
 	if not links.is_empty():
-		out.append(LandPanelModel.column("build", V.BUILD, {"links": links, "rank": V.RANK_BUILD}))
+		out.append(LandPanelModel.column(V.BUILD_ID, V.BUILD, {"links": links, "rank": V.RANK_BUILD}))
 	return out
 
 
@@ -844,10 +1042,13 @@ func _sacred_column(tile: Dictionary) -> Dictionary:
 					HudDisclosureVocab.DOOR_KIND_TILE, String(model["branch"]))}
 	var tip_lines: Array[String] = [DetailFormat.sacred_ground_hover(tile, bands),
 		DetailFormat.sacred_sources_sentence(tile)]
-	return LandPanelModel.column("sacred", V.NAME_SACRED, {
+	var made := LandPanelModel.column("sacred", V.NAME_SACRED, {
 		"side": DetailFormat.sacred_ground_word(float(tile.get("belief_weight", 0.0))),
 		"name_action": door, "tooltip": HudFormat.join_tooltip_lines(tip_lines),
 		"rank": LandPanelModel.work_rank(false, crew, not door.is_empty())})
+	made["thing"] = {"id": "sacred", "name": V.NAME_SACRED, "art": HudObjectVocab.SACRED, "action": door,
+		"tooltip": made["tooltip"], "hover": V.TIP_CHANGE if crew > 0 else V.TIP_LOOK % V.NAME_SACRED.to_lower()}
+	return made
 
 
 func _road_columns(tile: Dictionary) -> Array:
@@ -872,12 +1073,18 @@ func _road_columns(tile: Dictionary) -> Array:
 			kept = "%s %s" % [HudJobVocabRef.KEPT_BY, kept]
 		var tip_lines: Array[String] = [HudRouteVocab.bonus_tooltip(road), kept,
 			HudRouteVocab.reverting_value(road)]
-		out.append(LandPanelModel.column("road:%d" % index,
+		var made := LandPanelModel.column("road:%d" % index,
 			HudRouteVocab.rung_label(HudRouteVocab.rung_of(road)), {
 				"side": side if side != "" else V.NAME_ROAD.to_lower(), "side_tone": tone, "note": note,
 				"name_action": {V.ACTION: V.ACT_ROAD, "index": index},
 				"tooltip": HudFormat.join_tooltip_lines(tip_lines),
-				"rank": V.RANK_DANGER if tone == LookStyle.Tone.DANGER else V.RANK_BUILDABLE}))
+				"rank": V.RANK_DANGER if tone == LookStyle.Tone.DANGER else V.RANK_BUILDABLE})
+		var called := HudRouteVocab.rung_label(HudRouteVocab.rung_of(road))
+		made["thing"] = {"id": "road:%d" % index, "name": called,
+			"art": HudObjectVocab.rung("route", HudRouteVocab.rung_of(road)),
+			"action": {V.ACTION: V.ACT_ROAD, "index": index}, "tooltip": made["tooltip"],
+			"hover": V.TIP_LOOK % LandPanelModel.lower_first(called), "warn": side, "danger": tone == LookStyle.Tone.DANGER}
+		out.append(made)
 		index += 1
 	return out
 
@@ -1333,6 +1540,14 @@ func _on_action(action: Dictionary, source: Control) -> void:
 			_card.choose_name(String(action["kind"]), action.get("payload"))
 		V.ACT_PEOPLE:
 			_card.press_people(int(action["people"]), action["hex"])
+		V.ACT_BUILD_OPEN:
+			_build_open = true
+			_page = 0
+			refresh()
+		V.ACT_BUILD_BACK:
+			_build_open = false
+			_page = 0
+			refresh()
 		V.ACT_DOOR:
 			_dcc.open_door(String(action["meta"]))
 		V.ACT_ROAD:

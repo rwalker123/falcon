@@ -212,6 +212,11 @@ func _init(compose: ComposeState, band_labor: HudBandLaborState, selection: HudS
 func _player_knowledge() -> Dictionary:
     return _topbar.faction_tracks(HudConst.PLAYER_FACTION_ID)
 
+## The band a job opened from the hex's panel starts on.
+func job_seed_band() -> Dictionary:
+    return _resolve_assign_band()
+
+
 func _resolve_assign_band() -> Dictionary:
     return _resolve_assign_band_fn.call()
 

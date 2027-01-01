@@ -1,0 +1,250 @@
+class_name ThingsRow
+extends Control
+
+## **The hex's things**: each a picture on a common foot line with its caption under it, one button for
+## both. The pointer or the keyboard on one brightens it, rings it gold and names what a press does on a
+## dark tag over it. Nodes are patched in place; the row decides nothing and reports the press.
+
+signal pressed(action: Dictionary, source: Control)
+
+const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
+
+var _things: Array[Thing] = []
+var _tag: PanelContainer = null
+var _tag_words: Label = null
+var _narrow := false
+
+
+func _init() -> void:
+	name = "Things"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tag = PanelContainer.new()
+	_tag.name = "ActionTag"
+	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tag.z_index = 1
+	var box := StyleBoxFlat.new()
+	box.bg_color = V.TAG_COLOUR
+	box.content_margin_left = V.TAG_PAD.x
+	box.content_margin_right = V.TAG_PAD.x
+	box.content_margin_top = V.TAG_PAD.y
+	box.content_margin_bottom = V.TAG_PAD.y
+	_tag.add_theme_stylebox_override("panel", box)
+	_tag_words = LookStyle.text(LookStyle.SIDE_SIZE)
+	_tag.add_child(_tag_words)
+	_tag.visible = false
+	add_child(_tag)
+
+
+static func art_height(narrow: bool) -> float:
+	return V.THING_ART_HEIGHT_NARROW if narrow else V.THING_ART_HEIGHT
+
+
+static func art_top(narrow: bool) -> float:
+	return V.THING_ART_TOP_NARROW if narrow else V.THING_ART_TOP
+
+
+static func _wide_of(text: String, font: Font, size_px: int) -> float:
+	return ceilf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).x) if text != "" else 0.0
+
+
+## The caption's words as `[name, figure, side]`, the short name where the long one does not fit.
+static func caption_of(item: Dictionary) -> Array:
+	var name_words := String(item.get("name", ""))
+	var short := String(item.get("short", ""))
+	if short != "" and _caption_width(name_words, item) > V.THING_CAPTION_MOST:
+		name_words = short
+	return [name_words, String(item.get("figure", "")), String(item.get("side", ""))]
+
+
+static func _caption_width(name_words: String, item: Dictionary) -> float:
+	var total := 0.0
+	var shown := 0
+	for part: Array in [[name_words, LookStyle.text_font()], [String(item.get("figure", "")),
+			LookStyle.strong_font()], [String(item.get("side", "")), LookStyle.text_font()]]:
+		var wide := _wide_of(part[0], part[1], V.THING_CAPTION_SIZE)
+		if wide <= 0.0:
+			continue
+		total += wide + (V.THING_CAPTION_GAP if shown > 0 else 0)
+		shown += 1
+	return total
+
+
+## The px `item` takes of the row, its gap not counted.
+static func slot_width(item: Dictionary, narrow: bool) -> float:
+	var words := caption_of(item)
+	var art := ObjectPicture.width_for(String(item.get("art", "")), art_height(narrow), V.THING_ART_MOST)
+	var warn := _wide_of(String(item.get("warn", "")), LookStyle.text_font(), V.THING_WARN_SIZE)
+	return maxf(maxf(art, _caption_width(words[0], item)), maxf(warn, V.THING_MIN_WIDTH))
+
+
+## Stand `items` from the row's left edge, `room` px wide.
+func show_things(items: Array, narrow: bool, room: float) -> void:
+	_narrow = narrow
+	_tag.visible = false
+	var height := V.THING_CAPTION_ROW + V.THING_WARN_ROW + art_height(narrow)
+	size = Vector2(room, height)
+	while _things.size() < items.size():
+		var thing := Thing.new()
+		thing.pressed_thing.connect(func(action: Dictionary, source: Control) -> void:
+			pressed.emit(action, source))
+		thing.looked.connect(_look)
+		add_child(thing)
+		_things.append(thing)
+	var at := 0.0
+	var reachable: Array[Thing] = []
+	for index in _things.size():
+		var thing := _things[index]
+		thing.visible = index < items.size()
+		if not thing.visible:
+			continue
+		var wide := slot_width(items[index], narrow)
+		thing.position = Vector2(at, 0.0)
+		thing.show_item(items[index], Vector2(wide, height), art_height(narrow))
+		at += wide + V.THING_GAP
+		if thing.openable:
+			reachable.append(thing)
+	move_child(_tag, get_child_count() - 1)
+	for index in reachable.size():
+		var thing := reachable[index]
+		thing.focus_neighbor_left = thing.get_path_to(reachable[maxi(index - 1, 0)])
+		thing.focus_neighbor_right = thing.get_path_to(reachable[mini(index + 1, reachable.size() - 1)])
+	# A thing under the keyboard or the pointer keeps its tag across a snapshot.
+	for thing in _things:
+		if thing.visible and thing.is_looked_at():
+			_look(thing, true)
+
+
+func things() -> Array:
+	return _things.filter(func(thing: Thing) -> bool: return thing.visible)
+
+
+func tag_text() -> String:
+	return _tag_words.text if _tag.visible else ""
+
+
+func _look(thing: Thing, on: bool) -> void:
+	var words := String(thing.item.get("hover", ""))
+	thing.set_lit(on and thing.openable)
+	if not on or not thing.openable or words == "":
+		_tag.visible = false
+		return
+	_tag_words.text = words
+	_tag.visible = true
+	_tag.reset_size()
+	var wide := _tag.get_combined_minimum_size().x
+	var left := clampf(thing.position.x + (thing.size.x - wide) * 0.5, 0.0, maxf(size.x - wide, 0.0))
+	_tag.position = Vector2(left, -V.TAG_HEIGHT - V.TAG_LIFT)
+
+
+## One thing: the picture, the caption, the line of warning, and the press.
+class Thing:
+	extends Button
+
+	signal pressed_thing(action: Dictionary, source: Control)
+	signal looked(thing: Thing, on: bool)
+
+	var item: Dictionary = {}
+	var openable := false
+	var picture: ObjectPicture = null
+	var _name: Label = null
+	var _figure: Label = null
+	var _side: Label = null
+	var _warn: Label = null
+	var _hovered := false
+	var _by_mouse := false
+
+	func _init() -> void:
+		for style in ["normal", "hover", "pressed", "disabled", "hover_pressed", "focus"]:
+			add_theme_stylebox_override(style, StyleBoxEmpty.new())
+		picture = ObjectPicture.new()
+		add_child(picture)
+		_name = LookStyle.text(V.THING_CAPTION_SIZE)
+		add_child(_name)
+		_figure = LookStyle.text(V.THING_CAPTION_SIZE)
+		_figure.add_theme_font_override("font", LookStyle.strong_font())
+		add_child(_figure)
+		_side = LookStyle.text(V.THING_CAPTION_SIZE, LookStyle.Tone.QUIET)
+		add_child(_side)
+		_warn = LookStyle.text(V.THING_WARN_SIZE)
+		add_child(_warn)
+		mouse_entered.connect(func() -> void:
+			_hovered = true
+			looked.emit(self, true))
+		mouse_exited.connect(func() -> void:
+			_hovered = false
+			looked.emit(self, has_focus()))
+		focus_entered.connect(func() -> void: looked.emit(self, true))
+		focus_exited.connect(func() -> void: looked.emit(self, _hovered))
+		pressed.connect(_on_pressed)
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			_by_mouse = true
+		elif event is InputEventKey or event is InputEventJoypadButton or event is InputEventAction:
+			_by_mouse = false
+
+	func _on_pressed() -> void:
+		# A mouse press never keeps the keyboard from the map.
+		if _by_mouse:
+			release_focus()
+		var action: Dictionary = item.get("action", {})
+		if not action.is_empty():
+			pressed_thing.emit(action, self)
+
+	func is_looked_at() -> bool:
+		return _hovered or has_focus()
+
+	func set_lit(on: bool) -> void:
+		picture.set_lit(on)
+
+	func show_item(data: Dictionary, box: Vector2, art_tall: float) -> void:
+		item = data
+		name = "Thing_%s" % String(data.get("id", "")).validate_node_name()
+		openable = not (data.get("action", {}) as Dictionary).is_empty()
+		# The minimum first: a node patched to a narrower slot must be free to shrink.
+		custom_minimum_size = box
+		size = box
+		disabled = not openable
+		focus_mode = Control.FOCUS_ALL if openable else Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if openable else Control.CURSOR_ARROW
+		tooltip_text = String(data.get("tooltip", ""))
+		picture.faded = bool(data.get("dim", false))
+		picture.position = Vector2.ZERO
+		picture.show_art(String(data.get("art", "")), Vector2(box.x, art_tall))
+		var words := ThingsRow.caption_of(data)
+		var labels: Array[Label] = [_name, _figure, _side]
+		var total := 0.0
+		var widths: Array[float] = []
+		var shown := 0
+		for index in labels.size():
+			var label := labels[index]
+			label.text = words[index]
+			label.visible = words[index] != ""
+			var wide: float = label.get_minimum_size().x if label.visible else 0.0
+			widths.append(wide)
+			if label.visible:
+				total += wide + (V.THING_CAPTION_GAP if shown > 0 else 0)
+				shown += 1
+		var at := (box.x - total) * 0.5
+		for index in labels.size():
+			if not labels[index].visible:
+				continue
+			labels[index].position = Vector2(at, art_tall)
+			labels[index].size = Vector2(widths[index], V.THING_CAPTION_ROW)
+			at += widths[index] + V.THING_CAPTION_GAP
+		_warn.text = String(data.get("warn", ""))
+		_warn.visible = _warn.text != ""
+		_warn.add_theme_color_override("font_color",
+			LookStyle.DANGER if bool(data.get("danger", false)) else LookStyle.INK)
+		_warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_warn.position = Vector2(0.0, art_tall + V.THING_CAPTION_ROW)
+		_warn.size = Vector2(box.x, V.THING_WARN_ROW)
+		var said := PackedStringArray()
+		for part: String in words:
+			if part != "":
+				said.append(part)
+		var line := " ".join(said)
+		for extra: String in [_warn.text, String(data.get("hover", ""))]:
+			if extra != "":
+				line += ", %s" % extra
+		accessibility_name = line

@@ -29,7 +29,8 @@ static func _led(f: Dictionary) -> bool:
 static func _quiet(f: Dictionary) -> Array:
 	var band: Dictionary = f["band"]
 	return [{"text": HudFormat.band_name(band)},
-		{"text": J.LEADER_SENDS % JobModel.leader_says(band, "sends") if _led(f) else J.YOU_SEND}]
+		{"text": J.LEADER_SENDS % JobModel.leader_says(band, "sends") if _led(f) else J.YOU_SEND,
+		"sends": true}]
 
 
 static func _verbs(f: Dictionary) -> Array:

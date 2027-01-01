@@ -14,6 +14,7 @@ const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const Job_readouts := preload("res://tools/ui_preview/job_readouts.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 ## The command lines these presses send, as the server's parser reads them.
@@ -210,6 +211,20 @@ func _notes() -> String:
 	return "\n".join(out)
 
 
+## `action` pressed on the big view's own control, which is where the small panel's controls went.
+func _big(action: Dictionary) -> void:
+	var opened: bool = not h._hud._jobs.is_big_open()
+	if opened:
+		h._hud._jobs.open_big()
+		await h._settle()
+	h._assert_hud("the big view has the control for %s" % [action],
+		Job_readouts.press_action(h._hud._jobs.view, action))
+	await h._settle()
+	if opened:
+		h._hud._jobs.close_big()
+		await h._settle()
+
+
 func _press(action: Dictionary) -> void:
 	h._hud._jobs.on_action(action)
 	await h._settle()
@@ -223,14 +238,32 @@ func _verb(word: String) -> void:
 	h._assert_hud("the job offers `%s` (%s)" % [word, ", ".join(PackedStringArray(_verbs()))], false)
 
 
+## `Run by`, pressed where it stands in the big view.
+func _run_by() -> void:
+	h._hud._jobs.open_big()
+	await h._settle()
+	h._assert_hud("the big view offers `Run by`", Job_readouts.press_run_by(h._hud._jobs.view))
+	await h._settle()
+	h._hud._jobs.close_big()
+	await h._settle()
+
+
+## Who `Run by` names on the panel, `""` where it offers none.
+func _runs() -> String:
+	for part: Dictionary in h._hud._jobs.model().get("parts", []):
+		if String(part["id"]) == Job.RUN_BY_ID:
+			return String(part["value"])
+	return ""
+
+
 func _floor_to(value: float) -> void:
-	await _press(JobModel.action(Job.OP_FLOOR, {"value": value, "committed": true}))
+	await _big(JobModel.action(Job.OP_FLOOR, {"value": value, "committed": true}))
 
 
 func _max_step(direction: int) -> void:
 	var action: Dictionary = (_col("hands").get("stepper", {}).get("action", {}) as Dictionary).duplicate()
 	action["direction"] = direction
-	await _press(action)
+	await _big(action)
 
 
 func _sent() -> String:
@@ -438,14 +471,15 @@ func _leader_run() -> void:
 	await _stand(band, herd)
 	await _open(herd)
 	h._assert_hud("a herd the leader runs says who sends them (%s)" % _quiet(), _quiet().contains("Rowan sends them"))
-	h._assert_hud("…offers only Crew it yourself (%s)" % str(_verbs()), _verbs() == [Job.CREW_YOURSELF])
+	h._assert_hud("…offers no verb of its own, and `Run by` names the leader (%s / %s)" % [str(_verbs()), _runs()],
+		_verbs().is_empty() and _runs() == "Rowan")
 	h._assert_hud("…with no control of its own", (_col("hands")["stepper"] as Dictionary).is_empty()
 		and not _col("stand").has("choices") or (_col("stand").get("choices", []) as Array).is_empty())
 	h._assert_hud("…and Build still on the ladder", not (_col("improve").get("links", []) as Array).is_empty())
 	await h._save("job_hunt_leader")
-	await _verb(Job.CREW_YOURSELF)
+	await _run_by()
 	var released := _sent()
-	h._assert_hud("Crew it yourself releases the herd (%s)" % released,
+	h._assert_hud("`Run by` releases the herd (%s)" % released,
 		released.begins_with("band_order ") and released.contains("release") and released.contains(id))
 
 	herd = _herd({"id": "game_deer_08"})
@@ -455,9 +489,9 @@ func _leader_run() -> void:
 			"on_hand": 2.0}]}})
 	await _stand(mine, herd)
 	await _open(herd)
-	h._assert_hud("a herd I hunt under a leader offers Let them and Stop (%s)" % str(_verbs()),
-		_verbs().size() == 2 and String(_verbs()[0]).begins_with("Let "))
-	await _press(_model()["verbs"][0]["action"])
+	h._assert_hud("a herd I hunt under a leader offers Stop, run by me (%s / %s)" % [str(_verbs()), _runs()],
+		_verbs() == [Job.STOP] and _runs() == Job.RUN_BY_YOU)
+	await _run_by()
 	h._assert_hud("…which gives it to the leader (%s)" % _sent(),
 		_sent().begins_with("band_order ") and _sent().contains("claim") and _sent().contains(id))
 
@@ -592,28 +626,33 @@ func _command_strings() -> void:
 	var band := _band(BAND_TILE, id, true)
 
 	var job_kit := await _job_press(band, herd, func() -> void:
-		var pick: Dictionary = _col("kit")["pick"]
-		await _press(pick["next"]))
+		# The panel's `›` stepped to the next kit; the big view lists that kit by name.
+		var step: Dictionary = _col("kit")["pick"]["next"]
+		var ids: Array = step["ids"]
+		var wanted: Variant = ids[posmod(int(step["index"]) + int(step["direction"]), ids.size())]
+		for row: Dictionary in _section(Job.S_KIT).get("rows", []):
+			if (row["action"] as Dictionary).values().has(wanted):
+				await _big(row["action"]))
 	_same("the kit", job_kit, LINE_KIT_NONE)
 
 	var job_max := await _job_press(band, herd, func() -> void: await _max_step(1))
 	_same("Max", job_max, LINE_MAX_ONE)
 
 	var job_priority := await _job_press(band, herd, func() -> void:
-		await _press((_col("priority")["choices"] as Array)[2]["meta"]))
+		await _big((_col("priority")["choices"] as Array)[2]["meta"]))
 	_same("priority", job_priority, LINE_PRIORITY_HIGH)
 
 	var orders := [{"kind": "food", "target": 10, "priority": "normal", "chief_owned": true, "draw": 1.0,
 		"on_hand": 2.0}]
 	var led := _band(BAND_TILE, id, true, {"row": {"chief_owned": true, "order_kind": "food"},
 		"band": {"leader_kind": 1, "leader_name": "Rowan", "band_orders": orders}})
-	var job_release := await _job_press(led, herd, func() -> void: await _verb(Job.CREW_YOURSELF))
+	var job_release := await _job_press(led, herd, func() -> void: await _run_by())
 	_same("release", job_release, LINE_RELEASE)
 
 	var mine := _band(BAND_TILE, id, true, {"band": {"leader_kind": 1, "leader_name": "Rowan",
 		"band_orders": orders}})
 	var job_claim := await _job_press(mine, herd, func() -> void:
-		await _press(_model()["verbs"][0]["action"]))
+		await _run_by())
 	_same("claim", job_claim, LINE_CLAIM)
 
 	var pen := HerdFx.domesticated_herd_fixture()
@@ -622,7 +661,7 @@ func _command_strings() -> void:
 	var job_extend := await _job_press(pen_band, pen, func() -> void:
 		for row: Dictionary in _section(Job.S_IMPROVE).get("rows", []):
 			if String(row.get("op", "")) == Job.OP_EXTEND:
-				await _press(JobModel.row_action(row)))
+				await _big(JobModel.row_action(row)))
 	await _stand(pen_band, pen)
 	_lines = []
 	h._hud._rungcard.open_ring_card(pen_band, {}, h._hud._jobs.view, pen)

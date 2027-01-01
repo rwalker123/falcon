@@ -299,7 +299,7 @@ const PEN_NAME_FORMAT := "%s (%d, %d)"
 const ROW_HARVEST_FORMAT := "Harvest (%d, %d)"
 const SRC_TAKE_FORMAT := "+%.2f"
 const EASE_BEST_FORMAT := "Every row works at Best and never overdraws."
-const EASE_LEARNING_FORMAT := "Above %d turns, every row eases to Learning."
+const EASE_LEARNING_FORMAT := "Above %d turns, every row eases to Gently."
 const CUT_BEST_FORMAT := "%s every meadow at Best and never overdraws."
 const NO_ROWS := "Nobody is sent while the order is met."
 ## The Next turn total's split: the chief's possessive, his crews' figure, the player's.

@@ -526,12 +526,21 @@ func _building() -> void:
 	_jobs().close_big()
 	await h._settle()
 	await h._settle()
-	var found := _buttons(h._hud._landpanel.view, Job.CANCEL)
-	var improve: Button = found[0] if not found.is_empty() else null
-	h._assert_hud("…drawn in the panel above its foot (%s in %s %s)" % [improve.get_global_rect() if improve else null, h._hud._landpanel.view.get_global_rect(), str(_col("improve"))],
-		improve != null and h._hud._landpanel.view.get_global_rect().grow(1.0).encloses(improve.get_global_rect()))
-	if improve != null:
-		await _click(improve)
+	var panel_rect: Rect2 = h._hud._landpanel.view.get_global_rect()
+	var next: JobRow.Part = h._hud._landpanel.view.job_row().part(JobParts.NEXT)
+	h._assert_hud("…and the panel draws what is being built, saying so, above its foot (%s in %s)"
+			% [next.get_global_rect() if next else null, panel_rect],
+		next != null and String(next.data["label"]).begins_with(Job.BUILDING)
+			and panel_rect.grow(1.0).encloses(next.get_global_rect()))
+	_jobs().open_big()
+	await h._settle()
+	await h._settle()
+	var press := JobReadout.button(_jobs().view.section(Job.S_IMPROVE), Job.CANCEL)
+	if press != null:
+		press.pressed.emit()
+	await h._settle()
+	_jobs().close_big()
+	await h._settle()
 	_lines_are(["tribe_work 0 %d stop %s %d %d" % [Fx.ASHFELL, Fx.GOODS_BRANCH, Fx.HOUSE_X, Fx.HOUSE_Y]],
 		"Cancel on a tribe's build sends the tribe stop line")
 

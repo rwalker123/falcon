@@ -233,3 +233,69 @@ const WRAPPED_NOTE_LINES := 2
 
 ## How sure, written out where there are no pips to draw.
 const PIPS_WORDS := "%d of %d"
+
+# ---- things: the hex's pictures ------------------------------------------------
+const LAYOUT := "layout"
+const LAYOUT_THINGS := "things"
+const LAYOUT_JOB := "job"
+## A text width under this puts the heading on its own line, the things under it.
+const THINGS_WIDE_FROM := 1000.0
+## The picture's box: its top and height, wide and narrow. Every picture stands on the box's foot.
+const THING_ART_TOP := 162.0
+const THING_ART_HEIGHT := 110.0
+const THING_ART_TOP_NARROW := 206.0
+const THING_ART_HEIGHT_NARROW := 72.0
+const THING_ART_MOST := 170.0
+const THING_CAPTION_ROW := 28.0
+const THING_WARN_ROW := 24.0
+const THING_CAPTION_SIZE := 20
+const THING_WARN_SIZE := 18
+const THING_CAPTION_GAP := 6
+const THING_GAP := 22.0
+const THING_MIN_WIDTH := 88.0
+## A caption wider than this takes the thing's short name.
+const THING_CAPTION_MOST := 230.0
+## The wide heading's column: the ground's name and the idle hands under it.
+const THINGS_HEAD_MIN := 230.0
+const THINGS_HEAD_MAX := 360.0
+const THINGS_HEAD_GAP := 24.0
+const THINGS_NAME_TOP := 190.0
+const THINGS_IDLE_TOP := 240.0
+const THINGS_IDLE_ROW := 28.0
+const THINGS_PAGER_TOP := 232.0
+const THINGS_PAGER_TOP_NARROW := 236.0
+## What the pager takes off the things' room.
+const THINGS_PAGER_WIDTH := 150.0
+## A press that brings a thing's action tag up: where it stands over the picture.
+const TAG_HEIGHT := 30.0
+const TAG_PAD := Vector2(10, 3)
+const TAG_LIFT := 2.0
+const TAG_COLOUR := Color(0.07, 0.05, 0.03, 0.92)
+const GLOW_OFFSETS: Array[Vector2] = [Vector2(-3, 0), Vector2(3, 0), Vector2(0, -3), Vector2(0, 3),
+	Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2)]
+const GLOW_ALPHA := 0.75
+const LIT_MODULATE := Color(1.18, 1.14, 1.06)
+const FADED_ALPHA := 0.45
+const MISSING_ALPHA := 0.25
+
+const ITEMS := "items"
+const ACT_BUILD_OPEN := "build_open"
+const ACT_BUILD_BACK := "build_back"
+const IDLE_ONE := "idle hand"
+const IDLE_MANY := "idle hands"
+const AT_WORK := "at work"
+const BUILDING_WORD := "building"
+const BACK := "‹ Back"
+const BUILD_ID := "build"
+const MATERIAL_WOOD := "wood"
+const AT_WORK_COUNT := "%d at work"
+const NAMES_RANK := -1
+const TIP_GATHER := "Gather %s"
+const TIP_CUT := "Cut %s"
+const TIP_DIG := "Dig %s"
+const TIP_HUNT := "Hunt %s"
+const TIP_LOOK_AFTER := "Look after the %s"
+const TIP_CHANGE := "Change this job"
+const TIP_LOOK := "Look at %s"
+const TIP_BUILD := "Build %s"
+const TIP_BUILD_ANY := "Build something here"

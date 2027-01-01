@@ -33,6 +33,7 @@ const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const DoorQ := preload("res://tools/ui_preview/door_query.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
+const JobReadouts := preload("res://tools/ui_preview/job_readouts.gd")
 const Spine := preload("res://tools/ui_preview/compose_vocab.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
 ## `format_assign_labor` is `static`, so the deposit-kit states read the line the commit would send
@@ -43,7 +44,7 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 252
+const EXPECTED_CHECKPOINTS := 254
 
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
 var h
@@ -997,9 +998,13 @@ func run(harness) -> void:
 	h._hud._compose.set_deposit_max(0)
 	await _open_job(_wood_working(WOOD_OVER_CUT))
 	var wood_stepper: Dictionary = _col("hands").get("stepper", {})
+	h._hud._jobs.open_big()
+	await h._settle()
 	h._assert_hud("a wood job keeps a Max of 0, `%s` (%s)" % [LandVocab.NO_MAX, wood_stepper.get("value", -1)],
-		int(wood_stepper.get("value", -1)) == 0 and _shown_text(h._hud._landpanel.view, LandVocab.NO_MAX))
+		int(wood_stepper.get("value", -1)) == 0 and _shown_text(h._hud._jobs.view, LandVocab.NO_MAX))
 	await h._save("workings_wood_max")
+	h._hud._jobs.close_big()
+	await h._settle()
 	_close_job()
 	await h._settle()
 	# The chapter goes on under the band it was already staged with.
@@ -3011,15 +3016,17 @@ func _job_words() -> void:
 		String(alone["text"]) == "Takes 1 idle hand." and String(drawn["text"]).begins_with("Takes 2 hands from ")
 			and not String(drawn["text"]).contains("idle"))
 
-## No kit name reaches the next column.
+## The kit pick is off the small panel; the big view lists the kits.
 func _assert_kit_clear(state: String) -> void:
 	var panel: LandPanel = h._hud._landpanel.view
-	var kit := panel.column_control("kit") as LandPanel.Column
-	var next: Control = panel.column_control("priority")
-	var end: float = kit._pick.next_button.get_global_rect().end.x if kit._pick.next_button.visible \
-		else kit._pick.get_global_rect().end.x
-	h._assert_hud("%s: the kit stepper stops short of the next column (%.0f, %.0f)" % [state, end,
-			next.global_position.x], end < next.global_position.x and next.visible)
+	var on_panel := panel.column_control("kit")
+	h._hud._jobs.open_big()
+	await h._settle()
+	var listed := JobReadouts.kit_rows(h._hud._jobs.view)
+	h._hud._jobs.close_big()
+	await h._settle()
+	h._assert_hud("%s: the kits are listed in the big view and not on the panel (%d, %s)" % [state,
+			listed.size(), on_panel], on_panel == null and not listed.is_empty())
 
 func _show_workings(band: Dictionary) -> void:
 	h._hud.update_band_alerts([band])
@@ -3070,9 +3077,21 @@ func _job_states() -> void:
 	_job_sent.clear()
 	var jobs: JobController = h._hud._jobs
 	jobs.on_action(JobModel.action(Job.OP_MAX, {"value": 0, "direction": 1, "floor": 0, "upper": 10}))
-	jobs.on_action(JobModel.action(Job.OP_MAX, {"value": 1, "direction": 1, "floor": 0, "upper": 10}))
-	jobs.on_action(JobModel.action(Job.OP_PRIORITY, {"level": "high"}))
-	jobs.on_action(JobModel.action(Job.OP_FLOOR, {"value": JOB_FLOOR_PICKED, "committed": true}))
+	# Set on the big view's own controls, where the small panel's went.
+	jobs.open_big()
+	await h._settle()
+	var missed: Array = []
+	var stepper := JobReadouts.max_stepper(jobs.view)
+	var raised: Dictionary = {} if stepper == null else (stepper.get_meta(BigView.ACTION_META, {}) as Dictionary).duplicate()
+	raised["direction"] = 1
+	var priority: Array = _col("priority").get("choices", [])
+	for press: Dictionary in [raised, priority[2]["meta"] if priority.size() > 2 else {},
+			JobModel.action(Job.OP_FLOOR, {"value": JOB_FLOOR_PICKED, "committed": true})]:
+		if not JobReadouts.press_action(jobs.view, press):
+			missed.append(press)
+		await h._settle()
+	jobs.close_big()
+	h._assert_hud("the big view has the wood job's Max, Priority and floor (missed %s)" % [missed], missed.is_empty())
 	await h._settle()
 	h._assert_hud("a new job sends nothing before `%s` (%s)" % [Job.START, _job_sent], _job_sent.is_empty())
 	await _show_workings(_band_at_the_working())
@@ -3082,7 +3101,7 @@ func _job_states() -> void:
 			and h._hud._compose.deposit_priority() == "high"
 			and is_equal_approx(h._hud._compose.deposit_floor(), JOB_FLOOR_PICKED))
 	await _job_frame("job_wood_new", false)
-	_assert_kit_clear("job_wood_new")
+	await _assert_kit_clear("job_wood_new")
 	await _job_frame("job_wood_new_big", true)
 	var crew: Control = jobs.view.section(Job.S_CREW)
 	h._assert_hud("the big view's hands are on screen without scrolling (%.0f of %.0f)" % [
@@ -3167,7 +3186,13 @@ func _job_states() -> void:
 	# ---- the leader runs it: facts, and `Crew it yourself`
 	await _show_workings(_elders_band())
 	await _open_job(_standing_wood())
-	h._assert_hud("a job the leader runs ends with `%s` (%s)" % [Job.CREW_YOURSELF, _verbs()], _verbs() == [Job.CREW_YOURSELF])
+	h._hud._jobs.open_big()
+	await h._settle()
+	var runs := JobReadouts.run_by_value(h._hud._jobs.view)
+	h._hud._jobs.close_big()
+	await h._settle()
+	h._assert_hud("a job the leader runs has no verb, and `Run by` names him (%s / %s)" % [_verbs(), runs],
+		_verbs().is_empty() and runs == "Orrin")
 	h._assert_hud("…and its columns are facts, with nothing to step or choose",
 		(_col("hands").get("stepper", {}) as Dictionary).is_empty() and (_col("priority").get("choices", []) as Array).is_empty()
 			and (_col("stand").get("choices", []) as Array).is_empty())
@@ -3176,7 +3201,12 @@ func _job_states() -> void:
 	jobs.close_big()
 	await h._settle()
 	_job_sent.clear()
-	await _press(Job.CREW_YOURSELF, h._hud._landpanel.view)
+	h._hud._jobs.open_big()
+	await h._settle()
+	h._assert_hud("`Run by` steps in the big view", JobReadouts.press_run_by(h._hud._jobs.view))
+	await h._settle()
+	h._hud._jobs.close_big()
+	await h._settle()
 	h._assert_hud("…and pressing it sends one order (%s)" % [_job_sent], _job_sent.size() == 1)
 	_close_job()
 	var unworked := _elders_band()

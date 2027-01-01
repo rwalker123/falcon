@@ -21,9 +21,10 @@ const STORES_CHAPTER := preload("res://tools/ui_preview/chapters/logistics_store
 const NARROW_COLUMN := 120.0
 ## A 1280x720 window's canvas scale.
 const SHRUNK_SCALE := 0.9
-const EXPECTED_CHECKPOINTS := 607
+const EXPECTED_CHECKPOINTS := 609
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+const JobReadouts := preload("res://tools/ui_preview/job_readouts.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
@@ -134,8 +135,37 @@ func _panel() -> LandPanel:
 func _model() -> Dictionary:
 	return _panel().model()
 
+## What the big view about the picked ground writes, every line and hover of it.
+func _about_text() -> String:
+	var heading: Dictionary = _model().get("heading_action", {})
+	_controller()._on_action(heading, _panel())
+	await h._settle()
+	var jobs: JobController = h._hud._jobs
+	var all: Array[String] = JobReadouts.lines(jobs.view)
+	all.append_array(JobReadouts.tooltips(jobs.view))
+	_controller()._on_action(heading, _panel())
+	await h._settle()
+	return "\n".join(PackedStringArray(all)).to_lower()
+
+## The quiet facts of the hex, said by the panel or not.
+func _facts_quiet() -> Array:
+	return (_controller().facts().get("quiet", []) as Array).map(func(q: Dictionary) -> String:
+		return String(q.get("text", "")))
+
+## The facts written as columns: what the panel's things are made from and what the big view says.
 func _columns() -> Array:
-	return _model().get("columns", [])
+	if String(_model().get(HudLandPanelVocab.LAYOUT, "")) != HudLandPanelVocab.LAYOUT_THINGS:
+		return _model().get("columns", [])
+	var written := _controller().facts().duplicate()
+	written.erase(HudLandPanelVocab.LAYOUT)
+	return LandPanelModel.build(written, (written.get("columns", []) as Array).size()).get("columns", [])
+
+## The thing on the panel made from column `id`, `null` where none stands.
+func _thing(id: String) -> ThingsRow.Thing:
+	for thing: ThingsRow.Thing in _panel().things_row().things():
+		if String(thing.item.get("id", "")) == id:
+			return thing
+	return null
 
 func _column(id: String) -> Dictionary:
 	for column: Dictionary in _columns():
@@ -191,8 +221,13 @@ func _land(tag: String) -> void:
 		h._hud.is_land_panel_open() and not h._hud.is_detail_card_open() and not h._hud.tile_panel.visible)
 	h._assert_hud("%s land: the heading is the terrain (%s)" % [tag, _model().get("heading")],
 		String(_model().get("heading", "")) == "Prairie steppe")
-	h._assert_hud("%s land: the site and habitability are said quietly %s" % [tag, _words("quiet", "text")],
-		_words("quiet", "text").size() >= 2)
+	var facts_said := _facts_quiet()
+	var about := await _about_text()
+	var unsaid: Array = facts_said.filter(func(text: String) -> bool: return not about.contains(text.to_lower()))
+	var on_panel: Array = _words("quiet", "text")
+	h._assert_hud("%s land: the site and habitability are said quietly, in the big view %s (unsaid %s, panel %s)"
+			% [tag, facts_said, unsaid, on_panel], facts_said.size() >= 2 and unsaid.is_empty()
+		and not facts_said.any(func(text: String) -> bool: return on_panel.has(text)))
 	h._assert_hud("%s land: the plants have a column" % tag, not _column("forage").is_empty())
 	h._assert_hud("%s land: danger, worked, buildable, plain in that order" % tag, _ranks_in_order())
 	_assert_fits("%s land" % tag)
@@ -421,13 +456,22 @@ func _stepper() -> void:
 	await _show(BaseFx.food_tile_fixture())
 	var stepper: Dictionary = _column("forage").get("stepper", {})
 	h._assert_hud("a job one of our bands works carries a stepper %s" % [stepper], not stepper.is_empty())
-	var control := _panel().column_control("forage")
+	var thing := _thing("forage")
 	h._hud.update_band_alerts([band])
 	await h._settle()
-	h._assert_hud("a snapshot under the pointer keeps the column's own node",
-		control != null and _panel().column_control("forage") == control)
+	h._assert_hud("a snapshot under the pointer keeps the thing's own node",
+		thing != null and _thing("forage") == thing)
+	thing.pressed.emit()
+	await h._settle()
+	h._hud._jobs.open_big()
+	await h._settle()
 	_sent.clear()
-	control._stepper.raised.emit()
+	var max_stepper := JobReadouts.max_stepper(h._hud._jobs.view)
+	if max_stepper != null:
+		max_stepper.raised.emit()
+	await h._settle()
+	h._hud._jobs.close_big()
+	h._hud._jobs.close()
 	await h._settle()
 	h._assert_hud("raising the stepper sends one labor order for the forage row %s" % [_sent],
 		_sent.size() == 1 and String(_sent[0].get("kind", "")) == SourceForecast.LABOR_KIND_FORAGE)
@@ -465,10 +509,10 @@ func _sheet() -> void:
 	var band := _working_band()
 	h._hud.update_band_alerts([band])
 	await _show(BaseFx.food_tile_fixture())
-	var control := _panel().column_control("forage")
+	var thing := _thing("forage")
 	var door: Dictionary = _column("forage").get("name_action", {})
-	h._assert_hud("the plants' name opens their job", not door.is_empty())
-	control._name.pressed.emit()
+	h._assert_hud("the plants' thing opens their job", not door.is_empty() and thing != null and thing.openable)
+	thing.pressed.emit()
 	await h._settle()
 	await h._settle()
 	h._assert_hud("…in the panel, with no sheet", h._hud._jobs.is_open())
@@ -955,6 +999,9 @@ func _no_focus() -> void:
 	await _show_herd(HerdFx.herd_fixture(), [_hunting_band()])
 	var takers: Array = []
 	for node: Node in _panel().find_children("*", "BaseButton", true, false):
+		# The pictures of a hex and the parts of a job take the keyboard; their own walk is below.
+		if node is ThingsRow.Thing or node.has_meta(JobRow.KEYS_META):
+			continue
 		if (node as BaseButton).focus_mode != Control.FOCUS_NONE:
 			takers.append((node as Button).text)
 	h._assert_hud("no button on the panel takes the keyboard %s" % [takers], takers.is_empty())
@@ -1134,22 +1181,34 @@ func _words_and_numbers() -> void:
 	tile["tags_text"] = "Polar, Wetland"
 	await _show(tile)
 	var words: Array = []
-	for quiet: Dictionary in _model().get("quiet", []):
-		words.append_array(String(quiet["text"]).to_lower().split(HudLandPanelVocab.CLIMATE_JOIN))
+	for text: String in _facts_quiet():
+		words.append_array(text.to_lower().split(HudLandPanelVocab.CLIMATE_JOIN))
 	var twice: Array = words.filter(func(word: String) -> bool: return words.count(word) > 1)
 	h._assert_hud("no quiet word is said twice %s" % [words], words.has("wetland") and twice.is_empty())
+	# Another people's band at war with us: a subject with several quiet words of its own.
+	var listed := _working_band()
+	listed["faction"] = OTHER_PEOPLE
+	var listed_tile := BaseFx.food_tile_fixture()
+	listed_tile["units"] = [listed]
+	h._hud._band_labor.set_warn_off({"hostilities": [{"other_faction": OTHER_PEOPLE}]})
+	h._hud.update_band_alerts([])
+	await _show(listed_tile)
 	var shown: Array = []
 	for node: Node in _panel()._heading_row.get_children():
 		shown.append((node as Button).text)
 	h._assert_hud("the quiet words are one comma-joined list %s" % [shown],
 		shown.filter(func(text: String) -> bool: return text.ends_with(",")).size() >= 1
 		and not String(shown.back()).ends_with(","))
+	h._hud._band_labor.reset_diplomacy()
 	var peak := BaseFx.food_tile_fixture()
 	peak["terrain_label"] = OTHER_TERRAIN
 	peak["site_name"] = "Great Peak"
 	peak["site_category"] = HudLandPanelVocab.LANDMARK
 	await _show(peak)
-	var quiet_words := _words("quiet", "text")
+	var quiet_words := _facts_quiet()
+	var panel_words := _words("quiet", "text")
+	h._assert_hud("…and the ground's other words are not on the panel %s" % [panel_words],
+		not panel_words.has(OTHER_TERRAIN.to_lower()))
 	h._assert_hud("a landmark heads its hex, the terrain first among the quiet words (%s %s)"
 			% [_model().get("heading"), quiet_words],
 		String(_model().get("heading", "")) == "Great Peak" and not quiet_words.is_empty()
@@ -1212,10 +1271,18 @@ func _words_and_numbers() -> void:
 			% [empty_stores.size(), words_of],
 		empty_stores.is_empty() and words_of.size() == HudLandPanelVocab.BUILD_LINKS.size()
 		and HudLandPanelVocab.BUILD_LINKS.values().all(func(word: String) -> bool: return words_of.has(word)))
-	var drawn: Button = null
-	for node: Node in _panel().find_children("*", "Button", true, false):
-		if (node as Button).is_visible_in_tree() and (node as Button).text == String(words_of.front()):
-			drawn = node as Button
+	var one_build := _thing(HudLandPanelVocab.BUILD_ID)
+	if one_build != null:
+		one_build.pressed.emit()
+	await h._settle()
+	var named: Array = _panel().things_row().things().map(func(thing: ThingsRow.Thing) -> String:
+		return String(thing.item["name"]))
+	h._assert_hud("…which is one thing, `Build`, opening onto each of them %s" % [named],
+		one_build != null and words_of.all(func(word: String) -> bool: return named.has(word)))
+	var drawn: ThingsRow.Thing = null
+	for thing: ThingsRow.Thing in _panel().things_row().things():
+		if String(thing.item["name"]) == String(words_of.front()):
+			drawn = thing
 	if drawn != null:
 		drawn.pressed.emit()
 	await h._settle()

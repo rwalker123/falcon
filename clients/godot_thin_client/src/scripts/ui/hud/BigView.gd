@@ -319,6 +319,7 @@ func _fill(root: Control, data: Dictionary, width: float) -> void:
 			_fill_notes(root, data)
 		J.S_CREW:
 			_fill_crew(root, data)
+			_fill_run_by(root, data)
 		J.S_PAINTING:
 			_fill_painting(root, data, width)
 		J.S_IMPROVE:
@@ -347,10 +348,15 @@ func _fill(root: Control, data: Dictionary, width: float) -> void:
 			_fill_column(root, data, width)
 		J.S_FACTS:
 			_fill_facts(root, data)
+		J.S_RUN_BY:
+			_fill_run_by(root, data)
 
 
 func _fill_chart(root: Control, data: Dictionary, width: float) -> void:
-	_title(root, String(data["title"]), String(data["note"]))
+	var standing := J.LEAVES_STANDING % (J.LEAVE_PERCENT % SourceForecast.floor_percent(float(data["value"])))
+	var note := String(data["note"])
+	_title(root, String(data["title"]), standing if note == "" else J.CLAUSE_JOIN.join(
+		PackedStringArray([standing, note])))
 	var chart := _part(root, "Chart", func() -> Control:
 		var made := JobFloorChart.new()
 		made.set_meta(CHART_META, true)
@@ -388,6 +394,35 @@ func _step_floor(stepper: LookStyle.LookStepper, direction: int) -> void:
 	var value := SourceForecast.clamp_floor(float(stepper.get_meta(ACTION_META, 0.0))
 		+ direction * SourceForecast.FLOOR_STEP)
 	action_requested.emit(JobModel.action(J.OP_FLOOR, {"value": value, "committed": true}), stepper)
+
+
+## `Run by ‹ The elders ›`, where the job can change hands.
+func _fill_run_by(root: Control, data: Dictionary) -> void:
+	var run_by: Dictionary = data.get(J.RUN_BY_ID, {})
+	var row := _part(root, "RunBy", func() -> Control:
+		var made := _row("RunBy", J.ROW_GAP * 2)
+		made.add_child(LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET, J.RUN_BY))
+		var pick := LookStyle.stepper()
+		pick.lower_button.text = LookStyle.PREV_GLYPH
+		pick.raise_button.text = LookStyle.NEXT_GLYPH
+		pick.lowered.connect(func() -> void: _step_run_by(pick, "prev"))
+		pick.raised.connect(func() -> void: _step_run_by(pick, "next"))
+		made.add_child(pick)
+		return made)
+	row.visible = not run_by.is_empty()
+	if run_by.is_empty():
+		return
+	var stepper := row.get_child(1) as LookStyle.LookStepper
+	stepper.set_meta(ACTION_META, run_by)
+	stepper.set_value(String(run_by["value"]))
+	stepper.set_bounds(not (run_by["prev"] as Dictionary).is_empty(), not (run_by["next"] as Dictionary).is_empty())
+	stepper.tooltip_text = String(run_by["tooltip"])
+
+
+func _step_run_by(stepper: LookStyle.LookStepper, side: String) -> void:
+	var action: Dictionary = (stepper.get_meta(ACTION_META, {}) as Dictionary).get(side, {})
+	if not action.is_empty():
+		action_requested.emit(action, stepper)
 
 
 func _fill_party_choices(root: Control, data: Dictionary) -> void:

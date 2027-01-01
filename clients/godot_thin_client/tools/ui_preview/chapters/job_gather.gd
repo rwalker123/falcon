@@ -17,6 +17,7 @@ const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
 const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const Job_readouts := preload("res://tools/ui_preview/job_readouts.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 var h
@@ -238,6 +239,20 @@ func _row(kind: String, species: String) -> Dictionary:
 	return {}
 
 
+## `action` pressed on the big view's own control, which is where the small panel's controls went.
+func _big(action: Dictionary) -> void:
+	var opened: bool = not h._hud._jobs.is_big_open()
+	if opened:
+		h._hud._jobs.open_big()
+		await h._settle()
+	h._assert_hud("the big view has the control for %s" % [action],
+		Job_readouts.press_action(h._hud._jobs.view, action))
+	await h._settle()
+	if opened:
+		h._hud._jobs.close_big()
+		await h._settle()
+
+
 func _press(action: Dictionary) -> void:
 	h._hud._jobs.on_action(action)
 	await h._settle()
@@ -251,14 +266,33 @@ func _verb(word: String) -> void:
 	h._assert_hud("the job offers `%s` (%s)" % [word, str(_verbs())], false)
 
 
+
+## `Run by`, pressed where it stands in the big view.
+func _run_by() -> void:
+	h._hud._jobs.open_big()
+	await h._settle()
+	h._assert_hud("the big view offers `Run by`", Job_readouts.press_run_by(h._hud._jobs.view))
+	await h._settle()
+	h._hud._jobs.close_big()
+	await h._settle()
+
+
+## Who `Run by` names on the panel, `""` where it offers none.
+func _runs() -> String:
+	for part: Dictionary in h._hud._jobs.model().get("parts", []):
+		if String(part["id"]) == Job.RUN_BY_ID:
+			return String(part["value"])
+	return ""
+
+
 func _floor_to(value: float) -> void:
-	await _press(JobModel.action(Job.OP_FLOOR, {"value": value, "committed": true}))
+	await _big(JobModel.action(Job.OP_FLOOR, {"value": value, "committed": true}))
 
 
 func _max_step(direction: int) -> void:
 	var action: Dictionary = (_col("hands").get("stepper", {}).get("action", {}) as Dictionary).duplicate()
 	action["direction"] = direction
-	await _press(action)
+	await _big(action)
 
 
 func _sent() -> String:
@@ -460,7 +494,7 @@ func _led_and_bands() -> void:
 	await _stand(led, tile)
 	await _open(tile)
 	h._assert_hud("run by a leader the columns are facts (%s)" % str(_verbs()),
-		_verbs() == [Job.CREW_YOURSELF] and (_col("hands")["stepper"] as Dictionary).is_empty()
+		_verbs().is_empty() and _runs() == "Rowan" and (_col("hands")["stepper"] as Dictionary).is_empty()
 		and (_col("stand")["choices"] as Array).is_empty() and (_col("priority")["choices"] as Array).is_empty())
 	await _shot("job_gather_led")
 
@@ -595,18 +629,18 @@ func _command_strings() -> void:
 			await _floor_to(SourceForecast.floor_for_preset("learn"))), SENT_FLOOR)
 	_same("Max", await _job_line(worked, tile, func() -> void: await _max_step(1)), SENT_MAX)
 	_same("priority", await _job_line(worked, tile, func() -> void:
-			await _press((_col("priority")["choices"] as Array)[2]["meta"])), SENT_PRIORITY)
+			await _big((_col("priority")["choices"] as Array)[2]["meta"])), SENT_PRIORITY)
 	var picked := [""]
 	_same("the kit", await _job_line(worked, tile, func() -> void:
 			var rows: Array = _section(Job.S_KIT).get("rows", [])
 			for row: Dictionary in rows:
 				if not bool(row["chosen"]) and picked[0] == "":
 					picked[0] = String(row["name"])
-					await _press(row["action"])), SENT_KIT)
+					await _big(row["action"])), SENT_KIT)
 	var basket: Array = tile["patch_composition"]
 	var plant := String(basket[0]["species"])
 	_same("a plant off", await _job_line(worked, tile, func() -> void:
-			await _press(_row(Job.S_CARRY, plant)["action"])), SENT_PLANT_OFF)
+			await _big(_row(Job.S_CARRY, plant)["action"])), SENT_PLANT_OFF)
 
 	var building := BaseFx.food_tile_fixture()
 	var builder := _band(_near(building), building, true, {"row": {"improvement": "cultivate"}})
@@ -615,7 +649,7 @@ func _command_strings() -> void:
 			for row: Dictionary in _section(Job.S_CROP).get("rows", []):
 				if bool(row["enabled"]) and not bool(row["chosen"]) and crop[0] == "":
 					crop[0] = String(row["species"])
-					await _press(row["action"])), SENT_CROP)
+					await _big(row["action"])), SENT_CROP)
 
 	# Declaring a rung: the job's Build and crop line against the rung card's crop step.
 	var declare_job := await _job_line(worked, tile, func() -> void:
@@ -624,7 +658,7 @@ func _command_strings() -> void:
 		h._assert_hud("Build asks which crop first, nothing sent (%s)" % _sent(), _lines.is_empty()
 			and h._hud._jobs.is_big_open() and not rows.is_empty())
 		crop[0] = String(rows[0]["species"])
-		await _press(rows[0]["action"]))
+		await _big(rows[0]["action"]))
 	await _stand(worked, tile)
 	await _open(tile)
 	var row: Dictionary = h._hud._jobs._gathered["strip"][WorkStrip.M_ROW]
@@ -644,11 +678,11 @@ func _command_strings() -> void:
 		"on_hand": 2.0}]
 	var led := _band(_near(tile), tile, true, {"row": {"chief_owned": true, "order_kind": "food"},
 		"band": {"leader_kind": 1, "leader_name": "Rowan", "band_orders": orders}})
-	_same("release", await _job_line(led, tile, func() -> void: await _verb(Job.CREW_YOURSELF)),
+	_same("release", await _job_line(led, tile, func() -> void: await _run_by()),
 		SENT_RELEASE)
 	var mine := _band(_near(tile), tile, true, {"band": {"leader_kind": 1, "leader_name": "Rowan",
 		"band_orders": orders}})
-	_same("claim", await _job_line(mine, tile, func() -> void: await _press(_model()["verbs"][0]["action"])),
+	_same("claim", await _job_line(mine, tile, func() -> void: await _run_by()),
 		SENT_CLAIM)
 
 

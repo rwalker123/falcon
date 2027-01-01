@@ -50,7 +50,7 @@ const RULES := [
 		"Pick a crop to sow. Ground like this is worked only to raise a farm."],
 	["^Diggers go back to work the turn stone drops below (\\d+)\\.$", "Digging starts again when stone drops below $1."],
 	["^Every row works at Best and never overdraws\\.$", "Every place is worked at Best and never overdrawn."],
-	["^Above (\\d+) turns, every row eases to Learning\\.$", "Above $1 turns, every place eases to Learning."],
+	["^Above (\\d+) turns, every row eases to Gently\\.$", "Above $1 turns, every place eases to Gently."],
 	["^(.+ sends?) (\\d+) diggers this turn$", "$1 $2 hands to dig this turn"],
 	["^(.+ sends?) (\\d+) foresters this turn$", "$1 $2 hands to cut this turn"],
 	["^Your crews: (.+)$", "Yours: $1"],

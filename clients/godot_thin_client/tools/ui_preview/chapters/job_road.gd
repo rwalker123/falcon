@@ -201,8 +201,11 @@ func _ways_in_and_out() -> void:
 	h._hud._jobs.on_action(JobModel.action(Job.OP_BACK))
 	await h._settle()
 	h._assert_hud("the ground's name goes back to the hex", not h._hud._jobs.is_open())
-	var name := JobReadout.button(h._hud._jobs._panel.view, "Trail")
-	h._assert_hud("the hex's road column is a link", name != null)
+	var name: Button = null
+	for thing: ThingsRow.Thing in h._hud._jobs._panel.view.things_row().things():
+		if String(thing.item["id"]) == "road:0" and thing.openable:
+			name = thing
+	h._assert_hud("the hex's road is a thing that opens", name != null)
 	if name != null:
 		name.pressed.emit()
 	await h._settle()

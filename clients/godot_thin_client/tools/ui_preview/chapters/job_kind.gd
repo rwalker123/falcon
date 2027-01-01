@@ -14,6 +14,7 @@ const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
 const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const JobReadouts := preload("res://tools/ui_preview/job_readouts.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 const KINDS := ["food", "fodder", "stone", "wood"]
@@ -151,10 +152,34 @@ func _press_verb(word: String) -> void:
 			_jobs().on_action(verb["action"])
 
 
+## `Run by`, pressed where it stands in the big view.
+func _press_run_by() -> void:
+	_jobs().open_big()
+	await h._settle()
+	h._assert_hud("the big view offers `Run by`", JobReadouts.press_run_by(_jobs().view))
+	await h._settle()
+	_jobs().close_big()
+	await h._settle()
+
+
+## `action` pressed on the big view's own control, which is where the small panel's controls went.
+func _big(action: Dictionary) -> void:
+	var opened: bool = not h._hud._jobs.is_big_open()
+	if opened:
+		h._hud._jobs.open_big()
+		await h._settle()
+	h._assert_hud("the big view has the control for %s" % [action],
+		JobReadouts.press_action(h._hud._jobs.view, action))
+	await h._settle()
+	if opened:
+		h._hud._jobs.close_big()
+		await h._settle()
+
+
 func _press_priority(word: String) -> void:
 	for choice: Dictionary in _col("priority").get("choices", []):
 		if String(choice["word"]) == word:
-			_jobs().on_action(choice["meta"])
+			await _big(choice["meta"])
 
 
 func _nudge(direction: int) -> void:
@@ -188,19 +213,27 @@ func _each_kind() -> void:
 			h._assert_hud("%s %s: the quiet words say who sends them (%s)" % [who, kind, quiet],
 				String(quiet[1]["text"]) == ("Orrin sends them" if led else "you send them"))
 			var released: bool = kind in ["stone", "wood"]
-			var expected: Array = (["Crew it all yourself"] if released else []) if led else ["Let Orrin"]
-			h._assert_hud("%s %s verbs (%s)" % [who, kind, _verbs()], _verbs() == expected)
+			_jobs().open_big()
+			await h._settle()
+			var runs := JobReadouts.run_by_value(_jobs().view)
+			var control := JobReadouts.run_by(_jobs().view)
+			_jobs().close_big()
+			await h._settle()
+			h._assert_hud("%s %s: no verb beside the heading, and `Run by` says who (%s / %s)" % [who, kind, _verbs(), runs],
+				_verbs().is_empty() and runs == ("Orrin" if led else Job.RUN_BY_YOU))
+			h._assert_hud("%s %s: `Run by` steps only where the order can change hands" % [who, kind],
+				control != null and control.raise_button.disabled == (led and not released))
 			_lines = []
 			for level: Array in [["Low", "low"], ["Normal", "normal"], ["High", "high"]]:
-				_press_priority(level[0])
+				await _press_priority(level[0])
 				var target := int(HudOrdersVocab.order_of(band, kind)["target"])
 				_lines_are(["band_order 0 %d %s set %d %s" % [bid, kind, target, level[1]]],
 					"%s %s: %s sends the order's set" % [who, kind, level[0]])
 			if led and released:
-				_press_verb("Crew it all yourself")
+				await _press_run_by()
 				_lines_are(["band_order 0 %d %s release" % [bid, kind]], "%s: the whole kind is released" % kind)
 			if not led:
-				_press_verb("Let Orrin")
+				await _press_run_by()
 				_lines_are(["band_order 0 %d %s claim" % [bid, kind]], "%s: handed to him" % kind)
 			_jobs().open_big()
 			await h._settle()

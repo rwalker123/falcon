@@ -30,6 +30,13 @@ static func build(facts: Dictionary, column_limit: int, page: int = 0, room: flo
 		"more": 0,
 		"painting": facts.get("painting", {}),
 	}
+	if String(facts.get(V.LAYOUT, "")) == V.LAYOUT_JOB:
+		model[V.LAYOUT] = V.LAYOUT_JOB
+		model["parts"] = facts.get("parts", [])
+		return model
+	if String(facts.get(V.LAYOUT, "")) == V.LAYOUT_THINGS:
+		_add_things(model, facts, page, room)
+		return model
 	var columns: Array = facts.get("columns", [])
 	var order: Array = range(columns.size())
 	order.sort_custom(func(a: int, b: int) -> bool:
@@ -62,6 +69,62 @@ static func build(facts: Dictionary, column_limit: int, page: int = 0, room: flo
 	return model
 
 
+## The hex as things: ordered by rank (what else stands here first), as many to a page as the width holds.
+## `wide` puts the heading beside them in a column of `head_width`.
+static func _add_things(model: Dictionary, facts: Dictionary, page: int, room: float) -> void:
+	var items: Array = facts.get(V.ITEMS, [])
+	var order: Array = range(items.size())
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var ra := int(items[a].get("rank", V.RANK_PLAIN))
+		var rb := int(items[b].get("rank", V.RANK_PLAIN))
+		return ra < rb if ra != rb else a < b)
+	var quiet: Array = facts.get("panel_quiet", [])
+	var wide := room >= V.THINGS_WIDE_FROM
+	var head := things_head_width(String(model["heading"]), quiet) if wide else 0.0
+	var space := room - (head + V.THINGS_HEAD_GAP if wide else 0.0) \
+		- (LookStyle.CLOSE_HIT.x + V.CLOSE_GAP if wide else 0.0)
+	var pages := _thing_pages(items, order, not wide, space)
+	if pages.size() > 1:
+		pages = _thing_pages(items, order, not wide, space - V.THINGS_PAGER_WIDTH)
+	var shown := clampi(page, 0, maxi(pages.size() - 1, 0))
+	var on_page: Array = pages[shown] if not pages.is_empty() else []
+	model[V.LAYOUT] = V.LAYOUT_THINGS
+	model["quiet"] = quiet
+	model["names"] = []
+	model["wide"] = wide
+	model["head_width"] = head
+	model["things_room"] = space - (V.THINGS_PAGER_WIDTH if pages.size() > 1 else 0.0)
+	model[V.ITEMS] = on_page
+	model["more"] = items.size() - on_page.size()
+	model["page"] = shown
+	model["pages"] = pages.size()
+
+
+static func _thing_pages(items: Array, order: Array, narrow: bool, space: float) -> Array:
+	var pages: Array = []
+	var used := 0.0
+	for index: int in order:
+		var wide := ThingsRow.slot_width(items[index], narrow)
+		if pages.is_empty() or used + wide > space:
+			pages.append([])
+			used = 0.0
+		(pages.back() as Array).append(items[index])
+		used += wide + V.THING_GAP
+	return pages
+
+
+## The wide heading's column: its name, and the quiet line under it.
+static func things_head_width(heading: String, quiet: Array) -> float:
+	var named := LookStyle.heading_font().get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+		LookStyle.HEADING_SIZE).x
+	var under := 0.0
+	for entry: Dictionary in quiet:
+		var font := LookStyle.strong_font() if bool(entry.get("strong", false)) else LookStyle.text_font()
+		under += font.get_string_size(String(entry["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+			LookStyle.SIDE_SIZE).x + V.HEADING_GAP
+	return clampf(ceilf(maxf(named, under)), V.THINGS_HEAD_MIN, V.THINGS_HEAD_MAX)
+
+
 ## One column, every part defaulted. `rank` orders it (danger, warning, worked, buildable, plain, unbuilt).
 static func column(id: String, name: String, parts: Dictionary = {}) -> Dictionary:
 	var out := {
@@ -70,7 +133,7 @@ static func column(id: String, name: String, parts: Dictionary = {}) -> Dictiona
 		"tail": "", "tail_tone": LookStyle.Tone.INK, "keep_bar_row": false,
 		"bar": {}, "pips": {}, "note": "", "note_tone": LookStyle.Tone.INK, "stepper": {}, "links": [],
 		"choices": [], "pick": {}, "drag": {}, "align_foot": false, "width": 0.0, "min_width": 0.0,
-		"tooltip": "", "rank": V.RANK_PLAIN,
+		"tooltip": "", "rank": V.RANK_PLAIN, "alert": "", "alert_danger": false,
 	}
 	out.merge(parts, true)
 	return out
@@ -165,6 +228,7 @@ static func job_column(job: Dictionary) -> Dictionary:
 	if danger == "" and warn != "":
 		rank = V.RANK_WARNING
 	return column(String(job["id"]), String(job["name"]), {
+		"alert": told, "alert_danger": lost >= 0,
 		"name_short": String(job.get("name_short", "")),
 		"figure": figure, "side": side, "tail": tail, "tail_tone": tone,
 		"note": String(job.get("note", "")),
