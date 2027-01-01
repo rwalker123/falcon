@@ -2861,7 +2861,7 @@ func _assert_every_door_opens_its_sheet() -> void:
 			key != "" and h._hud._jobs.is_open() and h._hud._jobs.subject_key() == String(pair[1]))
 		_close_job()
 		await h._settle()
-	# ROAD x2 -> the ladder card for THAT road's index
+	# ROAD x2 -> the job of THAT road's index
 	for index in range(2):
 		h._assert_hud("road %d has its own door meta, distinct from its sibling's" % index,
 			DoorQ.meta_for(h._hud, HudRouteVocab.ROAD_ROW, index) != ""
@@ -2869,20 +2869,18 @@ func _assert_every_door_opens_its_sheet() -> void:
 					!= DoorQ.meta_for(h._hud, HudRouteVocab.ROAD_ROW, 1))
 		DoorQ.press(h._hud, HudRouteVocab.ROAD_ROW, index)
 		await h._settle()
-		h._assert_hud("…and pressing it opens the road card on index %d (%d)" % [index, dc._road_ladder_index],
-			dc._road_ladder != null and dc._road_ladder.visible and dc._road_ladder_index == index)
-		h._assert_hud("…with exactly that Road row selected",
-			DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX) == [DoorQ.meta_for(h._hud, HudRouteVocab.ROAD_ROW, index)])
-		dc._dismiss_road_ladder()
+		h._assert_hud("…and pressing it opens the road's job on index %d (%s)" % [index, h._hud._jobs.subject_key()],
+			h._hud._jobs.is_open()
+				and h._hud._jobs.subject_key().begins_with(Job.ROAD_SUBJECT)
+				and h._hud._jobs.subject_key().ends_with(":%d" % index))
+		_close_job()
 		await h._settle()
-		h._assert_hud("…and dismissing the card takes the wash down",
-			DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX).is_empty())
 	# READOUT rows carry no door meta and open nothing
 	for key in [HudFloraVocab.GRAZING_KEY, HudFloraVocab.FIELD_ROW, "Height"]:
 		h._assert_hud("the `%s` row is a plain readout (no door meta)" % key,
 			DoorQ.meta_for(h._hud, key) == "" and not DoorQ.press(h._hud, key))
-	h._assert_hud("…and no sheet or card opened for any of them",
-		not h._hud.is_job_open() and dc.open_door_meta() == "")
+	h._assert_hud("…and no job opened for any of them",
+		not h._hud.is_job_open())
 	# the whole card's door count is exactly its door rows: forage + wood + stone + two roads
 	h._assert_hud("the card carries exactly five doors (%d)" % DoorQ.all_metas(h._hud).size(),
 		DoorQ.all_metas(h._hud).size() == 5)

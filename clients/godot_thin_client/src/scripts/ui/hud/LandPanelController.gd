@@ -1287,10 +1287,9 @@ func _on_action(action: Dictionary, source: Control) -> void:
 		V.ACT_PEOPLE:
 			_card.press_people(int(action["people"]), action["hex"])
 		V.ACT_DOOR:
-			_dcc.open_door_above(String(action["meta"]), _above(source), source)
+			_dcc.open_door(String(action["meta"]))
 		V.ACT_ROAD:
-			_dcc.open_door_above(HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_ROAD,
-				str(int(action["index"]))), _above(source), source)
+			_dcc.open_road_job(_selection.tile_info(), int(action["index"]))
 		V.ACT_HERD:
 			_dcc.open_herd_job(String(action["herd"]))
 		V.ACT_VERB:
@@ -1309,15 +1308,6 @@ func _on_action(action: Dictionary, source: Control) -> void:
 			_battles.reopen(int((action["battle"] as Dictionary)["id"]))
 		V.ACT_STEP:
 			_press_step(action)
-
-
-## The box a sheet hung from the panel stands in: `source`'s column, from the clear room's top to the
-## heading line.
-func _above(source: Control) -> Rect2:
-	var top := _layout.rect(ScreenLayout.CLEAR).position.y
-	var foot := _layout.rect(ScreenLayout.PANEL_TEXT).position.y
-	var from := source.get_global_rect()
-	return Rect2(from.position.x, top, from.size.x, maxf(foot - top, 0.0))
 
 
 func _press_verb(mission: String, band_entity: int) -> void:

@@ -44,6 +44,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/hud/JobFloorChart.gd` | The floor chart in the new look, on `HarvestFloorChart`'s model and input |
 | `ui/hud/hud_job_vocab.gd` | Every word and number of a job |
 | `ui/hud/JobModelStore.gd` | The store's job: heading, columns, big-view sections, goods order and goal steps |
+| `ui/hud/JobModelRoad.gd` | The road's job: heading, columns, ladder rows and notes |
 
 ## One layout owner
 
@@ -261,6 +262,20 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
   lying in the store is a row with no stepper.
 - **Another people's store** publishes nothing and is not read as standing.
 - **Who:** a tribe replaces its members, with the fold to list them; the picked member stays listed.
+
+### A road's job
+
+- **Subject `road:<x>,<y>:<index>`**, one per road on the hex. The `Road` row and the panel's road column
+  both open it (`open_road_job`).
+- **Heading:** the road's name, or `New road` where nothing is built above a path. Quiet words give the
+  ground, who keeps it and `being built` or `washing out`. Verb `Stop keeping it` where one of our bands
+  keeps it (`abandon <f> road <x> <y>`).
+- **Columns:** Improve (next rung, work and turns, `Build` or the gate's reason), Hands (builders, or the
+  hands its keeping wants), `Kept by` / `Who`, and Condition only while it is short of keeping.
+- **Big view:** the whole route ladder (`RungLadder.route_track`), notes on what the road gives and costs,
+  the painting, and `Who` with the same default picks and fold as the store's.
+- **Build:** a band sends `build grade|pave <f> <b> <x> <y>`, a tribe `tribe_work <f> <b> route <x> <y>
+  <rung>`. A rung already building sends nothing. The press stays on the job, which shows the building.
 
 ## The glass
 

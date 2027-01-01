@@ -85,6 +85,9 @@ const ROW_SELECTABLE_KEY := "selectable"
 ## rather than widening a card the other two branches share.
 const ROW_FACE_KEY := "face"
 const ROW_TOOLTIP_KEY := "tooltip"
+## A route rung's price, whatever the face says, and a refused one's short refusal.
+const ROW_PRICE_KEY := "price"
+const ROW_GATE_KEY := "gate"
 const ROW_NAME_WIDTH_KEY := "name_width"
 
 ## **THE TWO PRICE-ASIDE KEYS, BESIDE `ROW_REASONS_KEY` AND DELIBERATELY NOT INSIDE IT.** That array
@@ -377,7 +380,6 @@ static func route_track(road: Dictionary, ladder: Array[Dictionary], knowledge: 
             ROW_RUNG_KEY: rung_key,
             ROW_IMPROVEMENT_KEY: verb,
             ROW_NAME_KEY: HudRouteVocab.catalog_display_name(entry),
-            ROW_NAME_WIDTH_KEY: HudRouteVocab.ROAD_LADDER_NAME_WIDTH,
             ROW_WORK_KEY: WORK_UNKNOWN,
             ROW_TURNS_KEY: SourceForecast.BUILD_TURNS_NO_ESTIMATE,
             ROW_REASONS_KEY: [] as Array[String],
@@ -434,6 +436,7 @@ static func route_track(road: Dictionary, ladder: Array[Dictionary], knowledge: 
         #
         row[ROW_WORK_KEY] = HudRouteVocab.catalog_work_cost(entry)
         var price := HudRouteVocab.road_ladder_price_face(entry)
+        row[ROW_PRICE_KEY] = price
         var figure := price
         if is_building:
             figure = HudRouteVocab.ROAD_LADDER_METER_FORMAT % HudRouteVocab.road_percent_of(
@@ -474,8 +477,9 @@ static func route_track(road: Dictionary, ladder: Array[Dictionary], knowledge: 
         # ⛔ **ONE REFUSAL ON THE ROW AND ALL OF THEM IN THE HOVER**, and never the word `locked`
         # beside a reason that already is the state.
         row[ROW_STATE_KEY] = STATE_LOCKED
-        _lock_row(row, _record_lock(RungGates.route_row_refusal_record(refusals),
-            String(row[ROW_NAME_KEY])),
+        var refusal := RungGates.route_row_refusal_record(refusals)
+        row[ROW_GATE_KEY] = String(refusal.get(HudRouteVocab.GATE_SHORT_KEY, ""))
+        _lock_row(row, _record_lock(refusal, String(row[ROW_NAME_KEY])),
             "" if HudRouteVocab.catalog_upkeep(entry) >= SourceForecast.UPKEEP_WORK_MIN else figure)
         # **A REFUSED RUNG STATES ITS PILE TOO** — `track()`'s own rule one branch over: a rung the
         # ladder refuses today is still a rung the player is planning toward, and a price hidden

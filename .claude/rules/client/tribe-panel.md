@@ -125,17 +125,15 @@ moves its source (`_group_peoples_source_of`) re-renders the page from `refresh_
 whole on a side dock and flow blocks on a wide one (`_mount_group_block`). Rationale for who may demand and
 where: `warn-off.md` -> "Who may warn off, and where".
 
-## The `Band:` picker (tile card)
+## Who starts a shared work (tile jobs)
 
-`DrawerComposeController._build_band_picker(…, tribe)` takes a tribe context only from the two cards that start a shared
-work: the road ladder card and the store job's `Who` (`_who_rows`, the same entries as rows). With a tribe present `TribePicker.build_row` lists the tribe in place of its members; the fold is the
-pulldown's LAST ENTRY (`HudTribeVocab.PICKER_FOLD_SHOW_ENTRY` / `_HIDE_ENTRY`, the same words the Production strip's
-pulldown reads), not a triangle beside it. Picking it flips the fold and re-renders the card without reopening the list (as Production does);
-the closed face keeps naming the current pick. Opened, the fold lists the members indented beneath. The fold
-(`_tribe_picker_open`) starts closed each time a card opens.
+The road's job and the store job's `Who` list what `TribePicker.entries` answers: with a tribe present
+the tribe stands in place of its members, and a fold (`PICKER_FOLD_SHOW_ENTRY` / `_HIDE_ENTRY`, the
+words the Production strip's pulldown reads) lists the members indented beneath. The fold starts
+closed each time a job opens.
 
 - **Default:** the tribe, unless the Band panel is drilled into a member of it. Store job: that member becomes the
-  default band; a band that already crews the tile branch also keeps its own row. Road card: the nearest band's tribe,
+  default band; a band that already crews the tile branch also keeps its own row. Road job: the nearest band's tribe,
   unless the road has a keeper in the roster or the panel is drilled into a member of that tribe (old nearest default).
 - A tribe pick is addressed by the first member (`TribeRoster.address_band`) for gear, hands and strip reads.
 - **Commands, tribe picked:** a road grade or pave sends `tribe_work <f> <b> route <x> <y> <rung>` with the catalog's

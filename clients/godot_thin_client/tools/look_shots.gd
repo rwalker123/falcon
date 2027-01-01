@@ -83,6 +83,11 @@ const NEW_STORE_BIG := "new_store_big"
 const STORE_JOB_ON := {STORE_JOB: "store", STORE_JOB_BIG: "store", NEW_STORE: "bare_land",
 	NEW_STORE_BIG: "bare_land"}
 const STORE_BRANCHES: Array[String] = ["goods_stores", "food_stores"]
+## A road's job (`road:<x>,<y>:<index>`): over a road built or kept, else over any hex with one.
+const ROAD_JOB := "job_road"
+const ROAD_JOB_BIG := "job_road_big"
+const RAISED_ROAD := "raised_road"
+const ANY_ROAD := "any_road"
 ## The `Split` form, opened from the panel's own verb.
 const SPLIT_FORM := "split_form"
 ## The detail card over one subject: the picture's name to the selection it is opened on.
@@ -104,6 +109,7 @@ const KINDS: Array[String] = [
 	PATCH_JOB, PATCH_JOB_BIG, NEW_PATCH, NEW_PATCH_BIG, FARM_JOB, FARM_JOB_BIG, NEW_FARM, NEW_FARM_BIG,
 	KIND_JOB, KIND_JOB_BIG, KIND_JOB_FOOD_BIG, KIND_JOB_FODDER_BIG,
 	STORE_JOB, STORE_JOB_BIG, NEW_STORE, NEW_STORE_BIG,
+	ROAD_JOB, ROAD_JOB_BIG,
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY,
 ]
@@ -287,6 +293,9 @@ func _find_selections() -> Dictionary:
 	for job: String in STORE_JOB_ON:
 		if found.has(STORE_JOB_ON[job]):
 			found[job] = found[STORE_JOB_ON[job]]
+	for job: String in [ROAD_JOB, ROAD_JOB_BIG]:
+		if found.has(RAISED_ROAD) or found.has(ANY_ROAD):
+			found[job] = found.get(RAISED_ROAD, found.get(ANY_ROAD))
 	return found
 
 
@@ -338,6 +347,10 @@ func _kinds_at(tile: Vector2i, farmed: Dictionary, dug: Dictionary, stores: Dict
 	jobs += 1 if info.has("patch_current_rung") else 0
 	jobs += 1 if float(info.get("graze_capacity", 0.0)) > 0.0 else 0
 	jobs += 1 if not (info.get("roads", []) as Array).is_empty() else 0
+	for road: Dictionary in info.get("roads", []):
+		kinds.append(ANY_ROAD)
+		if HudRouteVocab.has_keeper(road) or HudRouteVocab.rung_of(road) != HudRouteVocab.RUNG_KEY_PATH:
+			kinds.append(RAISED_ROAD)
 	jobs += 1 if stores.has(tile) else 0
 	if jobs >= SEVERAL_JOBS:
 		kinds.append("several_jobs")
@@ -391,6 +404,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		var subject := String(CARD_OF.get(kind, CANNED_ON.get(kind, JOB_ON.get(kind, HERD_JOB_ON.get(kind,
 			PATCH_JOB_ON.get(kind, STORE_JOB_ON.get(kind,
 			"own_band" if KIND_JOB_OF.has(kind) else kind)))))))
+		if kind == ROAD_JOB or kind == ROAD_JOB_BIG:
+			subject = LAND
 		_select(tile, String(OCCUPANT_OF.get(subject, LAND)), subject)
 	await _settle()
 	_clear_the_screen()
@@ -414,6 +429,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		await _open_patch_job(hud, kind.ends_with("_big"))
 	elif STORE_JOB_ON.has(kind):
 		await _open_store_job(hud, kind.ends_with("_big"))
+	elif kind == ROAD_JOB or kind == ROAD_JOB_BIG:
+		await _open_road_job(hud, kind == ROAD_JOB_BIG)
 	elif HERD_JOB_ON.has(kind):
 		await _open_herd_job(hud, kind == HUNT_JOB_BIG or kind == NEW_HUNT_BIG or kind == PEN_JOB_BIG)
 	await _settle()
@@ -600,6 +617,18 @@ func _open_store_job(hud: HudLayer, big: bool) -> void:
 			break
 	if not jobs.is_open():
 		_fail("no store can be opened on this hex")
+		return
+	if big:
+		jobs.open_big()
+
+
+func _open_road_job(hud: HudLayer, big: bool) -> void:
+	var jobs := hud.get("_jobs") as JobController
+	var selection := hud.get("_selection") as HudSelectionState
+	(hud.get("_drawercompose") as DrawerComposeController).open_road_job(selection.tile_info(), 0)
+	await _settle()
+	if not jobs.is_open():
+		_fail("the road on this hex has no job")
 		return
 	if big:
 		jobs.open_big()

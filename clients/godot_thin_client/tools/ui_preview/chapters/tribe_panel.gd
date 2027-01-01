@@ -705,7 +705,7 @@ func run(harness) -> void:
 		bandpanel._tribe_page_id == 0 and _panel()._name_label.text == "Pinewold band")
 	h._hud.update_band_alerts(roster)
 
-	# ---- THE ROAD CARD'S `Band:` PICKER ----------------------------------------------------------------
+	# ---- A ROAD'S JOB: WHO KEEPS IT --------------------------------------------------------------------
 	var land := LandReadouts.new()
 	land.h = h
 	h._hud.update_route_rungs(land._route_rung_catalog())
@@ -714,7 +714,6 @@ func run(harness) -> void:
 	var road := land._road_fixture(HudRouteVocab.RUNG_KEY_TRAIL, 0.0, 0.0, 0.0, 0, 0, false,
 		land.ROAD_FRICTION_TRAIL, land.ROAD_LINK_TRAIL)
 	var road_tile := land._road_tile_fixture(road)
-	var drawer = h._hud._drawercompose
 	var road_lines: Array = []
 	var road_record := func(p: Dictionary) -> void: road_lines.append(String(MAIN_SCRIPT.format_tribe_command(p).get("line", "")))
 	h._hud.tribe_command_requested.connect(road_record)
@@ -724,60 +723,45 @@ func run(harness) -> void:
 	bandpanel.render_tribe(TRIBE_ID)
 	h._show_tile(road_tile)
 	await h._settle()
-	h._assert_hud("the road card opens", await _open_road_card())
-	await h._settle()
-	h._assert_hud("the road card's `Band:` picker names the tribe by default (%s)" % _picker_face(),
-		_picker_face() == TRIBE_NAME)
-	h._assert_hud("…its fold is closed", _fold_open_state() == false)
-	var road_picker := _picker_in(drawer._road_ladder)
-	h._assert_hud("…no fold button stands beside the road card's picker",
-		road_picker != null and _row_has_only_the_pulldown(road_picker))
-	h._assert_hud("…its last entry is Production's fold wording",
-		road_picker != null and road_picker.get_item_text(road_picker.item_count - 1) == HudTribeVocab.PICKER_FOLD_SHOW_ENTRY)
-	await h._save("tribe_road_picker_folded")
-	_fold_via_popup(_picker_in(drawer._road_ladder))
-	await h._settle()
-	var entries := _picker_entries()
+	h._assert_hud("the road's job opens", await _open_road_job())
+	h._assert_hud("the road's job names the tribe as its keeper by default (%s)" % _road_keeper_face(),
+		_road_keeper_face() == TRIBE_NAME)
+	h._assert_hud("…its fold is closed", _road_fold_word() == HudTribeVocab.PICKER_FOLD_SHOW_ENTRY)
+	await h._save("tribe_road_who_folded")
+	await _press_who(HudTribeVocab.PICKER_FOLD_SHOW_ENTRY)
+	var entries := _road_who_names()
 	h._assert_hud("opening the fold lists the members indented beneath the tribe, then Ashfell (%s)" % str(entries),
-		entries == [TRIBE_NAME, "Pinewold", "Greyfen", "Saltmarch", "Ashfell"] and _fold_open_state() == true)
-	var open_picker := _picker_in(drawer._road_ladder)
-	if open_picker != null:
-		open_picker.show_popup()
-		await h._settle()
-	await h._save("tribe_road_picker_open")
-	if open_picker != null:
-		open_picker.get_popup().hide()
-	_fold_via_popup(_picker_in(drawer._road_ladder))
-	await h._settle()
-	var grade_row := _rung_button(HudRouteVocab.RUNG_KEY_DIRT_ROAD)
-	h._assert_hud("the card offers the grade rung", grade_row != null)
-	if grade_row != null:
-		grade_row.pressed.emit()
+		entries == [TRIBE_NAME, "  Pinewold", "  Greyfen", "  Saltmarch", "Ashfell"]
+			and _road_fold_word() == HudTribeVocab.PICKER_FOLD_HIDE_ENTRY)
+	await h._save("tribe_road_who_open")
+	await _press_who(HudTribeVocab.PICKER_FOLD_HIDE_ENTRY)
+	var grade := _road_build_button()
+	h._assert_hud("the job offers to grade the road", grade != null)
+	if grade != null:
+		grade.pressed.emit()
 	await h._settle()
 	h._assert_hud("a tribe grade sends `tribe_work 0 11 route 9 36 route:dirt_road`, not `build` (%s / %s)"
 			% [str(road_lines), str(build_lines)],
 		road_lines == ["tribe_work 0 11 route %d %d route:dirt_road" % [land.ROAD_TILE.x, land.ROAD_TILE.y]]
 			and build_lines.is_empty())
-	# A member picked: the old command.
+	# A member picked: the band's own command.
 	road_lines.clear()
+	h._hud._jobs.close()
 	h._show_tile(road_tile)
 	await h._settle()
-	await _open_road_card()
-	await h._settle()
-	_fold_via_popup(_picker_in(drawer._road_ladder))
-	await h._settle()
-	_pick_entry("Pinewold")
-	await h._settle()
-	h._assert_hud("picking a member lists that band (%s)" % _picker_face(), _picker_face() == "Pinewold")
-	grade_row = _rung_button(HudRouteVocab.RUNG_KEY_DIRT_ROAD)
-	if grade_row != null:
-		grade_row.pressed.emit()
+	await _open_road_job()
+	await _press_who(HudTribeVocab.PICKER_FOLD_SHOW_ENTRY)
+	await _press_who("  Pinewold")
+	h._assert_hud("picking a member names that band (%s)" % _road_keeper_face(), _road_keeper_face() == "Pinewold")
+	grade = _road_build_button()
+	if grade != null:
+		grade.pressed.emit()
 	await h._settle()
 	h._assert_hud("a member's grade is the old `build grade 0 11 9 36` (%s / %s)" % [str(road_lines), str(build_lines)],
 		road_lines.is_empty() and build_lines == ["build grade 0 11 %d %d" % [land.ROAD_TILE.x, land.ROAD_TILE.y]])
 	h._hud.tribe_command_requested.disconnect(road_record)
 	h._hud.improvement_requested.disconnect(build_record)
-	drawer._dismiss_road_ladder()
+	h._hud._jobs.close()
 
 	# ---- THE STORE'S JOB (storage) ------------------------------------------------------------------
 	var tb := TileBranches.new()
@@ -885,7 +869,7 @@ func run(harness) -> void:
 	h._hud.show_unit_selection(roster[1])
 	await h._settle()
 	h._show_tile(tile_info)
-	drawer._compose.begin_tile_source("", -1)
+	h._hud._drawercompose._compose.begin_tile_source("", -1)
 	await _open_store_job(tile_info)
 	h._assert_hud("opened from a member's own panel the job defaults to that band (%s / %s / %s)" % [_job_who(), h._hud._jobs.subject_key(), str(h._hud._jobs.model().get("sections", []))],
 		_job_who() == "Greyfen")
@@ -1164,23 +1148,30 @@ func _all_buttons(root: Node, out: Array = []) -> Array:
 		_all_buttons(child, out)
 	return out
 
-func _open_road_card() -> bool:
+## The road's job over the picked hex, its big view up.
+func _open_road_job() -> bool:
 	if not DoorQ.press(h._hud, HudRouteVocab.ROAD_ROW):
 		return false
 	await h._settle()
-	return h._hud._drawercompose._road_ladder != null and h._hud._drawercompose._road_ladder.visible
+	h._hud._jobs.open_big()
+	await h._settle()
+	await h._settle()
+	return h._hud._jobs.subject_key().begins_with(HudJobVocab.ROAD_SUBJECT)
 
-func _picker_in(root: Node) -> OptionButton:
-	var found := _collect_meta(root, HudTribeVocab.PICKER_META)
-	for row in found:
-		for child in (row as Node).get_children():
-			if child is OptionButton:
-				return child
-	return null
+func _road_keeper_face() -> String:
+	return String(h._hud._jobs.facts().get("who_name", ""))
 
-func _picker_face() -> String:
-	var picker := _picker_in(h._hud._drawercompose._road_ladder)
-	return picker.text if picker != null else ""
+func _road_fold_word() -> String:
+	return String((h._hud._jobs.facts().get("fold", {}) as Dictionary).get("word", ""))
+
+## The names on the job's `Who`, as the model lists them.
+func _road_who_names() -> Array:
+	return (h._hud._jobs.facts().get("who", []) as Array).map(func(row: Dictionary) -> String:
+		return String(row["name"]))
+
+func _road_build_button() -> Button:
+	var section: Control = h._hud._jobs.view.section(HudJobVocab.S_IMPROVE)
+	return null if section == null else JobReadout.button(section, HudJobVocab.BUILD)
 
 ## The store's job over the picked hex, its big view up.
 func _open_store_job(tile_info: Dictionary) -> void:
@@ -1214,7 +1205,6 @@ func _press_who(word: String) -> void:
 func _job_build() -> Button:
 	return JobReadout.button(h._hud._jobs.view, BUILD_WORD)
 
-## Whether the fold is open, read off the road card's pulldown: its last entry offers to fold it back.
 ## `N of M workers` where the wire carries what the work wants now, and the hover naming each band that sends workers.
 func _senders_of_shared_works(bandpanel, roster: Array) -> void:
 	var staffed := roster.duplicate(true)
@@ -1269,45 +1259,8 @@ func _all_labels(root: Node) -> Array[Label]:
 		out.append_array(_all_labels(child))
 	return out
 
-func _fold_open_state() -> bool:
-	var picker := _picker_in(h._hud._drawercompose._road_ladder)
-	return picker != null and picker.get_item_text(picker.item_count - 1) == HudTribeVocab.PICKER_FOLD_HIDE_ENTRY
-
-## Picks the pulldown's LAST entry (the fold) through the real popup, as a click on it does.
-func _fold_via_popup(picker: OptionButton) -> void:
-	if picker != null:
-		picker.get_popup().index_pressed.emit(picker.item_count - 1)
-
-## True when nothing but the pulldown stands in the picker's row: no fold triangle beside it.
-func _row_has_only_the_pulldown(picker: OptionButton) -> bool:
-	for child in picker.get_parent().get_children():
-		if child is Button and child != picker:
-			return false
-	return true
-
-func _picker_entries() -> Array:
-	var out: Array = []
-	var picker := _picker_in(h._hud._drawercompose._road_ladder)
-	if picker == null:
-		return out
-	# Every entry but the last: that one is the fold (`_fold_open_state`), not a pick.
-	for i in range(picker.item_count - 1):
-		out.append(picker.get_item_text(i))
-	return out
-
-func _pick_entry(label: String) -> void:
-	_pick_in(_picker_in(h._hud._drawercompose._road_ladder), label)
-
-func _pick_in(picker: OptionButton, label: String) -> void:
-	if picker == null:
-		return
-	for i in range(picker.item_count):
-		if picker.get_item_text(i) == label:
-			picker.item_selected.emit(i)
-			return
-
-func _rung_button(rung_key: String, root: Node = null) -> Button:
-	for control in _collect_meta(root if root != null else h._hud._drawercompose._road_ladder, HudWorkVocab.RUNG_TRACK_RUNG_META):
+func _rung_button(rung_key: String, root: Node) -> Button:
+	for control in _collect_meta(root, HudWorkVocab.RUNG_TRACK_RUNG_META):
 		if String((control as Node).get_meta(HudWorkVocab.RUNG_TRACK_RUNG_META)) == rung_key:
 			if control is Button:
 				return control

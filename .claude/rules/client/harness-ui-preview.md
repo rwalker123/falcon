@@ -3674,9 +3674,7 @@ real builders make of the emitted payloads (`assign_labor 0 <band> tile belief 3
 33 9 1`, `build raise 0 33 9`, `build dig 0 33 9`), each gate at the producer (`RungLadder.tile_track`)
 per branch, and the dry-store stall as an amber aside on a still-open rung.
 
-⛔ **A stale card is in the tree.** The road ladder's popup from earlier chapters still holds open rows
-(`route:paved_road`), so the press helper filters rung rows by `<branch>:` — pressing "the first enabled
-button" fires the road's. ⛔ **The map's belief lookup is pushed by hand** (`update_tile_beliefs`): the
+⛔ **The map's belief lookup is pushed by hand** (`update_tile_beliefs`): the
 chapter has no `MapView`, and a Work-tab row has no `tile_info`, so without it the site gate reads zero.
 
 
@@ -3691,16 +3689,14 @@ through it is about what is drawn and what a click does, never about the produce
 
 - `chapters/tile_branches.gd`: the Sacred site / `Food stores` doors (no door before the lesson, a readout
   with the refusal on its hover, the exact crew line emitted after opening the sheet through the row),
-  the hover wash, the ended -> started churn guard (zero markup writes), the selected wash and its removal
-  on close, and the absence of the retired foot containers.
+  the hover wash, the ended -> started churn guard (zero markup writes), and the absence of the retired foot containers.
 - `chapters/workings.gd` (`_assert_every_door_opens_its_sheet`): Foraging, Wood, Stone and two `Road`
-  rows each open THEIR sheet / card (`ComposeState` kind + subject, the road card's index), readout rows
+  rows each open THEIR job (by subject key, the road's by its index), readout rows
   carry no door meta and open nothing, and the card holds exactly five doors.
 - `chapters/tile_panel.gd` (`tile_panel_standing`): the standing summary's facts on the Foraging row —
   the trailing worker figure with the `4` and the `⚠` in WARN ink, and the hover's text, note and tooltip. The door marks are read off the rendered row through `door_query.gd`'s `row_markup` / `mark_text` / `mark_tint` / `mark_in_column` / `assert_marks` (one workers image per door plus one per readout that states a crew, none on any other readout, the image in the third column), asserted in `tile_branches`, `tile_panel` and `workings`.
 
-Sabotaged: an `open_door` arm that does nothing fails the Wood / Stone claims; a silenced
-`door_selection_changed` fails every selected-wash claim.
+Sabotaged: an `open_door` arm that does nothing fails the Wood / Stone claims.
 
 ## `chapters/band_orders.gd` -- the band-order jobs (#860)
 

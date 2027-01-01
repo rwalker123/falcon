@@ -2276,7 +2276,7 @@ column and its second line at their line-two column.
 - **No site row carries a `✕`; a click opens its INSPECTOR, which holds the put-down.** A harvest or
   hunt row's card has `Unassign`; a GROUNDWORK row's (`_build_working_inspector`) has `Stop holding this
   working`; a road row's (`_build_road_inspector`, reserving `_road_inspector_height`) has the head
-  (mark, locator, state), `Jump to source` and `Stop keeping this road` — the road ladder card's own
+  (mark, locator, state), `Jump to source` and `Stop keeping this road` — with its own
   label and hover, keyed `ROADWORK_ROSTER_ABANDON_META` to the tile, sending `abandon <f> road <x> <y>`
   through `_emit_road_abandon` → `road_abandon_requested`. The roster models carry the card's `key` /
   `kind` / `x` / `y`, and `_find_work_model` searches site, workings and road models alike.

@@ -16431,7 +16431,7 @@ func _count_work_tab_link_jumps(band_entity: int) -> int:
 	var seen: Array = []
 	var sink := func(_x: int, _y: int) -> void: seen.append(true)
 	_hud._bandpanel.alert_focus_requested.connect(sink)
-	_hud._drawercompose.work_tab_requested.emit(band_entity)
+	_hud._bandpanel.show_work_tab(band_entity)
 	_hud._bandpanel.alert_focus_requested.disconnect(sink)
 	return seen.size()
 

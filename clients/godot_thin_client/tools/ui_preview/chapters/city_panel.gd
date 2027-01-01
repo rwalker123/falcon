@@ -319,7 +319,7 @@ func run(harness) -> void:
 	bandpanel.render_city(CITY_ID)
 	await h._settle()
 
-	# ---- THE `Band:` PICKER ---------------------------------------------------------------------------
+	# ---- THE BAND PICKER'S LIST ---------------------------------------------------------------------------
 	var closed := TribePicker.entries(roster, false)
 	var opened := TribePicker.entries(roster, true)
 	h._assert_hud("the picker lists `Reedwater City` and Ashfell when closed (%s)" % str(closed.map(func(e): return e["label"])),
@@ -330,19 +330,6 @@ func run(harness) -> void:
 	h._assert_hud("a picked city's face is `Reedwater City`, a picked ward's `Greyfen ward`",
 		TribePicker.face_of(roster, {}, TRIBE_ID) == CITY_TITLE
 			and TribePicker.face_of(roster, roster[1], HudTribeVocab.NO_TRIBE) == "Greyfen ward")
-	var row := TribePicker.build_row(roster, roster[1], HudTribeVocab.NO_TRIBE, true,
-		func(_entity: int) -> void: pass, func(_tribe: int) -> void: pass, func() -> void: pass)
-	var picker_host := PanelContainer.new()
-	picker_host.custom_minimum_size = Vector2(360, 0)
-	picker_host.add_child(row)
-	h._hud.add_child(picker_host)
-	picker_host.position = Vector2(500, 150)
-	await h._settle()
-	h._assert_hud("the `Band:` row draws the ward's face and the city-wording fold",
-		_labels_text(picker_host).contains("Greyfen ward"))
-	await h._save("city_picker")
-	picker_host.queue_free()
-
 	# ---- THE ORB: the join offer -----------------------------------------------------------------------
 	var orb_lines: Array = []
 	var orb_record := func(p: Dictionary) -> void: orb_lines.append(String(MAIN_SCRIPT.format_chief_proposal(p).get("line", "")))

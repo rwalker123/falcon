@@ -226,6 +226,33 @@ const GOODS_CLEAR_WIDTH := 52.0
 const GOODS_ICON := 22.0
 const GOODS_DIM_ALPHA := 0.45
 
+# ---- a road ------------------------------------------------------------------
+const ROAD_SUBJECT := "road:"
+const ROAD_SUBJECT_KEY := "road:%d,%d:%d"
+const NEW_ROAD := "New road"
+const STOP_KEEPING := "Stop keeping it"
+const KEEPS_IT := "%s keeps it"
+const NOBODY_KEEPS := "nobody keeps it"
+const BEING_BUILT := "being built"
+## The picked band's column, where another band keeps the road.
+const BUILDING := "building"
+const NOBODY_BUILDING := "nobody is building"
+const TO_KEEP := "to keep it"
+const TO_KEEP_COUNT := "%d to keep it"
+const CONDITION := "Condition"
+const ROAD_SHORT := "Short"
+const REVERTS := "Reverts"
+const REVERTS_NOW := "now"
+const REVERTS_NEXT := "next turn"
+const REVERTS_IN := "in %d turns"
+const SHORT_OF := "short %s"
+const ONE_HAND := "1 hand"
+const MANY_HANDS := "%d hands"
+const SHORT_GOOD := "%s %s"
+const ROAD_STORE_SHORT := "the store is short"
+const GRADE_AGAIN := "Grade it again to take it on."
+const CLAUSE_JOIN := ", "
+
 # ---- a whole kind of work ---------------------------------------------------
 const KIND_SUBJECT := "kind:"
 const STONE := "stone"
@@ -313,7 +340,7 @@ const DOT := 7.0
 ## Panel column widths, as the boards space them.
 const PANEL_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority": 196.0, "improve": 196.0, "crop": 196.0,
 	"keep": 260.0, "places": 150.0,
-	"holds": 268.0, "needs": 300.0, "keeper": 228.0, "who": 228.0}
+	"holds": 268.0, "needs": 300.0, "keeper": 228.0, "who": 228.0, "condition": 228.0}
 ## A herd's rung names are long, and their cost stands beside them.
 const HERD_IMPROVE_WIDTH := 290.0
 ## …and what a column's own controls need, below which the next column goes to the next page.

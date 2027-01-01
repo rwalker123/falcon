@@ -265,7 +265,7 @@ const ROAD_UPKEEP_MATERIAL_CLAUSE_FORMAT := "%s %s"
 ## sim's**: the bill is `upkeepDemand` as published and the keeper count is `upkeepWorkersNeeded`, the
 ## sim's own `ceil` against the same stamped basis. Nothing here is derived, and nothing here is
 ## rounded twice.
-const ROAD_UPKEEP_TIP_FORMAT := "%s work a turn · %d keeper%s"
+const ROAD_UPKEEP_TIP_FORMAT := "%s work a turn · %d hand%s to keep it"
 const ROAD_UPKEEP_PLURAL_SUFFIX := "s"
 
 ## …and the GOODS half of the same bill, on the same hover. **It states BOTH terms, never their
@@ -314,10 +314,10 @@ const ROAD_BONUS_DARK := "dark until upkeep is paid"
 ## something the player can act on: two camps too far apart to deliver to each other can be joined by a road.
 ##
 ## It was authored a slice before it was consumed, and the wording was chosen then to survive that —
-## *links camps up to N tiles apart* describes what the rung does rather than when it starts doing it,
+## *links camps up to N hexes apart* describes what the rung does rather than when it starts doing it,
 ## so the tense did not have to move when the sim caught up. **Keep it that way**: a rung's payoff is
 ## published from the config, so a new rung's line must read correctly with no client edit.
-const ROAD_BONUS_LINK_FORMAT := "links camps up to %d tiles apart"
+const ROAD_BONUS_LINK_FORMAT := "links camps up to %d hexes apart"
 
 # RETIRED — `ROAD_BUYS_NOTHING` (`nothing — a path the animals made`), the sentence a rung buying
 # nothing on every axis used to print (issue #566).
@@ -1372,26 +1372,6 @@ static func ladder_rung_teaching(ladder: Array[Dictionary], knowledge_id: String
 			return catalog_display_name(entry)
 	return ""
 
-# ---- THE LADDER SHEET'S OWN WORDS --------------------------------------------------------------
-#
-# ⛔ **THE ACTION IS NAMED FOR THE BRANCH, NEVER FOR A VERB.** One button per verb does not scale —
-# highways and railways are rungs, not new controls — and a single verb-named button forces ONE
-# refusal string, which cannot answer *"paving is out of reach but railroad is not"*. The action opens
-# the whole branch and every rung carries its own price and its own gate.
-
-## …and the two stable HANDLES a harness reaches those nodes by. **Never by face text**: the action's
-## label is one word a future rung could change, and the card carries no text of its own at all.
-const ROAD_LADDER_ACTION_META := &"road_ladder_action"
-const ROAD_LADDER_META := &"road_ladder"
-## …and the abandon control's own handle, for the same reason: its face is a sentence and a harness
-## that matched on the words would break the day the sentence is reworded.
-const ROAD_LADDER_ABANDON_META := &"road_ladder_abandon"
-
-## …and the sheet's heading, in `HudWorkVocab.RUNG_TRACK_TITLE`'s register because it is the same kind
-## of card one branch over. **`RAISE`, not `TAKE`** — a road is not carried anywhere, and the plant
-## branch's verb read as movement on a surface whose whole subject is a piece of ground.
-const ROAD_LADDER_TITLE := "RAISE IT TO…"
-
 # ---- THE LADDER'S ROWS: ONE LINE EACH, AND THE REST ONE HOVER AWAY ------------------------------
 #
 # ⛔ **A RUNG IS ONE LINE.** The card printed up to SIX per rung — a state word, a price aside, an
@@ -1498,7 +1478,7 @@ const ROAD_LADDER_TIP_TURNS_FORMAT := "%s with this band's builders."
 ## deleted one restated the row, and these state what pressing it would join.
 
 
-const ROAD_LADDER_NO_BUILDERS_ASIDE := "Nobody is building — every worker is busy on a work row. Lower a row's Max or stop working a row to free a builder."
+const ROAD_LADDER_NO_BUILDERS_ASIDE := "Nobody is building: every hand is busy on a work row. Lower a row's Max or stop working a row to free a builder."
 
 ## ⛔ **THE STALL WARNING FOR A ROAD, AND IT IS A ROUTE-ONLY SPELLING FOR ONE REASON: THE NOUN.**
 ## `HudWorkVocab.RUNG_TRACK_STALL_FORMAT` reads *"you have %s — it will stall at about %s"*, and its
@@ -1525,36 +1505,16 @@ const ROAD_LADDER_STALL_BARELY := "the store is short — it will stall almost a
 ## and a hover has the room a 292px row does not.
 const ROAD_LADDER_TIP_SEPARATOR := "\n"
 
-# ---- PUTTING A ROAD DOWN — the undo a BUILT road had nowhere else ------------------------------
+# ---- PUTTING A ROAD DOWN ------------------------------------------------------------------------
 #
-# ⛔ **`unqueue` IS NOT ENOUGH, AND THAT IS WHY THIS ROW EXISTS.** It withdraws a DECLARATION; the
-# moment any work is banked the verb that releases a keeper is `abandon`, which was command-line
-# only — so a road handed to the wrong band could not be taken back from the UI at all. With the band
-# picker above making the keeper a real choice, this is what makes it a reversible one.
+# `unqueue` only withdraws a declaration; once work is banked the verb that releases a keeper is
+# `abandon`.
 
-## The control, at the BOTTOM of the card — under the ladder, because putting a road down is the
-## opposite end of the same decision the rows above it offer. **It names the ACT, not the verb**: the
-## wire word is `abandon`, and *abandon* reads as walking away from the ground rather than as handing
-## back a job.
+## The control on the Work tab's road inspector. It names the act, not the wire verb.
 const ROAD_LADDER_ABANDON_LABEL := "Stop keeping this road"
 
-## …and what it actually does, on the control's own hover. **The rung STAYS** — the sim leaves the
-## meter alone and the ground rots back down at the rung's own rate with nobody keeping it — which is
-## the half a player must know before pressing, since it is not a demolition.
+## Its hover, on the Work tab and on the road's job: the rung stays, and rots back with nobody keeping it.
 const ROAD_LADDER_ABANDON_TOOLTIP := "Stop keeping road · it will decay"
-
-## > ⛔ RETIRED — `ROAD_LADDER_ABANDON_ALSO`, *"…and the foraging your people do on this hex goes down
-## > with it"*. It was true while `abandon <f> <x> <y>` was the only road drop and named a PLACE; the
-## > road's `✕` sends `abandon <f> road <x> <y>` now (`docs/plan_site_crews.md` §2.4), which puts down
-## > the road alone, so the warning would state a consequence the command no longer has.
-
-## ⛔ **THE NAME COLUMN IS NARROWER ON THIS BRANCH, and the wrapping is why.** The shared
-## `HudWorkVocab.RUNG_TRACK_NAME_WIDTH` (150px) leaves 142px of a 292px card for the value, and
-## `300 work · needs Roadbuilding` does not fit in it — the row clipped, which was half of why the
-## card read badly. Route rung names are short (`Paved Road` is the longest the shipped ladder holds),
-## so the column gives the width back to the face. It rides the ROW rather than widening
-## `build_track`'s signature: the plant and animal tracks want the wider name column they have.
-const ROAD_LADDER_NAME_WIDTH := 96.0
 
 # ---- THE GATES: A SHORT FORM FOR THE ROW, A SENTENCE FOR THE HOVER -----------------------------
 #

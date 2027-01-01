@@ -3,9 +3,6 @@ class_name HudWorkVocab
 ## Band/City WORK-board + zone vocabulary — the work sections, zone chrome, People/Workforce
 ## bars, standing-role cards, the allocation sections and the inspector strip.
 
-# Leading label on the assign controls' band-picker dropdown ("which band supplies the workers").
-const BAND_PICKER_LABEL := "Band:"
-
 # Worker-stepper row chrome: the fixed-width −/+ buttons, the centered count column,
 # and the row separation.
 const WORKER_STEPPER_BUTTON_WIDTH := 28.0

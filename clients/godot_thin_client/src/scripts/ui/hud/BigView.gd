@@ -202,6 +202,8 @@ func _patch_links(row: HBoxContainer, entries: Array, size_px: int, word_key: St
 		button.plain = button.plain or (entry.has("chosen") and not button.marked)
 		button.tooltip_text = String(entry.get("tooltip", ""))
 		var ink := LookStyle.INK if button.marked or word_key != "text" else LookStyle.QUIET
+		if entry.get("tone", LookStyle.Tone.QUIET) == LookStyle.Tone.DANGER:
+			ink = LookStyle.DANGER
 		for colour in ["font_color", "font_hover_color", "font_disabled_color", "font_pressed_color"]:
 			if refused:
 				button.remove_theme_color_override(colour)
@@ -528,12 +530,13 @@ func _fill_painting(root: Control, data: Dictionary, width: float) -> void:
 func _fill_improve(root: Control, data: Dictionary) -> void:
 	_title(root, String(data["title"]))
 	var rows: Array = data["rows"]
-	var box := _part(root, "Rows", func() -> Control: return _stack(0)) as VBoxContainer
+	var box := _part(root, "Rows", func() -> Control: return _stack(J.ROW_GAP)) as VBoxContainer
 	_trim(box, rows.size())
 	for index in rows.size():
 		if index >= box.get_child_count():
 			var line := _row("Line", J.ROW_GAP * 2)
-			line.custom_minimum_size.y = J.IMPROVE_ROW
+			# The gap keeps a row of several lines off the next one.
+			line.custom_minimum_size.y = J.IMPROVE_ROW - J.ROW_GAP
 			line.add_child(Dot.new())
 			for cell_width in [J.IMPROVE_NAME_WIDTH, J.IMPROVE_PAYS_WIDTH]:
 				line.add_child(_improve_cell(cell_width))
@@ -549,6 +552,8 @@ func _fill_improve(root: Control, data: Dictionary) -> void:
 		var row: Dictionary = rows[index]
 		var line := box.get_child(index)
 		(line.get_child(0) as Dot).set_current(bool(row["current"]))
+		_mark_meta(line, HudWorkVocab.RUNG_TRACK_RUNG_META, row.get("rung", ""), row.has("rung"))
+		_mark_meta(line, HudWorkVocab.RUNG_TRACK_STATE_META, row.get("state", ""), row.has("state"))
 		var tip := String(row["tooltip"])
 		var cost := line.get_child(3) as VBoxContainer
 		var asides: Array = row["asides"]

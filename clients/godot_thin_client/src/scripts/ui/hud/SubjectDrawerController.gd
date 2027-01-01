@@ -49,7 +49,7 @@ var _topbar: FactionReadouts = null
 # Roster/emptiness reads (`tile_contents_unseen`) + the vitals row's `selected_terrain_label`.
 var _selectioncard: SelectionCardController = null
 # The compose half's herd drawer-action fill (`build_herd_drawer_actions`), the land card's doors
-# (`open_door` / `open_door_meta` / the gates and standing facts) 
+# (`open_door` / the gates and standing facts)
 # and the per-snapshot sheet refresh (`note_job_data`).
 var _drawercompose: DrawerComposeController = null
 # The band/city panel: the player-band fork (`has_panel` / `render_band`), the flat host's three zone
@@ -399,10 +399,8 @@ func _wire_doors() -> void:
         _tile_detail.meta_hover_started.connect(_on_door_hover_started)
         _tile_detail.meta_hover_ended.connect(_on_door_hover_ended)
         _tile_detail.resized.connect(_on_detail_resized)
-    if _drawercompose != null:
-        _drawercompose.door_selection_changed.connect(_on_door_selection_changed)
 
-## Write the held lines through the renderer with the current hover and selected doors. The markup diff
+## Write the held lines through the renderer with the current hovered door. The markup diff
 ## (`_tile_detail_lines_cache`) skips an identical string, and the `.text` reset it avoids is also the
 ## one that can make the label fire a hover-ended under a still cursor, which `_writing_markup` ignores.
 func _apply_land_markup() -> void:
@@ -443,7 +441,6 @@ func _apply_land_markup_guarded() -> void:
     if _marks_inline:
         _land_ctx.fill_width = 0.0
     _land_ctx.hovered_door = _hovered_door
-    _land_ctx.selected_door = _drawercompose.open_door_meta()
     _land_ctx.door_tooltips.clear()
     _write_land_markup(_flush_markup())
     # ⛔ **THE MARK COLUMN IS CHECKED AFTER THE RENDER**, one frame later (see `_verify_mark_column`).
@@ -610,7 +607,7 @@ func _on_door_clicked(meta: Variant) -> void:
     var payload := String(meta)
     if not payload.begins_with(HudDisclosureVocab.DOOR_META_PREFIX):
         return
-    _drawercompose.open_door(payload, _tile_detail)
+    _drawercompose.open_door(payload)
 
 func _on_door_hover_started(meta: Variant) -> void:
     var payload := String(meta)
@@ -639,12 +636,6 @@ func _clear_hover_if_still_ended(payload: String) -> void:
     _pending_hover_clear = ""
     if _hovered_door == payload:
         _hovered_door = ""
-        _apply_land_markup()
-
-## A land sheet opened or closed: the selected wash follows. Only the land card carries doors.
-func _on_door_selection_changed() -> void:
-    # A lit battle row keeps the land card in the drawer: the battle itself is its own panel.
-    if _selection.subject() == HudSelectionState.SUBJECT_LAND or _selection.subject() == HudSelectionState.SUBJECT_BATTLE:
         _apply_land_markup()
 
 ## How many times the land markup was actually rewritten (the harness asserts a repeated ended -> started

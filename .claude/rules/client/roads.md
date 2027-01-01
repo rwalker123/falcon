@@ -24,7 +24,7 @@ here are its traps, arriving one layer out.
 | `ui/TerrainRenderer.gd` → the `ROAD_*` family + `_pack_road_texel` | Builds the per-hex **`road_map`** splatmap (RGBA8: R connection mask / G rung index / B build fraction / A flags) inside `rebuild_shader_maps`, derived client-side from `MapView.road_tile_lookup` — there is no road mask on the wire and none is wanted, a road row being per-TILE with computable neighbours. Also binds the `road_tex` array and pushes the `roads` config block's uniforms, including `road_at_risk_color` read LIVE off `HudStyle.DANGER` so a theme swap is picked up. `_road_tile_known` is the fog gate, reproducing the retired `AnnotationRenderer._road_tile_known` exactly |
 | `ui/hud/RungLadder.gd` → `route_track` / `build_track`'s `title` (a locked row is a disabled button reading `🔒 Roadbuilding`: `labor-ui.md` → "EVERY LADDER CARD'S RUNGS ARE BUTTONS") | **THE ROUTE BRANCH'S ROW PRODUCER, a SIBLING of `track` and never a widening of it** — `track` takes a labor `kind` and a wire source dict, and a road has neither. It emits `track`'s own `ROW_*` shape so the RENDERER is shared (`build_track` gained one optional heading argument and nothing else), walks `HudRouteVocab.route_ladder`'s ordered catalog, and owns the branch's seventh state, `STATE_UNORDERED` — the rung nobody declares. Its private leaves are `_route_meter_clause` (the meter, on the row DIRECTLY above the standing rung and no other), `_route_pile` / `_route_stall_clause` (the pile and its shortfall, through the SHARED `_build_price_asides`). ⛔ **The STANDING bill is on the row's HOVER (`_route_tooltip`), not on a `hold_asides` leaf** — `route_track` leaves `ROW_HOLD_ASIDES_KEY` empty on every row, deliberately: the plant and animal branches' `_hold_price_asides` reads a prefixed forecast SOURCE dict, and a road is not one |
 | `ui/hud/RungGates.gd` → `route_gates` / `route_knowledge_reason` | **THE ROUTE ARM of the shared gate layer**, keyed **RUNG KEY** rather than verb (two route rungs declare none, so a verb-keyed table cannot tell `path` from `trail`). Four gates in reading order — the ground, the un-orderable rung, the craft, the keeper — each carrying its own remedy. The craft's NAME is threaded in as a `{knowledge_id: display_name}` parameter off the ladder's knowledge roster, never a table here; its REMEDY is the rung whose `earns_knowledge` names that craft, **looked up through `HudRouteVocab.ladder_rung_teaching` and never inferred from `requires_rung`** |
-| `ui/hud/DrawerComposeController.gd` → the road door (`open_door` / `_open_road_ladder`) | The tile card's `Road` row is the door to the ladder `PopupPanel` (`_open_road_ladder` / `_emit_road_improvement` / `_ensure_road_ladder` / `_road_ladder_anchor_rect` / `_dismiss_road_ladder`), anchored under `%TileDetail`. It emits `road_improvement_requested`, which `HudLayer` relays straight onto `improvement_requested`, and `road_abandon_requested`, which it relays onto `abandon_requested` — both with **no** optimistic overlay write. `_fill_road_ladder` is the card's re-render seam (the band picker calls it) and `_default_road_band` decides which band it opens on. The card's open state + index are what the Road row's selected wash follows (`open_door_meta`; `popup_hide` announces a close) |
+| `ui/hud/DrawerComposeController.gd` → the road's job (`open_road_job` / `road_facts` / `road_build` / `road_stop`) | The tile card's `Road` row and the panel's road column open the road's job (`land-panel.md` → "A road's job"). It emits `road_improvement_requested`, which `HudLayer` relays onto `improvement_requested`, and `road_abandon_requested`, relayed onto `abandon_requested`, both with **no** optimistic overlay write; a tribe's pick goes out as `tribe_command_requested`. `_default_road_band` / `_default_road_tribe` decide who it opens on |
 | `ui/hud/BandPanelController.gd` → the `_roadwork_roster_*` family | **THE ROADWORK ROSTER** — `_roadwork_roster_models` (the `has_keeper`-before-`keeper_band_id` filter, the distance/bearing locator, the stable nearest-first sort), `_roadwork_roster_unseen` (case 2, off the cohort's published `roadwork_demand` and never a sum of the fog-filtered rows), `_build_roadwork_roster_block` / `_row` / `_abandon_button`. It emits its OWN `road_abandon_requested`, relayed by `HudLayer` onto `abandon_requested` — the same path the drawer's button takes, never a second builder. It lists EVERY road the band keeps, as blocks of the Work zone's flow |
 | `ui/hud/hud_work_vocab.gd` → the `ROADWORK_ROSTER_*` family | The roster's words and metas. They live here rather than in `HudRouteVocab` because the Work zone's vocabulary belongs beside the two blocks the roster shares that zone with |
 | `ui/hud/SourceForecast.gd` → `compass_bearing` + `COMPASS_*` | The roster's 8-point bearing, beside `hex_distance_wrapped` and using the same private wrap-aware column delta. **Taken in DRAWN space** (`sqrt(3)` across a column, `1.5` down a row) — an angle off raw offset coordinates skews every diagonal by up to a whole sector |
@@ -372,7 +372,7 @@ Two clauses, each off a published field:
   because the PATH lights nothing even with its (interpolated) bill paid in full.
 - **the link span, and it is a LIVE effect as of slice 13b.** `balance_supply_networks` forms a
   supply link at `distance <= max(reach_tiles, the weakest tile of the run)`, so *links camps up to N
-  tiles apart* states something the player can act on: two camps too far apart to deliver to each
+  hexes apart* states something the player can act on: two camps too far apart to deliver to each
   other can be joined by a road. The line was authored a slice before the sim consumed the field, and its
   wording was chosen to survive that — it says what the rung **does**, never when it starts doing it,
   so the tense did not have to move when the sim caught up. **Keep it tense-neutral**: a rung's payoff
@@ -763,13 +763,7 @@ legs of a declared build and no road publishes one.
 > other leads with a price, and the tile card's `Road` line one block up already states the same
 > percentage — so repeating it beside a price is duplication rather than a second reading.
 >
-> ⛔ **AND THE NAME COLUMN IS NARROWER ON THIS BRANCH** (`ROAD_LADDER_NAME_WIDTH`, 96px against the
-> shared 150px). At the shared width the value column is 142px of a 292px card and
-> `300 work · needs Roadbuilding` does not fit — the row clipped, which was half of why the card read
-> badly. It rides the ROW (`ROW_NAME_WIDTH_KEY`) rather than widening `build_track`'s signature,
-> because the plant and animal tracks want the wider column they have.
-
-> #### ⛔ THE SEVENTH STATE — `STATE_UNORDERED`, and only the route branch can produce it
+#### ⛔ THE SEVENTH STATE — `STATE_UNORDERED`, and only the route branch can produce it
 >
 > A route rung may declare NO verb: the path and the trail above it are worn in by traffic and
 > nobody orders them. `locked` is a lie in the one direction that matters — it reads *you may not*,
@@ -788,38 +782,24 @@ distance adds, then every refusal. The price line renders **only where the rung 
 rung that is free to hold it would restate the face and add nothing, and a line that says nothing is
 what this cut removed.
 
-### ⛔ THE PLAYER CHOOSES WHO KEEPS IT — a `Band:` picker at the TOP of the card
+### ⛔ THE PLAYER CHOOSES WHO KEEPS IT: the job's `Who`
 
-The acting band was `DrawerComposeController._resolve_assign_band()` alone — **whichever band the
-left panel happened to be showing** — and there was no picker at all. A tile graded while reading
-Band 3's page became Band 3's job for good, and the player never made that decision. **It is the same
-defect `_band_working_source` was written to close for the compose sheet**; roads escaped it because
-a road has no work row to infer an owner from, and there is no third option: `grade` / `pave` carry a
-band token that IS the keeper, so somebody has to be named out loud.
+`grade` / `pave` carry a band token that IS the keeper, and a road has no work row to infer an owner
+from, so the player names somebody. Left to whichever band the dock happens to show, a tile graded
+from Band 3's page would be Band 3's job for good.
 
-- **A field row ABOVE `RAISE IT TO…`**, built with `HudWidgets.build_field_key` +
-  `build_option_picker` through the compose sheet's own `_build_band_picker` — so `Band:` here and
-  `Band:` there line their value controls up at one declared key width and cannot drift
-  (`labor-ui.md` → "The compose sheet's FIELD ROWS are one family"). Who keeps it is decided before
-  which rung, and every row below reads differently once it moves.
-- **The options are the player's bands in ROSTER order**, named through this client's one band-naming
-  rule, so a band here and the same band on the dock cannot be called two different things.
+- **The road's job lists every band and tribe** with its free hands and distance; the panel's column
+  names the pick, headed `Kept by` when the pick is the keeper and `Who` otherwise.
 - **THE DEFAULT IS THE NEAREST BAND**, wrap-aware (`SourceForecast.hex_distance_wrapped`), and the
-  reason is a PRICE rather than a convenience: distance multiplies **both** the build pile and the
-  standing bill (`keeper_remoteness`), so the nearest band is also the cheapest keeper this road can
-  have — the one a player would have picked anyway. First in roster order wins a tie, so the default
-  is deterministic; a band the grid cannot place is skipped rather than counted as distance zero.
-- ⛔ **EXCEPT WHERE THE ROAD ALREADY HAS A KEEPER IN THE PLAYER'S ROSTER — THEN IT IS THE KEEPER.**
-  Re-issuing on a road you already keep is the ordinary case (trail → dirt → paved), and defaulting
-  away from the keeper would open the card on a rung the sim refuses outright (*another band keeps
-  it*) — a card greying its own live row on the frame it appears.
-- ⛔ **A PICK RE-RENDERS THE ROWS IN PLACE AND MUST NOT CLOSE THE CARD.** `_fill_road_ladder` refills
-  the same Window; `popup()` is the OPEN's business alone. Every gate on the track is resolved against
-  the acting band (`RungGates.route_gates(…, band, keeper_label)`) and the turns estimate is priced at
-  that band's own road builders, so a row left standing after a pick would offer a rung the newly
-  chosen band cannot have, at a pace it cannot keep.
-- **The `pick a band` gate did not become dead.** It fires where the player holds no bands at all,
-  which is also the state in which the picker is not drawn — an empty selector states nothing.
+  reason is a PRICE: distance multiplies **both** the build pile and the standing bill
+  (`keeper_remoteness`). First in roster order wins a tie; a band the grid cannot place is skipped
+  rather than counted as distance zero.
+- ⛔ **EXCEPT WHERE THE ROAD ALREADY HAS A KEEPER IN THE PLAYER'S ROSTER: THEN IT IS THE KEEPER.**
+  Defaulting away from it would open the job on a rung the sim refuses (*another band keeps it*).
+- **A pick re-renders the job in place.** Every gate on the track is resolved against the picked band
+  (`RungGates.route_gates(…, band, keeper_label)`) and the turns estimate is priced at that band's own
+  road builders.
+- **`pick a band`** fires where the player holds no bands at all.
 
 ### ⛔ THE ROW SAYS HOW LONG, AND THE CREW IS THE ACTING BAND'S
 
@@ -827,11 +807,8 @@ band token that IS the keeper, so somebody has to be named out loud.
 other build surface in the game states a turns estimate. `route_track` had carried
 `ROW_TURNS_KEY: BUILD_TURNS_NO_ESTIMATE` on every row since the branch shipped; it is filled now.
 
-- **ON A BUILDABLE ROW IT RIDES THE FACE** (`300 work · ≈105 turns`, `HudWorkVocab.RUNG_TRACK_COST_FORMAT`),
-  **and on a REFUSED one it rides the HOVER**. The face holds one clause beside the price and on a
-  refused rung that clause is the refusal; `300 work · ≈300 turns · needs Roadbuilding` is exactly the
-  wordiness this card was cut down from. A rung a player plans toward is still one they can plan
-  against, which is what the hover line is for.
+- **It stands under the price** on an open rung and a refused one alike (`about 105 turns`), after the
+  refusal where there is one: a rung a player plans toward is one they can plan against.
 - ⛔ **IT IS THE CLOSED FORM'S OWN SUPPLY SEAM, NOT A SECOND ESTIMATOR.**
   `SourceForecast.pool_work_supply` is precisely what `build_turns_at` divides by, so a road and a
   Cultivate are paced by one expression. `build_turns_at` ITSELF cannot be reused: it reads its cost,
@@ -859,8 +836,9 @@ other build surface in the game states a turns estimate. `route_track` had carri
 - **The remoteness multiple is quoted apart from the estimate**, as it is from the price: folding it
   in would put a copy of the sim's pricing formula here.
 - ⛔ **ZERO BUILDERS IS AN ANSWER, NOT AN ABSENCE.** With no spare hands the row states its price
-  bare and the aside beneath it reads `Nobody is building — every worker is busy on a work row. Lower a row's Max or stop working a row to free a builder.`
-  (`ROAD_LADDER_NO_BUILDERS_ASIDE`, `build_aside`, in the warn ink) — a blank column where every other row states a duration reads as a
+  bare, the panel's `Hands` column reads `nobody is building`, and the big view's notes read
+  `Nobody is building: every hand is busy on a work row. Lower a row's Max or stop working a row to
+  free a builder.` (`ROAD_LADDER_NO_BUILDERS_ASIDE`, in the danger ink) — a blank column where every other row states a duration reads as a
   client that failed to work it out. **And the rung stays orderable**: declaring a road with no hands
   free is a legal, ordinary act (the build waits for them), so this is a note and never a gate.
 - ⛔ **NO FALLBACK ANYWHERE, IN EITHER READER.** A missing or zero rate answers
@@ -885,7 +863,7 @@ other build surface in the game states a turns estimate. `route_track` had carri
 >
 > **`RungLadder.route_track` therefore takes `kit_gear_by_rung`, a `{rung_key: gear}` map, not one
 > term for the card.** One answer spent on four rows quotes the paving kit's uplift on the `grade`
-> beneath it — an uplift the sim pays nothing for. `DrawerComposeController._road_ladder_kit_gear`
+> beneath it — an uplift the sim pays nothing for. `DrawerComposeController._road_kit_gear`
 > builds the map, one `build_kit_for_branch` + `build_gear` per catalog rung, so a band with no build
 > declared is still quoted the tool the roster will hand it when the press lands.
 >
@@ -1098,19 +1076,18 @@ field) and hands it over. **Do not teach the leaf to join a road to the catalog 
 `RungLadder` needs no threading: `_route_turns` is already handed the catalog ENTRY it is pricing, so
 it reads `catalog_build_work_per_worker_turn` directly.
 
-### ⛔ AND A ROAD CAN BE PUT DOWN AGAIN — the abandon row at the BOTTOM
+### ⛔ AND A ROAD CAN BE PUT DOWN AGAIN: `Stop keeping it` on the job's heading
 
-The picker above makes the keeper a choice; this is what makes it a reversible one. `unqueue`
-(the crew chip's stop) withdraws a DECLARATION and is wired up, but **once any work is banked the verb that releases a
-keeper is `abandon`**, which was command-line only — so a road handed to the wrong band could not be
-taken back from the UI at all.
+The picker makes the keeper a choice; this makes it a reversible one. `unqueue` (the crew chip's
+stop) withdraws a DECLARATION, but **once any work is banked the verb that releases a keeper is
+`abandon`**.
 
 - **Offered ONLY where the keeper is in the player's roster.** A road nobody keeps has nothing to put
   down and a road another people keeps is not yours to drop; in both cases the control would emit a
   command the sim refuses, which is the shape the ladder's own gated rows exist to avoid.
 - **It emits `abandon <faction> road <x> <y>`** through `road_abandon_requested` → `HudLayer.abandon_requested`
   → `Main.format_abandon`, written beside `format_unqueue`, which is its sibling and the shape it was
-  copied from. **The press closes the card before it emits**, the rung presses' own rule.
+  copied from. The verb leaves the heading once pressed, until the next snapshot.
 - **It carries NO band token**, unlike `grade` / `pave` — see below.
 
 > #### ⛔ IT NAMES THE ROAD, AND ONLY THE ROAD (`docs/plan_site_crews.md` §2.4)
@@ -1219,35 +1196,25 @@ branch earns) and a dangling *"keep a  carrying traffic"* being worse than a hea
 
 ### Where the door sits, and what decides that it is there at all
 
-**THE `Road` READOUT ROW IS THE DOOR.** There is no `Road ▸` button and no `%RoadLadderControls`: the
-key and value cells of each road's `Road` row are one `[url=door:road:<index>]` run and the value ends
-in the trailing worker figure, dim because no crew rides a road (`selection-card.md` → "THE LAND CARD'S ROWS ARE THE DOORS"). A hex with two roads has
-two `Road` rows, each a door for ITS index in `DrawerComposeController._tile_roads`, which is why doors
-are registered by line index rather than by row key. Pressing one opens the ladder card on that index
-through `_open_road_ladder`, hung under `%TileDetail`; while the card is open that row wears the
-selected wash and dismissing it by any route (a pick, Esc, a click outside) takes it down.
+**THE `Road` READOUT ROW IS THE DOOR**, as the panel's road column is. The key and value cells of
+each road's `Road` row are one `[url=door:road:<index>]` run (`selection-card.md` → "THE LAND CARD'S
+ROWS ARE THE DOORS"). A hex with two roads has two `Road` rows, each a door for ITS index in
+`DrawerComposeController._tile_roads`, which is why doors are registered by line index rather than by
+row key. Either door opens the road's job on that index (`open_road_job`).
 
 **IT IS SHAPED LIKE A PLAIN ACTION, NOT LIKE FORAGE OR HUNT.** Those open a COMPOSE sheet because
 they take a worker count; `grade` / `pave` take none and a trailing count is a parse error — they
 DECLARE, and the sim staffs the road from the band's road crew.
 
-⛔ **IT APPEARS EXACTLY WHERE THE `Road` READOUT ROW APPEARS** — a tile carrying a road — and the
-**GATING is carried by the ROWS INSIDE the ladder**, each disabled with its own reason, and never by
-hiding the door: a branch a player cannot climb today is still a branch they must be able to read and
-plan against. The road readout still renders LAST on the card, which is also what keeps its door the
-bottom row.
-
-**THE CARD IS A `PopupPanel`, the destination track's own idiom.** The selection card is
-height-capped and scrolls internally, so a ladder drawn as a block would push the card's own rows out
-of view on the frame it opened; a Window changes no layout at all. Its CONTENT is rebuilt per open
-and never patched — the rung, the meter, the knowledge and the acting band all move per snapshot —
-while the panel node is reused because a Window is expensive.
+⛔ **IT APPEARS EXACTLY WHERE THE `Road` READOUT ROW APPEARS**, on a tile carrying a road, and the
+**gating is carried by the rows inside the ladder**, each stating its own reason, never by hiding the
+door: a branch a player cannot climb today is one they must be able to read and plan against.
 
 ### The words
 
 `buys`, `lost between bands` / `lost hauling`, `lights its tiles` and `links N tiles out` are retired
 from every road surface, row and hover alike. What the branch says now is
-**`you can see along it`** and **`links camps up to 10 tiles apart`** — and a payoff needs no label,
+**`you can see along it`** and **`links camps up to 10 hexes apart`** — and a payoff needs no label,
 because a benefit already reads as one.
 
 ### Remoteness is STATED, never multiplied
@@ -1284,22 +1251,19 @@ therefore carries no `pending_entity` — the same shape as the `extend_pen` rel
 ### Tests
 
 `ui_preview`'s `land_readouts` chapter carries **six frames** and the claims a picture cannot make,
-driven through the REAL action and the REAL formatter. Read as a set they are the argument the
-feature exists to make: `road_ladder_gated` (a path, with every rung above it refused and each for
-its own reason — nothing on it pressable), `road_ladder_grade` (the same branch one rung up with
-Roadbuilding learned: `grade` OPEN, priced, DATED and pressable, under a `Band:` picker),
-`road_ladder_no_builders` (that same live row with no spare hands — the price bare and the note
-beneath it), `road_ladder_pave` (the top rung on a REMOTE dirt road, quoting the base price with the
-multiple as its own clause, and offering the abandon row because the road is already this band's),
-`road_ladder_other_keeper` (a dirt road **a second band keeps** — the card OPENS on that keeper with
-the rung live, then the picker is driven to the actor and the same rung goes refused and NAMES the
-keeper, in place) and `road_ladder_no_keeper` (the same road with no band on the roster at all — the
-top rung refused, and refused for that reason ALONE).
+driven through the REAL action and the REAL formatter, each on the job's big view:
+`road_ladder_gated` (a path, every rung above it refused for its own reason), `road_ladder_grade`
+(one rung up with Roadbuilding learned: `grade` open, priced and dated), `road_ladder_no_builders`
+(that row with no spare hands), `road_ladder_pave` (the top rung on a REMOTE dirt road, with
+`Stop keeping it` because the road is this band's), `road_ladder_other_keeper` (a dirt road **a
+second band keeps**: the job opens on that keeper with the rung live, then a pick of the actor
+refuses it and NAMES the keeper) and `road_ladder_no_keeper` (no band on the roster: refused for that
+reason alone). `job_road` covers the job's own states.
 
 **`road_ladder_other_keeper` IS NOW THE PICKER'S OWN CLAIM AS WELL AS THE GATE'S**, and it had to
 become one: with the keeper as the default, the *another band keeps it* refusal is unreachable until
-the player moves the picker. Driving it (`item_selected.emit`, which is what a click does) asserts the
-default, the re-render, the card surviving it, and the gate — in that order, on one frame.
+the player moves the pick. Driving it (`LookChoices.picked`, which is what a click does) asserts the
+default, the re-render, the job surviving it, and the gate — in that order, on one frame.
 
 **The turns figures are written out and each one is a claim about a different term.** `≈105 turns` is
 `ceil(300 × 0.7 / 2)` — a row quoting the whole price would say `150`; `≈400 turns` is `ceil(800 / 2)`
@@ -1375,8 +1339,8 @@ loud — and issuing the verb declares the job and names the keeper in the same 
 
 **An absent band is a REFUSAL, not a default.** `IMPROVEMENT_NO_BAND` builds no line, because a road
 with nobody on the hook is not a road the sim will accept and guessing one would commit somebody
-else's people to a standing bill. **Which band the token names is the PLAYER'S choice** — see the
-`Band:` picker above.
+else's people to a standing bill. **Which band the token names is the PLAYER'S choice**: see the job's
+`Who` above.
 
 ⛔ **AND `abandon` NAMES NO BAND, WHICH IS THE OTHER HALF OF THE SAME CONTRAST.** `Main.format_abandon`
 emits `abandon <faction> road <x> <y>`: the road form puts down that road and nothing else. A builder that helpfully added a band token there would be inventing grammar, and one

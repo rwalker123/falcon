@@ -158,13 +158,12 @@ const ROAD_VERB_RUNGS := {
 	"pave": "route:paved_road",
 }
 
-# ---- the `Band:` picker ----------------------------------------------------------------------------
-## The fold is the LAST ENTRY of the pulldown, in these words, on the `Band:` row and the Production strip alike.
+# ---- the band picker -------------------------------------------------------------------------------
+## The fold, in these words, on a job's `Who` and the Production strip alike.
 const PICKER_FOLD_SHOW_ENTRY := "Show bands under their tribes"
 const PICKER_FOLD_HIDE_ENTRY := "Fold bands into their tribes"
 const PICKER_MEMBER_INDENT := 1
 const PICKER_TRIBE_LABEL_FORMAT := "%s"
-const PICKER_META := "tribe_band_picker"
 
 ## Set on the band handed to `ProductionController.launch` when the `\u2692` was pressed on the tribe's page.
 const OPEN_TRIBE_KEY := "open_tribe_entry"

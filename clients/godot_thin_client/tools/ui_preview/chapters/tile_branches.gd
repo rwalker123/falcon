@@ -614,9 +614,9 @@ func _foot_stack_exists() -> bool:
 			"TileBranchControls", "RoadLadderControls"]:
 		if h._hud.find_child(name, true, false) != null:
 			return true
-	return not _collect_meta(h._hud, HudRouteVocab.ROAD_LADDER_ACTION_META, []).is_empty()
+	return false
 
-## The wash, hover and selected claims, on the Sacred site and store doors (the rows of this chapter's card).
+## The hover wash claims, on the Sacred site and store doors (the rows of this chapter's card).
 func _door_state_claims() -> void:
 	# A pit on the hex, so the store has a row of its own to wash and mark.
 	var pit := [_improvement_row(STORES_BRANCH, "food_stores:storage_pit")]
@@ -630,8 +630,7 @@ func _door_state_claims() -> void:
 	var drawer = h._hud._drawer
 	# -- at rest: no wash anywhere
 	h._assert_hud("at rest no door row wears a wash",
-		DoorQ.washed(h._hud, HudStyle.DOOR_HOVER_WASH_HEX).is_empty()
-			and DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX).is_empty())
+		DoorQ.washed(h._hud, HudStyle.DOOR_HOVER_WASH_HEX).is_empty())
 	DoorQ.assert_marks(h, "tile_branches", [ancestors, stores])
 	# -- hover: starts washes that row on BOTH cells and only that row; ended clears it
 	h._hud.tile_detail.meta_hover_started.emit(meta_a)
@@ -660,12 +659,11 @@ func _door_state_claims() -> void:
 			and DoorQ.washed(h._hud, HudStyle.DOOR_HOVER_WASH_HEX) == [meta_a])
 	h._hud.tile_detail.meta_hover_ended.emit(meta_a)
 	await h._settle()
-	# -- a press opens that row's job, and washes nothing: the job itself says what is open
+	# -- a press opens that row's job
 	DoorQ.press(h._hud, ancestors)
 	await h._settle()
-	h._assert_hud("the first door opens its job with no selected wash (%s)" % h._hud._jobs.subject_key(),
-		h._hud._jobs.subject_key() == _job_key(BELIEF_BRANCH)
-			and DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX).is_empty())
+	h._assert_hud("the first door opens its job (%s)" % h._hud._jobs.subject_key(),
+		h._hud._jobs.subject_key() == _job_key(BELIEF_BRANCH))
 	await h._save("tile_branches_door_selected")
 	DoorQ.press(h._hud, stores)
 	await h._settle()

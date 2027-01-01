@@ -798,7 +798,7 @@ func _ready() -> void:
     _bandorders.band_order_requested.connect(
         func(payload: Dictionary) -> void: band_order_requested.emit(payload))
     _drawercompose = DrawerComposeController.new(
-        _compose, _band_labor, _selection, _topbar, _selectioncard, self,
+        _compose, _band_labor, _selection, _topbar, _selectioncard,
         herd_assign_controls,
         _resolve_assign_band, _herd_label_for_id, _emit_assign_labor)
     # A priority mark / `Stop working here` from a source sheet go straight out (#871): live on the
@@ -806,12 +806,12 @@ func _ready() -> void:
     _drawercompose.work_priority_requested.connect(
         func(payload: Dictionary) -> void: work_priority_requested.emit(payload))
     _drawercompose.stop_labor_requested.connect(_on_stop_labor_requested)
-    # **A TILE IMPROVEMENT'S FIRST BUILD goes straight out** after its no-limit crew line, like the road ladder's declaration below.
+    # **A TILE IMPROVEMENT'S FIRST BUILD goes straight out** after its no-limit crew line, like a road's declaration below.
     _drawercompose.tile_improvement_requested.connect(
         func(payload: Dictionary) -> void: improvement_requested.emit(payload))
     # **STOP BUILDING, FROM A SITE'S OWN SHEET** rides the work row chip's relay, so the optimistic half
     # (`record_pending_unqueue`) is written once whichever control ended the build.
-    # **THE ROAD LADDER'S DECLARATION GOES STRAIGHT OUT — no optimistic overlay write.**
+    # **A ROAD'S DECLARATION GOES STRAIGHT OUT — no optimistic overlay write.**
     # `_on_work_row_improvement_requested` records a pending LABOR ROW before it relays, which is
     # right for a `⌃` on the work board; a road has no work row, so there is nothing to record and
     # nothing a failed send would have to roll back. Same shape as the `extend_pen` relay below.
@@ -823,12 +823,6 @@ func _ready() -> void:
     # labor row to shadow, so a failed send has nothing to roll back.
     _drawercompose.road_abandon_requested.connect(
         func(payload: Dictionary) -> void: abandon_requested.emit(payload))
-    # **THE COMPOSE SHEET ASKS FOR THE WORK TAB; THE PANEL IS REACHED ONLY FROM HERE** (§4.7a ①).
-    # `_bandpanel` is constructed BELOW this line, so the relay is a lambda rather than a direct
-    # connection to its method — by the time a link can be clicked it is populated, which is the same
-    # lazy binding the `verb_pick_cancelled` relay below takes for the same reason.
-    _drawercompose.work_tab_requested.connect(
-        func(band_entity: int) -> void: _bandpanel.show_work_tab(band_entity))
     _targeting = TargetingController.new(
         _band_labor, _drawercompose, self, _resolve_assign_band, _after_pending_change)
     _targeting.targeting_changed.connect(func(info: Dictionary) -> void: targeting_changed.emit(info))
@@ -934,7 +928,7 @@ func _ready() -> void:
         func(x: int, y: int) -> void: alert_focus_requested.emit(x, y))
     _bandpanel.belief_place_show_requested.connect(
         func(x: int, y: int, holder: int) -> void: belief_place_show_requested.emit(x, y, holder))
-    # **THE ROADWORK ROSTER'S `✕`, ONTO THE SAME `abandon` THE ROAD LADDER'S BUTTON TAKES** (arc
+    # **THE ROADWORK ROSTER'S `✕`, ONTO THE SAME `abandon` A ROAD'S JOB SENDS** (arc
     # #532). Two emitters, one relay target and one `Main.format_abandon` — a second command path
     # would be a second place for the verb's grammar to drift. No optimistic write, for the reason
     # the drawer's relay above states: a road has no labor row to shadow.
@@ -1252,7 +1246,6 @@ func _ready() -> void:
         "drawer": _drawer, "drawercompose": _drawercompose, "bandpanel": _bandpanel,
         "banddetail": _banddetail, "camp": _camp_story, "battles": _battles, "targeting": _targeting,
         "tile_panel": tile_panel, "dock": left_dock_region})
-    _drawercompose.door_selection_changed.connect(_landpanel.request_refresh)
     # THE ONE-JOB PANEL: a job fills the land panel, and its big view stands over the map.
     _jobs = JobController.new()
     _jobs.setup({"hud": self, "layout": _layout, "selection": _selection, "drawercompose": _drawercompose,
@@ -1263,6 +1256,7 @@ func _ready() -> void:
     _drawercompose.herd_job_requested.connect(_jobs.open_herd)
     _drawercompose.patch_job_requested.connect(_jobs.open)
     _drawercompose.tile_job_requested.connect(_jobs.open)
+    _drawercompose.road_job_requested.connect(_jobs.open)
     _bandorders.order_sheet_requested.connect(_jobs.open_kind)
     _jobs.hex_wanted.connect(func() -> void: selection_in_sight_requested.emit())
     # A map pick needs the map the big view covers; the job itself stays in the bottom panel.

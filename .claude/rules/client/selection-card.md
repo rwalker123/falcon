@@ -199,13 +199,13 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
       foot buttons (`Assign harvesters ▸`, `Assign foresters ▸` / `Assign diggers ▸`, `Road ▸`, the
       tile branches' step and crew buttons). The rows of `%TileDetail`'s table that name a source ARE
       the controls, and every sheet they open (`open_forage_compose`, `open_deposit_compose`,
-      `open_tile_job`, `_open_road_ladder`) is unchanged:
+      `open_tile_job`, `open_road_job`) is unchanged:
 
       | row | opens | is a door exactly when |
       |---|---|---|
       | `Foraging` | the patch's job | `_forage_compose_available` |
       | each deposit's material row | THAT working's job | `_deposit_compose_available` |
-      | each `Road` row | the ladder card for that road's index | the road exists |
+      | each `Road` row | the job of that road's index | the road exists |
       | `Sacred site` / the branch row | the store's job | the branch is offered and `_tile_build_available`, or something stands |
 
       The tile-sourced rows are driven off the catalog (`DrawerComposeController.tile_branch_models`,
@@ -220,10 +220,8 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
         `row_tooltips` sentence to the host), and the row ends in the **workers mark**, in its own third
         column (below). Doors are
         registered by LINE INDEX (`Context.door_metas`), never by row key, since keys repeat (`Road` x N).
-      - **The washes**: every cell of a hovered door wears `[cell bg=#…]` `HudStyle.DOOR_HOVER_WASH_HEX`
-        (a neutral faint `INK` tint), of the door whose sheet is open `DOOR_SELECTED_WASH_HEX` (`SIGNAL`,
-        this HUD's LIVE ink, the same family the compose-open button's `primary` wears while its sheet is
-        open); selected outranks hovered. `[cell bg=]` paints one continuous band across the row's cells, and the
+      - **The wash**: every cell of a hovered door wears `[cell bg=#…]` `HudStyle.DOOR_HOVER_WASH_HEX`
+        (a neutral faint `INK` tint). `[cell bg=]` paints one continuous band across the row's cells, and the
         table is still ONE `[table=` per run of rows. **`[cell expand=N]` was measured in Godot 4.7.2 and
         does NOT widen a table** (it only squeezes the other column), so the band is made to span the label
         by padding: only each table's WIDEST marked value is padded with non-breaking spaces, up to the
@@ -234,10 +232,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
         re-resolves the live tile / working at press time and never captures a dict). **Hover
         re-renders only when the hovered door CHANGES**; a hover-ended defers its clear one frame so an
         ended -> started pair for one meta costs nothing, and an ended the label fires during our own
-        `.text` write is ignored. **The selected wash follows the OPEN SHEET, never a click memo**:
-        `DrawerComposeController.open_door_meta` reads the compose sheet's `ComposeState` kind +
-        subject (or the road card's open state + index), and `door_selection_changed` fires from
-        `refresh_drawer_actions` / the road card's `popup_hide` only when that answer moved.
+        `.text` write is ignored.
       - **THE DOOR'S MARK IS WORDS, AND THE ROW'S NAME IS THE LINK.** A door row's name is underlined like every
         link in the new look, and a crewed row ends in `1 works here` / `3 work here` (`DetailFormat.door_mark` /
         `crew_words`, `HudDisclosureVocab.CREW_WORDS_ONE` / `_MANY`), joined with no-break spaces so the mark column

@@ -2420,8 +2420,7 @@ a carrying basket reading *some gear, unspecified*, which is what a kit spanning
 
 ### The compose sheet's FIELD ROWS are one family — `Band:` · `Kit`
 
-Two rows, built by two different modules: the band picker (`DrawerComposeController._build_band_picker`)
-and the kit picker (`KitRoster.build_kit_row`). They read as one stack because both go through
+A field row of a compose sheet (the kit picker, `KitRoster.build_kit_row`) goes through
 **`HudWidgets.build_field_key`** for the label and take **`HudStyle.apply_button(…, "ghost")`** for the
 box — which is what makes the height ONE number (42px, the stylebox's own content margins, identical
 for a `Button` and an `OptionButton`) rather than a constant somebody has to keep in step.
@@ -3518,39 +3517,8 @@ retires, so no rung of that picker can be disabled.
 > | RUNNING | `🌱 Cultivating 30 / 50 work (60%) — ≈7 turns` |
 > | DONE | `🌾 Tended Patch`, with `▦ Sow a field here from the Work tab.` beneath |
 >
-> - **ONE LINE, AND `Work tab` IS A LIVE LINK.** It shipped for an hour as a fact line plus a smaller
->   remedy note beneath, and Ray's verdict was that one line is all it needs and the pointer should be
->   clickable. `work_tab_requested(band_entity)` is a `DrawerComposeController` signal relayed by
->   `HudLayer` to the panel — **the compose sheet never reaches the dock itself**.
-> - **THE LINK CARRIES THE ACTING BAND, and shipping it without one was a defect.** It named the tab
->   alone, so from the FACTION page it landed on the faction's Work **rollup** — a list of bands, with
->   no `⌃` anywhere on it — delivering the player to a surface that cannot do what the sentence
->   promised. The band it carries is the one the sheet's `Band:` picker names, which is the band whose
->   `⌃` will declare the job and whose crew will build it.
->   - **The guard is *not already this band*, never *is the faction page*.** The faction page is the
->     reported symptom; a panel cycled to a DIFFERENT band is the same defect, and a guard written
->     against the symptom would miss it.
->   - **It routes through `jump_to_band_entity`**, the faction page's own drill-down path, whose note
->     forbids a second way to make a band the subject — *"a popover row reaches a band the same way the
->     cycler does … rather than by a second path that could drift from it."*
->   - **The tab is set AFTER the jump.** `render_band` re-declares the zone layout and arriving from the
->     four-zone faction page can flip the shell, so a tab set first is overwritten by the render.
->   - **`entity`, not `band_id`** — nothing here builds a command, and every overlay reader keys on the
->     client-local handle.
->   - An unresolvable band still switches the tab, so a bad handle cannot swallow the interaction.
->   - **The jump is COUNTED, not inferred** (`alert_focus_requested` emissions: 1 when it must jump, 0
->     when the panel is already there), which is what catches *always jumps* and *never jumps* alike.
->     Four cases: the faction page, a different band, the right band already, and an unresolvable one.
-> - **What it still does NOT do is focus the source's ROW** on that board — that needs a public focus
->   seam the board does not have.
-> - **THE COMPOSE SHEET IS NO LONGER THE ONLY CALLER.** The event dock's `Work tab` link — on a row
->   where the sim cut, dropped or narrowed one of that band's labor rows — reaches the same
->   `show_work_tab`, and so the same `jump_to_band_entity`, through `HudLayer.show_band_work_tab`
->   (`event-dock.md` → "A cut row offers the way to what it cut"). **It arrives by the OTHER band
->   handle**: the dock holds the wire's durable `band_id` and the roster is the only place that joins
->   it to an `entity`, so `show_band_work_tab` does the join and hands this method the entity it
->   requires. The four sub-rules above are unchanged and are not restated at that call site — one
->   contract, two entry points.
+> - **The event dock's `Work tab` link** reaches a band's Work tab through
+>   `HudLayer.show_band_work_tab` (`event-dock.md` → "A cut row offers the way to what it cut").
 > - **AVAILABLE is the one state built as a `RichTextLabel`**, and the reason is layout, not style:
 >   `build_inline_link` returns a `Button`, which is atomic — a `[Label][link][Label]` sentence cannot
 >   break inside either half and overflows the ~245px card. An inline `[url]` flows. Every other state

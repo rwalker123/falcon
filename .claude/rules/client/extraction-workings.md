@@ -926,7 +926,7 @@ a real state.
 The row's press emits the rung's verb through the existing improvement path
 (`BandPanelController.improvement_requested` → `Main.format_improvement`) and carries no
 `pending_entity`, the declaration landing on the working's own build meter rather than on the row's
-crew — the road ladder's relay shape.
+crew — the road job's relay shape.
 
 ⛔ **THE MATERIAL IS THE POINT, AND ITS PRESENCE IS STRUCTURAL RATHER THAN INCIDENTAL.** A working is
 keyed on the `(tile, material)` PAIR because one hex holds two — a wooded highland holds timber AND

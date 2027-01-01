@@ -113,6 +113,10 @@ func _is_tile() -> bool:
 	return _subject.begins_with(J.TILE_SUBJECT)
 
 
+func _is_road() -> bool:
+	return _subject.begins_with(J.ROAD_SUBJECT)
+
+
 func open_herd(herd_id: String) -> void:
 	open(J.HERD_SUBJECT + herd_id)
 
@@ -160,7 +164,8 @@ func open(subject: String) -> void:
 		_store_pending = {}
 		_store_order = []
 		_sent = {}
-		var at := subject.trim_prefix(J.PATCH_SUBJECT).trim_prefix(J.TILE_SUBJECT).get_slice(":", 0).split(",")
+		var at := subject.trim_prefix(J.PATCH_SUBJECT).trim_prefix(J.TILE_SUBJECT).trim_prefix(J.ROAD_SUBJECT) \
+			.get_slice(":", 0).split(",")
 		_hex = Vector2i(int(at[0]), int(at[1])) if at.size() == 2 else Vector2i(-1, -1)
 		# A herd's job stands on the herd's own selection, so a herd not picked yet is picked.
 		if _is_herd() and String(_selection.herd().get("id", "")) != _herd_id():
@@ -291,6 +296,8 @@ func panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
 		return _patch_panel_facts(land)
 	if _is_tile():
 		return _tile_panel_facts(land)
+	if _is_road():
+		return _road_panel_facts(land)
 	var facts := _dcc.deposit_facts(_subject, _dragging)
 	if facts.is_empty():
 		close()
@@ -369,6 +376,25 @@ func _gather_tile(facts: Dictionary, land: Dictionary) -> Dictionary:
 		"goods": goods, "pending": _store_pending, "names": _item_names, "ground": land.get("heading", ""),
 		"painting": land.get("painting", {}) if monument or not bool(facts["standing"]) else HudPaintingVocab.for_store(),
 	}
+
+
+func _road_panel_facts(land: Dictionary) -> Dictionary:
+	var facts := _dcc.road_facts(_subject)
+	if facts.is_empty():
+		close()
+		return {}
+	# A press is held until the next snapshot restates the road.
+	if not _sent.is_empty() and not is_same(_sent["road"], facts["road"]):
+		_sent = {}
+	var sent := String(_sent.get("verb", ""))
+	facts["stop_sent"] = _sent.has("stop")
+	facts["declared"] = bool(facts["declared"]) or sent != ""
+	_gathered = {
+		"facts": facts, "ground": land.get("heading", ""), "painting": land.get("painting", {}),
+		"rows": JobModelRoad.ladder_rows(facts["track"], _rung.max_builders_by_rung(), facts["builders"], sent),
+	}
+	_model = JobModelRoad.road(_gathered)
+	return _job_facts(land, _gathered["painting"])
 
 
 func _kind_panel_facts(land: Dictionary) -> Dictionary:
@@ -510,6 +536,9 @@ func _step_keys(land: Dictionary) -> Array:
 		return ra < rb if ra != rb else a < b)
 	for index: int in order:
 		var open_action: Dictionary = (columns[index] as Dictionary).get("name_action", {})
+		if String(open_action.get(V.ACTION, "")) == V.ACT_ROAD:
+			keys.append(_dcc.road_subject(int(tile.get("x", -1)), int(tile.get("y", -1)), int(open_action["index"])))
+			continue
 		if String(open_action.get(V.ACTION, "")) != V.ACT_DOOR:
 			continue
 		var parts := HudDisclosureVocab.parse_door_meta(String(open_action.get("meta", "")))
@@ -671,6 +700,9 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 			return
 		_ when _is_tile():
 			_tile_action(action, facts)
+			return
+		_ when _is_road():
+			_road_action(action, facts)
 			return
 		J.OP_FLOOR:
 			# A dial that has not moved off the committed row's floor sends nothing while it is held.
@@ -902,6 +934,28 @@ func _tile_action(action: Dictionary, facts: Dictionary) -> void:
 			_dcc.tile_toggle_fold()
 		J.OP_STORE_GOAL:
 			_send_store_goal(action, facts)
+		_:
+			return
+	_panel.refresh()
+
+
+func _road_action(action: Dictionary, facts: Dictionary) -> void:
+	match String(action.get(J.OP, "")):
+		J.OP_BUILD:
+			var verb := String(action["verb"])
+			if verb != String(_sent.get("verb", "")) and _dcc.road_build(facts, verb):
+				_sent["road"] = facts["road"]
+				_sent["verb"] = verb
+		J.OP_STOP:
+			_dcc.road_stop(facts)
+			_sent["road"] = facts["road"]
+			_sent["stop"] = true
+		J.OP_BAND:
+			_dcc.road_set_band(int(action["entity"]))
+		J.OP_TRIBE:
+			_dcc.road_set_tribe(int(action["tribe_id"]))
+		J.OP_FOLD:
+			_dcc.tile_toggle_fold()
 		_:
 			return
 	_panel.refresh()

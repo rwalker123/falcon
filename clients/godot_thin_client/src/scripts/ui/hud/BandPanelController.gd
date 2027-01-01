@@ -4571,7 +4571,7 @@ func _work_row_stripe_color(model: Dictionary) -> Color:
 
 ## **A ROAD ROW'S INSPECTOR — the work board's card, cut to a road.** The head (the road's mark, its
 ## locator and its state) and the two pure actions: `Jump to source`, and PUTTING THE ROAD DOWN
-## (`ROAD_LADDER_ABANDON_LABEL`, the road ladder card's own words and hover) where a harvest row has
+## (`ROAD_LADDER_ABANDON_LABEL` and its hover) where a harvest row has
 ## `Unassign`. A road has no take crew, so there is no PRIORITY section; its build crew chip is the
 ## row's.
 func _build_road_inspector(band: Dictionary, model: Dictionary) -> PanelContainer:
@@ -10471,13 +10471,6 @@ func is_faction_page() -> bool:
 ## to the tribe.
 func drilled_member_band() -> Dictionary:
     return _band_labor.panel_band() if not _drilled_members().is_empty() else {}
-
-## Land on a tribe's Work tab (a shared work was just started from a card): its page, Work zone up.
-func show_tribe_work(tribe_id: int) -> void:
-    if _panel == null:
-        return
-    render_tribe(tribe_id)
-    _panel.set_active_tab(BandCityPanel.ZONE_WORK)
 
 ## The faction page or a tribe's page: a subject that is not one band, so the band verbs grey and the
 ## band-keyed tabs stand down.

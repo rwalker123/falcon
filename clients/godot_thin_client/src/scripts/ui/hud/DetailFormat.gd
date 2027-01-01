@@ -1092,11 +1092,9 @@ class Context extends RefCounted:
     ## several inks at once (the sacred-ground sources bar). The line's own text still says the value
     ## plainly (a harness and a plain-text reader see it); the renderer swaps this in over it.
     var value_runs: Dictionary = {}
-    ## The door the pointer is over and the door whose sheet is open (metas, `""` for none). The renderer
-    ## washes BOTH cells of the row: `HudStyle.DOOR_HOVER_WASH_HEX` for the first, the stronger
-    ## `DOOR_SELECTED_WASH_HEX` for the second, and the second wins where both hold.
+    ## The door the pointer is over (its meta, `""` for none). The renderer washes BOTH cells of the row
+    ## with `HudStyle.DOOR_HOVER_WASH_HEX`.
     var hovered_door: String = ""
-    var selected_door: String = ""
     ## ⛔ **THE LAND CARD'S WASH SPANS THE LABEL** (`fill_width` > 0 turns it on). `[cell expand=N]` was
     ## measured and does NOT widen a table in this Godot (4.7.2) -- it only squeezes the other column -- so
     ## a door row's value cell is padded with non-breaking spaces up to the label's inner width instead,
@@ -1292,11 +1290,8 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
                 if mark_cell != "":
                     mark_cell = door_wrap(door, mark_cell)
                 # **THE WASH IS A `[cell bg=…]` ON EVERY CELL** (measured: it paints one continuous band
-                # across the pair, no seam), the selected wash outranking the hover wash.
-                if door == context.selected_door:
-                    cell_open = "[cell bg=#%s]" % HudStyle.DOOR_SELECTED_WASH_HEX
-                    value_cell_open = cell_open
-                elif door == context.hovered_door:
+                # across the pair, no seam).
+                if door == context.hovered_door:
                     cell_open = "[cell bg=#%s]" % HudStyle.DOOR_HOVER_WASH_HEX
                     value_cell_open = cell_open
             else:

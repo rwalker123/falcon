@@ -27,7 +27,7 @@ static func _standing(gathered: Dictionary) -> Dictionary:
 	if not (gathered["rows"] as Array).is_empty():
 		columns.append(_improve_column(gathered["rows"]))
 	if bool(f["picker"]):
-		columns.append(_who_column(f, J.WHO, "who"))
+		columns.append(who_column(f, J.WHO, "who"))
 	return {
 		"title": String(f["name"]), "quiet": _quiet(gathered), "verbs": _verbs(f), "columns": columns,
 		"sections": _standing_sections(gathered),
@@ -104,7 +104,7 @@ static func _hands_column(f: Dictionary) -> Dictionary:
 
 
 ## The picked band or tribe, and the way to the big view's `Who` where there is a choice.
-static func _who_column(f: Dictionary, title: String, id: String) -> Dictionary:
+static func who_column(f: Dictionary, title: String, id: String) -> Dictionary:
 	var parts := {"figure": String(f["who_name"])}
 	if _has_choice(f):
 		var open := JobModel.action(J.OP_BIG, {"section": J.SECTION_WHO})
@@ -117,7 +117,7 @@ static func _has_choice(f: Dictionary) -> bool:
 	return (f["who"] as Array).size() > 1 or not (f["fold"] as Dictionary).is_empty()
 
 
-static func _who_section(f: Dictionary, side: int) -> Dictionary:
+static func who_section(f: Dictionary, side: int) -> Dictionary:
 	if not _has_choice(f):
 		return {}
 	var rows: Array = []
@@ -148,7 +148,7 @@ static func _standing_sections(gathered: Dictionary) -> Array:
 	out.append(_painting_section(gathered, side))
 	if not (gathered["rows"] as Array).is_empty():
 		out.append(_ladder_section(gathered, side))
-	var who := _who_section(f, 1) if bool(f["picker"]) else {}
+	var who := who_section(f, 1) if bool(f["picker"]) else {}
 	if not who.is_empty():
 		out.append(who)
 	var lines: Array = []
@@ -339,7 +339,7 @@ static func _first_build(gathered: Dictionary) -> Dictionary:
 	var sections: Array = [_painting_section(gathered, 0)]
 	if not (gathered["rows"] as Array).is_empty():
 		sections.append(_ladder_section(gathered, 0))
-	var who := _who_section(f, 1)
+	var who := who_section(f, 1)
 	if not who.is_empty():
 		sections.append(who)
 	var quiet: Array = [{"text": String(gathered["ground"]), "action": JobModel.action(J.OP_BACK)}]
@@ -352,7 +352,7 @@ static func _first_build(gathered: Dictionary) -> Dictionary:
 		"title": J.NEW_PLACE % String(f["name"]).to_lower(),
 		"quiet": quiet,
 		"verbs": verbs,
-		"columns": [JobModel.column("needs", J.NEEDS, needs), _who_column(f, J.KEPT_BY, "keeper")],
+		"columns": [JobModel.column("needs", J.NEEDS, needs), who_column(f, J.KEPT_BY, "keeper")],
 		"sections": sections,
 	}
 

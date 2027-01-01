@@ -25,9 +25,8 @@ extends RefCounted
 ##     while a command with no other emitter would be a signal of this controller's own.
 ##
 ## Everything else arrives as a collaborator: the state models, the top bar (for `faction_knowledge`,
-## which the rung gates read), the selection card (for `tile_contents_unseen`), the two drawer-action
-## containers it fills, and a HOST node — a `RefCounted` cannot `add_child`, so the road card it creates
-## is parented into the HUD through it.
+## which the rung gates read), the selection card (for `tile_contents_unseen`) and the drawer-action
+## container it fills.
 ##
 ## The word tables, formats and thresholds live in the topic vocab modules (`HudConst` / the matching
 ## `Hud*Vocab`) and the shared `DetailFormat` layer, read as `Module.X` — so a phrase is still typed in
@@ -58,8 +57,6 @@ extends RefCounted
 ## chip is what finds the row once the player is on it.
 const JobVocab = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const PATCH_SUBJECT := JobVocab.PATCH_SUBJECT
-signal work_tab_requested(band_entity: int)
-
 ## ⛔ **THE ROUTE BRANCH'S DECLARATION — `grade|pave <faction> <band> <x> <y>`** (arc #532 slice 13),
 ## relayed by `HudLayer` straight onto `improvement_requested` and formatted by
 ## `Main.format_improvement`, both unchanged. It is a signal because the command has no other
@@ -75,16 +72,11 @@ signal work_tab_requested(band_entity: int)
 ## back. The payload therefore carries no `pending_entity`.
 signal road_improvement_requested(payload: Dictionary)
 
-## ⛔ **PUT A ROAD DOWN — `abandon <faction> <x> <y>`, and it is the only undo a BUILT road has.**
-## `unqueue` withdraws a DECLARATION and nothing else; the moment any work is banked the verb that
-## releases a keeper is `abandon`, which was command-line only — so a road handed to the wrong band
-## could not be taken back from the UI at all.
-##
-## Relayed by `HudLayer` onto its own `abandon_requested`, which `Main.format_abandon` builds. **No
-## optimistic write**, exactly as the declaration beside it: a road has no labor row to shadow.
+## `abandon <faction> road <x> <y>`, relayed by `HudLayer` onto its own `abandon_requested`. No
+## optimistic write: a road has no labor row to shadow.
 signal road_abandon_requested(payload: Dictionary)
 
-## **A SHARED WORK STARTED FOR A TRIBE** (`.claude/rules/client/tribe-panel.md`): the `Band:` picker named the
+## **A SHARED WORK STARTED FOR A TRIBE** (`.claude/rules/client/tribe-panel.md`): the picker named the
 ## tribe, so a road's grade / pave or a tile branch's crew goes out as `tribe_work <f> <b> <branch> <x> <y>
 ## [<rung>]` through `HudLayer.tribe_command_requested`, never as `build ...` / `assign_labor`. No optimistic
 ## write: a tribe's work has no labor row on any band until the sim deals it.
@@ -106,8 +98,6 @@ var _topbar: FactionReadouts = null
 # Read for `tile_contents_unseen` ONLY — a redacted hex offers no forage compose.
 var _selectioncard: SelectionCardController = null
 # The HUD CanvasLayer, so this RefCounted controller has a node to reach the tree through.
-var _host: Node = null
-
 # --- Scene nodes (handed in by HudLayer) ---
 # The HERD drawer-action container this controller FILLS. (The LAND drawer has no container: its sheets
 # open from the door rows of `%TileDetail`, see `open_door`.)
@@ -150,34 +140,15 @@ var _forage_priced_crew: int = KitRoster.KIT_CREW_UNCOMPOSED
 # per-snapshot restate PATCHES the existing nodes instead of freeing + rebuilding them (the reflow
 # that flashes). Zero readers outside this controller, so they travelled with the builders.
 var _herd_drawer_shape: Array = []
-## The road ladder's Window and its inner `MarginContainer`, built on the first press of a `Road` door
-## and reused thereafter. **A Window renders over the dock and changes no layout**, which is why the
-## height-capped selection card can host a ladder at all; the margin is held so a re-open clears the
-## TRACK rather than the chrome that hosts it (`queue_free` is deferred, so freeing the margin renders
-## correctly once and opens onto an empty card ever after).
-var _road_ladder: PopupPanel = null
-var _road_ladder_body: MarginContainer = null
-## ⛔ **WHICH BAND THE OPEN CARD IS ACTING FOR, and it is the card's own state rather than the HUD's.**
-## The keeper of a road is decided by the verb that raises it, so the ladder had to grow a picker (see
-## `_open_road_ladder`); the pick lives only as long as the card, because the next road is a different
-## question. `ComposeState.NO_BAND_ENTITY` between opens.
-##
-## **THE TILE AND THE ROW INDEX RIDE WITH IT** so a pick can re-render the rows in place: every gate on
-## the track is resolved against the acting band, so a stale row would offer a rung the newly-chosen
-## band cannot have.
-var _road_ladder_band_entity: int = ComposeState.NO_BAND_ENTITY
-## The tribe the road card's `Band:` picker names (`HudTribeVocab.NO_TRIBE` while a band is picked), the tile
-## crew sheet's twin below, and the fold both pickers share - it starts CLOSED each time a card opens.
-var _road_ladder_tribe_id: int = HudTribeVocab.NO_TRIBE
+## The band and the tribe a road's job is being asked for (`HudTribeVocab.NO_TRIBE` while a band is
+## picked), and the job they were seeded for.
+var _road_key := ""
+var _road_band_entity: int = ComposeState.NO_BAND_ENTITY
+var _road_tribe_id: int = HudTribeVocab.NO_TRIBE
 var _tile_tribe_id: int = HudTribeVocab.NO_TRIBE
 ## The tribe a shared work's row opened the tile sheet for, only while that sheet is being opened.
 var _tile_tribe_pin: int = HudTribeVocab.NO_TRIBE
 var _tribe_picker_open: bool = false
-var _road_ladder_tile: Dictionary = {}
-var _road_ladder_index: int = -1
-## How far the road card stands off the panel's foot.
-const ROAD_CARD_GAP := 12.0
-
 
 ## **THE FORECAST QUERY SEAM**, injected by `HudLayer` after construction (`set_forecast_query`).
 ## Every sim-answered figure on the sheets comes through it — the crew-take curves and the work-party
@@ -228,7 +199,7 @@ func set_forecast_query(query: ForecastQuery) -> void:
     _forecast_query = query
 
 func _init(compose: ComposeState, band_labor: HudBandLaborState, selection: HudSelectionState,
-        topbar: FactionReadouts, selectioncard: SelectionCardController, host: Node,
+        topbar: FactionReadouts, selectioncard: SelectionCardController,
         herd_assign_controls: VBoxContainer,
         resolve_assign_band: Callable, herd_label_for_id: Callable, emit_assign_labor: Callable) -> void:
     _compose = compose
@@ -236,7 +207,6 @@ func _init(compose: ComposeState, band_labor: HudBandLaborState, selection: HudS
     _selection = selection
     _topbar = topbar
     _selectioncard = selectioncard
-    _host = host
     _herd_assign_controls = herd_assign_controls
     _resolve_assign_band_fn = resolve_assign_band
     _herd_label_for_id_fn = herd_label_for_id
@@ -1558,55 +1528,6 @@ func _yield_preview_bbcode(model: Dictionary, overdraw_suffix: String) -> String
             HudStyle.HEALTHY_HEX, text, SourceForecast.YIELD_TOOLTIP_RENEWABLE]
     return body
 
-## A "Band: [▼]" dropdown row for the assign controls: lists every player band by the client's one
-## naming rule (`HudFormat.band_name`, so the picker and the map cannot disagree) and selects
-## `selected_band`; `on_pick` fires with the chosen band dict. The actor band is always explicit — shown even with one band (single-item
-## dropdown). NOTE: lists ALL player bands; in-range filtering (Forage within work_range / Hunt
-## within work_range + leash) is deferred to the multi-band slice (needs the hunt-leash reach in
-## the snapshot, and can't be exercised until a 2nd band can exist).
-##
-## **It goes through the SHARED field-row builders** (`HudWidgets.build_field_key` /
-## `build_option_picker`), which is what makes it, the Kit row beneath it and the Band panel's Quarry
-## row one family: one declared key width, one ghost chrome, one height. It used to be a bare
-## `OptionButton` on a natural-width label — the only off-palette control on the sheet, and the one
-## whose value box started at a different x from every other row's.
-func _build_band_picker(selected_band: Dictionary, on_pick: Callable,
-        tribe: Dictionary = {}) -> HBoxContainer:
-    # **A TRIBE STANDS IN FOR ITS MEMBERS** on the cards that start a shared work (`tribe` carries `tribe_id`,
-    # `on_tribe`, `on_fold`); the hunt / forage sheets and the deposit job pass none, so a source stays a band's.
-    if not tribe.is_empty() and TribePicker.has_tribe(_band_labor.current_player_bands()):
-        return TribePicker.build_row(_band_labor.current_player_bands(), selected_band,
-            int(tribe.get("tribe_id", HudTribeVocab.NO_TRIBE)), _tribe_picker_open,
-            func(entity: int) -> void: on_pick.call(_band_labor.player_band_by_entity(entity)),
-            tribe["on_tribe"], tribe["on_fold"])
-    var row := HBoxContainer.new()
-    row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    row.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    row.add_child(HudWidgets.build_field_key(HudWorkVocab.BAND_PICKER_LABEL))
-    var bands := _band_labor.current_player_bands()
-    var selected_entity := int(selected_band.get("entity", -1))
-    var selected_index := 0
-    var entries: Array = []
-    for i in bands.size():
-        var band: Dictionary = bands[i]
-        var entity := int(band.get("entity", -1))
-        if entity == selected_entity:
-            selected_index = i
-        entries.append({
-            "label": HudFormat.band_name(band),
-            # Resolved through the labor model at PRESS time rather than captured: the picker outlives
-            # a snapshot, and the band dict this row was built from is a copy of a stale turn's.
-            "on_pick": func() -> void: on_pick.call(_band_labor.player_band_by_entity(entity)),
-        })
-    # The face is the selected entry's own label — there is no glyph and no marker to hold apart here,
-    # unlike the Kit row — so it is stated from the same list rather than composed.
-    var face := "" if entries.is_empty() \
-        else String((entries[selected_index] as Dictionary).get("label", ""))
-    # No tooltip: the row's own `Band:` key says what the control is, and this picker has never
-    # carried one. Inventing copy here would be a change of content behind a change of chrome.
-    row.add_child(HudWidgets.build_option_picker(entries, selected_index, face, ""))
-    return row
-
 ## **THE CREW A NEW SOURCE WOULD BE STAFFED WITH** (#871): `min(the band's assignable workers, the
 ## forecast's max-useful crew)`. The hands that would reach the floor are the sim's own answer
 ## (`SourceForecast.max_useful_workers`, which already folds in the *hold it after* crew and, on a
@@ -1626,12 +1547,8 @@ func _forecast_worker_cap(forecast: Dictionary, assignable: int) -> int:
         return assignable
     return mini(useful, assignable)
 
-## **THE ROAD LADDER'S GEAR TERM, ONE ANSWER PER RUNG** — `{rung_key: build_gear}`, which
-## `RungLadder.route_track` looks each row's answer up in.
-##
-## **A rung the roster serves with nothing answers `{}`**, which `SourceForecast.build_turns_at`
-## reads as the ungeared case — the honest reading for a branch no tool on this roster helps.
-func _road_ladder_kit_gear(band: Dictionary, ladder: Array[Dictionary]) -> Dictionary:
+## The build tools' work for the route branch, one answer a rung (`{rung_key: build_gear}`).
+func _road_kit_gear(band: Dictionary, ladder: Array[Dictionary]) -> Dictionary:
     var kits := _band_labor.kits()
     var by_rung: Dictionary = {}
     for entry in ladder:
@@ -1642,11 +1559,6 @@ func _road_ladder_kit_gear(band: Dictionary, ladder: Array[Dictionary]) -> Dicti
             KitRoster.build_kit_for_branch(kits, KitRoster.BUILD_BRANCH_ROUTE, rung_key),
             KitRoster.BUILD_BRANCH_ROUTE, rung_key)
     return by_rung
-
-
-## Send the player to a band's Work board.
-func _navigate_to_work_tab(band_entity: int) -> void:
-    emit_signal("work_tab_requested", band_entity)
 
 
 ## **THE DECLARATION `build_verb` SHOULD HONOUR — the overlay's if it has one, else the sheet's own.**
@@ -2943,16 +2855,6 @@ static func _counted(n: int, plural_format: String, singular: String) -> String:
 
 # ---- THE DRAWER'S READ STATE ------------------------------------------------------------------
 
-## Set for the length of one press on the land panel: the road card stands above its foot, on its left edge.
-var _above_box := Rect2()
-
-## A door pressed on the land panel. `box` is the column's span from the top of the clear room down to the
-## panel's heading line; `anchor` is the control a road card hangs from.
-func open_door_above(meta: String, box: Rect2, anchor: Control) -> void:
-    _above_box = box
-    open_door(meta, anchor)
-    _above_box = Rect2()
-
 ## The land panel's `Hunt` / `Herders`: the herd's live dict, else the selected one.
 func herd_compose_available(herd: Dictionary) -> bool:
     return _herd_compose_available(herd)
@@ -3376,12 +3278,10 @@ func note_job_data() -> void:
 
 ## Re-render whichever subject's drawer actions are showing (the herd's standing summary + its
 ## `Assign … ▸` button), so a turn's staffing change lands in the read state as well as in the open sheet.
-## The LAND has no actions to rebuild: its doors are rows of `%TileDetail`, and what this announces for
-## it is whether the sheet a door opened has opened or closed (`door_selection_changed`).
+## The LAND has no actions to rebuild: its doors are rows of `%TileDetail`.
 func refresh_drawer_actions() -> void:
     if not _selection.herd().is_empty():
         build_herd_drawer_actions(_selection.herd())
-    _note_door_selection()
 
 # ---- THE LAND CARD'S DOORS (the rows that open a sheet) --------------------------------------------
 #
@@ -3391,12 +3291,7 @@ func refresh_drawer_actions() -> void:
 # say* (the SAME `_standing_summary_model` call the retired button's second line made), and *what does a
 # press open* (`open_door`, through the live-resolution the buttons used, never a captured dict).
 #
-# **WHICH ROW IS SELECTED IS THE OPEN SHEET'S TO SAY** (`open_door_meta`), never a click memo: every
-# way a sheet closes (commit, ✕, Esc, catcher click, a selection change) reaches
-# the road card's `popup_hide`, and both announce through
-# `door_selection_changed` when the answer moved.
 
-## The road card changed, so the land card's selected wash should follow.
 ## A working's job is asked for (`JobController` opens it in the bottom panel).
 signal deposit_job_requested(subject_key: String)
 ## A herd's job is asked for.
@@ -3407,32 +3302,17 @@ signal patch_job_requested(subject_key: String)
 signal tile_job_requested(subject_key: String)
 ## What a job reads may have moved: a forecast answered, or a command is pending or rolled back.
 signal job_data_changed
-signal door_selection_changed
-
-## The meta last announced, so an unchanged answer (every snapshot's refresh) costs no redraw.
-var _announced_door_meta: String = ""
-
-func _note_door_selection() -> void:
-    var meta := open_door_meta()
-    if meta == _announced_door_meta:
-        return
-    _announced_door_meta = meta
-    door_selection_changed.emit()
-
-## The door meta of the road ladder card while it is open (its index), `""` else.
-func open_door_meta() -> String:
-    if _road_ladder != null and is_instance_valid(_road_ladder) and _road_ladder.visible:
-        return HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_ROAD, str(_road_ladder_index))
-    return ""
+## A road's job is asked for.
+signal road_job_requested(subject_key: String)
 
 ## Open the sheet a door row stands for. **Everything is re-resolved off the LIVE selection at press
-## time** (`_live_tile_info` / `_live_deposit`, the retired buttons' own rule), so a door whose row was
-## drawn a turn ago opens against this turn's figures. `anchor` is the control a road card hangs under.
+## time** (`_live_tile_info` / `_live_deposit`), so a door whose row was drawn a turn ago opens against
+## this turn's figures.
 ## One working's job opens in the bottom panel, not in a sheet.
 func _open_deposit_job(subject_key: String) -> void:
     deposit_job_requested.emit(subject_key)
 
-func open_door(meta: String, anchor: Control) -> void:
+func open_door(meta: String) -> void:
     var parts := HudDisclosureVocab.parse_door_meta(meta)
     if parts.is_empty():
         return
@@ -3445,7 +3325,7 @@ func open_door(meta: String, anchor: Control) -> void:
         HudDisclosureVocab.DOOR_KIND_DEPOSIT:
             _open_deposit_job(subject)
         HudDisclosureVocab.DOOR_KIND_ROAD:
-            _open_road_ladder(tile, int(subject), anchor)
+            open_road_job(tile, int(subject))
         HudDisclosureVocab.DOOR_KIND_TILE:
             open_tile_job(tile, subject)
 
@@ -3586,23 +3466,10 @@ func _clear_herd_drawer() -> void:
         child.queue_free()
     _herd_drawer_shape = []
 
-# ---- THE TILE CARD'S ROAD DOOR (arc #532 slice 13) -----------------------------------------------
+# ---- A ROAD'S JOB -------------------------------------------------------------------------------
 #
-# ⛔ **THE UNIT THE PLAYER OPENS IS THE LADDER, NOT THE VERB.** One button per verb does not scale —
-# highways and railways are RUNGS, not new controls — and a single verb-named control forces ONE
-# refusal string, which cannot answer *"paving is out of reach but railroad is not"*. So the door
-# opens the whole branch, one row per rung in climb order, each carrying its own price, its own payoff
-# and its own gate. A rung added to `intensification_ladder.json` appears as a row with no client edit.
-#
-# ⛔ **IT IS NOT SHAPED LIKE FORAGE OR HUNT.** Those open a COMPOSE sheet because they take a worker
-# count; `grade` / `pave` take none and a trailing count is a parse error — they DECLARE, and the
-# hands come separately from `assign_labor <faction> <band> builders <n>`. So this is a plain card, the
-# shape the pen's ring price card takes on the work board.
-#
-# ⛔ **THE DOOR IS THE `Road` READOUT ROW ITSELF** (`SubjectDrawerController` registers it), one per road
-# on the hex, so nothing opens on ground with no road. **The GATING is carried by the rows inside the
-# ladder**, each disabled with its own reason, never by hiding the door: a branch a player cannot climb
-# today is still a branch they must be able to read.
+# One job per road on a hex, showing the whole branch, each rung with its own price and gate. `grade`
+# and `pave` take no worker count: they declare, and the hands come from the builders.
 
 ## The tile-card key the road rows travel under, stamped by `MapView._tile_info_at` off
 ## `road_tile_lookup`. Spelled once here because a typo is a silently absent door.
@@ -3616,122 +3483,100 @@ func _tile_roads(tile_info: Dictionary) -> Array[Dictionary]:
             roads.append(road_variant as Dictionary)
     return roads
 
-## **THE LADDER CARD — floated over the dock, never drawn into it.**
-##
-## **A `PopupPanel` BECAUSE IT IS A WINDOW**, exactly as the work board's destination track is: the
-## selection card is height-capped and scrolls internally, so a ladder drawn as a block would push the
-## card's own rows out of view on the frame it opened. A Window changes no layout at all.
-##
-## **THE CARD IS REBUILT PER OPEN, NEVER PATCHED.** The track is a function of the road's rung, its
-## meter, the faction's knowledge and which band is acting — all four move per snapshot — so a card
-## that survived a render would offer a rung the road has since climbed. The panel NODE is reused
-## because a Window is expensive; its CONTENT is not.
-func _open_road_ladder(tile_info: Dictionary, index: int, anchor: Control) -> void:
-    var roads := _tile_roads(tile_info)
-    if index < 0 or index >= roads.size():
-        return
-    var road: Dictionary = roads[index]
-    var ladder := HudRouteVocab.route_ladder(_topbar.route_rungs())
-    if ladder.is_empty():
-        # **THE CATALOG IS PER WORLD AND ARRIVES WITH THE FIRST SNAPSHOT**, so an empty one is a wire
-        # this client has not been sent rather than a branch with nothing on it. A card of no rows
-        # would read as *this road can never be raised*, which is a claim about the world.
-        push_warning("DrawerComposeController: a Road row was pressed with no route rung catalog on " +
-            "the wire — the ladder cannot state a single rung")
-        return
-    # ⛔ **THE ACTING BAND IS PICKED HERE AND THE PLAYER CAN CHANGE IT.** It was
-    # `_resolve_assign_band()` alone — *whichever band the left panel happens to be showing* — so a
-    # tile graded while reading Band 3's page became Band 3's job for good, a decision the player never
-    # made. That is the same defect `_band_working_source` was written to close for the compose sheet,
-    # and roads escaped it because a road has no work row to infer an owner from.
-    _road_ladder_tile = tile_info
-    _road_ladder_index = index
-    var default_band := _default_road_band(road, tile_info)
-    _road_ladder_band_entity = int(default_band.get("entity", ComposeState.NO_BAND_ENTITY))
-    _road_ladder_tribe_id = _default_road_tribe(road, default_band)
-    _tribe_picker_open = false
-    var card := _ensure_road_ladder()
-    _fill_road_ladder()
-    card.popup(_road_ladder_anchor_rect(anchor))
-    if _above_box.has_area():
-        card.position = Vector2i(int(_above_box.position.x),
-            int(_above_box.end.y - ROAD_CARD_GAP) - card.size.y)
-    _note_door_selection()
+## `road:<x>,<y>:<index>`, one road on one hex.
+func road_subject(x: int, y: int, index: int) -> String:
+    return JOB_VOCAB.ROAD_SUBJECT_KEY % [x, y, index]
 
-## **THE CARD'S CONTENTS, REBUILT IN PLACE** — the band row, the track, and the abandon row beneath it.
-##
-func _fill_road_ladder() -> void:
-    var margin := _road_ladder_body
-    if margin == null or not is_instance_valid(margin):
+func open_road_job(tile_info: Dictionary, index: int) -> void:
+    if index < 0 or index >= _tile_roads(tile_info).size():
         return
-    var roads := _tile_roads(_road_ladder_tile)
-    if _road_ladder_index < 0 or _road_ladder_index >= roads.size():
+    # The rung catalog arrives with the first snapshot; without it no rung can be stated.
+    if HudRouteVocab.route_ladder(_topbar.route_rungs()).is_empty():
+        push_warning("DrawerComposeController: a road was pressed with no route rung catalog on the wire")
         return
-    var road: Dictionary = roads[_road_ladder_index]
+    _road_key = ""
+    road_job_requested.emit(road_subject(int(tile_info.get("x", -1)), int(tile_info.get("y", -1)), index))
+
+## **THE ROAD JOB'S FACTS**, `{}` once it cannot be shown. The band and tribe are picked here and the
+## player can change them: whoever is picked when a rung is ordered keeps the road.
+func road_facts(subject: String) -> Dictionary:
+    if _band_labor == null or _topbar == null:
+        return {}
+    var parts := subject.trim_prefix(JOB_VOCAB.ROAD_SUBJECT).split(":")
+    var at := parts[0].split(",")
+    if parts.size() < 2 or at.size() < 2:
+        return {}
+    var x := int(at[0])
+    var y := int(at[1])
+    var tile_info := _tile_info_at(x, y)
+    var roads := _tile_roads(tile_info)
+    var index := int(parts[1])
     var ladder := HudRouteVocab.route_ladder(_topbar.route_rungs())
-    var band := _band_labor.player_band_by_entity(_road_ladder_band_entity)
-    var tribe_members: Array = TribeRoster.members(_band_labor.current_player_bands(), _road_ladder_tribe_id) \
-        if _road_ladder_tribe_id != HudTribeVocab.NO_TRIBE else []
-    if _road_ladder_tribe_id != HudTribeVocab.NO_TRIBE and tribe_members.is_empty():
-        _road_ladder_tribe_id = HudTribeVocab.NO_TRIBE
-    if not tribe_members.is_empty():
-        band = TribeRoster.address_band(tribe_members)
-    # ⛔ **THE KEEPER'S NAME IS RESOLVED HERE AND NOWHERE ELSE**, the tile card's own rule one block
-    # up: a road carries a `band_id`, this client has exactly one band-naming rule, and the gate
-    # layer is stateless and holds no roster. `""` for a band outside the player's roster, which the
-    # gate reads as *another people* — a real state, since a road may be kept by a people you merely
-    # know of.
+    if index < 0 or index >= roads.size() or ladder.is_empty():
+        return {}
+    var road: Dictionary = roads[index]
+    if _road_key != subject or _band_labor.player_band_by_entity(_road_band_entity).is_empty():
+        var first := _default_road_band(road, tile_info)
+        if _road_key != subject:
+            _road_tribe_id = _default_road_tribe(road, first)
+            _tribe_picker_open = false
+        _road_key = subject
+        _road_band_entity = int(first.get("entity", ComposeState.NO_BAND_ENTITY))
+    var bands: Array = _band_labor.current_player_bands()
+    var band := _band_labor.player_band_by_entity(_road_band_entity)
+    # A tribe picked is addressed by its first member, and everything that reads a band reads that one.
+    var members: Array = TribeRoster.members(bands, _road_tribe_id) \
+        if _road_tribe_id != HudTribeVocab.NO_TRIBE else []
+    if _road_tribe_id != HudTribeVocab.NO_TRIBE and members.is_empty():
+        _road_tribe_id = HudTribeVocab.NO_TRIBE
+    if not members.is_empty():
+        band = TribeRoster.address_band(members)
     var keeper_label := ""
+    var keeper := {}
     if HudRouteVocab.has_keeper(road):
         keeper_label = _band_labor.band_label_for_id(HudRouteVocab.keeper_band_id_of(road))
-    # ⛔ **ONE GEAR TERM FOR THE WHOLE CARD WOULD QUOTE THE PAVING KIT'S `2.0` ON A `grade`.** Both
-    # road tools declare the route branch and each names its own rung, so a card that asked once and
-    # spent the answer on every row would promise an uplift the sim pays on exactly one of them. The
-    # rows are the rungs, so the ask is per rung and `route_track` looks its row's answer up by key.
+        keeper = _band_labor.player_band_by_band_id(HudRouteVocab.keeper_band_id_of(road))
     var builders := SourceForecast.build_crew_staffed(road, SourceForecast.BARE_SOURCE_PREFIX)
-    var kit_gear := _road_ladder_kit_gear(band, ladder)
-    # **WHETHER THIS ROAD IS ALREADY ORDERED IS A FACTION QUESTION, not the acting band's** — the
-    # same set the tile card's `Road` row joins on, so the card and the ladder cannot disagree about
-    # one road while the picker names a band that is not its keeper.
-    var rows := RungLadder.route_track(road, ladder, _player_knowledge(),
-        _topbar.knowledge_labels(), band, keeper_label, builders, kit_gear,
-        _band_labor.road_queue_tiles())
-    # Resolved from the ROWS rather than re-derived, so the face that says *being built* and the
-    # press that acts on it read one answer.
-    var building_verb := RungLadder.route_building_verb(rows)
-    HudWidgets.clear_children(margin)
-    var column := VBoxContainer.new()
-    column.add_theme_constant_override("separation", HudWorkVocab.RUNG_TRACK_ROW_SEPARATION)
-    # **THE BAND ROW LEADS THE CARD**, above `RAISE IT TO…`: who keeps it is decided before which
-    # rung, and every row below reads differently once it moves.
-    var picker := _build_road_band_picker(band)
-    if picker != null:
-        column.add_child(picker)
-    column.add_child(RungLadder.build_track(rows, func(verb: String) -> void:
-        # The press closes the card BEFORE it emits, the destination track's own rule: the declaration
-        # re-renders the drawer this card is anchored to.
-        _dismiss_road_ladder()
-        if not tribe_members.is_empty():
-            # A tribe's road is a SHARED work: `tribe_work <f> <b> route <x> <y> <rung>`, then its page.
-            if verb != building_verb:
-                _emit_tribe_command(_tribe_ctx_of(tribe_members), HudTribeVocab.COMMAND_WORK, HudTribeVocab.ROAD_BRANCH,
-                    int(_road_ladder_tile.get("x", -1)), int(_road_ladder_tile.get("y", -1)),
-                    _road_rung_key(verb))
-            if _bandpanel != null:
-                _bandpanel.show_tribe_work(TribeRoster.tribe_id_of(band))
-            return
-        if verb != building_verb:
-            _emit_road_improvement(band, _road_ladder_tile, verb)
-        # **THE BAND IS THE `Band:` PICKER'S**, which is the band the entry is being made for and
-        # whose pool pays for it — the same rule the offered rung's `Work tab` link follows.
-        _navigate_to_work_tab(int(band.get("entity", ComposeState.NO_BAND_ENTITY))),
-        HudRouteVocab.ROAD_LADDER_TITLE, RungLadder.max_builders_by_rung(_topbar.ladder_rungs())))
-    var abandon := _build_road_abandon_row(road, band)
-    if abandon != null:
-        column.add_child(abandon)
-    margin.add_child(column)
+    var queued := _band_labor.road_queue_tiles()
+    return {"road": road, "tile_info": tile_info, "x": x, "y": y, "band": band,
+        "tribe": _tribe_ctx_of(members), "keeper": keeper, "keeper_label": keeper_label,
+        "builders": builders, "declared": HudRouteVocab.is_queued(road, queued),
+        "track": RungLadder.route_track(road, ladder, _player_knowledge(), _topbar.knowledge_labels(),
+            band, keeper_label, builders, _road_kit_gear(band, ladder), queued),
+        "per_worker_turn": HudRouteVocab.branch_build_work_per_worker_turn(ladder),
+        "material_id": HudRouteVocab.catalog_material_id(
+            HudRouteVocab.ladder_entry_of(ladder, HudRouteVocab.rung_of(road))),
+        "who": _who_rows(band, _road_tribe_id, x, y), "fold": _who_fold(),
+        "who_name": "" if band.is_empty() else TribePicker.face_of(bands, band, _road_tribe_id)}
 
-## ⛔ **WHICH BAND THE CARD OPENS ON, AND THE DEFAULT IS THE ONE A PLAYER WOULD HAVE PICKED ANYWAY.**
+func road_set_band(entity: int) -> void:
+    _road_tribe_id = HudTribeVocab.NO_TRIBE
+    _road_band_entity = entity
+
+func road_set_tribe(tribe_id: int) -> void:
+    _road_tribe_id = tribe_id
+
+## **`Build`**: a tribe's road is shared work (`tribe_work ... route ...`), a band's is `grade|pave`. A
+## rung already building sends nothing. `true` when a command went out.
+func road_build(facts: Dictionary, verb: String) -> bool:
+    var band: Dictionary = facts["band"]
+    if verb == RungLadder.route_building_verb(facts["track"]) or band.is_empty():
+        return false
+    var tribe: Dictionary = facts["tribe"]
+    if tribe.is_empty():
+        _emit_road_improvement(band, facts["tile_info"], verb)
+    else:
+        _emit_tribe_command(tribe, HudTribeVocab.COMMAND_WORK, HudTribeVocab.ROAD_BRANCH,
+            facts["x"], facts["y"], _road_rung_key(verb))
+    return true
+
+## **`Stop keeping it`**, only where the keeper is one of the player's bands.
+func road_stop(facts: Dictionary) -> void:
+    var keeper: Dictionary = facts["keeper"]
+    if not keeper.is_empty():
+        _emit_road_abandon(keeper, facts["tile_info"])
+
+## ⛔ **WHICH BAND THE JOB OPENS ON, AND THE DEFAULT IS THE ONE A PLAYER WOULD HAVE PICKED ANYWAY.**
 ##
 ## **THE NEAREST BAND, wrap-aware — and the reason is a PRICE rather than a convenience.** Distance
 ## multiplies BOTH the build pile and the standing bill (`keeper_remoteness`), so the nearest band is
@@ -3739,8 +3584,8 @@ func _fill_road_ladder() -> void:
 ##
 ## ⛔ **EXCEPT WHERE THE ROAD ALREADY HAS A KEEPER IN THE PLAYER'S ROSTER — THEN IT IS THE KEEPER.**
 ## Re-issuing on a road you already keep is the ordinary case (trail → dirt → paved), and defaulting
-## away from the keeper would open the card on a rung the sim refuses outright (*another band keeps
-## it*) — a card greying its own live row on the frame it opens.
+## away from the keeper would open the job on a rung the sim refuses outright (*another band keeps
+## it*).
 ##
 ## `{}` where the player holds no bands at all, which the rows' `pick a band` gate then states.
 func _default_road_band(road: Dictionary, tile_info: Dictionary) -> Dictionary:
@@ -3776,27 +3621,7 @@ func _default_road_band(road: Dictionary, tile_info: Dictionary) -> Dictionary:
         return bands[0] if not bands.is_empty() and bands[0] is Dictionary else {}
     return nearest
 
-## The `Band:` row itself — `_build_band_picker`'s own family, so `Band:` here and `Band:` on the
-## compose sheet line their value controls up at one declared key width and cannot drift.
-##
-## `null` where the player holds no bands: an empty selector states nothing, and the rows' own
-## `pick a band` gate is what says so in that state.
-func _build_road_band_picker(selected: Dictionary) -> HBoxContainer:
-    if _band_labor.current_player_bands().is_empty():
-        return null
-    return _build_band_picker(selected, func(picked: Dictionary) -> void:
-        _road_ladder_tribe_id = HudTribeVocab.NO_TRIBE
-        _road_ladder_band_entity = int(picked.get("entity", ComposeState.NO_BAND_ENTITY))
-        _fill_road_ladder(), {
-            "tribe_id": _road_ladder_tribe_id,
-            "on_tribe": func(tribe_id: int) -> void:
-                _road_ladder_tribe_id = tribe_id
-                _fill_road_ladder(),
-            "on_fold": func() -> void:
-                _tribe_picker_open = not _tribe_picker_open
-                _fill_road_ladder()})
-
-## **THE ROAD CARD'S DEFAULT TRIBE**: the nearest band's tribe, unless the road already has a keeper in the
+## **THE ROAD JOB'S DEFAULT TRIBE**: the nearest band's tribe, unless the road already has a keeper in the
 ## roster (that band keeps it - re-issuing is the ordinary case) or the Band panel is on a member of that
 ## tribe, which keeps the old nearest-band default.
 func _default_road_tribe(road: Dictionary, default_band: Dictionary) -> int:
@@ -3817,43 +3642,6 @@ func _road_rung_key(verb: String) -> String:
         if HudRouteVocab.catalog_verb(entry) == verb:
             return HudRouteVocab.catalog_rung_key(entry)
     return String(HudTribeVocab.ROAD_VERB_RUNGS.get(verb, ""))
-
-## ⛔ **THE UNDO FOR A ROAD THAT IS ALREADY SOMEBODY'S JOB**, at the bottom of the card.
-##
-## **OFFERED ONLY WHERE THE KEEPER IS IN THE PLAYER'S ROSTER.** A road nobody keeps has nothing to put
-## down, and a road another people keeps is not yours to drop — in both cases the button would emit a
-## command the sim refuses, which is the shape the ladder's own rows exist to avoid.
-##
-## ⛔ **AND IT NAMES A PLACE, SO IT STATES WHAT ELSE GOES DOWN.** `abandon <faction> <x> <y>` drops the
-## faction's labor rows on that tile as well as the road's keeper: the sim's own note says why — a tile
-## may carry a road AND a patch, and dropping one without the other would be silently partial on
-## exactly the tiles where a band both farms and keeps a road. Where a band of the player's is working
-## this hex the row carries a second line saying so; on bare ground it is a plain button.
-##
-## `null` where there is nothing to put down.
-func _build_road_abandon_row(road: Dictionary, band: Dictionary) -> VBoxContainer:
-    if not HudRouteVocab.has_keeper(road):
-        return null
-    var keeper := _band_labor.player_band_by_band_id(HudRouteVocab.keeper_band_id_of(road))
-    if keeper.is_empty():
-        return null
-    var column := VBoxContainer.new()
-    column.add_theme_constant_override("separation", HudWorkVocab.RUNG_TRACK_ROW_SEPARATION)
-    var button := Button.new()
-    button.text = HudRouteVocab.ROAD_LADDER_ABANDON_LABEL
-    button.tooltip_text = HudRouteVocab.ROAD_LADDER_ABANDON_TOOLTIP
-    button.set_meta(HudRouteVocab.ROAD_LADDER_ABANDON_META, true)
-    button.custom_minimum_size = Vector2(HudWorkVocab.RUNG_TRACK_WIDTH, 0.0)
-    HudStyle.apply_button(button, "ghost")
-    HudWidgets.compact(button, HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE,
-        HudWorkVocab.WORK_PAGER_PADDING_V)
-    button.pressed.connect(func() -> void:
-        # The press closes the card BEFORE it emits, the rung presses' own rule: the drop re-renders
-        # the drawer this card is anchored to.
-        _dismiss_road_ladder()
-        _emit_road_abandon(keeper, _road_ladder_tile))
-    column.add_child(button)
-    return column
 
 ## **PUT THE ROAD DOWN — `abandon <faction> <x> <y>`, built by `Main.format_abandon`.**
 ##
@@ -3897,50 +3685,6 @@ func _emit_road_improvement(band: Dictionary, tile_info: Dictionary, verb: Strin
         "x": x,
         "y": y,
     })
-
-## Take the ladder down, if one is up. Idempotent, and safe before the card has ever been built.
-func _dismiss_road_ladder() -> void:
-    if _road_ladder != null and is_instance_valid(_road_ladder) and _road_ladder.visible:
-        _road_ladder.hide()
-
-## Where the card sits: a zero-height rect just under the pressed action, in SCREEN space (what
-## `Popup.popup` wants). `get_screen_transform` folds in the window position and the canvas stretch,
-## both of which this HUD has.
-##
-## **AND THE ANCHOR MUST BE IN THE TREE, not merely alive.** A press can arrive on a control the
-## render that answered the previous one has already detached, and `get_screen_transform` on a
-## detached `CanvasItem` is an engine ERROR plus an identity transform — a card in the top-left corner
-## of the screen with nothing to say it came from this row.
-func _road_ladder_anchor_rect(anchor: Control) -> Rect2i:
-    if anchor == null or not is_instance_valid(anchor) or not anchor.is_inside_tree():
-        return Rect2i()
-    var xform := anchor.get_screen_transform()
-    var below := xform * Vector2(0.0, anchor.size.y + HudWorkVocab.RUNG_TRACK_GAP)
-    return Rect2i(Vector2i(below), Vector2i.ZERO)
-
-## The ladder's Window, built once and reused. Styled through `HudStyle` like every other card here.
-##
-## **THE CARD'S MARGIN IS THE CHROME AND IS NEVER FREED — its CHILDREN are.** Clearing the Window's
-## own children instead frees the margin the open reaches for, and `queue_free` is deferred, so the
-## first open renders correctly and every later one opens onto an empty card.
-func _ensure_road_ladder() -> PopupPanel:
-    if _road_ladder != null and is_instance_valid(_road_ladder):
-        return _road_ladder
-    var card := PopupPanel.new()
-    card.name = HudRouteVocab.ROAD_LADDER_META
-    card.set_meta(HudRouteVocab.ROAD_LADDER_META, true)
-    card.add_theme_stylebox_override("panel", HudStyle.card_stylebox())
-    var margin := MarginContainer.new()
-    for side in DisclosureController.POPOVER_MARGIN_SIDES:
-        margin.add_theme_constant_override("margin_%s" % side, HudWorkVocab.RUNG_TRACK_PADDING)
-    card.add_child(margin)
-    # The card closing by ANY route (a pick, Esc, a click outside) takes the Road row's selected wash down.
-    card.popup_hide.connect(_note_door_selection)
-    _host.add_child(card)
-    _road_ladder = card
-    _road_ladder_body = margin
-    return card
-
 
 # ---- THE TILE CARD'S TILE-BRANCH DOORS (belief's monument, food stores' pit, ...) ----------------
 #
