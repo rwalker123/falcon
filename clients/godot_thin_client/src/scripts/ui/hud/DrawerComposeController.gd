@@ -1310,13 +1310,6 @@ func _overstaff_note_ceiling(assignment: Dictionary, kind: String) -> int:
         else _band_labor.find_world_herd(String(assignment.get("fauna_id", "")))
     return SourceForecast.worked_row_published_ceiling(kind, assignment, src)
 
-## **THE KIT THE BAND'S OWN ROW ON THIS SOURCE CARRIES**, or `NO_KIT_ID` where it has none — the
-## sheet's kit SEED, beside the floor and take selection it already seeded from that row. Read off the
-## EFFECTIVE worker map, so a pending re-kit counts. `NO_KIT_ID` resolves to the source's own default.
-func _standing_kit_id(band: Dictionary, key: String) -> String:
-    var row: Dictionary = _band_labor.effective_worker_map(band).get(key, {})
-    return String(row.get(KitRoster.ROW_KIT_ID_KEY, KitRoster.NO_KIT_ID))
-
 ## **A KEPT PATCH'S CREW COUNTS NAME THE WHOLE CREW THE STEPPER SETS** — both pills. Each pill's take target
 ## (`crew_to_clear` / `crew_to_hold`, in gathering hands) converted through the patch curve's own
 ## `keep_hands` (`SourceForecast.forage_curve_crew_for`), the conversion the cap goes through too, so
@@ -1728,6 +1721,9 @@ func _send_hunt_assignment(band: Dictionary, herd_id: String, herd_x: int, herd_
         herd_x, herd_y, herd_id, _compose.hunt_floor(), "", _compose.hunt_improvement(),
         _compose.hunt_kit_id(), PackedStringArray(), needs_hunt,
         _hunt_leaves_kill(band, herd_x, herd_y, _compose.hunt_floor(), needs_hunt))
+    var herd := _live_herd(herd_id, _band_labor.find_world_herd(herd_id))
+    _compose.note_row_sent(ComposeState.GROUP_HUNT, _hunt_row_reading(band, herd),
+        _band_labor.has_hunt_row(band, herd_id))
 
 ## **IS THIS SHEET'S LEAVE-THE-KILL BOX OFFERED?** - Everything, a herd this row would post a party to,
 ## and no move-camp box ticked. The one predicate the box, the order and the readout ask.
@@ -1776,6 +1772,8 @@ func _send_forage_assignment(band: Dictionary, x: int, y: int) -> void:
     _emit_assign_labor(band, SourceForecast.LABOR_KIND_FORAGE, _compose.forage_max(), x, y, "",
         _compose.forage_floor(), _compose.forage_species(), _compose.forage_improvement(),
         _compose.forage_kit_id(), _compose.forage_take_species())
+    _compose.note_row_sent(ComposeState.GROUP_FORAGE,
+        _forage_row_reading(band, _selection.tile_info()), _band_labor.has_forage_row(band, x, y))
 
 func _send_deposit_assignment(band: Dictionary, deposit: Dictionary, tile: Vector2i,
         material: String) -> void:
@@ -1783,6 +1781,8 @@ func _send_deposit_assignment(band: Dictionary, deposit: Dictionary, tile: Vecto
         else SourceForecast.FLOOR_UNNAMED
     _emit_assign_labor(band, HudConst.LABOR_KIND_EXTRACT, _compose.deposit_max(), tile.x, tile.y, "",
         named_floor, material, SourceForecast.IMPROVEMENT_NONE, _compose.deposit_kit_id())
+    _compose.note_row_sent(ComposeState.GROUP_DEPOSIT, _deposit_row_reading(band, tile, material),
+        _band_labor.has_extract_row(band, tile.x, tile.y, material))
 
 ## Relay a priority mark for a source the band already works (`Main.format_work_priority`). The sheet's
 ## priority segment is LIVE on a working source and rides the commit on a new one.
@@ -1833,6 +1833,48 @@ func _live_reaches(live: Dictionary) -> bool:
         <= float(live.get("floor", SourceForecast.DEFAULT_HARVEST_FLOOR)) \
             + SourceForecast.STOCK_FRACTION_EPSILON
 
+## **THE BAND'S ROW ON A SOURCE AS A JOB SEEDS FROM IT**, pending included; `{}` fields read as a new
+## source's. `ComposeState.follow_row` compares these readings.
+func _row_reading(band: Dictionary, key: String) -> Dictionary:
+    var row: Dictionary = _band_labor.effective_worker_map(band).get(key, {})
+    return {
+        ComposeState.ROW_MAX: int(row.get("max_workers", 0)),
+        ComposeState.ROW_FLOOR: float(row.get("floor", SourceForecast.DEFAULT_HARVEST_FLOOR)),
+        ComposeState.ROW_KIT: String(row.get(KitRoster.ROW_KIT_ID_KEY, KitRoster.NO_KIT_ID)),
+        ComposeState.ROW_PRIORITY: HudWorkVocab.work_priority_of(row.get("priority", "")),
+    }
+
+## The hunt's reading: the shared one, what the herd is building, and the two flags.
+func _hunt_row_reading(band: Dictionary, herd: Dictionary) -> Dictionary:
+    var herd_id := String(herd.get("id", ""))
+    var key := _band_labor.pending_key(SourceForecast.LABOR_KIND_HUNT, -1, -1, herd_id)
+    var row: Dictionary = _band_labor.effective_worker_map(band).get(key, {})
+    var reading := _row_reading(band, key)
+    reading[ComposeState.ROW_IMPROVEMENT] = SourceForecast.build_verb(herd,
+        HudComposeVocab.BARE_FORECAST_PREFIX, SourceForecast.SOURCE_KIND_HERD,
+        _band_labor.row_improvement(row, _band_labor.find_world_herd(herd_id)))
+    reading[ComposeState.ROW_MOVE] = bool(row.get("move_with_herd", false))
+    reading[ComposeState.ROW_LEAVE] = bool(row.get("leave_kill", false))
+    return reading
+
+## The patch's reading: the shared one, what it is building, its crop and the plants carried home.
+func _forage_row_reading(band: Dictionary, tile_info: Dictionary) -> Dictionary:
+    var x := int(tile_info.get("x", -1))
+    var y := int(tile_info.get("y", -1))
+    var key := _band_labor.pending_key(SourceForecast.LABOR_KIND_FORAGE, x, y, "")
+    var row: Dictionary = _band_labor.effective_worker_map(band).get(key, {})
+    var reading := _row_reading(band, key)
+    reading[ComposeState.ROW_IMPROVEMENT] = SourceForecast.build_verb(tile_info,
+        HudComposeVocab.FORAGE_FORECAST_PREFIX, SourceForecast.SOURCE_KIND_FORAGE,
+        _band_labor.row_improvement(row, _band_labor.forage_patch_lookup().get(Vector2i(x, y), {})))
+    reading[ComposeState.ROW_SPECIES] = _band_labor.species_for_forage(band, x, y)
+    reading[ComposeState.ROW_TAKE] = _band_labor.take_species_for_forage(band, x, y)
+    return reading
+
+func _deposit_row_reading(band: Dictionary, tile: Vector2i, material: String) -> Dictionary:
+    return _row_reading(band, _band_labor.pending_key(
+        HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material))
+
 ## **EVERYTHING A HERD'S HUNT READS**, composed once off the one `ComposeState` (seeding it on a new
 ## source or a new band): the herd's job draws from this answer. `dragging` reads the crew
 ## curve on the drag's rate limit instead of asking it at once.
@@ -1856,36 +1898,24 @@ func _hunt_reading(herd: Dictionary, dragging: bool) -> Dictionary:
     if band.is_empty():
         band = resolved
         _compose.set_hunt_band(int(band.get("entity", ComposeState.NO_BAND_ENTITY)))
-    # THE SECOND AXIS's standing value (issue #442) — what this herd is already BUILDING, DERIVED from
-    # its meters with the assignment's own `improvement` reaching the derivation as a pending
-    # declaration (`docs/plan_standing_upkeep.md` §2.4). It seeds the improvement control so a herd
-    # mid-Tame opens on its running face rather than looking untouched, and it is what the commit
-    # compares against to decide whether a verb needs sending. The plant sheet's twin carries why the
-    # stored field alone cannot answer.
-    var standing_improvement := SourceForecast.build_verb(herd,
-        HudComposeVocab.BARE_FORECAST_PREFIX, SourceForecast.SOURCE_KIND_HERD,
-        _band_labor.improvement_for_hunt(band, herd_id))
     # **A COMPOSITION IS SEEDED FOR ONE BAND, so the ACTOR changing re-seeds it exactly as the SOURCE
     # changing does.** The picker's callback writes the band and rebuilds, so at this point the composed
     # band IS the picked one — and the crew, the floor and the build it carries are still the previous
     # band's row. Evaluated AFTER `band` resolves, or it would compare against the band being left.
     var band_entity := int(band.get("entity", ComposeState.NO_BAND_ENTITY))
-    if source_changed or _compose.hunt_seeded_band() != band_entity:
+    var fresh := source_changed or _compose.hunt_seeded_band() != band_entity
+    # **AND A ROW THAT MOVES UNDER AN OPEN JOB IS ADOPTED** (`ComposeState.follow_row`). The reading is
+    # the band's row, pending included, so a toggle pressed on the Work tab is what the job shows.
+    var reading := _hunt_row_reading(band, herd)
+    var moved := _compose.follow_row(ComposeState.GROUP_HUNT, reading, band,
+        _band_labor.has_hunt_row(band, herd_id), fresh, dragging)
+    if fresh:
         # **THE MAX SEEDS FROM THE BAND'S ROW** (#871): the crew is the sim's, so the one number this
         # sheet composes is the player's Max (`0` = no Max), and a new source opens on no Max.
-        # MIGRATION MODE and LEAVE THE KILL seed from the band's own row (pending-aware, so a toggle
-        # pressed on the Work tab is what a reopened sheet shows), like the crew and the floor.
-        var standing_row: Dictionary = _band_labor.effective_worker_map(band).get(
-            _band_labor.pending_key(SourceForecast.LABOR_KIND_HUNT, -1, -1, herd_id), {})
-        _compose.seed_hunt(_band_labor.effective_hunt_max(band, herd_id),
-            _band_labor.floor_for_hunt(band, herd_id), standing_improvement,
-            bool(standing_row.get("move_with_herd", false)),
-            bool(standing_row.get("leave_kill", false)))
-        # **AND THE KIT SEEDS FROM THE ROW** — see `_standing_kit_id`.
-        _compose.set_hunt_kit_id(_standing_kit_id(band,
-            _band_labor.pending_key(SourceForecast.LABOR_KIND_HUNT, -1, -1, herd_id)))
-        _compose.set_hunt_priority(HudWorkVocab.work_priority_of(
-            _band_labor.hunt_assignment_of(band, herd_id).get("priority", "")))
+        _compose.seed_hunt(reading[ComposeState.ROW_MAX], reading[ComposeState.ROW_FLOOR],
+            reading[ComposeState.ROW_IMPROVEMENT], reading[ComposeState.ROW_MOVE],
+            reading[ComposeState.ROW_LEAVE])
+    _compose.adopt_row(ComposeState.GROUP_HUNT, reading, moved)
     # The band's confirmed row on this herd - `{}` for a source it does not work yet. A WORKING source
     # states the crew the sim staffed; a new one states the client's forecast of it.
     var working_row := _band_labor.hunt_assignment_of(band, herd_id)
@@ -2309,39 +2339,24 @@ func _forage_reading(tile_info: Dictionary, dragging: bool) -> Dictionary:
     if band.is_empty():
         band = resolved
         _compose.set_forage_band(int(band.get("entity", ComposeState.NO_BAND_ENTITY)))
-    # THE SECOND AXIS's standing value (issue #442) — what this patch is already BUILDING, DERIVED
-    # from its meters with the assignment's own `improvement` reaching the derivation as a pending
-    # declaration (`docs/plan_standing_upkeep.md` §2.4). The stored field alone cannot answer: a rung
-    # that eroded back below its cost is building again with nothing declared, and a crew edit there
-    # has to name the verb the sim is actually running or the commit sends nothing.
-    var standing_improvement := SourceForecast.build_verb(tile_info,
-        HudComposeVocab.FORAGE_FORECAST_PREFIX, SourceForecast.SOURCE_KIND_FORAGE,
-        _band_labor.improvement_for_forage(band, x, y))
     # **THE ACTOR BAND CHANGING RE-SEEDS THE COMPOSITION, exactly as the SOURCE changing does** — see
     # the twin of `_hunt_reading`'s step. Evaluated AFTER `band` resolves, so it compares against the band just
     # picked rather than the one being left.
     var band_entity := int(band.get("entity", ComposeState.NO_BAND_ENTITY))
-    if source_changed or _compose.forage_seeded_band() != band_entity:
-        # **BOTH CREWS AND THE CROP SEED FROM THE BAND'S ROW** (`docs/plan_standing_upkeep.md`
-        # §2.2). `seed_forage` used to clear the crop outright — a crop pick belongs to the PATCH it
-        # was made on, and a new tile has a different basket — but the assignment carries the player's
-        # own `species` now, and that is the SELECTION rather than the ground's commitment: it exists
-        # from the moment they chose, before any crew has worked the patch and therefore before
-        # `patch_committed_species` says anything at all. Seeding from it is the only way a sheet
-        # reopened over unworked ground shows the crop the player picked.
-        # **THE TAKE SELECTION SEEDS WITH THEM**, and it must: re-issuing `assign_labor` without a
-        # `take:` token CLEARS it sim-side exactly as an omitted floor or species token does, so a
-        # sheet that opened on an empty selection over a band already gathering only emmer would
-        # silently widen the crew back to the whole basket the moment anything else was committed.
-        _compose.seed_forage(_band_labor.effective_forage_max(band, x, y),
-            _band_labor.floor_for_forage(band, x, y), standing_improvement,
-            _band_labor.species_for_forage(band, x, y),
-            _band_labor.take_species_for_forage(band, x, y))
-        # **AND THE KIT SEEDS FROM THE ROW** — see `_standing_kit_id`.
-        _compose.set_forage_kit_id(_standing_kit_id(band,
-            _band_labor.pending_key(SourceForecast.LABOR_KIND_FORAGE, x, y, "")))
-        _compose.set_forage_priority(HudWorkVocab.work_priority_of(
-            _band_labor.forage_assignment_of(band, x, y).get("priority", "")))
+    var fresh := source_changed or _compose.forage_seeded_band() != band_entity
+    var reading := _forage_row_reading(band, tile_info)
+    var moved := _compose.follow_row(ComposeState.GROUP_FORAGE, reading, band,
+        _band_labor.has_forage_row(band, x, y), fresh, dragging)
+    if fresh:
+        # **THE CROP AND THE TAKE SELECTION SEED FROM THE BAND'S ROW** (`docs/plan_standing_upkeep.md`
+        # §2.2). The assignment carries the player's own `species`: the SELECTION rather than the
+        # ground's commitment, there before any crew has worked the patch. And re-issuing
+        # `assign_labor` without a `take:` token CLEARS the selection sim-side, so a sheet that opened
+        # empty over a narrowed crew would silently widen it.
+        _compose.seed_forage(reading[ComposeState.ROW_MAX], reading[ComposeState.ROW_FLOOR],
+            reading[ComposeState.ROW_IMPROVEMENT], reading[ComposeState.ROW_SPECIES],
+            reading[ComposeState.ROW_TAKE])
+    _compose.adopt_row(ComposeState.GROUP_FORAGE, reading, moved)
     # **THE TAKE SELECTION, resolved ONCE for the whole sheet** — the chips render it, the take side of
     # the sheet is composed against it and the commit sends it. Resolved here, above every reading, for
     # the reason the cap is: a readout composed against one selection beside chips drawn from another
@@ -3173,6 +3188,8 @@ func _deposit_crew_take_ask(band: Dictionary, deposit: Dictionary, kit_id: Strin
 ## `improvement` empty (an ordinary crew rollback, which declares nothing) is a plain refresh.
 func withdraw_declaration(kind: String, x: int, y: int, herd_id: String,
         improvement: String) -> void:
+    # The rolled-back command stated every setting, so the job goes back to the row's.
+    _compose.mark_row_stale(kind)
     if improvement != SourceForecast.IMPROVEMENT_NONE:
         if kind == SourceForecast.LABOR_KIND_FORAGE \
                 and _compose.forage_key() == _forage_source_key({"x": x, "y": y}) \
@@ -4180,15 +4197,15 @@ func deposit_facts(subject_key: String, dragging: bool = false) -> Dictionary:
     # **THE ACTOR BAND CHANGING RE-SEEDS THE CREW, exactly as the SOURCE changing does**: a composition
     # is a statement about ONE band's standing row.
     var band_entity := int(band.get("entity", ComposeState.NO_BAND_ENTITY))
-    if source_changed or _compose.deposit_seeded_band() != band_entity:
+    var fresh := source_changed or _compose.deposit_seeded_band() != band_entity
+    var reading := _deposit_row_reading(band, tile, material)
+    var moved := _compose.follow_row(ComposeState.GROUP_DEPOSIT, reading, band,
+        _band_labor.has_extract_row(band, tile.x, tile.y, material), fresh, dragging)
+    if fresh:
         # ⛔ **THE FLOOR SEEDS FROM THE ASSIGNMENT, NEVER FROM `DepositState.floor`**: that wire field is
         # the deepest floor ANY band named, and reads `0` (strip it bare) on ground nobody has opened.
-        _compose.seed_deposit(_band_labor.effective_extract_max(band, tile.x, tile.y, material),
-            _band_labor.floor_for_extract(band, tile.x, tile.y, material))
-        _compose.set_deposit_priority(HudWorkVocab.work_priority_of(
-            _band_labor.extract_assignment_of(band, tile.x, tile.y, material).get("priority", "")))
-        _compose.set_deposit_kit_id(_standing_kit_id(band, _band_labor.pending_key(
-            HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material)))
+        _compose.seed_deposit(reading[ComposeState.ROW_MAX], reading[ComposeState.ROW_FLOOR])
+    _compose.adopt_row(ComposeState.GROUP_DEPOSIT, reading, moved)
     var current := _band_labor.effective_extract_workers(band, tile.x, tile.y, material)
     var working_row := _band_labor.extract_assignment_of(band, tile.x, tile.y, material)
     var is_working := _band_labor.has_extract_row(band, tile.x, tile.y, material)
@@ -4292,6 +4309,7 @@ func deposit_set_priority(facts: Dictionary, level: String) -> void:
     _compose.set_deposit_priority(level)
     if bool(facts["is_working"]):
         var tile: Vector2i = facts["tile"]
+        _compose.hold_priority(ComposeState.GROUP_DEPOSIT, facts["band"])
         _emit_work_priority(facts["band"], HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "",
             facts["material"], level)
 
@@ -4313,6 +4331,7 @@ func deposit_start(facts: Dictionary) -> void:
     var tile: Vector2i = facts["tile"]
     _send_deposit_assignment(facts["band"], facts["deposit"], tile, facts["material"])
     if _compose.deposit_priority() != HudWorkVocab.WORK_PRIORITY_NORMAL:
+        _compose.hold_priority(ComposeState.GROUP_DEPOSIT, facts["band"])
         _emit_work_priority(facts["band"], HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "",
             facts["material"], _compose.deposit_priority())
 
@@ -4422,6 +4441,7 @@ func herd_set_floor(facts: Dictionary, floor: float) -> void:
 func herd_set_priority(facts: Dictionary, level: String) -> void:
     _compose.set_hunt_priority(level)
     if bool(facts["is_working"]):
+        _compose.hold_priority(ComposeState.GROUP_HUNT, facts["band"])
         _emit_work_priority(facts["band"], SourceForecast.LABOR_KIND_HUNT, facts["x"], facts["y"],
             facts["herd_id"], "", level)
 
@@ -4449,6 +4469,7 @@ func herd_start(facts: Dictionary) -> void:
     var needs_hunt: bool = facts["needs_hunt"]
     _send_hunt_assignment(facts["band"], facts["herd_id"], facts["x"], facts["y"], needs_hunt)
     if not needs_hunt and _compose.hunt_priority() != HudWorkVocab.WORK_PRIORITY_NORMAL:
+        _compose.hold_priority(ComposeState.GROUP_HUNT, facts["band"])
         _emit_work_priority(facts["band"], SourceForecast.LABOR_KIND_HUNT, facts["x"], facts["y"],
             facts["herd_id"], "", _compose.hunt_priority())
 
@@ -4545,6 +4566,7 @@ func patch_set_floor(facts: Dictionary, floor: float) -> void:
 func patch_set_priority(facts: Dictionary, level: String) -> void:
     _compose.set_forage_priority(level)
     if bool(facts["is_working"]):
+        _compose.hold_priority(ComposeState.GROUP_FORAGE, facts["band"])
         _emit_work_priority(facts["band"], SourceForecast.LABOR_KIND_FORAGE, facts["x"], facts["y"],
             "", "", level)
 
@@ -4578,6 +4600,7 @@ func patch_note_declared(rung: String, species: String) -> void:
 func patch_start(facts: Dictionary) -> void:
     _send_forage_assignment(facts["band"], facts["x"], facts["y"])
     if _compose.forage_priority() != HudWorkVocab.WORK_PRIORITY_NORMAL:
+        _compose.hold_priority(ComposeState.GROUP_FORAGE, facts["band"])
         _emit_work_priority(facts["band"], SourceForecast.LABOR_KIND_FORAGE, facts["x"], facts["y"],
             "", "", _compose.forage_priority())
 

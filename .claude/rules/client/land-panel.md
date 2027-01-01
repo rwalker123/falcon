@@ -179,6 +179,11 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
 
 - **The job's edits live in `ComposeState`.** On a working the band already cuts each change sends at once; on
   one it does not, nothing is sent before `Start`. Closing the job drops what was composed.
+- **An open job follows the band's row** (`ComposeState.follow_row`): it seeds from the effective row, pending
+  included, and adopts each setting the row has since changed; a rolled-back send takes the whole row. A
+  priority rides no pending row, so a pressed one holds only until a snapshot replaces the band. A press
+  redraws the job before it is composed (`JobController._pressed_facts`), and nothing is adopted while a dial
+  is held.
 - **The heading line** is the material, `‹ ›` over the hex's workings, the ground as the way back, the band and
   who sends the hands, then the verbs. A working the leader runs shows facts and `Crew it yourself`.
 - **The big view** is `ScreenLayout`'s `BIG` rect, as wide as what it holds (`ScreenLayout.big_fit`): its

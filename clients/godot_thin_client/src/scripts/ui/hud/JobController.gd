@@ -11,6 +11,9 @@ const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 const LEAVES_ABOUT := [V.ACT_VERB, V.ACT_PARTY_MOVE, V.ACT_ATTACK, V.ACT_BATTLE, V.ACT_PEOPLE, V.ACT_DOOR,
 	V.ACT_ROAD, V.ACT_HERD]
 
+## The presses that compose nothing and send nothing.
+const LEAVES_COMPOSED := [J.OP_BIG, J.OP_CLOSE_BIG, J.OP_BACK, J.OP_STEP]
+
 ## The open job's hex should be left in sight on the map.
 signal hex_wanted
 
@@ -467,7 +470,7 @@ func _gather_kind(facts: Dictionary) -> Dictionary:
 	var places: Array = []
 	var most: Dictionary = {}
 	for source: Dictionary in facts["sources"]:
-		var place := _place_of(source["row"], kind)
+		var place := _place_of(source["row"], kind, band)
 		place["yours"] = source["yours"]
 		places.append(place)
 		var workers := int((source["row"] as Dictionary).get("workers", 0))
@@ -488,8 +491,9 @@ func _gather_kind(facts: Dictionary) -> Dictionary:
 	}
 
 
-## One row of the order as a place: its name, what it is, and the press that opens its own job.
-func _place_of(row: Dictionary, kind: String) -> Dictionary:
+## One row of the order as a place: its name, what it is, how far from `band`'s camp, and the press that
+## opens its own job.
+func _place_of(row: Dictionary, kind: String, band: Dictionary) -> Dictionary:
 	var source := String(row.get("kind", ""))
 	var x := int(row.get("target_x", -1))
 	var y := int(row.get("target_y", -1))
@@ -500,7 +504,6 @@ func _place_of(row: Dictionary, kind: String) -> Dictionary:
 		"material": String(row.get("material", ""))}
 	var knowledge: Dictionary = _topbar.faction_tracks(HudConst.PLAYER_FACTION_ID) if _topbar != null else {}
 	var labels: Dictionary = _topbar.knowledge_labels() if _topbar != null else {}
-	var band: Dictionary = _labor.panel_band()
 	match source:
 		SourceForecast.LABOR_KIND_HUNT:
 			herd = _labor.find_world_herd(model["herd_id"])
@@ -725,11 +728,37 @@ func _place() -> void:
 
 # ---- presses ---------------------------------------------------------------------
 
+## The facts a press is composed on: a job that composes settings is redrawn first, so nothing changed
+## since the last draw is sent back over. A held dial is left as it is.
+func _pressed_facts(action: Dictionary) -> Dictionary:
+	var op := String(action.get(J.OP, ""))
+	var composes := not (_is_kind() or _is_tile() or _is_road())
+	if composes and not facts().is_empty() and not LEAVES_COMPOSED.has(op):
+		_dragging = op == J.OP_FLOOR and not bool(action.get("committed", true))
+		if not _dragging:
+			_panel.refresh()
+	return facts()
+
+
+## A Max press's starting figure: a step is taken from the Max the job holds now.
+static func _max_of(action: Dictionary, facts: Dictionary) -> int:
+	return int(facts["max"]) if action.has("direction") else int(action["value"])
+
+
+## The kit a step starts from: the one the job holds now, where the drawn list has it.
+static func _kit_stepped(action: Dictionary, facts: Dictionary) -> String:
+	var ids: Array = action["ids"]
+	var index := ids.find(String(facts["kit_id"]))
+	if index < 0:
+		index = int(action["index"])
+	return String(ids[posmod(index + int(action["direction"]), ids.size())])
+
+
 func on_action(action: Dictionary, _source: Control = null) -> void:
 	if is_about() and action.get(V.ACTION, "") != V.ACT_JOB:
 		_about_action(action, _source)
 		return
-	var facts := facts()
+	var facts := _pressed_facts(action)
 	if facts.is_empty():
 		return
 	match String(action.get(J.OP, "")):
@@ -772,16 +801,16 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 		J.OP_PRIORITY:
 			_dcc.deposit_set_priority(facts, String(action["level"]))
 		J.OP_MAX:
-			var wanted := clampi(int(action["value"]) + int(action.get("direction", 0)) * HudConst.WORKER_STEP,
+			var held := _max_of(action, facts)
+			var wanted := clampi(held + int(action.get("direction", 0)) * HudConst.WORKER_STEP,
 				int(action["floor"]), int(action["upper"]))
-			if wanted == int(action["value"]):
+			if wanted == held:
 				return
 			_dcc.deposit_set_max(facts, wanted)
 		J.OP_KIT:
 			_dcc.deposit_set_kit(facts, String(action["id"]))
 		J.OP_KIT_STEP:
-			var ids: Array = action["ids"]
-			_dcc.deposit_set_kit(facts, String(ids[posmod(int(action["index"]) + int(action["direction"]), ids.size())]))
+			_dcc.deposit_set_kit(facts, _kit_stepped(action, facts))
 		J.OP_BAND:
 			_dcc.deposit_set_band(int(action["entity"]))
 		J.OP_START:
@@ -855,16 +884,16 @@ func _herd_action(action: Dictionary, facts: Dictionary) -> void:
 		J.OP_PRIORITY:
 			_dcc.herd_set_priority(facts, String(action["level"]))
 		J.OP_MAX:
-			var wanted := clampi(int(action["value"]) + int(action.get("direction", 0)) * HudConst.WORKER_STEP,
+			var held := _max_of(action, facts)
+			var wanted := clampi(held + int(action.get("direction", 0)) * HudConst.WORKER_STEP,
 				int(action["floor"]), int(action["upper"]))
-			if wanted == int(action["value"]):
+			if wanted == held:
 				return
 			_dcc.herd_set_max(facts, wanted)
 		J.OP_KIT:
 			_dcc.herd_set_kit(facts, String(action["id"]))
 		J.OP_KIT_STEP:
-			var ids: Array = action["ids"]
-			_dcc.herd_set_kit(facts, String(ids[posmod(int(action["index"]) + int(action["direction"]), ids.size())]))
+			_dcc.herd_set_kit(facts, _kit_stepped(action, facts))
 		J.OP_BAND:
 			_dcc.herd_set_band(int(action["entity"]))
 		J.OP_MOVE_CAMP:
@@ -908,16 +937,16 @@ func _patch_action(action: Dictionary, facts: Dictionary) -> void:
 		J.OP_PRIORITY:
 			_dcc.patch_set_priority(facts, String(action["level"]))
 		J.OP_MAX:
-			var wanted := clampi(int(action["value"]) + int(action.get("direction", 0)) * HudConst.WORKER_STEP,
+			var held := _max_of(action, facts)
+			var wanted := clampi(held + int(action.get("direction", 0)) * HudConst.WORKER_STEP,
 				int(action["floor"]), int(action["upper"]))
-			if wanted == int(action["value"]):
+			if wanted == held:
 				return
 			_dcc.patch_set_max(facts, wanted)
 		J.OP_KIT:
 			_dcc.patch_set_kit(facts, String(action["id"]))
 		J.OP_KIT_STEP:
-			var ids: Array = action["ids"]
-			_dcc.patch_set_kit(facts, String(ids[posmod(int(action["index"]) + int(action["direction"]), ids.size())]))
+			_dcc.patch_set_kit(facts, _kit_stepped(action, facts))
 		J.OP_BAND:
 			_dcc.patch_set_band(int(action["entity"]))
 		J.OP_TAKE:

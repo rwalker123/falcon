@@ -2257,7 +2257,9 @@ func _emit_assign_labor(band: Dictionary, kind: String, workers: int, x: int, y:
         else SourceForecast.FLOOR_MIN
     _band_labor.record_pending_assign(entity, kind, clamped, x, y, herd_id, recorded_floor,
         improvement, kit_id, material, move_with_herd,
-        SourceForecast.leave_kill_for_floor(leave_kill, recorded_floor))
+        SourceForecast.leave_kill_for_floor(leave_kill, recorded_floor),
+        species if kind == SourceForecast.LABOR_KIND_FORAGE else null,
+        take_species if kind == SourceForecast.LABOR_KIND_FORAGE else null)
     _after_pending_change()
     var payload := {
         "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
@@ -2338,8 +2340,11 @@ func _emit_assign_labor(band: Dictionary, kind: String, workers: int, x: int, y:
 func _on_work_row_improvement_requested(payload: Dictionary) -> void:
     var entity := int(payload.get("pending_entity", -1))
     if entity >= 0:
+        # A staffed row's pending number is the player's Max, never the crew standing on it.
+        var staffed := HudBandLaborState.is_staffed_row(String(payload.get("kind", "")),
+            bool(payload.get("move_with_herd", false)))
         _band_labor.record_pending_assign(entity, String(payload.get("kind", "")),
-            int(payload.get("workers", 0)), int(payload.get("x", -1)), int(payload.get("y", -1)),
+            int(payload.get("max_workers" if staffed else "workers", 0)), int(payload.get("x", -1)), int(payload.get("y", -1)),
             String(payload.get("herd_id", "")), float(payload.get("floor",
                 SourceForecast.DEFAULT_HARVEST_FLOOR)),
             String(payload.get("improvement", "")),

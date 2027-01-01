@@ -23,6 +23,115 @@ const NO_BAND_ENTITY := -1
 ## which is what a crew of zero already says — see `toggle_forage_take_species`, the one reader.
 const LAST_PLANT_HOME := 1
 
+# ---- Following the band's row --------------------------------------------------------------------
+#
+# **AN OPEN COMPOSITION FOLLOWS THE ROW IT WAS SEEDED FROM.** Every press sends the whole set, so a
+# setting changed anywhere else has to reach this one before the next press. Per group, the values last
+# READ off the row are kept; a value that has since moved is adopted, and one that has not is left as
+# composed (the player's press, not yet answered).
+
+## The three groups that follow a row; each is its `assign_labor` kind.
+const GROUP_FORAGE := "forage"
+const GROUP_HUNT := "hunt"
+const GROUP_DEPOSIT := "extract"
+
+## The keys of a row reading.
+const ROW_MAX := "max"
+const ROW_FLOOR := "floor"
+const ROW_IMPROVEMENT := "improvement"
+const ROW_SPECIES := "species"
+const ROW_TAKE := "take"
+const ROW_KIT := "kit"
+const ROW_PRIORITY := "priority"
+const ROW_MOVE := "move"
+const ROW_LEAVE := "leave"
+
+const _SEEN_READING := "reading"
+const _SEEN_HAS_ROW := "has_row"
+## The row is to be taken whole: a composed change was rolled back.
+const _SEEN_STALE := "stale"
+## The band dict a priority was pressed over; the mark is held only until a snapshot replaces it.
+const _SEEN_HELD_ON := "held_on"
+
+var _seen: Dictionary = {}
+
+## Which keys of `reading` the composition must adopt. `fresh` (a new source or band) answers all of them.
+## Nothing is adopted while a dial is held, nor where the band has no row - what is set up before
+## `Start` is the player's.
+func follow_row(group: String, reading: Dictionary, band: Dictionary, has_row: bool, fresh: bool,
+		dragging: bool) -> Array:
+	if fresh:
+		_seen[group] = {_SEEN_READING: reading, _SEEN_HAS_ROW: has_row}
+		return reading.keys()
+	if dragging or not _seen.has(group):
+		return []
+	var seen: Dictionary = _seen[group]
+	var moved: Array = []
+	if has_row:
+		var whole: bool = seen.get(_SEEN_STALE, false) or not bool(seen[_SEEN_HAS_ROW])
+		var last: Dictionary = seen[_SEEN_READING]
+		for key in reading:
+			if whole or reading[key] != last.get(key):
+				moved.append(key)
+		# A priority rides no optimistic row, so a press the server did not take leaves the row as it was.
+		if seen.has(_SEEN_HELD_ON) and not is_same(seen[_SEEN_HELD_ON], band):
+			seen.erase(_SEEN_HELD_ON)
+			if not moved.has(ROW_PRIORITY):
+				moved.append(ROW_PRIORITY)
+	seen[_SEEN_READING] = reading
+	seen[_SEEN_HAS_ROW] = has_row
+	seen.erase(_SEEN_STALE)
+	return moved
+
+## The row as it reads after a send of the composition: what the command turns into something else on
+## the way (a need row's Max, a `leave_kill` the floor rules out) is not a change to adopt.
+func note_row_sent(group: String, reading: Dictionary, has_row: bool) -> void:
+	if not _seen.has(group):
+		return
+	var seen: Dictionary = _seen[group]
+	seen[_SEEN_READING] = reading
+	seen[_SEEN_HAS_ROW] = has_row
+
+## A priority was sent over `band`'s row.
+func hold_priority(group: String, band: Dictionary) -> void:
+	if _seen.has(group):
+		(_seen[group] as Dictionary)[_SEEN_HELD_ON] = band
+
+## A composed change was rolled back: the next read takes the whole row.
+func mark_row_stale(group: String) -> void:
+	if _seen.has(group):
+		(_seen[group] as Dictionary)[_SEEN_STALE] = true
+
+## Write the named keys of a row reading onto `group`'s composition.
+func adopt_row(group: String, reading: Dictionary, keys: Array) -> void:
+	for key: String in keys:
+		var value: Variant = reading[key]
+		match group:
+			GROUP_FORAGE:
+				match key:
+					ROW_MAX: set_forage_max(value)
+					ROW_FLOOR: set_forage_floor(value)
+					ROW_IMPROVEMENT: set_forage_improvement(value)
+					ROW_SPECIES: set_forage_species(value)
+					ROW_TAKE: set_forage_take_species(value)
+					ROW_KIT: set_forage_kit_id(value)
+					ROW_PRIORITY: set_forage_priority(value)
+			GROUP_HUNT:
+				match key:
+					ROW_MAX: set_hunt_max(value)
+					ROW_FLOOR: set_hunt_floor(value)
+					ROW_IMPROVEMENT: set_hunt_improvement(value)
+					ROW_KIT: set_hunt_kit_id(value)
+					ROW_PRIORITY: set_hunt_priority(value)
+					ROW_MOVE: set_hunt_move_with_herd(value)
+					ROW_LEAVE: set_hunt_leave_kill(value)
+			GROUP_DEPOSIT:
+				match key:
+					ROW_MAX: set_deposit_max(value)
+					ROW_FLOOR: set_deposit_floor(value)
+					ROW_KIT: set_deposit_kit_id(value)
+					ROW_PRIORITY: set_deposit_priority(value)
+
 # ---- Forage compose (the tile card's "assign foragers" block) ------------------------------------
 # The source this compose belongs to ("x,y"), so a per-snapshot re-render preserves the dialed count
 # but a NEW tile re-seeds it from that tile's standing staffing.

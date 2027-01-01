@@ -146,6 +146,8 @@ func _emit_ready_declaration(band: Dictionary, model: Dictionary, rung: String) 
         # The source's CURRENT crew, floor, kit and migration flag, restated so the overlay's row is
         # this row: the pending entry REPLACES the merged row it shadows.
         "workers": int(model.get("workers", 0)),
+        # …and the player's Max, which is what a staffed row's pending entry states.
+        "max_workers": int(model.get("max_workers", 0)),
         "floor": float(model.get("floor", SourceForecast.DEFAULT_HARVEST_FLOOR)),
         "kit_id": String(model.get("kit_id", KitRoster.NO_KIT_ID)),
         "move_with_herd": bool(model.get("move_with_herd", false)),

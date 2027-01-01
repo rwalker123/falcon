@@ -6,11 +6,12 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 145
+const EXPECTED_CHECKPOINTS := 152
 
 const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
 const OrdersCh := preload("res://tools/ui_preview/chapters/band_orders.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
+const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
 const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -44,6 +45,8 @@ func run(harness) -> void:
 	await _places_link()
 	await _no_and_many_places()
 	await _wire_shapes()
+	await _another_bands_order()
+	await _dig_taken_back()
 	h._hud.band_order_requested.disconnect(_on_order)
 	h._hud.supply_command_requested.disconnect(_on_supply)
 	h._hud.alert_focus_requested.disconnect(_on_focus)
@@ -448,3 +451,123 @@ func _wire_shapes() -> void:
 		func(l: Label) -> bool: return l.is_visible_in_tree() and l.text == note) if note != "" else []
 	h._assert_hud("a long state line is drawn whole (`%s`)" % note, labels.size() == 1 and note.begins_with("Refilling slowly")
 		and (labels[0] as Label).get_visible_line_count() == (labels[0] as Label).get_line_count())
+
+
+# ---- another band's order, and a dig the leader runs ----------------------------
+
+func _on_command(p: Dictionary, formatter: Callable) -> void:
+	_lines.append(String(formatter.call(p).get("line", "")))
+
+
+func _another_bands_order() -> void:
+	var first := _band()
+	var second := _band()
+	second.merge({"entity": int(first["entity"]) + 1, "band_id": int(first["band_id"]) + 1, "name": "Bram",
+		"id": "Bram", "current_x": int(first["current_x"]) + 9}, true)
+	await _stand(first)
+	h._hud.update_band_alerts([first, second])
+	await h._settle()
+	# What the Band panel is showing.
+	h._hud._band_labor.set_panel_band(first)
+	await _open(second, "food")
+	var places: Array = _jobs()._gathered.get("places", [])
+	var said: Array = []
+	var wanted: Array = []
+	for place: Dictionary in places:
+		var row: Dictionary = place["row"]
+		var herd: Dictionary = place["herd"]
+		var camp := SourceForecast.band_tile(second)
+		var at := Vector2i(int(herd.get("x", row.get("target_x", -1))), int(herd.get("y", row.get("target_y", -1))))
+		said.append(int(place["away"]))
+		wanted.append(-1 if at.x < 0 else SourceForecast.hex_distance_wrapped(camp.x, camp.y, at.x, at.y,
+			h._hud._band_labor.grid_width(), h._hud._band_labor.wrap_horizontal()))
+	h._assert_hud("the panel shows the first band", int(h._hud._band_labor.panel_band()["entity"]) == int(first["entity"]))
+	h._assert_hud("another band's order measures its places from that band's camp (%s, wanted %s)" % [said, wanted],
+		not said.is_empty() and said == wanted)
+	h._hud._band_labor.set_panel_band({})
+
+
+func _dig(led: bool, row: Dictionary = {}) -> Dictionary:
+	var dig := {"kind": "extract", "workers": 5, "workers_needed": 5, "max_workers": 0, "material": "stone",
+		"target_x": _workings.WORKING_TILE_X, "target_y": _workings.WORKING_TILE_Y, "floor": 0.0,
+		"actual_yield": 0.0, "sustainable_yield": 0.0}
+	if led:
+		dig.merge({"chief_owned": true, "order_kind": "stone"}, true)
+	dig.merge(row, true)
+	var band := _band()
+	band["current_x"] = _workings.WORKING_TILE_X
+	band["current_y"] = _workings.WORKING_TILE_Y
+	band["labor_assignments"] = [dig]
+	return band
+
+
+func _open_dig(band: Dictionary, working: Dictionary) -> void:
+	await _stand(band)
+	h._hud.update_deposits([working])
+	h._show_tile(_workings._workings_tile([working]))
+	await h._settle()
+	h._hud._jobs.open(h._hud._drawercompose.deposit_subject_key(working))
+	await h._settle()
+	_lines = []
+
+
+func _improve_link() -> Dictionary:
+	var links: Array = _col("improve").get("links", [])
+	return {} if links.is_empty() else links[0]
+
+
+func _dig_taken_back() -> void:
+	var assign := _on_command.bind(MAIN_SCRIPT.format_assign_labor)
+	var improve := _on_command.bind(MAIN_SCRIPT.format_improvement)
+	var unqueue := _on_command.bind(MAIN_SCRIPT.format_unqueue)
+	h._hud.assign_labor_requested.connect(assign)
+	h._hud.improvement_requested.connect(improve)
+	h._hud.unqueue_requested.connect(unqueue)
+	var working: Dictionary = _workings._stone_working(_workings.STONE_TAKE)
+	var at := "%d %d" % [_workings.WORKING_TILE_X, _workings.WORKING_TILE_Y]
+	# The crafts a working's rungs ask for, put back after.
+	var known: Dictionary = h._hud._topbar.faction_tracks(HudConst.PLAYER_FACTION_ID)
+	h._hud.update_intensification([{"faction": HudConst.PLAYER_FACTION_ID,
+		"knowledges": _workings._knowledge(_workings.KNOWLEDGE_LEARNED)}])
+
+	await _open_dig(_dig(true), working)
+	var build := _improve_link()
+	h._assert_hud("a working the leader runs offers Build (%s)" % build.get("text", ""),
+		String(build.get("text", "")) == Job.BUILD)
+	if not build.is_empty():
+		_jobs().on_action(build["action"])
+		await h._settle()
+	var job_line := " | ".join(PackedStringArray(_lines))
+	await _open_dig(_dig(true), working)
+	h._hud._rungcard.declare_deposit(_dig(true), working, String(build.get("action", {}).get("verb", "")))
+	var card_line := " | ".join(PackedStringArray(_lines))
+	h._assert_hud("…with the rung card's line (%s / %s)" % [job_line, card_line],
+		job_line != "" and job_line == card_line)
+	await _open_dig(_dig(true, {"improvement": "quarry"}), _workings._queued_stone_working())
+	var cancel := _improve_link()
+	h._assert_hud("a working the leader is building offers Cancel (%s)" % cancel.get("text", ""),
+		String(cancel.get("text", "")) == Job.CANCEL)
+	if not cancel.is_empty():
+		_jobs().on_action(cancel["action"])
+		await h._settle()
+	var cancelled := " | ".join(PackedStringArray(_lines))
+	h._assert_hud("…which sends unqueue (%s)" % cancelled, cancelled == "unqueue 0 %s stone" % at)
+
+	await _open_dig(_dig(true), working)
+	_jobs().on_action(JobModel.action(Job.OP_RELEASE))
+	await h._settle()
+	# The server writes the crew the leader had as the row's Max.
+	h._hud.update_band_alerts([_dig(false, {"max_workers": 5})])
+	await h._settle()
+	_lines = []
+	_jobs().on_action(JobModel.action(Job.OP_KIT, {"id": BandFx.KIT_ID_NONE}))
+	await h._settle()
+	var kit_line := " | ".join(PackedStringArray(_lines))
+	h._assert_hud("a dig of 5 taken back keeps 5 under a kit press (%s)" % kit_line,
+		kit_line == "assign_labor 0 %d extract %s stone 5 kit none" % [int(_dig(false)["band_id"]), at])
+
+	h._hud.assign_labor_requested.disconnect(assign)
+	h._hud.improvement_requested.disconnect(improve)
+	h._hud.unqueue_requested.disconnect(unqueue)
+	h._hud.update_deposits([])
+	h._hud.update_intensification([{"faction": HudConst.PLAYER_FACTION_ID, "knowledges": known}])

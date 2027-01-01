@@ -6,7 +6,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 103
+const EXPECTED_CHECKPOINTS := 110
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
@@ -66,6 +66,7 @@ func run(harness) -> void:
 	await _command_strings()
 	await _numbers()
 	_job_words()
+	await _follows_the_row()
 	_unwire()
 	h._hud._jobs.close()
 
@@ -807,3 +808,70 @@ func _job_words() -> void:
 	h._assert_hud("…all zero is `nothing yet`", JobModelHunt.goods_text(gathered) == Job.NOTHING_YET)
 	gathered["facts"]["past_apron"] = true
 	h._assert_hud("…or `none reaches home` for a far one", JobModelHunt.take_text(gathered) == Job.NONE_HOME)
+
+
+# ---- the open job follows the band's row ----------------------------------------
+
+## The Work tab's row model for the hunted herd.
+func _work_row(band: Dictionary, herd: Dictionary) -> Dictionary:
+	return h._hud._bandpanel.source_strip_row(band, SourceForecast.LABOR_KIND_HUNT, BAND_TILE.x, BAND_TILE.y,
+		String(herd["id"]), "", herd)["row"]
+
+
+## The Work tab's Move camp toggle, pressed on the row as it stands now.
+func _press_work_camp(band: Dictionary, herd: Dictionary) -> void:
+	var toggle: Button = h._hud._bandpanel._build_follow_toggle(band, _work_row(band, herd))
+	toggle.pressed.emit()
+	toggle.free()
+	await h._settle()
+
+
+## A snapshot restating the band.
+func _answer(band: Dictionary) -> void:
+	h._hud.update_band_alerts([band])
+	await h._settle()
+
+
+func _chosen_priority() -> String:
+	for choice: Dictionary in _col("priority").get("choices", []):
+		if bool(choice["chosen"]):
+			return String(choice["word"])
+	return ""
+
+
+func _follows_the_row() -> void:
+	var herd := _herd({"id": "game_deer_21", "size_class": "migratory"})
+	var id := String(herd["id"])
+	var band := _band(BAND_TILE, id, true)
+	await _stand(band, herd)
+	await _open(herd)
+	await _press_work_camp(band, herd)
+	_lines = []
+	await _floor_to(SourceForecast.FLOOR_MIN)
+	h._assert_hud("Move camp pressed on the Work tab stays on under a job press (%s)" % _sent(),
+		_sent() == "assign_labor 0 4931 hunt %s 0.0 0 follow" % id)
+	await _press_work_camp(band, herd)
+	_lines = []
+	await _max_step(1)
+	h._assert_hud("…and taken off there, the job's Max goes without it (%s)" % _sent(),
+		_sent() == "assign_labor 0 4931 hunt %s 0.0 1" % id)
+
+	await _stand(band, herd)
+	await _open(herd)
+	h._hud._bandpanel._commit_work_priority(band, _work_row(band, herd), HudWorkVocab.WORK_PRIORITY_HIGH)
+	h._assert_hud("the Work tab's Priority pill sends (%s)" % _sent(),
+		_sent() == "work_priority 0 4931 %s high" % id)
+	var ranked := _band(BAND_TILE, id, true, {"row": {"priority": "high"}})
+	await _answer(ranked)
+	h._assert_hud("…and the open job shows it (%s)" % _chosen_priority(),
+		_chosen_priority() == String(HudWorkVocab.WORK_PRIORITY_FACES[HudWorkVocab.WORK_PRIORITY_HIGH]))
+	_lines = []
+	await _press((_col("priority")["choices"] as Array)[0]["meta"])
+	h._assert_hud("a priority pressed in the job sends (%s)" % _sent(),
+		_sent() == "work_priority 0 4931 %s low" % id)
+	h._assert_hud("…and shows while the server has not answered (%s)" % _chosen_priority(),
+		_chosen_priority() == String(HudWorkVocab.WORK_PRIORITY_FACES[HudWorkVocab.WORK_PRIORITY_LOW]))
+	await _answer(_band(BAND_TILE, id, true, {"row": {"priority": "high"}}))
+	h._assert_hud("…and a snapshot without it shows the row's again (%s)" % _chosen_priority(),
+		_chosen_priority() == String(HudWorkVocab.WORK_PRIORITY_FACES[HudWorkVocab.WORK_PRIORITY_HIGH]))
+	h._hud._jobs.close()

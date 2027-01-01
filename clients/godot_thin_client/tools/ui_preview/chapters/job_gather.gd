@@ -6,7 +6,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 89
+const EXPECTED_CHECKPOINTS := 99
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
@@ -52,6 +52,7 @@ func run(harness) -> void:
 	await _steps()
 	await _refresh()
 	await _command_strings()
+	await _follows_the_row()
 	_unwire()
 	h._hud._jobs.close()
 
@@ -642,3 +643,106 @@ func _command_strings() -> void:
 		"band_orders": orders}})
 	_same("claim", await _job_line(mine, tile, func() -> void: await _press(_model()["verbs"][0]["action"])),
 		SENT_CLAIM)
+
+
+# ---- the open job follows the band's row ----------------------------------------
+
+## The transport's half of a send that did not go: the optimistic write is taken back at once.
+func _fail(payload: Dictionary) -> void:
+	h._hud.drop_pending_assign(payload)
+
+
+## Press with the transport down.
+func _failed(act: Callable) -> void:
+	h._hud.assign_labor_requested.connect(_fail)
+	await act.call()
+	h._hud.assign_labor_requested.disconnect(_fail)
+	await h._settle()
+
+
+## A snapshot restating the band.
+func _answer(band: Dictionary) -> void:
+	h._hud.update_band_alerts([band])
+	await h._settle()
+
+
+func _led(tile: Dictionary, row: Dictionary = {}) -> Dictionary:
+	var orders := [{"kind": "food", "target": 10, "priority": "normal", "chief_owned": true, "draw": 1.0,
+		"on_hand": 2.0}]
+	var led_row := {"chief_owned": true, "order_kind": "food"}
+	led_row.merge(row, true)
+	return _band(_near(tile), tile, true, {"row": led_row,
+		"band": {"leader_kind": 1, "leader_name": "Rowan", "band_orders": orders}})
+
+
+func _follows_the_row() -> void:
+	var tile := _wild()
+	var band := _band(_near(tile), tile, true)
+	await _stand(band, tile)
+	await _open(tile)
+	# The Work tab's rung mark on this patch: the crop step, and a crop that is not the default.
+	var row: Dictionary = h._hud._bandpanel.source_strip_row(band, SourceForecast.LABOR_KIND_FORAGE,
+		HEX.x, HEX.y, "", "", tile)["row"]
+	h._hud._rungcard._pick_rung(band, row, h._hud._bandpanel._bare_patch_of(tile), "cultivate",
+		h._hud._landpanel.view)
+	await h._settle()
+	var card := _metas(h._hud, HudWorkVocab.RUNG_CROP_ROW_META, "wild_tubers") as Button
+	h._assert_hud("the Work tab's rung mark offers the crop", card != null)
+	if card != null:
+		card.pressed.emit()
+	await h._settle()
+	_lines = []
+	await _max_step(1)
+	h._assert_hud("a crop declared on the Work tab stays under the job's Max (%s)" % _sent(),
+		_sent() == "assign_labor 0 4941 forage 66 10 0.5 wild_tubers 1")
+
+	await _stand(band, tile)
+	await _open(tile)
+	await _failed(func() -> void: await _max_step(1))
+	h._assert_hud("a send that fails leaves the row's Max (%s)" % _col("hands").get("stepper", {}).get("value"),
+		int(_col("hands")["stepper"]["value"]) == 0)
+	_lines = []
+	await _floor_to(SourceForecast.floor_for_preset("learn"))
+	h._assert_hud("…and the next press sends the row's, not the failed one (%s)" % _sent(), _sent() == SENT_FLOOR)
+
+	await _stand(band, tile)
+	await _open(tile)
+	var plant := String((tile["patch_composition"] as Array)[0]["species"])
+	await _failed(func() -> void: await _press(_row(Job.S_CARRY, plant)["action"]))
+	h._assert_hud("a failed plant press leaves the plant on",
+		bool(_row(Job.S_CARRY, plant)["chosen"]))
+	_lines = []
+	await _max_step(1)
+	h._assert_hud("…and the next press carries it all home (%s)" % _sent(), _sent() == SENT_MAX)
+
+	# What was set up before Start is the player's, send or no send.
+	await _stand(_band(_near(tile), tile, false), tile)
+	await _open(tile)
+	await _floor_to(SourceForecast.floor_for_preset("learn"))
+	await _failed(func() -> void: await _verb(Job.START))
+	_lines = []
+	await _verb(Job.START)
+	h._assert_hud("a Start that failed keeps what was set up (%s)" % _sent(), _sent() == SENT_FLOOR)
+
+	# Plants narrowed in the job ride a Max set from the Work tab.
+	await _stand(band, tile)
+	await _open(tile)
+	await _press(_row(Job.S_CARRY, plant)["action"])
+	_lines = []
+	h._hud._bandpanel.set_source_max(band, SourceForecast.LABOR_KIND_FORAGE, HEX.x, HEX.y, "", "", 2)
+	await h._settle()
+	h._assert_hud("a plant taken off in the job stays off under the Work tab's Max (%s)" % _sent(),
+		_sent() == "assign_labor 0 4941 forage 66 10 0.5 wild_emmer 2 take:oak_mast,wild_tubers")
+
+	# The leader changes its own row on a turn; the job is open throughout.
+	await _stand(_led(tile), tile)
+	await _open(tile)
+	await _answer(_led(tile, {"floor": SourceForecast.floor_for_preset("learn")}))
+	h._assert_hud("a leader's changed row shows in the open job (%s)" % _col("stand").get("figure", ""),
+		String(_col("stand")["figure"]) == "80%")
+	await _answer(_band(_near(tile), tile, true, {"row": {"floor": SourceForecast.floor_for_preset("learn")}}))
+	_lines = []
+	await _max_step(1)
+	h._assert_hud("…and taken back, a press sends that row (%s)" % _sent(),
+		_sent() == "assign_labor 0 4941 forage 66 10 0.8 wild_emmer 1")
+	h._hud._jobs.close()

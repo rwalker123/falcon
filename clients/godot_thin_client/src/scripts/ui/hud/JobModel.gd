@@ -32,7 +32,7 @@ static func deposit(gathered: Dictionary) -> Dictionary:
 		_stand_column(f, chart, facts_only),
 		kit_column(kit, facts_only),
 		priority_column(f, facts_only),
-		_improve_column(gathered, facts_only),
+		_improve_column(gathered),
 	]
 	return plain({
 		"title": material.capitalize(),
@@ -480,7 +480,7 @@ static func priority_column(f: Dictionary, facts_only: bool) -> Dictionary:
 
 
 ## The track as `{name, current, pays, cost, verb, word, tooltip, asides}` rows.
-static func improve_rows(gathered: Dictionary, facts_only: bool) -> Array:
+static func improve_rows(gathered: Dictionary) -> Array:
 	var f: Dictionary = gathered["facts"]
 	var next_rung := HudDepositVocab.catalog_rung_key(f["next_entry"]) if not (f["next_entry"] as Dictionary).is_empty() else ""
 	var out: Array = []
@@ -496,9 +496,9 @@ static func improve_rows(gathered: Dictionary, facts_only: bool) -> Array:
 		elif state == RungLadder.STATE_BANKED:
 			cost = J.DONE_WORD
 		var word := ""
-		if not facts_only and building:
+		if building:
 			word = J.CANCEL
-		elif not facts_only and open:
+		elif open:
 			word = J.BUILD
 		var tips: Array[String] = [String(row.get(RungLadder.ROW_TOOLTIP_KEY, ""))]
 		if String(row.get(RungLadder.ROW_RUNG_KEY, "")) == next_rung and String(gathered["deal"]) != "":
@@ -517,8 +517,8 @@ static func improve_rows(gathered: Dictionary, facts_only: bool) -> Array:
 	return out
 
 
-static func _improve_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
-	var rows := improve_rows(gathered, facts_only)
+static func _improve_column(gathered: Dictionary) -> Dictionary:
+	var rows := improve_rows(gathered)
 	for row: Dictionary in rows:
 		if not bool(row["next"]):
 			continue
@@ -609,7 +609,7 @@ static func _sections(gathered: Dictionary, take: Dictionary, kit: Dictionary, f
 	out.append(crew)
 	out.append({J.KIND: J.S_NOTES, J.SIDE: 0, "lines": _notes(gathered, take, facts_only)})
 	out.append({J.KIND: J.S_PAINTING, J.SIDE: 1, "painting": gathered["painting"]})
-	out.append({J.KIND: J.S_IMPROVE, J.SIDE: 1, "title": J.IMPROVE, "rows": improve_rows(gathered, facts_only)})
+	out.append({J.KIND: J.S_IMPROVE, J.SIDE: 1, "title": J.IMPROVE, "rows": improve_rows(gathered)})
 	var rows_of_kit := kit_rows(gathered, kit, KitRoster.JOB_EXTRACT, deposit, facts_only)
 	if not rows_of_kit.is_empty() or String(kit["shortfall"]) != "":
 		out.append({J.KIND: J.S_KIT, J.SIDE: 1, "title": J.KIT, "rows": rows_of_kit,

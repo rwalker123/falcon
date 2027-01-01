@@ -1387,13 +1387,16 @@ func pending_improvement_for(band: Dictionary, kind: String, x: int, y: int,
 func record_pending_assign(entity: int, kind: String, workers: int, x: int, y: int, herd_id: String,
 		floor: float, improvement: String = SourceForecast.IMPROVEMENT_NONE,
 		kit_id: String = KitRoster.NO_KIT_ID, material: String = "",
-		move_with_herd: bool = false, leave_kill: bool = false) -> void:
+		move_with_herd: bool = false, leave_kill: bool = false, species: Variant = null,
+		take_species: Variant = null) -> void:
 	if entity < 0:
 		return
 	var entry: Dictionary = _pending_labor.get(entity, {})
 	entry["turn"] = _current_turn
 	var assigns: Dictionary = entry.get("assign", {})
-	assigns[pending_key(kind, x, y, herd_id, material)] = {
+	var key := pending_key(kind, x, y, herd_id, material)
+	var earlier: Dictionary = assigns.get(key, {})
+	assigns[key] = {
 		"kind": kind, "workers": max(0, workers), "x": x, "y": y, "herd_id": herd_id,
 		"floor": SourceForecast.clamp_floor(floor), "improvement": improvement,
 		"kit_id": kit_id, "material": material,
@@ -1404,6 +1407,12 @@ func record_pending_assign(entity: int, kind: String, workers: int, x: int, y: i
 		# LEAVE THE KILL rides it for the same reason: the command states it.
 		"leave_kill": leave_kill,
 	}
+	# THE CROP AND THE PLANTS CARRIED HOME ride it too. A write that states neither (a `⌃` declaration)
+	# keeps what an earlier pending command said.
+	for stated: Array in [["species", species], ["take_species", take_species]]:
+		var value: Variant = stated[1] if stated[1] != null else earlier.get(stated[0])
+		if value != null:
+			(assigns[key] as Dictionary)[stated[0]] = value
 	entry["assign"] = assigns
 	_pending_labor[entity] = entry
 	changed.emit(&"pending")
@@ -1641,6 +1650,8 @@ func effective_worker_map(band: Dictionary) -> Dictionary:
 			# not copied here does not exist as far as the work board is concerned. (That is exactly
 			# how the good-shortfall pair below came out empty on a row whose wire carried it.)
 			"kit_id": String(a.get("kit_id", "")),
+			# The forage row's crop and the plants it carries home ("" and empty on every other kind).
+			"species": String(a.get("species", "")), "take_species": a.get("take_species", []),
 			# The sim's sentence for the hands this take row's hold crew gave a bench order ("" = none).
 			HudWorkVocab.ROW_HANDS_TO_BENCH_KEY: String(a.get(HudWorkVocab.ROW_HANDS_TO_BENCH_KEY, "")),
 			# MIGRATION MODE (`docs/plan_roaming_bands.md`): the band's camp moves with this hunt's
@@ -1804,6 +1815,8 @@ func effective_worker_map(band: Dictionary) -> Dictionary:
 			# sent. On a brand-new assignment there is no settled row to fall back to anyway, which
 			# is the case the work inspector's blank, unselectable kit picker was reported on.
 			"kit_id": String(pd.get("kit_id", KitRoster.NO_KIT_ID)),
+			"species": String(pd.get("species", settled_party.get("species", ""))),
+			"take_species": pd.get("take_species", settled_party.get("take_species", [])),
 			# **AND THE FOLLOW FLAG THE COMMAND JUST CARRIED**, the kit's treatment: the command states it.
 			"move_with_herd": bool(pd.get("move_with_herd", false)),
 			"leave_kill": bool(pd.get("leave_kill", false)),
@@ -2534,6 +2547,10 @@ func improvement_for_forage(band: Dictionary, x: int, y: int) -> String:
 	return _validated_improvement(forage_assignment_of(band, x, y),
 		forage_patch_lookup().get(Vector2i(x, y), {}))
 
+## The build a row (confirmed or pending) names, checked against the source's ladder.
+func row_improvement(row: Dictionary, source: Dictionary) -> String:
+	return _validated_improvement(row, source)
+
 ## A verb counts as a build only when the SOURCE's own ladder (its `rung_quotes`, stamped from the
 ## catalog) offers it -- so a mis-spelled or cross-web value
 ## reads as "building nothing", and a verb the config adds is accepted with no list to extend.
@@ -2557,7 +2574,8 @@ func _validated_improvement(assignment: Dictionary, source: Dictionary) -> Strin
 ## over ground nobody has worked yet. `""` = *"pick the tile's dominant legal plant for me"*, which is
 ## a real instruction rather than an absent one.
 func species_for_forage(band: Dictionary, x: int, y: int) -> String:
-	return String(forage_assignment_of(band, x, y).get("species", "")).strip_edges()
+	return String(effective_worker_map(band).get(pending_key(LABOR_KIND_FORAGE, x, y, ""), {}).get(
+		"species", "")).strip_edges()
 
 ## **WHICH PLANTS THIS BAND'S CREW ALREADY CARRIES HOME FROM (x, y)** — the standing take selection,
 ## EMPTY for the whole basket. A different question from `species_for_forage` one row up: that is the
@@ -2570,7 +2588,8 @@ func species_for_forage(band: Dictionary, x: int, y: int) -> String:
 ## different instruction from the one that came off it.
 func take_species_for_forage(band: Dictionary, x: int, y: int) -> PackedStringArray:
 	var keys := PackedStringArray()
-	for key in forage_assignment_of(band, x, y).get("take_species", []):
+	for key in effective_worker_map(band).get(pending_key(LABOR_KIND_FORAGE, x, y, ""), {}).get(
+			"take_species", []):
 		var trimmed := String(key).strip_edges()
 		if trimmed != "":
 			keys.append(trimmed)

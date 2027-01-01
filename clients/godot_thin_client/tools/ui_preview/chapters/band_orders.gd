@@ -479,12 +479,12 @@ func _food_figures_sheet() -> void:
 	var band := chief_band()
 	band["band_orders"][0]["take"] = FIGURES_TAKE
 	band["labor_assignments"] = [
-		_row("hunt", 70, 17, 0, "food", true, {"fauna_id": NEED_HERD_ID, "herd_id": NEED_HERD_ID,
+		_row("hunt", 66, 19, 0, "food", true, {"fauna_id": NEED_HERD_ID, "herd_id": NEED_HERD_ID,
 			"move_with_herd": true, "realized_yield": 0.0, "sustainable_yield": NEED_SUSTAINABLE}),
 		_row("hunt", 90, 30, FAR_PARTY, "food", true, {"fauna_id": FAR_HERD_ID, "herd_id": FAR_HERD_ID,
 			"realized_yield": FAR_REALIZED, "eaten_shortfall": FAR_SHORTFALL, "party_workers": FAR_PARTY,
 			"sustainable_yield": FAR_REALIZED}),
-		_row("hunt", 66, 19, 0, "food", true, {"fauna_id": KEPT_HERD_ID, "herd_id": KEPT_HERD_ID,
+		_row("hunt", 70, 17, 0, "food", true, {"fauna_id": KEPT_HERD_ID, "herd_id": KEPT_HERD_ID,
 			"realized_yield": KEPT_LEFTOVER_REALIZED, "standing_yield": KEPT_STANDING,
 			"sustainable_yield": KEPT_LEFTOVER_REALIZED}),
 		_row("forage", HARVEST_X, HARVEST_Y, 6, "food", true, {"realized_yield": CREWED_REALIZED,
