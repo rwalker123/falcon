@@ -240,6 +240,8 @@ static func job_column(job: Dictionary) -> Dictionary:
 		"alert": told, "alert_danger": lost >= 0,
 		"name_short": String(job.get("name_short", "")),
 		"figure": figure, "side": side, "tail": tail, "tail_tone": tone,
+		"source": (job.get("source", {}) as Dictionary).merged({"crew": crew, "danger": danger,
+			"warn": warn}) if job.has("source") else {},
 		"note": String(job.get("note", "")),
 		"name_action": job.get("name_action", {}), "stepper": job.get("stepper", {}),
 		"tooltip": tooltip, "rank": rank,

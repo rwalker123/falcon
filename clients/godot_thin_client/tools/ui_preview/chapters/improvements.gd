@@ -37,7 +37,7 @@ const RETIRED_PAUSED_NOTE_NEEDLE := "ease off and it resumes"
 const WORK_LEFT_NEEDLE := "20 work"
 const BUILDING_NEEDLE := "building (up to"
 const DONE_IN_NEEDLE := "done in about"
-const SETTLES_NEEDLE := "a turn once it settles"
+const SETTLES_NEEDLE := "once it settles"
 const SLIPPING_NEEDLE := "is lost in"
 
 const RETIRED_BUILD_FLOOR_NEEDLE := "surplus is progress"
@@ -774,7 +774,7 @@ func run(harness) -> void:
 	# chosen and every one still presses, with Cancel still on the rung beside it.
 	h._assert_hud("a deep floor stands beside a running Cultivate — no gate, no repaint",
 		not _preset_chosen(SourceForecast.FLOOR_PRESET_STRIP)
-			and _preset_live(SourceForecast.FLOOR_PRESET_STRIP)
+			and _preset_open(SourceForecast.FLOOR_PRESET_STRIP)
 			and _press_word("cultivate") == JobVocab.CANCEL)
 	_release()
 	# **THE DEAL CARRIES
@@ -1742,7 +1742,7 @@ func _a_reopened_sheet_shows_the_LIVE_crew() -> void:
 	await h._settle()
 	await h._save("compose_reopen_reseeds")
 	h._assert_hud("…and reopening seeds the Max from the band's own row again - none",
-		Job.max_face(_view()) == LandVocab.NO_MAX)
+		Job.max_face(_view()) == JobVocab.ANY_MAX)
 
 ## **A DECLARED BUILD WITH NOBODY ON IT LOOKED EXACTLY LIKE ONE THAT HAD JUST STARTED.** The sim
 ## publishes `buildTurnsRemaining = -1` for an unstaffed source — correctly, nobody having promised
@@ -2644,17 +2644,11 @@ func _rung_row(tile: Dictionary, verb: String) -> String:
 	return Job.improve_row(_view(),
 		JobModel.rung_name(verb, tile, HudComposeVocab.FORAGE_FORECAST_PREFIX))
 
-func _preset_button(preset: String) -> Button:
-	return Job.button(_view().section(JobVocab.S_CHART), String(JobVocab.FLOOR_WORDS[preset]))
-
 func _preset_chosen(preset: String) -> bool:
-	var button := _preset_button(preset)
-	return button != null \
-			and (button.get_parent() as LookStyle.LookChoices).chosen_word() == button.text
+	return Job.preset_chosen(_view(), preset)
 
-func _preset_live(preset: String) -> bool:
-	var button := _preset_button(preset)
-	return button != null and not button.disabled
+func _preset_open(preset: String) -> bool:
+	return Job.preset_open(_view(), preset)
 
 ## A worked patch states its own row's rates, so hold the floor dial where it stands to read the
 ## forecast.

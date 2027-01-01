@@ -411,9 +411,8 @@ func _current_targeting_info() -> Dictionary:
 		var pos: Array = Array(band.get("pos", []))
 		var ox := int(pos[0]) if pos.size() == 2 else int(band.get("current_x", -1))
 		var oy := int(pos[1]) if pos.size() == 2 else int(band.get("current_y", -1))
-		# Scout is the only BAND verb that arms a TILE pick: Trade's destination is the open sheet's passive
-		# pre-selection below, and its Send commits to it. The army's March on... and a war party arm the
-		# same pick under their own command word (`HudArmyVocab.PICK_COMMANDS`).
+		# Scout arms this for its destination and Trade for its `Choose who`; the army's March on... and a
+		# war party arm the same pick under their own command word (`HudArmyVocab.PICK_COMMANDS`).
 		var info := {
 			"active": true,
 			"command": String(_pick_commands().get(
@@ -427,6 +426,9 @@ func _current_targeting_info() -> Dictionary:
 			info[HudArmyVocab.PICK_TITLE_KEY] = band[HudArmyVocab.PICK_TITLE_KEY]
 			info[HudArmyVocab.PICK_PROMPT_KEY] = band.get(HudArmyVocab.PICK_PROMPT_KEY, "")
 			info["context_label"] = ""
+		# A band to trade with is picked from the ones this people knows, so they are ringed.
+		if String(_pending_verb_pick.get(VERB_PICK_MISSION_KEY, "")) == HudComposeVocab.COMPOSE_MISSION_TRADE:
+			info[TARGETING_HIGHLIGHT_TILES_KEY] = known_band_tiles(band)
 		return info
 	if not _preselect.is_empty():
 		var band: Dictionary = _preselect.get("band", {})
@@ -442,10 +444,11 @@ func _current_targeting_info() -> Dictionary:
 		}
 	return {}
 
-## The army picks' mission -> command words, plus the storehouse pick's (#1077).
+## The army picks' mission -> command words, plus the storehouse's (#1077) and trade's.
 func _pick_commands() -> Dictionary:
 	var commands: Dictionary = HudArmyVocab.PICK_COMMANDS.duplicate()
 	commands[HudStoresVocab.STOREHOUSE_PICK_MISSION] = HudStoresVocab.STOREHOUSE_PICK_COMMAND
+	commands[HudComposeVocab.COMPOSE_MISSION_TRADE] = VERB_PICK_COMMAND_TRADE
 	return commands
 
 func _targeting_banner_bbcode(info: Dictionary) -> String:

@@ -14,8 +14,17 @@ const Readout := preload("res://tools/ui_preview/readouts.gd")
 const CANVASES: Array[Vector2i] = [Vector2i(1280, 800), Vector2i(1920, 1080), Vector2i(3840, 1050)]
 const LONG_NAME := "Redwaterfordcrossingfolk"
 const MANY_HANDS := 72
+const MANY_CHILDREN := 46
 const BIG_AMOUNT := 1234.0
 const LEAST_FONT := 18
+## The party picked, the idle hands a later snapshot leaves, and the hex a scout is sent to.
+const PICKED_HANDS := 5
+const FEWER_HANDS := 2
+const PICK_TILE := Vector2i(30, 12)
+const STRIP_ID := &"party_forms_strip"
+const STRIP_WIDTH := 600.0
+const TYPED := "3"
+const TYPED_NEXT := "2"
 ## Each form and the choice it stands in: `[tag, mission, spinner id, choice]`.
 const CHOICES := [
 	["scout", "scout", "", ""],
@@ -43,6 +52,9 @@ func run(harness) -> void:
 	h._hud.set_band_city_panel(panel)
 	panel.set_dock(SIDE_BOTTOM)
 	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, panel.current_reservation_size(), false)
+	# The three sizes are the game's own: the interface scale applies as it does in play.
+	UiScaler.fit_in_harness = true
+	UiScaler.apply()
 	for size: Vector2i in CANVASES:
 		h._canvas_size = size
 		await h._settle()
@@ -78,11 +90,18 @@ func run(harness) -> void:
 	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, panel.current_reservation_size(), false)
 	await _keys()
 	await _picks()
+	await _pick_across_snapshots()
+	await _pick_over_stage()
+	await _typing()
+	await _room_changes()
 	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, 0.0, false)
 	h._hud.set_band_city_panel(null)
 	panel.queue_free()
 	h._hud.update_treaties({"treaties": [], "standing_links": []})
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._settle()
+	UiScaler.fit_in_harness = false
+	UiScaler.apply()
 	await h._settle()
 
 
@@ -184,21 +203,287 @@ func _picks() -> void:
 		_forms().is_open() and _forms().view.model().get("blocks") == before.get("blocks"))
 	await _close()
 	await _open("trade")
-	var choose := _presses(HudWidgets.FIELD_CLEAR_META)
-	if not choose.is_empty():
-		choose[0].pressed.emit()
-		await h._settle()
+	h._hud._bandpanel._clear_trade_destination()
+	await h._settle()
 	var who := _presses(BandPanelController.TRADE_DESTINATION_UNSET_META)
 	h._assert_hud("pick: with no one chosen the form offers Choose who", who.size() == 1)
 	if who.size() == 1:
+		var seen: Array[Dictionary] = []
+		var hear := func(info: Dictionary) -> void: seen.append(info)
+		h._hud.targeting_changed.connect(hear)
 		who[0].pressed.emit()
 		await h._settle()
+		h._hud.targeting_changed.disconnect(hear)
 		h._assert_hud("pick: …which closes the view for the map",
 			not _forms().is_open() and h._hud.is_targeting_active())
+		var banner: String = h._hud._targeting.banner_text()
+		h._assert_hud("pick: the banner says who to trade with (%s)" % banner,
+			banner.contains("click a band to trade with") and not banner.contains("scout"))
+		var rings: Array = (seen[-1] if not seen.is_empty() else {}).get(
+			TargetingController.TARGETING_HIGHLIGHT_TILES_KEY, [])
+		var known: Array = h._hud._targeting.known_band_tiles(_band())
+		h._assert_hud("pick: the known bands are ringed while choosing (%s of %s)" % [rings, known],
+			not known.is_empty() and rings == known)
 		h._hud.cancel_active_targeting()
 		await h._settle()
 		h._assert_hud("pick: a cancel brings the trade form back", _forms().is_open())
 	await _close()
+
+
+## A snapshot while the map is up re-takes the party, and the click sends what the band has now.
+func _pick_across_snapshots() -> void:
+	var sent: Array[Dictionary] = []
+	var trades: Array[Dictionary] = []
+	var hear := func(payload: Dictionary) -> void: sent.append(payload)
+	var hear_trade := func(payload: Dictionary) -> void: trades.append(payload)
+	h._hud.send_expedition_requested.connect(hear)
+	h._hud.send_trade_expedition_requested.connect(hear_trade)
+
+	await _open("scout")
+	h._hud._bandpanel.form_step_workers(PICKED_HANDS - 1)
+	await h._settle()
+	await _go()
+	await _snapshot(FEWER_HANDS)
+	h._assert_hud("pick: fewer idle hands leaves the scout pick up", h._hud.is_targeting_active())
+	h._hud._targeting.try_dispatch({"x": PICK_TILE.x, "y": PICK_TILE.y})
+	await h._settle()
+	var line := String(h.MAIN_SCRIPT.format_send_expedition(sent[-1]).get("line", "")) if not sent.is_empty() else ""
+	h._assert_hud("pick: …and the click sends the hands there are now (%s)" % line,
+		sent.size() == 1 and int(sent[0]["party_workers"]) == FEWER_HANDS and line.begins_with("send_expedition "))
+
+	await _open("scout")
+	await _go()
+	await _snapshot(0)
+	var go := _forms().view.find_child("Go", true, false) as Button if _forms().is_open() else null
+	h._assert_hud("pick: nobody idle takes the pick down and brings the form back",
+		_forms().is_open() and not h._hud.is_targeting_active())
+	h._assert_hud("pick: …with its button dim and saying why (%s)" % (go.tooltip_text if go != null else ""),
+		go != null and go.disabled and go.tooltip_text.begins_with("No free hands"))
+	await _close()
+
+	# Opened with nobody idle at all: the same dim button.
+	await _open("trade")
+	await _snapshot(0)
+	go = _forms().view.find_child("Go", true, false) as Button
+	h._assert_hud("trade with nobody idle: the button is dim and says why (%s)" % go.tooltip_text,
+		go.disabled and go.tooltip_text.begins_with("No free hands"))
+	await _close()
+
+	await _open("trade")
+	h._hud._bandpanel._clear_trade_destination()
+	await h._settle()
+	_presses(BandPanelController.TRADE_DESTINATION_UNSET_META)[0].pressed.emit()
+	await h._settle()
+	await _snapshot(FEWER_HANDS)
+	var at: Vector2i = h._hud._targeting.known_band_tiles(_band())[0]
+	h._hud._targeting.try_dispatch({"x": at.x, "y": at.y})
+	await h._settle()
+	await h._settle()
+	h._assert_hud("pick: a click on a known band brings the trade form back with it chosen",
+		_forms().is_open() and not h._hud.is_targeting_active()
+		and _presses(BandPanelController.TRADE_DESTINATION_UNSET_META).is_empty())
+	var add := _loaders()
+	if not add.is_empty():
+		add[0].pressed.emit()
+		await h._settle()
+	await _go()
+	var shipped := String(h.MAIN_SCRIPT.format_send_trade_expedition(trades[-1]).get("line", "")) \
+		if not trades.is_empty() else ""
+	h._assert_hud("pick: …and it sends (%s)" % shipped, trades.size() == 1
+		and shipped.begins_with("send_trade_expedition "))
+	await _close()
+	h._hud.send_expedition_requested.disconnect(hear)
+	h._hud.send_trade_expedition_requested.disconnect(hear_trade)
+
+
+func _go() -> void:
+	(_forms().view.find_child("Go", true, false) as Button).pressed.emit()
+	await h._settle()
+
+
+func _snapshot(idle: int) -> void:
+	var band := _band()
+	band["idle_workers"] = idle
+	band["working_age"] = idle
+	h._hud.update_band_alerts([band, _trade._neighbour_band()])
+	await h._settle()
+	await h._settle()
+
+
+## The live `+` presses of the goods rows.
+func _loaders() -> Array[Button]:
+	var out: Array[Button] = []
+	for button: Button in _presses(HudWidgets.CARGO_CONTROL_META):
+		if not button.disabled and String(button.get_meta(HudWidgets.CARGO_CONTROL_META)) == HudWidgets.CARGO_CONTROL_PLUS:
+			out.append(button)
+	return out
+
+
+## A stage surface the form covered stays aside for the map pick, and comes back when the form is done with.
+func _pick_over_stage() -> void:
+	h._hud.open_knowledge_panel()
+	await h._settle()
+	var stage: StageController = h._hud.stage()
+	var showing := stage.showing_id()
+	h._assert_hud("stage: a surface stands before the scout form", showing != "" and not stage.is_suspended())
+	await _open("scout")
+	await _go()
+	h._assert_hud("stage: it stays aside through Choose where (%s)" % showing,
+		h._hud.is_targeting_active() and stage.is_suspended())
+	h._hud.cancel_active_targeting()
+	await h._settle()
+	h._assert_hud("stage: …and aside under the form that comes back", _forms().is_open() and stage.is_suspended())
+	await _close()
+	h._assert_hud("stage: …and back once the form is shut", stage.showing_id() == showing and not stage.is_suspended())
+	h._hud.close_knowledge_panel()
+	await h._settle()
+
+
+## Typing on Trade: the first click after it acts, Tab and Esc keep the focus on the form, a snapshot
+## keeps the text, and the page keys stay with the field and under the pause menu.
+func _typing() -> void:
+	var trades: Array[Dictionary] = []
+	var hear := func(payload: Dictionary) -> void: trades.append(payload)
+	h._hud.send_trade_expedition_requested.connect(hear)
+	await _open("trade")
+	h._hud._bandpanel._set_trade_destination(int(_trade._neighbour_band()["band_id"]))
+	h._hud._bandpanel.form_step_workers(PICKED_HANDS)
+	await h._settle()
+
+	var field := await _type(TYPED)
+	await _click(_presses(HudWidgets.CARGO_CONTROL_META).filter(func(button: Button) -> bool:
+		return String(button.get_meta(HudWidgets.CARGO_CONTROL_META)) == HudWidgets.CARGO_CONTROL_MAX)[0])
+	var held := _amount()
+	h._assert_hud("typed: a click on All acts the first time (%s)" % held, held > TYPED.to_float())
+
+	await _type(TYPED)
+	await _click(_forms().view.find_child("kit_next", true, false) as Button
+		if _forms().view.find_child("kit_next", true, false) != null
+		else _forms().view.find_child("mode_next", true, false) as Button)
+	h._assert_hud("typed: a click on a spinner takes the amount and steps (%s, %s)" % [_amount(),
+		Readout.form_chosen(h, "mode")], is_equal_approx(_amount(), TYPED.to_float())
+		and Readout.form_chosen(h, "mode") != HudDealingsVocab.TRADE_MODE_GIFT)
+	h._hud._bandpanel.form_set_mode(HudDealingsVocab.TRADE_MODE_GIFT)
+	await h._settle()
+
+	field = await _type(TYPED_NEXT)
+	await _key(KEY_TAB)
+	var after := _focused()
+	h._assert_hud("typed: Tab takes the amount and moves to the next press (%s, %s)" % [_amount(),
+		after.name if after != null else &""], is_equal_approx(_amount(), TYPED_NEXT.to_float())
+		and after != null and not (after is LineEdit))
+
+	await _type(TYPED)
+	await _key(KEY_ESCAPE)
+	after = _focused()
+	h._assert_hud("typed: Esc puts the amount back and focus on its row (%s, %s)" % [_amount(),
+		after.name if after != null else &""], is_equal_approx(_amount(), TYPED_NEXT.to_float())
+		and after is Button)
+
+	field = await _type(TYPED)
+	await _snapshot(MANY_HANDS)
+	var now := h.get_viewport().gui_get_focus_owner() as LineEdit
+	h._assert_hud("typed: a snapshot keeps the typed text (%s)" % (now.text if now != null else "no field"),
+		now != null and now != field and now.text == TYPED)
+
+	# The go button, clicked with the amount still in the field.
+	await _click(_forms().view.find_child("Go", true, false) as Button)
+	var shipped := String(h.MAIN_SCRIPT.format_send_trade_expedition(trades[-1]).get("line", "")) \
+		if not trades.is_empty() else ""
+	h._assert_hud("typed: a click on Send sends the typed amount, first time (%s)" % shipped,
+		trades.size() == 1 and shipped.contains(" food %s" % h.MAIN_SCRIPT.cargo_wire_text(
+			h.MAIN_SCRIPT.cargo_wire_amount(TYPED.to_float()))))
+	await _close()
+	h._hud.send_trade_expedition_requested.disconnect(hear)
+	await _page_keys()
+
+
+## An open form lays itself out again when the window or the dock changes under it.
+func _room_changes() -> void:
+	h._canvas_size = CANVASES[1]
+	await h._settle()
+	await _open("trade")
+	h._hud._bandpanel._set_trade_destination(int(_trade._neighbour_band()["band_id"]))
+	await h._settle()
+	var wide := _forms().view.size.x
+	h.MAIN_SCRIPT.push_hud_strip(h._hud, STRIP_ID, SIDE_RIGHT, STRIP_WIDTH, false)
+	await h._settle()
+	await h._settle()
+	h._assert_hud("room: the open form narrows with its room (%.0f to %.0f)" % [wide, _forms().view.size.x],
+		_forms().view.size.x < wide)
+	await _assert_stands("room: narrowed")
+	h.MAIN_SCRIPT.push_hud_strip(h._hud, STRIP_ID, SIDE_RIGHT, 0.0, false)
+	await _close()
+
+
+func _page_keys() -> void:
+	h._canvas_size = CANVASES[0]
+	await h._settle()
+	await _open("trade")
+	h._hud._bandpanel._set_trade_destination(int(_trade._neighbour_band()["band_id"]))
+	await h._settle()
+	var view := _forms().view
+	h._assert_hud("page keys: trade at the small size is two pages (%d)" % view.form_pages(),
+		view.form_pages() == 2 and view.pages() == 1)
+	await _click(view.find_child("form_page_next", true, false) as Button)
+	h._assert_hud("page keys: its lists stand on the second and have pages (%d)" % view.pages(), view.pages() > 1)
+	h._hud.set_modal_menu_open(true)
+	await _key(KEY_PAGEDOWN)
+	h._assert_hud("page keys: under the pause menu they turn nothing", view.page() == 0)
+	h._hud.set_modal_menu_open(false)
+	await _type(TYPED)
+	await _key(KEY_PAGEDOWN)
+	h._assert_hud("page keys: a typed field keeps them", view.page() == 0)
+	# The pager, with the field still holding the keyboard: the amount is taken once and the page turns.
+	await _click(view.find_child(view.turning_list() + "_page_next", true, false) as Button)
+	h._assert_hud("page keys: the pager turns the page first time and takes the amount (%d)" % view.page(),
+		view.page() == 1 and not (h.get_viewport().gui_get_focus_owner() is LineEdit))
+	await _key(KEY_PAGEUP)
+	h._assert_hud("page keys: Page Up turns back", view.page() == 0)
+	h._assert_hud("page keys: …and the amount held (%s)" % _amount(), is_equal_approx(_amount(), TYPED.to_float()))
+	await _close()
+	h._canvas_size = CANVASES[1]
+	await h._settle()
+
+
+func _field() -> LineEdit:
+	var fields := _forms().view.find_children("*", "LineEdit", true, false)
+	for node: Node in fields:
+		if not node.is_queued_for_deletion():
+			return node as LineEdit
+	return null
+
+
+## The first good's amount, as its field shows it.
+func _amount() -> float:
+	var field := _field()
+	return field.text.to_float() if field != null else -1.0
+
+
+## Type `text` into the first good's field and leave the keyboard there.
+func _type(text: String) -> LineEdit:
+	var field := _field()
+	field.grab_focus()
+	field.text = text
+	field.text_changed.emit(text)
+	await h._settle()
+	return field
+
+
+## A real left click on `button`'s middle.
+func _click(button: Button) -> void:
+	var at := button.get_global_rect().get_center()
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	h.get_viewport().push_input(move, true)
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = at
+		event.pressed = down
+		h.get_viewport().push_input(event, true)
+		await h.get_tree().process_frame
+	await h._settle()
 
 
 ## The form's buttons carrying `meta`.
@@ -222,6 +507,9 @@ func _band() -> Dictionary:
 	band["id"] = LONG_NAME
 	band["idle_workers"] = MANY_HANDS
 	band["working_age"] = MANY_HANDS
+	# The sim's brackets add up to `size`.
+	band["children"] = MANY_CHILDREN
+	band["elders"] = int(band["size"]) - MANY_HANDS - MANY_CHILDREN
 	band["labor_assignments"] = []
 	band["stores"] = {"provisions": BIG_AMOUNT}
 	return band

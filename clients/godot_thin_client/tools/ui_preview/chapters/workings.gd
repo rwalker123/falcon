@@ -1001,7 +1001,7 @@ func run(harness) -> void:
 	h._hud._jobs.open_big()
 	await h._settle()
 	h._assert_hud("a wood job keeps a Max of 0, `%s` (%s)" % [LandVocab.NO_MAX, wood_stepper.get("value", -1)],
-		int(wood_stepper.get("value", -1)) == 0 and _shown_text(h._hud._jobs.view, LandVocab.NO_MAX))
+		int(wood_stepper.get("value", -1)) == 0 and _shown_text(h._hud._jobs.view, Job.ANY_MAX))
 	await h._save("workings_wood_max")
 	h._hud._jobs.close_big()
 	await h._settle()
@@ -1956,7 +1956,9 @@ func _panel_button(word: String) -> Button:
 	return _button_under(h._hud._landpanel.view, word)
 
 func _button_under(root: Node, word: String) -> Button:
-	if root is Button and (root as Button).text == word and (root as Button).is_visible_in_tree():
+	# A page the big view is not turned to still holds its buttons.
+	if root is Button and (root as Button).text == word and ((root as Button).is_visible_in_tree()
+			or JobReadouts.on_a_page(root as Button)):
 		return root as Button
 	for child in root.get_children():
 		var found := _button_under(child, word)

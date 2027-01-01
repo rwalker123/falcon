@@ -43,6 +43,8 @@ void fragment() {
 
 ## Harnesses turn the painting's cross-fade off.
 static var cross_fade := true
+## The `kind` of the heading name that stands for the ground.
+const NAME_KIND_LAND := "land"
 
 var _text_left := 0.0
 var _text_width := 0.0
@@ -143,11 +145,16 @@ func place(panel: Rect2, text: Rect2) -> void:
 	_blocker.size = Vector2(panel.size.x, maxf(panel.size.y - top, 0.0))
 	# The words are written at the full panel's own heights, so a shorter panel moves them up as one.
 	_content.position = Vector2(0.0, -V.CONTENT_TEXT_TOP)
+	# A panel wider than the usual one carries its painting with it.
+	var most := maxf(V.PAINTING_BOX.size.x, panel.size.x - V.PAINTING_BOX.position.x) \
+		if panel.size.x > ScreenLayout.PANEL_WIDTH else V.PAINTING_BOX.size.x
 	var box := Rect2(V.PAINTING_BOX.position,
-		Vector2(minf(V.PAINTING_BOX.size.x, panel.size.x - V.PAINTING_BOX.position.x), V.PAINTING_BOX.size.y))
+		Vector2(minf(most, panel.size.x - V.PAINTING_BOX.position.x), V.PAINTING_BOX.size.y))
 	_art.size = box.size
-	_band.position = Vector2(box.position.x, V.BAND_TOP)
-	_band.size = Vector2(box.size.x, maxf(box.end.y - V.BAND_TOP, 0.0))
+	# A panel cut down to its text has the fade over the whole of it.
+	var band_top := V.BAND_TOP if _has_painting_room() else 0.0
+	_band.position = Vector2(box.position.x, band_top)
+	_band.size = Vector2(box.size.x, maxf((box.end.y if _has_painting_room() else panel.size.y) - band_top, 0.0))
 	(_band.material as ShaderMaterial).set_shader_parameter("pane_size", _band.size)
 	_art.visible = _has_painting_room()
 	_layout_model()
@@ -171,6 +178,7 @@ func column_limit(small: bool) -> int:
 
 
 func show_model(model: Dictionary) -> void:
+	_shown_page = 0
 	_model = model
 	_layout_model()
 
@@ -251,7 +259,7 @@ func _set_band(shown: bool) -> void:
 		return
 	_band_row.position = Vector2(_text_left, HudJobVocabRef.PARTS_TOP)
 	var paged := _band_row.show_band(_model.get(V.GROUPS, []), _model.get(V.STATS, {}),
-		int(_model.get("page", 0)), _text_width)
+		int(_model.get("page", 0)), _text_width, _word_size())
 	# The row stands on the foot a job's parts stand on.
 	_band_row.position.y = HudJobVocabRef.PARTS_TOP + HudJobVocabRef.PARTS_HEIGHT - _band_row.size.y
 	if int(paged["pages"]) > 1:
@@ -287,7 +295,8 @@ static func _heading_baseline() -> float:
 func _set_painting(painting: Dictionary) -> void:
 	var path := String(painting.get(HudPaintingVocab.PATH, ""))
 	var shade := float(painting.get(HudPaintingVocab.SHADE, 1.0))
-	_band.visible = path != "" and _has_painting_room()
+	# The dark fade stands behind the words with or without a painting over it.
+	_band.visible = true
 	if path == _painting_path:
 		if not _paintings.is_empty():
 			_frame_painting(_paintings.back(), float(painting.get(HudPaintingVocab.FOCUS_Y, 0.5)))
@@ -313,8 +322,8 @@ func _set_painting(painting: Dictionary) -> void:
 
 
 func _frame_painting(picture: TextureRect, focus_y: float) -> void:
-	picture.size = V.PAINTING_SIZE
-	picture.position = Vector2(0.0, _art.size.y * 0.5 - V.PAINTING_SIZE.y * focus_y)
+	picture.size = V.PAINTING_SIZE * maxf(_art.size.x / V.PAINTING_SIZE.x, 1.0)
+	picture.position = Vector2(0.0, _art.size.y * 0.5 - picture.size.y * focus_y)
 	if picture.material == null:
 		picture.material = _fade_material(_art.size)
 	var material := picture.material as ShaderMaterial
@@ -360,14 +369,22 @@ func _set_verbs(verbs: Array) -> float:
 		LookStyle.set_link_enabled(button, enabled, String(verb.get("reason", "")))
 		if enabled:
 			button.tooltip_text = String(verb.get("tooltip", ""))
+		button.add_theme_font_size_override("font_size", _word_size())
 		var active := button.get_child(0) as ColorRect
 		active.visible = bool(verb.get("active", false))
 	var width := _verb_row.get_combined_minimum_size().x
 	var verbs_end := _close.position.x - V.CLOSE_GAP
 	_verb_row.position = Vector2(verbs_end - width,
-		roundf(_heading_baseline() - _baseline_in(V.VERB_HEIGHT, LookStyle.text_font(), LookStyle.VERB_SIZE)))
+		roundf(_heading_baseline() - _baseline_in(V.VERB_HEIGHT, LookStyle.text_font(), _word_size())))
 	_verb_row.size = Vector2(width, V.VERB_HEIGHT)
 	return verbs_end - width
+
+
+## The verbs' size: our own band's are larger than another subject's.
+func _word_size() -> int:
+	if String(_model.get(V.LAYOUT, "")) != V.LAYOUT_CREW:
+		return LookStyle.VERB_SIZE
+	return V.BAND_WORD_SIZE_SMALL if bool(_model.get(V.SMALL, false)) else V.BAND_WORD_SIZE
 
 
 func _make_verb() -> Button:
@@ -412,7 +429,9 @@ func _set_heading(width: float, stacked: bool = false) -> void:
 				parts.append(_arrow_part(LookStyle.PREV_GLYPH, step.get("prev", {})))
 			parts.append({"text": String(entry["text"]), "action": (_model.get("heading_action", {}) if lit
 				else entry.get("action", {})), "tone": LookStyle.Tone.INK if lit else LookStyle.Tone.QUIET,
-				"tooltip": String(entry.get("tooltip", "")), "big": true})
+				"tooltip": String(entry.get("tooltip", "")), "big": true,
+				# The ground under the one picked is said in the quiet size.
+				"aside": not lit and String(entry.get("kind", "")) == NAME_KIND_LAND})
 			if not step.is_empty():
 				parts.append(_arrow_part(LookStyle.NEXT_GLYPH, step.get("next", {})))
 		var lit_row := 0.0
@@ -493,7 +512,7 @@ func _set_heading(width: float, stacked: bool = false) -> void:
 			_heading_row.add_child(button)
 		_dress_heading(button, part)
 		button.size = Vector2(_heading_width(part), V.HEADING_HEIGHT)
-		var big := bool(part["big"])
+		var big := _headed(part)
 		var own := _baseline_in(V.HEADING_HEIGHT, LookStyle.heading_font() if big else LookStyle.text_font(),
 			LookStyle.HEADING_SIZE if big else LookStyle.SIDE_SIZE)
 		if stacked and bool(part.get("under", false)):
@@ -513,8 +532,13 @@ static func _arrow_part(glyph: String, action: Dictionary) -> Dictionary:
 		"plain": true}
 
 
+## Whether a heading part wears the heading's face: a name, and not the ground under the one picked.
+static func _headed(part: Dictionary) -> bool:
+	return bool(part["big"]) and not bool(part.get("aside", false))
+
+
 func _heading_width(part: Dictionary) -> float:
-	var big := bool(part["big"])
+	var big := _headed(part)
 	var font := LookStyle.heading_font() if big else LookStyle.text_font()
 	if bool(part.get("strong", false)):
 		font = LookStyle.strong_font()
@@ -560,7 +584,7 @@ func _make_heading_button() -> Button:
 
 
 func _dress_heading(button: Button, part: Dictionary) -> void:
-	var big := bool(part["big"])
+	var big := _headed(part)
 	button.text = String(part["text"])
 	var face := LookStyle.heading_font() if big else LookStyle.text_font()
 	button.add_theme_font_override("font", LookStyle.strong_font() if bool(part.get("strong", false)) else face)
@@ -612,9 +636,16 @@ func _set_columns(columns: Array, page: int, pages: int) -> void:
 
 
 var _pager: HBoxContainer = null
+var _shown_page := 0
 
 ## `‹ 1 of 2 ›` at the right end of the names' row, under `✕`; answers its width, `0` when there is none.
+## The page the drawn pager stands on, held within its pages; 0 where nothing pages.
+func shown_page() -> int:
+	return _shown_page
+
+
 func _set_pager(page: int, pages: int) -> float:
+	_shown_page = page
 	if _pager == null:
 		_pager = HBoxContainer.new()
 		_pager.name = "Pager"

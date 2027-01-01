@@ -40,7 +40,12 @@ const GRADE := "%s (%s held)"
 const NOTHING_HELD := "Nothing held to send"
 
 const SPLIT_STAYS := "stay in %s"
-const SPLIT_GOES := "go and make a new home"
+const SPLIT_GOES := "hands go, %d people in all"
+
+## Why the button is dim, one at a time, in the order they are mended.
+const NEEDS_WHO := "Choose who"
+const NEEDS_GIFT := "Add something to give"
+const NEEDS_ASK := "Ask for something"
 
 const GO_SCOUT := "Choose where"
 const GO_SEND := "Send"
@@ -61,6 +66,8 @@ const BLOCK_GAP := 22.0
 const COLUMN_GAP := 56.0
 const WIDE_WIDTH := 1240.0
 const SPLIT_ART_HEIGHT := 220.0
+## The count's row in both halves of a split, so their captions stand level.
+const SPLIT_COUNT_ROW := 60.0
 const PARTY_ART_HEIGHT := 150.0
 const SCOUT_ART_HEIGHT := 260.0
 const PLACE_ART_HEIGHT := 120.0
@@ -82,10 +89,16 @@ const GO_SIZE := Vector2(300, 76)
 const GO_FONT := 32
 const GO_FILL := Color("e3d0a2")
 const GO_INK := Color("2e2116")
+const GO_DIM_ALPHA := 0.45
 const SPIN_ARROW_WIDTH := 28.0
+## The view's measures where the room holds the whole form, and where it does not: less air and smaller
+## pictures, never smaller words. `art` scales every picture's height.
+const ROOMY := {"pad_top": PAD_TOP, "pad_foot": PAD_FOOT, "heading_row": HEADING_ROW,
+	"heading_font": HEADING_FONT, "gap": BLOCK_GAP, "row": ROW_HEIGHT, "art": 1.0, "go": GO_SIZE,
+	"go_font": GO_FONT}
+const CLOSE_FIT := {"pad_top": 10.0, "pad_foot": 8.0, "heading_row": 48.0, "heading_font": 32, "gap": 8.0,
+	"row": 48.0, "art": 0.55, "go": Vector2(260, 52), "go_font": 26}
 const PAGE_OF := "%d of %d"
 ## More rows than any room holds.
 const MOST_ROWS := 1000
 const QUIET_LIFT := 6.0
-const OPEN_GLYPH := "▾"
-const SHUT_GLYPH := "▸"

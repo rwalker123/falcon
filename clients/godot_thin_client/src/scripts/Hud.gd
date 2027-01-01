@@ -670,6 +670,13 @@ func stage_back() -> void:
     if _stage != null:
         _stage.back()
 
+## `Main` pushes the pause menu up or down: the big views' page keys stand aside under it.
+func set_modal_menu_open(open: bool) -> void:
+    if _jobs == null:
+        return
+    _jobs.view.set_modal_menu_open(open)
+    _jobs.forms.view.set_modal_menu_open(open)
+
 ## The stage, for the harnesses' assertions.
 func stage() -> StageController:
     return _stage

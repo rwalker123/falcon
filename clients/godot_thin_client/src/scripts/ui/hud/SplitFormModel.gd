@@ -17,10 +17,12 @@ static func build(state: Dictionary) -> Dictionary:
 	var blocked := String(state["blocked"])
 	return {"mission": HudComposeVocab.COMPOSE_MISSION_SPLIT, "title": F.TITLE_SPLIT,
 		"quiet": F.FROM % String(state["from"]), "blocks": [
-			{"kind": "stays", "side": 0, "art": _place(String(state["stage"])), "count": pool - workers,
+			{"kind": "stays", "side": 0, "art": _place(String(state["stage"])), "count": int(state["stays_people"]),
 				"words": F.SPLIT_STAYS % String(state["from"]), "tooltip": state["tooltip"]},
 			{"kind": "party", "side": 1, "art": HudObjectVocab.PARTY_FOUND, "art_tall": F.SPLIT_ART_HEIGHT,
-				"count": workers, "min": HudConst.WORKER_STEP, "max": pool, "words": F.SPLIT_GOES,
+				"count": workers, "min": HudConst.WORKER_STEP, "max": pool, "words": F.SPLIT_GOES % int(state["goes_people"]),
 				"max_reason": HudComposeVocab.SPLIT_AT_MAX_REASON, "tooltip": state["tooltip"]}],
-		"go": {"label": F.GO_SPLIT, "enabled": blocked == "", "reason": blocked,
-			"tooltip": HudComposeVocab.SPLIT_BAND_HINT, "meta": &""}}
+		"go": {"label": F.GO_SPLIT, "enabled": blocked == "",
+			"reason": blocked.get_slice(HudComposeVocab.SPLIT_BLOCKED_SEPARATOR, 0),
+			# One reason is printed, the first to fix; the button's hover holds them all.
+			"reasons": blocked, "tooltip": HudComposeVocab.SPLIT_BAND_HINT, "meta": &""}}

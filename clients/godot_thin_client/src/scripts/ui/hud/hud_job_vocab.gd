@@ -248,7 +248,6 @@ const GOODS_BAR_WIDTH := 130.0
 const GOODS_COUNT_WIDTH := 56.0
 const GOODS_GOAL_WIDTH := 56.0
 const GOODS_CLEAR_WIDTH := 52.0
-const GOODS_ICON := 22.0
 const GOODS_DIM_ALPHA := 0.45
 
 # ---- a road ------------------------------------------------------------------
@@ -330,8 +329,7 @@ const CHART_FLOOR_WIDTH := 4.0
 const CHART_DOT := 6.0
 const CHART_LIMIT_GAP := 8.0
 const CHART_ZONE_ALPHA := 0.22
-const CHART_NOW := "now %d%%"
-const CHART_LEAVE := "leave %d%%"
+const CHART_NOW := "now"
 
 # ---- the big view -----------------------------------------------------------
 const COLUMN_WIDTH := 600.0
@@ -349,7 +347,17 @@ const PAD_SIDE := 56.0
 const PAD_SMALL_SIDE := 24.0
 const HEADING_FONT := 48
 const HEADING_ROW := 66.0
+## `Tending needs 2 hands, 1 there now`.
+const TENDING_THERE := "Tending needs %s, %d there now"
+## The hands a site's tending asks for, in a row's `tending`.
+const TENDING_NEEDED := "now"
 const SECTION_GAP := 22.0
+## The gap between sections where closing it spares a page.
+const SECTION_GAP_CLOSE := 12.0
+## The room left under a big view's heading, about a line of its words.
+const UNDER_HEADING := 24.0
+## The room a heading said again at the top of a later page takes.
+const CONTINUED_HEIGHT := 44.0
 const TITLE_FONT := 28
 const ROW_GAP := 8
 const BARS_HEIGHT := 150.0
@@ -398,7 +406,6 @@ const ABOUT_UNITS := "Units"
 const ABOUT_PICKED := "picked"
 const ABOUT_CLIMATE := "Climate"
 const ABOUT_SIGHT := "Seen"
-const ABOUT_SIGHT_NOW := "now"
 const ABOUT_SIGHT_LAST := "earlier, not now"
 const ABOUT_LAND_WORDS := "How good to live on"
 const ABOUT_TAGS := "Features"
@@ -412,7 +419,7 @@ const ABOUT_ORDERS := "Their orders"
 const ORDERS_UNREAD := "send recon to learn them"
 const ABOUT_READ := "%s, read turn %d"
 const ABOUT_SHARE := "%d%%"
-const ABOUT_SHARE_TAGS := "%s  %s"
+const ABOUT_SHARE_TAGS := "%s\n%s"
 const ABOUT_STOCK := "%d standing"
 const ABOUT_CROP := "your crop"
 const ABOUT_METER := "%d%%"
@@ -491,6 +498,8 @@ const CREW_OVERLAP := 24.0
 const SPIN_LABEL_TOP := 42.0
 const SPIN_ROW_TOP := 74.0
 const SPIN_VALUE_SIZE := 30
+## The most room a spin keeps beyond its word so its arrows hold still while stepping, in px.
+const SPIN_RESERVE_MOST := 40.0
 ## A fact with no picture stands its figure a little over the spins' row.
 const WORDS_FIGURE_LIFT := 6.0
 ## The widest goal a `Keep` can be stepped to, for the room its arrows keep.
@@ -509,3 +518,43 @@ const GO_PAD := 24.0
 const GO_STRAW := Color("e3cfa0")
 const GO_INK := Color("2a1d10")
 const GO_DISABLED_ALPHA := 0.4
+## Page one of a source's big view.
+const SETTLES_SHORT := "%s once it settles"
+const LEAVE_TITLE := "Leave standing"
+const TAKE_OWN := "Your own"
+const FRONT_GAP := 26.0
+const FRONT_WARN_WIDTH := 240.0
+## The crew cap on page one where it is not set.
+const ANY_MAX := "any"
+## The ladder's rungs as pictures.
+const RUNG_ART := 96.0
+const RUNG_NARROWEST := 130.0
+const RUNG_WIDEST := 180.0
+const RUNG_DIM_ALPHA := 0.4
+const PLANT_ART := 56.0
+## The big view of what is picked: each thing by its picture.
+const ABOUT_ART := 96.0
+const ABOUT_HERE_ART := 56.0
+const ABOUT_PLANT_ART := 96.0
+const ABOUT_PLANT_WIDTH := 140.0
+const ABOUT_TURNS := "\\d+ turns?"
+const ABOUT_AND_TURNS := ", %s"
+const ABOUT_JOIN_DOT := " · "
+## The words beside the crew: the count, its split and the most of it.
+const FRONT_CREW_WORDS := 170.0
+const FRONT_AT_MOST := "At most"
+const GOODS_ART := 40.0
+const FRONT_BESIDE := 22.0
+const FRONT_CREW_ART := 170.0
+const FRONT_GOOD_ART := 104.0
+const FRONT_KIT_ART := 88.0
+const FRONT_FIGURE_FONT := 46
+## The foot: the pager, why the button is dim, and the button.
+const FOOT_HEIGHT := 76.0
+const FOOT_GO := Vector2(200, 72)
+const FOOT_GO_FONT := 32
+const FOOT_REASON_WIDTH := 520.0
+const STOCK_STANDING := "%s of %s standing"
+const STOCK_HERE := "%s of %s here"
+const GO_REASON_WIDTH := 300.0
+const GO_REASON_WIDTH_SMALL := 220.0

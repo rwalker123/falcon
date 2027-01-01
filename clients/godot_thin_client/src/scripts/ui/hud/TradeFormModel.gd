@@ -29,7 +29,7 @@ static func build(state: Dictionary) -> Dictionary:
 			"count": workers, "min": HudConst.WORKER_STEP, "max": maxi(idle, HudConst.WORKER_STEP),
 			"words": F.OF_IDLE % idle, "max_reason": HudComposeVocab.TRADE_PORTERS_AT_MAX_REASON,
 			"tooltip": HudComposeVocab.TRADE_PORTERS_SUB_FORMAT % [workers, idle,
-				HudCraftingVocab.BATCH_AMOUNT_FORMAT % float(state["carry"])]},
+				BandFormGoods.amount_text(float(state["carry"]))]},
 		_mode_pick(state, mode)]
 	var goods := BandFormGoods.block(F.GIVE_TITLE, state)
 	goods["side"] = 0
@@ -37,23 +37,26 @@ static func build(state: Dictionary) -> Dictionary:
 	if proposing:
 		blocks.append(_ask(state))
 	model["blocks"] = blocks
-	var reasons := PackedStringArray()
-	if destination.is_empty():
-		reasons.append(HudDealingsVocab.TRADE_PROPOSE_NEEDS_DESTINATION if proposing
-			else HudComposeVocab.TRADE_SEND_NEEDS_DESTINATION)
-	if proposing and not bool(state["asks"]):
-		reasons.append(HudDealingsVocab.TRADE_PROPOSE_NEEDS_ASK)
+	# One reason at a time, in the order they are mended; only a load over what can be carried is danger.
+	var reason := String(state.get("no_hands", ""))
+	var over := false
 	var mass := float(state["mass"])
 	var cap := float(state["cap"])
-	if not proposing and (goods["rows"] as Array).is_empty():
-		reasons = PackedStringArray([HudComposeVocab.COMPOSE_CARGO_NO_STORES])
-	elif mass <= 0.0:
-		if not proposing:
-			reasons.append(HudComposeVocab.TRADE_SEND_NEEDS_CARGO)
-	elif cap > 0.0 and mass > cap:
-		reasons.append(HudComposeVocab.COMPOSE_CARGO_OVER_CAP_REASON)
-	go["reason"] = HudComposeVocab.TRADE_SEND_REASON_SEPARATOR.join(reasons)
-	go["enabled"] = reasons.is_empty()
+	if reason == "":
+		if destination.is_empty():
+			reason = F.NEEDS_WHO
+		elif not proposing and (goods["rows"] as Array).is_empty():
+			reason = HudComposeVocab.COMPOSE_CARGO_NO_STORES
+		elif not proposing and mass <= 0.0:
+			reason = F.NEEDS_GIFT
+		elif proposing and not bool(state["asks"]):
+			reason = F.NEEDS_ASK
+		elif cap > 0.0 and mass > cap:
+			reason = HudComposeVocab.COMPOSE_CARGO_OVER_CAP_REASON
+			over = true
+	go["reason"] = reason
+	go["danger"] = over
+	go["enabled"] = reason == ""
 	return model
 
 

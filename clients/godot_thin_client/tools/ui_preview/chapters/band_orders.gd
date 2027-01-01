@@ -239,6 +239,8 @@ func _place_names() -> Array:
 func _place_takes() -> Array:
 	return _places().map(func(words: Array) -> String: return words[words.size() - 1])
 
+const HANDS_SECTION := "column:hands"
+
 ## Every word drawn on the job's big view.
 func _view_says(needle: String) -> bool:
 	return JobReadout.has_text(h._hud._jobs.view, needle)
@@ -569,15 +571,16 @@ func _food_store_rows_sheet() -> void:
 
 ## The total's hover, `""` when it has none; `?` where it could not be hovered.
 func _total_tip() -> String:
-	var label := _total_label()
+	var section: Control = h._hud._jobs.view.section(JobVocab.S_PLACES)
+	var label := section.get_node("Title").get_child(0) as Label
 	if label.tooltip_text != "" and label.mouse_filter == Control.MOUSE_FILTER_IGNORE:
 		return "?"
 	return label.tooltip_text
 
-## The places' total, at the head of the list.
+## The places' total, said once: beside the hands that bring it. Its split is on the list's heading.
 func _total_label() -> Label:
-	var section: Control = h._hud._jobs.view.section(JobVocab.S_PLACES)
-	return section.get_node("Title").get_child(1) as Label
+	var section: Control = h._hud._jobs.view.section(HANDS_SECTION)
+	return section.find_child("Figure", true, false).get_child(1) as Label
 
 func _figure_sum(figures: Array) -> float:
 	var sum := 0.0

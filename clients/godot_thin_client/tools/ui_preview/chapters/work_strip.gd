@@ -910,7 +910,7 @@ func _part_built_press_path() -> void:
 
 ## Scroll the job to `control` and press it as a player would.
 func _press_on(view: BigView, control: Control) -> void:
-	view._scroll.ensure_control_visible(control)
+	view.show_control(control)
 	await h._settle()
 	var viewport: Viewport = control.get_viewport()
 	var point := InputProbe.canvas_to_window(viewport, h.get_window(), control.get_global_rect().get_center())

@@ -224,8 +224,7 @@ func run(harness) -> void:
 	var to_row := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.READ_ONLY_FIELD_META)
 	h._assert_hud("station: …with `To` already set to that row's band (%s)" % OPEN_NAME,
 		to_row != null and _text_of(to_row).contains(OPEN_NAME))
-	h._assert_hud("station: …carrying the ✕ that clears it",
-		Q.find_meta_node(Readout.verb_surface(h), HudWidgets.FIELD_CLEAR_META) != null)
+	h._assert_hud("station: …whose name is the press that chooses again", to_row is Button)
 	await h._save("station_trade_from_peoples")
 	h._hud.close_verb_form()
 	await h._settle()

@@ -97,7 +97,7 @@ static func take_words(f: Dictionary) -> String:
 
 static func _hands_column(gathered: Dictionary) -> Dictionary:
 	var f: Dictionary = gathered["facts"]
-	var parts := {"figure": str(hands(gathered)), "side": take_words(f)}
+	var parts := {"count": hands(gathered), "figure": str(hands(gathered)), "side": take_words(f)}
 	var said := state(f)
 	if not said.is_empty():
 		parts["note"] = said["text"]
@@ -255,7 +255,9 @@ static func _places_section(gathered: Dictionary) -> Dictionary:
 			"action": JobModel.action(J.OP_ALL_PLACES, {"value": not all})}
 		if not all:
 			rows = rows.slice(0, shown)
-	return {J.KIND: J.S_PLACES, J.SIDE: 0, "title": J.PLACES_TITLE % [J.PLACES, (gathered["places"] as Array).size()], "sum": take_words(f),
+	return {J.KIND: J.S_PLACES, J.SIDE: 0, "title": J.PLACES_TITLE % [J.PLACES, (gathered["places"] as Array).size()],
+		# The take stands beside the hands; its split by place is on the heading's hover.
+		"sum": "",
 		"sum_tip": BandOrdersSheets.take_split_tip(f["band"], sources, String(f["kind"])),
 		"heads": [J.HEAD_HANDS, J.HEAD_LEFT, J.A_TURN], "rows": rows, "fold": fold,
 		"none": J.NO_PLACES % String(f["kind"])}
@@ -264,7 +266,9 @@ static func _places_section(gathered: Dictionary) -> Dictionary:
 ## The sentences less the order's state, which Hands says above them.
 static func _unsaid(gathered: Dictionary) -> Array:
 	var state_text := String(state(gathered["facts"]).get("text", ""))
-	return sentences(gathered).filter(func(line: Dictionary) -> bool: return String(line["text"]) != state_text)
+	# The state opens its sentence with a capital.
+	return sentences(gathered).filter(func(line: Dictionary) -> bool:
+		return String(line["text"]).to_lower() != state_text.to_lower())
 
 
 ## The sheet's sentences, each once.

@@ -310,6 +310,10 @@ func _shot(name: String) -> void:
 	h._hud._jobs.open_big()
 	await h._settle()
 	await h._save(name + "_big")
+	for page in range(1, h._hud._jobs.view.pages()):
+		h._hud._jobs.view.turn(1)
+		await h._settle()
+		await h._save("%s_big_%d" % [name, page + 1])
 	h._hud._jobs.close_big()
 
 
@@ -482,6 +486,25 @@ func _off_site_states() -> void:
 		and (species == "" or _sent().contains(species)))
 	await _off_site_states_check(false)
 	await _shot("job_gather_offsite_none")
+	await _off_site_leader()
+
+
+## Ground with no crop to name, handed to a leader: the claim names none, so the button is live.
+func _off_site_leader() -> void:
+	var tile := _off_site(false)
+	var band := _band(_near(tile), tile, false, {"band": {"leader_kind": 1, "leader_name": "Rowan",
+		"band_orders": [{"kind": "food", "target": 10, "priority": "normal", "chief_owned": true, "draw": 1.0,
+			"on_hand": 2.0}]}})
+	await _stand(band, tile)
+	await _open(tile)
+	await _run_by()
+	var start: Dictionary = (_model().get("verbs", [{}]) as Array)[0]
+	h._assert_hud("handing ground with no crop to the leader leaves Start live (%s)" % str(start),
+		_runs() == "Rowan" and bool(start.get("enabled", true)) and String(start.get("reason", "")) == "")
+	_lines = []
+	await _verb(Job.START)
+	h._assert_hud("…and Start sends the claim (%s)" % _sent(), _sent().begins_with("band_order ")
+		and _sent().contains(" claim "))
 
 
 func _led_and_bands() -> void:

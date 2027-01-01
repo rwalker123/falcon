@@ -21,7 +21,9 @@ const STORES_CHAPTER := preload("res://tools/ui_preview/chapters/logistics_store
 const NARROW_COLUMN := 120.0
 ## A 1280x720 window's canvas scale.
 const SHRUNK_SCALE := 0.9
-const EXPECTED_CHECKPOINTS := 560
+const EXPECTED_CHECKPOINTS := 563
+## More presses than the fixture's kinds can ever make pages.
+const PAGE_PRESSES := 6
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const JobReadouts := preload("res://tools/ui_preview/job_readouts.gd")
@@ -686,9 +688,11 @@ func _herd_workers() -> void:
 	shown_built["tile_info"] = HerdFx.plain_herd_tile_info()
 	h._show_herd(shown_built)
 	await h._settle()
-	h._assert_hud("builders on a herd nobody hunts are not called hunting (%s %s)" % [
-			_part(JobParts.CREW).get("figure"), _part(JobParts.CREW).get("side")],
-		String(_part(JobParts.CREW).get("side", "")) == HudLandPanelVocab.CREW_BUILDING)
+	h._assert_hud("a job nobody has started reads who will go, drawn as hunters (%s %s, %s)" % [
+			_part(JobParts.CREW).get("figure"), _part(JobParts.CREW).get("side"),
+			_part(JobParts.NEXT).get("label")],
+		String(_part(JobParts.CREW).get("side", "")) == HudJobVocab.WILL_GO
+			and HudObjectVocab.HUNT_CREW.has((_part(JobParts.CREW).get("arts", [""]) as Array)[0]))
 	var pen := HerdFx.starving_pen_herd_fixture()
 	pen["id"] = HERD_ID
 	await _show_herd(pen, [_hunting_band()])
@@ -824,7 +828,7 @@ func _held_rows() -> void:
 	h._hud._band_labor.changed.emit(&"pending")
 	await h._settle()
 	var ordered := _column("hands")
-	h._assert_hud("a hunt ordered and not yet answered stands at the order (%s, %s)"
+	h._assert_hud("a hunt ordered and not yet answered stands at the order (%s)"
 			% [ordered.get("stepper", {}).get("value")],
 		int((ordered.get("stepper", {}) as Dictionary).get("value", 0)) == HUNTERS)
 	h._hud._band_labor._pending_labor.clear()
@@ -1883,10 +1887,17 @@ func _type_and_rows() -> void:
 		and provisions._name.get_theme_color("font_color") == LookStyle.QUIET)
 	await _verb_band()
 	var others: Array = []
+	var ground: Array = []
 	for node: Node in heading.get_children():
 		var button := node as Button
-		if button.get_theme_font_size("font_size") == LookStyle.HEADING_SIZE:
+		var action: Dictionary = button.get_meta(LandPanel.ACTION_META, {})
+		var is_ground := String(action.get("kind", "")) == LandPanel.NAME_KIND_LAND
+		if is_ground:
+			ground.append(button.get_theme_font_size("font_size"))
+		if is_ground or button.get_theme_font_size("font_size") == LookStyle.HEADING_SIZE:
 			others.append(button.get_theme_color("font_color"))
+	h._assert_hud("the ground under what is picked is named in the quiet size %s" % [ground],
+		ground == [LookStyle.SIDE_SIZE])
 	h._assert_hud("the other names on the hex are quiet, not dim %s" % [others],
 		others.has(LookStyle.QUIET) and not others.has(LookStyle.OFF))
 	h._assert_hud("a bar's plenty is straw, gold kept for what is chosen",
@@ -1925,6 +1936,20 @@ func _type_and_rows() -> void:
 	h._assert_hud("a snapshot keeps the pager's page (%s then %s)" % [turned, [_page_words(), _group_ids()]],
 		turned[0] != "" and _page_words() == turned[0] and _group_ids() == turned[1]
 		and not turned[0].begins_with("1 "))
+	var last := _page_words()
+	for press in PAGE_PRESSES:
+		(more.get_child(2) as Button).pressed.emit()
+		await h._settle()
+	var at_end := _page_words()
+	(more.get_child(0) as Button).pressed.emit()
+	await h._settle()
+	h._assert_hud("presses past the last page are not kept: one back turns one back (%s, %s, %s)"
+		% [last, at_end, _page_words()], _page_words() != at_end)
+	# The ground itself picked on the same hex is another subject.
+	h._hud._selectioncard.choose_name("land", null)
+	await h._settle()
+	h._assert_hud("another subject on the same hex starts at the first page (%d)" % h._hud._landpanel._page,
+		h._hud._landpanel._page == 0)
 	var next_door := BaseFx.food_tile_fixture()
 	next_door["x"] = int(next_door["x"]) + 1
 	next_door["units"] = [_working_band()]

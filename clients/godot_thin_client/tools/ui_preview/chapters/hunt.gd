@@ -523,10 +523,7 @@ func _pelt_only_wolf_herd() -> Dictionary:
 
 ## A floor setting's HOVER on the job's chart — where its per-turn cap is stated.
 func _floor_preset_tooltip(preset: String) -> String:
-	var section := job.section(JobVocab.S_CHART)
-	var button := null if section == null \
-		else JobReadout.button(section, String(JobVocab.FLOOR_WORDS[preset]))
-	return "" if button == null else button.tooltip_text
+	return JobReadout.preset_hover(job, preset)
 
 ## ---- THE INEDIBLE QUARRY'S OWN ARITHMETIC -----------------------------------------------------
 ## Stated rather than restated, because two frames and a work-board row read the same pack and a
@@ -688,8 +685,8 @@ func run(harness) -> void:
 	var hunt_new_btn := JobReadout.button(job, JobVocab.START)
 	h._assert_hud("a herd this band does not hunt, with no Max, offers its verb live",
 		hunt_new_btn != null and not hunt_new_btn.disabled)
-	h._assert_hud("…and its Max stepper reads \"%s\"" % LandVocab.NO_MAX,
-		JobReadout.max_face(job) == LandVocab.NO_MAX)
+	h._assert_hud("…and its Max stepper reads \"%s\"" % JobVocab.ANY_MAX,
+		JobReadout.max_face(job) == JobVocab.ANY_MAX)
 	# …and capped: the same job with the player's Max at two. The crew the sim will staff is held to it,
 	# the Max stepper reads the number, and its `−` is live again (it was greyed with no Max).
 	var uncapped_crew := JobReadout.hands(job)
@@ -697,7 +694,7 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("herd_hunt_max_set")
 	h._assert_hud("a Max of %d reads `%d` on the stepper, not `%s`"
-			% [HUNT_MAX_FRAME_CAP, HUNT_MAX_FRAME_CAP, LandVocab.NO_MAX],
+			% [HUNT_MAX_FRAME_CAP, HUNT_MAX_FRAME_CAP, JobVocab.ANY_MAX],
 		JobReadout.max_face(job) == str(HUNT_MAX_FRAME_CAP))
 	h._assert_hud("…and holds the staffed crew to it (%d of %d uncapped)"
 			% [JobReadout.hands(job), uncapped_crew],
@@ -3597,6 +3594,8 @@ func _assert_actor_band_job(state: String, index: int, crew: int, rung: String) 
 ## Press the job's `Who` row for roster band `entry` (0-based) with REAL POINTER INPUT.
 func _pick_actor_band_job(entry: int) -> void:
 	job.show_section(JobVocab.S_WHO)
+	await h._settle()
+	# The page is cut again once its wrapped words have their width.
 	await h._settle()
 	var band_name := HudFormat.band_name(_actor_band_roster()[entry])
 	var button := JobReadout.who_button(job, band_name)

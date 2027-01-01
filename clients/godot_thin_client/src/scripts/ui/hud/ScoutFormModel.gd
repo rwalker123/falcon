@@ -34,9 +34,9 @@ static func build(state: Dictionary) -> Dictionary:
 		var goods := BandFormGoods.block("", state)
 		goods["side"] = 1
 		blocks.append(goods)
-	var reason := ""
-	if strangers != HudDealingsVocab.STRANGERS_KEEP and not bool(state.get("packed", false)):
-		reason = HudDealingsVocab.SCOUT_STRANGERS_NEEDS_PACK
+	var reason := String(state.get("no_hands", ""))
+	if reason == "" and strangers != HudDealingsVocab.STRANGERS_KEEP and not bool(state.get("packed", false)):
+		reason = F.NEEDS_GIFT
 	return {"mission": HudComposeVocab.COMPOSE_MISSION_SCOUT, "title": F.TITLE_SCOUT,
 		"quiet": F.FROM % String(state["from"]), "blocks": blocks,
 		"go": {"label": F.GO_SCOUT, "enabled": reason == "", "reason": reason,

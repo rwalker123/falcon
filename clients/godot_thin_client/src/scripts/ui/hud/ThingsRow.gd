@@ -58,12 +58,17 @@ static func caption_of(item: Dictionary) -> Array:
 	return [name_words, String(item.get("figure", "")), String(item.get("side", ""))]
 
 
+static func caption_size(item: Dictionary) -> int:
+	return int(item.get("caption_size", V.THING_CAPTION_SIZE))
+
+
 static func _caption_width(name_words: String, item: Dictionary) -> float:
 	var total := 0.0
 	var shown := 0
+	var size_px := caption_size(item)
 	for part: Array in [[name_words, LookStyle.text_font()], [String(item.get("figure", "")),
 			LookStyle.strong_font()], [String(item.get("side", "")), LookStyle.text_font()]]:
-		var wide := _wide_of(part[0], part[1], V.THING_CAPTION_SIZE)
+		var wide := _wide_of(part[0], part[1], size_px)
 		# The name alone gives way; a figure is never cut.
 		if shown == 0 and part[0] == name_words:
 			wide = minf(wide, V.THING_NAME_MOST)
@@ -254,11 +259,12 @@ class Thing:
 		var shown := 0
 		for index in labels.size():
 			var label := labels[index]
+			label.add_theme_font_size_override("font_size", ThingsRow.caption_size(data))
 			label.text = words[index]
 			label.visible = words[index] != ""
 			var wide: float = label.get_minimum_size().x if label.visible else 0.0
 			if label == _name and label.visible:
-				wide = minf(ThingsRow._wide_of(label.text, LookStyle.text_font(), V.THING_CAPTION_SIZE),
+				wide = minf(ThingsRow._wide_of(label.text, LookStyle.text_font(), ThingsRow.caption_size(data)),
 					V.THING_NAME_MOST)
 			widths.append(wide)
 			if label.visible:

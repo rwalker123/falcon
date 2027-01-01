@@ -141,14 +141,14 @@ func _ground(band: Dictionary) -> void:
 		h._hud._jobs.is_about() and _view().visible and not h._hud.is_detail_card_open()
 		and _model()["title"] == (h._hud._landpanel as LandPanelController).facts()["heading"])
 	var rows := _rows(Job.SECTION_ABOUT)
-	h._assert_hud("…with the height, living and sight rows, and no second climate: the heading says it (%s / %s)" % [str(rows), str(_model()["quiet"])],
+	h._assert_hud("…with the height, no `Seen` row on ground in sight, and no second climate: the heading says it (%s / %s)" % [str(rows), str(_model()["quiet"])],
 		rows.get("Height", "") == str(HEIGHT) and not rows.has("Climate")
 		and (_model()["quiet"] as Array).any(
 			func(q: Dictionary) -> bool: return String(q["text"]) == "temperate, 18.0 °C")
 		and not rows.has("How good to live on")
 		and (_model()["quiet"] as Array).any(
 			func(q: Dictionary) -> bool: return String(q["text"]) == "hospitable")
-		and rows.get("Seen", "") == "now")
+		and not rows.has("Seen"))
 	var plants: Array = _section(Job.SECTION_PLANTS).get("pens", [])
 	h._assert_hud("…each plant with its share and tags (%s)" % str(plants),
 		plants.size() == 2 and plants[0]["hay"] == "62%" and String(plants[0]["name"]).contains("staple"))

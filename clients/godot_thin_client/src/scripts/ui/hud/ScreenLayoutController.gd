@@ -48,6 +48,8 @@ var _big_height := 0.0
 var _big_room := Rect2()
 var _panel_columns := true
 var _panel_job := false
+## The subject is our own band's row, which takes a wider panel.
+var _panel_band := false
 var _stage_showing := false
 var _rects: Dictionary = {}
 var _queued := false
@@ -103,11 +105,12 @@ func set_panel_open(open: bool) -> void:
 
 ## Whether the panel's subject has columns: without any it is only its heading strip. A `job`'s pictures
 ## take a taller text block.
-func set_panel_columns(columns: bool, job: bool = false) -> void:
-	if columns == _panel_columns and job == _panel_job:
+func set_panel_columns(columns: bool, job: bool = false, band: bool = false) -> void:
+	if columns == _panel_columns and job == _panel_job and band == _panel_band:
 		return
 	_panel_columns = columns
 	_panel_job = job
+	_panel_band = band
 	request()
 
 ## The detail card stands at the left of the room.
@@ -292,7 +295,7 @@ func apply_now() -> void:
 	var rects := ScreenLayout.compose(canvas, insets, _events_height, nav, turn,
 		_corner.get_theme_constant("separation"), _map_link.get_combined_minimum_size(), _map_asked,
 		panel_shown(), _card_shown, _panel_columns, GlassLayer.EVENTS_FOOT if _events_glass else 0.0,
-		big_open(), _panel_job)
+		big_open(), _panel_job, _panel_band)
 	_big_room = rects[ScreenLayout.BIG]
 	if _big_height > 0.0 and _big_room.size.y > _big_height:
 		rects[ScreenLayout.BIG] = Rect2(_big_room.position.x, _big_room.end.y - _big_height,

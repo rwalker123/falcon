@@ -8,6 +8,10 @@ extends RefCounted
 
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
+## Which heading words the small panel stands in its parts row instead.
+const ROW_KEEPER := "keeper"
+const ROW_STATE := "state"
+
 
 static func store(gathered: Dictionary) -> Dictionary:
 	var f: Dictionary = gathered["facts"]
@@ -37,14 +41,16 @@ static func _standing(gathered: Dictionary) -> Dictionary:
 static func _quiet(gathered: Dictionary) -> Array:
 	var f: Dictionary = gathered["facts"]
 	var out: Array = [{"text": String(gathered["ground"]), "action": JobModel.action(J.OP_BACK)},
-		{"text": keeper_words(f)}]
+		{"text": keeper_words(f), "row": ROW_KEEPER}]
 	var state := String(f["state"])
 	# A build the ladder calls stalled is not "building" in the heading.
 	var stalled := _stalled_face(gathered)
 	if stalled != "":
 		state = stalled
 	if state != "":
-		var entry := {"text": LandPanelModel.lower_first(state)}
+		var entry := {"text": LandPanelModel.lower_first(state), "row": ROW_STATE}
+		if stalled == "" and state.begins_with(HudStorageVocab.STORE_BUILDING_LINE):
+			entry["building"] = true
 		if bool(f["state_warn"]) or stalled != "":
 			entry["tone"] = LookStyle.Tone.DANGER
 		out.append(entry)
@@ -111,7 +117,7 @@ static func _holds_column(f: Dictionary) -> Dictionary:
 
 static func _hands_column(f: Dictionary) -> Dictionary:
 	var wants := int(f["wants"])
-	return JobModel.column("hands", J.HANDS, {"figure": str(int(f["workers"])),
+	return JobModel.column("hands", J.HANDS, {"count": int(f["workers"]), "figure": str(int(f["workers"])),
 		"side": J.IT_NEEDS % wants if wants > 0 else ""})
 
 

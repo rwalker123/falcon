@@ -284,6 +284,7 @@ class Yield:
 	var picture: ObjectPicture = null
 	var _figure: Label = null
 	var _side: Label = null
+	var _warn: Label = null
 
 	func _init() -> void:
 		super()
@@ -291,6 +292,7 @@ class Yield:
 		add_child(picture)
 		_figure = _label(J.PART_FIGURE_SIZE, LookStyle.Tone.INK, true)
 		_side = _label(J.PART_WORD_SIZE)
+		_warn = _label(J.PART_WARN_SIZE)
 
 	func show_part(new_data: Dictionary, small: bool, scale: float) -> void:
 		super(new_data, small, scale)
@@ -299,12 +301,14 @@ class Yield:
 		var art_width := ObjectPicture.width_for(art, tall, V.THING_ART_MOST * scale)
 		var x := art_width + J.PART_BESIDE_GAP
 		var figure := _put(_figure, String(data["figure"]), x, J.BESIDE_TOP)
-		var side := _put(_side, String(data["side"]), x,
-			J.BESIDE_TOP + (J.BESIDE_FIGURE if figure > 0.0 else J.BESIDE_FIGURE * 0.5))
+		var under := J.BESIDE_TOP + (J.BESIDE_FIGURE if figure > 0.0 else J.BESIDE_FIGURE * 0.5)
+		var side := _put(_side, String(data["side"]), x, under)
+		var warn := _put(_warn, String(data.get("warn", "")), x, under + J.PART_LINE)
+		_tint(_warn, bool(data.get("danger", false)))
 		picture.missing = bool(data.get("grey", false))
 		picture.position = Vector2(0.0, J.PART_ART_HEIGHT - tall)
 		picture.show_art(art, Vector2(art_width, tall))
-		_fit(Vector2(x + maxf(figure, side), J.PARTS_HEIGHT))
+		_fit(Vector2(x + maxf(maxf(figure, side), warn), J.PARTS_HEIGHT))
 
 
 ## `label` over `‹ value ›`.
@@ -350,10 +354,13 @@ class Spin:
 		var next: Dictionary = data.get("next", {})
 		var steps := not (prev.is_empty() and next.is_empty())
 		var value := String(data["value"])
-		# Wide enough for the widest value this spin can show, so its arrows never move.
-		var wide := 0.0
-		for said: Variant in [value] + (data.get("widest", []) as Array):
+		# The arrows hug the word. Room for the widest value is kept only where that moves them little.
+		var own := JobRow._wide(value, LookStyle.strong_font(), J.SPIN_VALUE_SIZE)
+		var wide := own
+		for said: Variant in data.get("widest", []) as Array:
 			wide = maxf(wide, JobRow._wide(String(said), LookStyle.strong_font(), J.SPIN_VALUE_SIZE))
+		if wide - own > J.SPIN_RESERVE_MOST:
+			wide = own
 		wide += V.PICK_AIR
 		var hit := LookStyle.STEPPER_HIT
 		var title := _put(_title, String(data["label"]), 0.0, J.SPIN_LABEL_TOP)
@@ -441,7 +448,7 @@ class Words:
 		var top := _put(_top, String(data["label"]), 0.0, J.SPIN_LABEL_TOP)
 		var figure := _put(_figure, String(data["figure"]), 0.0, J.SPIN_ROW_TOP - J.WORDS_FIGURE_LIFT)
 		var under := _put(_under, String(data.get("under", "")), 0.0,
-			J.SPIN_ROW_TOP - J.WORDS_FIGURE_LIFT + J.BESIDE_FIGURE)
+			J.SPIN_ROW_TOP - J.WORDS_FIGURE_LIFT + (J.BESIDE_FIGURE if figure > 0.0 else 0.0))
 		_tint(_figure, bool(data.get("danger", false)) and _under.text == "")
 		_tint(_under, bool(data.get("danger", false)))
 		_dress(Vector2(maxf(maxf(top, figure), under), J.PARTS_HEIGHT),
@@ -453,9 +460,14 @@ class Go:
 	extends Part
 
 	var button: Button = null
+	## Why the button is dim, in words beside it.
+	var why: Label = null
 
 	func _init() -> void:
 		super()
+		why = _label(J.PART_WARN_SIZE, LookStyle.Tone.QUIET)
+		why.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		why.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		button = JobRow.plain_button()
 		button.name = "Go"
 		button.pressed.connect(func() -> void: _send(data.get("action", {}), button))
@@ -492,6 +504,17 @@ class Go:
 		var wide := maxf(J.GO_MIN_WIDTH_SMALL if small else J.GO_MIN_WIDTH,
 			JobRow._wide(button.text, LookStyle.heading_font(), size_px) + J.GO_PAD * 2.0)
 		var tall := J.GO_HEIGHT_SMALL if small else J.GO_HEIGHT
-		button.position = Vector2(0.0, J.PART_ART_HEIGHT - J.GO_LIFT - tall)
+		var reason := "" if enabled else String(data.get("reason", ""))
+		why.visible = reason != ""
+		var said := 0.0
+		if why.visible:
+			said = J.GO_REASON_WIDTH_SMALL if small else J.GO_REASON_WIDTH
+			why.text = reason
+			why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			why.custom_minimum_size.x = said
+			why.position = Vector2(0.0, 0.0)
+			why.size = Vector2(said, J.PARTS_HEIGHT)
+			said += J.PART_BESIDE_GAP
+		button.position = Vector2(said, J.PART_ART_HEIGHT - J.GO_LIFT - tall)
 		button.size = Vector2(wide, tall)
-		_fit(Vector2(wide, J.PARTS_HEIGHT))
+		_fit(Vector2(said + wide, J.PARTS_HEIGHT))

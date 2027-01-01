@@ -549,7 +549,7 @@ func _press_plant(species: String) -> bool:
 	if row.is_empty():
 		return false
 	var button := row["button"] as Button
-	_view()._scroll.ensure_control_visible(button)
+	_view().show_control(button)
 	await h._settle()
 	var viewport: Viewport = button.get_viewport()
 	var point := InputProbe.canvas_to_window(viewport, h.get_window(),

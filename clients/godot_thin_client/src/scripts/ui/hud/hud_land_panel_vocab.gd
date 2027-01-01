@@ -103,6 +103,9 @@ const UNEXPLORED := "Unexplored"
 const REMEMBERED := "remembered"
 const UP_TO := "up to %s"
 const OF := "of %s"
+## The hex view's stock words: `90 of 100 standing`, `412 of 600 here`.
+const STANDING := "%s standing"
+const STOCK_LEFT := "%s of %s here"
 const HERE := "here"
 const HAND := "hand"
 const HANDS := "hands"
@@ -253,6 +256,11 @@ const OF_FOOD := "of food"
 const MORALE_SIDE := "morale"
 const MORALE_TREND := "morale, %s"
 ## Between the last group and food.
+## On a model: the screen is the small layout.
+const SMALL := "small"
+## Our own band's verbs and captions, at the large layout and the small.
+const BAND_WORD_SIZE := 22
+const BAND_WORD_SIZE_SMALL := 18
 const BAND_STAT_GAP := 44.0
 ## Between food and morale, between food's picture and its words, and the figure's own line.
 const BAND_STATS_BETWEEN := 40.0

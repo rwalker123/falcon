@@ -238,6 +238,14 @@ func _verb(word: String) -> void:
 	h._assert_hud("the job offers `%s` (%s)" % [word, ", ".join(PackedStringArray(_verbs()))], false)
 
 
+## The big view's pages after its first, each as a frame.
+func _later_pages(frame: String) -> void:
+	for page in range(1, h._hud._jobs.view.pages()):
+		h._hud._jobs.view.turn(1)
+		await h._settle()
+		await h._save("%s_%d" % [frame, page + 1])
+
+
 ## `Run by`, pressed where it stands in the big view.
 func _run_by() -> void:
 	h._hud._jobs.open_big()
@@ -312,6 +320,7 @@ func _worked_wild() -> void:
 	h._hud._jobs.open_big()
 	await h._settle()
 	await h._save("job_hunt_worked_big")
+	await _later_pages("job_hunt_worked_big")
 	h._hud._jobs.close_big()
 
 	# Each press on a hunted herd sends at once.
@@ -360,6 +369,7 @@ func _new_near() -> void:
 	h._hud._jobs.open_big()
 	await h._settle()
 	await h._save("job_hunt_new_big")
+	await _later_pages("job_hunt_new_big")
 	h._hud._jobs.close_big()
 	await _floor_to(SourceForecast.floor_for_preset("learn"))
 	await _max_step(1)
@@ -399,6 +409,7 @@ func _new_far() -> void:
 	h._hud._jobs.open_big()
 	await h._settle()
 	await h._save("job_hunt_far_leave_big")
+	await _later_pages("job_hunt_far_leave_big")
 	h._hud._jobs.close_big()
 	await _verb(Job.START)
 	var started := _sent()
@@ -525,6 +536,7 @@ func _managed() -> void:
 	h._hud._jobs.open_big()
 	await h._settle()
 	await h._save("job_hunt_pen_big")
+	await _later_pages("job_hunt_pen_big")
 	h._hud._jobs.close_big()
 	if not ring.is_empty():
 		_lines = []
@@ -608,6 +620,25 @@ func _nobody_free() -> void:
 	_lines = []
 	await _verb(Job.START)
 	h._assert_hud("…and sends the assignment for that band (%s)" % _sent(), _sent() == LINE_START_OTHER_BAND)
+	await _nobody_free_leader()
+
+
+## Nobody idle, and a leader to hand the herd to: the claim takes no hands, so the button is live.
+func _nobody_free_leader() -> void:
+	var herd := _herd({"id": "game_deer_09"})
+	var led := _band(BAND_TILE, String(herd["id"]), false, {"band": {"idle_workers": 0, "leader_kind": 1,
+		"leader_name": "Rowan", "band_orders": [{"kind": "food", "target": 10, "priority": "normal",
+			"chief_owned": true, "draw": 1.0, "on_hand": 2.0}]}})
+	await _stand(led, herd)
+	await _open(herd)
+	await _run_by()
+	var start := _verb_entry(Job.START)
+	h._assert_hud("handing it to the leader leaves Start live with nobody free (%s)" % str(start),
+		_runs() == "Rowan" and bool(start.get("enabled", true)) and String(start.get("reason", "")) == "")
+	_lines = []
+	await _verb(Job.START)
+	h._assert_hud("…and Start sends the claim (%s)" % _sent(),
+		_sent() == "band_order 0 4931 food claim game_deer_09")
 
 
 func _verb_entry(word: String) -> Dictionary:
@@ -773,10 +804,13 @@ func _numbers() -> void:
 		String(_col("kit")["pick"]["label"]) == "Stalking")
 	h._hud._jobs.open_big()
 	await h._settle()
-	var row_line := _kit_line(h._hud._jobs.view)
-	h._assert_hud("the chosen kit's underline sits under its name, level with its first item (%s)"
-		% str(row_line), not row_line.is_empty() and is_equal_approx(row_line[0], row_line[1])
-		and row_line[2] <= float(LookStyle.HIT_HEIGHT))
+	var kit_part: Control = h._hud._jobs.view.section(Job.S_KIT)
+	var hovers := "\n".join(PackedStringArray(Job_readouts.tooltips(h._hud._jobs.view)))
+	var chosen: Dictionary = (_section(Job.S_KIT)["rows"] as Array).filter(
+		func(row: Dictionary) -> bool: return bool(row["chosen"]))[0]
+	h._assert_hud("the big view names the chosen kit, with what it arms on hover (%s)" % chosen["name"],
+		kit_part != null and Job_readouts.lines(kit_part).has(String(chosen["name"]))
+		and hovers.contains(String((chosen["items"] as Array)[0]["text"])))
 	h._hud._jobs.close_big()
 
 	# Distance: the straight line, not the walk.
@@ -846,20 +880,6 @@ func _numbers() -> void:
 
 
 ## `[name top, first item top, name height]` of the chosen kit's line in the big view, `[]` without one.
-func _kit_line(root: Node) -> Array:
-	if root is LookStyle.LookChoices and root.get_parent() != null and root.get_parent().name == "Line" \
-			and (root as LookStyle.LookChoices).chosen_word() != "" \
-			and root.get_parent().get_child_count() > 1 and root.get_parent().get_child(1) is HFlowContainer \
-			and root.get_parent().get_child(1).get_child_count() > 0:
-		var item := root.get_parent().get_child(1).get_child(0) as Control
-		return [(root as Control).global_position.y, item.global_position.y, (root as Control).size.y]
-	for child in root.get_children():
-		var found := _kit_line(child)
-		if not found.is_empty():
-			return found
-	return []
-
-
 ## The words the job composes, at the rates the pictures do not reach.
 func _job_words() -> void:
 	var limit := func(animals: float, kind: String) -> String:

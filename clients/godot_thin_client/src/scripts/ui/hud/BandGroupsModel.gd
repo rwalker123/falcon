@@ -8,7 +8,7 @@ extends RefCounted
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 
 
-## `{id, count, wanted, short, figure, word, art, tooltip, pinned, action}` for each of `kinds`.
+## `{id, count, wanted, short, figure, falling, word, art, tooltip, pinned, action}` for each of `kinds`.
 static func groups(kinds: Array, pinned: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for kind: Dictionary in kinds:
@@ -20,11 +20,20 @@ static func groups(kinds: Array, pinned: String) -> Array[Dictionary]:
 		if figure == "":
 			figure = V.SHORT_OF % [count, wanted] if short else HudArmyVocab.grouped(count)
 		var jobs: Array = kind.get(WorkOverlayModel.KIND_JOBS, [])
+		var idle := id == HudWorkTrailsVocab.KIND_IDLE
+		# Nobody idle is not drawn.
+		if idle and count <= 0:
+			continue
 		out.append({"id": id, "count": count, "wanted": wanted, "short": short, "figure": figure,
+			"falling": bool(kind.get(WorkOverlayModel.KIND_RATE_WARN, false)),
 			"word": _word(id, jobs, String(kind[WorkOverlayModel.KIND_LABEL])), "art": _art(id, jobs),
 			"tooltip": String(kind[WorkOverlayModel.KIND_TOOLTIP]), "pinned": id == pinned,
-			"action": {V.ACTION: V.ACT_KIND, "kind": id}})
-	return out
+			"action": {V.ACTION: V.ACT_KIND, "kind": id}, "last": idle})
+	# The idle stand last, on every page.
+	var at_end := out.filter(func(group: Dictionary) -> bool: return group["last"])
+	var rest := out.filter(func(group: Dictionary) -> bool: return not group["last"])
+	rest.append_array(at_end)
+	return rest
 
 
 ## The one job every food row does, `""` where they differ.

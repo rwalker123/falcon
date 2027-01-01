@@ -19,6 +19,8 @@ var _page := 0
 ## `Build` is open on the hex: the builds it offers stand as things.
 var _build_open := false
 var _page_hex := Vector2i(-1, -1)
+## The subject the page belongs to: another one starts at the first.
+var _page_subject: Array = []
 
 var _hud: CanvasLayer = null
 var _layout: ScreenLayoutController = null
@@ -190,6 +192,12 @@ func refresh() -> void:
 			_page_hex = hex
 			_page = 0
 			_build_open = false
+		var subject := [hex, _selection.subject(), _selection.unit().get("entity", -1),
+			_selection.herd().get("id", ""), ArmyTree.occupant_key(_selection.army()),
+			_selection.battle().get("id", 0), jobs.subject_key() if jobs != null else ""]
+		if subject != _page_subject:
+			_page_subject = subject
+			_page = 0
 		_facts = _gather()
 		if jobs != null and jobs.is_about():
 			jobs.show_about()
@@ -205,7 +213,8 @@ func refresh() -> void:
 				_facts = herd_job
 		_layout.set_panel_columns(not (_facts.get("columns", []) as Array).is_empty()
 			or not (_facts.get(V.ITEMS, []) as Array).is_empty(),
-			[V.LAYOUT_JOB, V.LAYOUT_CREW].has(String(_facts.get(V.LAYOUT, ""))))
+			[V.LAYOUT_JOB, V.LAYOUT_CREW].has(String(_facts.get(V.LAYOUT, ""))),
+			String(_facts.get(V.LAYOUT, "")) == V.LAYOUT_CREW)
 		var tile := _selection.tile_info()
 		var picked := [tile.get("x", -1), tile.get("y", -1), _selection.subject(),
 			_selection.unit().get("entity", -1), _selection.herd().get("id", ""),
@@ -237,8 +246,11 @@ func _place() -> void:
 	var panel := _layout.rect(ScreenLayout.PANEL)
 	view.place(panel, _layout.rect(ScreenLayout.PANEL_TEXT))
 	_layout.glass().set_pane(V.PANE, panel, _layout.panel_fades())
-	view.show_model(LandPanelModel.build(_facts, view.column_limit(_layout.is_small()), _page,
-		view.text_width()))
+	var built := LandPanelModel.build(_facts, view.column_limit(_layout.is_small()), _page, view.text_width())
+	built[V.SMALL] = _layout.is_small()
+	view.show_model(built)
+	# Only a page that can be drawn is kept, so a press past the last one is not owed back.
+	_page = view.shown_page()
 
 
 ## The card stands in the layout's `sheet` rect, only while it is asked for.
@@ -293,8 +305,8 @@ func _gather() -> Dictionary:
 	# Anything with no painting of its own stands on the ground's; unexplored ground has none.
 	if (facts.get("painting", {}) as Dictionary).is_empty() and String(facts.get("kind", "")) != V.KIND_UNEXPLORED:
 		facts["painting"] = LandPanelModel.land_painting(int(tile.get("terrain_id", -1)), false, false)
-	facts["heading_action"] = {V.ACTION: V.ACT_MORE, "toggle": true}
 	var kind := String(facts.get("kind", ""))
+	facts["heading_action"] = {V.ACTION: V.ACT_MORE, "toggle": true}
 	if kind == V.KIND_LAND or kind == V.KIND_REMEMBERED:
 		_as_things(facts, names)
 	elif kind == V.KIND_HERD:
@@ -332,10 +344,11 @@ func _as_herd_thing(facts: Dictionary, names: Array) -> void:
 			and jobs.subject_key() == HudJobVocabRef.HERD_SUBJECT + String(herd.get("id", ""))):
 		return
 	var species := String(herd.get("species", herd.get("label", "")))
-	var head := _herd_head(herd)
-	var item := {"id": "herd", "name": species, "art": HudObjectVocab.animal(species), "action": {},
-		"figure": HudArmyVocab.grouped(head) if head > 0 else "", "rank": V.RANK_PLAIN,
-		"tooltip": herd_head_words(herd)}
+	var head := herd_head_count(herd)
+	# The heading names it; under the picture is only how many are here.
+	var item := {"id": "herd", "name": "", "art": HudObjectVocab.animal(species), "action": {},
+		"figure": HudArmyVocab.grouped(head) if head > 0 else "", "side": V.HERE if head > 0 else "",
+		"rank": V.RANK_PLAIN, "tooltip": herd_head_words(herd)}
 	var quiet: Array = (facts.get("quiet", []) as Array).duplicate()
 	for entry: Dictionary in names:
 		if String(entry["kind"]) == "land":
@@ -353,7 +366,7 @@ func _as_herd_thing(facts: Dictionary, names: Array) -> void:
 
 
 ## Animals in `herd`, its weight where it is not counted in head.
-static func _herd_head(herd: Dictionary) -> int:
+static func herd_head_count(herd: Dictionary) -> int:
 	var head := SourceForecast.animal_count(float(herd.get("biomass", 0.0)), float(herd.get("body_mass", 0.0)))
 	return head if head != SourceForecast.ANIMAL_COUNT_NONE else roundi(float(herd.get("biomass", 0.0)))
 
@@ -366,7 +379,7 @@ static func herd_head_words(herd: Dictionary) -> String:
 		if head != SourceForecast.ANIMAL_COUNT_NONE else roundi(capacity)
 	if ceiling <= 0:
 		return ""
-	return V.HERD_OF_FEEDS % [HudArmyVocab.grouped(_herd_head(herd)), HudArmyVocab.grouped(ceiling)]
+	return V.HERD_OF_FEEDS % [HudArmyVocab.grouped(herd_head_count(herd)), HudArmyVocab.grouped(ceiling)]
 
 
 # ---- the hex as things ---------------------------------------------------------
@@ -477,7 +490,7 @@ func _herd_item(item: Dictionary, selected: Dictionary) -> void:
 	var species := String(herd.get("species", herd.get("label", "")))
 	item["name"] = species
 	item["art"] = HudObjectVocab.animal(species)
-	var head := _herd_head(herd)
+	var head := herd_head_count(herd)
 	item["figure"] = HudArmyVocab.grouped(head) if head > 0 else ""
 	var crew := _card.herd_site_crew(herd)
 	var rows := _job_rows(SourceForecast.LABOR_KIND_HUNT, int(herd.get("x", -1)), int(herd.get("y", -1)),
@@ -813,6 +826,14 @@ func _food_rate(kind: String, x: int, y: int, herd_id: String) -> float:
 	return total
 
 
+## A worked source in the hex view's words: what it brings a turn, and what stands there.
+func _source(kind: String, x: int, y: int, herd_id: String, material: String, stock: String) -> Dictionary:
+	var food := _food_rate(kind, x, y, herd_id) if material == "" else 0.0
+	var brings := V.RATE_FOOD % SourceForecast.format_signed(food) if food >= SourceForecast.FOOD_FLOW_MIN \
+		else _brings(kind, x, y, herd_id, material)
+	return {"brings": brings, "stock": stock, "rounded": _brings(kind, x, y, herd_id, material)}
+
+
 ## What the bands' rows bring from a source in a turn: the food, else the goods, `""` when neither.
 func _brings(kind: String, x: int, y: int, herd_id: String, material: String = "") -> String:
 	var food := _food_rate(kind, x, y, herd_id) if material == "" else 0.0
@@ -912,6 +933,7 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 		"brings": _brings(SourceForecast.LABOR_KIND_FORAGE, x, y, ""),
 		"warn": _warn_word(tile, FP, rows),
 		"lost": _lost_turns(tile, FP), "kit_short": rows["kit_short"], "note": note,
+		"source": _source(SourceForecast.LABOR_KIND_FORAGE, x, y, "", "", V.STANDING % standing),
 		"name_action": door, "stepper": rows["stepper"],
 		"tooltip": HudFormat.join_tooltip_lines(tip_lines)}), String(tile.get("patch_ecology_phase", "")))
 	var item := {"id": "forage", "name": name, "short": _plant_short_name(tile), "art": _plant_art(tile),
@@ -1032,6 +1054,8 @@ func _deposit_column(working: Dictionary, remembered: bool) -> Dictionary:
 		"amount_side": amount_side,
 		"brings": _brings(HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material), "lost": lost,
 		"warn": _warn_word(working, P, rows),
+		"source": _source(HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material,
+			V.STOCK_LEFT % [_whole(stock), _whole(capacity)]),
 		"kit_short": rows["kit_short"], "note": note, "name_action": door, "stepper": rows["stepper"],
 		"tooltip": HudFormat.join_tooltip_lines(tip_lines)})
 	var wood := material == V.MATERIAL_WOOD
@@ -1184,8 +1208,12 @@ func _graze_column(tile: Dictionary, remembered: bool) -> Dictionary:
 	var shown := _whole(capacity)
 	if remembered:
 		return LandPanelModel.column("graze", V.NAME_GRAZING, {"figure": V.UP_TO % shown})
+	var standing := _whole(float(tile.get("graze_biomass", 0.0)))
 	return _with_phase(LandPanelModel.column("graze", V.NAME_GRAZING, {
-		"figure": _whole(float(tile.get("graze_biomass", 0.0))), "side": V.OF % shown}),
+		"figure": standing, "side": V.OF % shown,
+		# Nobody works it: the hex view says its stock alone.
+		"source": {"crew": 0, "brings": "", "rounded": "", "danger": "", "warn": "",
+			"stock": "%s %s" % [standing, V.OF % shown]}}),
 		String(tile.get("graze_ecology_phase", "")))
 
 
@@ -1536,7 +1564,9 @@ func _herd_workers(herd: Dictionary, herd_id: String, crew: int, rows: Dictionar
 		"name": HudComposeVocab.HERD_CREW_LABEL if _dcc.herd_is_managed(herd) else HudComposeVocab.HUNT_CREW_LABEL,
 		"crew": crew, "held": held, "kit_short": rows["kit_short"], "note": note, "name_action": door,
 		"warn": _warn_word(herd, P, rows, SourceForecast.SOURCE_KIND_HERD),
-		"stepper": rows["stepper"], "tooltip": HudFormat.join_tooltip_lines(lines)}
+		"stepper": rows["stepper"], "tooltip": HudFormat.join_tooltip_lines(lines),
+		"source": _source(SourceForecast.LABOR_KIND_HUNT, int(herd.get("x", -1)), int(herd.get("y", -1)),
+			herd_id, "", herd_head_words(herd))}
 	# Builders with nobody hunting: the figure is theirs, and says so.
 	if crew > 0 and _card.herd_site_hunters(herd) <= 0:
 		job["stock"] = V.CREW_BUILDING

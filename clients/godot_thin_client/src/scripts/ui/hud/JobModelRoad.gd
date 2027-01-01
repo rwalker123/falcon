@@ -115,7 +115,7 @@ static func _hands_column(f: Dictionary) -> Dictionary:
 	var bill := HudRouteVocab.upkeep_tooltip(road_row, String(f["material_id"]))
 	if bool(f["declared"]):
 		var builders := int(f["builders"])
-		var parts := {"figure": str(builders), "side": J.BUILDING, "tooltip": bill}
+		var parts := {"count": builders, "figure": str(builders), "side": J.BUILDING, "tooltip": bill}
 		if builders <= SourceForecast.BUILD_CREW_NONE:
 			parts["note"] = J.NOBODY_BUILDING
 			parts["note_tone"] = LookStyle.Tone.DANGER
@@ -125,7 +125,7 @@ static func _hands_column(f: Dictionary) -> Dictionary:
 		return JobModel.column("hands", J.HANDS, parts)
 	if wants <= 0:
 		return {}
-	return JobModel.column("hands", J.HANDS, {"figure": str(wants), "side": J.TO_KEEP, "tooltip": bill})
+	return JobModel.column("hands", J.HANDS, {"count": wants, "figure": str(wants), "side": J.TO_KEEP, "tooltip": bill})
 
 
 ## What a road short of its upkeep lacks, and when it reverts; `{}` while the bill is met.
@@ -190,7 +190,7 @@ static func _quiet(gathered: Dictionary) -> Array:
 	if HudRouteVocab.is_keeping_short(f["road"]):
 		out.append({"text": HudRouteVocab.ROAD_UNDER_KEPT_WORD, "tone": LookStyle.Tone.DANGER})
 	elif bool(f["declared"]):
-		out.append({"text": J.BEING_BUILT})
+		out.append({"text": J.BEING_BUILT, "building": true})
 	return out
 
 

@@ -713,6 +713,8 @@ func _set_pause_menu_open(open: bool) -> void:
         pause_layer.visible = open
     if map_view != null and map_view.has_method("set_modal_menu_open"):
         map_view.call("set_modal_menu_open", open)
+    if hud != null and hud.has_method("set_modal_menu_open"):
+        hud.call("set_modal_menu_open", open)
 
 ## **WHO OWNS THE KEYBOARD THIS FRAME**, for this node's polled hotkey block. `pause_layer.visible`
 ## is read live here — the same expression `escape_claimant` is driven with — rather than mirrored,

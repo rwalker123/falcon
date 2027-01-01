@@ -189,7 +189,7 @@ func run(harness) -> void:
 		once_lines.size() == 1 and once_lines[0].to_lower().begins_with(String(
 			HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS[SourceForecast.IMPROVEMENT_TAME]).to_lower()))
 	h._assert_hud("…as the ONLY payoff line on this web too", once_lines.size() == 1)
-	var take_words := JobReadout.section_text(job, JobVocab.S_TURNS)
+	var take_words := JobReadout.take_words(job)
 	h._assert_hud("…repeating no magnitude the take already states",
 		once_lines.size() == 1 and take_words != ""
 			and not _repeats_a_number(once_lines[0], take_words))
@@ -258,8 +258,10 @@ func run(harness) -> void:
 	await h._save("improvement_done_penned")
 	var penned_row := JobReadout.improve_row(job,
 		_rung_name(SourceForecast.IMPROVEMENT_CORRAL, HerdFx.domesticated_herd_fixture()))
+	# The state is a word of its own in the row; a warning about the herd may stand after it.
 	h._assert_hud("a finished Corral renders the DONE state",
-		(penned_row.ends_with(JobVocab.DONE_WORD) or penned_row.ends_with(JobVocab.NOW_WORD))
+		((" %s " % penned_row).contains(" %s " % JobVocab.DONE_WORD)
+			or (" %s " % penned_row).contains(" %s " % JobVocab.NOW_WORD))
 			and JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_CORRAL) == null)
 	h._assert_hud("…and carries NO upkeep clause either — a pen bills the larder for nothing",
 		penned_row != "" and not penned_row.contains(UPKEEP_NEEDLE))
@@ -315,7 +317,7 @@ func run(harness) -> void:
 			and JobReadout.hands(job) == HudWorkVocab.site_crew(HERD_DIP_CREW, CrewFx.staffed))
 	# (2) **THE TAKE IS THE UNDIPPED ONE.** Four hunters land the whole body they would land with no
 	# build running at all — that is what "the build has its own crew" MEANS at the readout.
-	var dip_take := JobReadout.section_text(job, JobVocab.S_TURNS)
+	var dip_take := JobReadout.take_words(job)
 	h._assert_hud("the take is the plain one (%s food/turn) — the build takes nothing off it" % bare_face,
 		dip_take.contains(bare_face))
 	# (3) **ONE CREW ROW, AND NONE ON THE LADDER** (§3.1): a per-source build control re-added under
@@ -345,7 +347,7 @@ func run(harness) -> void:
 	h._assert_hud("…and the ladder offers no `Cancel` with no build running",
 		JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME) == null
 			or JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME).text != JobVocab.CANCEL)
-	var bare_take_words := JobReadout.section_text(job, JobVocab.S_TURNS)
+	var bare_take_words := JobReadout.take_words(job)
 	h._assert_hud("the same crew lands the same %s food/turn with no build running" % bare_face,
 		bare_take_words.contains(bare_face))
 	# **THE TWO JOBS AGREE ON THE TAKE, WHICH A `contains` PAIR ALONE CANNOT SAY.** Compared as

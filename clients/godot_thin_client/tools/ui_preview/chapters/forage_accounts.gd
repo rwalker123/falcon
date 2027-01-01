@@ -281,6 +281,9 @@ func _amount(account: String) -> String:
 ## One account's take now and once it settles, as the job states the two; `""` for one it does not.
 func _now_after(account: String) -> String:
 	var note := Job.note_containing(_view(), " %s %s" % [JobModel.account_word(account), SETTLES_NEEDLE])
+	# The first account's settled rate stands under the rate itself, which names the good.
+	if note == "":
+		note = _view().settles_words()
 	return "%s → %s" % [_amount(account), note.get_slice(" ", 0)]
 
 func _held_is_lower(pair: String) -> bool:
@@ -288,8 +291,7 @@ func _held_is_lower(pair: String) -> bool:
 	return parts[0] != "" and parts[1] != "" and float(parts[1]) < float(parts[0])
 
 func _preset_hover(preset: String) -> String:
-	var button := Job.button(_view().section(JobVocab.S_CHART), String(JobVocab.FLOOR_WORDS[preset]))
-	return "" if button == null else button.tooltip_text
+	return Job.preset_hover(_view(), preset)
 
 func _teaching() -> String:
 	return Job.note_containing(_view(), Readout.TEACHING_LESSON_NEEDLE)
@@ -1420,10 +1422,8 @@ func run(harness) -> void:
 	h._assert_hud("every account rises together as the floor drops — one stock, three fixed rates",
 		_preset_hover(SourceForecast.FLOOR_PRESET_STRIP).contains(HAY_STRIP_TOOLTIP))
 	h._assert_hud("…and the preset faces are the words alone, no number",
-		Job.button(_view().section(JobVocab.S_CHART),
-			String(JobVocab.FLOOR_WORDS[SourceForecast.FLOOR_PRESET_PEAK])) != null
-			and Job.button(_view().section(JobVocab.S_CHART),
-				String(JobVocab.FLOOR_WORDS[SourceForecast.FLOOR_PRESET_STRIP])) != null)
+		Job.preset_chosen(_view(), SourceForecast.FLOOR_PRESET_PEAK)
+			and Job.preset_open(_view(), SourceForecast.FLOOR_PRESET_STRIP))
 	# **THE NEGATIVE HALF OF THE `now → after` READING.** A crew that never reaches the floor never
 	# enters the holding state, so promising it a held rate is the same class of lie as the burst
 	# wearing `/TURN`.
@@ -1452,7 +1452,7 @@ func run(harness) -> void:
 	# A row with no transition states no `once it settles` note under a take titled for the turns ahead.
 	h._assert_hud("…and a row with no transition states no settled rate under `%s`" % Job.take_title(_view()),
 		Job.take_title(_view()).begins_with(TAKE_TITLE_NEEDLE)
-			and Job.note_containing(_view(), SETTLES_NEEDLE) == "")
+			and Job.note_containing(_view(), SETTLES_NEEDLE) == "" and _view().settles_words() == "")
 	# **THE PEAK ZONE CONTRIBUTES NOTHING, ANYWHERE.** Its line — "the most food this source can pay,
 	# turn after turn, forever" — restated the definition of the preset the player had just clicked and
 	# named no consequence they could act on, so it is struck from `FLOOR_ZONE_HINTS` itself rather

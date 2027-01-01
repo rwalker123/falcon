@@ -8212,7 +8212,7 @@ func _pending_cargo_field() -> LineEdit:
 ## half-typed number is not asking for that.
 func _build_cargo_field(key: String, amount: float, row_max: float) -> LineEdit:
     var field := LineEdit.new()
-    field.text = HudCraftingVocab.BATCH_AMOUNT_FORMAT % amount
+    field.text = BandFormGoods.amount_text(amount)
     field.max_length = HudComposeVocab.COMPOSE_CARGO_FIELD_MAX_LENGTH
     field.custom_minimum_size = Vector2(HudComposeVocab.TRADE_CARGO_FIELD_WIDTH, 0)
     field.alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -8233,9 +8233,10 @@ func _build_cargo_field(key: String, amount: float, row_max: float) -> LineEdit:
         # forgetting the key takes the keyboard off a player who is still typing.
         if _trade_cargo_zones_rebuilding:
             return
-        _commit_cargo_field(field, key, row_max, amount)
+        # Forgotten FIRST: the commit redraws, and a remembered field would take the keyboard back.
         if _trade_cargo_focus_key == key:
-            _forget_cargo_field_focus())
+            _forget_cargo_field_focus()
+        _commit_cargo_field(field, key, row_max, amount))
     field.focus_entered.connect(func() -> void:
         _trade_cargo_focus_key = key
         _trade_cargo_focus_text = field.text
@@ -8259,7 +8260,7 @@ func _on_cargo_field_input(event: InputEvent, field: LineEdit, amount: float) ->
     # and `is_escape_key` is where that rule lives; `cargo xtask hotkey-guard` refuses a bare compare.
     if not KeyboardArbiter.is_escape_key(event):
         return
-    field.text = HudCraftingVocab.BATCH_AMOUNT_FORMAT % amount
+    field.text = BandFormGoods.amount_text(amount)
     _forget_cargo_field_focus()
     field.release_focus()
     field.accept_event()
@@ -8318,7 +8319,7 @@ func _commit_cargo_field(field: LineEdit, key: String, row_max: float, committed
         var parsed := typed.to_float()
         if is_finite(parsed):
             settled = clampf(_cargo_floor(parsed), 0.0, _cargo_floor(row_max))
-    field.text = HudCraftingVocab.BATCH_AMOUNT_FORMAT % settled
+    field.text = BandFormGoods.amount_text(settled)
     _apply_cargo(key, settled)
     _trade_cargo_committing = false
 
@@ -8410,7 +8411,7 @@ func _apply_cargo(key: String, amount: float) -> void:
         return
     # **THE MODEL MOVING SUPERSEDES WHAT WAS BEING TYPED** — the rebuilt field shows the new amount.
     if _trade_cargo_focus_key == key:
-        _trade_cargo_focus_text = HudCraftingVocab.BATCH_AMOUNT_FORMAT % loaded
+        _trade_cargo_focus_text = BandFormGoods.amount_text(loaded)
         _trade_cargo_focus_caret = _trade_cargo_focus_text.length()
     rerender()
 
@@ -9834,6 +9835,7 @@ func _focus_hunt_source(herd_id: String, fallback_x: int, fallback_y: int) -> vo
     focus_labor_source(x, y, herd_id)
 
 func rerender() -> void:
+    _settle_form()
     _rerender_surfaces()
     if _warn_form_host:
         return
@@ -9888,6 +9890,7 @@ func show_leaders_tab() -> void:
 ## player bands, else re-resolve the shown band against the fresh snapshot (so steppers/idle stay
 ## current) and re-render it. Called from update_band_alerts after _band_labor.player_band()(s) refresh.
 func refresh_snapshot() -> void:
+    _settle_form()
     if _panel == null:
         return
     if _band_labor.player_bands().is_empty():
@@ -10284,6 +10287,10 @@ func form_verb() -> bool:
     _announce_form()
     return true
 
+## Is a map pick or pre-selection on the map, which the stage stands aside for?
+func map_has_the_screen() -> bool:
+    return _targeting.is_targeting_active()
+
 ## The mission of the form the big view draws, or "": no form verb is open, or its map pick is up.
 func form_mission() -> String:
     if not _compose.verb_has_target() or verb_band().is_empty():
@@ -10293,7 +10300,7 @@ func form_mission() -> String:
         return ""
     return mission
 
-## Keeps the map's side of an open form current: Trade's ringed bands, and the scout pick's captured values.
+## Rings the bands an open Trade form can ship to, and takes a click on one as the choice.
 func _sync_form_pick() -> void:
     if not _compose.verb_has_target():
         return
@@ -10301,31 +10308,79 @@ func _sync_form_pick() -> void:
     var mission := _compose.verb_mission()
     if band.is_empty():
         return
-    if mission == HudComposeVocab.COMPOSE_MISSION_SCOUT and _targeting.is_verb_pick_armed(mission):
-        _arm_scout_pick(band)
-    elif mission == HudComposeVocab.COMPOSE_MISSION_TRADE and not _targeting.is_verb_pick_armed(mission):
+    if mission == HudComposeVocab.COMPOSE_MISSION_TRADE and not _targeting.is_verb_pick_armed(mission):
         _targeting.set_preselect(band, mission, func(target: Dictionary) -> void:
             _set_trade_destination(int(target.get(TargetingController.PICK_DESTINATION_KEY,
                 HudConst.NO_BAND_ID))))
 
-## Everything the open form is drawn from, with its numbers held within what the band has now.
+## **THE ONE PLACE THE OPEN FORM'S VALUES ARE HELD WITHIN WHAT THE BAND HAS NOW**, and a pending map pick
+## re-taken with them. Run on every redraw and every snapshot, the form shown or stepped aside for the map.
+func _settle_form() -> void:
+    if not _compose.verb_has_target():
+        return
+    var mission := _compose.verb_mission()
+    var band := verb_band()
+    if band.is_empty() or not HudFormVocab.MISSIONS.has(mission):
+        return
+    var idle := _band_labor.orderable_hands(band)
+    var party_max := maxi(idle, HudConst.WORKER_STEP)
+    match mission:
+        HudComposeVocab.COMPOSE_MISSION_SPLIT:
+            _split_workers = clampi(_split_workers, HudConst.WORKER_STEP, _split_worker_pool(band))
+        HudComposeVocab.COMPOSE_MISSION_SCOUT:
+            _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
+            if _strangers_order != HudDealingsVocab.STRANGERS_KEEP:
+                _fit_manifest_to_pack(band)
+        HudComposeVocab.COMPOSE_MISSION_TRADE:
+            var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
+            if _band_labor.known_bands(band_id).is_empty():
+                return
+            # Re-resolved each time: a band the people no longer knows drops the destination.
+            if _trade_destination == band_id or _band_labor.people_last_known(_trade_destination).is_empty():
+                _trade_destination = HudConst.NO_BAND_ID
+            _settle_trade_mode(band)
+            _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
+            _fit_manifest_to_pack(band)
+    if mission == HudComposeVocab.COMPOSE_MISSION_SPLIT or not _targeting.is_verb_pick_armed(mission):
+        return
+    var scouting := mission == HudComposeVocab.COMPOSE_MISSION_SCOUT
+    if idle <= 0 or (scouting and not _scout_pack_ready(band)):
+        # Deferred: this runs inside a redraw, and the cancel redraws again.
+        _drop_form_pick.call_deferred(mission)
+    elif scouting:
+        _arm_scout_pick(band)
+
+## Nothing is left to send on this pick: it comes down, and the form comes back saying why.
+func _drop_form_pick(mission: String) -> void:
+    if _targeting.is_verb_pick_armed(mission):
+        _targeting.cancel_active_targeting()
+
+func _scout_pack_ready(band: Dictionary) -> bool:
+    return _strangers_order == HudDealingsVocab.STRANGERS_KEEP \
+        or not _trade_manifest_lines(_trade_cargo_rows(band)).is_empty()
+
+## Everything the open form is drawn from. Reads only; `_settle_form` holds the numbers.
 func form_state() -> Dictionary:
     var band := verb_band()
     if band.is_empty():
         return {}
     var idle := _band_labor.orderable_hands(band)
-    var state := {"from": HudFormat.band_name(band), "idle": idle}
+    var verb := HudComposeVocab.verb_for_mission(_compose.verb_mission())
+    var state := {"from": HudFormat.band_name(band), "idle": idle, "no_hands": "" if idle > 0
+        else HudComposeVocab.VERB_BLOCKED_NO_IDLE_FORMAT % String(verb.get(HudComposeVocab.VERB_KEY_ACTION, ""))}
     match _compose.verb_mission():
         HudComposeVocab.COMPOSE_MISSION_SPLIT:
             var pool := _split_worker_pool(band)
-            _split_workers = clampi(_split_workers, HudConst.WORKER_STEP, pool)
+            var whole := _split_apportioned(band, float(_split_workers) / float(pool) if pool > 0 else 0.0)
+            # People, dependants and all; `workers` is the hands the command sends.
+            state.merge({"stays_people": whole[2] + whole[3] + whole[4],
+                "goes_people": _split_workers + whole[0] + whole[1]})
             state.merge({"workers": _split_workers, "pool": pool,
                 "blocked": split_blocked_reason(band, _split_workers, pool),
                 "tooltip": _split_tooltip(band, pool),
                 "stage": String(HudFormat.settlement_stage_view(band)["id"])})
         HudComposeVocab.COMPOSE_MISSION_SCOUT:
-            _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, idle)
-            state.merge({"workers": _send_expedition_count, "strangers": _strangers_order,
+            state.merge({"workers": mini(_send_expedition_count, idle), "strangers": _strangers_order,
                 "kit": _form_kit(band)})
             if _strangers_order != HudDealingsVocab.STRANGERS_KEEP:
                 var rows := _form_goods_state(band, state)
@@ -10340,14 +10395,8 @@ func _form_trade_state(band: Dictionary, idle: int, state: Dictionary) -> void:
     state["mode"] = _trade_mode
     if not bool(state["knows_any"]):
         return
-    # Re-resolved each time: a band the people no longer knows drops the destination.
-    var known := _band_labor.people_last_known(_trade_destination)
-    if _trade_destination == band_id or known.is_empty():
-        _trade_destination = HudConst.NO_BAND_ID
-        known = {}
-    _settle_trade_mode(band)
-    _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP,
-        maxi(idle, HudConst.WORKER_STEP))
+    var known := {} if _trade_destination == HudConst.NO_BAND_ID \
+        else _band_labor.people_last_known(_trade_destination)
     var hostile := HudWarnVocab.HOSTILE_REFUSAL if _band_labor.is_band_hostile(_trade_destination) else ""
     var propose := ""
     if _trade_destination == HudConst.NO_BAND_ID:
@@ -10356,7 +10405,7 @@ func _form_trade_state(band: Dictionary, idle: int, state: Dictionary) -> void:
         propose = hostile
     elif _propose_link(band).is_empty():
         propose = HudDealingsVocab.TRADE_MODE_PROPOSE_NO_LINK
-    state.merge({"workers": _send_expedition_count, "mode": _trade_mode, "hostile_reason": hostile,
+    state.merge({"workers": mini(_send_expedition_count, idle), "mode": _trade_mode, "hostile_reason": hostile,
         "propose_reason": propose, "carry": float(band.get("carry_per_worker", 0.0)),
         "destination": _form_destination(band, known)}, true)
     _form_goods_state(band, state)
@@ -10380,9 +10429,8 @@ func _form_destination(band: Dictionary, known: Dictionary) -> Dictionary:
                 _band_labor.grid_width(), _band_labor.wrap_horizontal())
     return out
 
-## Fits the load to the pack, writes it into `state` and answers its rows.
+## Writes the load into `state` and answers its rows.
 func _form_goods_state(band: Dictionary, state: Dictionary) -> Array:
-    _fit_manifest_to_pack(band)
     var rows := _trade_cargo_rows(band)
     var goods: Array = []
     for good: Dictionary in _trade_cargo_goods(band, rows):
@@ -10425,8 +10473,12 @@ func _form_kit(band: Dictionary) -> Dictionary:
         if String((offered[i] as Dictionary).get(KitRoster.KIT_ID_KEY, "")) == kit_id:
             index = i
     var items := KitRoster.kit_item_ids(kit)
+    # A kit that carries the party's eyes wears them: its first item is the pack every kit has.
+    var lead := "" if items.is_empty() else String(items[0])
+    if items.has(DetailFormat.KIT_DURABILITY_KEY_WAYFINDING):
+        lead = DetailFormat.KIT_DURABILITY_KEY_WAYFINDING
     var covered := KitRoster.coverage(kit, band, KitRoster.JOB_EXPEDITION, _send_expedition_count)
-    return {"name": KitRoster.kit_display_name(kit), "lead_item": String(items[0]) if not items.is_empty() else "",
+    return {"name": KitRoster.kit_display_name(kit), "lead_item": lead,
         "count": offered.size(), "index": index,
         "sight": int(kit.get(KitRoster.KIT_EXPEDITION_SIGHT_KEY, 0)),
         "held": int(covered.get(KitRoster.COVERAGE_HELD, _send_expedition_count)),
@@ -10484,9 +10536,6 @@ func form_step_ask(key: String, direction: int) -> void:
     else:
         _propose_ask[key] = next
     rerender()
-
-func form_clear_destination() -> void:
-    _clear_trade_destination()
 
 ## **CHOOSE WHO**: a map pick of a known band; the form comes back with it set.
 func form_choose_destination() -> void:

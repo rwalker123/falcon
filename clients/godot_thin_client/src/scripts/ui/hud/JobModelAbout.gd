@@ -20,16 +20,27 @@ static func about(data: Dictionary) -> Dictionary:
 	var said_text := ""
 	for quiet: Dictionary in panel.get("quiet", []):
 		said_text += "\n" + String(quiet["text"])
+	var arts: Dictionary = data.get("arts", {})
 	for column: Dictionary in panel.get("columns", []):
 		var section := _column(column)
 		said_text += "\n" + _section_text(section)
+		var thing: Dictionary = column.get("thing", {})
+		section["art"] = String(thing.get("art", arts.get(String(column["id"]), "")))
+		section["dim"] = bool(thing.get("dim", false))
+		section["lines"] = _clauses(section)
+		if not (column.get("source", {}) as Dictionary).is_empty():
+			_one_short_row(section, column)
 		sections.append(section)
-	sections.append({J.KIND: J.S_PAINTING, J.SIDE: SIDE_RIGHT, "painting": panel.get("painting", {})})
+	# A ground with no painting leaves no gap where one would hang.
+	if String((panel.get("painting", {}) as Dictionary).get(HudPaintingVocab.PATH, "")) != "":
+		sections.append({J.KIND: J.S_PAINTING, J.SIDE: SIDE_RIGHT, "painting": panel["painting"]})
 	var kind := String(panel.get("kind", ""))
 	var quiet_words: Array = (panel.get("quiet", []) as Array).duplicate(true)
-	var rows: Array = _unheard(data.get("facts", []), quiet_words)
+	var rows: Array = data.get("facts", []).duplicate()
 	rows.append_array(line_rows(data.get("lines", []), data.get("tips", {}), data.get("said", []),
 		data.get("plant_lines", []), _bare(said_text)))
+	rows = _unheard(rows, quiet_words)
+	_once(sections, rows)
 	if not rows.is_empty():
 		sections.append(_facts(J.SECTION_ABOUT, String(J.ABOUT_TITLES.get(kind, J.ABOUT_TITLES["land"])), rows))
 	var plants: Array = data.get("plants", [])
@@ -39,7 +50,9 @@ static func about(data: Dictionary) -> Dictionary:
 	if not (data.get("units", []) as Array).is_empty():
 		sections.append(_facts(J.SECTION_UNITS, J.ABOUT_UNITS, data["units"]))
 	if not (data.get("here", []) as Array).is_empty():
-		sections.append(_facts(J.SECTION_HERE, J.ABOUT_HERE, data["here"]))
+		var here := _facts(J.SECTION_HERE, J.ABOUT_HERE, data["here"])
+		here[J.SIDE] = SIDE_LEFT
+		sections.append(here)
 	return {"title": String(panel.get("heading", "")), "quiet": quiet_words,
 		"verbs": panel.get("verbs", []), "columns": [], "sections": sections}
 
@@ -88,15 +101,65 @@ static func _column(column: Dictionary) -> Dictionary:
 		"note_tone": column.get("note_tone", LookStyle.Tone.INK), "lines": lines, "links": links}
 
 
-## The ground's rows less those the heading already says in one word; that word takes the row's hover.
+## A worked source on the hex is one short row: `7 at work`, and under it what it brings and what stands
+## there. Unworked, its stock alone. A danger is said either way; the rest is on the hover and in its job.
+static func _one_short_row(section: Dictionary, column: Dictionary) -> void:
+	var source: Dictionary = column["source"]
+	var crew := int(source["crew"])
+	var danger := String(source["danger"])
+	var brings := String(source["brings"])
+	# What the panel's column says, less its own rounder figures for what the row writes.
+	var tail := String(column.get("tail", ""))
+	var told: Array = ["" if tail == String(source["rounded"]) else clean(tail), section["note"]]
+	told.append_array(section["lines"])
+	var row := PackedStringArray()
+	if crew > 0 and brings != "":
+		row.append("%s %s" % [brings, J.A_TURN])
+	row.append(String(source["stock"]))
+	section["figure"] = str(crew) if crew > 0 else ""
+	section["words"] = J.AT_WORK if crew > 0 else ""
+	section["note"] = clean(danger if danger != "" else String(source["warn"]) if crew <= 0 else "")
+	section["note_tone"] = LookStyle.Tone.DANGER if section["side_tone"] == LookStyle.Tone.DANGER \
+		else LookStyle.Tone.INK
+	section["side_tone"] = LookStyle.Tone.INK
+	section["lines"] = [clean(J.CLAUSE_JOIN.join(row))]
+	section["bar"] = {}
+	var hover := PackedStringArray()
+	for words: Variant in told:
+		var said := String(words)
+		if said != "" and not section["lines"].has(said) and said != section["note"]:
+			hover.append(said)
+	section["tooltip"] = "\n".join(hover)
+
+
+## The rest of a thing's words, each said once: a clause two of its lines share is written the first time.
+static func _clauses(section: Dictionary) -> Array:
+	var seen := {}
+	for said: String in [section["figure"], section["words"], section["note"]]:
+		seen[_bare(said)] = true
+	var out: Array = []
+	for line: String in section["lines"]:
+		var fresh := PackedStringArray()
+		for clause: String in line.split(J.ABOUT_JOIN_DOT, false):
+			if not seen.has(_bare(clause)):
+				seen[_bare(clause)] = true
+				fresh.append(clause)
+		if not fresh.is_empty():
+			out.append(J.ABOUT_JOIN_DOT.join(fresh))
+	return out
+
+
+## The rows less those the heading already says in a word of its own; that word takes the row's hover.
 static func _unheard(rows: Array, quiet_words: Array) -> Array:
 	var out: Array = []
 	for item: Dictionary in rows:
 		var said := {}
-		if String(item["name"]) in [J.ABOUT_CLIMATE, J.ABOUT_LAND_WORDS]:
+		var value := String(item["value"])
+		var said_as := String(V.HABITABILITY_WORDS.get(value.to_lower(), value))
+		# A row that opens something stays, and so does a warning the heading does not carry as its climate.
+		if (item["action"] as Dictionary).is_empty() and (item["tone"] != LookStyle.Tone.DANGER
+				or String(item["name"]) == J.ABOUT_CLIMATE):
 			for quiet: Dictionary in quiet_words:
-				var value := String(item["value"])
-				var said_as := String(V.HABITABILITY_WORDS.get(value.to_lower(), value))
 				if _bare(String(quiet["text"])) in [_bare(value), _bare(said_as)]:
 					said = quiet
 		if said.is_empty():
@@ -104,6 +167,18 @@ static func _unheard(rows: Array, quiet_words: Array) -> Array:
 		elif String(said.get("tooltip", "")) == "":
 			said["tooltip"] = item["tooltip"]
 	return out
+
+
+## A turn count a row states is not said again beside the thing it is about.
+static func _once(sections: Array, rows: Array) -> void:
+	var turns := RegEx.create_from_string(J.ABOUT_TURNS)
+	for item: Dictionary in rows:
+		var found := turns.search(String(item["value"]))
+		if found == null:
+			continue
+		for section: Dictionary in sections:
+			if section.has("words"):
+				section["words"] = String(section["words"]).replace(J.ABOUT_AND_TURNS % found.get_string(), "")
 
 
 static func _section_text(section: Dictionary) -> String:

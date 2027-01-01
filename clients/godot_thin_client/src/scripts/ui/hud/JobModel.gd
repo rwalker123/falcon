@@ -245,10 +245,10 @@ static func in_flight_verb(strip: Dictionary) -> String:
 
 
 ## A site's crew figure: everyone on a source the band works, builders too, as the Work tab counts it.
-static func site_figure(f: Dictionary, strip: Dictionary) -> String:
+static func site_count(f: Dictionary, strip: Dictionary) -> int:
 	var row: Dictionary = strip.get(WorkStrip.M_ROW, {})
 	var builders := int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0)) if bool(f["is_working"]) else 0
-	return str(HudWorkVocab.site_crew(int(f["staffed_crew"]), builders))
+	return HudWorkVocab.site_crew(int(f["staffed_crew"]), builders)
 
 
 static func ladder_column(rows: Array) -> Dictionary:
@@ -368,7 +368,8 @@ static func _hands_column(gathered: Dictionary, take: Dictionary, facts_only: bo
 		tips.append(words)
 	if String(take["note"]) != "":
 		tips.append(String(take["note"]))
-	var parts := {"figure": site_figure(f, gathered["strip"]), "side": String(take["text"]),
+	var count := site_count(f, gathered["strip"])
+	var parts := {"count": count, "figure": str(count), "side": String(take["text"]),
 		"tooltip": HudFormat.join_tooltip_lines(tips)}
 	if not facts_only:
 		parts["stepper"] = max_stepper(f)
@@ -585,6 +586,13 @@ static func line(text: String, warn: bool = false, tooltip: String = "", link: D
 		"tooltip": tooltip, "link": link}
 
 
+## The note on the rate a take falls to; the big view says it under the rate.
+static func settles(value: float, word: String) -> Dictionary:
+	var out := line(J.SETTLES % [SourceForecast.format_magnitude(value), word])
+	out["settles"] = J.SETTLES_SHORT % SourceForecast.format_magnitude(value)
+	return out
+
+
 ## What the ground takes each of the next turns at this crew, `[]` without a crew curve.
 static func next_takes(f: Dictionary) -> Array:
 	if not bool(f["curve_ready"]):
@@ -643,7 +651,7 @@ static func _sections(gathered: Dictionary, take: Dictionary, kit: Dictionary, f
 			"sum": (J.NEXT_SUM_CUT_THERE if bool((gathered["take"]["home"] as Dictionary).get(
 				DrawerComposeController.YIELD_MODEL_HOME_RATE, false)) else J.NEXT_SUM)
 				% [number(total), material], "values": takes})
-	var crew: Dictionary = {J.KIND: J.S_CREW, J.SIDE: 0, "figure": site_figure(f, gathered["strip"]),
+	var crew: Dictionary = {J.KIND: J.S_CREW, J.SIDE: 0, "figure": str(site_count(f, gathered["strip"])),
 		"take": String(take["text"]), "words": String(gathered["crew_words"]),
 		"priority": [] if facts_only else priority_choices(f["priority"]),
 		"priority_word": String(HudWorkVocab.WORK_PRIORITY_FACES.get(f["priority"], "")),
@@ -683,13 +691,17 @@ static func kit_rows(gathered: Dictionary, kit: Dictionary, job: String, source:
 			if job == KitRoster.JOB_HUNT else {}
 		var offered := bool(offer.get(KitRoster.OFFER_OFFERED_KEY, true))
 		var counts: Dictionary = cover.get(KitRoster.COVERAGE_ITEMS, {})
+		var carried := KitRoster.kit_item_ids(entry)
+		var lead := "" if carried.is_empty() else String(carried[0])
+		if carried.has(DetailFormat.KIT_DURABILITY_KEY_WAYFINDING):
+			lead = DetailFormat.KIT_DURABILITY_KEY_WAYFINDING
 		for item: String in counts:
 			var crew := int(cover[KitRoster.COVERAGE_CREW])
 			var held := int(counts[item])
 			items.append({"text": J.OF_ITEMS % [held, crew, items_word(String(names.get(item, item)), crew)],
 				"held": held, "crew": crew})
 		out.append({"name": KitRoster.kit_display_name(entry), "chosen": entry == selected, "items": items,
-			"id": id, "tooltip": String(offer.get(KitRoster.OFFER_REASON_KEY, "")) if not offered else (J.DEFAULT_KIT \
+			"id": id, "lead": lead, "tooltip": String(offer.get(KitRoster.OFFER_REASON_KEY, "")) if not offered else (J.DEFAULT_KIT \
 				if id == KitRoster.default_kit_for(job, source, String(f["default_kit"])) else ""),
 			"enabled": offered and not facts_only, "action": action(J.OP_KIT, {"id": id})})
 	return out
@@ -807,8 +819,7 @@ static func _notes(gathered: Dictionary, take: Dictionary, facts_only: bool) -> 
 		var settled: Dictionary = row_variant
 		if settled.has(SourceForecast.YIELD_ROW_AFTER) \
 				and String(settled.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == material:
-			lines.append(line(J.SETTLES % [SourceForecast.format_magnitude(
-				float(settled[SourceForecast.YIELD_ROW_AFTER])), material]))
+			lines.append(settles(float(settled[SourceForecast.YIELD_ROW_AFTER]), material))
 	var home: Dictionary = gathered["take"]["home"]
 	if bool(home.get(DrawerComposeController.YIELD_MODEL_HOME_RATE, false)):
 		for row_variant in gathered["take"]["model"].get(DrawerComposeController.YIELD_MODEL_ROWS, []):

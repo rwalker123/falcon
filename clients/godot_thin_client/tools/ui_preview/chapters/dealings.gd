@@ -914,7 +914,7 @@ func _trade_sheet_states(panel: BandCityPanel) -> void:
 	h._assert_hud("trade: …and Propose is greyed with its reason until something is asked for",
 		blocked != null and blocked.disabled
 			and blocked.text == HudFormVocab.GO_PROPOSE
-			and sheet.contains(HudDealingsVocab.TRADE_PROPOSE_NEEDS_ASK))
+			and sheet.contains(HudFormVocab.NEEDS_ASK))
 	await h._save("dealings_trade_propose")
 	# Ask for flint, then step it up.
 	for _step in ASK_STEPS:
@@ -977,7 +977,7 @@ func _scout_sheet_states(panel: BandCityPanel) -> void:
 	var blocked := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_EXPEDITION_CONFIRM_META) as Button
 	h._assert_hud("scout: Give with an empty pack cannot be sent, and says why",
 		blocked != null and blocked.disabled
-			and blocked.tooltip_text == HudDealingsVocab.SCOUT_STRANGERS_NEEDS_PACK)
+			and blocked.tooltip_text == HudFormVocab.NEEDS_GIFT)
 	await h._save("dealings_scout_give_empty")
 	_load(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL, RETURN_FOOD)
 	await h._settle()

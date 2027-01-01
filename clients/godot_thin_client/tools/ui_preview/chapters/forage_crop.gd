@@ -391,8 +391,8 @@ func run(harness) -> void:
 	var start_btn := Job.button(_view(), JobVocab.START)
 	h._assert_hud("a tile this band does not work, with no Max, offers `Start` live (the sim staffs it)",
 		start_btn != null and not start_btn.disabled and Job.button(_view(), JobVocab.STOP) == null)
-	h._assert_hud("…its Max stepper reads \"%s\"" % LandVocab.NO_MAX,
-		Job.max_face(_view()) == LandVocab.NO_MAX)
+	h._assert_hud("…its Max stepper reads \"%s\"" % JobVocab.ANY_MAX,
+		Job.max_face(_view()) == JobVocab.ANY_MAX)
 	var cultivate_row := Job.improve_row(_view(), _rung_name(BaseFx.food_tile_fixture(), "cultivate"))
 	h._assert_hud("no payoff is restated on the rung's row",
 		cultivate_row != "" and not cultivate_row.contains(ForageFx.IMPROVEMENT_PAYOFF_NEEDLE))

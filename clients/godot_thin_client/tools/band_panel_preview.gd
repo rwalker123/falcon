@@ -5905,7 +5905,7 @@ func _assert_split_sheet_is_stepper_and_button(state_name: String) -> void:
 	_assert_band_panel("%s — a picture's tooltip states the new band's people (%d)" % [
 		state_name, people], people > 0)
 
-## **EVERY APPLICABLE REASON, NEVER THE FIRST ONE.** The tooltip is compared by EQUALITY against the
+## **EVERY APPLICABLE REASON ON THE BUTTON'S HOVER, THE FIRST OF THEM PRINTED.** The tooltip is compared by EQUALITY against the
 ## joined set — a `contains` on one sentence passes on a build that reports only that one, which is
 ## precisely the regression this exists to catch.
 func _assert_split_blocked(state_name: String, want_lines: Array) -> void:
@@ -5917,8 +5917,8 @@ func _assert_split_blocked(state_name: String, want_lines: Array) -> void:
 	var want := HudComposeVocab.SPLIT_BLOCKED_SEPARATOR.join(want_lines)
 	_assert_band_panel("%s — the Send names all %d reasons (got \"%s\")" % [
 		state_name, want_lines.size(), send.tooltip_text], send.tooltip_text == want)
-	_assert_band_panel("%s — …and they are printed under the dim button" % state_name,
-		_has_label_containing(_sheet_root(), want))
+	_assert_band_panel("%s — …and the first to fix is printed by the dim button" % state_name,
+		_has_label_containing(_sheet_root(), String(want_lines[0])))
 
 ## The two refusal sentences at THIS file's fixture floors, composed from the vocabulary's own
 ## formats so a re-worded refusal moves the expectation with it, and never spelled out as literals.

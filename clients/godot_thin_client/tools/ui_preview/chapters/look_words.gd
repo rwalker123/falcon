@@ -62,8 +62,9 @@ func _refusals() -> void:
 func _figures() -> void:
 	h._assert_hud("a chart of nothing but 0 is not drawn",
 		not JobModel.takes_something([0.0, 0.0]) and JobModel.takes_something([0.0, 1.0]))
-	h._assert_hud("the stock reads `now 100%`", Job.NOW % 100 == "now 100%"
-		and Job.CHART_NOW % 100 == "now 100%")
+	# The chart marks where the stock stands with the word alone: the figure is in the heading.
+	h._assert_hud("the stock reads `now 100%`, and the chart's mark `now`", Job.NOW % 100 == "now 100%"
+		and Job.CHART_NOW == "now")
 	h._assert_hud("a split counts hands", HudComposeVocab.SPLIT_STEPPER_LABEL == "Hands")
 
 

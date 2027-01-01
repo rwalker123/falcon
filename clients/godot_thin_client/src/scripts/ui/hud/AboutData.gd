@@ -69,9 +69,19 @@ func gather(facts: Dictionary, names: Array, climate: Callable) -> Dictionary:
 				rows = _force_rows(army, members) if is_force else _army_rows(army)
 				if is_force:
 					units = _unit_rows(members)
-	return {"panel": panel, "lines": lines, "tips": ctx.row_tooltips, "said": said,
+	return {"panel": panel, "arts": _arts(), "lines": lines, "tips": ctx.row_tooltips, "said": said,
 		"plant_lines": card["plant_lines"], "facts": rows, "plants": plants, "units": units,
 		"here": _here(names)}
+
+
+## The picture of a column that stands for a thing of its own, by column id.
+func _arts() -> Dictionary:
+	if _selection.subject() == HudSelectionState.SUBJECT_LAND:
+		return {"graze": HudObjectVocab.goods("fodder")}
+	if _selection.subject() != HudSelectionState.SUBJECT_HERD:
+		return {}
+	var herd := _selection.herd()
+	return {"herd": HudObjectVocab.animal(String(herd.get("species", herd.get("label", ""))))}
 
 
 ## What the card's chips said of the ground, and what it says of a hex nobody can see.
@@ -87,11 +97,11 @@ func _ground_rows(tile: Dictionary, climate: Callable) -> Array:
 			if tip != "":
 				tone = LookStyle.Tone.DANGER
 		elif key == "sight":
-			# Ground nobody has seen was never last seen; its own sentence below says so.
-			if String(tile.get("visibility_state", "")) == HudConst.VISIBILITY_UNEXPLORED:
+			# Said only of ground out of sight; ground nobody has seen has its own sentence below.
+			if String(tile.get("visibility_state", "")) in [HudConst.VISIBILITY_UNEXPLORED,
+					HudConst.VISIBILITY_ACTIVE]:
 				continue
-			words = J.ABOUT_SIGHT_NOW if String(tile.get("visibility_state", "")) == HudConst.VISIBILITY_ACTIVE \
-				else J.ABOUT_SIGHT_LAST
+			words = J.ABOUT_SIGHT_LAST
 		rows.append(JobModelAbout.row(String(J.ABOUT_CHIPS.get(key, key.capitalize())), words, tip, {}, tone))
 	if _card.tile_contents_unseen(tile):
 		var state := String(tile.get("visibility_state", ""))
@@ -139,7 +149,8 @@ func _plants(tile: Dictionary) -> Array:
 		if not tags.is_empty():
 			words = J.ABOUT_SHARE_TAGS % [words, J.ABOUT_JOIN.join(tags)]
 		var share := float(entry["share"])
-		out.append({"name": words, "hay": J.ABOUT_SHARE % int(entry["percent"]), "pasture": share,
+		out.append({"name": words, "art": HudObjectVocab.plant(String(entry["species"])),
+			"hay": J.ABOUT_SHARE % int(entry["percent"]), "pasture": share,
 			"tooltip": J.ABOUT_STOCK % roundi(share * stock) if stock > 0.0 else ""})
 	return out
 
@@ -304,8 +315,22 @@ func _here(names: Array) -> Array:
 		if bool(entry["lit"]):
 			words = J.ABOUT_PICKED if words == "" else J.ABOUT_COUNT_WORDS % [words, J.ABOUT_PICKED]
 		# The picked one is no link: it is what the view already shows.
-		rows.append(JobModelAbout.row(String(entry["text"]), words, "", {} if bool(entry["lit"]) else entry["action"]))
+		var row := JobModelAbout.row(String(entry["text"]), words, "", {} if bool(entry["lit"]) else entry["action"])
+		row["art"] = _art(String(entry["kind"]), String(entry["text"]))
+		rows.append(row)
 	return rows
+
+
+## The picture of a thing on the hex, `""` where its kind has none.
+func _art(kind: String, name: String) -> String:
+	match kind:
+		"unit":
+			return HudObjectVocab.PERSON_IDLE
+		"herd":
+			return HudObjectVocab.animal(name)
+		"army":
+			return HudObjectVocab.PERSON_GUARD
+	return ""
 
 
 func _figure_words(kind: String, payload: Variant) -> String:

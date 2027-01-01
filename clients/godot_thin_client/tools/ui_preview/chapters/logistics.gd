@@ -16,7 +16,10 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const StubInspector := preload("res://tools/ui_preview/stub_inspector.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 160
+const EXPECTED_CHECKPOINTS := 161
+## The width the food group is drawn at for its ink.
+const FOOD_ROW_WIDTH := 900.0
+const HudLandPanelVocabRef := preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 ## The hex Lowfen camps on.
 const LOWFEN_CAMP := Vector2i(30, 12)
 
@@ -1139,6 +1142,16 @@ func _below_goal_cases() -> void:
 	var group: Dictionary = BandGroupsModel.groups(kinds, "")[0]
 	h._assert_hud("band panel: the food group's hover carries what is brought in and eaten (%s)" % group["tooltip"],
 		String(group["tooltip"]).contains("Brings in 5.91 food a turn · eats 6.62"))
+	var row := BandRow.new()
+	h.add_child(row)
+	var inks: Array = []
+	for set_of: Array in [kinds, WorkOverlayModel.build_kinds(rising, [food_source])]:
+		row.show_band(BandGroupsModel.groups(set_of, ""), {}, 0, FOOD_ROW_WIDTH, HudLandPanelVocabRef.BAND_WORD_SIZE)
+		var thing: ThingsRow.Thing = row.group_buttons()[0]
+		inks.append(thing._figure.get_theme_color("font_color"))
+	h._assert_hud("band panel: a falling larder's food group is in the danger ink, a rising one is not (%s)" % str(inks),
+		inks == [LookStyle.DANGER, LookStyle.INK])
+	row.queue_free()
 
 
 ## The line under the open job's hands, `""` when it has none.

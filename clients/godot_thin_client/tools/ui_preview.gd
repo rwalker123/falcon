@@ -34,6 +34,12 @@ const JOB_READOUTS := preload("res://tools/ui_preview/job_readouts.gd")
 ## What `_walk_job_figures` has seen.
 var _job_kinds_walked := {}
 var _job_figures_unwritten := {}
+## What `_watch_pages` has seen: the frames it read with a big view up, the jobs they were of, and every
+## control drawn from a page not turned to, with the state saved before it.
+var _page_frames := 0
+var _page_subjects := {}
+var _page_strays := {}
+var _last_saved := ""
 
 const CHAPTERS := [
 	"res://tools/ui_preview/chapters/band_expedition.gd",
@@ -116,6 +122,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/picture_panels.gd",
 	"res://tools/ui_preview/chapters/band_groups.gd",
 	"res://tools/ui_preview/chapters/party_forms.gd",
+	"res://tools/ui_preview/chapters/big_pages.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in
@@ -460,6 +467,7 @@ func _ready() -> void:
 	#     so `_settle` drives live tweens to their END state — see `_flush_tweens`.
 	# `_settle` waits on `process_frame`, which still fires at time_scale 0.
 	Engine.time_scale = 0.0
+	RenderingServer.frame_pre_draw.connect(_watch_pages)
 	_pin_canvas(get_window())
 	DirAccess.make_dir_absolute(OUT_DIR)
 
@@ -655,6 +663,9 @@ func _ready() -> void:
 
 	_assert_hud("every job's panel figures are in its big view, with no Work-tab mark (walked %s; missing %s)"
 		% [str(_job_kinds_walked.keys()), str(_job_figures_unwritten.keys())], _job_figures_unwritten.is_empty())
+	_assert_hud("no frame of a big view draws anything of a page not turned to (%d frames, %s; %s)"
+		% [_page_frames, str(_page_subjects.keys()), str(_page_strays.keys().slice(0, 12))],
+		_page_strays.is_empty() and (_page_frames > 0 or _is_headless()))
 	_finish()
 
 
@@ -784,6 +795,7 @@ func _save(name: String) -> void:
 	# it silently mis-renders rather than against nothing at all.
 	_guard_frame_herd_fields(name)
 	var image: Image = await _capture(name)
+	_last_saved = name
 	if image == null:
 		return
 	var err := image.save_png("%s/%s.png" % [OUT_DIR, name])
@@ -791,6 +803,19 @@ func _save(name: String) -> void:
 		_fail("failed to save %s (err %d)" % [name, err])
 	else:
 		print("ui_preview: saved ", name, ".png")
+
+## Every frame about to be drawn with a job's big view up: nothing of a page not turned to is on it.
+func _watch_pages() -> void:
+	if _hud == null or _hud._jobs == null or _hud._jobs.view == null:
+		return
+	var view: BigView = _hud._jobs.view
+	if not view.is_visible_in_tree():
+		return
+	_page_frames += 1
+	var subject: String = _hud._jobs.subject_key()
+	_page_subjects[subject.get_slice(":", 0)] = true
+	for stray: String in JOB_READOUTS.strays(view):
+		_page_strays["%s after `%s`: %s" % [subject, _last_saved, stray]] = true
 
 ## On every frame with a job's big view open: each of the panel's figures is in it.
 func _walk_job_figures() -> void:

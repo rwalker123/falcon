@@ -223,6 +223,21 @@ static func page_direction(event: InputEvent) -> int:
 		return -1
 	return 0
 
+## Which way a press leaves a typed field: Tab and Down go on (1), Shift+Tab and Up go back (-1), 0 for
+## any other event. Focus navigation, not a gameplay key, so it has no registry row.
+static func field_exit_step(event: InputEvent) -> int:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
+		return 0
+	match key.keycode:
+		KEY_TAB:
+			return -1 if key.shift_pressed else 1
+		KEY_DOWN:
+			return 1
+		KEY_UP:
+			return -1
+	return 0
+
 ## **THE SUBMIT CHORD** — Ctrl/Cmd+Enter, which the playtest report's note field sends with. Lives here
 ## because this file is the one place keycodes may be compared. Echo repeats are dropped.
 static func is_submit_chord(event: InputEvent) -> bool:

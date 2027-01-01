@@ -23,6 +23,7 @@ const SPIN := "spin"
 const NEXT := "next"
 const WORDS := "words"
 const GO := "go"
+const RUNG_PASTORAL := "pastoral"
 ## Which parts leave first where the row cannot hold them all.
 const DROP_ORDER: Array[String] = [NEXT, J.RUN_BY_ID, WORDS]
 
@@ -41,15 +42,17 @@ static func apply(model: Dictionary, gathered: Dictionary, type: String, land: D
 		if op == J.OP_CLAIM or op == J.OP_RELEASE:
 			continue
 		if op == J.OP_START and draft and not run_by.is_empty() and bool(run_by.get("draft", false)):
-			verb["action"] = run_by["claim"]
+			# The claim takes no hands and names no crop, so nothing that blocks a start of your own blocks it.
+			verb.merge({"action": run_by["claim"], "enabled": true, "reason": "",
+				"tooltip": String(run_by["tooltip"])}, true)
 		rest.append(verb)
-		if op == J.OP_START or op == J.OP_FIRST_BUILD:
+		if _is_go(op, type):
 			go = {PART: GO, "id": GO, "word": verb["word"], "action": verb["action"],
 				"enabled": bool(verb.get("enabled", true)), "reason": String(verb.get("reason", "")),
 				"tooltip": String(verb.get("tooltip", ""))}
 	model["verbs"] = rest
 	model["panel_verbs"] = rest.filter(func(verb: Dictionary) -> bool:
-		return not [J.OP_START, J.OP_FIRST_BUILD].has(_op(verb)))
+		return not _is_go(_op(verb), type))
 	var parts: Array = []
 	match type:
 		TYPE_ROAD:
@@ -77,6 +80,8 @@ static func apply(model: Dictionary, gathered: Dictionary, type: String, land: D
 	var heading := _quiet(model.get("quiet", []))
 	if type == TYPE_HERD:
 		_add_head(heading, facts["herd"])
+		_move_drifting(parts, heading)
+	_say_building_once(model.get("quiet", []), parts, heading)
 	# A climate that kills is said first, so a narrow line never drops it.
 	var deadly := heading.filter(func(entry: Dictionary) -> bool:
 		return entry.get("tone", LookStyle.Tone.QUIET) == LookStyle.Tone.DANGER and entry.has("short"))
@@ -84,6 +89,11 @@ static func apply(model: Dictionary, gathered: Dictionary, type: String, land: D
 		heading.erase(entry)
 		heading.insert(0, entry)
 	model["panel_quiet"] = heading
+
+
+## The verb the panel's one cream button presses. A store nobody keeps is taken on the same way.
+static func _is_go(op: String, type: String) -> bool:
+	return op == J.OP_START or op == J.OP_FIRST_BUILD or (type == TYPE_STORE and op == J.OP_KEEP_UP)
 
 
 static func _op(verb: Dictionary) -> String:
@@ -107,16 +117,40 @@ static func _quiet(quiet: Array) -> Array:
 			return false
 		if op == J.OP_BIG and String(action.get("section", "")) == J.SECTION_CARRY:
 			return false
-		return not bool(entry.get("sends", false))).map(_without_why)
+		return not bool(entry.get("sends", false)) and not entry.has("row")).map(_without_why)
 
 
 ## How many are there, after who works them.
 static func _add_head(quiet: Array, herd: Dictionary) -> void:
-	var head := LandPanelController._herd_head(herd)
+	var head := LandPanelController.herd_head_count(herd)
 	if head <= 0:
 		return
 	quiet.insert(mini(1, quiet.size()), {"text": V.HERD_HERE % HudArmyVocab.grouped(head),
 		"tooltip": LandPanelController.herd_head_words(herd)})
+
+
+## Where the `Building` part stands, neither the heading nor the keeper's words say it again.
+static func _say_building_once(quiet: Array, parts: Array, heading: Array) -> void:
+	if not parts.any(func(part: Dictionary) -> bool:
+			return String(part[PART]) == NEXT and String(part["label"]).begins_with(J.NEXT_BUILDING)):
+		return
+	for entry: Dictionary in quiet:
+		if not entry.has("building"):
+			continue
+		for index in range(heading.size() - 1, -1, -1):
+			if String(heading[index]["text"]) == String(entry["text"]):
+				heading.remove_at(index)
+		for part: Dictionary in parts:
+			if String(part.get("under", "")) == String(entry["text"]):
+				part["under"] = ""
+
+
+## `drifting` is about the herd, not the people on it: it is said in the herd's own line.
+static func _move_drifting(parts: Array, heading: Array) -> void:
+	for part: Dictionary in parts:
+		if String(part[PART]) == CREW and String(part["warn"]) == HudSelectionVocab.RUNG_UNDER_KEPT_ANIMAL_WORD:
+			heading.append({"text": part["warn"], "tooltip": part["tooltip"]})
+			part["warn"] = ""
 
 
 ## A far place's `too far` is said by the yield, so the heading keeps the distance alone.
@@ -197,25 +231,28 @@ static func _source(parts: Array, model: Dictionary, gathered: Dictionary, type:
 	var new_farm := type == TYPE_PATCH and JobModelGather.is_new_farm(facts)
 	if not hands.is_empty():
 		var arts: Array = HudObjectVocab.GATHER_CREW
+		var working := bool(facts.get("is_working", false))
+		# A started job whose builders are out with nobody hunting. An unstarted one reads as its own
+		# work, and what is being built shows as the `Building` part alone.
+		var builders_only := working and type == TYPE_HERD \
+			and String(hands.get("tail", "")) == V.CREW_BUILDING
 		if type == TYPE_HERD:
 			# Builders with nobody hunting are drawn as herders.
 			arts = HudObjectVocab.HERD_CREW if JobModelHunt.hands_name(facts) == J.HERDERS \
-					or String(hands.get("tail", "")) == V.CREW_BUILDING \
+					or builders_only \
 				else HudObjectVocab.HUNT_CREW
 		elif type == TYPE_DEPOSIT:
 			arts = HudObjectVocab.WOOD_CREW if String(facts["material"]) == V.MATERIAL_WOOD \
 				else HudObjectVocab.STONE_CREW
-		var working := bool(facts.get("is_working", false))
 		var row: Dictionary = (gathered.get("strip", {}) as Dictionary).get(WorkStrip.M_ROW, {})
 		var crew := _crew(String(hands.get("figure", "")), working, row, arts,
 			_land_column(gathered, type, land), hands)
 		if new_farm and String(crew["figure"]) == "":
 			crew["side"] = J.HANDS_LATER
 			crew["lit"] = 0
-		if type == TYPE_HERD:
-			# Builders with nobody hunting are not at work on the herd, and say so.
-			if String(hands.get("tail", "")) == V.CREW_BUILDING:
-				crew["side"] = String(hands["tail"])
+		# Builders with nobody hunting are not at work on the herd, and say so.
+		if builders_only:
+			crew["side"] = String(hands["tail"])
 		if need:
 			crew["side"] = String(hands.get("side", ""))
 			if String(crew["figure"]) == "":
@@ -253,7 +290,7 @@ static func _source(parts: Array, model: Dictionary, gathered: Dictionary, type:
 
 static func _crew(figure: String, working: bool, row: Dictionary, arts: Array, land: Dictionary,
 		hands: Dictionary) -> Dictionary:
-	var count := figure.to_int()
+	var count := int(hands.get("count", 0))
 	var shown := clampi(count, 1, arts.size())
 	var out := {PART: CREW, "id": CREW, "arts": arts.slice(shown - 1, shown) if shown == 1 else arts.slice(0, shown),
 		"count": shown, "lit": mini(count, shown), "figure": figure,
@@ -318,7 +355,9 @@ static func _yield(gathered: Dictionary, type: String) -> Dictionary:
 				return {}
 			goods = [[account, value]] if value > 0.0 else []
 			none = String(take["text"])
-	var out := {PART: YIELD, "id": YIELD, "art": "", "figure": "", "side": "", "grey": false, "tooltip": ""}
+	# `rest` is what the crew brings besides the good shown.
+	var out := {PART: YIELD, "id": YIELD, "art": "", "figure": "", "side": "", "grey": false, "tooltip": "",
+		"rest": []}
 	if goods.is_empty():
 		out["art"] = HudObjectVocab.goods(account if account != "" else HudObjectVocab.FOOD_ACCOUNT)
 		if type == TYPE_HERD:
@@ -333,6 +372,7 @@ static func _yield(gathered: Dictionary, type: String) -> Dictionary:
 		if String(good[0]) == HudObjectVocab.FOOD_ACCOUNT:
 			main = good
 	var name := String(main[0])
+	out["rest"] = goods.filter(func(good: Array) -> bool: return good != main)
 	var art_account := "meat" if type == TYPE_HERD and name == HudObjectVocab.FOOD_ACCOUNT else name
 	out["art"] = HudObjectVocab.goods(art_account)
 	var words := JobModel.good_words(main)
@@ -394,7 +434,15 @@ static func _wearing_in(row: Dictionary) -> bool:
 	return String(row.get("state", "")) == RungLadder.STATE_UNORDERED
 
 
-static func _row_art(row: Dictionary) -> String:
+## `species` is the herd the row's job is on, else "": a tamed herd is drawn as its own animal.
+static func rung_art(row: Dictionary, species: String = "") -> String:
+	return _row_art(row, species)
+
+
+static func _row_art(row: Dictionary, species: String = "") -> String:
+	if species != "" and HudObjectVocab.rung_of_verb(String(row.get("verb", ""))) \
+			== HudObjectVocab.rung("animal", RUNG_PASTORAL):
+		return HudObjectVocab.animal(species)
 	if String(row.get("op", "")) == J.OP_EXTEND:
 		return HudObjectVocab.rung("animal", "pen")
 	var art := HudObjectVocab.rung_of_verb(String(row.get("verb", "")))
@@ -413,7 +461,11 @@ static func _next_of(model: Dictionary, gathered: Dictionary, type: String) -> D
 	# The first build is the panel's own job, not a next one.
 	if type == TYPE_STORE and not bool(gathered["facts"].get("standing", false)):
 		return {}
-	var art := _row_art(row)
+	var species := ""
+	if type == TYPE_HERD:
+		var herd: Dictionary = gathered["facts"]["herd"]
+		species = String(herd.get("species", herd.get("label", "")))
+	var art := _row_art(row, species)
 	if art == "":
 		return {}
 	var label := J.NEXT_LABEL
@@ -488,11 +540,29 @@ static func _store(parts: Array, model: Dictionary, gathered: Dictionary) -> voi
 			"art": HudObjectVocab.rung(branch, rung if rungs.has(rung) else String(rungs[0])),
 			"figure": String(holds.get("figure", "")), "side": String(holds.get("side", "")), "grey": false,
 			"tooltip": String(holds.get("tooltip", ""))})
+	var kept := _kept(model.get("quiet", []))
+	if not kept.is_empty():
+		parts.append(kept)
 	var hands := _column(model, "hands")
-	if String(hands.get("figure", "")).to_int() > 0:
+	if int(hands.get("count", 0)) > 0:
 		var crew := _crew(String(hands["figure"]), true, {}, HudObjectVocab.STORE_CREW, {}, hands)
 		crew["action"] = JobModel.action(J.OP_BIG, {"section": "column:hands"})
 		parts.append(crew)
+
+
+## Who keeps a standing store and how it fares, beside what it holds.
+static func _kept(quiet: Array) -> Dictionary:
+	var said := {}
+	for entry: Dictionary in quiet:
+		if entry.has("row"):
+			said[String(entry["row"])] = entry
+	if said.is_empty():
+		return {}
+	var state: Dictionary = said.get(JobModelStore.ROW_STATE, {})
+	var out := _words(String((said.get(JobModelStore.ROW_KEEPER, {}) as Dictionary).get("text", "")), "", {}, "")
+	out["under"] = String(state.get("text", ""))
+	out["danger"] = state.get("tone", LookStyle.Tone.QUIET) == LookStyle.Tone.DANGER
+	return out
 
 
 static func _kind(parts: Array, model: Dictionary, gathered: Dictionary) -> void:
@@ -506,16 +576,19 @@ static func _kind(parts: Array, model: Dictionary, gathered: Dictionary) -> void
 		arts = HudObjectVocab.STONE_CREW
 	var crew := _crew(String(hands.get("figure", "")), true, {}, arts, {}, hands)
 	crew["action"] = JobModel.action(J.OP_BIG, {"section": "column:hands"})
-	if String(hands.get("note", "")) != "":
-		crew["warn"] = String(hands["note"])
-		crew["danger"] = hands.get("note_tone", LookStyle.Tone.INK) == LookStyle.Tone.DANGER
+	var note := String(hands.get("note", ""))
+	var danger: bool = hands.get("note_tone", LookStyle.Tone.INK) == LookStyle.Tone.DANGER
 	parts.append(crew)
 	var take := float((facts["order"] as Dictionary).get("take", 0.0))
 	if take > 0.0:
+		# How the store fares is about the goods: it stands under them, and under the crew with none coming.
 		var word := JobModel.account_word(kind_id)
 		parts.append({PART: YIELD, "id": YIELD, "art": HudObjectVocab.goods(kind_id),
 			"figure": "+%s" % SourceForecast.format_magnitude(take), "side": "%s %s" % [word, J.A_TURN],
-			"grey": false, "tooltip": ""})
+			"warn": note, "danger": danger, "grey": false, "tooltip": ""})
+	elif note != "":
+		crew["warn"] = note
+		crew["danger"] = danger
 	var keep := _column(model, "keep")
 	if not keep.is_empty():
 		var nudge: Dictionary = keep.get("nudge", {})

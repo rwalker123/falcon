@@ -222,10 +222,12 @@ static func _hands_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
 		var out := int(((gathered["strip"] as Dictionary).get(WorkStrip.M_ROW, {}) as Dictionary).get(
 			"muster_crew", 0))
 		if bool(f["is_working"]) and out > 0:
+			parts["count"] = out
 			parts["figure"] = str(out)
 		parts["side"] = _need_words(gathered)
 	else:
-		parts["figure"] = JobModel.site_figure(f, gathered["strip"])
+		parts["count"] = JobModel.site_count(f, gathered["strip"])
+		parts["figure"] = str(parts["count"])
 		parts["side"] = take_text(gathered)
 		if not facts_only:
 			parts["stepper"] = _max_stepper(f)
@@ -372,7 +374,7 @@ static func _sections(gathered: Dictionary, rows: Array, kit: Dictionary, facts_
 	if not turns.is_empty():
 		out.append(turns)
 	out.append({J.KIND: J.S_CREW, J.SIDE: 0, "title": hands_name(f),
-		"figure": "" if need else JobModel.site_figure(f, gathered["strip"]),
+		"figure": "" if need else str(JobModel.site_count(f, gathered["strip"])),
 		"take": _need_words(gathered) if need else take_text(gathered),
 		"words": HudComposeVocab.NEED_BLOCK_HINT_FORMAT % int(f["useful"]) if need \
 			else String(gathered["crew_words"]),
@@ -461,8 +463,8 @@ static func _notes(gathered: Dictionary) -> Array:
 		for row: Dictionary in _rows_of(gathered):
 			if row.has(SourceForecast.YIELD_ROW_AFTER):
 				var account := String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, ""))
-				lines.append(JobModel.line(J.SETTLES % [SourceForecast.format_magnitude(
-					float(row[SourceForecast.YIELD_ROW_AFTER])), JobModel.account_word(account)]))
+				lines.append(JobModel.settles(float(row[SourceForecast.YIELD_ROW_AFTER]),
+					JobModel.account_word(account)))
 		for note in home.get(DrawerComposeController.YIELD_MODEL_NOTES, []):
 			lines.append(JobModel.line(String(note)))
 		var rot := String(home.get(DrawerComposeController.YIELD_MODEL_ROT, ""))

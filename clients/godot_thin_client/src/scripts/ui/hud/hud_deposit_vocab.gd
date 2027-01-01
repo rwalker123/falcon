@@ -1769,7 +1769,7 @@ static func deposit_verdict(deposit: Dictionary, ladder: Array[Dictionary],
 ## which has no runway to state.
 const DEPOSIT_RUNWAY_ASIDE_FORMAT := "Runs out in %d turns at this rate."
 const DEPOSIT_RUNWAY_ASIDE_ONE := "Runs out next turn at this rate."
-const DEPOSIT_RUNWAY_ASIDE_IDLE := "Nobody is cutting it, so it is running out at no rate at all."
+const DEPOSIT_RUNWAY_ASIDE_IDLE := "Nobody is cutting it yet."
 
 static func runway_aside(deposit: Dictionary, assignment: Dictionary = {}) -> String:
 	if renews(deposit):

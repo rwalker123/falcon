@@ -276,6 +276,9 @@ func close() -> void:
 func open_big(section: String = "") -> void:
 	if not is_open():
 		return
+	# Opened, it starts at what is set.
+	if not _big:
+		view.to_top()
 	_big = true
 	_section = section
 	_layout.set_big_open(true)
@@ -602,7 +605,10 @@ func _kind_painting(band: Dictionary, kind: String, most: Dictionary) -> Diction
 
 func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 	_model = JobNotes.say(_model)
-	JobParts.apply(_model, _gathered, _job_type(), land, _compose.run_by_leader(_subject))
+	var type := _job_type()
+	JobParts.apply(_model, _gathered, type, land, _compose.run_by_leader(_subject))
+	if [JobParts.TYPE_PATCH, JobParts.TYPE_HERD, JobParts.TYPE_DEPOSIT].has(type):
+		_model["front"] = JobBigFront.front(_model, _gathered, type)
 	var out := {
 		"kind": "job", "heading": _model["title"], "heading_action": JobModel.action(J.OP_BIG),
 		"quiet": _model["panel_quiet"], "names": _herd_names(), "verbs": _model["panel_verbs"],

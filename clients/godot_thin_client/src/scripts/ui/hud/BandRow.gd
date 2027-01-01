@@ -42,31 +42,46 @@ func _on_looked(id: String, on: bool) -> void:
 		looked.emit(id, false)
 
 
-## Lays `groups` and `stats` into `width` px; answers `{page, pages}` of the groups.
-func show_band(groups: Array, stats: Dictionary, page: int, width: float) -> Dictionary:
-	var narrow := width < V.THINGS_WIDE_FROM
+## Lays `groups` and `stats` into `width` px, the captions `words` px high; answers `{page, pages}` of the
+## groups. A group marked `last` keeps its place at the end of every page; the others page. Before paging,
+## the figures shrink.
+func show_band(groups: Array, stats: Dictionary, page: int, width: float, words: int) -> Dictionary:
 	var stat_items := _stat_items(stats)
-	var art_tall := ThingsRow.art_height(narrow)
-	var stats_wide := _set_stats(stat_items, art_tall)
-	_stats.position = Vector2(width - stats_wide, 0.0)
 	var items: Array = []
+	var last: Array = []
 	for group: Dictionary in groups:
-		items.append({"id": group["id"], "name": "", "figure": group["figure"], "side": group["word"],
+		var item := {"id": group["id"], "name": "", "figure": group["figure"], "side": group["word"],
 			"art": group["art"], "action": group["action"], "tooltip": group["tooltip"],
-			"lit": group["pinned"]})
+			"lit": group["pinned"], "danger_figure": group.get("falling", false), "caption_size": words}
+		(last if group.get("last", false) else items).append(item)
+	var narrow := width < V.THINGS_WIDE_FROM
+	var stats_wide := _set_stats(stat_items, ThingsRow.art_height(narrow))
 	var room := width - stats_wide - (V.BAND_STAT_GAP if stats_wide > 0.0 else 0.0)
-	var pages := ThingsRow.pages(items, narrow, room)
+	var pages := _pages_of(items, last, narrow, room)
+	if pages.size() > 1 and not narrow:
+		var small_pages := _pages_of(items, last, true, room)
+		if small_pages.size() == 1:
+			narrow = true
+			pages = small_pages
+			stats_wide = _set_stats(stat_items, ThingsRow.art_height(narrow))
 	if pages.size() > 1:
-		pages = ThingsRow.pages(items, narrow, room - V.THINGS_PAGER_WIDTH)
+		pages = _pages_of(items, last, narrow, room - V.THINGS_PAGER_WIDTH)
+	_stats.position = Vector2(width - stats_wide, 0.0)
 	var shown := clampi(page, 0, maxi(pages.size() - 1, 0))
-	var on_page: Array = pages[shown] if not pages.is_empty() else []
+	var on_page: Array = (pages[shown] if not pages.is_empty() else []) + last
 	_groups.show_things(on_page, narrow, ThingsRow.row_width(on_page, narrow), false)
 	# A group the page left behind is no longer looked at.
 	if _looked != "" and not on_page.any(func(item: Dictionary) -> bool: return item["id"] == _looked):
 		_on_looked(_looked, false)
 	size = Vector2(width, _groups.size.y)
 	_pager_at = Vector2(room - V.THINGS_PAGER_WIDTH, ThingsRow.art_height(narrow) * 0.5)
-	return {"page": shown, "pages": pages.size()}
+	return {"page": shown, "pages": maxi(pages.size(), 1)}
+
+
+## `items` in pages of `room` px, each page keeping room for `last`.
+static func _pages_of(items: Array, last: Array, narrow: bool, room: float) -> Array:
+	var kept := ThingsRow.row_width(last, narrow) + (V.THING_GAP if not last.is_empty() else 0.0)
+	return ThingsRow.pages(items, narrow, room - kept)
 
 
 ## Where the pager stands, in this row's frame.
@@ -137,10 +152,12 @@ class Stat:
 		name = "Stat_%s" % String(data["id"])
 		tooltip_text = String(data["tooltip"])
 		var art := String(data["art"])
-		var art_wide := ObjectPicture.width_for(art, tall, V.THING_ART_MOST) if art != "" else 0.0
+		# The picture is no taller than the figure and its words.
+		var art_tall := minf(tall, V.BAND_STAT_FIGURE_ROW + V.THING_CAPTION_ROW)
+		var art_wide := ObjectPicture.width_for(art, art_tall, V.THING_ART_MOST) if art != "" else 0.0
 		_picture.visible = art != ""
-		_picture.position = Vector2.ZERO
-		_picture.show_art(art, Vector2(art_wide, tall))
+		_picture.position = Vector2(0.0, (tall - art_tall) * 0.5)
+		_picture.show_art(art, Vector2(art_wide, art_tall))
 		_figure.text = String(data["figure"])
 		_figure.add_theme_color_override("font_color",
 			LookStyle.DANGER if bool(data["danger_figure"]) else LookStyle.INK)

@@ -28,13 +28,16 @@ static func tooltips(root: Node) -> Array[String]:
 	return out
 
 static func _collect(node: Node, out: Array[String], hovers: bool) -> void:
-	if node is CanvasItem and not (node as CanvasItem).visible:
+	if node is CanvasItem and not (node as CanvasItem).visible and not PAGED_NODES.has(String(node.name)):
 		return
 	var text := ""
 	if hovers:
 		text = (node as Control).tooltip_text if node is Control else ""
 	elif node is Label:
 		text = (node as Label).text
+		# Page one writes the crew's split a pair to a line.
+		if node.name == SPLIT_NODE:
+			text = text.replace("\n", J.ABOUT_JOIN_DOT)
 	elif node is RichTextLabel:
 		text = (node as RichTextLabel).text
 	elif node is Button:
@@ -78,7 +81,7 @@ static func improve_button(view: BigView, verb: String) -> Button:
 	return null if section == null else _verb_button(section, verb)
 
 static func _verb_button(node: Node, verb: String) -> Button:
-	if node is CanvasItem and not (node as CanvasItem).visible:
+	if node is CanvasItem and not (node as CanvasItem).visible and not PAGED_NODES.has(String(node.name)):
 		return null
 	if node is Button and String((node.get_meta(BigView.ACTION_META, {}) as Dictionary).get("verb", "")) == verb:
 		return node as Button
@@ -90,7 +93,7 @@ static func _verb_button(node: Node, verb: String) -> Button:
 
 ## The visible button faced `word` (a verb, a heading switch, a note's link), `null` where there is none.
 static func button(node: Node, word: String) -> Button:
-	if node is CanvasItem and not (node as CanvasItem).visible:
+	if node is CanvasItem and not (node as CanvasItem).visible and not PAGED_NODES.has(String(node.name)):
 		return null
 	if node is Button and (node as Button).text == word:
 		return node as Button
@@ -111,10 +114,9 @@ static func press(node: Node, word: String) -> bool:
 ## The crew section's Max stepper, `null` where the job offers none.
 static func max_stepper(view: BigView) -> LookStyle.LookStepper:
 	var section := view.section(J.S_CREW)
-	var figure := null if section == null else section.find_child("Figure", true, false)
-	if figure == null:
+	if section == null:
 		return null
-	for child in figure.get_children():
+	for child in section.find_children("*", "HBoxContainer", true, false):
 		if child is LookStyle.LookStepper and (child as CanvasItem).visible:
 			return child as LookStyle.LookStepper
 	return null
@@ -146,22 +148,23 @@ static func steppers(node: Node) -> int:
 		count += steppers(child)
 	return count
 
-## The crew section's heading (`Hands`, `Herders`), `""` where the job draws no crew.
+## What the crew is called (`Hands`, `Herders`), first on its hover; `""` where the job draws no crew.
 static func crew_title(view: BigView) -> String:
 	var section := view.section(J.S_CREW)
-	var figure := null if section == null else section.find_child("Figure", true, false)
-	return "" if figure == null else (figure.get_parent().get_child(0) as Label).text
+	var people := null if section == null else section.find_child("People", true, false) as Control
+	return "" if people == null else people.tooltip_text.get_slice("\n", 0)
 
-## The Kit section's rows as `{name, disabled, hover}`, one per kit listed; `[]` where it draws none.
+## The kits as `{name, disabled, hover}`, one per kit the spinner steps or names on hover; `[]` where the
+## job offers none.
 static func kit_rows(view: BigView) -> Array:
-	var section := view.section(J.S_KIT)
-	var rows := null if section == null else section.find_child("Rows", true, false)
 	var out: Array = []
-	if rows == null:
+	if view.section(J.S_KIT) == null:
 		return out
-	for row in rows.get_children():
-		var button := row.get_child(0).get_child(0) as Button
-		out.append({"name": button.text, "disabled": button.disabled, "hover": button.tooltip_text})
+	for data: Dictionary in view.model().get("sections", []):
+		if String(data[J.KIND]) == J.S_KIT:
+			for row: Dictionary in data["rows"]:
+				out.append({"name": String(row["name"]), "disabled": not bool(row["enabled"]),
+					"hover": String(row["tooltip"])})
 	return out
 
 ## The one row whose kit name begins with `name`, `{}` where the job does not list it.
@@ -179,16 +182,29 @@ static func improve_foot(view: BigView) -> String:
 
 # ---- the take, the notes and the party ------------------------------------------
 
-## The goods the take section states (`+0.08 food, +0.03 hide a turn`), `""` where it states none.
+## The goods a turn the view states (`+0.08 food, +0.03 hide a turn`), `""` where it states none. Page
+## one shows the main good with all of them on its hover, and the later section keeps only the others.
 static func take_words(view: BigView) -> String:
+	var good := _page_one_good(view)
+	if good != "":
+		return good
 	var section := view.section(J.S_TURNS)
 	var goods := null if section == null else section.find_child("Goods", true, false) as Label
 	return "" if goods == null or not goods.visible else goods.text
 
-## The take section's title (`Next 20 turns`, `Next turn`, `Once running`).
+static func _page_one_good(view: BigView) -> String:
+	var front: Dictionary = view.model().get("front", {})
+	return String((front.get("good", {}) as Dictionary).get("tooltip", ""))
+
+## The take section's title (`Next 20 turns`, `Next turn`, `Once running`); where page one says it all,
+## the next turn it states.
 static func take_title(view: BigView) -> String:
 	var section := view.section(J.S_TURNS)
-	var all: Array[String] = [] if section == null else lines(section)
+	if section == null:
+		if view.settles_words() == J.ONCE_RUNNING.to_lower():
+			return J.ONCE_RUNNING
+		return "" if _page_one_good(view) == "" else J.NEXT_ONE
+	var all := lines(section)
 	return "" if all.is_empty() else all[0]
 
 ## The figure the take states for `account` (`food`, `hide`), `""` where it states none.
@@ -200,7 +216,11 @@ static func take_amount(view: BigView, account: String) -> String:
 
 ## The notes' lines.
 static func notes(view: BigView) -> Array[String]:
-	return _boxed(view, J.S_NOTES)
+	var out := _boxed(view, J.S_NOTES)
+	for line: String in [view.settles_words(), view.foot_words()]:
+		if line != "":
+			out.append(line)
+	return out
 
 ## The party section's lines; `[]` where the job draws none.
 static func party_lines(view: BigView) -> Array[String]:
@@ -241,6 +261,8 @@ static func gear_short_line(view: BigView) -> String:
 
 ## The ink of the note reading `text`, transparent where there is none.
 static func note_ink(view: BigView, text: String) -> Color:
+	if view.foot_words() == text:
+		return view.foot_ink()
 	var section := view.section(J.S_NOTES)
 	for node in [] if section == null else section.find_children("*", "Label", true, false):
 		if (node as Label).text == text:
@@ -305,14 +327,14 @@ static func plant_rows(view: BigView, kind: String) -> Array:
 	for line in box.get_children():
 		if line.is_queued_for_deletion():
 			continue
-		var what := line.get_child(0)
+		var what := line.get_child(1)
 		var choices := what.get_child(0) as LookStyle.LookChoices
 		var button := choices.get_child(0) as Button
 		var action: Dictionary = button.get_meta(LookStyle.CHOICE_META, {})
 		out.append({"name": button.text, "species": String(action.get("species", "")), "chosen": choices.chosen_word() == button.text,
 			"enabled": not button.disabled, "hover": button.tooltip_text,
-			"gives": (what.get_child(1) as Label).text, "share": (line.get_child(1) as Label).text,
-			"price": (line.get_child(2) as Label).text, "button": button})
+			"gives": (what.get_child(1) as Label).text, "share": (line.get_child(2) as Label).text,
+			"price": (line.get_child(3) as Label).text, "button": button})
 	return out
 
 ## The one plant line faced `name`, `{}` where the job does not list it.
@@ -360,6 +382,39 @@ static func press_run_by(view: BigView) -> bool:
 	control.raise_button.pressed.emit()
 	return true
 
+# ---- the take settings, one spinner ----------------------------------------------
+
+static func _take_word(view: BigView) -> Label:
+	var section := view.section(J.S_CHART)
+	var take := null if section == null else section.find_child(J.TAKE_LABEL, true, false)
+	return null if take == null else take.find_child("Word", true, false) as Label
+
+## What the Take spinner's hover says of `preset`, `""` where it says nothing.
+static func preset_hover(view: BigView, preset: String) -> String:
+	var word := _take_word(view)
+	if word == null:
+		return ""
+	for block: String in word.tooltip_text.split("\n\n"):
+		if block.get_slice("\n", 0) == String(J.FLOOR_WORDS[preset]):
+			return block.substr(block.find("\n") + 1)
+	return ""
+
+## Whether the Take spinner reads `preset`'s word.
+static func preset_chosen(view: BigView, preset: String) -> bool:
+	var word := _take_word(view)
+	return word != null and word.text == String(J.FLOOR_WORDS[preset])
+
+## Whether the Take spinner can be stepped to `preset`.
+static func preset_open(view: BigView, preset: String) -> bool:
+	if _take_word(view) == null:
+		return false
+	for data: Dictionary in view.model().get("sections", []):
+		if String(data[J.KIND]) == J.S_CHART:
+			for entry: Dictionary in data["choices"]:
+				if String(entry["word"]) == String(J.FLOOR_WORDS[preset]):
+					return bool(entry.get("enabled", true))
+	return false
+
 # ---- a press, on the big view's own control --------------------------------------
 
 ## Press the big view's control for `action`, as the player would: the floor chart or its words, the Max
@@ -387,8 +442,22 @@ static func press_action(view: BigView, action: Dictionary) -> bool:
 		return true
 	return false
 
+## The page the big view is turned to hides the others; their controls are pressed all the same.
+const PAGED_NODES: Array[String] = ["Front", "Left", "Right", "Scroll"]
+
+## Whether `control` is hidden only by the big view being turned to another page.
+static func on_a_page(control: Control) -> bool:
+	var node: Node = control
+	while node != null:
+		if node is BigView:
+			return true
+		if node is CanvasItem and not (node as CanvasItem).visible and not PAGED_NODES.has(String(node.name)):
+			return false
+		node = node.get_parent()
+	return false
+
 static func _carrying(node: Node, action: Dictionary) -> Button:
-	if node is CanvasItem and not (node as CanvasItem).visible:
+	if node is CanvasItem and not (node as CanvasItem).visible and not PAGED_NODES.has(String(node.name)):
 		return null
 	if node is Button and not (node as Button).disabled:
 		for meta: StringName in [LookStyle.CHOICE_META, BigView.ACTION_META]:
@@ -400,3 +469,65 @@ static func _carrying(node: Node, action: Dictionary) -> Button:
 		if found != null:
 			return found
 	return null
+
+## The controls `view` is drawing that belong to a page it is not turned to, or that its page cut through.
+static func strays(view: BigView) -> Array[String]:
+	var out: Array[String] = []
+	_strays(view, view, view.get_global_rect(), -1, 1.0, out)
+	return out
+
+static func _strays(view: BigView, node: Node, clip: Rect2, page: int, alpha: float,
+		out: Array[String]) -> void:
+	var control := node as Control
+	if control != null:
+		if not control.visible:
+			return
+		alpha *= control.modulate.a
+		if is_zero_approx(alpha):
+			return
+		if control.name == "Front":
+			page = 0
+		elif control.name == "Right" and page == 0 and view.front_pages() > 1:
+			page = 1
+		elif String(control.name).begins_with("Page") and control.has_meta(BigView.PAGE_META) \
+				and not view.cuts_rows():
+			page = view.front_pages() + int(control.get_meta(BigView.PAGE_META))
+		elif control.name == "Scroll":
+			page = view.front_pages()
+		var leaf := control is Label or control is Button or control is TextureRect
+		if leaf and page >= 0:
+			var rect := control.get_global_rect()
+			var seen := rect.intersection(clip)
+			if seen.size.x > STRAY_SLACK and seen.size.y > STRAY_SLACK:
+				var said := String(control.get("text")) if control.get("text") != null else String(control.name)
+				if page != view.page() and not (view.cuts_rows() and page >= view.front_pages()):
+					out.append("`%s` of page %d on page %d" % [said, page + 1, view.page() + 1])
+				elif view.pages() > 1 and clip != view.get_global_rect() \
+						and rect.size.y - seen.size.y > STRAY_SLACK:
+					out.append("`%s` cut by page %d" % [said, page + 1])
+		if control is ScrollContainer:
+			clip = clip.intersection(control.get_global_rect())
+	for child in node.get_children():
+		_strays(view, child, clip, page, alpha, out)
+
+const STRAY_SLACK := 2.0
+
+## The words `view` is drawing on the page it is turned to.
+static func drawn(view: BigView) -> Array[String]:
+	var out: Array[String] = []
+	_drawn(view.get_node("Front"), 1.0, out)
+	_drawn(view.get_node("Scroll"), 1.0, out)
+	return out
+
+static func _drawn(node: Node, alpha: float, out: Array[String]) -> void:
+	var control := node as Control
+	if control != null:
+		alpha *= control.modulate.a
+		if not control.visible or is_zero_approx(alpha):
+			return
+		if (control is Label or control is Button) and String(control.get("text")) != "":
+			out.append(String(control.get("text")))
+	for child in node.get_children():
+		_drawn(child, alpha, out)
+
+const SPLIT_NODE := "Split"

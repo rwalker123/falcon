@@ -355,16 +355,21 @@ static func about_drawn(h) -> Dictionary:
 ## Every column of the panel is written out, with every line of its hover that says something new.
 static func assert_columns_written_out(h, label: String) -> void:
 	var columns: Array = (h._hud._landpanel as LandPanelController).facts().get("columns", [])
+	# Written, or on the hover of the row it is about.
 	var said := String(about_drawn(h)["text"]).to_lower()
+	for node: Node in (h._hud._jobs.view as BigView).find_children("*", "Control", true, false):
+		said += "\n" + (node as Control).tooltip_text.to_lower()
 	var missing: Array[String] = []
 	for column: Dictionary in columns:
 		if about_section(h, Job.ABOUT_COLUMN_ID % column["id"]).is_empty():
 			missing.append(String(column["id"]))
 			continue
 		for line: String in String(column.get("tooltip", "")).split("\n", false):
-			var words := JobModelAbout.clean(line).strip_edges()
-			if words != "" and not said.contains(words.to_lower()):
-				missing.append("%s: %s" % [column["id"], words])
+			# Clause by clause: one two lines share is written once.
+			for clause: String in JobModelAbout.clean(line).split(Job.ABOUT_JOIN_DOT, false):
+				var words := clause.strip_edges()
+				if words != "" and not said.contains(words.to_lower()):
+					missing.append("%s: %s" % [column["id"], words])
 	h._assert_hud("%s: all %d columns are written out with their hovers (missing %s)"
 		% [label, columns.size(), str(missing)], missing.is_empty())
 

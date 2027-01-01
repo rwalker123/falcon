@@ -14,6 +14,8 @@ var _stage: StageController = null
 var _stage_aside := false
 var _open := false
 var _height := 0.0
+## The room the form was last laid out in.
+var _drawn_room := Vector2.ZERO
 
 
 func setup(hud: CanvasLayer, layout: ScreenLayoutController, bandpanel: BandPanelController,
@@ -29,7 +31,7 @@ func setup(hud: CanvasLayer, layout: ScreenLayoutController, bandpanel: BandPane
 	view.closed.connect(bandpanel.close_verb_form)
 	view.height_wanted.connect(_on_height)
 	bandpanel.form_changed.connect(refresh)
-	layout.layout_changed.connect(_place)
+	layout.layout_changed.connect(_on_layout)
 
 
 func is_open() -> bool:
@@ -60,7 +62,9 @@ func _shut() -> void:
 	_open = false
 	if _stage_aside:
 		_stage_aside = false
-		_stage.set_suspended(false)
+		# Shut for the map pick, the stage stays aside: targeting brings it back when the pick ends.
+		if not _bandpanel.map_has_the_screen():
+			_stage.set_suspended(false)
 	_bandpanel.begin_form_rebuild()
 	view.shut()
 	_bandpanel.end_form_rebuild()
@@ -88,10 +92,19 @@ func _draw() -> void:
 			model = TradeFormModel.build(state)
 		_:
 			model = SplitFormModel.build(state)
+	_drawn_room = room.size
 	_bandpanel.begin_form_rebuild()
 	view.show_model(model, room.size)
 	_bandpanel.end_form_rebuild()
 	_place()
+
+
+## The window, the dock or the interface scale moved: drawn again where the room changed, else only moved.
+func _on_layout() -> void:
+	if _open and _room().size != _drawn_room:
+		_draw()
+	else:
+		_place()
 
 
 func _on_height(height: float) -> void:
@@ -128,7 +141,5 @@ func _on_acted(op: String, arg: Variant) -> void:
 			_bandpanel.form_step_ask(String(arg[0]), int(arg[1]))
 		"choose":
 			_bandpanel.form_choose_destination()
-		"clear":
-			_bandpanel.form_clear_destination()
 		"go":
 			_bandpanel.form_go()

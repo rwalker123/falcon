@@ -18,6 +18,8 @@ const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 const ACTION_META := &"job_action"
 ## A section's kind, on its root; a harness finds sections by it.
 const SECTION_META := &"job_section"
+## On the box holding one page of a column: which later page it is.
+const PAGE_META := &"big_page"
 const CHART_META := &"job_chart"
 
 ## `ScreenLayout.big_fit` of where it stands.
@@ -31,6 +33,7 @@ var _scroll: ScrollContainer = null
 var _grid: HBoxContainer = null
 var _columns: Array[VBoxContainer] = []
 var _pager: HBoxContainer = null
+var _modal_menu_open := false
 var _previous: Button = null
 var _next: Button = null
 var _page_words: Label = null
@@ -39,7 +42,28 @@ var _room_height := 0.0
 ## Where each page starts, in the grid's px, and the page shown.
 var _starts: Array[float] = [0.0]
 var _page := 0
+var _wanted := 0.0
+## Where the later pages stand when one of them is shown.
+var _scroll_x := 0.0
+## Where page one and the later pages start, under the heading.
+var _grid_top := 0.0
+## A view just opened or resized draws no page until it has been cut.
+var _fresh := true
+## The sections the model holds, in reading order, and the column each is written for.
+var _order: Array[Control] = []
+var _sides: Array[int] = []
+## A heading said again over each column a page starts part way down.
+var _continued: Array[Label] = []
+var _continues := 0.0
 var _repage_queued := false
+## Page one of a source's view (`BigFront`), and how many pages it takes: 0 where the model has none, 2
+## where its halves do not fit side by side.
+var _front: BigFront = null
+var _front_pages := 0
+var _grid_pages := 1
+## The foot: why the button is dim or what is wrong, and the one button.
+var _why: Label = null
+var _go: Button = null
 ## Section kind to its root, kept across snapshots.
 var _sections: Dictionary = {}
 
@@ -73,12 +97,25 @@ func _init() -> void:
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid.minimum_size_changed.connect(_queue_repage)
 	_scroll.add_child(_grid)
+	_front = BigFront.new()
+	_front.visible = false
+	_front.reported.connect(func(action: Dictionary, source: Control) -> void:
+		action_requested.emit(action, source))
+	_front.minimum_size_changed.connect(_queue_repage)
+	add_child(_front)
+	_build_foot()
 	for index in 2:
 		var column := _stack(J.SECTION_GAP)
 		column.name = "Column%d" % index
 		column.custom_minimum_size.x = J.COLUMN_WIDTH
 		_grid.add_child(column)
 		_columns.append(column)
+		var again := LookStyle.heading()
+		again.name = "Continued%d" % index
+		again.add_theme_font_size_override("font_size", J.TITLE_FONT)
+		again.visible = false
+		add_child(again)
+		_continued.append(again)
 
 
 static func _row(node_name: String, gap: int) -> HBoxContainer:
@@ -103,6 +140,8 @@ func _enter_tree() -> void:
 ## Stand in `rect` (screen px), laid out by `fit` (`ScreenLayout.big_fit`), with `room_height` the most it
 ## may ask for.
 func place(rect: Rect2, fit: Dictionary, room_height: float) -> void:
+	# Cuts made for another shape would show one page's rows on another.
+	_fresh = _fresh or fit != _fit or room_height != _room_height
 	_fit = fit
 	_room_height = room_height
 	position = rect.position
@@ -120,7 +159,23 @@ func model() -> Dictionary:
 
 
 ## The root of the section of `kind`, `null` when the job has none.
+## The line in the foot, `""` with none.
+func foot_words() -> String:
+	return _why.text if _why.visible else ""
+
+
+func foot_ink() -> Color:
+	return _why.get_theme_color("font_color")
+
+
+## What page one says under the rate, `""` with nothing there.
+func settles_words() -> String:
+	return String((_model.get("front", {}) as Dictionary).get("settles", "")) if _front_pages > 0 else ""
+
+
 func section(kind: String) -> Control:
+	if _front_pages > 0 and _front.roots.has(kind):
+		return _front.roots[kind]
 	var found: Control = _sections.get(kind)
 	return found if found != null and found.visible else null
 
@@ -138,15 +193,27 @@ func show_section(kind: String) -> void:
 
 func to_top() -> void:
 	_page = 0
+	_fresh = true
 	_show_page()
+	_queue_repage()
 
 
 func page() -> int:
 	return _page
 
 
+## The pages that show page one's halves, before the later ones.
+func front_pages() -> int:
+	return _front_pages
+
+
+## A section taller than a page is cut between its rows, so a page is not a box of sections.
+func cuts_rows() -> bool:
+	return _continues > 0.0
+
+
 func pages() -> int:
-	return _starts.size()
+	return _front_pages + _grid_pages
 
 
 func _build_pager() -> void:
@@ -171,15 +238,25 @@ func _page_button(glyph: String, node_name: String, direction: int) -> Button:
 
 ## Turn `direction` pages.
 func turn(direction: int) -> void:
-	_page = clampi(_page + direction, 0, _starts.size() - 1)
+	_page = clampi(_page + direction, 0, pages() - 1)
 	_show_page()
+	# The keyboard does not stay on a button that is no longer shown.
+	var held := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if held != null and (_grid.is_ancestor_of(held) or _front.is_ancestor_of(held)) and not _is_shown(held):
+		held.release_focus()
+
+
+## The pause menu is up (`Main`'s overlay, pushed in): the page keys belong to it.
+func set_modal_menu_open(open: bool) -> void:
+	_modal_menu_open = open
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or _starts.size() < 2:
+	if not is_visible_in_tree() or pages() < 2:
 		return
 	var direction := KeyboardArbiter.page_direction(event)
-	if direction == 0:
+	var owner := KeyboardArbiter.owner_for(get_viewport(), _modal_menu_open)
+	if direction == 0 or not KeyboardArbiter.allows(owner, KeyboardArbiter.CLASS_PAGE):
 		return
 	turn(direction)
 	get_viewport().set_input_as_handled()
@@ -196,68 +273,222 @@ func _on_wheel(event: InputEvent) -> void:
 
 
 func _on_focus_changed(control: Control) -> void:
-	if _grid.is_ancestor_of(control):
+	if _grid.is_ancestor_of(control) or _front.is_ancestor_of(control):
 		show_control(control)
 
 
 ## Turn to the page holding `control`'s top.
 func show_control(control: Control) -> void:
+	if _front == control or _front.is_ancestor_of(control) or _front.roots.values().has(control):
+		if _front_pages > 1:
+			_page = 1 if _front.right.is_ancestor_of(control) else 0
+		else:
+			_page = 0
+		_show_page()
+		return
 	var top := control.global_position.y - _grid.global_position.y
 	var held := 0
 	for index in _starts.size():
 		if _starts[index] <= top + J.PAGE_SLACK:
 			held = index
-	_page = held
+	_page = _front_pages + held
 	_show_page()
+
+
+## While a cut is pending, a section that has grown past the foot of the page is not drawn; the cut that
+## follows puts it where it belongs.
+func _hold_back(root: Control) -> void:
+	if not _repage_queued or _continues > 0.0 or pages() < 2 or _page < _front_pages or not root.is_inside_tree():
+		return
+	var box := root.get_parent()
+	if box != null and box.has_meta(PAGE_META) and int(box.get_meta(PAGE_META)) == _page - _front_pages \
+			and root.get_global_rect().end.y > _scroll.get_global_rect().end.y + J.PAGE_SLACK:
+		_draw_if(root, false)
 
 
 func _queue_repage() -> void:
 	if _repage_queued or not is_inside_tree():
 		return
 	_repage_queued = true
+	# Whatever was laid out before the change was heard.
+	for root in _order:
+		_hold_back(root)
 	# The wrapped words and the columns settle a frame after they are filled.
 	await get_tree().process_frame
 	_repage_queued = false
 	_repage()
 
 
-## Cut what is held into pages of whole rows and ask for the height it needs.
+## Cut what is held into pages and ask for the height the tallest of them needs.
 func _repage() -> void:
 	if _model.is_empty() or _fit.is_empty():
 		return
-	var top := _scroll.position.y
-	var content := _grid.get_combined_minimum_size().y
-	var room := _room_height - top - J.PAD_FOOT
-	_starts = [0.0]
-	if content > room + J.PAGE_SLACK:
-		room -= J.PAGER_HEIGHT
-		var rows: Array[Vector2] = []
-		for column in _columns:
-			if column.visible:
-				_collect_rows(column, rows, room)
-		var start := 0.0
-		while start + room < content - J.PAGE_SLACK:
-			start = _break_after(start, room, rows)
-			_starts.append(start)
-	_page = mini(_page, _starts.size() - 1)
+	var foot := _foot_height()
+	var room := _room_height - _grid_top - J.PAD_FOOT - foot
+	var front_height := 0.0
+	_front_pages = 0
+	if _model.has("front"):
+		var two: bool = _fit[ScreenLayout.FIT_TWO]
+		var halved: bool = not two and _front.right.get_child_count() > 0
+		_front_pages = 2 if halved else 1
+		for half: int in ([0, 1] if halved else [-1]):
+			_front.show_half(half)
+			front_height = maxf(front_height, _front.get_combined_minimum_size().y)
+	var heights: Array[float] = []
+	for root in _order:
+		heights.append(root.get_combined_minimum_size().y)
+	var columns := 2 if _fit[ScreenLayout.FIT_TWO] else 1
+	# The pager takes its line only where there is a second page and no foot to share.
+	var under_pager := room - (J.PAGER_HEIGHT if foot == 0.0 else 0.0)
+	var with_front := under_pager if _front_pages > 0 else room
+	var gap := J.SECTION_GAP
+	var plan := BigPages.deal(heights, _sides, columns, with_front, gap)
+	if plan.size() > 1 and _front_pages == 0:
+		plan = BigPages.deal(heights, _sides, columns, under_pager, gap)
+		with_front = under_pager
+	# The gaps close before a page is added.
+	if plan.size() > 1:
+		var closer := BigPages.deal(heights, _sides, columns, with_front, J.SECTION_GAP_CLOSE)
+		if closer.size() < plan.size():
+			plan = closer
+			gap = J.SECTION_GAP_CLOSE
+	_continues = 0.0
+	var tallest := 0.0
+	if heights.any(func(height: float) -> bool: return height > with_front + J.PAGE_SLACK):
+		tallest = _cut_rows(under_pager)
+		# Rows just moved stand nowhere yet: cut once they have been laid out.
+		if tallest < 0.0:
+			_queue_repage()
+			return
+	else:
+		tallest = BigPages.tallest(plan, heights, gap)
+		_arrange(plan, gap, tallest if plan.size() > 1 else 0.0)
+		_starts = [0.0]
+		for index in range(1, plan.size()):
+			_starts.append(index * (tallest + J.SECTION_GAP))
+		_grid_pages = maxi(plan.size(), 0 if _front_pages > 0 else 1)
+	_fresh = false
+	_page = clampi(_page, 0, maxi(pages() - 1, 0))
+	var foot_room := maxf(foot, J.PAGER_HEIGHT) if pages() > 1 else foot
+	_wanted = minf(ceilf(_grid_top + maxf(tallest, front_height) + foot_room + J.PAD_FOOT), _room_height)
 	_show_page()
-	var paged := _starts.size() > 1
-	height_wanted.emit(_room_height if paged else ceilf(top + content + J.PAD_FOOT))
+	height_wanted.emit(_wanted)
+
+
+## Stand the sections in their columns as `plan` has them, a box to a page, each `tall` px.
+## Answers whether any section moved.
+func _arrange(plan: Array, gap: float, tall: float) -> bool:
+	var moved := false
+	for column_index in _columns.size():
+		var column := _columns[column_index]
+		var count := plan.size()
+		for page in count:
+			var box := _page_box(column, page)
+			box.add_theme_constant_override("separation", roundi(gap))
+			box.custom_minimum_size.y = tall
+			box.visible = true
+			var held: Array = (plan[page] as Array)[column_index] if column_index < (plan[page] as Array).size() \
+				else []
+			for at in held.size():
+				var root := _order[held[at]]
+				if root.get_parent() != box:
+					root.reparent(box, false)
+					moved = true
+				if root.get_index() != at:
+					box.move_child(root, at)
+					moved = true
+		for spare in range(count, column.get_child_count()):
+			(column.get_child(spare) as Control).visible = false
+	return moved
+
+
+static func _page_box(column: VBoxContainer, page: int) -> VBoxContainer:
+	while column.get_child_count() <= page:
+		var box := _stack(J.SECTION_GAP)
+		box.name = "Page%d" % column.get_child_count()
+		box.set_meta(PAGE_META, column.get_child_count())
+		column.add_child(box)
+	return column.get_child(page) as VBoxContainer
+
+
+## Where a section is taller than a page, pages are cut between rows and a column taken up part way says
+## its heading again. Answers the tallest page.
+func _cut_rows(room: float) -> float:
+	var plan: Array = [[[], []]]
+	for index in _order.size():
+		(plan[0][mini(_sides[index], 1 if _fit[ScreenLayout.FIT_TWO] else 0)] as Array).append(index)
+	if _arrange(plan, J.SECTION_GAP, 0.0):
+		return -1.0
+	var content := _grid.get_combined_minimum_size().y
+	var rows: Array[Vector2] = []
+	for column in _columns:
+		if column.visible:
+			_collect_rows(column, rows, room - J.CONTINUED_HEIGHT)
+	_starts = [0.0]
+	var most := 0.0
+	var start := 0.0
+	var held := room
+	while start + held < content - J.PAGE_SLACK:
+		var cut := _break_after(start, held, rows)
+		most = maxf(most, cut - start + (J.CONTINUED_HEIGHT if start > 0.0 else 0.0))
+		start = cut
+		held = room - J.CONTINUED_HEIGHT
+		_starts.append(start)
+	most = maxf(most, content - start + J.CONTINUED_HEIGHT)
+	_grid_pages = _starts.size()
+	_continues = J.CONTINUED_HEIGHT
+	return most
+
+
+## Say again, over each column, the heading of the section the page starting at `start` takes up part way.
+func _say_continued(start: float) -> float:
+	var said := false
+	for index in _columns.size():
+		var again := _continued[index]
+		again.visible = false
+		if start <= 0.0 or _continues == 0.0 or not _columns[index].visible:
+			continue
+		for root in _order:
+			var top := root.global_position.y - _grid.global_position.y
+			if not _columns[index].is_ancestor_of(root) or top >= start - J.PAGE_SLACK \
+					or top + root.size.y <= start + J.PAGE_SLACK:
+				continue
+			var title := root.get_node_or_null("Title")
+			if title != null:
+				again.text = (title.get_child(0) as Label).text
+				again.position = Vector2(_scroll_x + _columns[index].position.x, _grid_top)
+				again.visible = _page >= _front_pages and not _fresh
+				said = true
+	return _continues if said else 0.0
+
+
+## The foot's height: the one button, or the line saying what is wrong.
+func _foot_height() -> float:
+	return J.FOOT_HEIGHT if _go.visible or _why.visible else 0.0
 
 
 ## The rows under `stack` as `(top, bottom)` in the grid's px: everything that is not itself a stack or a
 ## wrapper of one, and anything else taller than `room` is read through to its own parts.
 func _collect_rows(stack: Control, rows: Array[Vector2], room: float) -> void:
+	# A heading is one row with what it heads, so no page ends on it.
+	var heading := INF
 	for child in stack.get_children():
 		var control := child as Control
 		if control == null or not control.visible:
 			continue
 		var wraps := control is VBoxContainer or control is MarginContainer or control is PanelContainer
+		var top := control.global_position.y - _grid.global_position.y
+		if control.name == "Title":
+			heading = top
+			continue
+		var first := rows.size()
 		if wraps or (control.size.y > room and control.get_child_count() > 0):
 			_collect_rows(control, rows, room)
 		else:
-			var top := control.global_position.y - _grid.global_position.y
 			rows.append(Vector2(top, top + control.size.y))
+		if heading < INF and rows.size() > first:
+			rows[first].x = minf(rows[first].x, heading)
+			heading = INF
 
 
 ## The lowest cut at most `room` below `start` that runs through no row. A row taller than the room is cut.
@@ -273,24 +504,122 @@ static func _break_after(start: float, room: float, rows: Array[Vector2]) -> flo
 	return cut
 
 
+## **The one place that says what is drawn.** A page not turned to is fully transparent and takes no
+## press; only a page turn changes which one that is.
+func _stand() -> void:
+	var on_front := _page < _front_pages
+	_draw_if(_front, on_front and not _fresh)
+	_draw_if(_scroll, not on_front and not _fresh)
+	for column in _columns:
+		for child: Node in column.get_children():
+			_draw_if(child as Control, not child.has_meta(PAGE_META)
+				or int(child.get_meta(PAGE_META)) == _page - _front_pages or _continues > 0.0)
+			for root: Node in child.get_children():
+				if root.has_meta(SECTION_META):
+					_draw_if(root as Control, true)
+
+
+static func _draw_if(control: Control, drawn: bool) -> void:
+	control.modulate.a = 1.0 if drawn else 0.0
+	control.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if drawn \
+		else Control.MOUSE_BEHAVIOR_DISABLED
+
+
+## Whether `control`, in page one or the later pages, is on the page turned to.
+func _is_shown(control: Control) -> bool:
+	var node: Node = control
+	while node != null and node != self:
+		if node is CanvasItem and (not (node as CanvasItem).visible
+				or is_zero_approx((node as CanvasItem).modulate.a)):
+			return false
+		node = node.get_parent()
+	return true
+
+
 func _show_page() -> void:
-	var paged := _starts.size() > 1
-	var top := _scroll.position.y
+	var total := pages()
+	var paged := total > 1
+	var on_front := _page < _front_pages
+	if on_front:
+		_front.show_half(_page if _front_pages > 1 else -1)
+		_front.position = Vector2(_scroll_x, _grid_top)
+		_front.size = Vector2(_scroll.size.x - J.SCROLL_GUTTER, _front.get_combined_minimum_size().y)
+	_stand()
 	var content := _grid.get_combined_minimum_size().y
-	var start: float = _starts[_page]
-	var end: float = _starts[_page + 1] if _page + 1 < _starts.size() else content
-	_scroll.size.y = maxf(end - start, 0.0) if paged else content
+	var at := clampi(_page - _front_pages, 0, _starts.size() - 1)
+	var start: float = _starts[at]
+	var under := _say_continued(start if not on_front else 0.0)
+	var end: float = _starts[at + 1] if at + 1 < _starts.size() else content
+	_scroll.position = Vector2(_scroll_x, _grid_top + under)
+	_scroll.size.y = maxf(end - start, 0.0) if _starts.size() > 1 \
+		else maxf(_room_height - _grid_top - J.PAD_FOOT - _foot_height(), content)
 	_scroll.scroll_vertical = roundi(start)
 	# And again once the container has taken the new height: the bar clamps to the old one until then.
 	_scroll.set_deferred("scroll_vertical", roundi(start))
+	var foot := _foot_height()
+	var width := _scroll.size.x - J.SCROLL_GUTTER
+	var foot_top := (_wanted if _wanted > 0.0 else size.y) - J.PAD_FOOT - maxf(foot, J.PAGER_HEIGHT)
+	if foot > 0.0:
+		_go.size = J.FOOT_GO
+		_go.position = Vector2(_scroll_x + width - J.FOOT_GO.x, foot_top)
+		var end_of := _go.position.x - J.ROW_GAP * 2 if _go.visible else _scroll_x + width
+		var wide := minf(J.FOOT_REASON_WIDTH, end_of - _scroll_x)
+		_why.custom_minimum_size.x = wide
+		_why.position = Vector2(end_of - wide, foot_top)
+		_why.size = Vector2(wide, J.FOOT_GO.y)
 	_pager.visible = paged
 	if not paged:
 		return
-	_page_words.text = HudFormVocab.PAGE_OF % [_page + 1, _starts.size()]
+	_page_words.text = HudFormVocab.PAGE_OF % [_page + 1, total]
 	_previous.disabled = _page == 0
-	_next.disabled = _page == _starts.size() - 1
-	_pager.position = Vector2(_scroll.position.x, _room_height - J.PAD_FOOT - J.PAGER_HEIGHT)
-	_pager.size = Vector2(_scroll.size.x - J.SCROLL_GUTTER, J.PAGER_HEIGHT)
+	_next.disabled = _page == total - 1
+	_pager.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_pager.position = Vector2(_scroll_x, foot_top + (maxf(foot, J.PAGER_HEIGHT) - J.PAGER_HEIGHT) * 0.5)
+	_pager.size = Vector2(0.0, J.PAGER_HEIGHT)
+
+
+func _build_foot() -> void:
+	_why = FormParts.reason("", false, Vector2(J.FOOT_REASON_WIDTH, J.FOOT_GO.y))
+	_why.visible = false
+	add_child(_why)
+	_go = Button.new()
+	_go.name = "Go"
+	_go.visible = false
+	_go.focus_mode = Control.FOCUS_ALL
+	FormParts.dress_go(_go, J.FOOT_GO_FONT)
+	_go.pressed.connect(func() -> void: _press(_go))
+	add_child(_go)
+
+
+func _go_part() -> Dictionary:
+	for part: Dictionary in _model.get("parts", []):
+		if String(part["id"]) == JobParts.GO:
+			return part
+	return {}
+
+
+## The button and its reason from the model's `go` part; a running job has no button.
+func _set_foot() -> void:
+	var go := _go_part()
+	var enabled := bool(go.get("enabled", true))
+	_go.visible = not go.is_empty()
+	_go.text = String(go.get("word", ""))
+	_go.disabled = not enabled
+	_go.set_meta(ACTION_META, go.get("action", {}))
+	_go.tooltip_text = String(go.get("tooltip", "")) if enabled else String(go.get("reason", ""))
+	var said := "" if enabled else String(go.get("reason", ""))
+	var danger := false
+	var tip := ""
+	var blocking: Dictionary = (_model.get("front", {}) as Dictionary).get("blocking", {})
+	if said == "" and not blocking.is_empty():
+		said = String(blocking["text"])
+		tip = String(blocking.get("tooltip", ""))
+		danger = blocking.get("tone", LookStyle.Tone.QUIET) == LookStyle.Tone.DANGER
+	_why.text = said
+	_why.visible = said != ""
+	_why.tooltip_text = tip
+	_why.mouse_filter = Control.MOUSE_FILTER_PASS if tip != "" else Control.MOUSE_FILTER_IGNORE
+	_why.add_theme_color_override("font_color", LookStyle.DANGER if danger else LookStyle.QUIET)
 
 
 func _layout() -> void:
@@ -303,9 +632,36 @@ func _layout() -> void:
 	var width := column * 2.0 + gap if two else column
 	(_columns[0].get_parent() as Control).add_theme_constant_override("separation", roundi(gap))
 	var under := _set_heading(pad, width)
-	_scroll.position = Vector2(pad, J.PAD_TOP + J.HEADING_ROW + under)
+	_scroll_x = pad
+	_grid_top = J.PAD_TOP + J.HEADING_ROW + J.UNDER_HEADING + under
 	_scroll.size.x = width + J.SCROLL_GUTTER
+	_set_foot()
+	var front: Dictionary = _model.get("front", {})
+	if front.is_empty():
+		_front.visible = false
+		_front.clear()
+		_front_pages = 0
+		_page = mini(_page, maxi(pages() - 1, 0))
+	else:
+		_front.visible = true
+		_front.add_theme_constant_override("separation", roundi(gap))
+		_front_pages = maxi(_front_pages, 1)
+		var redrawn := _front.show_front(front,
+			minf((width - gap) * 0.5, J.COLUMN_WIDTH) if two else width, two)
+		if redrawn and (front["crew_section"] as Dictionary).has(J.RUN_BY_ID):
+			_fill_run_by(_front.left, front["crew_section"])
+		# A crop list and a bare stock bar are written by the same code the later pages use.
+		for extra: Array in ([[front["crop"], J.S_CROP], [front["left"], J.S_LEFT]] if redrawn else []):
+			var data: Dictionary = extra[0]
+			if data.is_empty():
+				continue
+			var root := _make_section(String(extra[1]))
+			_front.extra.add_child(root)
+			_front.roots[extra[1]] = root
+			_fill(root, data, _front.right.custom_minimum_size.x)
 	_set_sections(two, width, gap)
+	# Placed now, so the frame drawn before the cut shows no other page.
+	_show_page()
 	_queue_repage()
 
 
@@ -333,11 +689,16 @@ func _set_heading(pad: float, width: float) -> float:
 	else:
 		_heading.size = Vector2(ceilf(one.x), one.y)
 	_close.position = Vector2(right - LookStyle.CLOSE_HIT.x, J.PAD_TOP)
-	_patch_links(_verbs, _model.get("verbs", []), LookStyle.VERB_SIZE, "word")
+	# The verb the button says is not a link too.
+	var said := _go_part()
+	var verbs: Array = (_model.get("verbs", []) as Array).filter(func(verb: Dictionary) -> bool:
+		return said.is_empty() or verb.get("action", {}) != said.get("action", {}))
+	_patch_links(_verbs, verbs, LookStyle.VERB_SIZE, "word")
 	var verbs_width := _verbs.get_combined_minimum_size().x
 	_verbs.position = Vector2(_close.position.x - V.CLOSE_GAP - verbs_width, J.PAD_TOP)
 	_verbs.size = Vector2(verbs_width, LookStyle.HIT_HEIGHT)
-	_patch_links(_quiet, _model.get("quiet", []), LookStyle.SIDE_SIZE, "text")
+	var front: Dictionary = _model.get("front", {})
+	_patch_links(_quiet, front.get("quiet", _model.get("quiet", [])), LookStyle.SIDE_SIZE, "text")
 	var from := _heading.position.x + _heading.size.x + V.HEADING_GAP
 	# A long name leaves no room for the verbs, which then stand on the line under.
 	var crowded := from > _verbs.position.x
@@ -422,23 +783,24 @@ func _set_sections(two: bool, width: float, gap: float) -> void:
 	for column in _columns:
 		column.custom_minimum_size.x = column_width
 	var seen := {}
-	var order := [0, 0]
-	for data: Dictionary in _model.get("sections", []):
+	_order = []
+	_sides = []
+	var held: Array = (_model["front"] as Dictionary)["grid"] if _model.has("front") \
+		else _model.get("sections", [])
+	for data: Dictionary in held:
 		var kind := String(data.get(J.ID, data[J.KIND]))
 		var root: Control = _sections.get(kind)
 		if root == null:
 			root = _make_section(kind)
 			_sections[kind] = root
 		var side := int(data[J.SIDE]) if two else 0
-		var home := _columns[side]
-		if root.get_parent() != home:
-			if root.get_parent() != null:
-				root.get_parent().remove_child(root)
-			home.add_child(root)
-		home.move_child(root, mini(order[side], home.get_child_count() - 1))
-		order[side] += 1
+		# A section already on a page stays there until the pages are cut again.
+		if root.get_parent() == null:
+			_page_box(_columns[side], 0).add_child(root)
 		root.visible = true
 		_fill(root, data, column_width)
+		_order.append(root)
+		_sides.append(side)
 		seen[kind] = true
 	for kind: String in _sections:
 		if not seen.has(kind):
@@ -448,6 +810,7 @@ func _set_sections(two: bool, width: float, gap: float) -> void:
 func _make_section(kind: String) -> Control:
 	var root := _stack(J.ROW_GAP)
 	root.set_meta(SECTION_META, kind)
+	root.item_rect_changed.connect(_hold_back.bind(root))
 	root.name = kind.capitalize().replace(" ", "")
 	return root
 
@@ -500,7 +863,7 @@ func _fill(root: Control, data: Dictionary, width: float) -> void:
 		J.S_PAINTING:
 			_fill_painting(root, data, width)
 		J.S_IMPROVE:
-			_fill_improve(root, data)
+			_fill_improve(root, data, width)
 		J.S_KIT:
 			_fill_kit(root, data)
 		J.S_PARTY:
@@ -518,7 +881,10 @@ func _fill(root: Control, data: Dictionary, width: float) -> void:
 		J.S_ORDER_PRIORITY:
 			_fill_order_priority(root, data)
 		J.S_EATS:
-			_fill_eats(root, data, width)
+			if String(data.get(J.ID, "")) == J.SECTION_PLANTS:
+				_fill_plant_pictures(root, data)
+			else:
+				_fill_eats(root, data, width)
 		J.S_GOODS:
 			_fill_goods(root, data, width)
 		J.S_COLUMN:
@@ -748,49 +1114,70 @@ func _fill_painting(root: Control, data: Dictionary, width: float) -> void:
 	picture.texture = HudPaintingVocab.texture(path) if path != "" else null
 
 
-func _fill_improve(root: Control, data: Dictionary) -> void:
+## The ladder as its rungs' pictures in a row, each with its name, how it stands and its press under it.
+func _fill_improve(root: Control, data: Dictionary, width: float) -> void:
 	_title(root, String(data["title"]))
 	var rows: Array = data["rows"]
-	var box := _part(root, "Rows", func() -> Control: return _stack(J.ROW_GAP)) as VBoxContainer
+	var box := _part(root, "Rows", func() -> Control:
+		var made := HFlowContainer.new()
+		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		made.add_theme_constant_override("h_separation", J.ROW_GAP)
+		made.add_theme_constant_override("v_separation", J.SECTION_GAP)
+		return made) as HFlowContainer
 	_trim(box, rows.size())
+	var wide := clampf(floorf((width - J.ROW_GAP * (rows.size() - 1)) / maxi(rows.size(), 1)),
+		J.RUNG_NARROWEST, J.RUNG_WIDEST)
+	var pays := rows.any(func(entry: Dictionary) -> bool: return String(entry["pays"]) != "")
 	for index in rows.size():
 		if index >= box.get_child_count():
-			var line := _row("Line", J.ROW_GAP * 2)
-			# The gap keeps a row of several lines off the next one.
-			line.custom_minimum_size.y = J.IMPROVE_ROW - J.ROW_GAP
-			line.add_child(Dot.new())
-			for cell_width in [J.IMPROVE_NAME_WIDTH, J.IMPROVE_PAYS_WIDTH]:
-				line.add_child(_improve_cell(cell_width))
+			var line := _stack(0)
+			line.name = "Line"
+			var picture := ObjectPicture.new()
+			picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			line.add_child(picture)
+			for i in 2:
+				line.add_child(_rung_words(LookStyle.SIDE_SIZE))
 			# The cost, and under it what else the rung asks.
 			var cost := _stack(0)
 			cost.name = "Cost"
-			cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			cost.alignment = BoxContainer.ALIGNMENT_CENTER
-			cost.add_child(_wrapped(_improve_cell(0.0)))
+			cost.add_child(_rung_words(LookStyle.SIDE_SIZE))
 			line.add_child(cost)
-			line.add_child(_link(LookStyle.LINK_SIZE))
+			var press := _link(LookStyle.LINK_SIZE)
+			press.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			line.add_child(press)
 			box.add_child(line)
 		var row: Dictionary = rows[index]
-		var line := box.get_child(index)
-		(line.get_child(0) as Dot).set_current(bool(row["current"]))
+		var line := box.get_child(index) as Control
+		line.custom_minimum_size.x = wide
 		_mark_meta(line, HudWorkVocab.RUNG_TRACK_RUNG_META, row.get("rung", ""), row.has("rung"))
 		_mark_meta(line, HudWorkVocab.RUNG_TRACK_STATE_META, row.get("state", ""), row.has("state"))
+		var art := String(row.get("art", JobParts.rung_art(row)))
+		var picture := line.get_child(0) as ObjectPicture
+		picture.visible = art != ""
+		if art != "":
+			var tall := minf(J.RUNG_ART, wide * J.RUNG_ART / ObjectPicture.width_for(art, J.RUNG_ART, INF))
+			picture.custom_minimum_size = Vector2(ObjectPicture.width_for(art, tall, wide), J.RUNG_ART)
+			picture.size = picture.custom_minimum_size
+			picture.show_art(art, picture.size)
+		# A rung that cannot be built here stands dim.
+		var shut := String(row["word"]) == "" and not bool(row["current"]) and not bool(row.get("building", false)) \
+			and String(row["cost"]) != J.DONE_WORD
+		picture.modulate.a = J.RUNG_DIM_ALPHA if shut else 1.0
 		var tip := String(row["tooltip"])
 		var cost := line.get_child(3) as VBoxContainer
 		var asides: Array = row["asides"]
 		_trim(cost, asides.size() + 1)
 		var cells := [line.get_child(1), line.get_child(2), cost.get_child(0)]
 		var words := [String(row["name"]), String(row["pays"]), String(row["cost"])]
-		# A ladder that states no pay gives its cost the room.
-		(line.get_child(2) as Control).visible = rows.any(func(entry: Dictionary) -> bool:
-			return String(entry["pays"]) != "")
+		(line.get_child(2) as Control).visible = pays and String(row["pays"]) != ""
 		for i in cells.size():
 			var cell := cells[i] as Label
 			cell.text = words[i]
 			cell.tooltip_text = tip
+			cell.add_theme_color_override("font_color", LookStyle.QUIET if shut or i > 0 else LookStyle.INK)
 		for i in asides.size():
 			if i + 1 >= cost.get_child_count():
-				cost.add_child(_wrapped(LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET)))
+				cost.add_child(_rung_words(LookStyle.NOTE_SIZE))
 			var aside := cost.get_child(i + 1) as Label
 			aside.text = String(asides[i]["text"])
 			aside.add_theme_color_override("font_color",
@@ -804,6 +1191,13 @@ func _fill_improve(root: Control, data: Dictionary) -> void:
 		LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))) as Label
 	foot.text = String(data.get("foot", ""))
 	foot.visible = foot.text != ""
+
+
+func _rung_words(size_px: int) -> Label:
+	var cell := _wrapped(LookStyle.text(size_px)) as Label
+	cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	return cell
 
 
 static func _improve_cell(width: float) -> Label:
@@ -915,6 +1309,9 @@ func _fill_plants(root: Control, data: Dictionary) -> void:
 		if index >= box.get_child_count():
 			# The plant's name with what it gives under it, then its share and price.
 			var made := _row("Line", J.ROW_GAP * 2)
+			var picture := ObjectPicture.new()
+			picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			made.add_child(picture)
 			var what := _stack(0)
 			what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var choices := LookStyle.choices()
@@ -929,18 +1326,23 @@ func _fill_plants(root: Control, data: Dictionary) -> void:
 			box.add_child(made)
 		var row: Dictionary = rows[index]
 		var line := box.get_child(index)
-		var what := line.get_child(0)
+		var art := HudObjectVocab.plant(String(row["species"]))
+		var picture := line.get_child(0) as ObjectPicture
+		picture.custom_minimum_size = Vector2(J.PLANT_ART, J.PLANT_ART)
+		picture.size = picture.custom_minimum_size
+		picture.show_art(art, picture.size)
+		var what := line.get_child(1)
 		(what.get_child(0) as LookStyle.LookChoices).set_words([{"word": row["name"], "chosen": row["chosen"],
 			"enabled": row["enabled"], "meta": row["action"], "reason": row["reason"]}])
 		var gives := what.get_child(1) as Label
 		gives.text = String(row["gives"])
 		gives.add_theme_color_override("font_color", LookStyle.QUIET if bool(row["quiet"]) else LookStyle.INK)
 		# The share and price stand on the name's own line.
-		for cell: Label in [line.get_child(1), line.get_child(2)]:
+		for cell: Label in [line.get_child(2), line.get_child(3)]:
 			cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			cell.custom_minimum_size.y = (what.get_child(0) as Control).get_combined_minimum_size().y
-		(line.get_child(1) as Label).text = String(row["share"])
-		var price := line.get_child(2) as Label
+		(line.get_child(2) as Label).text = String(row["share"])
+		var price := line.get_child(3) as Label
 		price.text = String(row["price"])
 		price.custom_minimum_size.x = J.CROP_PRICE_WIDTH if rows.any(func(entry: Dictionary) -> bool:
 			return String(entry["price"]) != "") else 0.0
@@ -954,7 +1356,7 @@ func _fill_plants(root: Control, data: Dictionary) -> void:
 ## and what it brings.
 func _fill_places(root: Control, data: Dictionary) -> void:
 	_title(root, String(data["title"]), String(data["sum"]))
-	var sum := root.get_node("Title").get_child(1) as Label
+	var sum := root.get_node("Title").get_child(0) as Label
 	sum.tooltip_text = String(data["sum_tip"])
 	sum.mouse_filter = Control.MOUSE_FILTER_PASS if sum.tooltip_text != "" else Control.MOUSE_FILTER_IGNORE
 	var rows: Array = data["rows"]
@@ -1117,6 +1519,37 @@ func _fill_eats(root: Control, data: Dictionary, width: float) -> void:
 	key.visible = key.text != ""
 
 
+## What grows here: each plant's picture over its name and share.
+func _fill_plant_pictures(root: Control, data: Dictionary) -> void:
+	_title(root, String(data["title"]))
+	var plants: Array = data["pens"]
+	var box := _part(root, "Plants", func() -> Control:
+		var made := HFlowContainer.new()
+		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		made.add_theme_constant_override("h_separation", J.ROW_GAP * 2)
+		made.add_theme_constant_override("v_separation", J.ROW_GAP)
+		return made) as HFlowContainer
+	_trim(box, plants.size())
+	for index in plants.size():
+		if index >= box.get_child_count():
+			var made := _stack(0)
+			made.custom_minimum_size.x = J.ABOUT_PLANT_WIDTH
+			var picture := ObjectPicture.new()
+			picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			made.add_child(picture)
+			made.add_child(_rung_words(LookStyle.SIDE_SIZE))
+			made.add_child(_rung_words(LookStyle.SIDE_SIZE))
+			box.add_child(made)
+		var plant: Dictionary = plants[index]
+		var line := box.get_child(index)
+		_show_picture(line.get_child(0) as ObjectPicture, String(plant["art"]), J.ABOUT_PLANT_ART)
+		(line.get_child(1) as Label).text = String(plant["name"])
+		var share := line.get_child(2) as Label
+		share.text = String(plant["hay"])
+		share.add_theme_color_override("font_color", LookStyle.QUIET)
+		share.tooltip_text = String(plant["tooltip"])
+
+
 ## A row a good: its mark and name, how much the store holds, the bar with the goal's mark on it, and
 ## the goal with its `− +` and clear.
 func _fill_goods(root: Control, data: Dictionary, width: float) -> void:
@@ -1148,8 +1581,7 @@ func _fill_goods(root: Control, data: Dictionary, width: float) -> void:
 func _goods_line() -> HBoxContainer:
 	var line := _row("Good", J.ROW_GAP)
 	line.custom_minimum_size.y = J.GOODS_ROW
-	var mark := Control.new()
-	mark.custom_minimum_size = Vector2(J.GOODS_ICON, J.GOODS_ICON)
+	var mark := ObjectPicture.new()
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(mark)
 	var name_label := _improve_cell(J.GOODS_NAME_WIDTH)
@@ -1179,15 +1611,10 @@ func _goods_line() -> HBoxContainer:
 func _set_goods_line(line: HBoxContainer, row: Dictionary, width: float) -> void:
 	var good := String(row["good"])
 	line.set_meta("store_goal_row", good)
-	var mark := line.get_child(0) as Control
-	if String(mark.get_meta("good", "")) != good:
-		mark.set_meta("good", good)
-		for old in mark.get_children():
-			mark.remove_child(old)
-			old.queue_free()
-		var art := HudWidgets.good_mark(ProductionWidgets.icon_for(good), J.GOODS_ICON)
-		art.set_anchors_preset(Control.PRESET_FULL_RECT)
-		mark.add_child(art)
+	var mark := line.get_child(0) as ObjectPicture
+	mark.custom_minimum_size = Vector2(J.GOODS_ART, J.GOODS_ART)
+	mark.size = mark.custom_minimum_size
+	mark.show_art(HudObjectVocab.goods(good), mark.size)
 	var name_label := line.get_child(1) as Label
 	name_label.text = String(row["name"])
 	name_label.tooltip_text = String(row["name"])
@@ -1246,7 +1673,20 @@ func _press_goal(button: Button, direction: int) -> void:
 ## One panel column written out: its name (a link where the column opens something), the figure and what
 ## stands beside it, the bar, the note, every line of its hover, and its links.
 func _fill_column(root: Control, data: Dictionary, width: float) -> void:
-	var head := _part(root, "Head", func() -> Control:
+	var art := String(data.get("art", ""))
+	root.tooltip_text = String(data.get("tooltip", ""))
+	root.mouse_filter = Control.MOUSE_FILTER_PASS if root.tooltip_text != "" else Control.MOUSE_FILTER_IGNORE
+	var across := _part(root, "Across", func() -> Control: return _row("Across", J.ROW_GAP * 2)) as HBoxContainer
+	var picture := _part(across, "Picture", func() -> Control:
+		var made := ObjectPicture.new()
+		made.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		return made) as ObjectPicture
+	_show_picture(picture, art, J.ABOUT_ART, bool(data.get("dim", false)))
+	var text := _part(across, "Text", func() -> Control: return _stack(0)) as VBoxContainer
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if art != "":
+		width -= picture.custom_minimum_size.x + J.ROW_GAP * 2
+	var head := _part(text, "Head", func() -> Control:
 		var made := _link(J.TITLE_FONT) as LookStyle.LookLink
 		made.add_theme_font_override("font", LookStyle.heading_font())
 		made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -1259,7 +1699,7 @@ func _fill_column(root: Control, data: Dictionary, width: float) -> void:
 	head.plain = action.is_empty()
 	head.mouse_default_cursor_shape = Control.CURSOR_ARROW if action.is_empty() else Control.CURSOR_POINTING_HAND
 	head.add_theme_color_override("font_disabled_color", LookStyle.INK)
-	var figure := _part(root, "Figure", func() -> Control:
+	var figure := _part(text, "Figure", func() -> Control:
 		var made := HFlowContainer.new()
 		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		made.add_theme_constant_override("h_separation", J.ROW_GAP)
@@ -1276,7 +1716,7 @@ func _fill_column(root: Control, data: Dictionary, width: float) -> void:
 		else LookStyle.QUIET)
 	side.size_flags_vertical = Control.SIZE_SHRINK_END
 	figure.visible = number.text != "" or side.text != ""
-	var bar := _part(root, "Bar", func() -> Control:
+	var bar := _part(text, "Bar", func() -> Control:
 		var made := LookStyle.bar(0.0, 1.0)
 		made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		return made) as LookStyle.LookBar
@@ -1285,23 +1725,36 @@ func _fill_column(root: Control, data: Dictionary, width: float) -> void:
 	if not shown.is_empty():
 		bar.custom_minimum_size = Vector2(minf(J.CHART_SIZE.x, width), LookStyle.BAR_MARK_SIZE.y)
 		bar.set_values(float(shown["value"]), float(shown["max"]), float(shown["mark"]), shown["tone"])
-	var note := _part(root, "Note", func() -> Control: return _wrapped(LookStyle.text(LookStyle.SIDE_SIZE))) as Label
+	var note := _part(text, "Note", func() -> Control: return _wrapped(LookStyle.text(LookStyle.SIDE_SIZE))) as Label
 	note.text = String(data["note"])
 	note.visible = note.text != ""
 	note.add_theme_color_override("font_color", LookStyle.color_of(data["note_tone"]))
+	# A thing with a picture says the rest of itself on one line.
 	var lines: Array = data["lines"]
-	var box := _part(root, "Lines", func() -> Control: return _stack(0)) as VBoxContainer
+	if art != "" and not lines.is_empty():
+		lines = [J.ABOUT_JOIN.join(PackedStringArray(lines))]
+	var box := _part(text, "Lines", func() -> Control: return _stack(0)) as VBoxContainer
 	_trim(box, lines.size())
 	for index in lines.size():
 		if index >= box.get_child_count():
 			box.add_child(_wrapped(LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET)))
 		(box.get_child(index) as Label).text = String(lines[index])
-	var links := _part(root, "Links", func() -> Control:
+	var links := _part(text, "Links", func() -> Control:
 		var made := HFlowContainer.new()
 		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		made.add_theme_constant_override("h_separation", V.VERB_GAP)
 		return made) as HFlowContainer
 	_patch_links(links, data["links"], LookStyle.LINK_SIZE, "word")
+
+
+static func _show_picture(picture: ObjectPicture, art: String, tall: float, dim: bool = false) -> void:
+	picture.visible = art != ""
+	if art == "":
+		return
+	picture.custom_minimum_size = Vector2(ObjectPicture.width_for(art, tall, tall * 2.0), tall)
+	picture.size = picture.custom_minimum_size
+	picture.show_art(art, picture.size)
+	picture.modulate.a = J.RUNG_DIM_ALPHA if dim else 1.0
 
 
 ## `name  value` rows; a row that opens something has its name as the link.
@@ -1313,6 +1766,9 @@ func _fill_facts(root: Control, data: Dictionary) -> void:
 	for index in rows.size():
 		if index >= box.get_child_count():
 			var made := _row("Line", J.ROW_GAP * 2)
+			var picture := ObjectPicture.new()
+			picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			made.add_child(picture)
 			var link := _link(LookStyle.SIDE_SIZE) as LookStyle.LookLink
 			link.custom_minimum_size.x = J.KIT_NAME_WIDTH
 			link.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1329,15 +1785,21 @@ func _fill_facts(root: Control, data: Dictionary) -> void:
 			box.add_child(made)
 		var row: Dictionary = rows[index]
 		var line := box.get_child(index)
+		var mark := line.get_child(0) as ObjectPicture
+		_show_picture(mark, String(row.get("art", "")), J.ABOUT_HERE_ART)
+		# Where other rows have pictures, one without keeps its place.
+		mark.visible = rows.any(func(entry: Dictionary) -> bool: return String(entry.get("art", "")) != "")
+		mark.custom_minimum_size = Vector2(J.ABOUT_HERE_ART, J.ABOUT_HERE_ART if mark.visible
+			and String(row.get("art", "")) != "" else 0.0)
 		var action: Dictionary = row["action"]
-		var link := line.get_child(0) as Button
+		var link := line.get_child(1) as Button
 		link.visible = not action.is_empty()
 		link.text = String(row["name"])
 		link.set_meta(ACTION_META, action)
-		var name_label := line.get_child(1) as Label
+		var name_label := line.get_child(2) as Label
 		name_label.visible = action.is_empty() and String(row["name"]) != ""
 		name_label.text = String(row["name"])
-		var value := line.get_child(2) as Label
+		var value := line.get_child(3) as Label
 		value.text = String(row["value"])
 		value.tooltip_text = String(row["tooltip"])
 		value.add_theme_color_override("font_color", LookStyle.color_of(row["tone"]))
@@ -1416,26 +1878,3 @@ class LeftBar:
 		draw_rect(Rect2(0.0, 0.0, size.x * clampf(_stock / _capacity, 0.0, 1.0), size.y),
 			Color(LookStyle.STRAW, 0.45))
 		draw_rect(Rect2(0.0, 0.0, size.x * clampf(_reach / _capacity, 0.0, 1.0), size.y), LookStyle.STRAW)
-
-
-## A step's mark: filled gold where the working stands on it, a ring elsewhere.
-class Dot:
-	extends Control
-
-	var _current := false
-
-	func _init() -> void:
-		custom_minimum_size = Vector2(J.DOT * 2.0, J.DOT * 2.0)
-		size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func set_current(current: bool) -> void:
-		_current = current
-		queue_redraw()
-
-	func _draw() -> void:
-		var at := size * 0.5
-		if _current:
-			draw_circle(at, J.DOT, LookStyle.GOLD)
-		else:
-			draw_arc(at, J.DOT - 1.0, 0.0, TAU, 24, LookStyle.QUIET, 2.0, true)

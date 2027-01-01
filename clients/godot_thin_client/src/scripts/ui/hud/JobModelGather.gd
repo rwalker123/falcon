@@ -54,9 +54,13 @@ static func _preview(gathered: Dictionary) -> Dictionary:
 	return {} if is_new_farm(gathered["facts"]) else gathered["preview"]
 
 
-static func _crew_figure(gathered: Dictionary) -> String:
+static func _crew_count(gathered: Dictionary) -> int:
 	var f: Dictionary = gathered["facts"]
-	return "" if is_new_farm(f) else JobModel.site_figure(f, gathered["strip"])
+	return 0 if is_new_farm(f) else JobModel.site_count(f, gathered["strip"])
+
+
+static func _crew_figure(gathered: Dictionary) -> String:
+	return "" if is_new_farm(gathered["facts"]) else str(_crew_count(gathered))
 
 
 # ---- the take -----------------------------------------------------------------
@@ -395,7 +399,7 @@ static func _hands_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
 	lines.append(String(gathered["crew_words"]))
 	var danger := _losing_line(gathered)
 	lines.append(danger)
-	var parts := {"figure": _crew_figure(gathered), "side": take_text(gathered),
+	var parts := {"count": _crew_count(gathered), "figure": _crew_figure(gathered), "side": take_text(gathered),
 		"tooltip": HudFormat.join_tooltip_lines(lines)}
 	if not facts_only:
 		parts["stepper"] = JobModel.stepper(f["max"], 0, int((f["band"] as Dictionary).get("working_age", 0)))
@@ -620,9 +624,8 @@ static func _notes(gathered: Dictionary) -> Array:
 		lines.append(over)
 	for row: Dictionary in model.get(DrawerComposeController.YIELD_MODEL_ROWS, []):
 		if row.has(SourceForecast.YIELD_ROW_AFTER):
-			lines.append(JobModel.line(J.SETTLES % [SourceForecast.format_magnitude(
-				float(row[SourceForecast.YIELD_ROW_AFTER])),
-				JobModel.account_word(String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")))]))
+			lines.append(JobModel.settles(float(row[SourceForecast.YIELD_ROW_AFTER]),
+				JobModel.account_word(String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")))))
 	# The party section carries the rot of a far job.
 	var rot := String(home.get(DrawerComposeController.YIELD_MODEL_ROT, ""))
 	if rot != "" and _party_lines(gathered).is_empty():

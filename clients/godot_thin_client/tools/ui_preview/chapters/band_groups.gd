@@ -7,7 +7,7 @@ const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 33
+const EXPECTED_CHECKPOINTS := 35
 
 const OWN_BAND := 7001
 const HEX := Vector2i(66, 10)
@@ -252,6 +252,9 @@ func _assert_fits(what: String) -> void:
 
 ## The panel at the three sizes with the band panel docked along the bottom, top and right.
 func _frames() -> void:
+	# The three sizes are the game's own: the interface scale applies as it does in play.
+	UiScaler.fit_in_harness = true
+	UiScaler.apply()
 	for size: Vector2i in CANVASES:
 		h._canvas_size = size
 		await h._settle()
@@ -274,3 +277,23 @@ func _frames() -> void:
 			panel.queue_free()
 			await h.get_tree().process_frame
 			await h._settle()
+	await _idle_stands_last()
+	UiScaler.fit_in_harness = false
+	UiScaler.apply()
+
+
+## At the narrowest size the row pages: the idle end every page, and with nobody idle none is drawn.
+func _idle_stands_last() -> void:
+	h._canvas_size = CANVASES[0]
+	await h._settle()
+	await _show(_eight())
+	var ends: Array = [_ids(_row().group_buttons()).back()]
+	while await _turn(1):
+		ends.append(_ids(_row().group_buttons()).back())
+	h._assert_hud("the idle end every page of the row (%s)" % [ends],
+		ends.all(func(id: String) -> bool: return id == "idle"))
+	var busy := _eight()
+	busy[busy.size() - 1] = _kind("idle", "Idle", 0, 0)
+	await _show(busy)
+	h._assert_hud("with nobody idle none is drawn", not (await _every_page()).has("idle"))
+	await _show([_kind("food", "Food", 42, 42, ["forage"])])

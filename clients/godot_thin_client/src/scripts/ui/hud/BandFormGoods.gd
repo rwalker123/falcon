@@ -23,19 +23,20 @@ static func block(title: String, state: Dictionary) -> Dictionary:
 		for batch: Dictionary in batches:
 			if float(batch["held"]) <= 0.0:
 				continue
-			var grade := _row(batch, F.GRADE % [String(batch["name"]), _amount(float(batch["held"]))], "", state)
+			var grade := _row(batch, F.GRADE % [String(batch["name"]), amount_text(float(batch["held"]))], "", state)
 			grade["grade"] = true
 			rows.append(grade)
 	var mass := float(state.get("mass", 0.0))
 	var cap := float(state.get("cap", 0.0))
 	return {"kind": "goods", "title": title, "rows": rows,
 		"empty": F.NOTHING_HELD if rows.is_empty() else "",
-		"pack": {"mass": mass, "cap": cap, "words": F.CARRIED % [_amount(mass), _amount(cap)],
+		"pack": {"mass": mass, "cap": cap, "words": F.CARRIED % [amount_text(mass), amount_text(cap)],
 			"full": bool(state.get("full", false)), "over": bool(state.get("over", false))}}
 
 
-static func _amount(value: float) -> String:
-	return HudCraftingVocab.BATCH_AMOUNT_FORMAT % value
+## An amount as the forms show it: one decimal, none when whole. Display only.
+static func amount_text(value: float) -> String:
+	return (HudCraftingVocab.BATCH_AMOUNT_FORMAT % value).trim_suffix(".0")
 
 
 static func _row(good: Dictionary, name: String, id: String, state: Dictionary) -> Dictionary:
@@ -45,7 +46,7 @@ static func _row(good: Dictionary, name: String, id: String, state: Dictionary) 
 	var add_reason := _add_reason(amount, held, ceiling, float(state.get("epsilon", 0.0)))
 	return {"key": String(good["key"]), "name": name,
 		"art": "" if id == "" else F.ART_GOODS_PREFIX + id,
-		"held": held, "held_words": F.HELD % _amount(held), "amount": amount, "ceiling": ceiling,
+		"held": held, "held_words": F.HELD % amount_text(held), "amount": amount, "ceiling": ceiling,
 		"minus_reason": HudComposeVocab.COMPOSE_CARGO_NONE_PACKED_REASON if amount <= 0.0 else "",
 		"plus_reason": add_reason,
 		"all_reason": _add_reason(amount, held, float(good.get("all", ceiling)), float(state.get("epsilon", 0.0))),

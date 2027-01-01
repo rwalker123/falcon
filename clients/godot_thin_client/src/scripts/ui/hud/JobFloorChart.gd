@@ -67,9 +67,7 @@ func _draw() -> void:
 	var here := plot.position.x + plot.size.x * now
 	draw_line(Vector2(here, plot.position.y - J.CHART_OVERHANG), Vector2(here, plot.end.y), LookStyle.INK, 1.0)
 	draw_circle(_point(plot, samples, peak, now), J.CHART_DOT, LookStyle.INK)
-	_label(J.CHART_NOW % SourceForecast.floor_percent(now), here, J.CHART_TOP_BASELINE, LookStyle.INK)
-	_label(J.CHART_LEAVE % SourceForecast.floor_percent(floor_value), at,
-		size.y - J.CHART_FOOT_GAP, LookStyle.GOLD)
+	_label(J.CHART_NOW, here, J.CHART_TOP_BASELINE, LookStyle.INK)
 
 
 ## The stock a herd does not come back from, shaded and named (a patch and a working have none).
