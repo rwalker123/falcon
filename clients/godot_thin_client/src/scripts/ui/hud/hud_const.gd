@@ -135,8 +135,6 @@ const UPKEEP_FUND_MODE_PRIORITY := "priority"
 # + Corral are hunt-only. Each ladder now runs its verb TWICE — one verb per rung-transition:
 #   plants:  wild --cultivate--> Tended Patch --sow--> Field
 #   animals: wild --tame------> Pastoral herd --corral--> Pen
-const LABOR_POLICY_CULTIVATE := "cultivate"
-
 const LABOR_POLICY_SOW := "sow"
 
 const LABOR_POLICY_TAME := "tame"

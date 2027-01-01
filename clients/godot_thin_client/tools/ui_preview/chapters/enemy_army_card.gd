@@ -1,12 +1,14 @@
 extends RefCounted
 
-## **THE ENEMY-ARMY CARD IS A SCOUTING REPORT** (`docs/plan_battles.md`, "Decided: what a sighting tells (#971)"): one
-## designed card (`EnemyArmyCard`) for another people's sighted army, reached from the tile card's army row. Five states,
-## as an army comes on: seen far off with nothing known (no Strength to judge, Readiness unknown), close with its Strength,
-## weapons and Readiness read, followed by recon with its orders, at the gates, lost from sight (the card faded, no Attack, no
-## Send recon), and a close army whose Readiness alone is still unread.
+## **A SIGHTING IS A SCOUTING REPORT** (`docs/plan_battles.md`, "Decided: what a sighting tells (#971)"): what the
+## panel and its big view say of another people's sighted army. Five states, as an army comes on: seen far off with
+## nothing known (no Strength to judge, Readiness unknown), close with its Strength, weapons and Readiness read,
+## followed by recon with its orders, at the gates, lost from sight (no Attack, no Send recon), and a close army whose
+## Readiness alone is still unread; then a hex holding a force of seven units.
 
-const Q := preload("res://tools/ui_preview/node_query.gd")
+const Readout := preload("res://tools/ui_preview/readouts.gd")
+const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const Land := preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 const EXPECTED_CHECKPOINTS := 28
 
 const StoryFx := preload("res://tools/ui_preview/chapters/camp_story_fixtures.gd")
@@ -50,9 +52,8 @@ const CLOSE_READINESS := 0.62
 const CLOSE_WOUNDED := 2
 const GATES_AWAY := 1
 
-## What each card button's name stands for among the panel's verbs.
-const VERB_ACTS := {"ArmyAttackButton": [HudLandPanelVocab.ACT_ATTACK],
-	"ArmyReconButton": [HudLandPanelVocab.ACT_RECON, HudLandPanelVocab.ACT_RECON_RECALL]}
+const ATTACK_ACTS := [HudLandPanelVocab.ACT_ATTACK]
+const RECON_ACTS := [HudLandPanelVocab.ACT_RECON, HudLandPanelVocab.ACT_RECON_RECALL]
 
 var h
 
@@ -111,14 +112,22 @@ func run(harness) -> void:
 
 	# 1. Far off: nothing known, no camp of ours in reach.
 	var far := _army(FAR_UNIT, FAR_TILE, "Riverfolk Spears", FAR_LOW, FAR_HIGH, FAR_CERTAINTY)
-	await _show([far], FAR_TILE, "enemy_card_far")
-	h._assert_hud("enemy card far: not enough to judge with how to learn it, no bar, the soldiers count, Readiness unknown",
-		_text("StrengthUnknown") == HudArmyVocab.ENEMY_STRENGTH_UNKNOWN
-		and _text("StrengthHint") == "Get within 2 hexes to see their arms" and _node("StrengthBar") == null
-		and _text("SoldiersLine") == "%d–%d soldiers" % [FAR_LOW, FAR_HIGH]
-		and _text("StatusText") == HudArmyVocab.ENEMY_STATUS_MARCHING
-		and _text("Word") == HudArmyVocab.READINESS_UNKNOWN_WORD and _text("Hint") == HudArmyVocab.readiness_unknown_hint()
-		and _node("Certainty").lit == 1 and _action("ArmyReconButton").text == HudArmyVocab.ENEMY_BUTTON_RECON)
+	await _show([far], FAR_TILE, "about_army_far")
+	h._assert_hud("army far: not enough to judge with how to learn it, no bar",
+		_value(Job.ABOUT_STRENGTH) == HudArmyVocab.ENEMY_STRENGTH_UNKNOWN
+		and _tip(Job.ABOUT_STRENGTH) == "Get within 2 hexes to see their arms"
+		and (_column("strength").get("bar", {}) as Dictionary).is_empty())
+	h._assert_hud("army far: the soldiers count, marching, Readiness unknown with how to learn it (%s)" % _column("soldiers"),
+		_column("soldiers").get("figure", "") == "%d–%d" % [FAR_LOW, FAR_HIGH]
+		and _value(Job.ABOUT_NOW).begins_with(HudArmyVocab.ENEMY_STATUS_MARCHING)
+		and _value(Job.ABOUT_READINESS) == HudArmyVocab.READINESS_UNKNOWN_WORD
+		and _tip(Job.ABOUT_READINESS) == HudArmyVocab.readiness_unknown_hint())
+	h._assert_hud("army far: one pip of how sure, said with what it is, and recon offered",
+		int((_column("sure").get("pips", {}) as Dictionary).get("filled", -1)) == 1
+		and _column("sure").get("tooltip", "") == HudArmyVocab.SIGHTED_CARD_CERTAINTY_TOOLTIP
+		and String(Readout.about_drawn(h)["text"]).contains("How well we know them")
+		and _verb(RECON_ACTS).text == HudArmyVocab.ENEMY_BUTTON_RECON)
+	await Readout.close_about(h)
 
 	# 2. Close and closing on our camp: weapons and wounded read, our soldiers as the blue tick.
 	var close_tile := camp_tile - Vector2i(CLOSE_AWAY, 0)
@@ -127,19 +136,21 @@ func run(harness) -> void:
 	_weapons(close, TURN, [{"item": "spear", "name": "Spear", "count": 7}, {"item": "bow", "name": "Bow", "count": 4}])
 	_strength(close, CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH)
 	_readiness(close, CLOSE_READINESS, "worn", CLOSE_WOUNDED, true, TURN - WOUNDED_SEEN_AGO)
-	await _show([close], close_tile, "enemy_card_close")
-	var close_bar: StrengthBar = _node("StrengthBar")
-	h._assert_hud("enemy card close: marching on the camp, the Strength range, the blue camp mark, the soldiers and arms, Worn with its reasons and read turn",
-		_text("StatusText") == HudArmyVocab.ENEMY_STATUS_MARCHING_ON_FORMAT % String(camp["name"])
-		and _text("StatusDetail") == HudArmyVocab.ENEMY_STATUS_AWAY_FORMAT % CLOSE_TURNS
-		and _text("StrengthRange") == "%d–%d" % [CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH]
-		and close_bar != null and close_bar.low == CLOSE_STRENGTH_LOW and close_bar.high == CLOSE_STRENGTH_HIGH
-		and close_bar.mine == StoryFx.CAMP_STRENGTH and close_bar.mine_label == "%s %d" % [camp["name"], StoryFx.CAMP_STRENGTH]
-		and close_bar.tooltip_text.containsn("blue")
-		and _text("SoldiersLine") == "%d–%d soldiers · mostly spears, some bows" % [CLOSE_LOW, CLOSE_HIGH]
-		and _text("Word") == "Worn" and _node("Gauge").lit == 6
-		and _texts("Text", "Chips") == ["%d wounded" % CLOSE_WOUNDED, "Tired"]
-		and _texts("SeenTurn") == ["· turn %d" % (TURN - WOUNDED_SEEN_AGO)])
+	await _show([close], close_tile, "about_army_close")
+	var bar: Dictionary = _column("strength").get("bar", {})
+	h._assert_hud("army close: marching on the camp, the Strength range and our camp's against it (%s)" % str(bar),
+		_value(Job.ABOUT_NOW) == Job.ABOUT_COUNT_WORDS % [HudArmyVocab.ENEMY_STATUS_MARCHING_ON_FORMAT % String(camp["name"]),
+			HudArmyVocab.ENEMY_STATUS_AWAY_FORMAT % CLOSE_TURNS]
+		and _value(Job.ABOUT_STRENGTH) == Job.ABOUT_COUNT_WORDS % ["%d–%d" % [CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH],
+			HudArmyVocab.ENEMY_COUNT_GUESS]
+		and not bar.is_empty()
+		and _column("strength").get("note", "") == _ours(camp))
+	h._assert_hud("army close: the soldiers and arms, Worn with its reasons and read turn (%s)" % _value(Job.ABOUT_READINESS),
+		_soldiers() == ["%d–%d" % [CLOSE_LOW, CLOSE_HIGH], "mostly spears, some bows"]
+		and _value(Job.ABOUT_READINESS) == "Worn, %d wounded, Tired, read turn %d" % [CLOSE_WOUNDED, TURN - WOUNDED_SEEN_AGO])
+	Readout.assert_columns_written_out(h, "army close")
+	Readout.assert_well_formed(h, "army close")
+	await Readout.close_about(h)
 
 	# 3. Followed by recon: the orders read, Recall recon offered.
 	var followed := _closing(_army(StoryFx.ENEMY_UNIT, close_tile, "Riverfolk Host", FOLLOWED_SIZE, FOLLOWED_SIZE, 1.0),
@@ -155,15 +166,16 @@ func run(harness) -> void:
 	_strength(followed, FOLLOWED_STRENGTH, FOLLOWED_STRENGTH)
 	_readiness(followed, FOLLOWED_READINESS, "fresh", 0, false, TURN)
 	h._hud.update_band_alerts([camp, StoryFx.recon_party(band_id)])
-	await _show([followed], close_tile, "enemy_card_followed")
-	h._assert_hud("enemy card followed: the exact Strength, orders in the own-orders words, Fresh with no reasons, Recall recon",
-		_text("StrengthRange") == str(FOLLOWED_STRENGTH) and _text("CountNote") == HudArmyVocab.ENEMY_COUNT_EXACT
-		and _text("Word") == "Fresh" and _node("Chips") == null
-		and _text("Followed") == HudArmyVocab.ENEMY_ORDERS_FOLLOWED_FORMAT % FOLLOWED_TURNS
-		and _texts("Label", "OrderColumns") == [HudArmyVocab.ORDERS_STANCE_FORMAT % 40, "Wear them down",
-			HudArmyVocab.ORDERS_PURSUE_ON]
-		and _action("ArmyReconButton").text == HudArmyVocab.ENEMY_BUTTON_RECALL and _actions_pinned()
-		and _node("Certainty").lit == 5)
+	await _show([followed], close_tile, "about_army_followed")
+	h._assert_hud("army followed: the exact Strength, Fresh with no reasons (%s)" % _value(Job.ABOUT_READINESS),
+		_value(Job.ABOUT_STRENGTH) == Job.ABOUT_COUNT_WORDS % [str(FOLLOWED_STRENGTH), HudArmyVocab.ENEMY_COUNT_EXACT]
+		and _value(Job.ABOUT_READINESS) == "Fresh")
+	h._assert_hud("army followed: orders in the own-orders words, Recall recon, all five pips",
+		_value(Job.ABOUT_ORDERS) == HudArmyVocab.ENEMY_ORDERS_FOLLOWED_FORMAT % FOLLOWED_TURNS
+		and _orders() == [HudArmyVocab.ORDERS_STANCE_FORMAT % 40, "Wear them down", HudArmyVocab.ORDERS_PURSUE_ON]
+		and _verb(RECON_ACTS).text == HudArmyVocab.ENEMY_BUTTON_RECALL and _actions_pinned()
+		and int((_column("sure").get("pips", {}) as Dictionary).get("filled", -1)) == 5)
+	await Readout.close_about(h)
 
 	# 4. At the gates: the red band, the camp's tick, none hurt.
 	var gates := StoryFx.sighted(band_id, GATES_AWAY, true)[0] as Dictionary
@@ -178,13 +190,14 @@ func run(harness) -> void:
 	gates["followed_turns"] = 1
 	gates["has_stance"] = true
 	gates["defence_share"] = FOLLOWED_DEFENCE
-	await _show([gates], Vector2i(int(gates["x"]), int(gates["y"])), "enemy_card_gates")
-	h._assert_hud("enemy card gates: at the camp's gates, attack next turn, the camp's mark, the unknown orders dimmed",
-		_text("StatusText") == HudArmyVocab.ENEMY_STATUS_GATES_FORMAT % String(camp["name"])
-		and _text("StatusDetail") == HudArmyVocab.ENEMY_STATUS_GATES_DETAIL
-		and _node("StrengthBar").mine == StoryFx.CAMP_STRENGTH
-		and _texts("Label", "OrderColumns") == [HudArmyVocab.ORDERS_STANCE_FORMAT % 40,
-			HudArmyVocab.ENEMY_ORDERS_FRONT_LABEL, HudArmyVocab.ENEMY_ORDERS_PURSUE_LABEL])
+	await _show([gates], Vector2i(int(gates["x"]), int(gates["y"])), "about_army_gates")
+	h._assert_hud("army gates: at the camp's gates, attack next turn, the camp's mark, the unlearned orders unknown (%s)"
+		% str(_orders()),
+		_value(Job.ABOUT_NOW) == Job.ABOUT_COUNT_WORDS % [HudArmyVocab.ENEMY_STATUS_GATES_FORMAT % String(camp["name"]),
+			HudArmyVocab.ENEMY_STATUS_GATES_DETAIL]
+		and _column("strength").get("note", "") == _ours(camp)
+		and _orders() == [HudArmyVocab.ORDERS_STANCE_FORMAT % 40, Job.ABOUT_UNKNOWN, Job.ABOUT_UNKNOWN])
+	await Readout.close_about(h)
 
 	# 5. Lost from sight: grey band, faded, no Attack, no Send recon.
 	h._hud.update_band_alerts([camp])
@@ -192,12 +205,15 @@ func run(harness) -> void:
 	ghost["in_sight"] = false
 	ghost["last_seen_turn"] = TURN - GHOST_AGO
 	_weapons(ghost, TURN - GHOST_AGO, [{"item": "spear", "name": "Spear", "count": 7}])
-	await _show([ghost], GHOST_TILE, "enemy_card_last_seen")
-	h._assert_hud("enemy card last seen: when and how long ago, faded, no Attack and no Send recon",
-		_text("StatusText") == HudArmyVocab.ENEMY_STATUS_LAST_SEEN
-		and _text("StatusDetail") == "turn %d · %d turns ago" % [TURN - GHOST_AGO, GHOST_AGO]
-		and _action("ArmyAttackButton") == null and _action("ArmyReconButton") == null
-		and _card().modulate != Color.WHITE)
+	await _show([ghost], GHOST_TILE, "about_army_last_seen")
+	h._assert_hud("army last seen: when and how long ago, no Attack and no Send recon",
+		_value(Job.ABOUT_NOW) == Job.ABOUT_COUNT_WORDS % [HudArmyVocab.ENEMY_STATUS_LAST_SEEN,
+			"turn %d · %d turns ago" % [TURN - GHOST_AGO, GHOST_AGO]]
+		and _column("sure").get("note", "") == Land.SEEN % (TURN - GHOST_AGO)
+		and _verb(ATTACK_ACTS) == null and _verb(RECON_ACTS) == null
+		and _value(Job.ABOUT_ATTACK) == "" and _value(Job.ABOUT_RECON) == "")
+	Readout.assert_well_formed(h, "army last seen")
+	await Readout.close_about(h)
 
 	# 6. Close with Strength known but Readiness unread: the gauge is dim, the word Unknown, the hint says how to learn it.
 	var unread := _closing(_army(StoryFx.ENEMY_UNIT, close_tile, "Riverfolk Archers", CLOSE_LOW, CLOSE_HIGH, CLOSE_CERTAINTY),
@@ -205,82 +221,90 @@ func run(harness) -> void:
 	_weapons(unread, TURN, [{"item": "spear", "name": "Spear", "count": 5}, {"item": "bow", "name": "Bow", "count": 5},
 		{"item": "club", "name": "Club", "count": 2}])
 	_strength(unread, CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH)
-	await _show([unread], close_tile, "enemy_card_readiness_unknown")
-	h._assert_hud("enemy card readiness unknown: the Strength shows, the weapons are listed (none over half), Readiness reads Unknown",
-		_text("StrengthRange") == "%d–%d" % [CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH]
-		and _text("SoldiersLine") == "%d–%d soldiers · spears, bows" % [CLOSE_LOW, CLOSE_HIGH]
-		and _text("Word") == HudArmyVocab.READINESS_UNKNOWN_WORD and _text("Hint") == HudArmyVocab.readiness_unknown_hint()
-		and _node("Chips") == null)
+	await _show([unread], close_tile, "about_army_readiness_unknown")
+	h._assert_hud("army readiness unknown: the Strength shows, the weapons are listed (none over half), Readiness reads Unknown",
+		_value(Job.ABOUT_STRENGTH).begins_with("%d–%d" % [CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH])
+		and _soldiers() == ["%d–%d" % [CLOSE_LOW, CLOSE_HIGH], "spears, bows"]
+		and _value(Job.ABOUT_READINESS) == HudArmyVocab.READINESS_UNKNOWN_WORD
+		and _tip(Job.ABOUT_READINESS) == HudArmyVocab.readiness_unknown_hint())
+	await Readout.close_about(h)
 
-	# 7. A hex holding seven of their units: the force card, in a two-level chain with a can't-make-out row.
+	# 7. A hex holding seven of their units: the force, in a two-level chain with a can't-make-out row.
 	var force_tile := Vector2i(30, 8)
 	var force := _force(force_tile, false)
 	h._hud.update_band_alerts([camp])
-	await _show(force, force_tile, "enemy_card_force_pick")
+	await _show(force, force_tile, "about_force_pick")
+	await Readout.close_about(h)
 	h._hud.show_sighted_army(force[0])
 	await h._settle()
-	await h._save("enemy_card_force")
-	# The card is taller than the drawer's room, so it scrolls: the same state scrolled to its units.
-	var scroll := h._hud.find_child("SubjectScroll", true, false) as ScrollContainer
-	if scroll != null:
-		scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
-		await h._settle()
-		await h._save("enemy_card_force_units")
-		scroll.scroll_vertical = 0
+	await Readout.open_about(h)
+	await h._save("about_force")
 	var members := ArmyTree.force_members(force, force[0])
-	h._assert_hud("force card: opened for a hex of seven units of one people (%d members), not the single card" % members.size(),
-		_force_card() != null and _card() == null and members.size() == FORCE_UNITS)
-	h._assert_hud("force card: titled by people (units not all made out), subtitled with the units seen",
-		_ftext("Name") == "Riverfolk army" and _ftext("People") == "Riverfolk · %d units seen" % FORCE_UNITS)
-	h._assert_hud("force card: Strength is not shown while one unit's is unread (not enough to judge, no bar)",
-		_ftext("StrengthUnknown") == HudArmyVocab.ENEMY_STRENGTH_UNKNOWN and _fnode("StrengthBar") == null)
-	h._assert_hud("force card: Readiness is the weighted mean of the units that have one (Worn), chips sum the wounded",
-		_ftext("Word") == "Worn" and _ftexts("Text", "Chips") == ["%d wounded" % FORCE_WOUNDED, "Tired"])
-	h._assert_hud("force card: the shared leaders are header rows, indented below each other",
-		_fnode("Leader_%d" % FORCE_HOST) != null and _fnode("Leader_%d" % FORCE_RED) != null
-		and _indent_of("Leader_%d" % FORCE_RED) > _indent_of("Leader_%d" % FORCE_HOST)
-		and _indent_of("Unit_%d" % (FORCE_FIRST_UNIT)) > _indent_of("Leader_%d" % FORCE_RED))
-	var orders_row := _fnode("Unit_%d" % (FORCE_FIRST_UNIT + FORCE_ORDERS_UNIT_INDEX))
-	var partial_row := _fnode("Unit_%d" % (FORCE_FIRST_UNIT + FORCE_ORDERS_PARTIAL_INDEX))
-	h._assert_hud("force card: a unit row carries one mark per learned order (stance, front, pursuit) with the single card's tooltips; unlearned orders show nothing",
-		orders_row != null and orders_row.find_child("StanceMark", true, false) != null
-		and (orders_row.find_child("FrontMark", true, false) as Control).tooltip_text == String(HudBattleVocab.FRONT_LABELS[HudBattleVocab.FRONT_WEAR_DOWN])
-		and (orders_row.find_child("PursuitMark", true, false) as Control).tooltip_text == HudArmyVocab.ORDERS_PURSUE_ON
-		and partial_row.find_child("StanceMark", true, false) != null and partial_row.find_child("FrontMark", true, false) == null
-		and partial_row.find_child("PursuitMark", true, false) == null
-		and _fnode("Unit_%d" % FORCE_FIRST_UNIT).find_child("OrderMarks", true, false).get_child_count() == 0
-		and _fnode("Unit_%d" % FORCE_FIRST_UNIT).find_child("UnitBar", true, false).global_position.x == orders_row.find_child("UnitBar", true, false).global_position.x)
-	h._assert_hud("force card: the units not made out fold into one dashed row saying not enough to judge",
-		_fnode("CantMakeOut") != null and _ftext("UnknownTitle") == HudArmyVocab.FORCE_UNKNOWN_ROW_TITLE
-		and _ftext("UnknownRange") == HudArmyVocab.ENEMY_STRENGTH_UNKNOWN)
-	h._assert_hud("force card: Attack and Send recon stand in the panel",
-		_faction("ArmyAttackButton") != null and _faction("ArmyReconButton") != null)
-	h._assert_hud("force card: a force whose units are all made out is titled by the leader they share",
-		ForceCard.title_of(_force(force_tile, true)) == "Fen Host")
-	# Every unit's Strength read: the sum shows, with the camp's blue mark.
+	h._assert_hud("force: a hex of seven units of one people (%d members) is read as the force" % members.size(),
+		h._hud._selection.army().has(SelectionCardController.FORCE_MEMBERS_KEY) and members.size() == FORCE_UNITS)
+	h._assert_hud("force: titled by people (units not all made out), saying the units seen (%s)" % _value(Job.ABOUT_PEOPLE),
+		h._hud._jobs.model()["title"] == "Riverfolk army"
+		and _value(Job.ABOUT_PEOPLE) == "Riverfolk · %d units seen" % FORCE_UNITS)
+	h._assert_hud("force: Strength is not shown while one unit's is unread (not enough to judge, no bar)",
+		_value(Job.ABOUT_STRENGTH) == HudArmyVocab.ENEMY_STRENGTH_UNKNOWN
+		and (_column("strength").get("bar", {}) as Dictionary).is_empty())
+	h._assert_hud("force: Readiness is the weighted mean of the units that have one (Worn), the wounded summed",
+		_value(Job.ABOUT_READINESS) == "Worn, %d wounded, Tired" % FORCE_WOUNDED)
+	var names := _unit_names()
+	h._assert_hud("force: the shared leaders stand over their units (%s)" % str(names),
+		names.find("Fen Host") == 0 and names.find("Red Company") == 1 and names.find("Red Spears") > 1
+		and names.find("Blue Company") > names.find("Red Spears") and names.find("Blue Spears") > names.find("Blue Company"))
+	var ordered := _unit_value("Red Archers")
+	var partial := _unit_value("Blue Spears")
+	var bare := _unit_value("Red Spears")
+	h._assert_hud("force: a unit row says each learned order, unlearned orders nothing (%s / %s / %s)" % [ordered, partial, bare],
+		ordered.contains("60% defence") and ordered.contains("wear them down")
+		and ordered.contains(LandPanelModel.lower_first(HudArmyVocab.ORDERS_PURSUE_ON))
+		and partial.contains("30% defence") and not partial.contains("wear them down")
+		and not partial.contains(LandPanelModel.lower_first(HudArmyVocab.ORDERS_PURSUE_ON))
+		and not bare.contains("defence"))
+	var unknown := Readout.about_row(h, HudArmyVocab.FORCE_UNKNOWN_ROW_TITLE, Job.SECTION_UNITS)
+	h._assert_hud("force: the units not made out fold into one row saying not enough to judge",
+		unknown.get("value", "") == HudArmyVocab.ENEMY_STRENGTH_UNKNOWN
+		and unknown.get("tooltip", "") == HudArmyVocab.FORCE_UNKNOWN_ROW_TOOLTIP)
+	h._assert_hud("force: Attack and Send recon stand in the panel",
+		_verb(ATTACK_ACTS) != null and _verb(RECON_ACTS) != null)
+	Readout.assert_columns_written_out(h, "force")
+	Readout.assert_well_formed(h, "force")
+	await Readout.close_about(h)
+	h._assert_hud("force: a force whose units are all made out is titled by the leader they share",
+		ArmyTree.force_title(_force(force_tile, true)) == "Fen Host")
+	# Every unit's Strength read: the sum shows.
 	var known_force := _force(force_tile, true)
 	h._hud.update_sighted_armies(known_force)
 	h._hud.show_sighted_army(known_force[0])
 	await h._settle()
-	await h._save("enemy_card_force_known")
+	await Readout.open_about(h)
+	await h._save("about_force_known")
 	var total := ArmyTree.force_strength(known_force)
-	h._assert_hud("force card known: the summed range %d–%d, titled by the shared leader, no can't-make-out row" % [
-			int(total["low"]), int(total["high"])],
-		_ftext("StrengthRange") == HudArmyVocab.grouped_range(int(total["low"]), int(total["high"]))
-		and _ftext("Name") == "Fen Host" and _fnode("CantMakeOut") == null and _fnode("StrengthBar") != null)
+	var summed := HudArmyVocab.grouped_range(int(total["low"]), int(total["high"]))
+	h._assert_hud("force known: the summed range %s, titled by the shared leader, no can't-make-out row" % summed,
+		_value(Job.ABOUT_STRENGTH).begins_with(summed) and h._hud._jobs.model()["title"] == "Fen Host"
+		and Readout.about_row(h, HudArmyVocab.FORCE_UNKNOWN_ROW_TITLE, Job.SECTION_UNITS).is_empty()
+		and _column("strength").get("figure", "") == summed)
 	# Attack / Send recon act on the largest unit by strength_high (Blue Spears, 4th), else by size_high.
-	h._assert_hud("force card: the actions' target is the unit with the highest strength_high",
+	h._assert_hud("force: the actions' target is the unit with the highest strength_high",
 		int(ArmyTree.force_target(known_force).get("unit", 0)) == FORCE_FIRST_UNIT + 3)
 	var no_strength := _force(force_tile, false)
 	for entry in no_strength:
 		(entry as Dictionary)["has_strength"] = false
-	h._assert_hud("force card: with no Strength read anywhere the target is the largest by size_high",
+	h._assert_hud("force: with no Strength read anywhere the target is the largest by size_high",
 		int(ArmyTree.force_target(no_strength).get("unit", 0)) == FORCE_FIRST_UNIT + no_strength.size() - 1)
-	# A unit row opens that unit's own card.
-	(_fnode("Unit_%d" % FORCE_FIRST_UNIT) as Button).pressed.emit()
+	# A unit row picks that unit, and the view becomes its own.
+	h._hud._jobs.on_action(Readout.about_row(h, "Red Spears", Job.SECTION_UNITS)["action"])
 	await h._settle()
-	h._assert_hud("force card: a unit row opens that unit's own enemy-army card",
-		_card() != null and _force_card() == null and int(h._hud._selection.army().get("unit", 0)) == FORCE_FIRST_UNIT)
+	await h._settle()
+	h._assert_hud("force: a unit row picks that unit, the view now its own",
+		h._hud._jobs.is_about() and h._hud._jobs.model()["title"] == "Red Spears"
+		and int(h._hud._selection.army().get("unit", 0)) == FORCE_FIRST_UNIT
+		and Readout.about_section(h, Job.SECTION_UNITS).is_empty())
+	await h._save("about_force_unit")
+	await Readout.close_about(h)
 
 	# The See-their-army route lights this same card for a sighted entry handed to the HUD.
 	h._hud.update_sighted_armies([far, ghost])
@@ -288,7 +312,7 @@ func run(harness) -> void:
 	h._hud.show_sighted_army(ghost)
 	await h._settle()
 	var sel = h._hud._selection
-	h._assert_hud("enemy card: the See-their-army route lights that army's card",
+	h._assert_hud("army: the See-their-army route picks that army",
 		sel.subject() == HudSelectionState.SUBJECT_ARMY and int(sel.army().get("unit", 0)) == GHOST_UNIT)
 	h._hud.update_sighted_armies([])
 	h._hud.update_band_alerts([StoryFx.camp()])
@@ -335,43 +359,43 @@ func _force(tile: Vector2i, all_known: bool) -> Array:
 		out.append(army)
 	return out
 
-func _force_card() -> Control:
-	var card := h._hud.find_child("ForceCard", true, false) as Control
-	return card if card != null and card.is_visible_in_tree() else null
+func _value(name: String) -> String:
+	return Readout.about_value(h, name)
 
-func _fnode(node_name: String) -> Node:
-	var card := _force_card()
-	return card.find_child(node_name, true, false) if card != null else null
+func _tip(name: String) -> String:
+	return String(Readout.about_row(h, name).get("tooltip", ""))
 
-func _ftexts(node_name: String, root_name: String = "") -> Array:
+## The Strength column's note on our camp's own.
+func _ours(camp: Dictionary) -> String:
+	return Land.RIVAL_STRENGTH % [String(camp["name"]), HudArmyVocab.grouped(StoryFx.CAMP_STRENGTH)]
+
+func _orders() -> Array:
+	return [_value(HudArmyVocab.ENEMY_ORDERS_STANCE_LABEL), _value(HudArmyVocab.ENEMY_ORDERS_FRONT_LABEL),
+		_value(HudArmyVocab.ENEMY_ORDERS_PURSUE_LABEL)]
+
+## The panel column of that id, `{}` where there is none.
+func _column(id: String) -> Dictionary:
+	for column: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("columns", []):
+		if String(column["id"]) == id:
+			return column
+	return {}
+
+## The soldiers and their arms as the big view writes the column out.
+func _soldiers() -> Array:
+	var section := Readout.about_section(h, Job.ABOUT_COLUMN_ID % "soldiers")
+	return [String(section.get("figure", "")), String(section.get("note", ""))]
+
+## The `Units` rows by what each names: a leader's own name, else the row's.
+func _unit_names() -> Array:
 	var out: Array = []
-	var card := _force_card()
-	if card == null:
-		return out
-	var root: Node = card if root_name == "" else card.find_child(root_name, true, false)
-	if root == null:
-		return out
-	for node in root.find_children(node_name, "Label", true, false):
-		out.append((node as Label).text)
+	for row: Dictionary in Readout.about_section(h, Job.SECTION_UNITS).get("rows", []):
+		out.append(String(row["value"]) if String(row["name"]) == Job.ABOUT_LEADER else String(row["name"]))
 	return out
 
-func _ftext(node_name: String) -> String:
-	var all := _ftexts(node_name)
-	return all[0] if not all.is_empty() else ""
+func _unit_value(name: String) -> String:
+	return Readout.about_value(h, name, Job.SECTION_UNITS)
 
-func _faction(node_name: String) -> Button:
-	return _action(node_name)
-
-## The x a row's content starts at, measured from the card's left (the indent spacer's width is the depth).
-func _indent_of(node_name: String) -> float:
-	var row := _fnode(node_name) as Control
-	if row == null:
-		return -1.0
-	var first: Control = row.get_child(0) as Control
-	if first is HBoxContainer:
-		first = (first as HBoxContainer).get_child(0) as Control
-	return first.custom_minimum_size.x
-
+## Pick the hex of a fresh sighting, and open the big view on what the pick lit.
 func _show(sighted: Array, tile: Vector2i, frame: String) -> void:
 	h._hud.update_sighted_armies(sighted)
 	# A fresh selection each time: a tile chosen again keeps the subject it had, and a lone army row is only auto-picked
@@ -384,43 +408,20 @@ func _show(sighted: Array, tile: Vector2i, frame: String) -> void:
 	while stage.showing_id() != "":
 		stage.not_now(stage.showing_id())
 		await h._settle()
+	await Readout.open_about(h)
 	await h._save(frame)
 
-func _card() -> Control:
-	var card := h._hud.find_child("EnemyArmyCard", true, false) as Control
-	return card if card != null and card.is_visible_in_tree() else null
+## The big view's heading verb that does one of `acts`, null where it offers none.
+func _verb(acts: Array) -> Button:
+	var row := (h._hud._jobs.view as BigView).find_child("Verbs", true, false)
+	for child in (row.get_children() if row != null else []):
+		var button := child as Button
+		if button != null and button.is_visible_in_tree() and not button.is_queued_for_deletion() \
+				and acts.has((button.get_meta(BigView.ACTION_META, {}) as Dictionary).get(Land.ACTION, "")):
+			return button
+	return null
 
-## A button of the pinned action row, which lives under the drawer's scrolling body and not in the card; null when the row
-## is hidden (an army out of sight).
-## Attack and Send recon are the bottom panel's; the card's own row is not drawn.
-func _action(node_name: String) -> Button:
-	return Q.panel_verb(h._hud, VERB_ACTS[node_name])
-
-## The verbs stand in the panel on screen, so they are never below a fold.
+## The verbs stand on screen, so they are never below a fold.
 func _actions_pinned() -> bool:
-	var button := _action("ArmyReconButton")
+	var button := _verb(RECON_ACTS)
 	return button != null and h.get_viewport().get_visible_rect().encloses(button.get_global_rect())
-
-func _node(node_name: String, root_name: String = "") -> Node:
-	var card := _card()
-	if card == null:
-		return null
-	var root: Node = card if root_name == "" else card.find_child(root_name, true, false)
-	return root.find_child(node_name, true, false) if root != null else null
-
-func _text(node_name: String, index: int = 0) -> String:
-	var all := _texts(node_name)
-	return all[index] if index < all.size() else ""
-
-## The text of every node of that name under the card (or under `root_name`), in tree order.
-func _texts(node_name: String, root_name: String = "") -> Array:
-	var out: Array = []
-	var card := _card()
-	if card == null:
-		return out
-	var root: Node = card if root_name == "" else card.find_child(root_name, true, false)
-	if root == null:
-		return out
-	for node in root.find_children(node_name, "Label", true, false):
-		out.append((node as Label).text)
-	return out

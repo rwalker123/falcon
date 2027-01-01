@@ -511,7 +511,22 @@ static func compass_word(from: Vector2i, to: Vector2i) -> String:
 	return HudArmyVocab.COMPASS_WORDS[octant]
 
 
-# ---- A force: the sighted units of one people on one hex (`ForceCard`) ------------------------------------------------------
+# ---- A force: the sighted units of one people on one hex ------------------------------------------------------------
+
+## A force's name: the leader every unit shares, else `<people> army`.
+static func force_title(members: Array) -> String:
+	var leader := force_leader(members)
+	if not leader.is_empty() and String(leader.get(HudArmyVocab.CHAIN_NAME_KEY, "")) != "":
+		return String(leader.get(HudArmyVocab.CHAIN_NAME_KEY, ""))
+	return HudArmyVocab.FORCE_TITLE_FORMAT % force_people(members)
+
+
+## Whose force it is, in words that stand where the people are not named.
+static func force_people(members: Array) -> String:
+	var people := "" if members.is_empty() \
+		else String((members[0] as Dictionary).get(HudArmyVocab.SIGHTED_PEOPLE_KEY, "")).strip_edges()
+	return people if people != "" else HudArmyVocab.SIGHTED_CARD_PEOPLE_FALLBACK
+
 
 ## The in-sight army-kind entries of `army`'s people on `army`'s hex (`army` included), in list order. A recon party is not part of
 ## a force, and an entry out of sight is a memory, not a unit standing there.
@@ -573,7 +588,7 @@ static func chain_top_down(entry: Dictionary) -> Array:
 	return chain
 
 ## The leader every unit of the force shares, lowest first, as its chain entry: `{}` unless every unit is made out and they
-## share one. The force card's title.
+## share one. The force's title.
 static func force_leader(members: Array) -> Dictionary:
 	if members.is_empty():
 		return {}
@@ -594,7 +609,7 @@ static func force_leader(members: Array) -> Dictionary:
 		shared = shared.slice(0, keep)
 	return shared.back() if not shared.is_empty() else {}
 
-## The force card's rows, top to bottom: `{kind: "leader", depth, leader}` headers, `{kind: "unit", depth, army}` rows (largest
+## A force's rows, top to bottom: `{kind: "leader", depth, leader}` headers, `{kind: "unit", depth, army}` rows (largest
 ## first under their nearest leader) and, last, one `{kind: "unknown", armies}` row for every unit not made out. A unit with no
 ## leader sits at depth 0.
 static func force_rows(members: Array) -> Array:

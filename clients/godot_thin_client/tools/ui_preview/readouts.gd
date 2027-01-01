@@ -6,6 +6,10 @@
 
 const Spine := preload("res://tools/ui_preview/compose_vocab.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
+const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+
+## Nothing in the new look is smaller.
+const SMALLEST_TEXT := 18
 
 ## What `crew_target_count` answers when the open sheet drew no chart model at all. It is deliberately not
 ## `-1`: `SourceForecast.NO_CREW_ANSWER` is `-1` and rides the model of a chart that IS drawn - the source
@@ -300,3 +304,77 @@ static func work_party_rot(root: Node) -> Array:
 		if found[0] != "":
 			return found
 	return ["", ""]
+
+# ---- the big view of what is picked ----------------------------------------------------------
+# `h` is the harness node. The view is opened by the panel heading's own press and left open.
+
+static func open_about(h) -> void:
+	if not h._hud._jobs.is_about():
+		var panel := h._hud._landpanel as LandPanelController
+		panel._on_action(panel.facts().get("heading_action", {}), null)
+	await h._settle()
+	await h._settle()
+
+static func close_about(h) -> void:
+	h._hud.close_job_big()
+	await h._settle()
+
+## The open view's section of that id, `{}` where it has none.
+static func about_section(h, id: String) -> Dictionary:
+	for section: Dictionary in h._hud._jobs.model().get("sections", []):
+		if String(section.get(Job.ID, "")) == id:
+			return section
+	return {}
+
+## The named row of a section (`What is picked`'s facts by default): `{name, value, tone, tooltip, action}`,
+## `{}` where there is none.
+static func about_row(h, name: String, section: String = Job.SECTION_ABOUT) -> Dictionary:
+	for row: Dictionary in about_section(h, section).get("rows", []):
+		if String(row["name"]) == name:
+			return row
+	return {}
+
+static func about_value(h, name: String, section: String = Job.SECTION_ABOUT) -> String:
+	return String(about_row(h, name, section).get("value", ""))
+
+## Every word the view draws, a line to each, and the smallest type among them.
+static func about_drawn(h) -> Dictionary:
+	var words: Array[String] = []
+	var smallest := SMALLEST_TEXT * 10
+	for node in (h._hud._jobs.view as BigView).find_children("*", "Control", true, false):
+		var control := node as Control
+		if not control.is_visible_in_tree() or not (control is Label or control is Button):
+			continue
+		var text := String(control.get("text"))
+		if text == "":
+			continue
+		words.append(text)
+		smallest = mini(smallest, control.get_theme_font_size("font_size"))
+	return {"text": "\n".join(PackedStringArray(words)), "smallest": smallest}
+
+## Every column of the panel is written out, with every line of its hover that says something new.
+static func assert_columns_written_out(h, label: String) -> void:
+	var columns: Array = (h._hud._landpanel as LandPanelController).facts().get("columns", [])
+	var said := String(about_drawn(h)["text"]).to_lower()
+	var missing: Array[String] = []
+	for column: Dictionary in columns:
+		if about_section(h, Job.ABOUT_COLUMN_ID % column["id"]).is_empty():
+			missing.append(String(column["id"]))
+			continue
+		for line: String in String(column.get("tooltip", "")).split("\n", false):
+			var words := JobModelAbout.clean(line).strip_edges()
+			if words != "" and not said.contains(words.to_lower()):
+				missing.append("%s: %s" % [column["id"], words])
+	h._assert_hud("%s: all %d columns are written out with their hovers (missing %s)"
+		% [label, columns.size(), str(missing)], missing.is_empty())
+
+static func assert_well_formed(h, label: String) -> void:
+	var drawn := about_drawn(h)
+	var text := String(drawn["text"])
+	var bad: Array[String] = []
+	for mark: String in ["/turn", "⚠", "▰", "▱", "[color", "[hint", "[url", "≈", " tiles", "🐄", "⚑"]:
+		if text.contains(mark):
+			bad.append(mark)
+	h._assert_hud("%s: no `/turn`, glyph, meter or markup (%s)" % [label, str(bad)], bad.is_empty())
+	h._assert_hud("%s: nothing under 18 px (%d)" % [label, drawn["smallest"]],
+		int(drawn["smallest"]) >= SMALLEST_TEXT)

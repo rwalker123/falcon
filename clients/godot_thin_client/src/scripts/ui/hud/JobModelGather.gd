@@ -268,6 +268,9 @@ static func crop_rows(gathered: Dictionary, facts_only: bool) -> Array:
 						HudFloraVocab.FLORA_CROP_CLAUSE_LEAD)
 		var words := (J.CANNOT_SOW if sown else J.CANNOT_TEND) if not can \
 			else J.NOTHING_YET if goods.is_empty() else "%s %s" % [JobModel.goods_words(goods), J.A_TURN]
+		var ratio := float(entry_quote.get(RungQuotes.KEY_YIELD_RATIO, SourceForecast.FLORA_CROP_RATIO_NONE))
+		if can and not goods.is_empty() and ratio > SourceForecast.FLORA_CROP_RATIO_NONE:
+			words = J.CROP_AGAINST_WILD % [words, ratio]
 		rows.append({"name": String(entry.get("display_name", species)), "species": species,
 			"share": J.SHARE % int(entry.get("percent", 0)), "gives": words, "quiet": not can,
 			"price": price, "chosen": not declaring and species == String(f["species"]),

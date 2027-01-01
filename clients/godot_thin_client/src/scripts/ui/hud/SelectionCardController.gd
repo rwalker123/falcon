@@ -445,11 +445,11 @@ func apply_army_row(row: Dictionary) -> void:
 	_select_sighted((row["unit"] as Dictionary).duplicate(true))
 
 ## The key a lit sighted army carries when its hex holds a force (`ArmyTree.is_force`): the force's entries, which the drawer
-## renders as the force card in place of the single unit's. Absent for a lone unit or once a unit row of the force was opened.
+## is read as a whole force in place of the single unit. Absent for a lone unit or once a unit row of the force was opened.
 const FORCE_MEMBERS_KEY := "force_members"
 
-## Light a sighted entry: as the force card when two or more in-sight army units of its people stand on its hex, else as
-## its own card.
+## Light a sighted entry: as its whole force when two or more in-sight army units of its people stand on its hex, else as
+## itself.
 func _select_sighted(army: Dictionary, as_force: bool = true) -> void:
 	army.erase(FORCE_MEMBERS_KEY)
 	if as_force:
@@ -462,7 +462,7 @@ func _select_sighted(army: Dictionary, as_force: bool = true) -> void:
 func force_members_of(army: Dictionary) -> Array:
 	return ArmyTree.force_members(_sighted_cache, army)
 
-## A unit row of the force card: open that unit's own enemy-army card.
+## A unit row of a force: pick that unit alone.
 func open_force_unit(unit: int) -> void:
 	for variant in _sighted_cache:
 		if int((variant as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == unit:

@@ -184,6 +184,8 @@ const PATCH_SUBJECT := "patch:"
 const LAND_FORAGE := "forage"
 const NEW_PLACE := "New %s"
 const CROP := "Crop"
+## What a crop gives against gathering the same ground wild.
+const CROP_AGAINST_WILD := "%s, %.1f times as much as gathering it wild"
 const CARRY := "Carry home"
 const ONLY_PLANT := "only %s"
 const SOME_PLANTS := "%d of %d plants"
@@ -367,7 +369,7 @@ const ABOUT_PICKED := "picked"
 const ABOUT_CLIMATE := "Climate"
 const ABOUT_SIGHT := "Seen"
 const ABOUT_SIGHT_NOW := "now"
-const ABOUT_SIGHT_LAST := "last seen"
+const ABOUT_SIGHT_LAST := "earlier, not now"
 const ABOUT_LAND_WORDS := "How good to live on"
 const ABOUT_TAGS := "Features"
 const ABOUT_SITE := "Place"
@@ -387,12 +389,14 @@ const ABOUT_METER_CELLS := "[▰▱]+"
 const ABOUT_METER_FULL := "▰"
 const ABOUT_BBCODE := "\\[/?[a-z_]+[^\\]]*\\]"
 ## Marks a line wears that the new look never draws.
-const ABOUT_GLYPHS: Array[String] = ["⚠ ", "⚠", "🐄 ", "🐄", "⚑ ", "⚑", "♻ ", "♻"]
+const ABOUT_GLYPHS: Array[String] = [
+	"⚠ ", "⚠", "🐄 ", "🐄", "⚑ ", "⚑", "♻ ", "♻", "🌱 ", "🌱", "🌾 ", "🌾", "▦ ", "▦", "◎ ", "◎", "▲ ", "▲",
+	"▼ ", "▼", "🪓 ", "🪓", "🌲 ", "🌲", "⛏ ", "⛏", "▪ ", "▪"]
 ## A value this short says too little to be matched against a column's words.
 const ABOUT_SHORT := 3
 const ABOUT_PARTS := " · "
 ## `tiles` as the new look says it.
-const ABOUT_HEXES := {"tiles": "hexes", "Tiles": "Hexes", " tile": " hex", " / ": " of "}
+const ABOUT_HEXES := {"tiles": "hexes", "Tiles": "Hexes", " tile": " hex", " / ": " of ", "\u00a0/\u00a0": " of "}
 const ABOUT_JOIN := ", "
 const ABOUT_BAND_WORDS := "%d people"
 const ABOUT_ARMY_WORDS := "%s soldiers"
@@ -401,6 +405,7 @@ const ABOUT_BATTLE_WORDS := "battle"
 const ABOUT_LAND := "the land"
 ## Row keys the panel's columns already say; every other line of the card shows.
 const ABOUT_HERD_SAID: Array[String] = ["Herd"]
+const ABOUT_HARMLESS := "none"
 const ABOUT_COUNT_WORDS := "%s, %s"
 const ABOUT_RECON := "Recon"
 const ABOUT_ATTACK := "Attack"

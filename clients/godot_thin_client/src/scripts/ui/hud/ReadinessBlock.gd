@@ -3,7 +3,7 @@ extends RefCounted
 
 ## **THE READINESS BLOCK** (`docs/plan_battles.md`, "Readiness"): a 10-step gauge and its word (Fresh green, Worn amber,
 ## Battered red), the reason chips under them ("N wounded", "Tired") and, apart, warning chips ("Hungry", "Near breaking")
-## that never move the gauge. One all-`static` builder for the enemy-army card, the force card and the order of battle's unit
+## that never move the gauge. One all-`static` builder for the order of battle's unit
 ## header, so the three cannot disagree about how a Readiness reads. It holds no state and reads no wire key: the caller
 ## hands it a model.
 ##

@@ -1533,7 +1533,6 @@ const LOCAL_HUNT_YIELD_FORMAT := "≈ %s"
 # derive its own from the steady forecast, on the reasoning that a composition has no assignment yet;
 # what that actually produced was a fourth predicate disagreeing with the other three.
 const LOCAL_HUNT_OVERDRAW_NOTE := "overdraws the herd"
-const LOCAL_HUNT_OVERDRAW_SUFFIX := " — " + LOCAL_HUNT_OVERDRAW_NOTE
 
 # The FORAGE twin of the hunt overdraw suffix: a take above the patch's Sustain ceiling draws its
 # biomass down. Forage is smooth food (no whole-animal rhythm), so the preview shows a bare rate + this.

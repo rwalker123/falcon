@@ -393,6 +393,8 @@ func _building() -> void:
 		and rows.filter(func(row: Dictionary) -> bool: return bool(row["chosen"])).size() == 1)
 	h._assert_hud("…one that cannot be tended says so", rows.any(func(row: Dictionary) -> bool:
 		return String(row["gives"]) == Job.CANNOT_TEND and not bool(row["enabled"])))
+	h._assert_hud("…one that can says what it gives against gathering it wild", rows.any(func(row: Dictionary) -> bool:
+		return String(row["gives"]).ends_with("2.4 times as much as gathering it wild")))
 	var cancel: Array = _col("improve").get("links", [])
 	h._assert_hud("…and Improve offers Cancel", not cancel.is_empty() and String(cancel[0]["text"]) == Job.CANCEL)
 	await _shot("job_gather_building")

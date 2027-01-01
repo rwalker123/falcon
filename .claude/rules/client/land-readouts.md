@@ -254,70 +254,12 @@ paths:
   worker count always last, omitted entirely when empty. (The first is the FLOOR, an `f32`; the two
   are disambiguated by whether the token parses as one, which is also why a retired stance word
   cannot slip into either slot.)
-  **THE PAYOFF, BESIDE THE SHARE** (`cultivateYieldRatio` / `sowYieldRatio` → `cultivate_yield_ratio` /
-  `sow_yield_ratio`, read per rung by `_flora_entry_ratio`): a row reads `Wild Emmer 34% · 2.7×` —
-  what committing this tile to this plant yields **relative to gathering it wild**. The sim folds the
-  share AND the species' conversion rate into it through the same seams the real payout uses, so the
-  client only **formats** it (`FLORA_CROP_RATIO_CLAUSE_FORMAT`, one decimal — the question is "better or
-  worse than wild", not a second significant figure); **never do arithmetic on it here**, and note the raw
-  per-species rate is deliberately unpublished (meaningless alone, and it would put the payoff formula
-  in two places). Below `FLORA_CROP_BREAK_EVEN_RATIO` the row is **WARN-inked and fully pressable** —
-  the ratio exists to stop a bad idea being invisible, never to forbid it, so nothing is hidden,
-  clamped, sorted by or disabled on it. **`0` is the "cannot climb this rung" SENTINEL, not a number**
-  (a real ratio is never 0), so a row greyed by the climbability flags prints no ratio at all.
-  **ABOVE 1.0 IS THE NORM, so the verdict wording is keyed to 1.0 and never to an impression of the
-  numbers.** The sim's ratio once omitted `tended_regrowth_gain` and understated every Cultivate figure
-  by exactly 2× — a genuinely strong crop rendered `0.9×` over a tooltip calling it poor. Fixed sim-side;
-  best-country ratios now run 2.3–2.7×. The tooltip therefore has **three tiers**, all relative to
-  `FLORA_CROP_BREAK_EVEN_RATIO`: below it *"it loses to simply gathering here"*, at/above
-  `FLORA_CROP_STRONG_RATIO` *"strong ground for it"*, and the honest middle *"worth committing to"*.
-  Amber is now the exception rather than the rule on good ground, which is the intended read.
-  **AND THE `→ then` TERM FOLLOWS THE SELECTED CROP** (`cultivatePayoff` / `sowPayoff` →
-  `cultivate_payoff` / `sow_payoff`, carried through `SourceForecast.flora_basket_entries` and substituted by
-  `_forecast_for_selected_crop`). Without it the forecast quoted a species-BLIND patch, so committing to
-  Ground Nut displayed Wild Emmer's payoff and **the picker appeared to change nothing above it**. Same
-  units and output-multiplier convention as the forecast `payoff` it replaces, so this is a
-  **SUBSTITUTION, not a calculation** — do no arithmetic on it here. Only `payoff` is substituted; the
-  ceiling and per-worker rate still describe the PATCH, which is what caps the stepper. The picker's own
-  handler rebuilds the whole controls, so changing the crop moves the line on the same frame — pinned by
-  the `forage_crop_then_emmer` / `forage_crop_then_groundnut` pair, whose assertion is that the two
-  frames' forecast lines **differ** (`+1.35` vs `+0.45`); asserting the line merely *exists* would pass
-  against a hardcoded one. **Carrying the payoff through `SourceForecast.flora_basket_entries` is the load-bearing
-  half** — the substitution silently no-ops if the basket entry drops the field, which is exactly how it
-  first failed. **A ZERO payoff is SUBSTITUTED, not skipped** (#419): the substitution used to bail on
-  `payoff <= 0.0` and leave the *previous* crop's number standing, so picking a crop that pays no food on
-  this rung left the `→ then` line asserting food it never delivers. The case is real — a sown Field is
-  100% its crop, so a cash crop's `sow_payoff` is exactly `0` — and zero is the honest answer there.
-  **A ROW STATES EVERY ACCOUNT IT PAYS, NOT ONE** (issue #419; `.claude/rules/client/labor-ui.md` → "A
-  hunt pays TWO products" is the shared rule, and `SourceForecast.has_component` the shared gate). The
-  face is COMPOSED — `FLORA_SHARE_FORMAT` base plus a ratio clause, a hay clause and ONE CLAUSE PER
-  MATERIAL, each rendered only where its component exists (`_flora_row_face`), and the tooltip composed
-  the same way — so a tended staple reads `Wild Emmer 70% · 2.7× · 0.04 fibre` and a cash crop
-  `Flax 30% · 0.3× · 0.29 fibre`.
-  - **It was three mutually exclusive whole-row formats picked by an if/elif chain**, so a row could
-    state exactly ONE account, and the chain detected "cash crop" from the then-live
-    `trade_payoff > 0`. **Every staple carried `trade_goods_per_biomass: 0.005`**, so that test fired on
-    all 27 of them and printed every crop as trade-only — `Wild Emmer 39% · 0.4 trade`, with the ratio the rung exists to compare
-    nowhere on the row. There is deliberately **no `role` on the wire and no threshold**: the components
-    self-route, which is the client twin of the sim's own "the vector is the behaviour, the role is a
-    display tag never branched on" (`flora_config.rs`). A payoff being non-zero says an account is
-    *paid*, never which account *dominates*.
-  - **THE NON-FOOD PAYOFFS ARE PER RUNG** — `_flora_entry_fodder_payoff` /
-    `_flora_entry_material_payoff` take the `policy` and read `cultivate_*` or `sow_*`, exactly as
-    `_flora_entry_ratio` already did. They read `sow_*` unconditionally before, so the Cultivate row
-    quoted a *sown Field's* number. The tooltips name the rung's own noun (`FLORA_CROP_RUNG_NOUNS`) for
-    the same reason.
-  - **TWO decimals on the absolute accounts, one on the ratio.** The ratio's single decimal is the
-    deliberate "no second significant figure" choice; the non-food clauses are absolute rates spanning
-    two orders of magnitude within one basket (0.04 fibre for a tended grain's volunteers beside 1.08
-    for a sown cotton Field on the same ground), and one decimal flattens the small end to `0.0` and
-    loses exactly the comparison the row exists for. It is also `SourceForecast.picker_products`'
-    precision.
-  - **A cash crop's food ratio is a WARN-inked LOSS at rung 2, and must not be exempted.** The old chain
-    let a non-food payoff suppress the food verdict entirely; but rung 2 *weeds* rather than replaces,
-    so a tended cotton patch really does keep paying its volunteers' calories at a rate below gathering
-    the tile wild. That surrendered calorie is the cost its material clause is the benefit of — the
-    land-use tension, rendered.
+  **EACH CROP'S PAYOFF IS PER RUNG AND PER ACCOUNT** — `_flora_entry_payoff`, `_flora_entry_fodder_payoff` and
+  `_flora_entry_material_payoff` take the rung and read its `cultivate_*` or `sow_*` figures off the basket entry
+  (`SourceForecast.flora_basket_entries` must carry them). They are the sim's own numbers: do no arithmetic on them,
+  never total the materials, and render a component only where it exists (`SourceForecast.has_component`). A zero
+  payoff is an answer (a sown cash crop pays no food), so it is said, never skipped.
+
   ### THE PATCH'S OWN MATERIAL RATES ARE A DIFFERENT QUESTION FROM THE PICKER'S
 
   Two surfaces on this card quote a plant's materials and they answer different questions. Confusing

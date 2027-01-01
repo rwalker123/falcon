@@ -8,19 +8,29 @@ extends RefCounted
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
 const EXPECTED_CHECKPOINTS := 30
 
+const Readout := preload("res://tools/ui_preview/readouts.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
+const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
+const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
+const StoryFx := preload("res://tools/ui_preview/chapters/camp_story_fixtures.gd")
+const LandReadouts := preload("res://tools/ui_preview/chapters/land_readouts.gd")
+const LogisticsStores := preload("res://tools/ui_preview/chapters/logistics_stores.gd")
 const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
 const TURN := 40
 const HEIGHT := 31
 const RIVAL_UNIT := 990
 const RIVAL_NAME := "Reed Spears"
+const HEX := Vector2i(66, 10)
+const PARTY_ENTITY := 7001
+const FOREIGN_ENTITY := 9100
+const FOREIGN_FACTION := 1
+const BUILT_RUNG_METER := 1.0
+
 const SMALL_CANVAS := Vector2i(1280, 800)
 const WIDE_CANVAS := Vector2i(3840, 1050)
-## Nothing in the new look is smaller.
-const SMALLEST_TEXT := 18
 
 var h
 
@@ -42,6 +52,14 @@ func run(harness) -> void:
 	await _herd(band)
 	await _own_band()
 	await _rival()
+	await _parties()
+	await _foreign_band()
+	await _our_army()
+	await _fogged(band)
+	await _battle(band)
+	await _pen(band)
+	await _planted(band)
+	await _road_and_store(band)
 	_hover_height(band)
 	await _ways_out(band)
 
@@ -109,50 +127,6 @@ func _rows(id: String) -> Dictionary:
 	return out
 
 
-## Every word the view draws, and the smallest of them.
-func _drawn() -> Dictionary:
-	var words: Array[String] = []
-	var smallest := SMALLEST_TEXT * 10
-	for node in _view().find_children("*", "Control", true, false):
-		var control := node as Control
-		if not control.is_visible_in_tree() or not (control is Label or control is Button):
-			continue
-		var text := String(control.get("text"))
-		if text == "":
-			continue
-		words.append(text)
-		smallest = mini(smallest, control.get_theme_font_size("font_size"))
-	return {"text": "\n".join(PackedStringArray(words)), "smallest": smallest}
-
-
-## Every column of the panel is written out, with every line of its hover that says something new.
-func _columns_written_out(label: String) -> void:
-	var columns: Array = (h._hud._landpanel as LandPanelController).facts().get("columns", [])
-	var said := String(_drawn()["text"]).to_lower()
-	var missing: Array[String] = []
-	for column: Dictionary in columns:
-		if _section(Job.ABOUT_COLUMN_ID % column["id"]).is_empty():
-			missing.append(String(column["id"]))
-			continue
-		for line: String in String(column.get("tooltip", "")).split("\n", false):
-			var words := JobModelAbout.clean(line).strip_edges()
-			if words != "" and not said.contains(words.to_lower()):
-				missing.append("%s: %s" % [column["id"], words])
-	h._assert_hud("%s: all %d columns are written out with their hovers (missing %s)"
-		% [label, columns.size(), str(missing)], missing.is_empty())
-
-
-func _well_formed(label: String) -> void:
-	var drawn := _drawn()
-	var text := String(drawn["text"])
-	var bad: Array[String] = []
-	for mark: String in ["/turn", "⚠", "▰", "▱", "[color", "[hint", "[url", "≈", " tiles", "🐄", "⚑"]:
-		if text.contains(mark):
-			bad.append(mark)
-	h._assert_hud("%s: no `/turn`, glyph, meter or markup (%s)" % [label, str(bad)], bad.is_empty())
-	h._assert_hud("%s: nothing under 18 px (%d)" % [label, drawn["smallest"]], int(drawn["smallest"]) >= SMALLEST_TEXT)
-
-
 # ---- the states ----------------------------------------------------------------
 
 func _ground(band: Dictionary) -> void:
@@ -176,8 +150,8 @@ func _ground(band: Dictionary) -> void:
 	var here := _rows(Job.SECTION_HERE)
 	h._assert_hud("…and the hex's things, the ground marked picked (%s)" % str(here),
 		here.size() == 3 and here.values().any(func(v: String) -> bool: return v.ends_with("picked")))
-	_columns_written_out("ground")
-	_well_formed("ground")
+	Readout.assert_columns_written_out(h, "ground")
+	Readout.assert_well_formed(h, "ground")
 	await h._save("about_land")
 	var odd := JobModelAbout.line_rows(["Moon dust: 3 tiles ⚠"], {}, [], [], "")
 	h._assert_hud("a line nobody mapped shows, in the new look's words (%s)" % str(odd),
@@ -189,8 +163,11 @@ func _herd(band: Dictionary) -> void:
 	await _open()
 	h._assert_hud("a herd's big view says `The herd` (%s)" % _section(Job.SECTION_ABOUT).get("title", ""),
 		_section(Job.SECTION_ABOUT).get("title", "") == "The herd")
-	_columns_written_out("herd")
-	_well_formed("herd")
+	var rows := _rows(Job.SECTION_ABOUT)
+	h._assert_hud("a herd that can hurt nobody says so in one row (%s)" % str(rows),
+		rows.get("Danger", "") == Job.ABOUT_HARMLESS and not rows.has("Attack") and not rows.has("Aggressive"))
+	Readout.assert_columns_written_out(h, "herd")
+	Readout.assert_well_formed(h, "herd")
 	await h._save("about_herd")
 
 
@@ -202,8 +179,8 @@ func _own_band() -> void:
 	await _open()
 	h._assert_hud("a band of ours opens on its panel's columns", h._hud._jobs.is_about()
 		and _model()["sections"].any(func(s: Dictionary) -> bool: return s[Job.KIND] == Job.S_COLUMN))
-	_columns_written_out("band")
-	_well_formed("band")
+	Readout.assert_columns_written_out(h, "band")
+	Readout.assert_well_formed(h, "band")
 	await h._save("about_band")
 
 
@@ -226,8 +203,8 @@ func _rival() -> void:
 	h._assert_hud("…and its orders, what is not learned said as such",
 		rows.get("Stance", "") == "40% defence" and rows.get("Front line", "") == "unknown")
 	h._assert_hud("…and what recon and attack do", rows.has("Recon") and rows.has("Attack"))
-	_columns_written_out("rival army")
-	_well_formed("rival army")
+	Readout.assert_columns_written_out(h, "rival army")
+	Readout.assert_well_formed(h, "rival army")
 	await h._save("about_army")
 	for size: Vector2i in [SMALL_CANVAS, WIDE_CANVAS]:
 		h._canvas_size = size
@@ -236,6 +213,176 @@ func _rival() -> void:
 		await h._save("about_army_%dx%d" % [size.x, size.y])
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._ensure_canvas()
+
+
+## Open the big view on what is picked, hold it to the two shared claims and save it as `about_<state>`.
+func _about(state: String) -> void:
+	await _open()
+	h._assert_hud("%s: the big view opens on it" % state, h._hud._jobs.is_about() and _view().visible)
+	Readout.assert_columns_written_out(h, state)
+	Readout.assert_well_formed(h, state)
+	await h._save("about_" + state)
+
+
+func _here_tile(unit: Dictionary) -> Dictionary:
+	var tile := BaseFx.food_tile_fixture()
+	tile["x"] = HEX.x
+	tile["y"] = HEX.y
+	tile["units"] = [unit.duplicate(true)]
+	tile["herds"] = []
+	return tile
+
+
+## A party out on its errand, and one waiting to be told what next.
+func _parties() -> void:
+	for phase: String in ["outbound", "awaiting"]:
+		var party: Dictionary = BandFx.expedition_fixture()
+		party["current_x"] = HEX.x
+		party["current_y"] = HEX.y
+		party["expedition_phase"] = phase
+		h._hud.update_band_alerts([party])
+		await _pick(_here_tile(party), "unit", PARTY_ENTITY)
+		await _about("party" if phase == "outbound" else "party_awaiting")
+		h._assert_hud("…its mission, phase and provisions said once (%s)" % str(_rows(Job.SECTION_ABOUT)),
+			not _rows(Job.SECTION_ABOUT).keys().any(func(name: String) -> bool:
+				return name in ["Mission", "Phase", "Provisions"]))
+	h._assert_hud("a party waiting for orders is told so (%s)" % _view_words(),
+		_view_words().contains(HudExpeditionVocab.EXPEDITION_AWAITING_CALLOUT))
+	h._hud.update_band_alerts([])
+
+
+func _view_words() -> String:
+	return String(Readout.about_drawn(h)["text"])
+
+
+func _foreign_band() -> void:
+	var band: Dictionary = BandFx.with_band_id(BandFx.band_fixture())
+	band["entity"] = FOREIGN_ENTITY
+	band["faction"] = FOREIGN_FACTION
+	band["current_x"] = HEX.x
+	band["current_y"] = HEX.y
+	await _pick(_here_tile(band), "unit", FOREIGN_ENTITY)
+	await _about("foreign_band")
+
+
+func _our_army() -> void:
+	var camp: Dictionary = StoryFx.camp()
+	camp["current_x"] = HEX.x
+	camp["current_y"] = HEX.y
+	var units: Array = StoryFx.units(int(camp["band_id"]), StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false,
+		"home")
+	for unit: Dictionary in units:
+		unit["x"] = HEX.x
+		unit["y"] = HEX.y
+	h._hud.update_band_alerts([camp])
+	h._hud.update_army(units)
+	h._hud.release_selection()
+	h._show_tile(_here_tile(camp))
+	await h._settle()
+	h._hud._selectioncard.light_own_army()
+	h._hud._selectioncard.subject_changed.emit()
+	await h._settle()
+	h._assert_hud("our own army is the pick",
+		String(h._hud._selection.army().get("side", "")) == HudArmyVocab.SIDE_OWN)
+	await _about("own_army")
+	h._assert_hud("our army's heading and columns are not repeated as rows",
+		_section(Job.SECTION_ABOUT).is_empty())
+	h._hud.update_army([])
+	h._hud.update_band_alerts([])
+
+
+## Ground nobody has seen, and ground remembered with what stood on it.
+func _fogged(band: Dictionary) -> void:
+	await _pick({"x": HEX.x, "y": HEX.y, "visibility_state": "unexplored"}, "land", null)
+	await _about("unexplored")
+	h._assert_hud("ground nobody has seen is not said to have been seen (%s)" % str(_rows(Job.SECTION_ABOUT)),
+		not _rows(Job.SECTION_ABOUT).has("Seen"))
+	var tile := _tile(band)
+	tile["x"] = HEX.x
+	tile["y"] = HEX.y
+	tile["visibility_state"] = "discovered"
+	tile["units"] = []
+	tile["herds"] = []
+	await _pick(tile, "land", null)
+	await _about("remembered")
+	h._assert_hud("remembered ground says its stocks once, as the columns do (%s)" % str(_rows(Job.SECTION_ABOUT)),
+		not _rows(Job.SECTION_ABOUT).has("Foraging") and not _rows(Job.SECTION_ABOUT).has("Grazing"))
+
+
+func _battle(band: Dictionary) -> void:
+	h._hud.battles().update_battles([BattleFx.onlooker_field_battle(HEX.x, HEX.y)])
+	h._hud.release_selection()
+	var tile := _tile(band)
+	tile["units"] = []
+	tile["herds"] = []
+	h._show_tile(tile)
+	await h._settle()
+	var battles: Array = h._hud._selectioncard.battles_here()
+	h._assert_hud("a battle stands on the hex (%d)" % battles.size(), not battles.is_empty())
+	if not battles.is_empty():
+		h._hud._selectioncard.choose_name("battle", battles[0])
+		await h._settle()
+		await h._settle()
+		h._hud.battles().close_battle_panel()
+		await h._settle()
+		await _about("battle")
+	h._hud.battles().update_battles([])
+
+
+func _pen(band: Dictionary) -> void:
+	var herd: Dictionary = HerdFx.starving_pen_herd_fixture()
+	var tile := _tile(band)
+	tile["herds"] = [herd]
+	tile["units"] = []
+	await _pick(tile, "herd", String(herd["id"]))
+	await _about("pen")
+
+
+## A patch planted and worked.
+func _planted(band: Dictionary) -> void:
+	var tile: Dictionary = ForageFx.field_tile_fixture()
+	var worked := band.duplicate(true)
+	worked["current_x"] = int(tile["x"])
+	worked["current_y"] = int(tile["y"])
+	worked["labor_assignments"] = [{"kind": "forage", "target_x": int(tile["x"]), "target_y": int(tile["y"]),
+		"workers": 4}]
+	h._hud.update_band_alerts([worked])
+	tile["units"] = [worked]
+	await _pick(tile, "land", null)
+	await _about("planted_patch")
+	h._assert_hud("a rung row does not open with its own name (%s)" % str(_rows(Job.SECTION_ABOUT)),
+		_rows(Job.SECTION_ABOUT).get("Farm", "") == "100%")
+	h._hud.update_band_alerts([band])
+
+
+func _road_and_store(band: Dictionary) -> void:
+	var land: Variant = LandReadouts.new()
+	land.h = h
+	var stores: Variant = LogisticsStores.new()
+	stores.h = h
+	h._hud.update_ladder_rungs(stores._catalog())
+	h._hud.update_ladder_branches([
+		{"branch": LogisticsStores.STORE_BRANCH, "area": "food", "source_kind": "tile", "label": "Goods stores"}])
+	h._hud.update_intensification([{"faction": 0, "knowledges": {LogisticsStores.STORAGE: 1.0}}])
+	h._hud.update_route_rungs(land._route_rung_catalog())
+	var road: Dictionary = land._road_fixture(HudRouteVocab.RUNG_KEY_DIRT_ROAD, BUILT_RUNG_METER,
+		land.ROAD_DEMAND_DIRT, 0.0, land.ROAD_WANTS_DIRT, 6, true, land.ROAD_FRICTION_DIRT, land.ROAD_LINK_DIRT)
+	var tile: Dictionary = land._road_tile_fixture(road)
+	h._hud._band_labor.set_roads([road])
+	h._hud.update_tile_improvements([{"tile_x": int(tile["x"]), "tile_y": int(tile["y"]), "branch": "goods_stores",
+		"current_rung": "goods_stores:storehouse", "is_queued": false, "build_turns_remaining": -1,
+		"builders_staffed": 0, "builders_cap": 0, "upkeep_workers_needed": 3, "stores_goods": true,
+		"store_capacity": 200.0, "stored_weight": 62.0, "stored_food": 0.0, "stored_goods": [],
+		"has_store_owner": false, "store_owner_band": 0, "store_in_reach": true, "store_spoiled": 0.0,
+		"own_people": true, "turns_until_lost": -1, "store_life_left": 0.9, "has_owner_tribe": false,
+		"owner_tribe": 0, "open_to_people": false, "store_goals": []}])
+	await _pick(tile, "land", null)
+	await _about("road_and_store")
+	h._assert_hud("the hex's road and store are both said (%s)" % _view_words(),
+		_view_words().contains("Dirt road") and _view_words().contains("Storehouse"))
+	h._hud._jobs.close()
+	h._hud._band_labor.set_roads([])
+	h._hud.update_tile_improvements([])
 
 
 ## The hover card says the height, beside the temperature.

@@ -2843,7 +2843,7 @@ func _open_gates_card_at(tile_info: Dictionary) -> void:
     _camp_story.open_gates_at(int(tile_info.get("x", -1)), int(tile_info.get("y", -1)))
 
 ## **"SEE THEIR ARMY ›"** on the warning and at-the-gates cards: put the map's selection on the army's hex, then light
-## the SAME read-only enemy-army card the tile card's army row opens.
+## the SAME selection the panel's army name makes.
 func show_sighted_army(army: Dictionary) -> void:
     # The army is shown on the map, and the panel gives way to a stage screen: the asking card goes to
     # the orb's list first.

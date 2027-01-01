@@ -9,6 +9,7 @@ extends RefCounted
 ## drawn BELOW the event strip, the refusal hint at the cursor (never a feed event), a pick that takes a
 ## sighted army (the `unit=` form) and refuses a last-seen ghost, and an assembling own unit and army.
 
+const Readout := preload("res://tools/ui_preview/readouts.gd")
 const EXPECTED_CHECKPOINTS := 31
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
@@ -243,24 +244,22 @@ func _assembling() -> void:
 	h._hud.update_sighted_armies(_sighted())
 	h._hud.show_tile_selection(_tile(CAMP_TILE))
 	await h._settle()
-	var card := _card_text()
-	h._assert_hud("assembling: the army card says 'Raising an army' at the camp (got '%s')" % card,
+	var card: String = await _card_text()
+	h._assert_hud("assembling: the big view says 'Raising an army' at the camp (got '%s')" % card,
 		card.contains("Riverfolk") and card.contains(HudArmyVocab.ENEMY_STATUS_RAISING)
 		and card.contains("at %s" % CAMP_NAME) and not card.contains("heading"))
 	await h._save("assembling_sighted_army")
 	h._hud.show_tile_selection(_tile(Vector2i(24, 11)))
 	await h._settle()
-	card = _card_text()
-	h._assert_hud("assembling: with no known band the card names the hex (got '%s')" % card,
+	card = await _card_text()
+	h._assert_hud("assembling: with no known band the big view names the hex (got '%s')" % card,
 		card.contains("Marshfolk") and card.contains(HudArmyVocab.ENEMY_STATUS_RAISING) and card.contains("at (24, 11)"))
 	h._hud._band_labor.set_foreign_bands([])
 	await h._settle()
 
+## What the big view says of the lit army, every drawn word.
 func _card_text() -> String:
-	var card: Node = h._hud.find_child("EnemyArmyCard", true, false)
-	if card == null or not (card as Control).is_visible_in_tree():
-		return ""
-	var parts: Array[String] = []
-	for node in card.find_children("*", "Label", true, false):
-		parts.append((node as Label).text)
-	return " | ".join(parts)
+	await Readout.open_about(h)
+	var words := String(Readout.about_drawn(h)["text"])
+	await Readout.close_about(h)
+	return words

@@ -342,7 +342,7 @@ func _names(facts: Dictionary) -> Array:
 		else:
 			open_unit = int(_selection.army().get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
 			out.append(_name_entry(String(facts.get("heading", "")), "army", row, true))
-			out.append(_name_entry(ForceCard.title_of(members), "army", row, false))
+			out.append(_name_entry(ArmyTree.force_title(members), "army", row, false))
 		for member: Dictionary in members:
 			var number := int(member.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
 			if number != open_unit:
@@ -851,7 +851,10 @@ func _road_columns(tile: Dictionary) -> Array:
 			keeper = _band_labor.band_label_for_id(HudRouteVocab.keeper_band_id_of(road))
 		var note := HudRouteVocab.progress_clause(road,
 			HudRouteVocab.is_queued(road, _band_labor.road_queue_tiles()))
-		var tip_lines: Array[String] = [HudRouteVocab.bonus_tooltip(road), HudRouteVocab.upkeep_value(road, keeper),
+		var kept := HudRouteVocab.upkeep_value(road, keeper)
+		if kept != "":
+			kept = "%s %s" % [HudJobVocabRef.KEPT_BY, kept]
+		var tip_lines: Array[String] = [HudRouteVocab.bonus_tooltip(road), kept,
 			HudRouteVocab.reverting_value(road)]
 		out.append(LandPanelModel.column("road:%d" % index,
 			HudRouteVocab.rung_label(HudRouteVocab.rung_of(road)), {
@@ -1010,8 +1013,8 @@ func _army_facts(army: Dictionary) -> Dictionary:
 		verbs.append(_verb(V.ATTACK, {V.ACTION: V.ACT_ATTACK, "unit": unit}))
 		if not scouts:
 			var recon := _drawer.recon_of(lead, unit)
-			var following := bool(recon.get(EnemyArmyCard.RECON_FOLLOWING_KEY, false))
-			var free := bool(recon.get(EnemyArmyCard.RECON_FREE_KEY, true))
+			var following := bool(recon.get(HudArmyVocab.RECON_FOLLOWING_KEY, false))
+			var free := bool(recon.get(HudArmyVocab.RECON_FREE_KEY, true))
 			if following:
 				verbs.append(_verb(HudArmyVocab.ENEMY_BUTTON_RECALL,
 					{V.ACTION: V.ACT_RECON_RECALL, "unit": unit}))
@@ -1019,7 +1022,7 @@ func _army_facts(army: Dictionary) -> Dictionary:
 				verbs.append(_verb(HudArmyVocab.ENEMY_BUTTON_RECON, {V.ACTION: V.ACT_RECON, "unit": unit}, free,
 					HudArmyVocab.ENEMY_BUTTON_RECON_NONE_FREE))
 	return {"kind": V.KIND_FORCE if is_force else V.KIND_RIVAL,
-		"heading": ForceCard.title_of(members) if is_force else String(army.get(HudArmyVocab.SIGHTED_NAME_KEY, "")),
+		"heading": ArmyTree.force_title(members) if is_force else String(army.get(HudArmyVocab.SIGHTED_NAME_KEY, "")),
 		"quiet": ([_quiet(V.AT_WAR, LookStyle.Tone.DANGER)] if _band_labor.warn_off().is_hostile(
 			int(lead.get("faction", HudConst.NO_FACTION_ID))) else [])
 			+ [_quiet(String(status["text"]) if tone == LookStyle.Tone.DANGER
@@ -1081,6 +1084,7 @@ func _sighted_columns(units: Array, camp: Dictionary, turn: int) -> Array:
 			"note": V.WOUNDED if wounded else "", "keep_bar_row": true}))
 	var in_sight := bool(lead.get("in_sight", true))
 	columns.append(LandPanelModel.column("sure", V.HOW_SURE, {
+		"tooltip": HudArmyVocab.SIGHTED_CARD_CERTAINTY_TOOLTIP,
 		"pips": {"filled": roundi(clampf(certainty, 0.0, 1.0) * LookStyle.PIP_COUNT), "count": LookStyle.PIP_COUNT},
 		"note": V.SEEN_NOW if in_sight else V.SEEN % seen}))
 	return columns

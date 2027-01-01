@@ -47,7 +47,7 @@ signal answers_changed(rows: Array)
 signal end_turn_caption_changed(text: String)
 ## The map's threatened camps, arrows, flags and battlefield marks changed.
 signal map_story_changed(story: Dictionary)
-## "See their army ›" on either card: the sighted entry whose enemy-army card the HUD opens.
+## "See their army ›" on either card: the sighted entry the HUD picks.
 signal see_army_requested(army: Dictionary)
 
 var _host: Node = null
@@ -585,7 +585,7 @@ func _show_threat(id: String, model: Dictionary) -> void:
 	if held:
 		_stage.refit_surface(id)
 
-# ---- the enemy-army card's camp and recon (the same sources the warning and gates cards read) ----------------------
+# ---- a sighted army's camp and recon (the same sources the warning and gates cards read) ---------------------------
 
 ## Our camp this army closes on or stands at the gates of, with our soldiers there -- the figure the At the gates card's
 ## "You: N soldiers" starts from: `{name, soldiers}`, `{}` when it is neither closing on one of our camps nor at its gates.
@@ -624,7 +624,7 @@ func recon_free(army: Dictionary) -> bool:
 	var band := _recon_band(army)
 	return not band.is_empty() and _spare_of(band) > 0
 
-## "Send recon" on the enemy-army card: exactly what the warning card's button issues. The answer is recorded only when
+## "Send recon" on a sighted army: exactly what the warning card's button issues. The answer is recorded only when
 ## the army is closing on a camp (the warning card's own subject).
 func send_recon(army: Dictionary) -> void:
 	var band := _recon_band(army)
@@ -645,7 +645,7 @@ func send_recon(army: Dictionary) -> void:
 	if closing:
 		_record_answer(HudStageVocab.ID_CAMP_WARNING, unit, HudCampStoryVocab.CHOICE_RECON, HudCampStoryVocab.SCOUTS_TEXT)
 
-## "Recall recon" on the enemy-army card: the warning card's Change undo, which recalls every party following the army.
+## "Recall recon" on a sighted army: the warning card's Change undo, which recalls every party following the army.
 func recall_recon(unit: int) -> void:
 	_undo_warning(HudCampStoryVocab.CHOICE_RECON, unit)
 	if _previous_choice(HudStageVocab.ID_CAMP_WARNING, unit) == HudCampStoryVocab.CHOICE_RECON:

@@ -307,11 +307,6 @@ const FLORA_CROP_STRONG_TOOLTIP_FORMAT := "%s: %.1f× wild gathering · strong"
 # use, which is what keeps the two surfaces quoting one plant identically; the clauses below append to
 # it. A row with no account at all IS that bare base.
 #
-# The RATIO clause — `cultivate_yield_ratio` / `sow_yield_ratio`, what committing this tile to this
-# plant yields RELATIVE to gathering it wild. The sim folds the share AND the species' conversion rate
-# into it, so the client only formats. ONE decimal, because the decision is "better or worse than
-# wild", not a second significant figure.
-const FLORA_CROP_RATIO_CLAUSE_FORMAT := " · %.1f×"
 
 # The NON-FOOD clauses — absolute per-turn rates, so TWO decimals: unlike the ratio these span two
 # orders of magnitude across one basket (a staple's incidental 0.03 fibre beside cotton's 0.29 on the
@@ -375,22 +370,6 @@ const FLORA_CROP_FODDER_TOOLTIP_FORMAT := "%s: +%.2f fodder/turn · not food"
 # because that is the concrete difference the arc bought: a material is worked at a bench into
 # something, where a trade good only ever sat in a pile nothing could read.
 const FLORA_CROP_MATERIAL_TOOLTIP_FORMAT := "%s: +%.2f %s/turn · not food"
-
-# The rung's noun for the tooltips above, keyed by the composing policy. A payoff quoted on the
-# Cultivate rung describes A TENDED PATCH; only the Sow rung describes a sown field.
-const FLORA_CROP_RUNG_NOUNS := {
-    HudConst.LABOR_POLICY_CULTIVATE: "a tended patch",
-    HudConst.LABOR_POLICY_SOW: "a sown field",
-}
-
-# The fallback noun for a policy absent from the table above — the rungs that commit nothing quote no
-# payoff at all, so this is defensive rather than reachable.
-#
-# **IT SAYS `this ground` BECAUSE `rung` IS OURS AND NOT THE PLAYER'S.** The word is exact internally
-# and appears on no control, in no tutorial and in no other sentence a player reads; the two entries
-# above it already name what the player sees (*a tended patch*, *a sown field*), and a fallback in a
-# private vocabulary would be the one place the ladder's jargon leaked into a tooltip.
-const FLORA_CROP_RUNG_NOUN_FALLBACK := "this ground"
 
 # The break-even: at or above this, committing beats gathering wild; below it the rung is a LOSS and
 # the row is inked as one — while staying fully pressable, because a marginal crop is a legal bad idea

@@ -18,6 +18,8 @@ static func about(data: Dictionary) -> Dictionary:
 	var panel: Dictionary = data["panel"]
 	var sections: Array = []
 	var said_text := ""
+	for quiet: Dictionary in panel.get("quiet", []):
+		said_text += "\n" + String(quiet["text"])
 	for column: Dictionary in panel.get("columns", []):
 		var section := _column(column)
 		said_text += "\n" + _section_text(section)
@@ -26,7 +28,7 @@ static func about(data: Dictionary) -> Dictionary:
 	var kind := String(panel.get("kind", ""))
 	var rows: Array = (data.get("facts", []) as Array).duplicate()
 	rows.append_array(line_rows(data.get("lines", []), data.get("tips", {}), data.get("said", []),
-		data.get("plant_lines", []), said_text.to_lower()))
+		data.get("plant_lines", []), _bare(said_text)))
 	if not rows.is_empty():
 		sections.append(_facts(J.SECTION_ABOUT, String(J.ABOUT_TITLES.get(kind, J.ABOUT_TITLES["land"])), rows))
 	var plants: Array = data.get("plants", [])
@@ -77,7 +79,7 @@ static func _column(column: Dictionary) -> Dictionary:
 		links.append({"word": String(link["text"]), "action": link["action"],
 			"tooltip": clean(String(link.get("tooltip", "")))})
 	return {J.KIND: J.S_COLUMN, J.ID: J.ABOUT_COLUMN_ID % column["id"], J.SIDE: SIDE_LEFT,
-		"title": String(column.get("name", "")), "action": column.get("name_action", {}),
+		"title": _first_upper(String(column.get("name", ""))), "action": column.get("name_action", {}),
 		"figure": figure, "figure_tone": column.get("figure_tone", LookStyle.Tone.INK), "words": clean(side),
 		"side_tone": column.get("side_tone", column.get("tail_tone", LookStyle.Tone.INK))
 			if tail == "" else column.get("tail_tone", LookStyle.Tone.INK),
@@ -112,8 +114,10 @@ static func line_rows(lines: Array, tips: Dictionary, said: Array, plant_lines: 
 		if skipped or value == "" or _said(value, said_text):
 			continue
 		var name := clean(key)
-		if name != "":
-			name = name[0].to_upper() + name.substr(1)
+		name = _first_upper(name)
+		# A value that opens with its own row's name says it twice.
+		if name != "" and value.to_lower().begins_with(name.to_lower() + " "):
+			value = value.substr(name.length()).strip_edges()
 		var out := row(name, value, clean(String(tips.get(key, ""))))
 		if line.contains(HudSelectionVocab.RUNG_HAZARD_GLYPH):
 			out["tone"] = LookStyle.Tone.DANGER
@@ -126,12 +130,25 @@ static func _said(value: String, said_text: String) -> bool:
 	if value.length() <= J.ABOUT_SHORT:
 		return false
 	for part: String in value.replace(J.ABOUT_JOIN, J.ABOUT_PARTS).split(J.ABOUT_PARTS, false):
-		var at := said_text.find(part.to_lower())
-		while at >= 0 and not _stands_alone(said_text, at, part.length()):
-			at = said_text.find(part.to_lower(), at + 1)
+		var words := _bare(part)
+		var at := said_text.find(words)
+		while at >= 0 and not _stands_alone(said_text, at, words.length()):
+			at = said_text.find(words, at + 1)
 		if at < 0:
 			return false
 	return true
+
+
+## As the two sides are matched: small letters, no brackets, one space between words.
+static func _bare(text: String) -> String:
+	var out := text.to_lower().replace("(", " ").replace(")", " ")
+	while out.contains("  "):
+		out = out.replace("  ", " ")
+	return out.strip_edges()
+
+
+static func _first_upper(text: String) -> String:
+	return text if text == "" else text[0].to_upper() + text.substr(1)
 
 
 ## Not a piece of a longer word or number (`1 hex` in `11 hexes`).

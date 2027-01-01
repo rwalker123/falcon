@@ -40,8 +40,12 @@ func gather(facts: Dictionary, names: Array, climate: Callable) -> Dictionary:
 				V.BUILD]
 			if not (card["plant_lines"] as Array).is_empty() and lines.has(card["plant_lines"][0]):
 				plants = _plants(tile)
+			# A remembered hex's stocks are the columns' "up to" and nothing more.
+			if _card.tile_contents_unseen(tile):
+				said += [HudFloraVocab.FORAGING_KEY, HudFloraVocab.GRAZING_KEY]
 		HudSelectionState.SUBJECT_HERD:
 			said = J.ABOUT_HERD_SAID
+			lines = _danger_lines(lines, _selection.herd())
 		HudSelectionState.SUBJECT_UNIT:
 			if String(_selection.unit().get("expedition_phase", "")) == HudExpeditionVocab.EXPEDITION_PHASE_AWAITING:
 				rows.append(JobModelAbout.row("", HudExpeditionVocab.EXPEDITION_AWAITING_CALLOUT))
@@ -49,6 +53,9 @@ func gather(facts: Dictionary, names: Array, climate: Callable) -> Dictionary:
 			var army := _selection.army()
 			if String(army.get("side", "")) == HudArmyVocab.SIDE_OWN:
 				lines = HudArmyVocab.own_card_lines(army)
+				# The heading, the quiet words and the columns say every one of these.
+				said = [HudArmyVocab.SIGHTED_CARD_NAME_KEY, HudArmyVocab.SIGHTED_CARD_WARRIORS_KEY,
+					HudArmyVocab.OWN_CARD_UNITS_KEY, HudArmyVocab.SIGHTED_CARD_STATUS_KEY]
 			else:
 				var members: Array = army.get(SelectionCardController.FORCE_MEMBERS_KEY, [])
 				var is_force := ArmyTree.is_force(members)
@@ -73,6 +80,9 @@ func _ground_rows(tile: Dictionary, climate: Callable) -> Array:
 			if tip != "":
 				tone = LookStyle.Tone.DANGER
 		elif key == "sight":
+			# Ground nobody has seen was never last seen; its own sentence below says so.
+			if String(tile.get("visibility_state", "")) == HudConst.VISIBILITY_UNEXPLORED:
+				continue
 			words = J.ABOUT_SIGHT_NOW if String(tile.get("visibility_state", "")) == HudConst.VISIBILITY_ACTIVE \
 				else J.ABOUT_SIGHT_LAST
 		rows.append(JobModelAbout.row(String(J.ABOUT_CHIPS.get(key, key.capitalize())), words, tip, {}, tone))
@@ -83,6 +93,22 @@ func _ground_rows(tile: Dictionary, climate: Callable) -> Array:
 		elif _selection.roster_units().is_empty() and _selection.roster_herds().is_empty():
 			rows.append(JobModelAbout.row("", HudConst.OCCUPANTS_UNKNOWN_REMEMBERED))
 	return rows
+
+
+## A herd that can hurt nobody says so once, not as a row of noughts for each part of its danger.
+func _danger_lines(lines: Array, herd: Dictionary) -> Array:
+	for part: String in ["attack", "ferocity", "aggression"]:
+		if float(herd.get(part, 0.0)) > 0.0:
+			return lines
+	var parts := [DetailFormat.DANGER_ATTACK_ROW, DetailFormat.DANGER_FEROCITY_ROW, DetailFormat.DANGER_AGGRESSION_ROW]
+	var out: Array = []
+	for line: String in lines:
+		var key := line.get_slice(DetailFormat.DETAIL_KV_SEPARATOR, 0).strip_edges()
+		if key == DetailFormat.DANGER_DERIVED_ROW:
+			out.append(key + DetailFormat.DETAIL_KV_SEPARATOR + J.ABOUT_HARMLESS)
+		elif not parts.has(key):
+			out.append(line)
+	return out
 
 
 func _plants(tile: Dictionary) -> Array:
@@ -134,19 +160,13 @@ func _readiness_row(known: bool, word: String, wounded: int, tired: bool, seen: 
 	return JobModelAbout.row(J.ABOUT_READINESS, said, "\n".join(PackedStringArray(tips)))
 
 
-func _strength_rows(known: bool, low: int, high: int, camp: Dictionary) -> Array:
+## The Strength in words. Ours against it is the column's note.
+func _strength_rows(known: bool, low: int, high: int) -> Array:
 	if not known:
 		return [JobModelAbout.row(J.ABOUT_STRENGTH, HudArmyVocab.ENEMY_STRENGTH_UNKNOWN,
 			HudArmyVocab.ENEMY_STRENGTH_HINT_FORMAT % HudArmyVocab.intel_weapons_tiles)]
-	var camp_name := String(camp.get(HudArmyVocab.ENEMY_RECON_NAME_KEY, ""))
-	var mine := int(camp.get(HudArmyVocab.ENEMY_RECON_STRENGTH_KEY, -1))
-	var tip := HudArmyVocab.ENEMY_STRENGTH_TOOLTIP_CAMP_FORMAT % camp_name if camp_name != "" and mine >= 0 \
-		else HudArmyVocab.ENEMY_STRENGTH_TOOLTIP
-	var rows: Array = [JobModelAbout.row(J.ABOUT_STRENGTH, J.ABOUT_COUNT_WORDS % [HudArmyVocab.grouped_range(low, high),
-		HudArmyVocab.ENEMY_COUNT_EXACT if low >= high else HudArmyVocab.ENEMY_COUNT_GUESS], tip)]
-	if camp_name != "" and mine >= 0:
-		rows.append(JobModelAbout.row("", HudArmyVocab.ENEMY_CAMP_TICK_FORMAT % [camp_name, mine]))
-	return rows
+	return [JobModelAbout.row(J.ABOUT_STRENGTH, J.ABOUT_COUNT_WORDS % [HudArmyVocab.grouped_range(low, high),
+		HudArmyVocab.ENEMY_COUNT_EXACT if low >= high else HudArmyVocab.ENEMY_COUNT_GUESS])]
 
 
 ## The recon and attack verbs' own words, while it is in sight.
@@ -157,9 +177,9 @@ func _verb_rows(army: Dictionary, unit: int, in_sight: bool, scouts: bool) -> Ar
 	if not scouts:
 		var recon := _drawer.recon_of(army, unit)
 		var words := HudArmyVocab.ENEMY_BUTTON_RECON_TOOLTIP
-		if bool(recon.get(EnemyArmyCard.RECON_FOLLOWING_KEY, false)):
+		if bool(recon.get(HudArmyVocab.RECON_FOLLOWING_KEY, false)):
 			words = HudArmyVocab.ENEMY_BUTTON_RECALL_TOOLTIP
-		elif not bool(recon.get(EnemyArmyCard.RECON_FREE_KEY, true)):
+		elif not bool(recon.get(HudArmyVocab.RECON_FREE_KEY, true)):
 			words = HudArmyVocab.ENEMY_BUTTON_RECON_NONE_FREE
 		rows.append(JobModelAbout.row(J.ABOUT_RECON, JobModelAbout.clean(words)))
 	return rows
@@ -178,10 +198,7 @@ func _army_rows(army: Dictionary) -> Array:
 	else:
 		rows.append_array(_strength_rows(bool(army.get(HudArmyVocab.SIGHTED_HAS_STRENGTH_KEY, false)),
 			int(army.get(HudArmyVocab.SIGHTED_STRENGTH_LOW_KEY, 0)),
-			int(army.get(HudArmyVocab.SIGHTED_STRENGTH_HIGH_KEY, 0)), camp))
-		# The count is the column's; only what they are armed with is said here.
-		if bool(army.get(HudArmyVocab.SIGHTED_HAS_WEAPONS_KEY, false)):
-			rows.append(JobModelAbout.row(J.ABOUT_SOLDIERS, HudArmyVocab.soldiers_line(army)))
+			int(army.get(HudArmyVocab.SIGHTED_STRENGTH_HIGH_KEY, 0))))
 		rows.append(_readiness_row(bool(army.get(HudArmyVocab.SIGHTED_HAS_READINESS_KEY, false)),
 			String(army.get(HudArmyVocab.SIGHTED_READINESS_WORD_KEY, "")).capitalize(),
 			int(army.get(HudArmyVocab.SIGHTED_WOUNDED_KEY, 0)),
@@ -225,21 +242,15 @@ func _force_rows(army: Dictionary, members: Array) -> Array:
 	var lead: Dictionary = ArmyTree.force_target(members)
 	var camp: Dictionary = _drawer.force_camp(members, _camp.camp_view(army))
 	var total := ArmyTree.force_strength(members)
-	var low := 0
-	var high := 0
 	var wounded := 0
 	var tired := false
 	for entry: Dictionary in members:
-		low += HudArmyVocab.sighted_low(entry)
-		high += HudArmyVocab.sighted_high(entry)
 		if bool(entry.get(HudArmyVocab.SIGHTED_HAS_READINESS_KEY, false)):
 			wounded += int(entry.get(HudArmyVocab.SIGHTED_WOUNDED_KEY, 0))
 			tired = tired or float(entry.get(HudArmyVocab.SIGHTED_FATIGUE_KEY, 0.0)) > 0.0
-	var rows: Array = [_people_row(HudArmyVocab.FORCE_SUBTITLE_FORMAT % [ForceCard.people_of(members), members.size()], ""),
+	var rows: Array = [_people_row(HudArmyVocab.FORCE_SUBTITLE_FORMAT % [ArmyTree.force_people(members), members.size()], ""),
 		_status_row(lead, String(camp.get(HudArmyVocab.ENEMY_RECON_NAME_KEY, "")))]
-	rows.append_array(_strength_rows(bool(total["known"]), int(total["low"]), int(total["high"]), camp))
-	rows.append(JobModelAbout.row(J.ABOUT_SOLDIERS,
-		HudArmyVocab.ENEMY_SOLDIERS_FORMAT % HudArmyVocab.grouped_range(low, high)))
+	rows.append_array(_strength_rows(bool(total["known"]), int(total["low"]), int(total["high"])))
 	var mean := HudArmyVocab.weighted_readiness(members, HudArmyVocab.SIGHTED_READINESS_KEY,
 		HudArmyVocab.SIGHTED_HAS_READINESS_KEY, HudArmyVocab.SIGHTED_STRENGTH_HIGH_KEY)
 	var tier := HudArmyVocab.readiness_tier(clampf(float(mean["value"]), 0.0, 1.0))

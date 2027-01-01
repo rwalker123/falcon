@@ -1146,7 +1146,7 @@ static func _policy_rung_line(text: String, tint: Color, font_size: int) -> Labe
 ## **THE RANK CONTROL** — the three priority levels as a radio over `on_pick(level: String)`, with a
 ## single hint line beneath saying what the rank does (`docs/plan_standing_upkeep.md` §4.9 item 9b).
 ##
-## **IT IS `build_floor_picker`'S SHAPE ON PURPOSE, down to the cell builder.** The two live one link
+## **IT BUILDS ITS CELLS WITH THE SHARED CELL BUILDER.** The two live one link
 ## apart in the same inspector strip, they are mutually exclusive, and a player who has used one has
 ## learned the other; a second layout for three buttons in a row would be a new thing to learn for no
 ## new meaning. `_policy_rung_cell` is shared rather than copied, so the resting/selected tints, the
@@ -1181,7 +1181,7 @@ static func build_work_priority_picker(on_pick: Callable, selected_level: String
         btn.set_meta(HudWorkVocab.WORK_PRIORITY_RUNG_META, level)
         HudStyle.apply_button(btn, variant)
         btn.pressed.connect(func() -> void: on_pick.call(level))
-        # A LEVEL AT REST IS QUIETER THAN A BUTTON AT REST — `build_floor_picker`'s rule: an unpicked
+        # A LEVEL AT REST IS QUIETER THAN A BUTTON AT REST — an unpicked
         # rung is a shortcut to a value rather than an action, so it reads `INK_DIM`.
         var tint := HudStyle.button_font_color(variant, btn.disabled)
         if not is_selected:

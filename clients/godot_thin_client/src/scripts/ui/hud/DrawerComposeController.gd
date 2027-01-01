@@ -689,19 +689,6 @@ func _hunt_floor_takes(herd: Dictionary, band: Dictionary, improvement: String) 
     return takes
 
 
-## The LOCAL hunt's live per-turn yield preview, or "" when the snapshot lacks the levers/ceilings
-## (graceful degrade — no line, panel otherwise unchanged). A resident band applies its
-## `output_multiplier` (morale/discontent productivity) at payout, so the preview is the take rate
-## scaled by it. Reads income-green when the take is within the herd's sustainable yield (the Sustain
-## ceiling), WARN-amber with the shared ⚠ when it overdraws — the same flag the allocation rows carry.
-## `per_crew` is the crew-take reply's rows — required, not optional: the hunt yield model states
-## nothing at all without them, so a caller that omitted them would render a blank line rather than a
-## preview and nothing would say why.
-func _local_hunt_preview_bbcode(band: Dictionary, herd: Dictionary, floor: float, workers: int,
-        per_crew: Array, improvement: String = SourceForecast.IMPROVEMENT_NONE) -> String:
-    return _yield_preview_bbcode(_hunt_yield_model(band, herd, floor, workers, improvement, false,
-        per_crew), HudComposeVocab.LOCAL_HUNT_OVERDRAW_SUFFIX)
-
 ## The hunt web's yield model — the animal twin of `_forage_yield_model`, in the same shape.
 ##
 ## **ITS ROWS ARE ACCOUNTS, LIKE EVERY OTHER PER-TURN READING — one per account the take PAYS.** The
@@ -1511,23 +1498,6 @@ func _take_basket_keys(basket: Array[Dictionary]) -> PackedStringArray:
             keys.append(species)
     return keys
 
-## One yield model → the one-line BBCode preview, for both webs. Green + `· renewable` inside the
-## source's own regrowth, WARN-amber with the shared ⚠ and the web's own overdraw clause outside it;
-## no waste note rides it: a kill is kept whole, so a hunt has nothing to flag as wasted.
-func _yield_preview_bbcode(model: Dictionary, overdraw_suffix: String) -> String:
-    if model.is_empty():
-        return ""
-    var text := String(model[YIELD_MODEL_TEXT])
-    var body := ""
-    if bool(model[YIELD_MODEL_OVERDRAW]):
-        body = "[color=#%s]%s %s%s[/color]" % [
-            HudStyle.WARN_HEX, SymbolSprites.swap_glyph(HudComposeVocab.OVERHUNT_FLAG, HudStyle.WARN),
-            text, overdraw_suffix]
-    else:
-        body = "[color=#%s]%s%s[/color]" % [
-            HudStyle.HEALTHY_HEX, text, SourceForecast.YIELD_TOOLTIP_RENEWABLE]
-    return body
-
 ## **THE CREW A NEW SOURCE WOULD BE STAFFED WITH** (#871): `min(the band's assignable workers, the
 ## forecast's max-useful crew)`. The hands that would reach the floor are the sim's own answer
 ## (`SourceForecast.max_useful_workers`, which already folds in the *hold it after* crew and, on a
@@ -2203,17 +2173,11 @@ func _forage_floor_takes(tile_info: Dictionary, band: Dictionary) -> Dictionary:
 func _flora_entry_allows(entry: Dictionary, policy: String) -> bool:
     return RungQuotes.entry_can_climb(entry, policy)
 
-## What committing this entry under `policy` pays relative to gathering it wild. `FLORA_CROP_RATIO_NONE`
-## on a rung the species cannot climb — the sentinel, never printed as a number.
-func _flora_entry_ratio(entry: Dictionary, policy: String) -> float:
-    return float(RungQuotes.entry_quote(entry, policy).get(RungQuotes.KEY_YIELD_RATIO,
-        SourceForecast.FLORA_CROP_RATIO_NONE))
-
 ## The FODDER (hay) this entry would pay per turn under `policy` — >0 marks a crop whose vector feeds
 ## animals. `FLORA_CROP_RATIO_NONE` (0) where the vector pays no fodder or the plant cannot climb this
 ## rung.
 ##
-## **PER RUNG, exactly like `_flora_entry_ratio` above** (#419). It read `sow_fodder_payoff`
+## **PER RUNG** (#419). It read `sow_fodder_payoff`
 ## unconditionally — a *Field* payoff — so the Cultivate row stated what a sown field would pay, on a
 ## rung that pays a drawn-down MSY skim off a merely-weeded basket. The sim ships both rungs' figures.
 func _flora_entry_fodder_payoff(entry: Dictionary, policy: String) -> float:
@@ -2235,40 +2199,6 @@ func _flora_entry_fodder_payoff(entry: Dictionary, policy: String) -> float:
 func _flora_entry_material_payoff(entry: Dictionary, policy: String) -> Array:
     return SourceForecast.material_payoff_rows(
         RungQuotes.entry_quote(entry, policy).get(RungQuotes.KEY_MATERIAL_PAYOFF, []))
-
-## The rung noun the payoff tooltips name — "a tended patch" under Cultivate, "a sown field" under Sow.
-## These payoffs are per-rung, so a tooltip that named the wrong rung would restate the very bug the
-## per-rung split fixed.
-func _flora_rung_noun(policy: String) -> String:
-    return String(HudFloraVocab.FLORA_CROP_RUNG_NOUNS.get(
-        policy, HudFloraVocab.FLORA_CROP_RUNG_NOUN_FALLBACK))
-
-## **The row face for one basket entry: every account this plant actually pays, none it does not.**
-## The base share row, then a ratio / hay clause and ONE CLAUSE PER MATERIAL, each gated by whether its
-## component is really there — food leading, the shared render-only-when-non-zero rule
-## (`SourceForecast.has_component` is THE gate, never a bespoke threshold).
-##
-## The ratio keeps its own `> FLORA_CROP_RATIO_NONE` test rather than `has_component`: `0` there is the
-## **cannot-climb sentinel**, not a small rate, and the sentinel must never print as `0.0×`.
-##
-## **THE MATERIALS ARE ROWS, AND THEY STAY ROWS** — one clause each, in the wire's order. Summing them
-## would be the retired trade scalar under a new name (`HudFloraVocab.FLORA_CROP_MATERIAL_CLAUSE_FORMAT`
-## carries the long form), and an EMPTY list renders no clause at all rather than a `0.00`.
-func _flora_row_face(crop_name: String, percent: int, ratio: float, fodder: float,
-        materials: Array) -> String:
-    var face := HudFloraVocab.FLORA_SHARE_FORMAT % [crop_name, percent]
-    if ratio > SourceForecast.FLORA_CROP_RATIO_NONE:
-        face += HudFloraVocab.FLORA_CROP_RATIO_CLAUSE_FORMAT % ratio
-    if SourceForecast.has_component(fodder):
-        face += HudFloraVocab.FLORA_CROP_HAY_CLAUSE_FORMAT % fodder
-    for row_variant in materials:
-        var row: Dictionary = row_variant
-        var amount := float(row[SourceForecast.MATERIAL_PAYOFF_AMOUNT_KEY])
-        if not SourceForecast.has_component(amount):
-            continue
-        face += HudFloraVocab.FLORA_CROP_MATERIAL_CLAUSE_FORMAT % [
-            amount, String(row[SourceForecast.MATERIAL_PAYOFF_ID_KEY])]
-    return face
 
 ## Provisions/turn this rung pays once complete, committed to THIS species — the sim's own number, in
 ## the same units and output-multiplier convention as the forecast `payoff` it replaces. 0 (never
@@ -4183,14 +4113,6 @@ func _tribe_ctx_of(members: Array) -> Dictionary:
     return {"faction": int(anchor.get("faction", HudConst.PLAYER_FACTION_ID)),
         "band_id": int(anchor.get("band_id", HudConst.NO_BAND_ID)),
         "tribe_id": TribeRoster.tribe_id_of(anchor)}
-
-func _tribe_holds_work(members: Array, x: int, y: int, branch: String) -> bool:
-    for work in TribeRoster.works(members):
-        if work is Dictionary and int(work.get(HudTribeVocab.WORK_X, -1)) == x \
-                and int(work.get(HudTribeVocab.WORK_Y, -1)) == y \
-                and String(work.get(HudTribeVocab.WORK_BRANCH, "")) == branch:
-            return true
-    return false
 
 func _emit_tribe_command(ctx: Dictionary, action: String, branch: String, x: int, y: int, rung: String) -> void:
     if ctx.is_empty():

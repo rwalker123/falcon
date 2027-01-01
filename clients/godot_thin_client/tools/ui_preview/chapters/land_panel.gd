@@ -761,7 +761,7 @@ func _rival_force() -> void:
 	await _show(BaseFx.food_tile_fixture())
 	h._hud.show_sighted_army(spears)
 	await h._settle()
-	var title := ForceCard.title_of([spears, bows])
+	var title := ArmyTree.force_title([spears, bows])
 	var names := _words("names", "text")
 	h._assert_hud("a force shows its own title first and lit (%s)" % [names],
 		not names.is_empty() and names[0] == title and _lit_names() == [title])
