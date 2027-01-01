@@ -24,8 +24,8 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | Rule file | Covers | Loads when you touch |
 |---|---|---|
 | `hud-modules.md` | `Hud.gd` + every `ui/hud/` module and vocabulary leaf | `Hud.gd`, `ui/hud/**` |
-| `labor-ui.md` | The compose sheet, labor allocation, source forecasts, arrivals | `ComposeSheet.gd`, `ComposeState.gd`, `SourceForecast.gd` |
-| `selection-card.md` | ONE card, ONE list, ONE drawer; the land as a subject | `SelectionCardController.gd`, `SubjectDrawerController.gd` |
+| `labor-ui.md` | Labor allocation, what a job reads and sends, source forecasts, arrivals | `DrawerComposeController.gd`, `ComposeState.gd`, `SourceForecast.gd` |
+| `selection-card.md` | What is picked on a hex, the lines the big view reads, the left card's verb form | `SelectionCardController.gd`, `SubjectDrawerController.gd` |
 | `band-readouts.md` | Demographics, food, morale, wellbeing, habitability, climate | `BandDetailLines.gd`, `FactionReadouts.gd`, `BandFoodStatus.gd` |
 | `herd-readouts.md` | Fog gate, herd ecology, husbandry, corral, the pen | `PenStatus.gd`, `FaunaPanel.gd` |
 | `land-readouts.md` | Forage, "what grows here", the crop picker, pasture, the meters | `hud_flora_vocab.gd`, `FoodIcons.gd` |
@@ -46,11 +46,11 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `keyboard-arbiter.md` | Who owns the keyboard: the registry of every gameplay key, the three-owner arbiter, exact matching, and the focus release it depends on | `KeyboardArbiter.gd`, `TextEntryFocus.gd`, `MapView.gd`, `Main.gd`, `MenuShell.gd` |
 | `map-markers.md` | The layered hex-icon stack UX | `BandMarkerRenderer.gd`, `SecondaryMarkerRenderer.gd` |
 | `living-land.md` | What a hex holds drawn into the hex instead of as icons: plants, animals, wood, stone, fields, pens and camps, and the one question that decides icon or land | `LivingLandLayer.gd`, `LivingLandMarks.gd`, `native/src/living_land/**`, `assets/living_land/**` |
-| `roads.md` | The roads in the ground: the rung ladder painted INTO the terrain composite, the tile card's road readout, the `roadwork` pool | `hud_route_vocab.gd`, `terrain_blend.gdshader`, `TerrainRenderer.gd`, `dict/routes.rs` |
-| `extraction-workings.md` | The workings on the ground: the tile card's per-material rows, the two compose sheets, the deposit ladder, the Work tab's GROUNDWORK site rows | `hud_deposit_vocab.gd`, `dict/deposits.rs`, `ui_preview/chapters/workings.gd` |
+| `roads.md` | The roads in the ground: the rung ladder painted INTO the terrain composite, the land's road rows and the road's job, the `roadwork` pool | `hud_route_vocab.gd`, `terrain_blend.gdshader`, `TerrainRenderer.gd`, `dict/routes.rs` |
+| `extraction-workings.md` | The workings on the ground: the land's per-material rows, a working's job, the deposit ladder, the Work tab's GROUNDWORK site rows | `hud_deposit_vocab.gd`, `dict/deposits.rs`, `ui_preview/chapters/workings.gd` |
 | `band-orders.md` | The chief's standing orders: the Work tab's orders group, what an order runs, the stone / wood / Food / Fodder jobs' doors, who works a hunt or gather row, and the `band_order` command | `BandOrdersController.gd`, `BandOrdersView.gd`, `BandOrdersSheets.gd`, `hud_orders_vocab.gd` |
 | `tribe-panel.md` | The tribe on screen: the tribe in place of its bands in the switcher and pickers, drill-in to a member, the tribe page's levy and scouting, its shared works, and the tribe leader's proposal row | `TribeRoster.gd`, `TribePage.gd`, `TribePicker.gd`, `hud_tribe_vocab.gd` |
-| `warn-off.md` | Warning another people off a source: the section and its model, the Shared sites screen and the map's places view, the tile card's name marks, the Tell them to leave and Pay to stay sheets, the answers, soldiers sent at a source, the break-your-word gate, hostility | `WarnOffState.gd`, `WarnOffPlaces.gd`, `WarnPlacesPanel.gd`, `PlacesLayer.gd`, `WarnOffController.gd`, `hud_warn_vocab.gd`, `chapters/warn_off.gd` |
+| `warn-off.md` | Warning another people off a source: the section and its model, the Shared sites screen and the map's places view, the people's names on the panel heading, the Tell them to leave and Pay to stay sheets, the answers, soldiers sent at a source, the break-your-word gate, hostility | `WarnOffState.gd`, `WarnOffPlaces.gd`, `WarnPlacesPanel.gd`, `PlacesLayer.gd`, `WarnOffController.gd`, `hud_warn_vocab.gd`, `chapters/warn_off.gd` |
 | `leaders.md` | The leader screens: the leader block and NEXT LEADER bar, the picker and assign panel with their fill strip, the faction page's Leaders tab, and the `assign_leader` command | `LeaderController.gd`, `LeaderRules.gd`, `LeaderSheet.gd`, `hud_leader_vocab.gd` |
 | `overlay-channels.md` | Selected-band/herd overlays, annotations, worked-source marks | `BandOverlayRenderer.gd`, `AnnotationRenderer.gd` |
 | `save-load-menu.md` | The save/load menu: the query-worker seam, the panes and their four list states, the load handoff, the config-drift notice | `SaveSlots.gd`, `ConfigDriftNotice.gd`, `MenuShell.gd`, `LandingScreen.gd` |
