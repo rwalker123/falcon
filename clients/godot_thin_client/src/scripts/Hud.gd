@@ -328,7 +328,6 @@ var _popover_layer: Control = null
 # herd "assign hunters" controls. (The LAND drawer has no container of its own: its sheets open from
 # the door rows of `%TileDetail`.)
 @onready var allocation_panel: VBoxContainer = %AllocationPanel
-@onready var herd_assign_controls: VBoxContainer = %HerdAssignControls
 @onready var left_stack: VBoxContainer = $LayoutRoot/RootColumn/ContentRow/LeftDock/LeftScroll/LeftStack
 @onready var right_stack: VBoxContainer = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll/RightStack
 @onready var right_dock_scroll: ScrollContainer = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll
@@ -407,9 +406,7 @@ var _forecast_query: ForecastQuery = ForecastQuery.new()
 # The selection card re-renders on EVERY snapshot; to avoid a one-frame teardown/reflow flash each
 # controller caches the last-rendered STRUCTURE of its widget, so an unchanged restate PATCHES the
 # existing nodes in place instead of freeing + rebuilding them (rebuild only on a structural change).
-# The drawer-ACTIONS shape signatures
-# (`_forage_drawer_shape` / `_herd_drawer_shape`) moved WITH the drawer-action builders into
-# `DrawerComposeController` (Phase 2c-2b), and the drawer's RENDER diff state (`_tile_detail_lines_cache`
+# The drawer's RENDER diff state (`_tile_detail_lines_cache`
 # + the fit-flight/last-height guards) moved WITH the render dispatch into `SubjectDrawerController`
 # (Phase 2c-3).
 # The Food/Morale disclosure cluster (carets + the shared breakdown popover). Owns `_disclosure_state`
@@ -462,7 +459,7 @@ var _leaders: LeaderController = null
 ## THE STAGE (`docs/plan_panel_stage.md`): the one place opened screens and the game's questions are shown. Built
 ## before every controller that hands it a surface.
 var _stage: StageController = null
-# The drawer's COMPOSE half (HUD decomposition Phase 2c-2b): the drawer-action builders, the job
+# The drawer's COMPOSE half (HUD decomposition Phase 2c-2b): the job
 # facts and presses, and the compose-only forecast/gate/picker layer. HudLayer keeps the drawer
 # RENDER DISPATCH and calls in.
 var _drawercompose: DrawerComposeController = null
@@ -779,8 +776,7 @@ func _ready() -> void:
     _selectioncard.army_unit_requested.connect(
         func(row: Dictionary) -> void: _order_of_battle.show_unit(int(row["id"])))
     _selectioncard.roster_occupant_selected.connect(func(kind: String, id: Variant) -> void: roster_occupant_selected.emit(kind, id))
-    # The drawer's compose half. Handed the SAME state models, the two drawer-action containers it
-    # fills, the selection card it anchors the sheet beside, the HUD CanvasLayer as the host it
+    # The drawer's compose half. Handed the SAME state models, the selection card it anchors the sheet beside, the HUD CanvasLayer as the host it
     # parents that sheet into, and the three HudLayer helpers that keep callers on this side.
     _rungcard = RungCardController.new(_band_labor, _topbar, self)
     _bandorders = BandOrdersController.new(_band_labor)
@@ -788,7 +784,6 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: band_order_requested.emit(payload))
     _drawercompose = DrawerComposeController.new(
         _compose, _band_labor, _selection, _topbar, _selectioncard,
-        herd_assign_controls,
         _resolve_assign_band, _herd_label_for_id, _emit_assign_labor)
     # A priority mark / `Stop working here` from a source sheet go straight out (#871): live on the
     # allocation, so no overlay of their own. A stop does drop the source's pending assign first.
@@ -1194,8 +1189,8 @@ func _ready() -> void:
     # if reparented), and the targeting controller whose `begin_move_band` its expedition Move connects to.
     _drawer = SubjectDrawerController.new(
         _selection, _band_labor, _selectioncard, _drawercompose, _bandpanel, _banddetail, self,
-        tile_detail, occupant_detail, allocation_panel, herd_assign_controls,
-        subject_body, subject_scroll, left_dock_scroll, _targeting, _topbar)
+        tile_detail, occupant_detail, allocation_panel,
+        subject_body, subject_scroll, left_dock_scroll, _topbar)
     # The pending band verb's sheet lives in THIS drawer, so the panel controller — which owns the
     # sheet's builders and re-renders on every edit to it — is handed the drawer's redraw.
     _bandpanel.set_drawer_rerender(func() -> void:
@@ -3014,8 +3009,6 @@ func release_selection() -> void:
 func _hide_drawer_blocks() -> void:
     if allocation_panel != null:
         allocation_panel.visible = false
-    if herd_assign_controls != null:
-        herd_assign_controls.visible = false
 
 # ---- THE BAND/CITY PANEL: the three reflective delegators -------------------------------------
 #
@@ -3245,7 +3238,6 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # Keep the on-screen allocation panel / assign controls live as the band's staffing
     # changes turn to turn (the coordinator re-renders occupant/tile cards separately, but
     # a herd/tile selection reads _band_labor.player_band(), which only just refreshed here).
-    _drawercompose.refresh_drawer_actions()
     _drawercompose.note_job_data()
     if _landpanel != null:
         _landpanel.request_refresh()

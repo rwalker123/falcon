@@ -2006,8 +2006,9 @@ func _yield_range_states() -> void:
 	h._show_herd(herd)
 	await h._settle()
 	await h._save("herd_hunt_yield_range")
-	h._assert_hud("a stochastic take states its band beside the expectation — \"%s\"" % band_clause,
-		Q.has_label_containing(h._hud, band_clause))
+	var spread_hover: String = await Readout.herd_crew_hover(h, herd)
+	h._assert_hud("a stochastic take states its band beside the expectation — \"%s\" (%s)"
+		% [band_clause, spread_hover.replace("\n", " | ")], spread_hover.contains(band_clause))
 
 	# State range-b — **THE DEGENERATE CASE, PINNED.** A forage patch and every resolved row report it,
 	# and without this half the state above passes just as well on a readout that draws a range
@@ -2020,8 +2021,10 @@ func _yield_range_states() -> void:
 	h._show_herd(herd)
 	await h._settle()
 	await h._save("herd_hunt_yield_point")
-	h._assert_hud("…and where the distribution is a POINT no band is drawn at all",
-		not Q.has_label_containing(h._hud, SourceForecast.YIELD_RANGE_CLAUSE_FORMAT % ""))
+	var point_hover: String = await Readout.herd_crew_hover(h, herd)
+	h._assert_hud("…and where the distribution is a POINT no band is drawn at all (%s)"
+		% point_hover.replace("\n", " | "),
+		point_hover != "" and not point_hover.contains(SourceForecast.YIELD_RANGE_CLAUSE_FORMAT % ""))
 
 	# Reset for whatever renders next.
 	h._hud._band_labor._player_bands = []
@@ -2170,7 +2173,7 @@ func _compose_band_states() -> void:
 	h._hud._compose.set_forage_band(ComposeState.NO_BAND_ENTITY)
 	h._hud.clear_selection()
 
-## **THE PICTURE THE DRIVEN BLOCK CANNOT TAKE** — the herd drawer's standing summary and the compose
+## **THE PICTURE THE DRIVEN BLOCK CANNOT TAKE** — the panel's warn word and the compose
 ## sheet floating beside it, on ONE source, both flying the ⚠ the sim answered. Appended LAST in this
 ## chapter so no earlier frame moves, and it hands the roster back the way the block above it does.
 ##
@@ -2183,6 +2186,8 @@ func _overdraw_agreement_state() -> void:
 	band["labor_assignments"] = [_overdraw_row(true)]
 	var herd := ForageFx.floorify(_delivered_oracle_herd())
 	herd["id"] = OVERDRAW_HERD_ID
+	# The panel stands on the herd's hex.
+	herd["tile_info"] = {"x": int(herd.get("x", 0)), "y": int(herd.get("y", 0)), "visibility_state": "active"}
 	h._hud._band_labor._player_band = band
 	h._hud._band_labor._player_bands = [band]
 	h._hud._compose.reset_hunt_source()
@@ -2191,10 +2196,10 @@ func _overdraw_agreement_state() -> void:
 	h._job_herd(herd, OVERDRAW_ROW_CREW, SourceForecast.FLOOR_MIN)
 	await h._settle()
 	await h._save("herd_overdraw_agrees")
-	# The two surfaces, read back off the RENDER rather than off the model — the drawer's standing
-	# summary is the tile card's tooltip producer, and the sheet's is the compose model.
-	h._assert_hud("the drawer's standing summary flies the ⚠ on this source",
-		Q.has_warn_art(h._hud.herd_assign_controls))
+	# The two surfaces: the panel's column and the herd's job.
+	h._assert_hud("the panel's column says `%s` on this source (%s)" % [HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH,
+		Readout.panel_column_words(h, "hands")],
+		Readout.panel_column_words(h, "hands").contains(HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH))
 	h._assert_hud("…and so does the herd's job, on the same source",
 		JobReadout.notes(job).has(HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH))
 

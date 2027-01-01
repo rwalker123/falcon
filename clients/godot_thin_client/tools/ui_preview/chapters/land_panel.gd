@@ -1062,9 +1062,6 @@ func _card_leftovers() -> Array:
 			if control.has_meta(mark) and control.get_meta(mark) is Control \
 					and (control.get_meta(mark) as Control).is_visible_in_tree():
 				found.append(mark)
-	for node: Node in h._hud.herd_assign_controls.find_children("*", "Button", true, false):
-		if (node as Button).is_visible_in_tree():
-			found.append("assign button")
 	return found
 
 ## The card carries no mark of the old look and nothing the panel already says.

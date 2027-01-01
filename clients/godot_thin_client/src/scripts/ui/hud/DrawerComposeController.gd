@@ -2,7 +2,7 @@ class_name DrawerComposeController
 extends RefCounted
 
 ## The DRAWER'S COMPOSE HALF (HUD decomposition Phase 2c-2b, docs/plan_hud_decomposition.md): the
-## compose-sheet lifecycle, the drawer-action builders that stand in front of it, what a job reads
+## compose-sheet lifecycle, what a job reads
 ## (`patch_facts`, `herd_facts`, `deposit_facts`), and
 ## the compose-only forecast / gate / crop-picker layer they rest on. It is the second half of the
 ## selection card — `SelectionCardController` took the identity/list half; the DRAWER RENDER DISPATCH
@@ -25,8 +25,7 @@ extends RefCounted
 ##     while a command with no other emitter would be a signal of this controller's own.
 ##
 ## Everything else arrives as a collaborator: the state models, the top bar (for `faction_knowledge`,
-## which the rung gates read), the selection card (for `tile_contents_unseen`) and the drawer-action
-## container it fills.
+## which the rung gates read), and the selection card (for `tile_contents_unseen`).
 ##
 ## The word tables, formats and thresholds live in the topic vocab modules (`HudConst` / the matching
 ## `Hud*Vocab`) and the shared `DetailFormat` layer, read as `Module.X` — so a phrase is still typed in
@@ -99,9 +98,6 @@ var _topbar: FactionReadouts = null
 var _selectioncard: SelectionCardController = null
 # The HUD CanvasLayer, so this RefCounted controller has a node to reach the tree through.
 # --- Scene nodes (handed in by HudLayer) ---
-# The HERD drawer-action container this controller FILLS. (The LAND drawer has no container: its sheets
-# open from the door rows of `%TileDetail`, see `open_door`.)
-var _herd_assign_controls: VBoxContainer = null
 ## The Band panel (the work row's producer), set by `Hud` once it exists.
 var _bandpanel: BandPanelController = null
 
@@ -136,10 +132,6 @@ var _hunt_priced_crew: int = KitRoster.KIT_CREW_UNCOMPOSED
 var _forage_priced_crew: int = KitRoster.KIT_CREW_UNCOMPOSED
 
 # --- Owned state (moved off HudLayer) ---
-# The drawer-actions diff caches: the shape signature last rendered for each drawer, so an unchanged
-# per-snapshot restate PATCHES the existing nodes instead of freeing + rebuilding them (the reflow
-# that flashes). Zero readers outside this controller, so they travelled with the builders.
-var _herd_drawer_shape: Array = []
 ## The band and the tribe a road's job is being asked for (`HudTribeVocab.NO_TRIBE` while a band is
 ## picked), and the job they were seeded for.
 var _road_key := ""
@@ -200,14 +192,12 @@ func set_forecast_query(query: ForecastQuery) -> void:
 
 func _init(compose: ComposeState, band_labor: HudBandLaborState, selection: HudSelectionState,
         topbar: FactionReadouts, selectioncard: SelectionCardController,
-        herd_assign_controls: VBoxContainer,
         resolve_assign_band: Callable, herd_label_for_id: Callable, emit_assign_labor: Callable) -> void:
     _compose = compose
     _band_labor = band_labor
     _selection = selection
     _topbar = topbar
     _selectioncard = selectioncard
-    _herd_assign_controls = herd_assign_controls
     _resolve_assign_band_fn = resolve_assign_band
     _herd_label_for_id_fn = herd_label_for_id
     _emit_assign_labor_fn = emit_assign_labor
@@ -2800,8 +2790,7 @@ func _forage_compose_available(tile_info: Dictionary) -> bool:
         and not _resolve_assign_band().is_empty() \
         and not _selectioncard.tile_contents_unseen(tile_info)
 
-## Can this HERD offer a hunt/herding compose? Huntable, with a player band to staff it. (A penned
-## herd's Extend-pen action is NOT a compose — it stays in the drawer, see `build_herd_drawer_actions`.)
+## Can this HERD offer a hunt/herding compose? Huntable, with a player band to staff it.
 func _herd_compose_available(herd: Dictionary) -> bool:
     return bool(herd.get("huntable", false)) and not _resolve_assign_band().is_empty()
 
@@ -2812,15 +2801,9 @@ func _forage_source_key(tile_info: Dictionary) -> String:
 
 ## The LIVE herd dict for `herd_id`, or `fallback` when the selection has moved on.
 ##
-## A `pressed`/rebuild closure must NEVER capture a herd dict. The drawer-actions same-shape patch
-## path deliberately keeps a button's connection intact across snapshots, and the shape signature
-## carries the herd's IDENTITY but none of its live state — so a captured dict is frozen at whatever
-## turn the drawer was last fully rebuilt, and the sheet opens against a pre-tame herd quoting a
-## stale `domestication` and `herders_needed_if_managed` (the "max 3 workers useful" / "0% tamed"
-## playtest report, one turn behind the drawer beside it). Re-resolving through the selection model
-## at CALL time is what makes the open path and the per-snapshot job path read
-## the SAME dict by construction. The id guard keeps a harness that stages a herd without touching
-## `_selection` working off its own fixture.
+## A closure must NEVER capture a herd dict: re-resolving through the selection model at CALL time is what
+## makes the open path and the per-snapshot job path read the SAME dict. The id guard keeps a harness that
+## stages a herd without touching the selection on its own dict.
 func _live_herd(herd_id: String, fallback: Dictionary) -> Dictionary:
     var live := _selection.herd()
     if live.is_empty() or String(live.get("id", "")) != herd_id:
@@ -2855,8 +2838,7 @@ func _herd_crew_noun(herd: Dictionary) -> String:
 ## whichever herd was composed LAST: tick Corral on a pen-ready herd, select a wild one, and its header
 ## read `ASSIGN HERDERS` over the stepper the SAME render labelled `Hunters` — the header/stepper
 ## disagreement `_herd_crew_noun` was written to remove, with the sides swapped. The stale read is not
-## confined to the sheet either: `build_herd_drawer_actions` names the drawer's `Assign … ▸` button from
-## the same call, in the read state, with no sheet open at all.
+## confined to the sheet either: the panel's column is named from the same call.
 ##
 ## Guarding on the KEY rather than clearing the slot is what keeps a same-source re-open honest: a box
 ## the player just ticked is still on this herd's compose, so it must survive. On a source change this
@@ -3206,13 +3188,6 @@ func withdraw_declaration(kind: String, x: int, y: int, herd_id: String,
 func note_job_data() -> void:
     job_data_changed.emit()
 
-## Re-render whichever subject's drawer actions are showing (the herd's standing summary + its
-## `Assign … ▸` button), so a turn's staffing change lands in the read state as well as in the open sheet.
-## The LAND has no actions to rebuild: its doors are rows of `%TileDetail`.
-func refresh_drawer_actions() -> void:
-    if not _selection.herd().is_empty():
-        build_herd_drawer_actions(_selection.herd())
-
 # ---- THE LAND CARD'S DOORS (the rows that open a sheet) --------------------------------------------
 #
 # ⛔ **A DOOR IS A ROW OF `%TileDetail`, NOT A BUTTON BENEATH IT.** `SubjectDrawerController` registers
@@ -3344,57 +3319,6 @@ func _door_facts_of(model: Dictionary) -> Dictionary:
         if part != "":
             parts.append(part)
     return {"warn": bool(model.get("warn", false)), "hover": HudSelectionVocab.DOOR_HOVER_SEPARATOR.join(parts)}
-
-## The HERD drawer's read state: the Extend-pen action (a one-click standing action on a built pen —
-## NOT a compose, so it stays here rather than hiding behind a sheet), the standing hunt summary, and
-## the `Assign hunters ▸` / `Assign herders ▸` button.
-func build_herd_drawer_actions(herd: Dictionary) -> void:
-    if _herd_assign_controls == null:
-        return
-    var corralled := RungQuotes.is_enclosed(herd)
-    var available := _herd_compose_available(herd)
-    # A penned herd always offers Extend-pen, even if it is no longer huntable — so the container
-    # stays visible for a pen OR a composable herd.
-    _herd_assign_controls.visible = available or corralled
-    if not (available or corralled):
-        _clear_herd_drawer()
-        return
-    var herd_id := String(herd.get("id", ""))
-    var noun := _herd_crew_noun(herd)
-    var summary_model: Dictionary = {}
-    if available:
-        var standing := _standing_assignment(SourceForecast.LABOR_KIND_HUNT, -1, -1, herd_id)
-        if not standing.is_empty():
-            summary_model = _standing_summary_model(standing, SourceForecast.LABOR_KIND_HUNT, noun.to_lower())
-    var shape := _herd_actions_shape(herd_id, corralled, available, summary_model)
-    # **THE SUMMARY COSTS NO CHILD OF ITS OWN — it is the button's second line now.** It also cannot
-    # exist without that button on this web: `summary_model` is only ever filled inside the
-    # `available` branch above, so a worked-but-uncomposable herd has no orphan readout to place.
-    var expected_children := (1 if corralled else 0) + (1 if available else 0)
-    # Same shape (extend kind + summary structure + compose button presence) → patch each part in
-    # place, so a per-snapshot restate never tears the herd drawer down.
-    if shape == _herd_drawer_shape and _herd_assign_controls.get_child_count() == expected_children:
-        if available:
-            _update_compose_open_button(_herd_assign_controls.get_child(0) as Control,
-                noun, herd_id, summary_model)
-        return
-    _clear_herd_drawer()
-    if available:
-        var open_button := _build_compose_open_button(
-            noun, herd_id, func() -> void: open_herd_job(herd_id),
-            summary_model)
-        # The bottom panel's verb and crew column open the same sheet, so the card shows no button.
-        open_button.visible = false
-        _herd_assign_controls.add_child(open_button)
-    _herd_drawer_shape = shape
-
-## Free the herd drawer-actions and forget its shape, so the next build always rebuilds.
-func _clear_herd_drawer() -> void:
-    if _herd_assign_controls == null:
-        return
-    for child in _herd_assign_controls.get_children():
-        child.queue_free()
-    _herd_drawer_shape = []
 
 # ---- A ROAD'S JOB -------------------------------------------------------------------------------
 #
@@ -4836,112 +4760,6 @@ func _deposit_yield_model(deposit: Dictionary, floor: float, crew: int,
             and HudDepositVocab.can_reach_below_peak(deposit, floor),
     }
 
-## The STANDING-SUMMARY child-slot structure shared by both drawers: `[has_summary, warn, has_note,
-## has_muted]` — the full set of optional summary child slots, so any structural change (summary
-## appearing/disappearing, a warn/note/muted label appearing) moves the signature and forces a rebuild
-## rather than a stale positional patch. Each caller PREPENDS its own subject key (the forage tile key /
-## the herd id) so a subject change also forces a rebuild — see `_herd_actions_shape`
-## (the land card's door rows, `open_door`, replaced the forage drawer's foot buttons).
-func _standing_actions_shape(summary_model: Dictionary) -> Array:
-    if summary_model.is_empty():
-        return [false, false, false, false]
-    return [true, bool(summary_model["warn"]),
-        String(summary_model["note"]) != "", String(summary_model["muted_note"]) != ""]
-
-## The herd drawer-actions shape: the herd SUBJECT KEY + the extend control's kind + the summary
-## structure + whether the compose button is present. The subject key LEADS so a subject change (even
-## to a herd of identical structure) moves the signature and forces a full rebuild, rather than a
-## positional patch onto another herd's nodes; any other structural change forces one too.
-##
-## THAT IS IDENTITY, AND IDENTITY IS ALL IT CARRIES. It deliberately holds none of the herd's LIVE
-## state (`domestication`, `herders_needed`, `herders_needed_if_managed`, biomass, ecology), which
-## moves every turn without changing the drawer's STRUCTURE — folding those in would rebuild the
-## drawer on every tick and reintroduce the reflow flash the patch path exists to remove. So the
-## compose-open button's `pressed` closure must not capture a herd dict either: it re-resolves the
-## live herd through `_live_herd(herd_id, …)` when pressed, which is what stops the sheet quoting a
-## pre-tame herd the turn taming starts (see `_live_herd`).
-## ⛔ **`extending` LEFT THIS SIGNATURE WITH THE CONTROL IT SWITCHED** (§4.9 item 12c). It existed to
-## tell the `Extend pen` BUTTON from the `Fencing N%` BADGE, which are different node kinds and so had
-## to force a rebuild rather than a patch; the drawer draws neither now. `corralled` stays — it still
-## decides whether a pen exists at all, which the rows below it read.
-func _herd_actions_shape(herd_id: String, corralled: bool, available: bool, summary_model: Dictionary) -> Array:
-    return [herd_id, corralled, available] + _standing_actions_shape(summary_model)
-
-
-## Patch the `Assign … ▸` CELL in place: its first line's noun (herders vs hunters can flip as a herd
-## is tamed), its second line's standing summary, and the button's primary/ghost lit-while-composing
-## state — without freeing anything, so the `pressed` connection stays intact.
-##
-## ⛔ **THE PARTS ARE FOUND BY META, NEVER BY CHILD INDEX.** `HudWidgets.build_stacked_action_button`
-## nests the face three containers deep inside the cell, so a positional read would be asserting
-## against that builder's nesting rather than against the parts.
-func _update_compose_open_button(cell: Control, noun: String, subject_key: String,
-        summary_model: Dictionary) -> void:
-    if cell == null:
-        return
-    var label := _stacked_part(cell, HudWidgets.STACKED_ACTION_LABEL_META) as Label
-    if label != null:
-        label.text = HudComposeVocab.COMPOSE_OPEN_BUTTON_FORMAT % noun.to_lower()
-    var button := _stacked_button(cell)
-    if button != null:
-        HudStyle.apply_button(button, "ghost")
-    if summary_model.is_empty():
-        return
-    var body := _stacked_part(cell, HudWidgets.STACKED_ACTION_BODY_META) as HFlowContainer
-    _update_standing_summary(body, summary_model)
-    if button != null:
-        button.tooltip_text = String(summary_model["tooltip"])
-    # ⛔ **RE-MUTE, because `_update_standing_summary` re-runs `set_label_tooltip` on every note it
-    # rewrites and that helper sets `MOUSE_FILTER_STOP`.** A face muted only at build time grows a
-    # dead patch over the button the first time a note's text moves.
-    HudWidgets.mute_button_face(body)
-
-## The `Assign … ▸` control — an `HudWidgets.build_stacked_action_button` CELL whose first line is
-## that label and whose second is the source's standing summary, where this faction works it.
-##
-## ⛔ **THE SUMMARY IS THE BUTTON'S SECOND LINE ON EVERY WEB, NOT JUST THE DEPOSIT ONE.** Ray named
-## foragers and hunters when he asked for the move, and two shapes for one readout is the
-## inconsistency this rework keeps removing — so forage, hunt, herd, forestry and extraction all
-## carry it inside the control.
-##
-## **A SOURCE NOBODY WORKS GETS ONE LINE AND NO BLANK SECOND ONE**: a summary exists only where this
-## faction already has a standing assignment, and `summary_model` is `{}` there.
-func _build_compose_open_button(noun: String, subject_key: String, on_press: Callable,
-        summary_model: Dictionary) -> Control:
-    var button := Button.new()
-    HudStyle.apply_button(button, "ghost")
-    button.pressed.connect(on_press)
-    var body: Control = null
-    if not summary_model.is_empty():
-        body = _build_standing_summary_from_model(summary_model)
-        # **THE HOVER MOVES TO THE BUTTON.** With the face muted the summary's own labels cannot show
-        # a tooltip, and the button is the whole control's hit target; the flow keeps its own
-        # `tooltip_text` because it costs nothing and it is what the harnesses read the hover off.
-        button.tooltip_text = String(summary_model["tooltip"])
-    return HudWidgets.build_stacked_action_button(button,
-        HudComposeVocab.COMPOSE_OPEN_BUTTON_FORMAT % noun.to_lower(), body)
-
-## A stacked action cell's own `Button` — the child that carries the click, the stylebox and the
-## tooltip. It is the cell's first child by construction; found by TYPE rather than by index for the
-## reason its siblings are found by meta.
-func _stacked_button(cell: Control) -> Button:
-    for child in cell.get_children():
-        if child is Button:
-            return child as Button
-    return null
-
-## A stacked action cell's face part carrying `meta`, anywhere under it.
-func _stacked_part(root: Control, meta: String) -> Control:
-    if root.has_meta(meta):
-        return root
-    for child in root.get_children():
-        if not (child is Control):
-            continue
-        var found := _stacked_part(child as Control, meta)
-        if found != null:
-            return found
-    return null
-
 ## The player faction's standing assignment on a source, across every player band — `{}` when
 ## nobody works it. Scans `_band_labor.player_bands()` (the full player-faction list) and falls back to the
 ## single `_band_labor.player_band()` the one-band case (and the HUD-only preview harness) carries.
@@ -4976,8 +4794,7 @@ func _assignment_leaves_kill(assignment: Dictionary) -> bool:
 ## The drawer's one-line standing-assignment summary: `♻ 3 harvesters · +2.74 /turn`, with the SAME
 ## warn/overdraw and overstaff/wasted flags the Band panel's Current-actions rows render, from the
 ## SAME `SourceForecast.source_yield_readout` call. The rate is never recomputed here.
-## The standing-summary's display model — the values `_build_standing_summary_from_model` renders,
-## computed ONCE so the drawer-actions shape signature and the in-place patch read one computation.
+## The standing-summary's display model: the words the panel's crew column states on its hover.
 ## `working` is the `deposits` ROW this summary is about, and it is passed by the DEPOSIT caller
 ## alone (issue #650). The leading mark is a floor ZONE glyph, and a working that does not renew has
 ## no peak for a floor to sit on and was offered no dial to set one with — so its mark forks on
@@ -5046,64 +4863,3 @@ func _standing_summary_model(assignment: Dictionary, kind: String, noun: String,
         "note_severity": HudWorkVocab.under_kept_note_severity(material_note),
         "muted_note": String(readout["muted_note"]),
     }
-
-## Build the drawer's one-line standing-assignment summary (`♻ 3 harvesters · +2.74 /turn`) from a
-## precomputed model. Same warn/overdraw + overstaff/wasted flags a Band-panel Current-actions row
-## renders, same three colours.
-func _build_standing_summary_from_model(model: Dictionary) -> Control:
-    var tooltip := String(model["tooltip"])
-    var flow := HFlowContainer.new()
-    flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    flow.add_theme_constant_override("h_separation", HudWorkVocab.STATUS_LINE_SEPARATION)
-    if tooltip != "":
-        flow.tooltip_text = tooltip
-    flow.add_child(HudWidgets.build_status_part(String(model["text"]), HudStyle.INK))
-    # ⚠ = ecological (the take outruns regrowth); the notes = labor (extra workers idle here / the
-    # crew could not carry what the source offered). Same three parts, same three colours as a row.
-    if bool(model["warn"]):
-        flow.add_child(HudWidgets.build_warn_flag(HudStyle.WARN, tooltip))
-    var note := String(model["note"])
-    if note != "":
-        flow.add_child(HudWidgets.build_row_note_label(note,
-            HudWorkVocab.note_color(String(model.get("note_severity",
-                HudWorkVocab.NOTE_SEVERITY_WARN))), tooltip))
-    var muted_note := String(model["muted_note"])
-    if muted_note != "":
-        flow.add_child(HudWidgets.build_row_note_label(muted_note, HudStyle.INK_FAINT, tooltip))
-    return flow
-
-## Patch an existing standing-summary flow in place. Child 0 is the main status part; the optional
-## warn/note/muted labels follow in that order and their PRESENCE is fixed by the shape signature, so
-## positions are stable here (their text/colour is constant per position, only the value moves).
-func _update_standing_summary(flow: HFlowContainer, model: Dictionary) -> void:
-    if flow == null:
-        return
-    var tooltip := String(model["tooltip"])
-    flow.tooltip_text = tooltip
-    var idx := 0
-    (flow.get_child(idx) as Label).text = String(model["text"])
-    idx += 1
-    if bool(model["warn"]):
-        var flag := flow.get_child(idx)  # the flag's face is constant; only its tooltip is patched
-        if flag is Label:
-            HudWidgets.set_label_tooltip(flag as Label, tooltip)
-        else:
-            (flag as Control).tooltip_text = tooltip
-        idx += 1
-    var note := String(model["note"])
-    if note != "":
-        var note_label := flow.get_child(idx) as Label
-        note_label.text = note
-        # **THE INK IS PATCHED WITH THE TEXT, and skipping it would have been a silent stale colour.**
-        # The shape signature carries the note's PRESENCE, not its severity, so a row whose note went
-        # from *short of hands* to *short of hurdles* patches in place — and a `font_color` written
-        # only at build time would leave the danger sentence wearing the staffing amber.
-        note_label.add_theme_color_override("font_color", HudWorkVocab.note_color(
-            String(model.get("note_severity", HudWorkVocab.NOTE_SEVERITY_WARN))))
-        HudWidgets.set_label_tooltip(note_label, tooltip)
-        idx += 1
-    var muted_note := String(model["muted_note"])
-    if muted_note != "":
-        var muted_label := flow.get_child(idx) as Label
-        muted_label.text = muted_note
-        HudWidgets.set_label_tooltip(muted_label, tooltip)

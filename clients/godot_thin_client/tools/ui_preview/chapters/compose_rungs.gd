@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 113
+const EXPECTED_CHECKPOINTS := 112
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
@@ -242,19 +242,16 @@ func run(harness) -> void:
 	# Drive the REAL drawer-actions path (`refresh_drawer_actions` calls these), settling a frame between
 	# each so the diff-cache's deferred `queue_free` completes: without the settles, stale buttons linger
 	# in-tree, the child-count patch test misreads, and `Q.find_button_by_text` grabs the wrong node.
-	h._hud._drawercompose._clear_herd_drawer()   # drop any prior-state button so A gets a FRESH closure
+	h._show_herd(stale_herd_a)
 	await h._settle()
-	h._hud._drawercompose.build_herd_drawer_actions(stale_herd_a)   # full rebuild → button opens A
+	h._show_herd(stale_herd_b)
 	await h._settle()
-	h._hud._drawercompose.build_herd_drawer_actions(stale_herd_b)   # same shape → the patch path under test
-	await h._settle()
-	var stale_herd_btn = Q.find_button_by_text(
-		h._hud.herd_assign_controls, HudComposeVocab.COMPOSE_OPEN_BUTTON_FORMAT % HudComposeVocab.HUNT_CREW_LABEL.to_lower())
-	assert(stale_herd_btn != null)
+	var stale_door := Readout.herd_door(h)
+	assert(not stale_door.is_empty())
 	var asked: Array[String] = []
 	var note := func(herd_id: String) -> void: asked.append(herd_id)
 	h._hud._drawercompose.herd_job_requested.connect(note)
-	stale_herd_btn.pressed.emit()
+	Readout.press_panel(h, stale_door)
 	h._hud._drawercompose.herd_job_requested.disconnect(note)
 	await h._settle()
 	await h._save("herd_assign_button_targets_selected_herd")
@@ -322,11 +319,8 @@ func run(harness) -> void:
 	# FRESH closure onto the compose-open button.
 	h._show_herd(reopen_wild)
 	await h._settle()
-	var reopen_btn = Q.find_button_by_text(
-		h._hud.herd_assign_controls, HudComposeVocab.COMPOSE_OPEN_BUTTON_FORMAT % HudComposeVocab.HUNT_CREW_LABEL.to_lower())
-	assert(reopen_btn != null)
-	# Open the job by PRESSING the real button: its closure is what is under test.
-	reopen_btn.pressed.emit()
+	# Open the job through the panel's own door.
+	Readout.press_panel(h, Readout.herd_door(h))
 	await h._settle()
 	# BASELINE — the pre-tame numbers, so the claim below is proven to be a CHANGE and not a coincidence.
 	# The ladder's work still owed is the witness (issue #442): unambiguously per-herd, so a stale captured
@@ -340,23 +334,14 @@ func run(harness) -> void:
 	# why the bug read as "one turn behind" rather than as a permanent lie.
 	h._hud._jobs.close()
 	await h._settle()
-	# **THE CELL is the host's child, so the survival claim is about the CELL's id** — the button
-	# under its face survives with it, and comparing the button against `get_child(0)` would compare
-	# two different nodes and fail on a drawer that patched perfectly.
-	var reopen_btn_id = Q.stacked_action_cell(reopen_btn).get_instance_id()
 	# TURN N+1 — the SAME herd id restated with taming under way, through the real per-snapshot path.
 	h._hud.reapply_selection("herd", reopen_taming)
 	await h._settle()
-	h._assert_hud("the same-herd restate PATCHES the drawer in place (the button node survives)",
-		h._hud.herd_assign_controls.get_child_count() == 1
-		and h._hud.herd_assign_controls.get_child(0).get_instance_id() == reopen_btn_id)
-	# The crew NOUN is the second half of the report: the sim now demands keepers (`herders_needed` 4),
-	# so `SourceForecast.is_managed_hunt_source` reads managed and the button — patched in place, not
-	# rebuilt — flips to "Assign herders ▸", agreeing with the drawer's own "Herders: A / 4" row.
-	h._assert_hud("…and its noun flips to herders, the sim having asked for keepers",
-		Q.action_button_face(reopen_btn)
-			== HudComposeVocab.COMPOSE_OPEN_BUTTON_FORMAT % HudComposeVocab.HERD_CREW_LABEL.to_lower())
-	reopen_btn.pressed.emit()
+	h._assert_hud("…and its noun flips to herders, the sim having asked for keepers (%s)"
+		% Readout.herd_door_word(h),
+		Readout.herd_door_word(h).to_lower() == HudComposeVocab.HERD_CREW_LABEL.to_lower()
+			or Readout.herd_door_word(h) == HudLandPanelVocab.HERDERS)
+	Readout.press_panel(h, Readout.herd_door(h))
 	await h._settle()
 	await h._save("herd_compose_reopen_fresh")
 	h._assert_hud("the reopened job quotes the FRESH meter (%s owed), not the captured one: %s"
@@ -370,9 +355,9 @@ func run(harness) -> void:
 	# again, and reported from play neither could be read. What a head count is FOR is *am I short*,
 	# which the shed sentence and the rung row's own ⚠ now carry — so this asserts the retirement
 	# instead, on the one drawer in the corpus where a calm keeper demand used to render.
-	h._assert_hud("…and the drawer states no standing keeper bill at all — that row is retired",
-		not Q.has_label_containing(h._hud.occupant_detail, "drawn from the band")
-			and not Q.has_label_containing(h._hud.occupant_detail, "the pool covers"))
+	h._assert_hud("…and the herd's words state no standing keeper bill at all — that row is retired",
+		not Readout.picked_text(h).contains("drawn from the band")
+			and not Readout.picked_text(h).contains("the pool covers"))
 	h._hud._jobs.close()
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_floor(SourceForecast.DEFAULT_HARVEST_FLOOR)
@@ -417,9 +402,10 @@ func run(harness) -> void:
 	# Now the WILD herd, selected through the real path so its drawer actions rebuild.
 	h._show_herd(crew_noun_wild)
 	await h._settle()
-	h._assert_hud("the wild herd's drawer button asks for hunters, not the penned herd's herders",
-		Q.find_button_by_text(h._hud.herd_assign_controls,
-			HudComposeVocab.COMPOSE_OPEN_BUTTON_FORMAT % HudComposeVocab.HUNT_CREW_LABEL.to_lower()) != null)
+	h._assert_hud("the wild herd's door asks for hunters, not the penned herd's herders (%s)"
+		% Readout.herd_door_word(h),
+		Readout.herd_door_word(h) == HudLandPanelVocab.HUNT
+			or Readout.herd_door_word(h) == HudComposeVocab.HUNT_CREW_LABEL)
 	var job: BigView = h._job_herd(crew_noun_wild)
 	await h._settle()
 	await h._save("herd_compose_crew_noun_after_pen")

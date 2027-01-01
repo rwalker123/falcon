@@ -192,7 +192,7 @@ func _survivability_tooltip(temperature: float) -> String:
 ## `herds`/`units`/`food_module*` and fog-gates `_herds_on_tile`); this re-reads the SAME state flag it
 ## tagged — not a second visibility test — so every consumer stays honest regardless of who feeds it.
 ## Terrain rows are exempt by design: geography is remembered knowledge, live contents are not. Public
-## because HudLayer's drawer half (`_forage_compose_available` / `_render_unknown_contents_note`) asks it too.
+## because HudLayer's drawer half (`_forage_compose_available`) asks it too.
 func tile_contents_unseen(tile_info: Dictionary) -> bool:
 	var state := String(tile_info.get("visibility_state", ""))
 	return state == HudConst.VISIBILITY_DISCOVERED or state == HudConst.VISIBILITY_UNEXPLORED

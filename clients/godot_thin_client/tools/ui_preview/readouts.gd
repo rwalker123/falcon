@@ -378,3 +378,55 @@ static func assert_well_formed(h, label: String) -> void:
 	h._assert_hud("%s: no `/turn`, glyph, meter or markup (%s)" % [label, str(bad)], bad.is_empty())
 	h._assert_hud("%s: nothing under 18 px (%d)" % [label, drawn["smallest"]],
 		int(drawn["smallest"]) >= SMALLEST_TEXT)
+
+# ---- the words of what is picked, off their producers ----------------------------------------
+# For claims about a line producer's own wording and order; the big view is written from these lines.
+
+## The picked thing's lines; `ctx` takes their row hovers.
+static func picked_lines(h, ctx: DetailFormat.Context = null) -> Array[String]:
+	return h._hud._drawer.about_lines(ctx if ctx != null else DetailFormat.Context.new())["lines"]
+
+static func picked_text(h) -> String:
+	return "\n".join(PackedStringArray(picked_lines(h)))
+
+# ---- the panel's columns and doors ------------------------------------------------------------
+
+## The panel's column of that id, `{}` where it has none.
+static func panel_column(h, id: String) -> Dictionary:
+	for column: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("columns", []):
+		if String(column.get("id", "")) == id:
+			return column
+	return {}
+
+## The action that opens the picked herd's job: the heading's verb, or its workers' name.
+static func herd_door(h) -> Dictionary:
+	for verb: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("verbs", []):
+		var action: Dictionary = verb.get("action", {})
+		if action.get(HudLandPanelVocab.ACTION, "") == HudLandPanelVocab.ACT_HERD:
+			return action
+	return panel_column(h, "workers").get("name_action", {})
+
+static func press_panel(h, action: Dictionary) -> void:
+	(h._hud._landpanel as LandPanelController)._on_action(action, null)
+
+## Every word a panel column carries on its face.
+static func panel_column_words(h, id: String) -> String:
+	var column := panel_column(h, id)
+	return " ".join(PackedStringArray([String(column.get("figure", "")), String(column.get("side", "")),
+		String(column.get("tail", "")), String(column.get("note", ""))]))
+
+## The word on that door: the heading's verb, or the workers' column's name.
+static func herd_door_word(h) -> String:
+	for verb: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("verbs", []):
+		if (verb.get("action", {}) as Dictionary).get(HudLandPanelVocab.ACTION, "") == HudLandPanelVocab.ACT_HERD:
+			return String(verb.get("word", ""))
+	return String(panel_column(h, "workers").get("name", ""))
+
+## What the panel says of the picked herd's crew on its column's hover. The panel stands only on a hex, so
+## the herd is picked on its own.
+static func herd_crew_hover(h, herd: Dictionary) -> String:
+	var on_hex := herd.duplicate(true)
+	on_hex["tile_info"] = {"x": int(herd.get("x", 0)), "y": int(herd.get("y", 0)), "visibility_state": "active"}
+	h._show_herd(on_hex)
+	await h._settle()
+	return String(panel_column(h, "workers").get("tooltip", ""))

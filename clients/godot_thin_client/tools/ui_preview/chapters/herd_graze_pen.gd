@@ -449,71 +449,6 @@ func _extending_pen_herd_fixture() -> Dictionary:
 	return fixture
 
 
-## ⛔ **THIS CLAIM IS INVERTED, NOT DELETED** (`docs/plan_standing_upkeep.md` §4.9 item 12c). It read
-## *"THE BADGE QUOTES THE PAIR, NOT THE NUMERATOR"* — reported from play as `Fencing 6900%`, the ring
-## meter having moved from a normalized `0..1` fraction to WORK UNITS while the badge went on scaling
-## the raw field by 100 — and it asserted the NUMBER on both the pill and its hover, at both the
-## builder and the in-place patch (`_update_extend_pen_control`, a known drift pair).
-##
-## ⛔ **PAIRED WITH A LIVENESS CLAIM, or it passes on a drawer that renders nothing.** The herd's
-## action row still has to draw what it always drew beside them — the standing summary and the
-## `Assign …  ▸` button — and a containment test alone cannot tell "the badge retired" from "the whole
-## drawer broke". `band_panel_preview` carries the positive half: that the ring is declarable from the
-## work row's mark.
-func _assert_pen_controls_left_the_tile_card() -> void:
-	var host: Node = h._hud._drawercompose._herd_assign_controls
-	if host == null:
-		h._fail("the herd drawer has no action row at all — nothing to judge")
-		return
-	var faces: Array[String] = []
-	for child in host.get_children():
-		if child is Label:
-			faces.append((child as Label).text)
-		elif child is Button:
-			faces.append((child as Button).text)
-	# ⛔ **THE PRECONDITION, and without it both negatives below are free.** "No `Fencing` badge" is
-	# trivially true of a pen with no ring going up, so the fixture is asserted to really BE
-	# mid-extension first — through `pen_extend_fraction`, the one division that meter has ever had.
-	var fixture := _extending_pen_herd_fixture()
-	h._assert_hud("the pen under test really has a ring mid-flight (%d%% of its work banked)"
-			% PEN_RING_PERCENT,
-		SourceForecast.pen_ring_is_in_flight(fixture)
-			and HudFormat.progress_percent(SourceForecast.pen_extend_fraction(fixture))
-				== PEN_RING_PERCENT)
-	# THE LIVENESS HALF, so the two negatives below cannot pass on an empty drawer.
-	h._assert_hud("the extending pen's herd drawer still draws its action row (%s)" % str(faces),
-		not host.get_children().is_empty())
-	h._assert_hud("…and the `Fencing N%` badge is gone from it — the ring's build chip dates it now",
-		_fencing_badge() == null)
-	h._assert_hud("…and so is the `Extend pen` button, which is a `⌃` on the work row's mark now",
-		_extend_pen_button() == null)
-
-## The retired WARN-amber pill, still searched for BY ITS OWN WORDS. `PEN_FENCING_LABEL` retired with
-## it, so the needle is spelled here: **a retired thing needs a test that it is gone**, and a needle
-## reached through a const that no longer exists is a test that cannot fail.
-const RETIRED_FENCING_BADGE_NEEDLE := "Fencing"
-
-## …and the retired button, the same way. `PEN_EXTEND_LABEL` is gone too.
-const RETIRED_EXTEND_PEN_NEEDLE := "Extend pen"
-
-func _fencing_badge() -> Label:
-	var host: Node = h._hud._drawercompose._herd_assign_controls
-	if host == null:
-		return null
-	for child in host.get_children():
-		if child is Label and (child as Label).text.begins_with(RETIRED_FENCING_BADGE_NEEDLE):
-			return child as Label
-	return null
-
-func _extend_pen_button() -> Button:
-	var host: Node = h._hud._drawercompose._herd_assign_controls
-	if host == null:
-		return null
-	for child in host.get_children():
-		if child is Button and (child as Button).text == RETIRED_EXTEND_PEN_NEEDLE:
-			return child as Button
-	return null
-
 ## A FODDERED pen (Flora roster F3): the pen draws fodder, its own footprint grazes most of the
 ## feed and its keeper tops the rest up, so it is FULLY FED off BOTH sources — `Fed: 100% — 88%
 ## pasture · 12% fodder`. This is the state that proves the split is a split: the pen above it
@@ -841,7 +776,6 @@ func run(harness) -> void:
 	h._job_herd(_extending_pen_herd_fixture())
 	await h._settle()
 	await h._save("herd_pen_extending")
-	_assert_pen_controls_left_the_tile_card()
 
 	# State F3 foddered pen — the pen's TWO feed sources, both stated as SHARES of the one demand:
 	# "Fed: 100% — 88% pasture · 12% fodder", the 12% being `pen_fed_fraction` less

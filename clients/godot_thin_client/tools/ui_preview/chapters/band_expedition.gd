@@ -547,16 +547,14 @@ func run(harness) -> void:
 	await h._save("band_pending")
 	h._hud._band_labor._pending_labor = {}
 
-	# State 1e — a scouting expedition selected in its awaiting-orders phase: the drawer shows the
-	# dedicated expedition readout (Mission / Phase "Awaiting orders" / Party / Provisions) and the
-	# Recall + Move panel with the amber awaiting callout, instead of the labor-allocation UI.
+	# State 1e — a scouting expedition selected in its awaiting-orders phase: the panel shows the
+	# party's columns and its Move + Recall verbs.
 	h._hud.show_unit_selection(BandFx.expedition_fixture())
 	await h._settle()
 	await h._save("expedition_panel")
 
-	# State 1f — the same expedition after Recall, now in its returning phase: the panel's button
-	# reads "Returning" (disabled) instead of a grayed-out "Recall", and the awaiting callout is
-	# gone. The drawer Phase row reads "Returning".
+	# State 1f — the same expedition after Recall, now in its returning phase: the panel's Recall is
+	# dim with its reason, and the awaiting callout is gone.
 	var returning_expedition := BandFx.expedition_fixture()
 	returning_expedition["expedition_phase"] = "returning"
 	h._hud.show_unit_selection(returning_expedition)
@@ -564,8 +562,10 @@ func run(harness) -> void:
 	await h._save("expedition_returning")
 	# The returning panel is still a PANEL, not an empty host: Move stays beside the disabled
 	# "Returning" button, so a phase branch that silently built nothing is caught here.
-	h._assert_hud("a returning party still gets its Move action",
-		Q.find_button_by_text(h._hud.allocation_panel, EXPEDITION_MOVE_BUTTON_TEXT) != null)
+	var verb_words: Array = (h._hud._landpanel as LandPanelController).facts().get("verbs", []).map(
+		func(verb: Dictionary) -> String: return String(verb.get("word", "")))
+	h._assert_hud("a returning party still gets its Move action %s" % [verb_words],
+		verb_words.has(EXPEDITION_MOVE_BUTTON_TEXT))
 
 	# State 1g — outfit party cap: a resident band with 16 idle workers but a server party cap of 8.
 	# The "Send scouting expedition" Party stepper maxes at min(idle 16, cap 8) = 8 — dialed to 8, the

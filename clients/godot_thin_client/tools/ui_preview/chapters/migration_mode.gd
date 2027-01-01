@@ -14,6 +14,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
+const Readout := preload("res://tools/ui_preview/readouts.gd")
 const EXPECTED_CHECKPOINTS := 28
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -243,8 +244,8 @@ func run(harness) -> void:
 	h._assert_hud("…and none of the switch's note line",
 		not JobReadout.has_text(job, HudComposeVocab.MOVE_CAMP_HINT))
 
-	# State 5 — REOPENING a followed row: the box seeds from the band's own row, and the herd card's worked
-	# line says so.
+	# State 5 — REOPENING a followed row: the box seeds from the band's own row, and the panel's crew
+	# column says so on its hover.
 	var followed_band := _band(true, String(herd["id"]))
 	_use_band(followed_band)
 	job = _open(herd)
@@ -255,9 +256,10 @@ func run(harness) -> void:
 		reopened != null and reopened.marked)
 	h._hud._jobs.close()
 	await h._settle()
-	h._assert_hud("…and the herd card's worked line says `%s`"
-			% HudComposeVocab.STANDING_SUMMARY_MOVING_CLAUSE.strip_edges(),
-		Q.has_label_containing(h._hud, HudComposeVocab.STANDING_SUMMARY_MOVING_CLAUSE.strip_edges()))
+	var crew_hover: String = await Readout.herd_crew_hover(h, herd)
+	h._assert_hud("…and the panel's crew column says `%s` (%s)"
+			% [HudComposeVocab.STANDING_SUMMARY_MOVING_CLAUSE.strip_edges(), crew_hover.replace("\n", " | ")],
+		crew_hover.contains(HudComposeVocab.STANDING_SUMMARY_MOVING_CLAUSE.strip_edges()))
 
 	h._hud.assign_labor_requested.disconnect(recorder)
 	h._hud._jobs.close()

@@ -129,30 +129,24 @@ func run(harness) -> void:
 	await h._save("about_party_unseen")
 	await Readout.close_about(h)
 
-	# tile_panel_unexplored_own_band — THE SAME HEX with the LAND row lit instead of the auto-picked
-	# party, which is where the two FoW rules collide. UNEXPLORED ground yields NO terrain rows at all,
-	# so `_render_land_drawer` hides `%TileDetail` and the forage/herd/allocation blocks with it — and
-	# the unknown-contents note suppresses itself whenever the roster is non-empty, which on THIS hex
-	# it is, because the sim excludes expeditions from fog reveal and your own party stands here. Every
-	# child of the drawer hidden at once is a blank capped area under the divider where the land's
-	# whole content belongs, and a PNG cannot tell that apart from a drawer that rendered fine — so the
-	# claim is asserted on the CONTROL, driven through the real land-row handler.
+	# tile_panel_unexplored_own_band — THE SAME HEX with the land picked instead of the party: unexplored
+	# ground gives no rows of its own, and your own party stands on it.
 	h._hud._selectioncard._on_land_row_selected()
 	await h._settle()
-	# THE PRECONDITIONS, without which the two assertions below pass on a hex that never reached the
-	# state: no terrain rows to fall back on, AND a roster that would suppress the note on its own.
-	h._assert_hud("precondition: unexplored ground gives the LAND drawer no terrain rows to show",
-		not h._hud.tile_detail.visible)
-	h._assert_hud("precondition: your own party still lists here, so the note's roster skip is armed",
+	# THE PRECONDITIONS: no terrain rows, and your own party still listed on the hex.
+	h._assert_hud("precondition: unexplored ground gives no terrain rows to show",
+		Readout.picked_lines(h).is_empty())
+	h._assert_hud("precondition: your own party still lists here",
 		not h._hud._selection.roster_units().is_empty())
-	h._assert_hud("the LAND drawer on an UNEXPLORED hex holding your own party is not blank",
-		h._hud.occupant_detail.visible and h._hud.occupant_detail.text.strip_edges() != "")
-	# A needle no other copy on this card can satisfy: the roster's own out-of-sight hint and the
-	# remembered note are DIFFERENT sentences, so matching this one cannot be borrowing either.
+	await Readout.open_about(h)
+	var land_said := String(Readout.about_drawn(h)["text"])
+	h._assert_hud("the land's big view on an UNEXPLORED hex holding your own party is not blank",
+		not Readout.about_section(h, JobVocab.SECTION_ABOUT).get("rows", []).is_empty())
 	h._assert_hud("…stating the UNEXPLORED unknown-contents sentence, and not the remembered one",
-		h._hud.occupant_detail.text.contains(HudConst.OCCUPANTS_UNKNOWN_UNEXPLORED)
-			and not h._hud.occupant_detail.text.contains(HudConst.OCCUPANTS_UNKNOWN_REMEMBERED))
+		land_said.contains(HudConst.OCCUPANTS_UNKNOWN_UNEXPLORED)
+			and not land_said.contains(HudConst.OCCUPANTS_UNKNOWN_REMEMBERED))
 	await h._save("tile_panel_unexplored_own_band")
+	await Readout.close_about(h)
 
 	h._hud.clear_selection()
 	h._show_tile(_foreign_band_tile(TileFx.VIS_DISCOVERED))

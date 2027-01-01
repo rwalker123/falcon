@@ -83,8 +83,6 @@ const POLICY_PICKER_METRIC_FONT_SIZE := 11
 # there is only ever one source colour to move.
 const POLICY_PICKER_METRIC_ALPHA := 0.72
 
-const STATUS_LINE_SEPARATION := 6
-
 const TWO_LINE_STEPPER_SEPARATION := 2
 
 # Allocation-panel section headers + role hints (make the panel read as a "current actions"
@@ -2104,11 +2102,6 @@ const WORK_ROW_MATERIAL_SHORT_FORMAT := HudSelectionVocab.BUILD_BLOCKED_MATERIAL
 ## with a `font_color` override; a `[color=…]` run in the text would print its own markup.
 const NOTE_SEVERITY_WARN := "warn"
 const NOTE_SEVERITY_DANGER := "danger"
-
-## The ink each severity draws in — the ONE table, read by both render sites, so the two surfaces
-## cannot colour one note two ways.
-static func note_color(severity: String) -> Color:
-    return HudStyle.DANGER if severity == NOTE_SEVERITY_DANGER else HudStyle.WARN
 
 ## ---- THE KIT ARM: WHEN THE ROW'S GEAR DOES NOT REACH EVERYBODY ON IT ----------------------------
 ##

@@ -48,7 +48,7 @@ var _band_labor: HudBandLaborState = null
 var _topbar: FactionReadouts = null
 # Roster/emptiness reads (`tile_contents_unseen`) + the vitals row's `selected_terrain_label`.
 var _selectioncard: SelectionCardController = null
-# The compose half's herd drawer-action fill (`build_herd_drawer_actions`), the land card's doors
+# The compose half: the land card's doors
 # (`open_door` / the gates and standing facts)
 # and the per-snapshot sheet refresh (`note_job_data`).
 var _drawercompose: DrawerComposeController = null
@@ -60,16 +60,11 @@ var _banddetail: BandDetailLines = null
 # The HUD CanvasLayer — a `RefCounted` has no `get_tree()`, so the fit's frame wait goes through it.
 var _host: Node = null
 
-# --- The command-targeting cluster (see the class header) ---
-# The expedition panel's Move button `.connect()`s straight to `_targeting.begin_move_band`.
-var _targeting: TargetingController = null
-
 # --- Scene nodes (handed in by HudLayer; they keep their `@onready` there — a `%Name` node loses
 #     `unique_name_in_owner` if reparented, so the nodes stay put and the controller only writes them) ---
 var _tile_detail: RichTextLabel = null
 var _occupant_detail: RichTextLabel = null
 var _allocation_panel: VBoxContainer = null
-var _herd_assign_controls: VBoxContainer = null
 var _subject_body: VBoxContainer = null
 var _subject_scroll: ScrollContainer = null
 # The fit ceiling — read only, the room the drawer may claim in the dock beneath the card.
@@ -148,9 +143,8 @@ func _init(selection: HudSelectionState, band_labor: HudBandLaborState,
         selectioncard: SelectionCardController, drawercompose: DrawerComposeController,
         bandpanel: BandPanelController, banddetail: BandDetailLines, host: Node,
         tile_detail: RichTextLabel, occupant_detail: RichTextLabel, allocation_panel: VBoxContainer,
-        herd_assign_controls: VBoxContainer,
         subject_body: VBoxContainer, subject_scroll: ScrollContainer, left_dock_scroll: ScrollContainer,
-        targeting: TargetingController, topbar: FactionReadouts) -> void:
+        topbar: FactionReadouts) -> void:
     _selection = selection
     _band_labor = band_labor
     _topbar = topbar
@@ -162,11 +156,9 @@ func _init(selection: HudSelectionState, band_labor: HudBandLaborState,
     _tile_detail = tile_detail
     _occupant_detail = occupant_detail
     _allocation_panel = allocation_panel
-    _herd_assign_controls = herd_assign_controls
     _subject_body = subject_body
     _subject_scroll = subject_scroll
     _left_dock_scroll = left_dock_scroll
-    _targeting = targeting
     _wire_doors()
 
 # ---- The drawer render dispatch --------------------------------------------------------------
@@ -195,7 +187,7 @@ func render_subject_drawer(from_selection: bool = false) -> void:
     # asks for it (`reading`); the player reads it in the bottom panel and the big view.
     var alone := not reading and _verb_form_matches()
     if alone:
-        for old: Control in [_tile_detail, _occupant_detail, _herd_assign_controls]:
+        for old: Control in [_tile_detail, _occupant_detail]:
             if old != null and is_instance_valid(old):
                 old.visible = false
         _clear_allocation_panel()
@@ -209,7 +201,7 @@ func render_subject_drawer(from_selection: bool = false) -> void:
 
 ## An army takes no form, so the card draws nothing for it: the bottom panel and the big view say it all.
 func _hide_drawer() -> void:
-    for old: Control in [_tile_detail, _occupant_detail, _herd_assign_controls]:
+    for old: Control in [_tile_detail, _occupant_detail]:
         if old != null:
             old.visible = false
     _clear_allocation_panel()
@@ -332,12 +324,9 @@ func _render_land_drawer() -> void:
     _apply_land_markup()
     if _allocation_panel != null:
         _allocation_panel.visible = false
-    if _herd_assign_controls != null:
-        _herd_assign_controls.visible = false
-    # FORCED when the terrain rows came back empty — see `_render_unknown_contents_note`. With no
-    # rows, no compose block and no note, every child of the drawer is hidden and the land subject
-    # renders as a blank capped area under the divider.
-    _render_unknown_contents_note(lines.is_empty())
+    if _occupant_detail != null:
+        _occupant_detail.visible = false
+        _occupant_detail.text = ""
 
 ## ⛔ **THE LAND CARD'S DOORS** — the rows that open a sheet (`DetailFormat.Context.door_metas`).
 ##
@@ -638,27 +627,6 @@ func _cutters_on_working(deposit: Dictionary) -> int:
                 band_variant as Dictionary, tile.x, tile.y, material)
     return total
 
-## **UNLESS `force`, which `_render_land_drawer` passes when the drawer produced NO terrain rows.**
-## An UNEXPLORED hex produces none at all, and it routinely carries roster rows — the sim excludes
-## expeditions from fog reveal, so your own party stands on unexplored ground as a matter of course.
-## Suppressing the note there hid the last visible child of the drawer and left a blank gap where the
-## land's whole content should be, so with nothing else to render the note renders regardless of the
-## roster; the hint on the list above is a different sentence about the OTHER occupants.
-func _render_unknown_contents_note(force: bool) -> void:
-    if _occupant_detail == null:
-        return
-    var unseen := _selectioncard.tile_contents_unseen(_selection.tile_info())
-    var roster_empty := _selection.roster_units().is_empty() and _selection.roster_herds().is_empty()
-    if not unseen or not (roster_empty or force):
-        _occupant_detail.visible = false
-        _occupant_detail.text = ""
-        return
-    _occupant_detail.visible = true
-    var message := HudConst.OCCUPANTS_UNKNOWN_UNEXPLORED \
-        if String(_selection.tile_info().get("visibility_state", "")) == HudConst.VISIBILITY_UNEXPLORED \
-        else HudConst.OCCUPANTS_UNKNOWN_REMEMBERED
-    _occupant_detail.text = DetailCardLook.recolor(DetailFormat.detail_bbcode([message], _occupant_context()))
-
 ## Cap the drawer against the room left in the dock beneath the card, so a crowded hex scrolls
 ## INSIDE the drawer rather than dragging the whole dock.
 ##
@@ -733,9 +701,8 @@ func fit_subject_drawer(force: bool = false) -> void:
 ## the stocks, whose subject is the land: Height · the rivers · the two food webs' stocks and the
 ## basket that decomposes the human one · the committed crop and the two build meters.
 ##
-## **AND NO FoW SENTENCE AT ALL.** This producer emits ROWS; each unseen state's one sentence is the
-## roster's own unknown-contents note (`_render_unknown_contents_note`, rendered directly beneath
-## this label), so a sentence here would be that sentence twice — see the two branch comments below.
+## **AND NO FoW SENTENCE AT ALL.** This producer emits ROWS; each unseen state's one sentence is the big
+## view's (`AboutData._ground_rows`).
 ##
 ## **THE TWO FOOD WEBS READ AS A PAIR, FORAGING THEN GRAZING, WITH NOTHING BETWEEN THEM.** Each is one
 ## row named for who eats it, carrying its stock and its ecology phase; the human layer's basket hangs
@@ -1012,12 +979,8 @@ func _tile_terrain_lines(tile_info: Dictionary,
     # show only their last-known terrain, not current contents. See MapView
     # _apply_visibility_to_info, which redacts the hidden fields before this runs.
     #
-    # NEITHER UNSEEN STATE ADDS A SENTENCE HERE — the drawer emits ROWS, and the one sentence each
-    # state gets is the roster's own unknown-contents note (`_render_unknown_contents_note`, which
-    # renders directly beneath this label). An unexplored hex used to append `Not yet scouted — send
-    # a band to reveal this area.` immediately above `Nobody has been here. Send a band to reveal
-    # what's on this ground.`, which is the same sentence twice — with the `Unexplored` chip pinned
-    # above saying it a third time. Exactly the duplication the remembered branch below had.
+    # NEITHER UNSEEN STATE ADDS A SENTENCE HERE: the producer emits ROWS, and the one sentence each state
+    # gets is the big view's (`AboutData._ground_rows`).
     var visibility_state := String(tile_info.get("visibility_state", ""))
     if visibility_state == HudConst.VISIBILITY_UNEXPLORED:
         return lines
@@ -1570,8 +1533,6 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
     # panel is injected (e.g. the HUD-only ui_preview harness).
     if is_player_band and _bandpanel.has_panel():
         _seat_band_panel(from_selection)
-        if _herd_assign_controls != null:
-            _herd_assign_controls.visible = false
         # The band's detail is the Band panel's and its orders are the bottom panel's, so the card adds
         # neither; a pending verb's form is mounted under this host.
         _occupant_detail.visible = false
@@ -1600,16 +1561,10 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
     _occupant_detail.text = DetailCardLook.recolor(DetailFormat.detail_bbcode(lines, ctx))
     # …and the animal web's half of the same hover, on the drawer that describes one herd.
     DetailFormat.wire_row_hovers(_occupant_detail, ctx)
-    if is_expedition:
-        _build_expedition_panel(_selection.unit())
-    elif is_player_band:
+    if is_player_band:
         _build_allocation_panel(_selection.unit())
     elif _allocation_panel != null:
         _allocation_panel.visible = false
-    if is_herd:
-        _drawercompose.build_herd_drawer_actions(_selection.herd())
-    elif _herd_assign_controls != null:
-        _herd_assign_controls.visible = false
 
 ## The selected player band becomes the band panel's subject.
 func _seat_band_panel(from_selection: bool) -> void:
@@ -1667,9 +1622,9 @@ func _herd_lines(ctx: DetailFormat.Context) -> Array[String]:
 ## layout to maintain.
 ##
 ## It writes the drawer's `%AllocationPanel` node — HudLayer's, passed in — so it stays with the
-## drawer render dispatch; the controller never needs a second host. Its two siblings on the same host
-## (`_build_band_verb_actions` / `_build_expedition_panel`) are branches of `_render_occupant_drawer`
-## and live here for the same reason.
+## drawer render dispatch; the controller never needs a second host. Its sibling on the same host
+## (`_build_band_verb_actions`) is a branch of `_render_occupant_drawer`
+## and lives here for the same reason.
 func _build_allocation_panel(band: Dictionary, target: VBoxContainer = null) -> void:
     var container: VBoxContainer = target if target != null else _allocation_panel
     if container == null:
@@ -1692,7 +1647,7 @@ func _build_allocation_panel(band: Dictionary, target: VBoxContainer = null) -> 
     container.add_child(_make_band_verb_row(band))
 
 ## The selected PLAYER band's drawer actions (§18): the verb row. Shares the allocation-panel host
-## with `_build_expedition_panel` and `_build_allocation_panel` — all three branches are mutually
+## with `_build_allocation_panel` — the two branches are mutually
 ## exclusive on the selected occupant, so the fallback path's own row is never doubled.
 func _build_band_verb_actions() -> void:
     if _allocation_panel == null:
@@ -1764,44 +1719,3 @@ func _mount_verb_form() -> void:
         _clear_allocation_panel()
     _allocation_panel.visible = true
     _allocation_panel.add_child(form)
-
-## The dedicated panel for a selected in-flight expedition (no labor in v1): an awaiting-orders
-## callout (echoing the pulsing map ring) plus Move (retarget via move_band on the expedition
-## entity) and Recall. Reuses the allocation-panel host; player expeditions only.
-func _build_expedition_panel(expedition: Dictionary) -> void:
-    if _allocation_panel == null:
-        return
-    _clear_allocation_panel()
-    var is_player := not expedition.is_empty() and HudConst.is_player_unit(expedition)
-    _allocation_panel.visible = is_player
-    if not is_player:
-        return
-    var phase := String(expedition.get("expedition_phase", "")).strip_edges().to_lower()
-    if phase == HudExpeditionVocab.EXPEDITION_PHASE_AWAITING:
-        # THE ARRIVAL ANSWERS, named in the order the buttons below sit in.
-        var callout := HudWidgets.alloc_hint_label(HudExpeditionVocab.EXPEDITION_AWAITING_CALLOUT)
-        callout.add_theme_color_override("font_color", LookStyle.GOLD)
-        _allocation_panel.add_child(callout)
-    var actions := HBoxContainer.new()
-    actions.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    var move_btn := LookStyle.link("")
-    move_btn.text = "Move"
-    move_btn.tooltip_text = "Send the expedition onward, then click a target tile."
-    move_btn.pressed.connect(_targeting.begin_move_band)
-    actions.add_child(move_btn)
-    # Already homeward-bound: the button reads its state ("Returning", disabled) rather than a
-    # mysterious grayed-out "Recall". Otherwise it takes the verb the SIM will honour — `Cancel` for a
-    # party still standing in its home camp, `Recall` for one in the field — off the same
-    # `BandPanelController.recall_verb`/`recall_tooltip` pair the parties zone's row and inspector read,
-    # so the three surfaces cannot disagree about one press.
-    var returning := phase == HudExpeditionVocab.EXPEDITION_PHASE_RETURNING
-    var recall_btn := LookStyle.link("")
-    recall_btn.text = HudExpeditionVocab.EXPEDITION_RETURNING_WORD if returning else _bandpanel.recall_verb(expedition)
-    recall_btn.tooltip_text = HudExpeditionVocab.EXPEDITION_RETURNING_TOOLTIP if returning \
-        else _bandpanel.recall_tooltip(expedition)
-    recall_btn.disabled = returning
-    recall_btn.pressed.connect(func() -> void: _bandpanel.confirm_recall_expedition(expedition))
-    actions.add_child(recall_btn)
-    # The bottom panel carries both.
-    actions.visible = false
-    _allocation_panel.add_child(actions)
