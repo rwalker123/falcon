@@ -276,6 +276,10 @@ Two ideas from the turn orb round come after the main build: letting leaders alw
   - A job shows who goes, what they bring and one big button, with at most two choices, `Take` and `Run by`.
   - Max, the leave-standing share, kit and priority are in the big view, and Max and priority on the Work tab.
   - Scout, Trade and Split open in the big view, never in a card on the left.
+  - A big view's first page is what the player sets: the people, what they bring, the kit, priority and the
+    take chart, each figure once, with the one button at the foot. Later pages are what there is to know: the
+    improvements and plants as pictures, then the rest. (Boards `PicBig`, `PicBigHunt`, `PicBigLand`,
+    `PicBigHex`.)
   - **No scroll bars.** What does not fit is pages, `‹ 1 of 2 ›`, so arrows or a controller can turn them.
   - Never two buttons that answer the same question, and never the same figure drawn twice in one crew.
 - **Built in #1235:** one job in the bottom panel and its big view for gathering, farms, hunting, herds,
