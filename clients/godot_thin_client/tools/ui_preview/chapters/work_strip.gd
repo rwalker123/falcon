@@ -156,15 +156,15 @@ func _site_crew_states() -> void:
 	h._show_tile(tile)
 	await h._settle()
 	await h._save("work_strip_site_crew_tile_card")
-	var land_row := h._hud.subject_list.get_child(0) as Button if h._hud.subject_list != null \
-		and h._hud.subject_list.get_child_count() > 0 else null
 	tile = ForageFx.floorify(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
-	var meta: String = h._hud._selectioncard._land_row_meta(tile)
-	h._assert_hud("the tile card's land row counts everyone on the site (want %d, got `%s`)"
-			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, meta],
-		meta == _crew_meta(SITE_CREW_HANDS + SITE_CREW_BUILDERS))
-	h._assert_hud("…and its hover is the split (got `%s`)" % [land_row.tooltip_text if land_row != null else "<none>"],
-		land_row != null and land_row.tooltip_text == SITE_CREW_WORDS)
+	var crew: int = h._hud._selectioncard.forage_site_crew(tile)
+	h._assert_hud("the hex counts everyone on the site (want %d, got %d)"
+			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, crew],
+		crew == SITE_CREW_HANDS + SITE_CREW_BUILDERS)
+	var column := _forage_column()
+	h._assert_hud("…and the panel's column says the count and the split (%s %s | %s)"
+			% [column.get("figure", ""), column.get("side", ""), String(column.get("tooltip", "")).replace("\n", " | ")],
+		_says_crew(column, SITE_CREW_HANDS + SITE_CREW_BUILDERS) and String(column.get("tooltip", "")).contains(SITE_CREW_WORDS))
 
 ## A FAR WORK-PARTY forage row (its harvester is out on the road, walk 10) with four builders on the patch:
 ## the land row AND the Foraging line both read the whole crew, the card's two counts never disagreeing.
@@ -240,26 +240,32 @@ func _late_data_foraging_count() -> void:
 	var forage_hover := String(h._hud._drawer._land_ctx.row_tooltips.get(HudFloraVocab.FORAGING_KEY, ""))
 	h._assert_hud("...and the Foraging hover carries the fresh split, refreshed with the count (got `%s`)" % forage_hover,
 		forage_hover.contains(SITE_CREW_WORDS))
-	var land_texts: Array[String] = []
-	for node in h._hud.subject_list.get_child(0).find_children("*", "Label", true, false):
-		land_texts.append((node as Label).text)
-	h._assert_hud("...and the land row, refreshed by the same hook, agrees (got %s)" % str(land_texts),
-		land_texts.has(_crew_meta(SITE_CREW_HANDS + SITE_CREW_BUILDERS)))
+	var fresh := _forage_column()
+	h._assert_hud("...and the panel, refreshed by the same hook, agrees (got %s %s)"
+			% [fresh.get("figure", ""), fresh.get("side", "")],
+		_says_crew(fresh, SITE_CREW_HANDS + SITE_CREW_BUILDERS))
 
-## A roster row's count, as it is written.
-func _crew_meta(count: int) -> String:
-	return HudSelectionVocab.LAND_META_WORKERS_FORMAT % [count, HudLandPanelVocab.HAND if count == 1
-		else HudLandPanelVocab.HANDS]
+## Whether a column's figure counts `count` hands.
+func _says_crew(column: Dictionary, count: int) -> bool:
+	return column.get("figure", "") == str(count) \
+		and column.get("side", "") == (HudLandPanelVocab.HAND if count == 1 else HudLandPanelVocab.HANDS)
 
-## A herd's roster row counts the hunters PLUS the builders on its pen/taming, and says the split on hover.
+## The panel's column for what is gathered here, `{}` where it has none.
+func _forage_column() -> Dictionary:
+	for column: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("columns", []):
+		if column.get("id", "") == SourceForecast.LABOR_KIND_FORAGE:
+			return column
+	return {}
+
+## A herd's site counts the hunters PLUS the builders on its pen/taming, and says the split.
 func _herd_site_crew_claims() -> void:
 	var herd := {"id": "site_crew_herd", "huntable": true, "builders_staffed": SITE_CREW_BUILDERS}
 	var card = h._hud._selectioncard
-	h._assert_hud("a herd row with no hunters and %d builders counts the builders (got `%s`)"
-			% [SITE_CREW_BUILDERS, card._herd_row_meta(herd)],
-		card._herd_row_meta(herd) == _crew_meta(SITE_CREW_BUILDERS))
-	h._assert_hud("...and its hover says so (got `%s`)" % card._herd_site_words(herd),
-		card._herd_site_words(herd) == "%d building" % SITE_CREW_BUILDERS)
+	h._assert_hud("a herd with no hunters and %d builders counts the builders (got %d)"
+			% [SITE_CREW_BUILDERS, card.herd_site_crew(herd)],
+		card.herd_site_crew(herd) == SITE_CREW_BUILDERS)
+	h._assert_hud("...and its words say so (got `%s`)" % card.herd_site_words(herd),
+		card.herd_site_words(herd) == "%d building" % SITE_CREW_BUILDERS)
 
 func _find_meta(node: Node, meta: StringName) -> Node:
 	if node.has_meta(meta):

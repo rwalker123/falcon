@@ -372,7 +372,7 @@ func _built_patch(owner_faction: int, builder_band: int) -> Dictionary:
 	return tile
 
 func _band_row(id: String, entity: int, faction: int, size: int) -> Dictionary:
-	return {"id": id, "entity": entity, "faction": faction, "size": size,
+	return {"id": id, "name": id, "entity": entity, "faction": faction, "size": size,
 		"pos": [OFF_SITE_X, OFF_SITE_Y], "current_x": OFF_SITE_X, "current_y": OFF_SITE_Y,
 		"activity": "idle", "working_age": 10, "idle_workers": 0, "output_multiplier": 1.0,
 		"turns_of_food": 20.0, "labor_assignments": []}
@@ -400,14 +400,14 @@ func _builder_band_names() -> void:
 	h._show_tile(tile)
 	await h._settle()
 	await h._save("tile_panel_band_people")
-	h._assert_hud("tile panel: our own band row reads `Peatmoor, Thornfolk`",
-		Q.has_label_containing(h._hud.subject_list, "Peatmoor, Thornfolk"))
-	h._assert_hud("tile panel: a foreign band row reads `Netherford, Lothari`",
-		Q.has_label_containing(h._hud.subject_list, "Netherford, Lothari"))
-	var widest := 0.0
-	for row in h._hud.subject_list.get_children():
-		if row is Button:
-			widest = maxf(widest, (row.get_child(0) as Control).get_combined_minimum_size().x)
-	h._assert_hud("tile panel: the widest band row (%d) fits the list (%d)" % [int(widest), int(h._hud.subject_list.size.x)],
-		widest <= h._hud.subject_list.size.x)
+	var names: Array = (h._hud._landpanel as LandPanelController).facts().get("names", []).map(
+		func(entry: Dictionary) -> String: return String(entry["text"]))
+	h._assert_hud("tile panel: the panel names both bands (%s)" % str(names),
+		names.has(OWN_BAND_NAME) and names.has(BUILDER_BAND_NAME))
+	await Readout.open_about(h)
+	var theirs := Readout.about_value(h, BUILDER_BAND_NAME, JobVocab.SECTION_HERE)
+	h._assert_hud("tile panel: the big view says whose the foreign band is (%s)" % theirs,
+		theirs.contains("Lothari"))
+	await h._save("about_here_foreign_band")
+	await Readout.close_about(h)
 	h._hud._band_labor.set_foreign_bands([])

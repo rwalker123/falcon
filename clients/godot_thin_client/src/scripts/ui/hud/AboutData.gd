@@ -49,6 +49,8 @@ func gather(facts: Dictionary, names: Array, climate: Callable) -> Dictionary:
 		HudSelectionState.SUBJECT_UNIT:
 			if String(_selection.unit().get("expedition_phase", "")) == HudExpeditionVocab.EXPEDITION_PHASE_AWAITING:
 				rows.append(JobModelAbout.row("", HudExpeditionVocab.EXPEDITION_AWAITING_CALLOUT))
+			if _card.tile_contents_unseen(tile):
+				rows.append(_unseen_row())
 		HudSelectionState.SUBJECT_ARMY:
 			var army := _selection.army()
 			if String(army.get("side", "")) == HudArmyVocab.SIDE_OWN:
@@ -90,9 +92,16 @@ func _ground_rows(tile: Dictionary, climate: Callable) -> Array:
 		var state := String(tile.get("visibility_state", ""))
 		if state == HudConst.VISIBILITY_UNEXPLORED:
 			rows.append(JobModelAbout.row("", HudConst.OCCUPANTS_UNKNOWN_UNEXPLORED))
-		elif _selection.roster_units().is_empty() and _selection.roster_herds().is_empty():
-			rows.append(JobModelAbout.row("", HudConst.OCCUPANTS_UNKNOWN_REMEMBERED))
+		else:
+			rows.append(_unseen_row())
 	return rows
+
+
+## What a hex out of sight says: that nothing but your own can be seen, where anything of yours stands there.
+func _unseen_row() -> Dictionary:
+	var alone := _selection.roster_units().is_empty() and _selection.roster_herds().is_empty()
+	return JobModelAbout.row("", HudConst.OCCUPANTS_UNKNOWN_REMEMBERED if alone
+		else HudConst.OCCUPANTS_UNSEEN_OTHERS_HINT)
 
 
 ## A herd that can hurt nobody says so once, not as a row of noughts for each part of its danger.
@@ -316,7 +325,12 @@ func _figure_words(kind: String, payload: Variant) -> String:
 			for unit: Dictionary in _selection.roster_units():
 				if int(unit.get("entity", -1)) == int(payload):
 					var size := int(unit.get("size", 0))
-					return J.ABOUT_BAND_WORDS % size if size > 0 else ""
+					var words := J.ABOUT_BAND_WORDS % size if size > 0 else ""
+					# Whose band it is, never a press away.
+					if HudConst.is_player_unit(unit):
+						return words
+					var people := FactionMark.faction_name(int(unit.get("faction", HudConst.NO_FACTION_ID)))
+					return people if words == "" else J.ABOUT_COUNT_WORDS % [words, people]
 		"herd":
 			for herd: Dictionary in _selection.roster_herds():
 				if String(herd.get("id", "")) == String(payload):
@@ -331,7 +345,9 @@ func _figure_words(kind: String, payload: Variant) -> String:
 			if row.has("warriors_low"):
 				return J.ABOUT_ARMY_WORDS % HudArmyVocab.grouped_range(int(row["warriors_low"]), int(row["warriors"]))
 			var count := int(row.get("warriors", 0))
-			return J.ABOUT_ARMY_WORDS % HudArmyVocab.grouped(count) if count > 0 else ""
+			# An emptied guard of ours is still a unit, and says it has none.
+			var own := String(row.get("side", "")) == HudArmyVocab.SIDE_OWN
+			return J.ABOUT_ARMY_WORDS % HudArmyVocab.grouped(count) if count > 0 or own else ""
 		"land":
 			return J.ABOUT_LAND
 		"battle":

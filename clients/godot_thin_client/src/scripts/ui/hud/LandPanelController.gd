@@ -377,7 +377,15 @@ func _people_word(people: int, hex: Vector2i) -> Dictionary:
 	for entry: Dictionary in _card.peoples_on(hex):
 		if int(entry["people"]) == people and bool(entry["link"]):
 			action = {V.ACTION: V.ACT_PEOPLE, "people": people, "hex": hex}
-	return _quiet(FactionMark.faction_name(people), LookStyle.Tone.QUIET, "", action)
+	return _people_name(people, action)
+
+
+## A people's name in its own colour, the one its border on the map wears.
+func _people_name(people: int, action: Dictionary) -> Dictionary:
+	var word := _quiet(FactionMark.faction_name(people), LookStyle.Tone.QUIET,
+		"" if action.is_empty() else HudWarnVocab.NAME_TIP, action)
+	word["color"] = WarnOffPlaces.people_color(people)
+	return word
 
 
 func _people_quiet(out: Array) -> void:
@@ -386,7 +394,7 @@ func _people_quiet(out: Array) -> void:
 	for entry: Dictionary in _card.peoples_on(hex):
 		var people := int(entry["people"])
 		var action := {V.ACTION: V.ACT_PEOPLE, "people": people, "hex": hex} if bool(entry["link"]) else {}
-		out.append(_quiet(FactionMark.faction_name(people), LookStyle.Tone.QUIET, "", action))
+		out.append(_people_name(people, action))
 
 
 func _verb(word: String, action: Dictionary, enabled: bool = true, reason: String = "",

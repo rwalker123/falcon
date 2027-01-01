@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 154
+const EXPECTED_CHECKPOINTS := 140
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -23,6 +23,7 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const DoorQ := preload("res://tools/ui_preview/door_query.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
+const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
 const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
 ## The test tree's one transcription of the sim's rung derivation: a fixture states its standing
@@ -225,125 +226,6 @@ func _assert_ungathered_stand_is_silent() -> void:
 		Readout.detail_row_index(gathered, HudFloraVocab.FORAGING_KEY) >= 0
 			and ForageFx.flora_basket_rows(gathered).size() == 3)
 
-## The CLASS of the land row's leading mark. It is the one thing that can say whether the in-place
-## patch path SWAPPED the mark's node or merely wrote to the old one — the two renderings are both
-## perfectly plausible rows, so no frame can hold this claim.
-func _land_row_icon_class() -> String:
-	var icon := _land_row_icon_node()
-	return "" if icon == null else icon.get_class()
-
-## The land row's leading mark NODE itself — the shared finder behind the class helper above and the
-## no-symbol claims, which have to ask the node for its text and its width rather than its type.
-func _land_row_icon_node() -> Control:
-	if h._hud.subject_list == null or h._hud.subject_list.get_child_count() == 0:
-		return null
-	# The LAND is always the roster's first row (docs/plan_tile_panel_layout.md).
-	var row := h._hud.subject_list.get_child(0) as Button
-	if row == null or not row.has_meta("row_icon"):
-		return null
-	return row.get_meta("row_icon") as Control
-
-## Where the land row's NAME starts, in screen space. Paired with `_band_row_name_x` it is the whole
-## of the mark-column claim: a mark slot that collapsed when its glyph went empty would pull this one
-## name a box to the left of every other row's, and a lone row is a perfectly plausible-looking frame.
-func _land_row_name_x() -> float:
-	if h._hud.subject_list == null or h._hud.subject_list.get_child_count() == 0:
-		return -1.0
-	var row := h._hud.subject_list.get_child(0) as Button
-	if row == null or not row.has_meta("name_label"):
-		return -1.0
-	return (row.get_meta("name_label") as Label).global_position.x
-
-## Where a BAND row's name starts, in screen space — the column the land row's must agree with.
-func _band_row_name_x(band_name: String = FLASH_GUARD_BAND_NAME) -> float:
-	var label := _band_row_child(band_name, "name_label") as Label
-	return -1.0 if label == null else label.global_position.x
-
-## The CLASS of the land row's TRAILING activity mark (issue #249) — the `glyph_label` slot, which is
-## a `TextureRect` while the hex is a gathering site (the drawn forage mark) and a zero-width empty
-## `Label` when it is not. Same job as `_land_row_icon_class` one slot over, and the same reason no
-## frame can hold it: both renderings are an ordinary row.
-func _land_row_mark_class() -> String:
-	if h._hud.subject_list == null or h._hud.subject_list.get_child_count() == 0:
-		return ""
-	# The LAND is always the roster's first row (docs/plan_tile_panel_layout.md).
-	var row := h._hud.subject_list.get_child(0) as Button
-	if row == null or not row.has_meta("glyph_label"):
-		return ""
-	var mark := row.get_meta("glyph_label") as Control
-	return "" if mark == null else mark.get_class()
-
-## The CLASS of a BAND row's trailing activity mark. Reached by the row's own NAME rather than by a
-## child index — the roster interleaves the land row and a group header ahead of the bands, and an
-## index is the kind of finder that quietly points at the wrong row after a layout change
-## (`test-harnesses.md` → "An assertion asks a CONTROL, not the subtree").
-func _band_row_mark_class(band_name: String = FLASH_GUARD_BAND_NAME) -> String:
-	var mark := _band_row_child(band_name, "glyph_label")
-	return "" if mark == null else mark.get_class()
-
-## One stashed child of the band row called `band_name`, by its meta slot — the shared finder behind
-## both mark helpers, so the two slots are asked the same question in the same way and neither can
-## drift onto a child index.
-func _band_row_child(band_name: String, slot: String) -> Control:
-	if h._hud.subject_list == null:
-		return null
-	for child in h._hud.subject_list.get_children():
-		var row := child as Button
-		if row == null or not row.has_meta("name_label") or not row.has_meta(slot):
-			continue
-		var name_label := row.get_meta("name_label") as Label
-		if name_label == null or not name_label.text.begins_with(band_name):
-			continue
-		return row.get_meta(slot) as Control
-	return null
-
-## The CLASS of a BAND row's LEADING mark — `_band_row_mark_class`'s question one slot the other way,
-## on the `row_icon` meta. It is the one thing that can say whether the settlement stage is rendering
-## as bundled ART or as the server's emoji, which is exactly the pair the patch path has to swap
-## between and which no frame can tell apart.
-func _band_row_icon_class(band_name: String = FLASH_GUARD_BAND_NAME) -> String:
-	var icon := _band_row_child(band_name, "row_icon")
-	return "" if icon == null else icon.get_class()
-
-## The TEXTURE a band row's leading mark is drawing, `null` when the mark is a glyph. Asked so the
-## claim can be that the row leads with THE STAGE'S OWN ART rather than merely with some sprite —
-## a `TextureRect` carrying the wrong art is still a `TextureRect`.
-func _band_row_icon_texture(band_name: String = FLASH_GUARD_BAND_NAME) -> Texture2D:
-	var icon := _band_row_child(band_name, "row_icon") as TextureRect
-	return null if icon == null else icon.texture
-
-## The GLYPH a band row's leading mark is drawing, `""` when the mark is art.
-func _band_row_icon_text(band_name: String = FLASH_GUARD_BAND_NAME) -> String:
-	var icon := _band_row_child(band_name, "row_icon") as Label
-	return "" if icon == null else icon.text
-
-## A BAND row's leading GLYPH mark and its NAME, as the colours those two labels actually RENDER in:
-## `get_theme_color` answers the override when one is set and Godot's stock `Label` default when none
-## is, so this reads what is on screen rather than whether anybody remembered to set something. An
-## "an override is set" assertion would pass on the broken version — the bug IS the missing override —
-## which is why the claim is phrased as the two rendered colours agreeing.
-##
-## It asks the BAND row because that is where a glyph mark still lives: the land row's neutral `◈`
-## is gone (a module-less row wears no symbol), while a band on a settlement stage past the bundled
-## three renders the server's emoji and owes the ink rule exactly as the `◈` did.
-## `[]` when the mark is not a glyph at all — a band on a bundled stage draws a `TextureRect`, which
-## is deliberately untinted and has no ink to compare.
-func _band_row_glyph_ink_pair(band_name: String = FLASH_GUARD_BAND_NAME) -> Array:
-	var icon := _band_row_child(band_name, "row_icon") as Label
-	var name_label := _band_row_child(band_name, "name_label") as Label
-	if icon == null or name_label == null:
-		return []
-	return [icon.get_theme_color("font_color"), name_label.get_theme_color("font_color")]
-
-## The instance ids of a container's direct children, so an assertion can prove a restate REUSED the
-## same nodes (in-place patch) rather than freeing + recreating them (teardown).
-func _child_instance_ids(node: Node) -> Array:
-	var ids: Array = []
-	if node != null:
-		for child in node.get_children():
-			ids.append(child.get_instance_id())
-	return ids
-
 ## The face text of the chip at `index` in the pinned chip strip (each chip is a PanelContainer whose
 ## first child is its Label).
 ## The bottom panel's `Scout` link, which is the one a player hovers.
@@ -354,13 +236,24 @@ func _panel_scout() -> Button:
 			return child as Button
 	return null
 
-func _chip_text(strip: Node, index: int) -> String:
-	if strip == null or index < 0 or index >= strip.get_child_count():
-		return ""
-	var chip := strip.get_child(index)
-	if chip.get_child_count() == 0:
-		return ""
-	return String(chip.get_meta(SelectionCardController.CHIP_TEXT_META, ""))
+## The keys of the facts said about the picked ground, in order.
+func _ground_keys() -> Array:
+	return h._hud._selectioncard.chip_descriptors(h._hud._selection.tile_info()).map(
+		func(chip: Dictionary) -> String: return String(chip["key"]))
+
+## The panel's climate word (`{text, tone, tooltip}`), `{}` where it says none.
+func _climate_said() -> Dictionary:
+	for entry: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("quiet", []):
+		if String(entry["text"]).contains("°C"):
+			return entry
+	return {}
+
+## The panel's quiet words for the picked hex, joined.
+func _quiet_words() -> String:
+	var words: Array[String] = []
+	for entry: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("quiet", []):
+		words.append(String(entry["text"]))
+	return " · ".join(PackedStringArray(words))
 
 ## The forage drawer's standing-summary text (the first child of `%ForageAssignControls` is the
 ## summary HFlowContainer; its first child is the main status Label).
@@ -867,17 +760,17 @@ const TOOLTIP_RETIRED_FOOD_CLAUSE := "regardless of food"
 ## ground, the ⚠ and the DANGER tint too. **One pill, not two:** the band name and the death rate are
 ## two readings of the same temperature, so the warning is a prefix on this face rather than a chip
 ## beside it (there were four pills on the strip; a player does not read four).
-const LETHAL_COLD_CLIMATE_CHIP := "⚠ Polar · -10.0 °C"
-const LETHAL_HEAT_CLIMATE_CHIP := "⚠ Tropical · 50.0 °C"
-const NEAR_LINE_COLD_CLIMATE_CHIP := "⚠ Polar · -0.5 °C"
-const CAPPED_COLD_CLIMATE_CHIP := "⚠ Polar · -80.0 °C"
+const LETHAL_COLD_CLIMATE_WORDS := "polar, -10.0 °C"
+const LETHAL_HEAT_CLIMATE_WORDS := "tropical, 50.0 °C"
+const NEAR_LINE_COLD_CLIMATE_WORDS := "polar, -0.5 °C"
+const CAPPED_COLD_CLIMATE_WORDS := "polar, -80.0 °C"
 ## …and the same hex inside the range: no ⚠, no tint, no extra pill — just the reading.
-const SURVIVABLE_CLIMATE_CHIP := "Tropical · 19.0 °C"
+const SURVIVABLE_CLIMATE_WORDS := "tropical, 19.0 °C"
 ## **THE ONE PATH WHERE THE MERGE COULD REINTRODUCE THE ORIGINAL DEFECT.** The chip used to need the
 ## sim's band CUT POINTS to render at all; now that it carries the only lethal warning, "no cut
 ## points" would take that warning off the card entirely. On lethal ground with the mortality model
 ## published and the bands absent it must still render — degrees alone, still warned.
-const BANDLESS_LETHAL_CLIMATE_CHIP := "⚠ -10.0 °C"
+const BANDLESS_LETHAL_CLIMATE_WORDS := "-10.0 °C"
 
 ## **THE BRANCH POINTS**, for the PNG-less guard on the three-way split. A hair either side of each
 ## onset, plus a reading between them: the middle of an arm proves the arm, and only the boundary
@@ -910,28 +803,6 @@ func _survivability_tile_fixture(temperature: float) -> Dictionary:
 	var tile := TileFx.three_role_tile_fixture()
 	tile["temperature"] = temperature
 	return tile
-
-## The INK of the chip at `index` — the `font_color` override its label is actually wearing, not the
-## descriptor's request. Asked of the node because the merge's whole risk is a chip whose tint was
-## PATCHED in place rather than rebuilt: a descriptor that said DANGER and a label still painted
-## INK_DIM is exactly the failure, and only the node can tell them apart.
-func _chip_ink(strip: Node, index: int) -> Color:
-	if strip == null or index < 0 or index >= strip.get_child_count():
-		return Color()
-	var chip := strip.get_child(index)
-	if chip.get_child_count() == 0:
-		return Color()
-	var label := chip.get_child(0) as Label
-	return label.get_theme_color("font_color") if label != null else Color()
-
-## The hover text of the chip at `index` in the pinned chip strip (the tooltip lives on the chip's
-## PanelContainer, which is also what carries the mouse filter that lets it be shown at all).
-func _chip_tooltip(strip: Node, index: int) -> String:
-	if strip == null or index < 0 or index >= strip.get_child_count():
-		return ""
-	var chip := strip.get_child(index) as Control
-	return chip.tooltip_text if chip != null else ""
-
 
 ## The own placed unit and the sighted armies of the army-cycle states.
 func _army_cycle_units(with_other_branch: bool = false) -> Array:
@@ -988,30 +859,34 @@ func _army_cycle_selected_identity(m: Node2D) -> String:
 		return "%s:%s" % [m.OCCUPANT_KIND_HERD, m.selected_herd_id]
 	return "%s:" % m.OCCUPANT_KIND_LAND
 
-## The identity string of one subject-row descriptor, in the same vocabulary; "" for an unmapped kind.
-func _army_cycle_row_identity(descriptor: Dictionary) -> String:
-	var kind := String(descriptor["kind"])
-	match kind:
+## The identity string of one of the panel's names, in the same vocabulary; "" for an unmapped kind.
+func _army_cycle_name_identity(entry: Dictionary) -> String:
+	var payload: Variant = entry["action"].get("payload")
+	match String(entry["kind"]):
 		"land":
 			return "land:"
-		"band":
-			return "unit:%d" % int((descriptor["data"] as Dictionary).get("entity", -1))
+		"unit":
+			return "unit:%d" % int(payload)
 		"army":
-			return "army:%s" % ArmyTree.occupant_key(descriptor["data"])
+			return "army:%s" % ArmyTree.occupant_key(payload)
 		"battle":
-			return "battle:%d" % int((descriptor["data"] as Dictionary).get("id", 0))
+			return "battle:%d" % int((payload as Dictionary).get("id", 0))
 		"herd":
-			return "herd:%s" % String((descriptor["data"] as Dictionary).get("id", ""))
+			return "herd:%s" % String(payload)
 	return ""
 
-## True when the HUD's subject is MY army row and the panel lights that row.
+## The names the panel's heading line carries for the picked hex.
+func _panel_names(harness) -> Array:
+	return (harness._hud._landpanel as LandPanelController).facts().get("names", [])
+
+## True when the HUD's subject is MY army row and the panel lights that name.
 func _own_army_lit(harness) -> bool:
 	var sel = harness._hud._selection
 	if sel._selected_subject != HudSelectionState.SUBJECT_ARMY or String(sel.army().get("side", "")) != HudArmyVocab.SIDE_OWN:
 		return false
-	for d in harness._hud._selectioncard._subject_row_descriptors():
-		if String(d["kind"]) == "army" and String(d["data"]["side"]) == HudArmyVocab.SIDE_OWN:
-			return bool(d["lit"])
+	for entry: Dictionary in _panel_names(harness):
+		if String(entry["kind"]) == "army" and String(entry["action"]["payload"].get("side", "")) == HudArmyVocab.SIDE_OWN:
+			return bool(entry["lit"])
 	return false
 
 func _army_cycle_snapshot() -> Dictionary:
@@ -1031,17 +906,17 @@ func _army_cycle_snapshot() -> Dictionary:
 	return snap
 
 ## The battle stops of the ring, read off the walk that just ran (`seen` is the identity of every stop in order): the stops are
-## in the ring, each opens its own panel without replaying, and the tile card lists them in the same order.
+## in the ring, each opens its own panel without replaying, and the panel names them in the same order.
 func _assert_battle_stops(m: Node2D, seen: Array) -> void:
 	var battles: BattleController = h._hud.battles()
 	var ids := [BattleFx.ONLOOKER_BATTLE_ID, BattleFx.ONLOOKER_SECOND_BATTLE_ID]
 	h._assert_hud("battle stops: two battles on one hex are two stops of the ring (%s)" % str(seen),
 		seen.has("battle:%d" % ids[0]) and seen.has("battle:%d" % ids[1]))
 	var rows: Array = []
-	for descriptor in h._hud._selectioncard._subject_row_descriptors():
-		if String(descriptor["kind"]) == "battle":
-			rows.append(int((descriptor["data"] as Dictionary)["id"]))
-	h._assert_hud("battle stops: the tile card lists a Battle this turn row for each, in the ring's order (%s)" % str(rows),
+	for entry: Dictionary in _panel_names(h):
+		if String(entry["kind"]) == "battle":
+			rows.append(int(entry["action"]["payload"]["id"]))
+	h._assert_hud("battle stops: the panel names each battle, in the ring's order (%s)" % str(rows),
 		rows == ids)
 	# Selecting the first battle's stop opens ITS panel, verdict showing: no replay.
 	m.select_occupant(m.OCCUPANT_KIND_UNIT, CYCLE_BAND_ENTITY)
@@ -1067,20 +942,18 @@ func _assert_battle_stops(m: Node2D, seen: Array) -> void:
 			BattleFx.ONLOOKER_CAMP_PEOPLE, BattleFx.ONLOOKER_ATTACKER_PEOPLE]
 		and cost.text.contains("%s: 2 dead, 1 wounded" % BattleFx.ONLOOKER_CAMP_PEOPLE)
 		and cost.text.contains("%s: 3 dead, 1 wounded" % BattleFx.ONLOOKER_ATTACKER_PEOPLE))
-	var lit_row: Node = _battle_row_button(ids[0])
-	h._assert_hud("battle stops: the lit battle's tile-card row is its stop", lit_row != null and bool(
-		h._hud._selection.has_battle()) and int(h._hud._selection.battle()["id"]) == ids[0])
+	h._assert_hud("battle stops: the lit battle's name is its stop", bool(_battle_name(ids[0]).get("lit", false))
+		and h._hud._selection.has_battle() and int(h._hud._selection.battle()["id"]) == ids[0])
 	# The own-army stop opened the order of battle earlier in the walk: put it away so the frame shows the card.
 	h._hud.order_of_battle().close()
 	await h._settle()
 	await h._save("tile_panel_battle_row")
 	battles.close_battle_panel(ids[0])
 	await h._settle()
-	# The row's own link opens the panel too.
-	var link := _battle_row_button(ids[1])
-	link.pressed.emit()
+	# The name on the panel opens the battle too.
+	(h._hud._landpanel as LandPanelController)._on_action(_battle_name(ids[1]).get("action", {}), null)
 	await h._settle()
-	h._assert_hud("battle stops: the row's Open link opens that battle's panel",
+	h._assert_hud("battle stops: pressing a battle's name opens that battle's panel",
 		h._hud.stage().is_showing(HudStageVocab.battle_surface(ids[1])))
 	battles.close_battle_panel(ids[1])
 	await h._settle()
@@ -1091,13 +964,12 @@ func _assert_battle_stops(m: Node2D, seen: Array) -> void:
 		guard += 1
 	await h._settle()
 
-## The tile card's "Battle this turn" button of battle `id` (a row freed by a rebuild is skipped).
-func _battle_row_button(id: int) -> Button:
-	for child in h._hud._selectioncard._subject_list.get_children():
-		if not child.is_queued_for_deletion() and child.has_meta(HudSelectionVocab.BATTLE_ROW_ID_META) \
-				and int(child.get_meta(HudSelectionVocab.BATTLE_ROW_ID_META)) == id:
-			return child as Button
-	return null
+## The panel's name entry of battle `id`, `{}` where it has none.
+func _battle_name(id: int) -> Dictionary:
+	for entry: Dictionary in _panel_names(h):
+		if String(entry["kind"]) == "battle" and int(entry["action"]["payload"]["id"]) == id:
+			return entry
+	return {}
 
 func _run_army_cycle() -> void:
 	h._hud.update_army(_army_cycle_units())
@@ -1146,6 +1018,17 @@ func _run_army_cycle() -> void:
 		m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)
 		await h._settle()
 		seen.append(_army_cycle_selected_identity(m))
+		if i == 1:
+			# My own army lit: its columns count the units and the soldiers.
+			var said: Dictionary = {}
+			for column: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("columns", []):
+				said[String(column["id"])] = String(column.get("figure", ""))
+			var own_sum := 0
+			for unit in _army_cycle_units():
+				if int(unit["id"]) == ARMY_CYCLE_OWN_UNIT or int(unit["id"]) == ARMY_CYCLE_OWN_SIBLING:
+					own_sum += int(unit["warriors"])
+			h._assert_hud("army cycle: my own army's columns state its unit count and soldiers (%s)" % str(said),
+				said.get("units", "") == "2" and said.get("soldiers", "") == str(own_sum))
 		if i == 2:
 			# The panel at the sighted army stop: one band, one own army row, one row for the other people.
 			var army_rows: Array = h._hud._selectioncard.armies_here()
@@ -1161,24 +1044,11 @@ func _run_army_cycle() -> void:
 			h._assert_hud("army cycle: two sighted units of one people make ONE row with the summed size (got %s, %d)" % [other_army["name"], other_army["warriors"]],
 				other_army["count"] == 2 and other_army["name"] == HudArmyVocab.OTHER_ARMY_ROW_FORMAT % "Riverfolk" \
 				and other_army["warriors"] == ARMY_CYCLE_SIGHTED_SIZE + ARMY_CYCLE_SIGHTED_SECOND_SIZE)
-			var tip := HudArmyVocab.army_row_tooltip(own_army, ARMY_CYCLE_TURN)
-			h._assert_hud("army cycle: the own row's tooltip states its unit count and soldiers (got '%s')" % tip,
-				tip.contains(HudArmyVocab.ARMY_TOOLTIP_UNITS_FORMAT % 2) and tip.contains(HudArmyVocab.ARMY_TOOLTIP_SOLDIERS_FORMAT % sibling_sum))
-			var header_at := -1
-			var first_army_at := -1
-			var descriptors: Array = h._hud._selectioncard._subject_row_descriptors()
-			for k in range(descriptors.size()):
-				var d: Dictionary = descriptors[k]
-				if String(d["kind"]) == "header" and String(d["title"]) == HudArmyVocab.ARMIES_HEADER:
-					header_at = k
-				if String(d["kind"]) == "army" and first_army_at < 0:
-					first_army_at = k
-			h._assert_hud("army cycle: an Armies header counts the army rows (peoples) and the army rows follow it",
-				header_at >= 0 and int(descriptors[header_at]["count"]) == army_rows.size() and first_army_at == header_at + 1)
-			await _assert_long_army_name_keeps_count(h, own_army)
-			await h._save("tile_panel_army_rows")
-			_clear_long_army_row(h)
-			await _assert_emptied_guard_row(h, own_army)
+			var army_names: Array = _panel_names(h).filter(func(entry: Dictionary) -> bool:
+				return String(entry["kind"]) == "army")
+			h._assert_hud("army cycle: the panel names each people's army once (%s)"
+				% str(army_names.map(func(entry: Dictionary) -> String: return String(entry["text"]))),
+				army_names.size() == army_rows.size())
 			# The sighted army stop: the HUD lights it, and it survives the next snapshot's replay.
 			h._assert_hud("army cycle: the sighted army stop lights SUBJECT_ARMY with that army in the HUD",
 				h._hud._selection._selected_subject == HudSelectionState.SUBJECT_ARMY \
@@ -1202,19 +1072,15 @@ func _run_army_cycle() -> void:
 		visited[_army_cycle_selected_identity(m)] = true
 	var unmapped: Array = []
 	var unreached: Array = []
-	for descriptor in h._hud._selectioncard._subject_row_descriptors():
-		var kind := String(descriptor["kind"])
-		if NON_SELECTABLE_ROW_KINDS.has(kind):
-			continue
-		if not ROW_KIND_TO_OCCUPANT.has(kind):
-			unmapped.append(kind)
-			continue
-		var identity := _army_cycle_row_identity(descriptor)
-		if not visited.has(identity):
+	for entry: Dictionary in _panel_names(h):
+		var identity := _army_cycle_name_identity(entry)
+		if identity == "":
+			unmapped.append(String(entry["kind"]))
+		elif not visited.has(identity):
 			unreached.append(identity)
-	h._assert_hud("army cycle: every selectable panel row kind is mapped to an occupant kind (UNMAPPED: %s)" % str(unmapped),
-		unmapped.is_empty())
-	h._assert_hud("army cycle: re-clicking visits every row the panel lists (UNREACHED: %s)" % str(unreached),
+	h._assert_hud("army cycle: every name on the panel is a kind the ring knows (UNMAPPED: %s)" % str(unmapped),
+		unmapped.is_empty() and not _panel_names(h).is_empty())
+	h._assert_hud("army cycle: re-clicking visits everything the panel names (UNREACHED: %s)" % str(unreached),
 		unreached.is_empty() and visited.size() == ring.size())
 	# The map's own-army stop lights the OWN ARMY ROW (SUBJECT_ARMY, side own), and stays lit across a snapshot.
 	m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)   # from the band to the own army
@@ -1222,20 +1088,20 @@ func _run_army_cycle() -> void:
 	var own_payload: Dictionary = m.refresh_selection_payload()
 	h._hud.reapply_selection(String(own_payload.get("kind", "none")), own_payload.get("data", {}))
 	await h._settle()
-	h._assert_hud("army cycle: the map's own-army stop lights SUBJECT_ARMY (side own) with its row lit, across a snapshot round trip",
+	h._assert_hud("army cycle: the map's own-army stop lights SUBJECT_ARMY (side own) with its name lit, across a snapshot round trip",
 		_army_cycle_selected_identity(m) == expected[1] and _own_army_lit(h))
-	# A panel UNITS-row click re-anchors the ring: pick the own unit's row, re-click, land on the next member.
+	# A press on my army's name re-anchors the ring: pick it, re-click, land on the next member.
 	var own_row: Dictionary = {}
 	for row in h._hud._selectioncard.armies_here():
 		if ArmyTree.occupant_key(row) == own_key:
 			own_row = row
 	h._hud._selectioncard._on_army_row_pressed(own_row)
-	h._assert_hud("army cycle: a UNITS row click re-anchors the map on that army",
+	h._assert_hud("army cycle: pressing my army's name re-anchors the map on that army",
 		m.selected_army_key == own_key)
 	var row_payload: Dictionary = m.refresh_selection_payload()
 	h._hud.reapply_selection(String(row_payload.get("kind", "none")), row_payload.get("data", {}))
 	await h._settle()
-	h._assert_hud("army cycle: the own army row click lights SUBJECT_ARMY (side own), its row lit, across a snapshot round trip",
+	h._assert_hud("army cycle: pressing my army's name lights SUBJECT_ARMY (side own), the name lit, across a snapshot round trip",
 		_own_army_lit(h))
 	m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)
 	h._assert_hud("army cycle: re-clicking after the own-unit row lands on the NEXT ring member",
@@ -1285,7 +1151,6 @@ func run(harness) -> void:
 	h._show_tile(TileFx.occupied_tile_fixture())
 	await h._settle()
 	await h._save("occupants_band")
-	await _assert_band_counts_never_clip(h)
 
 	# State 3e — the same hex with the wildlife row selected: the drawer swaps to the
 	# herd's Species / Biomass and the Hunt / Follow + policy verbs.
@@ -1333,20 +1198,6 @@ func run(harness) -> void:
 	h._show_tile(_barren_tile_fixture())
 	await h._settle()
 	await h._save("tile_panel_no_forage")
-	# **A MODULE-LESS LAND ROW WEARS NO SYMBOL — AND KEEPS ITS SLOT.** There was a neutral `◈` here; it
-	# was never a site, it was the ABSENCE of one, drawn beside a meta that already reads `No forage`,
-	# so the row stated "nothing here" twice and one of the two was a mark the player could not read.
-	# What must NOT leave with it is the mark's WIDTH: an empty glyph still builds a `Label` at
-	# `ROSTER_ROW_ICON_BOX`, so the biome name keeps its column instead of sliding a box left on ground
-	# that offers nothing. A frame cannot hold either half — a row with no mark and a row whose name
-	# starts one box further left are both perfectly ordinary-looking rows.
-	var bare_land_mark := _land_row_icon_node()
-	h._assert_hud("a module-less land row leads with NO symbol, not a neutral one",
-		bare_land_mark is Label and (bare_land_mark as Label).text == "")
-	h._assert_hud("…and the empty mark still HOLDS the column, at the mark box's own width",
-		bare_land_mark != null \
-			and bare_land_mark.size.x >= HudSelectionVocab.ROSTER_ROW_ICON_BOX)
-
 	# tile_panel_ungathered — issue #464: a RICH stand on ground nobody gathers. Distinct from
 	# `tile_panel_no_forage` in the only way that matters: there the ground truly carries nothing,
 	# here it carries a full patch and a named basket the player can never touch. The card must state
@@ -1402,10 +1253,8 @@ func run(harness) -> void:
 	h._hud._compose.set_forage_band(-1)
 	h._show_tile(_no_flash_tile_fixture(0.01, 84.0))
 	await h._settle()
-	var flash_chip_ids = _child_instance_ids(h._hud.tile_chips)
-	var flash_row_ids = _child_instance_ids(h._hud.subject_list)
 	var flash_door_meta: String = DoorQ.meta_for(h._hud, HudFloraVocab.FORAGING_KEY)
-	var flash_chip_before = _chip_text(h._hud.tile_chips, 1)          # the habitability chip
+	var flash_quiet_before := _quiet_words()
 	var flash_summary_before := _forage_summary_text()
 	# (the summary read above hovers the door; its deferred hover-clear lands a frame later and must not count)
 	await h._settle()
@@ -1430,152 +1279,21 @@ func run(harness) -> void:
 	h._assert_hud("…and never changes the drawer's height (%s -> %s)" % [str(flash_scroll_height_before),
 			str(flash_drawer._subject_scroll.custom_minimum_size.y)],
 		is_equal_approx(flash_drawer._subject_scroll.custom_minimum_size.y, flash_scroll_height_before))
-	h._assert_hud("same-tile restate REUSES the chip nodes (no teardown)",
-		_child_instance_ids(h._hud.tile_chips) == flash_chip_ids and not flash_chip_ids.is_empty())
-	h._assert_hud("same-tile restate REUSES the roster-row nodes (no teardown)",
-		_child_instance_ids(h._hud.subject_list) == flash_row_ids and not flash_row_ids.is_empty())
 	h._assert_hud("same-tile restate keeps the Foraging door on the same source",
 		flash_door_meta != "" and DoorQ.meta_for(h._hud, HudFloraVocab.FORAGING_KEY) == flash_door_meta)
-	h._assert_hud("…and the reused chip's value updated to the new number (Hospitable → Harsh)",
-		_chip_text(h._hud.tile_chips, 1) != flash_chip_before and _chip_text(h._hud.tile_chips, 1) != "")
+	h._assert_hud("…and the panel's word for the land updated to the new number (%s -> %s)"
+			% [flash_quiet_before, _quiet_words()],
+		_quiet_words() != flash_quiet_before and _quiet_words() != "")
 	h._assert_hud("…and the reused drawer summary updated to the new worker count/rate",
 		_forage_summary_text() != flash_summary_before and _forage_summary_text() != "")
-	# The identity-change half: a band ENTERING the hex must rebuild the roster, so a masked-update
-	# bug in the diff cannot survive here.
+	# The identity-change half: a band ENTERING the hex is named on the panel.
 	var flash_tile_with_band := _no_flash_tile_fixture(0.06, 61.0)
 	flash_tile_with_band["units"] = [_no_flash_band_fixture(5, 1.40)]
 	h._hud.reapply_selection("tile", flash_tile_with_band)
 	await h._settle()
-	h._assert_hud("a band entering the hex REBUILDS the roster (membership changed)",
-		_child_instance_ids(h._hud.subject_list) != flash_row_ids)
-	# THE PATCH PATH'S ART⇄EMOJI FLIP (issue #439). A roster row's leading mark is a `TextureRect`
-	# when its subject has bundled art and a glyph `Label` when it does not, and a row can cross that
-	# line between restates — this land row does it by losing its food module, the way a tile does
-	# when the module it offered stops being known. Writing `.text` to a `TextureRect` is a SILENT
-	# no-op, so a patch that did not SWAP THE NODE would leave the site's grain sprite standing
-	# beside a freshly-patched name. **No frame can hold this** — both renderings are an ordinary
-	# row, and the stale one is stale only against a tile that is not in the same picture.
-	var icon_flip_tile := _no_flash_tile_fixture(0.06, 61.0)
-	icon_flip_tile["units"] = [_no_flash_band_fixture(5, 1.40)]
-	h._hud.reapply_selection("tile", icon_flip_tile)
-	await h._settle()
-	var land_icon_before := _land_row_icon_class()
-	# The SAME flip, one slot over (issue #249): the row's TRAILING activity mark is the drawn forage
-	# sprite while the hex is a gathering site and an empty Label when it is not, and it is patched by
-	# the same node-swapping rule. Captured here so both claims ride the one restate below.
-	var land_mark_before := _land_row_mark_class()
-	var icon_flip_row_ids := _child_instance_ids(h._hud.subject_list)
-	# The SAME membership, one key different — so the roster patches rather than rebuilding, which
-	# is the only path on which a stale mark can survive at all.
-	var icon_flip_bare := _no_flash_tile_fixture(0.06, 61.0)
-	icon_flip_bare["units"] = [_no_flash_band_fixture(5, 1.40)]
-	icon_flip_bare.erase("food_module")
-	h._hud.reapply_selection("tile", icon_flip_bare)
-	await h._settle()
-	h._assert_hud("precondition: the module-less restate PATCHED the roster rows, not rebuilt them",
-		_child_instance_ids(h._hud.subject_list) == icon_flip_row_ids and not icon_flip_row_ids.is_empty())
-	h._assert_hud("a land row carrying a food module leads with the site's bundled ART",
-		land_icon_before == "TextureRect")
-	h._assert_hud("…and losing the module SWAPS that node for the empty Label, never just its texture",
-		_land_row_icon_class() == "Label")
-	# The mark COLUMN, claimed where both kinds of row are on screen at once: the land row's mark is now
-	# an empty Label and the band's is a stage sprite, and the two names must still start in the same
-	# place. This is the assertion that would catch an empty mark collapsing to zero width.
-	h._assert_hud("…and a marked band row and the module-less land row start their names in ONE column",
-		is_equal_approx(_land_row_name_x(), _band_row_name_x()) and _land_row_name_x() > 0.0)
-	h._assert_hud("a gathering hex's TRAILING staffing mark is the drawn forage art, not an emoji",
-		land_mark_before == "TextureRect")
-	# **THE TWO SLOTS ANSWER DIFFERENT QUESTIONS, and this one restate proves it.** The LEADING mark
-	# is the SITE (gone with the module, asserted above); the TRAILING one is the STAFFING, and five
-	# people are still gathering here, so it must NOT have moved. A trailing mark that followed the
-	# module would be `row_icon` wearing a second name — the exact folding `_store_row_refs` says the
-	# two slots must never do.
-	h._assert_hud("…and it does NOT follow the module away: the crew is still on this hex",
-		_land_row_mark_class() == "TextureRect")
-	# **AND THE SWAP ITSELF IS CLAIMED ON THE BAND ROW, because that is where a live game crosses the
-	# line.** A band whose crew goes IDLE flips its mark from `TextureRect` to glyph `Label` between
-	# two restates — and writing `.text` to the old TextureRect is a SILENT no-op that would leave a
-	# foraging sprig beside a band with nobody working. Same membership (one entity, one id), so the
-	# roster patches rather than rebuilding, which is the only path the stale mark can survive on.
-	#
-	# ⛔ **`idle` IS THE ANCHOR BECAUSE IT CAN NEVER GAIN ART.** It is `·`, a tinted symbolic glyph,
-	# which #249's rule leaves as text permanently — so this flip stays reachable for good. It was
-	# written against `warrior` first and that assertion FAILED the moment `warrior.png` shipped,
-	# which is the assertion working: an art-pending activity is a moving anchor, and every other
-	# activity in the table is now drawn.
-	h._assert_hud("precondition: a foraging band's activity mark is the drawn forage art",
-		_band_row_mark_class() == "TextureRect")
-	# It keeps the module ERASED, so the only key moving is the band's activity — and so the
-	# module-less land row the ink claims below are made against is still the one on screen.
-	var mark_flip_idle := _no_flash_tile_fixture(0.06, 61.0)
-	var idle_band := _no_flash_band_fixture(5, 1.40)
-	idle_band["activity"] = HudSelectionVocab.BAND_ACTIVITY_IDLE
-	mark_flip_idle["units"] = [idle_band]
-	mark_flip_idle.erase("food_module")
-	h._hud.reapply_selection("tile", mark_flip_idle)
-	await h._settle()
-	h._assert_hud("precondition: the went-idle restate PATCHED the roster rows, not rebuilt them",
-		_child_instance_ids(h._hud.subject_list) == icon_flip_row_ids and not icon_flip_row_ids.is_empty())
-	h._assert_hud("…and a band whose activity has no art SWAPS that node for the glyph Label",
-		_band_row_mark_class() == "Label")
-	# **THE BAND ROW'S LEADING MARK IS ITS SETTLEMENT STAGE, and it owes the same swap.** The stage is
-	# resolved sprite-first from `settlement_stage_id`, the order the map token draws in
-	# (`BandMarkerRenderer._draw_band_token`), so a band on a bundled rung leads with the SAME art its
-	# token does. The texture is compared, not just the node class: a `TextureRect` carrying some other
-	# sprite is still a `TextureRect`, and the row led with no mark at all before this claim existed.
-	h._assert_hud("a band row leads with its settlement stage's own ART, never a bare name",
-		_band_row_icon_class() == "TextureRect"
-			and _band_row_icon_texture() == StageSprites.for_stage(FLASH_GUARD_BAND_STAGE_ID))
-	# A stage the client ships NO art for — `settlement_stage_config.json` is user-editable, so a game
-	# can define rungs past the bundled three and those must keep rendering the server's emoji. Same
-	# entity and same tile, so the roster PATCHES: a mark that only wrote `.text` to the standing
-	# `TextureRect` would leave the tent beside a band that is no longer nomadic, silently.
-	var stage_flip_tile := _no_flash_tile_fixture(0.06, 61.0)
-	var modded_stage_band := _no_flash_band_fixture(5, 1.40)
-	modded_stage_band["settlement_stage_id"] = MODDED_STAGE_ID
-	modded_stage_band["settlement_stage_icon"] = MODDED_STAGE_ICON
-	modded_stage_band["activity"] = HudSelectionVocab.BAND_ACTIVITY_IDLE
-	stage_flip_tile["units"] = [modded_stage_band]
-	stage_flip_tile.erase("food_module")
-	h._hud.reapply_selection("tile", stage_flip_tile)
-	await h._settle()
-	h._assert_hud("precondition: the modded-stage restate PATCHED the roster rows, not rebuilt them",
-		_child_instance_ids(h._hud.subject_list) == icon_flip_row_ids and not icon_flip_row_ids.is_empty())
-	h._assert_hud("…a stage with no bundled art SWAPS that node for the server's own emoji",
-		_band_row_icon_class() == "Label" and _band_row_icon_text() == MODDED_STAGE_ICON)
-	# **THAT EMOJI WEARS THE ROW'S OWN INK — the UNLIT half.** A bare `Label` inherits nothing (this
-	# client applies no `Theme`), so a glyph nobody colours renders at Godot's stock near-white:
-	# brighter than the name beside it, and no longer tracking the row. The land row is the lit subject
-	# here, so this band row is the dim one. (The claim used to ride the land row's `◈`; that mark is
-	# gone — a module-less row wears no symbol — and the rule outlived it, because every emoji fallback
-	# owes it. The band's config-defined stage is where one still renders.)
-	var unlit_stage_ink := _band_row_glyph_ink_pair()
-	h._assert_hud("an UNLIT band row's stage emoji dims with its name (INK_DIM), never stock white",
-		unlit_stage_ink.size() == 2 and unlit_stage_ink[0] == unlit_stage_ink[1] \
-			and unlit_stage_ink[1] == LookStyle.QUIET)
-	# THE LIT half, and the half that can only be made on the PATCH path: lighting the band brightens
-	# the row WITHOUT rebuilding it, so a glyph coloured only where it is BUILT would keep the ink it
-	# was born with while the name beside it brightens. The precondition is what makes that a real
-	# claim — the same nodes must survive the selection change, or a rebuild would launder the bug.
-	var lit_stage_row_ids := _child_instance_ids(h._hud.subject_list)
-	# The band is addressed through the fixture that placed it, never a repeated literal id.
-	var icon_flip_band: Dictionary = icon_flip_bare["units"][0]
-	h._hud._selectioncard.select_roster_occupant("unit", int(icon_flip_band.get("entity", -1)))
-	await h._settle()
-	h._assert_hud("precondition: lighting the band PATCHED the roster rows rather than rebuilding them",
-		_child_instance_ids(h._hud.subject_list) == lit_stage_row_ids and not lit_stage_row_ids.is_empty())
-	var lit_stage_ink := _band_row_glyph_ink_pair()
-	h._assert_hud("…and the LIT one brightens with it (INK), through the patch path, not the build",
-		lit_stage_ink.size() == 2 and lit_stage_ink[0] == lit_stage_ink[1] \
-			and lit_stage_ink[1] == LookStyle.INK)
-	await h._save("tile_panel_stage_glyph_lit")
-	# …and back to ART, because the swap has to work in BOTH directions and only one of them is the
-	# branch `_set_row_icon` takes first. `mark_flip_idle` is the same band on the bundled rung.
-	h._hud.reapply_selection("tile", mark_flip_idle)
-	await h._settle()
-	h._assert_hud("…and a stage that has art again swaps back to the sprite, not a stale glyph",
-		_band_row_icon_class() == "TextureRect"
-			and _band_row_icon_texture() == StageSprites.for_stage(FLASH_GUARD_BAND_STAGE_ID))
+	h._assert_hud("a band entering the hex is named on the panel (%s)" % str(_panel_names(h).map(
+			func(entry: Dictionary) -> String: return String(entry["kind"]))),
+		_panel_names(h).any(func(entry: Dictionary) -> bool: return String(entry["kind"]) == "unit"))
 	h._hud.clear_selection()
 	h._hud._band_labor._player_band = {}
 
@@ -1805,6 +1523,7 @@ func run(harness) -> void:
 	await h.get_tree().process_frame
 
 	await _run_army_cycle()
+	await _assert_emptied_guard(h)
 
 	# The SMALLEST cycle with a land stop, and the one the change was asked for on: a hex with exactly
 	# ONE animal and no band, where re-clicking has to TOGGLE herd ↔ land. It re-uses the deselect
@@ -1988,26 +1707,28 @@ func run(harness) -> void:
 	h._show_tile(_survivability_tile_fixture(LETHAL_COLD_TEMPERATURE))
 	await h._settle()
 	await h._save("tile_panel_lethal_cold")
-	# **THE MERGE'S OWN CLAIM: THREE PILLS, NOT FOUR.** The strip diffs the SET of slots, so a
-	# `survivability` key reappearing here is the fourth pill coming back, and no PNG can say the list
-	# is what it is rather than merely looking similar.
-	h._assert_hud("a lethally COLD hex warns on the CLIMATE chip — no fourth pill beside it",
-		h._hud._selectioncard._tile_chip_slots == LETHAL_CHIP_SLOTS)
-	h._assert_hud("…the face carries the ⚠ ahead of the band and the reading it is struck from",
-		_chip_text(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LETHAL_COLD_CLIMATE_CHIP)
-	h._assert_hud("…and the card draws no warning mark beside it, neither art nor glyph",
-		not Q.has_symbol_art(h._hud.tile_chips.get_child(LETHAL_CHIP_SLOTS.find("climate")), SymbolSprites.KEY_WARN)
-			and not Q.has_label_containing(h._hud.tile_chips.get_child(LETHAL_CHIP_SLOTS.find("climate")),
-				SymbolSprites.WARN_GLYPH))
-	h._assert_hud("…and it wears DANGER, the palette this chip once refused on principle",
-		_chip_ink(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LookStyle.DANGER)
+	# **ONE READING, NOT TWO**: the warning rides the climate word, with no survivability fact beside it.
+	h._assert_hud("a lethally COLD hex warns on its climate — no fourth fact beside it",
+		_ground_keys() == LETHAL_CHIP_SLOTS)
+	var cold := _climate_said()
+	h._assert_hud("…the panel's word is the band and the reading it is struck from (%s)" % cold,
+		cold.get("text", "") == LETHAL_COLD_CLIMATE_WORDS)
+	h._assert_hud("…with no warning mark ahead of it",
+		not String(cold.get("text", "")).contains(SymbolSprites.WARN_GLYPH))
+	h._assert_hud("…in DANGER", cold.get("tone") == LookStyle.Tone.DANGER)
 	h._assert_hud("…its hover names what happens to the people, and the rate it happens at",
-		_chip_tooltip(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LETHAL_COLD_TOOLTIP)
+		cold.get("tooltip", "") == LETHAL_COLD_TOOLTIP)
+	await Readout.open_about(h)
+	var cold_row := Readout.about_row(h, Job.ABOUT_CLIMATE)
+	h._assert_hud("…and the big view says the same, in DANGER, the warning on its hover (%s)" % cold_row,
+		cold_row.get("value", "") == LETHAL_COLD_CLIMATE_WORDS and cold_row.get("tone") == LookStyle.Tone.DANGER
+			and cold_row.get("tooltip", "") == JobModelAbout.clean(LETHAL_COLD_TOOLTIP))
+	await Readout.close_about(h)
 	# **THE TWO CUT CLAUSES, ASSERTED ABSENT.** The old hover restated the degrees the face already
 	# carries in order to derive a distance from the line, and added "regardless of food" on top — and
 	# between them they buried the one thing the hover exists to say. Neither may creep back in a later
 	# edit, and only a negative can say so.
-	var lethal_cold_hover := _chip_tooltip(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate"))
+	var lethal_cold_hover := String(cold.get("tooltip", ""))
 	h._assert_hud("…and it no longer restates the degrees to derive a distance past the line",
 		not lethal_cold_hover.contains(TOOLTIP_RETIRED_LINE_CLAUSE) \
 			and not lethal_cold_hover.contains(TOOLTIP_RETIRED_FOOD_CLAUSE))
@@ -2016,12 +1737,10 @@ func run(harness) -> void:
 	h._show_tile(_survivability_tile_fixture(LETHAL_HEAT_TEMPERATURE))
 	await h._settle()
 	await h._save("tile_panel_lethal_heat")
-	h._assert_hud("a lethally HOT hex warns on the same one chip, its own band on the face",
-		h._hud._selectioncard._tile_chip_slots == LETHAL_CHIP_SLOTS \
-			and _chip_text(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate"))
-				== LETHAL_HEAT_CLIMATE_CHIP)
+	h._assert_hud("a lethally HOT hex warns on the same one word, its own band in it",
+		_ground_keys() == LETHAL_CHIP_SLOTS and _climate_said().get("text", "") == LETHAL_HEAT_CLIMATE_WORDS)
 	h._assert_hud("…and its hover blames the HEAT, not the cold",
-		_chip_tooltip(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LETHAL_HEAT_TOOLTIP)
+		_climate_said().get("tooltip", "") == LETHAL_HEAT_TOOLTIP)
 
 	# tile_panel_lethal_near_line — **THE STATE THAT WOULD HAVE CAUGHT THE SHIPPED BUG.** A hex 0.02 °
 	# inside the cold tail: the rate is a real 0.09 %, and printed at one decimal with a leading minus
@@ -2031,64 +1750,53 @@ func run(harness) -> void:
 	h._show_tile(_survivability_tile_fixture(_near_line_cold_temperature()))
 	await h._settle()
 	await h._save("tile_panel_lethal_near_line")
-	var near_line_hover := _chip_tooltip(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate"))
+	var near_line_hover := String(_climate_said().get("tooltip", ""))
 	h._assert_hud("a rate too small to print states the BOUND, not a rounded zero",
 		near_line_hover == NEAR_LINE_COLD_TOOLTIP)
 	h._assert_hud("…so the hover carries neither a `0.0%` nor a minus sign",
 		not near_line_hover.contains(TOOLTIP_ROUNDED_ZERO) \
 			and not near_line_hover.contains(TOOLTIP_MINUS_SIGN))
-	h._assert_hud("…on a face reading the reported `⚠ Temperate · 6.0 °C`",
-		_chip_text(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == NEAR_LINE_COLD_CLIMATE_CHIP)
+	h._assert_hud("…beside the reading itself",
+		_climate_said().get("text", "") == NEAR_LINE_COLD_CLIMATE_WORDS)
 
-	# No frame: a capped hex renders a chip shaped exactly like the cold one, so only the hover can
+	# No frame: a capped hex renders a word shaped exactly like the cold one, so only the hover can
 	# testify. The hover no longer NAMES the cap — that clause was cut — but the number still has to
 	# come out of it: 80 ° past the onset at 0.00175/° is 14.0 %, and 10.0 % is the cold ceiling holding.
 	h._show_tile(_survivability_tile_fixture(CAPPED_COLD_TEMPERATURE))
 	await h._settle()
 	h._assert_hud("ground far past the line reports the model's CAPPED rate, not the raw deviation",
-		_chip_tooltip(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == CAPPED_COLD_TOOLTIP)
+		_climate_said().get("tooltip", "") == CAPPED_COLD_TOOLTIP)
 	h._assert_hud("…on a face that still names the band the sim's cut points put it in",
-		_chip_text(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == CAPPED_COLD_CLIMATE_CHIP)
+		_climate_said().get("text", "") == CAPPED_COLD_CLIMATE_WORDS)
 
 	# tile_panel_survivable — THE ABSENCE, which no PNG can prove: the same hex inside the range keeps
 	# the SAME chip set (the warning was never a slot) with the ⚠, the DANGER and the hover all gone.
 	h._show_tile(_survivability_tile_fixture(SURVIVABLE_TEMPERATURE))
 	await h._settle()
 	await h._save("tile_panel_survivable")
-	h._assert_hud("a hex INSIDE the survivable range raises no pill at all",
-		h._hud._selectioncard._tile_chip_slots == SURVIVABLE_CHIP_SLOTS)
-	h._assert_hud("…and the climate chip is still there carrying its temperature (the strip rendered)",
-		_chip_text(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == SURVIVABLE_CLIMATE_CHIP)
-	h._assert_hud("…in the NEUTRAL ink it wears whenever the ground is survivable",
-		_chip_ink(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == LookStyle.QUIET)
+	var mild := _climate_said()
+	h._assert_hud("a hex INSIDE the survivable range raises no warning",
+		_ground_keys() == SURVIVABLE_CHIP_SLOTS)
+	h._assert_hud("…and the climate word is still there carrying its temperature (%s)" % mild,
+		mild.get("text", "") == SURVIVABLE_CLIMATE_WORDS)
+	h._assert_hud("…in the quiet tone it wears whenever the ground is survivable",
+		mild.get("tone") == LookStyle.Tone.QUIET)
 	h._assert_hud("…and with no mortality hover on it, there being no mortality",
-		_chip_tooltip(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == "")
+		mild.get("tooltip", "?") == "")
 
-	# **THE PATCH-IN-PLACE PATH, BOTH DIRECTIONS.** The chip SET is identical either side of the
-	# survival line now, so a tile crossing it under a live snapshot takes the in-place update branch —
-	# the strip only rebuilds when the slot LIST moves, and it no longer does. That makes a stale
-	# stylebox or a stale tooltip a real hazard rather than a theoretical one: the node that was red
-	# and hoverable a moment ago is the very node that must now be neutral and inert. Driven through
-	# the REAL per-snapshot `reapply_selection` path, and the node identity is asserted so the check
-	# cannot pass by way of a rebuild that hid the bug.
-	var flip_chip_ids = _child_instance_ids(h._hud.tile_chips)
+	# **A SNAPSHOT CROSSING THE LINE, BOTH DIRECTIONS**, through the real `reapply_selection` path.
 	h._hud.reapply_selection("tile", _survivability_tile_fixture(LETHAL_COLD_TEMPERATURE))
 	await h._settle()
-	h._assert_hud("survivable → lethal PATCHES the chip nodes (the slot list did not move)",
-		_child_instance_ids(h._hud.tile_chips) == flip_chip_ids and not flip_chip_ids.is_empty())
-	h._assert_hud("…and the patched chip took the ⚠, the DANGER ink and the hover",
-		_chip_text(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LETHAL_COLD_CLIMATE_CHIP \
-			and _chip_ink(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LookStyle.DANGER \
-			and _chip_tooltip(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate"))
-				== LETHAL_COLD_TOOLTIP)
+	var crossed := _climate_said()
+	h._assert_hud("survivable → lethal: the word takes the reading, DANGER and the hover (%s)" % crossed,
+		crossed.get("text", "") == LETHAL_COLD_CLIMATE_WORDS and crossed.get("tone") == LookStyle.Tone.DANGER
+			and crossed.get("tooltip", "") == LETHAL_COLD_TOOLTIP)
 	h._hud.reapply_selection("tile", _survivability_tile_fixture(SURVIVABLE_TEMPERATURE))
 	await h._settle()
-	h._assert_hud("lethal → survivable patches the SAME nodes back",
-		_child_instance_ids(h._hud.tile_chips) == flip_chip_ids)
-	h._assert_hud("…and the red and the hover BOTH come off, never a stale warning on safe ground",
-		_chip_text(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == SURVIVABLE_CLIMATE_CHIP \
-			and _chip_ink(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == LookStyle.QUIET \
-			and _chip_tooltip(h._hud.tile_chips, SURVIVABLE_CHIP_SLOTS.find("climate")) == "")
+	var back := _climate_said()
+	h._assert_hud("…and lethal → survivable: the red and the hover BOTH come off (%s)" % back,
+		back.get("text", "") == SURVIVABLE_CLIMATE_WORDS and back.get("tone") == LookStyle.Tone.QUIET
+			and back.get("tooltip", "?") == "")
 
 	# **THE THREE-WAY BRANCH ITSELF, PNG-LESS.** The model stopped being one symmetric formula and
 	# became two independent tails with their own onsets, and a chip can only ever exercise ONE branch
@@ -2125,18 +1833,19 @@ func run(harness) -> void:
 	h._show_tile(_survivability_tile_fixture(LETHAL_COLD_TEMPERATURE))
 	await h._settle()
 	await h._save("tile_panel_lethal_bandless")
-	h._assert_hud("with NO published cut points, lethal ground still gets its chip",
-		h._hud._selectioncard._tile_chip_slots == LETHAL_CHIP_SLOTS)
-	h._assert_hud("…reading the degrees alone, warned, with no band name to give",
-		_chip_text(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == BANDLESS_LETHAL_CLIMATE_CHIP)
+	h._assert_hud("with NO published cut points, lethal ground still says its climate",
+		_ground_keys() == LETHAL_CHIP_SLOTS)
+	h._assert_hud("…reading the degrees alone, with no band name to give (%s)" % _climate_said(),
+		_climate_said().get("text", "") == BANDLESS_LETHAL_CLIMATE_WORDS
+			and _climate_said().get("tone") == LookStyle.Tone.DANGER)
 	h._assert_hud("…and carrying the same mortality hover it would have with the bands",
-		_chip_tooltip(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LETHAL_COLD_TOOLTIP)
+		_climate_said().get("tooltip", "") == LETHAL_COLD_TOOLTIP)
 	# …while SURVIVABLE ground with no cut points still has nothing to say, so the chip stays away —
 	# the half that keeps the fallback from becoming "always render something".
 	h._show_tile(_survivability_tile_fixture(SURVIVABLE_TEMPERATURE))
 	await h._settle()
-	h._assert_hud("…but survivable ground with no cut points still renders NO climate chip",
-		not h._hud._selectioncard._tile_chip_slots.has("climate"))
+	h._assert_hud("…but survivable ground with no cut points still says NO climate",
+		not _ground_keys().has("climate") and _climate_said().is_empty())
 	# Restore the prologue's cut points: they are a per-run constant every later frame in the walk
 	# renders its climate chip from.
 	TileClimate.set_cut_points(h.CLIMATE_POLAR_MAX_TEMP, h.CLIMATE_BOREAL_MAX_TEMP,
@@ -2181,52 +1890,13 @@ func run(harness) -> void:
 	await h.get_tree().process_frame
 
 
-## A unit name far longer than the row: the name ends in an ellipsis, the soldier count stays whole inside the row's rect, and
-## the hover reads the full name. The row sits in the live subject list, at the panel's own width.
-const LONG_ARMY_NAME := "The Third Reed Brigade of the Great Riverfolk Confederacy Standing Guard"
-const LONG_ARMY_SOLDIERS := 123
-const LONG_ARMY_ROW_META := "long_army_row"
-
-func _assert_long_army_name_keeps_count(h, own_army: Dictionary) -> void:
-	# The card gives way to a stage screen, so the rows are measured with none showing.
-	h._hud.stage().reset()
-	# A hidden card is never laid out, and a job opened by an earlier state shuts it.
-	h._open_detail_card()
-	await h._settle()
-	var list: VBoxContainer = h._hud._selectioncard._subject_list
-	var row_data := own_army.duplicate()
-	row_data["name"] = LONG_ARMY_NAME
-	row_data["warriors"] = LONG_ARMY_SOLDIERS
-	var button: Button = h._hud._selectioncard._build_army_row(row_data, false)
-	button.set_meta(LONG_ARMY_ROW_META, true)
-	list.add_child(button)
-	await h._settle()
-	var count_label: Label = null
-	var name_label: Label = null
-	for child in (button.get_child(0) as Control).get_children():
-		if child is Label and (child as Label).text == LONG_ARMY_NAME:
-			name_label = child
-		elif child is Label and (child as Label).text == str(LONG_ARMY_SOLDIERS):
-			count_label = child
-	var rect := button.get_global_rect()
-	h._assert_hud("army row: a long unit name leaves the soldier count visible and whole inside the row (count %s, row %s)"
-		% [count_label.get_global_rect() if count_label != null else "none", rect],
-		count_label != null and count_label.is_visible_in_tree() and count_label.text == str(LONG_ARMY_SOLDIERS)
-		and rect.encloses(count_label.get_global_rect())
-		and count_label.get_global_rect().size.x >= count_label.get_minimum_size().x - 0.5)
-	h._assert_hud("army row: the long name is the part that is cut (ellipsis on the name, the full name on the hover)",
-		name_label != null and name_label.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS_FORCE
-		and name_label.get_global_rect().end.x <= count_label.get_global_rect().position.x + 0.5
-		and button.tooltip_text.begins_with(LONG_ARMY_NAME))
-
-## An EMPTIED home guard (warriors 0, soldiers_want above 0) is still a unit: the tile panel lists it as its name and a count of 0,
-## beside a manned unit's row, and its count stays visible. A unit with warriors 0 AND want 0 was never a guard and is not listed.
+## An EMPTIED home guard (warriors 0, soldiers_want above 0) is still a unit: the panel names it and the big view says it has 0
+## soldiers. A unit with warriors 0 AND want 0 was never a guard and is not listed.
 const EMPTIED_TILE := Vector2i(9, 9)
 const MANNED_TILE := Vector2i(10, 9)
 const EMPTIED_WANT := 10
-const EMPTIED_ROW_META := "emptied_army_row"
 
-func _assert_emptied_guard_row(h, own_army: Dictionary) -> void:
+func _assert_emptied_guard(h) -> void:
 	var units: Array = ArmyFx.marching()
 	var emptied: Dictionary = {}
 	var manned: Dictionary = {}
@@ -2251,128 +1921,22 @@ func _assert_emptied_guard_row(h, own_army: Dictionary) -> void:
 	h._assert_hud("emptied guard: a unit with 0 soldiers AND 0 wanted is not listed",
 		ArmyTree.armies_on_tile(units, [], EMPTIED_TILE.x, EMPTIED_TILE.y).is_empty())
 	emptied["soldiers_want"] = EMPTIED_WANT
-	# The card gives way to a stage screen, so the rows are measured with none showing.
 	h._hud.stage().reset()
-	await h._settle()
-	var list: VBoxContainer = h._hud._selectioncard._subject_list
-	var buttons: Array = []
-	for row_data in [rows[0], manned_rows[0]]:
-		var button: Button = h._hud._selectioncard._build_army_row(row_data.duplicate(true), false)
-		button.set_meta(EMPTIED_ROW_META, true)
-		list.add_child(button)
-		buttons.append(button)
-	await h._settle()
-	var emptied_button: Button = buttons[0]
-	var count_label: Label = null
-	var name_label: Label = null
-	for child in (emptied_button.get_child(0) as Control).get_children():
-		if child is Label and (child as Label).text == String(emptied["name"]):
-			name_label = child
-		elif child is Label and (child as Label).text == "0":
-			count_label = child
-	h._assert_hud("emptied guard: its row reads the unit's name and a count of 0, the count visible inside the row",
-		name_label != null and count_label != null and count_label.is_visible_in_tree()
-		and emptied_button.get_global_rect().encloses(count_label.get_global_rect()))
-	await h._save("tile_panel_army_row_emptied")
-	for button in buttons:
-		button.queue_free()
-	await h.get_tree().process_frame
-
-func _clear_long_army_row(h) -> void:
-	for child in (h._hud._selectioncard._subject_list as VBoxContainer).get_children():
-		if child.has_meta(LONG_ARMY_ROW_META):
-			child.queue_free()
-
-
-## A band's HEAD COUNT is a number and is never clipped: at a row too narrow for the name, the NAME
-## is trimmed (hover = full name) while "11" keeps its whole width, and the counts stay flush right at
-## one x. The LAND row, whose meta is the expendable half, still ellipsises its meta (negative control).
-const COUNT_ROWS_HOST_META := "count_rows_host"
-const COUNT_ROWS_NARROW_WIDTH := 190.0
-const COUNT_ROWS_LONG_BAND := "Shepherd's Fold"
-const COUNT_ROWS_PEOPLE := "Feyrun"
-const COUNT_ROWS_BANDS := [[COUNT_ROWS_LONG_BAND, 801, 11], ["Reed Camp", 802, 10], ["Ash", 803, 8]]
-const COUNT_ROWS_LAND_META_LABEL := "Savanna Grassland with a very long module label"
-const COUNT_ROW_X_TOLERANCE := 0.5
-
-func _assert_band_counts_never_clip(h) -> void:
-	var card = h._hud._selectioncard
-	var prior_name := FactionNames.name_of(0)
-	FactionNames.update([{"faction": 0, "name": COUNT_ROWS_PEOPLE}])
-	var host := VBoxContainer.new()
-	host.set_meta(COUNT_ROWS_HOST_META, true)
-	host.custom_minimum_size.x = COUNT_ROWS_NARROW_WIDTH
-	host.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var buttons: Array = []
-	for entry in COUNT_ROWS_BANDS:
-		var unit := {"id": entry[0], "entity": entry[1], "faction": 0, "size": entry[2],
-			"turns_of_food": 10.0, "activity": "idle"}
-		var button: Button = card._build_band_row(unit)
-		host.add_child(button)
-		buttons.append(button)
+	h._hud.update_army(units)
 	var tile := TileFx.occupied_tile_fixture()
-	tile["food_module_label"] = COUNT_ROWS_LAND_META_LABEL
-	var land_button: Button = card._build_land_row(tile)
-	host.add_child(land_button)
-	(card._subject_list as VBoxContainer).add_child(host)
+	tile["x"] = EMPTIED_TILE.x
+	tile["y"] = EMPTIED_TILE.y
+	tile["units"] = []
+	tile["herds"] = []
+	h._show_tile(tile)
+	h._hud._selectioncard.choose_name("land", null)
+	h._hud.order_of_battle().close()
 	await h._settle()
-	var counts_ok := true
-	var xs: Array = []
-	for i in range(buttons.size()):
-		var meta := (buttons[i] as Button).get_meta("meta_label") as Label
-		var font := meta.get_theme_font("font")
-		var font_size := meta.get_theme_font_size("font_size")
-		var need := font.get_string_size(meta.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		counts_ok = counts_ok and meta.text == str(COUNT_ROWS_BANDS[i][2]) and meta.size.x >= need - COUNT_ROW_X_TOLERANCE \
-			and not meta.clip_text and (buttons[i] as Button).get_global_rect().encloses(meta.get_global_rect())
-		xs.append(meta.get_global_rect().end.x)
-	h._assert_hud("band rows: every head count (11 / 10 / 8) is whole -- not clipped -- inside its row (right edges %s)" % [xs], counts_ok)
-	h._assert_hud("band rows: the counts are right-aligned to one x (%s)" % [xs],
-		absf(xs[0] - xs[1]) <= COUNT_ROW_X_TOLERANCE and absf(xs[1] - xs[2]) <= COUNT_ROW_X_TOLERANCE)
-	var long_row := buttons[0] as Button
-	h._assert_hud("band rows: the long NAME carries the full `Band, People` name on the hover (%s)" % long_row.tooltip_text,
-		long_row.tooltip_text.begins_with(HudFormat.band_with_people(COUNT_ROWS_BANDS[0][0], 0)))
-	h._assert_hud("band rows: EVERY trimmed name's shaped text ends in an ellipsis (build path)", _all_trimmed_names_end_in_ellipsis(buttons))
-	# Patch path: 9 -> 11 must keep the guarantee (the min width follows the text).
-	var short_meta := (buttons[2] as Button).get_meta("meta_label") as Label
-	var patched := {"id": COUNT_ROWS_BANDS[2][0], "entity": COUNT_ROWS_BANDS[2][1], "faction": 0, "size": 11,
-		"turns_of_food": 10.0, "activity": "idle"}
-	card._update_band_row(buttons[2], patched)
+	await Readout.open_about(h)
+	var said := Readout.about_value(h, String(emptied["name"]), Job.SECTION_HERE)
+	h._assert_hud("emptied guard: the big view lists it by name with 0 soldiers (%s = %s)" % [emptied["name"], said],
+		said == Job.ABOUT_ARMY_WORDS % "0")
+	await h._save("about_emptied_guard")
+	await Readout.close_about(h)
+	h._hud.update_army(_army_cycle_units())
 	await h._settle()
-	h._assert_hud("band rows: the in-place patch of 8 -> 11 widens the count label to fit (%s)" % short_meta.size.x,
-		short_meta.text == "11" and short_meta.size.x >= short_meta.get_minimum_size().x - COUNT_ROW_X_TOLERANCE
-		and short_meta.get_minimum_size().x > 0.0)
-	h._assert_hud("band rows: EVERY trimmed name's shaped text ends in an ellipsis (after the in-place patch)", _all_trimmed_names_end_in_ellipsis(buttons))
-	var land_meta := land_button.get_meta("meta_label") as Label
-	h._assert_hud("land row: its meta is still the elastic half (ellipsis, clipped) -- the count change did not flip it",
-		land_meta.clip_text and land_meta.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS_FORCE
-		and land_meta.size_flags_horizontal == Control.SIZE_EXPAND_FILL)
-	await h._save("tile_panel_band_counts_narrow")
-	host.queue_free()
-	await h.get_tree().process_frame
-	if prior_name == "":
-		FactionNames.reset()
-	else:
-		FactionNames.update([{"faction": 0, "name": prior_name}])
-
-## True when every name that does not fit its label is SHAPED with ellipsis glyphs, by the label's own
-## font, width and overrun mode. (Godot's plain `OVERRUN_TRIM_ELLIPSIS` silently drops the ellipsis at some
-## narrow widths -- `Shephe` with no "..." -- which is why the roster uses the `_FORCE` mode.) At least one
-## row must be trimmed, or the claim would pass vacuously.
-func _all_trimmed_names_end_in_ellipsis(buttons: Array) -> bool:
-	var trimmed := 0
-	for button in buttons:
-		var label := (button as Button).get_meta("name_label") as Label
-		var line := TextLine.new()
-		line.add_string(label.text, label.get_theme_font("font"), label.get_theme_font_size("font_size"))
-		var natural := line.get_line_width()
-		if natural <= label.size.x:
-			continue
-		trimmed += 1
-		line.width = label.size.x
-		line.text_overrun_behavior = label.text_overrun_behavior
-		var server := TextServerManager.get_primary_interface()
-		line.get_line_width()  # shapes lazily: force the fit to the width before the glyph count is read
-		if server.shaped_text_get_ellipsis_glyph_count(line.get_rid()) <= 0:
-			return false
-	return trimmed > 0

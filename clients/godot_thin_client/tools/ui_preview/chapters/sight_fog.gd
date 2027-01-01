@@ -8,11 +8,12 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 20
+const EXPECTED_CHECKPOINTS := 21
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
+const Readout := preload("res://tools/ui_preview/readouts.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
 const Job := preload("res://tools/ui_preview/job_readouts.gd")
 const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
@@ -119,6 +120,14 @@ func run(harness) -> void:
 	h._show_tile(_own_expedition_unexplored_tile())
 	await h._settle()
 	await h._save("tile_sight_own_expedition")
+	# The big view of the party says nothing else there can be seen.
+	await Readout.open_about(h)
+	var said := String(Readout.about_drawn(h)["text"])
+	h._assert_hud("a party on ground out of sight: the big view says only your own can be seen (%s)"
+		% said.replace("\n", " | "), said.contains(HudConst.OCCUPANTS_UNSEEN_OTHERS_HINT))
+	Readout.assert_well_formed(h, "party out of sight")
+	await h._save("about_party_unseen")
+	await Readout.close_about(h)
 
 	# tile_panel_unexplored_own_band — THE SAME HEX with the LAND row lit instead of the auto-picked
 	# party, which is where the two FoW rules collide. UNEXPLORED ground yields NO terrain rows at all,

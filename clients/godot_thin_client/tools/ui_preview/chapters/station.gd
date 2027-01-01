@@ -267,10 +267,6 @@ func run(harness) -> void:
 	# The party's own detail, selected: a Host row, no Provisions row.
 	h._hud.show_unit_selection(_party_stationed())
 	await h._settle()
-	var roster_icons: Array = []
-	_collect_icons(h._hud, roster_icons)
-	h._assert_hud("station: the selection card's party row draws the station art, not the glyph",
-		roster_icons.has(HudSprites.for_mark("station")))
 	await h._save("station_party_detail")
 	var party_text: String = h._hud.occupant_detail.text
 	h._assert_hud("station: the party's detail names its host and mission",

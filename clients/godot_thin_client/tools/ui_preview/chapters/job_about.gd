@@ -426,8 +426,7 @@ func _ways_out(band: Dictionary) -> void:
 	await h._settle()
 	await h._settle()
 	h._assert_hud("a verb's form stands in the card, and nothing else does",
-		h._hud.is_detail_card_open() and not h._hud.tile_detail.visible
-		and not h._hud._selectioncard._subject_list.visible and not h._hud._selectioncard._tile_chips.visible)
+		h._hud.is_detail_card_open() and not h._hud.tile_detail.visible)
 	await h._save("about_card_form")
 	h._hud.close_detail_card()
 	await h._settle()

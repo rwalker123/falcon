@@ -1205,7 +1205,7 @@ func run(harness) -> void:
 	# and more details when it is."*
 	#
 	# **THE FORAGE MECHANISM HE MEANS IS THE `<count> <mark>` PAIR**, and its band-independence is
-	# what makes it the minimal level: `SelectionCardController._forage_workers_on_tile` sums the
+	# what makes it the minimal level: `SelectionCardController.forage_site_crew` sums the
 	# foragers on the hex across EVERY player band, so the land row states what the faction has on
 	# this ground whichever subject is picked. `SubjectDrawerController._cutters_on_working` is that
 	# function for a working, and `HudDepositVocab.crew_mark` is the pair.

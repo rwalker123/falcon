@@ -12,7 +12,6 @@ const PANE := &"detail_card"
 const WHEEL_PAGE_SHARE := 0.125
 const PADDING_Y := 12
 const HEADING_SEPARATION := 12
-const CHIP_GAP := Vector2i(16, 2)
 ## Buttons this never re-dresses: they carry a mark of their own inside their padding.
 const OWN_DRESS_META := &"detail_look_own_dress"
 const DRESSED_META := &"detail_look_dressed"
@@ -30,7 +29,6 @@ var _close: Button = null
 var _pane_rect := Rect2()
 ## How far the events' fade reaches down over the card (`0` with no events above it).
 var _head_fade := 0.0
-const HEAD_OF_BODY: Array[String] = ["TileChips", "SubjectList", "SubjectDivider"]
 var _width := 0.0
 var _inset := 0.0
 var _dress_queued := false
@@ -87,8 +85,6 @@ func _dress_header() -> void:
 	_card.gui_input.connect(_on_card_input)
 	_close.set_meta(OWN_DRESS_META, true)
 	row.add_child(_close)
-	# The people marks are added after it; the close stays last.
-	row.child_order_changed.connect(_keep_close_last)
 
 
 ## The wheel and the trackpad over the card move its dock's scroll, at its ends and when it all fits too.
@@ -121,42 +117,11 @@ func _on_card_input(event: InputEvent) -> void:
 			return
 
 
-func _keep_close_last() -> void:
-	var row := _close.get_parent()
-	if row != null and _close.get_index() != row.get_child_count() - 1:
-		row.move_child.call_deferred(_close, -1)
-
-
 func _dress_body() -> void:
-	var chips := _card.find_child("TileChips", true, false) as HFlowContainer
-	_scroll_under_heading()
-	if chips != null:
-		chips.add_theme_constant_override("h_separation", CHIP_GAP.x)
-		chips.add_theme_constant_override("v_separation", CHIP_GAP.y)
-
-
-## The name line and its `✕` stay: the chips, the list and the divider move into the drawer's scroll, so
-## everything under the heading scrolls as one.
-func _scroll_under_heading() -> void:
 	var body := _card.find_child("SubjectBody", true, false) as VBoxContainer
-	if body == null:
-		return
-	body.add_theme_constant_override("separation",
-		_card.get_content().get_theme_constant("separation"))
-	var at := 0
-	for name: String in HEAD_OF_BODY:
-		var node := _card.find_child(name, true, false)
-		if node != null:
-			node.reparent(body, false)
-			body.move_child(node, at)
-			at += 1
-
-
-## The hairline between the list and what is said about the picked row.
-static func divider_stylebox() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = LookStyle.TRACK
-	return box
+	if body != null:
+		body.add_theme_constant_override("separation",
+			_card.get_content().get_theme_constant("separation"))
 
 
 ## What the card is about, with the hex beside it.
@@ -184,7 +149,6 @@ func set_head_fade(px: float) -> void:
 func _process(_delta: float) -> void:
 	if _card == null:
 		return
-	_tidy_divider()
 	var rect := Rect2()
 	if _card.is_visible_in_tree():
 		rect = _card.get_global_rect()
@@ -201,25 +165,6 @@ func _process(_delta: float) -> void:
 		_glass.set_pane(PANE, rect, GlassLayer.card_fades(rect.size, ScreenLayout.CARD_FADE, _head_fade))
 	else:
 		_glass.clear_pane(PANE)
-
-
-## No hairline with nothing under it.
-func _tidy_divider() -> void:
-	var list := _card.find_child("SubjectList", true, false) as Control
-	var divider := _card.find_child("SubjectDivider", true, false) as Control
-	var body := _card.find_child("SubjectBody", true, false) as Control
-	if list == null or divider == null or body == null:
-		return
-	var said := false
-	for child: Node in body.get_children():
-		var control := child as Control
-		if control == null or not control.visible or HEAD_OF_BODY.has(String(control.name)):
-			continue
-		if control.get_combined_minimum_size().y > 0.0:
-			said = true
-	var wanted := list.visible and said
-	if divider.visible != wanted:
-		divider.visible = wanted
 
 
 static func _scroll_above(node: Node) -> ScrollContainer:

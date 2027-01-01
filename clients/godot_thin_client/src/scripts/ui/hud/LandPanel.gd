@@ -356,6 +356,8 @@ func _set_heading(width: float) -> void:
 			"tone": quiet.get("tone", LookStyle.Tone.QUIET), "tooltip": String(quiet.get("tooltip", "")),
 			"big": false}
 		# A switch (`chosen`) is underlined gold when on and plain quiet ink when off.
+		if quiet.has("color"):
+			part["color"] = quiet["color"]
 		if quiet.has("chosen"):
 			part["chosen"] = quiet["chosen"]
 			part["plain"] = not bool(quiet["chosen"])
@@ -454,7 +456,7 @@ func _dress_heading(button: Button, part: Dictionary) -> void:
 	button.text = String(part["text"])
 	button.add_theme_font_override("font", LookStyle.heading_font() if big else LookStyle.text_font())
 	button.add_theme_font_size_override("font_size", LookStyle.HEADING_SIZE if big else LookStyle.SIDE_SIZE)
-	var ink := LookStyle.color_of(part["tone"])
+	var ink: Color = part.get("color", LookStyle.color_of(part["tone"]))
 	for colour in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
 			"font_hover_pressed_color", "font_disabled_color"]:
 		button.add_theme_color_override(colour, ink)

@@ -21,7 +21,7 @@ const STORES_CHAPTER := preload("res://tools/ui_preview/chapters/logistics_store
 const NARROW_COLUMN := 120.0
 ## A 1280x720 window's canvas scale.
 const SHRUNK_SCALE := 0.9
-const EXPECTED_CHECKPOINTS := 609
+const EXPECTED_CHECKPOINTS := 607
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -32,6 +32,7 @@ const FULL_CANVAS := Vector2i(1920, 1080)
 const SMALL_CANVAS := Vector2i(1280, 800)
 const SHORT_CANVAS := Vector2i(1280, 720)
 ## Settles for a pressed verb to open its form and the card to scroll to it.
+const SCROLL_FILLER_HEIGHT := 600.0
 const FORM_SETTLES := 3
 const PIXEL := 1.0
 const HEX := Vector2i(66, 10)
@@ -1076,10 +1077,8 @@ func _card_marks() -> void:
 	await _verb_band()
 	h._hud.set_detail_card_open(true)
 	await h._settle()
-	var list: Control = h._hud.tile_panel.find_child("SubjectList", true, false) as Control
 	h._assert_hud("a band's card draws no old mark, pointer line or verb %s" % [_card_leftovers()],
 		_card_leftovers().is_empty())
-	h._assert_hud("the list stands where the hex holds more than one thing", list != null and list.is_visible_in_tree())
 	await h._save("land_panel_card_band")
 	h._hud.close_detail_card()
 	await _show_herd(HerdFx.deadly_herd_fixture(), [])
@@ -1094,8 +1093,7 @@ func _card_marks() -> void:
 	await _show(BaseFx.food_tile_fixture())
 	h._hud.set_detail_card_open(true)
 	await h._settle()
-	h._assert_hud("bare land's card draws no old mark, and no list of one %s" % [_card_leftovers()],
-		_card_leftovers().is_empty() and list != null and not list.visible)
+	h._assert_hud("bare land's card draws no old mark %s" % [_card_leftovers()], _card_leftovers().is_empty())
 	await h._save("land_panel_card_land")
 	h._hud.close_detail_card()
 	h._hud.set_band_city_panel(null)
@@ -1335,6 +1333,13 @@ func _short_room() -> void:
 	var close: Button = h._hud.tile_panel.find_child("CardClose", true, false)
 	var title: Label = h._hud.tile_panel.find_child("CardTitle", true, false)
 	var drawer: ScrollContainer = h._hud.subject_scroll
+	# More under the heading than the room holds, whatever the card's own rows come to.
+	var filler := Control.new()
+	filler.custom_minimum_size.y = SCROLL_FILLER_HEIGHT
+	h._hud.subject_body.add_child(filler)
+	h._hud._drawer.fit_subject_drawer(true)
+	for _i in range(FORM_SETTLES):
+		await h._settle()
 	drawer.scroll_vertical = int(drawer.get_v_scroll_bar().max_value)
 	await h._settle()
 	var card := _card_drawn_rect()
@@ -1349,6 +1354,7 @@ func _short_room() -> void:
 			% [bar.get_global_rect(), card, dock_bar.visible],
 		bar.visible and not dock_bar.visible
 			and bar.get_global_rect().end.x <= card.end.x - ScreenLayout.CARD_FADE + PIXEL)
+	filler.queue_free()
 	var closed := [0]
 	var shut := func() -> void: closed[0] += 1
 	layout.card_closed.connect(shut)
@@ -1557,10 +1563,6 @@ func _warned_lines() -> void:
 	var farm := LandPanelModel.job_column({"id": "a", "name": "a", "crew": 2, "lost": LOST_TURNS, "thing": "farm"})
 	h._assert_hud("what is lost is named, so it is not the hands (%s)" % _line_of(farm),
 		_line_of(farm) == "2 hands, farm " + LandPanelModel.lost_words(LOST_TURNS))
-	h._assert_hud("a row's count says what it counts (%s, %s)"
-			% [SelectionCardController._hands(1), SelectionCardController._hands(2)],
-		HudSelectionVocab.HERD_META_WORKERS_FORMAT % [1, SelectionCardController._hands(1)] == "1 hand"
-			and HudSelectionVocab.LAND_META_WORKERS_FORMAT % [2, SelectionCardController._hands(2)] == "2 hands")
 	h._assert_hud("a link's underline is never under a screen pixel",
 		LookStyle.underline_thickness(SHRUNK_SCALE) * SHRUNK_SCALE >= 1.0)
 	var building := LandPanelModel.job_column({"id": "a", "name": "a", "crew": 2, "brings": "+1.0 food",

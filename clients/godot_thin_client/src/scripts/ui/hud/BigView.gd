@@ -208,6 +208,7 @@ func _patch_links(row: Container, entries: Array, size_px: int, word_key: String
 		var ink := LookStyle.INK if button.marked or word_key != "text" else LookStyle.QUIET
 		if entry.get("tone", LookStyle.Tone.QUIET) == LookStyle.Tone.DANGER:
 			ink = LookStyle.DANGER
+		ink = entry.get("color", ink)
 		for colour in ["font_color", "font_hover_color", "font_disabled_color", "font_pressed_color"]:
 			if refused:
 				button.remove_theme_color_override(colour)

@@ -1750,10 +1750,9 @@ static func _split_kv(line: String) -> Array:
 ## the human-food vocabulary at all.
 ##
 ## **Gated on the module KEY, never its label** — a tile with no site still ships the label `"None"`,
-## which would read as a site called "None". Same test `SelectionCardController._land_row_meta` uses
-## for its `No forage` meta and `DrawerComposeController._forage_compose_available` for the Assign
-## button; it lives here so the three cannot drift, which is exactly how issue #464 happened — the
-## drawer rendered a full stand on ground the other two had already declared unworkable.
+## which would read as a site called "None". The test every forage readout and
+## `DrawerComposeController._forage_compose_available` share; it lives here so they cannot drift, which is
+## exactly how issue #464 happened — a full stand rendered on ground declared unworkable elsewhere.
 ##
 ## **The wire only ever carries the curated sites** (`foodModules` ← `FoodSiteRegistry`), so presence
 ## IS the answer; there is no "has a module but is not a site" case to distinguish client-side.

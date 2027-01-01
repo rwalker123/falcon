@@ -122,8 +122,6 @@ const ACTION_ORDER_OF_BATTLE := "Order of battle"
 const ACTION_SEND_SOLDIERS := "Send soldiers…"
 const ACTION_ANSWER_LINK := "Answer →"
 const ACTION_ACCEPT_OFFER := "Accept"
-## The tile card's name chip.
-const NAME_CHIP_PREFIX := "WarnName_"
 ## Peoples row.
 const PLACES_ROW_NAME_PREFIX := "WarnPlacesRow_"
 const WAITING_LINE_NAME_PREFIX := "WarnWaiting_"

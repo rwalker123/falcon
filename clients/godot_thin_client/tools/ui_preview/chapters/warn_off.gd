@@ -566,10 +566,27 @@ func _stepper_states(band: Dictionary) -> void:
 	h._hud.update_warn_off(_section())
 
 
-# ---- the tile card's name ----------------------------------------------------------------------------------------------
+# ---- the panel's names of the peoples ------------------------------------------------------------------------------------
 
-func _mark(people: int) -> Button:
-	return h._hud.find_child(HudWarnVocab.NAME_CHIP_PREFIX + str(people), true, false) as Button
+## The colour the heading line draws the people's name in.
+func _drawn_color(people: int) -> Color:
+	for node: Node in (h._hud._landpanel as LandPanelController).view.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button.is_visible_in_tree() and button.text == FactionMark.faction_name(people):
+			return button.get_theme_color("font_disabled_color" if button.disabled else "font_color")
+	return Color.TRANSPARENT
+
+
+## The panel's quiet word naming `people`, `{}` where it has none.
+func _mark(people: int) -> Dictionary:
+	for entry: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("quiet", []):
+		if String(entry["text"]) == FactionMark.faction_name(people):
+			return entry
+	return {}
+
+
+func _is_link(people: int) -> bool:
+	return not (_mark(people).get("action", {}) as Dictionary).is_empty()
 
 
 func _name_marks(band: Dictionary) -> void:
@@ -577,51 +594,39 @@ func _name_marks(band: Dictionary) -> void:
 	h._hud.update_warn_off(_section())
 	h._hud.show_tile_selection(_tile())
 	await h._settle()
-	var mark := _mark(THEIRS)
-	h._assert_hud("name: the tile card's title line carries %s" % THEIR_NAME, mark != null and mark.text.strip_edges() == THEIR_NAME)
-	h._assert_hud("name: it wears that people's colour", mark != null
-		and mark.get_theme_color("font_color") == WarnOffPlaces.people_color(THEIRS))
-	h._assert_hud("name: it is an underlined link, with a hand cursor", mark is LookStyle.LookLink
-		and mark.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND)
-	h._assert_hud("name: its hover says what it opens", mark != null and mark.tooltip_text == HudWarnVocab.NAME_TIP)
-	h._assert_hud("name: it is on the title row, not in the drawer", mark != null and mark.get_parent().name == "CardHeaderRow")
-	h._assert_hud("name: the drawer has no warn-off lines any more", h._hud.find_child("WarnOffLines", true, false) == null)
+	h._assert_hud("name: the panel's line carries %s" % THEIR_NAME, not _mark(THEIRS).is_empty())
+	h._assert_hud("name: it is a link in their colour, and its hover says what it opens", _is_link(THEIRS)
+		and _drawn_color(THEIRS) == WarnOffPlaces.people_color(THEIRS)
+		and String(_mark(THEIRS)["tooltip"]) == HudWarnVocab.NAME_TIP)
+	h._assert_hud("name: there are no warn-off lines any more", h._hud.find_child("WarnOffLines", true, false) == null)
 	await h._save("warn_name_tile")
-	# A place they work that we do not: the name stays, as a plain label with no link.
+	# A place they work that we do not: the name stays, as plain words with no link.
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND, false)]}))
 	await h._settle()
-	var plain: Node = h._hud.find_child(HudWarnVocab.NAME_CHIP_PREFIX + str(THEIRS), true, false)
-	var plain_name := plain.find_child("Name", true, false) as Label if plain != null else null
-	h._assert_hud("name plain: a place only they work still carries their name, in their colour",
-		plain_name != null and plain_name.text == THEIR_NAME
-		and plain_name.get_theme_color("font_color") == WarnOffPlaces.people_color(THEIRS))
-	h._assert_hud("name plain: it is a label, not a link: no hand cursor, no hover, no tip",
-		plain != null and not (plain is Button) and plain.mouse_filter == Control.MOUSE_FILTER_IGNORE
-		and plain_name.mouse_default_cursor_shape == Control.CURSOR_ARROW and plain_name.tooltip_text == ""
-		and plain_name.mouse_filter == Control.MOUSE_FILTER_IGNORE)
-	h._assert_hud("name plain: it is on the title row", plain != null and plain.get_parent().name == "CardHeaderRow")
+	h._assert_hud("name plain: a place only they work still carries their name", not _mark(THEIRS).is_empty())
+	h._assert_hud("name plain: it is words, not a link, and says nothing on hover",
+		not _is_link(THEIRS) and String(_mark(THEIRS)["tooltip"]) == "")
+	h._assert_hud("name plain: it stands on the heading line in that people's colour",
+		_drawn_color(THEIRS) == WarnOffPlaces.people_color(THEIRS))
 	await h._save("warn_name_plain")
 	# Hostile with them: every place of theirs is a way in, so the name links again.
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND, false)],
 		"hostilities": [{"other_faction": THEIRS, "since_turn": SINCE_TURN, "last_attack_turn": TURN - 2, "started_by": THEIRS,
 			"war_leader": "Orrin"}]}))
 	await h._settle()
-	h._assert_hud("name hostile: a hostile people's name is a link on a place we do not work",
-		_mark(THEIRS) != null and _mark(THEIRS).tooltip_text == HudWarnVocab.NAME_TIP)
+	h._assert_hud("name hostile: a hostile people's name is a link on a place we do not work", _is_link(THEIRS))
 	# Something stands there (they hold it against us): a shared site, so a link.
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND, false)],
 		"held_sources": [{"holder": THEIRS, "against": 0, "source": _source(), "unit": 77, "since_turn": TURN - 2}]}))
 	await h._settle()
-	h._assert_hud("name stands: a place where something stands is a link", _mark(THEIRS) != null)
+	h._assert_hud("name stands: a place where something stands is a link", _is_link(THEIRS))
 	h._hud.update_warn_off(_section())
 	await h._settle()
-	# Two peoples on one hex: two names, each its own colour.
+	# Two peoples on one hex: two names.
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND),
 		_working(_source(), SOURCE_X, SOURCE_Y, THEIRS_TWO, THEIR_TWO_BAND)]}))
 	await h._settle()
-	h._assert_hud("name: two peoples on a hex are two names", _mark(THEIRS) != null and _mark(THEIRS_TWO) != null
-		and _mark(THEIRS_TWO).get_theme_color("font_color") == WarnOffPlaces.people_color(THEIRS_TWO))
-	h._assert_hud("name: no hexagon stands beside it", _mark(THEIRS).get_child_count() == 0)
+	h._assert_hud("name: two peoples on a hex are two names", _is_link(THEIRS) and _is_link(THEIRS_TWO))
 	await h._save("warn_name_two_peoples")
 	# A herd standing on the hex counts.
 	var herd := FixtureHerd.assign_preview_herd(HERD_ID, HERD_SPECIES, "thriving", 0.3)
@@ -634,9 +639,9 @@ func _name_marks(band: Dictionary) -> void:
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(herd_source, SOURCE_X + 1, SOURCE_Y, THEIRS, THEIR_BAND)]}))
 	h._hud.show_herd_selection(herd)
 	await h._settle()
-	h._assert_hud("name: a herd standing there puts the name on its card", _mark(THEIRS) != null)
+	h._assert_hud("name: a herd standing there puts the name on its line", _is_link(THEIRS))
 	await h._save("warn_name_herd")
-	_mark(THEIRS).pressed.emit()
+	(h._hud._landpanel as LandPanelController)._on_action(_mark(THEIRS).get("action", {}), null)
 	await h._settle()
 	h._assert_hud("name: pressing it opens the screen on that people and place",
 		h._hud.warn_places().is_showing() and h._hud.warn_places().people() == THEIRS

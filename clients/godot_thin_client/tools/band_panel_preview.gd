@@ -18825,7 +18825,7 @@ const SPLIT_FIT_TOLERANCE := 1.0
 func _assert_split_card_fits_through_stepper() -> void:
 	if _is_headless():
 		return
-	var card := _hud._selectioncard._tile_panel as Control
+	var card := _hud.tile_panel as Control
 	var scroll := _hud._drawer._subject_scroll as ScrollContainer
 	var body := _hud._drawer._subject_body as Control
 	for step in range(SPLIT_FIT_PRESSES.size() + 1):

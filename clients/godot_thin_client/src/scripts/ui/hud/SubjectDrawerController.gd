@@ -199,7 +199,6 @@ func render_subject_drawer(from_selection: bool = false) -> void:
             if old != null and is_instance_valid(old):
                 old.visible = false
         _clear_allocation_panel()
-    _selectioncard.set_form_only(alone)
     _mount_verb_form()
     # An OPEN compose sheet re-renders IN PLACE against the fresh subject. This is the SNAPSHOT path
     # (`reapply_selection` → here, every turn), and it must NOT close the sheet — closing would make
@@ -604,11 +603,11 @@ func land_markup_writes() -> int:
 ## unseen-contents sentence twice, AND the LAND drawer on an unseen hex is never empty.
 ##
 ## Skipped when the list DOES carry occupant rows, because there the sentence is already said: that
-## only happens for your own party on an unseen hex, and `_rebuild_subject_list` appends
-## `OCCUPANTS_UNSEEN_OTHERS_HINT` to the list in exactly that case.
+## only happens for your own party on an unseen hex, where the big view says
+## `OCCUPANTS_UNSEEN_OTHERS_HINT`.
 ##
 ## **THE HEX'S OWN CUTTERS ON ONE WORKING, summed across every player band** (issue #650) — the
-## deposit twin of `SelectionCardController._forage_workers_on_tile`, and band-independent for that
+## deposit twin of `SelectionCardController.forage_site_crew`, and band-independent for that
 ## function's own reason: this card's subject is the GROUND, so its rows state what the faction has
 ## on this seam rather than what the band the player happens to have picked has. That is what makes
 ## the row the MINIMAL level of the pair Ray asked for; the band-specific level is the Work board's
@@ -725,12 +724,12 @@ func fit_subject_drawer(force: bool = false) -> void:
 
 # ---- The land-drawer content producer -------------------------------------------------------
 
-## The LAND DRAWER's rows: only what a CHIP CANNOT CARRY.
+## The land's rows: only what its chip facts do not carry.
 ##
-## The pinned chip strip above the list already states this tile's standing condition — Sight,
-## Habitability, Climate, Tags, Site — so printing those as rows here restated the strip verbatim,
-## and `Biome` restated the land ROW's own label (the "no restated identity" rule,
-## docs/plan_tile_panel_layout.md §8). The chips REPLACE those rows; what is left is the numbers and
+## `chip_descriptors` already states this tile's standing condition — Sight,
+## Habitability, Climate, Tags, Site — so printing those as rows here restated them verbatim,
+## and `Biome` restated the land's own name (the "no restated identity" rule,
+## docs/plan_tile_panel_layout.md §8). The chip facts REPLACE those rows; what is left is the numbers and
 ## the stocks, whose subject is the land: Height · the rivers · the two food webs' stocks and the
 ## basket that decomposes the human one · the committed crop and the two build meters.
 ##
@@ -1182,7 +1181,7 @@ func _tile_terrain_lines(tile_info: Dictionary,
     # and it is emitted here, above the discovered early-return, for the deposits' reason: the dead do
     # not wander off, so a remembered hex states them truly. No dead, no row.
     _append_tile_branch_rows(lines, tile_info, ctx, segs)
-    # (A discovered Wondrous Site is a standing condition of the ground — it rides the chip strip.)
+    # (A discovered Wondrous Site is a standing condition of the ground — it is one of the chip facts.)
     #
     # A REMEMBERED TILE KEEPS BOTH WEBS' CAPACITIES AND LOSES BOTH THEIR STOCKS (issue #462). The rule
     # cuts across the two webs, not between them: a capacity is recomputed from the tile every turn

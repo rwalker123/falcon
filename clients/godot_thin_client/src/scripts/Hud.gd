@@ -320,18 +320,9 @@ var _popover_layer: Control = null
 @onready var tile_panel: PanelCard = $LayoutRoot/RootColumn/ContentRow/LeftDock/LeftScroll/LeftStack/TilePanel as PanelCard
 @onready var tile_detail: RichTextLabel = %TileDetail
 @onready var occupant_detail: RichTextLabel = %OccupantDetail
-# ONE card, ONE list, ONE drawer (docs/plan_tile_panel_layout.md). The chip strip carries the
-# tile's standing condition and never scrolls; `%SubjectList` is the selectable list of subjects on
-# this hex — the LAND first, then the bands and wildlife — and `%SubjectScroll` is the single,
-# height-capped drawer every one of them fills. Only one drawer is ever open, which is what bounds
-# the card: rows are ~30px, a compose block is 300+.
-@onready var tile_chips: HFlowContainer = %TileChips
-@onready var subject_list: VBoxContainer = %SubjectList
+# The card at the left holds an open verb's form; `%SubjectScroll` is its height-capped drawer.
 @onready var subject_scroll: ScrollContainer = %SubjectScroll
 @onready var subject_body: VBoxContainer = %SubjectBody
-# The 1px rule marking where the LIST ends and the DRAWER begins — without it the drawer's first
-# row runs straight on from the last wildlife row and the two blocks read as one list.
-@onready var subject_divider: Panel = %SubjectDivider
 # Early-Game Labor allocation UI (slice 3b), all runtime-populated containers:
 # the band's allocation panel (Working/Idle + assignment rows + Scout/Warrior + Move/Clear) and the
 # herd "assign hunters" controls. (The LAND drawer has no container of its own: its sheets open from
@@ -396,8 +387,7 @@ var _selection: HudSelectionState = null
 # `_band_labor.world_herds()` / `_band_labor.pending_labor()` / `_band_labor.current_turn()` / `_grid_*` / `_band_labor.prev_band_sizes()` /
 # `_band_labor.forage_patch_lookup()` / `_band_labor.food_module_by_tile()` members live here now.
 var _band_labor: HudBandLaborState = null
-# The IDENTITY/LIST half of the selection card (HUD decomposition Phase 2b) — the tile-card header,
-# the condition-chip strip, the roster/subject list, the row clicks + the fresh-hex auto-select. It
+# What is picked on a hex: the roster, the presses on a name and the fresh-hex auto-select. It
 # is handed the SAME `_selection`/`_band_labor` instances; HudLayer relays its `roster_occupant_selected`
 # and re-renders on its `subject_changed`. The DRAWER + compose stay on HudLayer (Phase 2c).
 var _selectioncard: SelectionCardController = null
@@ -417,8 +407,7 @@ var _forecast_query: ForecastQuery = ForecastQuery.new()
 # The selection card re-renders on EVERY snapshot; to avoid a one-frame teardown/reflow flash each
 # controller caches the last-rendered STRUCTURE of its widget, so an unchanged restate PATCHES the
 # existing nodes in place instead of freeing + rebuilding them (rebuild only on a structural change).
-# The chip-slot / roster-row caches (`_tile_chip_slots` / `_subject_row_keys`) moved WITH the
-# identity/list code into `SelectionCardController` (Phase 2b), the drawer-ACTIONS shape signatures
+# The drawer-ACTIONS shape signatures
 # (`_forage_drawer_shape` / `_herd_drawer_shape`) moved WITH the drawer-action builders into
 # `DrawerComposeController` (Phase 2c-2b), and the drawer's RENDER diff state (`_tile_detail_lines_cache`
 # + the fit-flight/last-height guards) moved WITH the render dispatch into `SubjectDrawerController`
@@ -781,7 +770,7 @@ func _ready() -> void:
     # `subject_changed` (HudLayer closes the compose sheet + re-renders), and `roster_occupant_selected`
     # relays to Main.
     _selectioncard = SelectionCardController.new(
-        tile_panel, tile_chips, subject_list, _selection, _band_labor)
+        _selection, _band_labor)
     _selectioncard.subject_changed.connect(_on_selection_subject_changed)
     # The units on a hex are the order of battle's to name: the card asks, it never holds the army.
     _selectioncard.set_units_provider(func(x: int, y: int) -> Array: return _order_of_battle.armies_at(x, y))
@@ -1286,11 +1275,6 @@ func _apply_hud_style() -> void:
             detail.add_theme_stylebox_override("normal", HudStyle.empty_stylebox())
             detail.add_theme_constant_override("table_h_separation", 16)
             detail.add_theme_constant_override("table_v_separation", 3)
-    # The list ↔ drawer hairline: the palette owns the rule, the node owns its thickness.
-    if subject_divider != null:
-        subject_divider.add_theme_stylebox_override("panel", DetailCardLook.divider_stylebox())
-        subject_divider.custom_minimum_size = Vector2(0.0, HudSelectionVocab.SUBJECT_DIVIDER_HEIGHT)
-        subject_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
     if victory_panel != null:
         victory_panel.add_theme_stylebox_override("panel", HudStyle.overlay_card_stylebox())
 
@@ -1678,7 +1662,6 @@ func update_warn_off(section_variant: Variant) -> void:
     _turnorb.set_dealing_attention(_attention.build_dealing_attention())
     _bandpanel.refresh_dealings()
     _asks.sync()
-    _selectioncard.refresh_people_marks()
     if _landpanel != null:
         _landpanel.request_refresh()
 
@@ -1939,7 +1922,6 @@ func update_army(units: Variant) -> void:
     if _landpanel != null:
         _landpanel.request_refresh()
     _selectioncard.refresh_own_army()
-    _selectioncard.refresh_rows()
 
 ## The snapshot's `army.station_walks`: the turns between a guard's member bands (a whole-section replace).
 ## Reached BY NAME from `Main`.
@@ -1969,7 +1951,6 @@ func update_sighted_armies(list: Variant) -> void:
     if list is Array:
         _band_labor.set_sighted(list)
         _selectioncard.refresh_army(list)
-        _selectioncard.refresh_rows()
     if _landpanel != null:
         _landpanel.request_refresh()
 
@@ -2160,10 +2141,8 @@ func forecast_query() -> ForecastQuery:
 ## Ingests the snapshot forage patches into the per-tile lookup the Current-actions Forage row reads
 ## to cap its worker stepper at max-useful, mirroring MapView's `forage_patch_lookup` ingest. The
 ## per-tile lookup lives on `_band_labor` (`forage_patch_lookup()`).
-## The land row's count and the drawer's door counts, re-read together against the data that just landed.
+## The drawer's door counts and the panel, re-read against the data that just landed.
 func _refresh_tile_crew_counts() -> void:
-    if _selectioncard != null:
-        _selectioncard.refresh_rows()
     if _drawer != null:
         _drawer.refresh_land_crew()
     if _landpanel != null:
@@ -2965,7 +2944,7 @@ func _render_selection_panel(_tile_info: Dictionary, _unit_data: Dictionary, _he
     # No tint context is reset here any more: it is no longer a member that outlives a render. Each
     # host below (the drawer, the panel's vitals label) constructs its own `DetailFormat.Context`
     # immediately before it renders, so there is nothing stale for this orchestrator to clear.
-    # The identity/list half — roster assembly, tile-card header + chips, auto-select, subject list —
+    # Roster assembly and auto-select
     # lives in the controller (HUD decomposition Phase 2b); the DRAWER stays here (Phase 2c).
     _selectioncard.render(_selection.tile_info())
     _drawer.render_subject_drawer(from_selection)
