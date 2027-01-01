@@ -33,7 +33,7 @@ it is today. A picture that shows something the game cannot do is wrong, and the
 | **Selected** | A light wash across the row, `#f3e8d2` at 14% |
 | **One of many** | `‹ 3 of 12 ›`. The middle opens the big view |
 | **Bars** | Square ends. Red for the short part, straw for the rest |
-| **Pictures** | Real painted art bled off the edge, faded into the panel. No icon where a word does |
+| **Pictures** | Real painted art bled off the edge, faded into the panel. **Objects and people are pictures, ideas are words** (Ray, playtest of step 3): a stand of wheat, a herd, a store or a crew is painted with one number beside it; morale, a choice or a warning is a word |
 | **Shape and colour** | Danger never rides on colour alone: a broken outline on the map, a diamond on the small map |
 
 ### Never use (Ray's list)
@@ -92,7 +92,7 @@ that belongs to it here is working in the new one.**
 | Roadwork, road crew, Even / Best first | A Roads row; the choice is in its bottom panel |
 | Low output, idle hands | "1,519 hands free" at the top; low output leads the page when it is the worst thing |
 | Sort, Unassign all work | All wards |
-| The work bar at the bottom of the map (#1143) | Goes: the list says the same. Pointing at a row lights its places |
+| The work bar at the bottom of the map (#1143) | The band's bottom panel: its people painted at their work, a count under each group. Pointing at a group lights its places |
 | Faction page: Needs you, Building now | "Needs you" (section 5); a Building row |
 | Production, Knowledge buttons | Two words at the foot of the list, on every page. A long list scrolls behind them |
 
@@ -104,7 +104,7 @@ that belongs to it here is working in the new one.**
 | Subject list | One line of names when a hex holds more than one thing; clicking the hex again steps through |
 | Land: deposits, forage, crop, grazing, stores, roads | One column per job on this ground; `‹ 1 of 2 ›` when they do not all fit |
 | Improvement states and warnings | The third line of that column |
-| Own band: Move, Scout, Trade, Split | Words at the end of the heading line. People, hands free, food, morale, output as columns |
+| Own band: Move, Scout, Trade, Split | Words at the end of the heading line. Its people by kind of work, food and morale; the rest in its big view |
 | Party: Move, Recall | The same |
 | Herd, pen, predator | Its painting; how many, what it could give, how often it fights back, what it could become. "Hunt" ends the heading line |
 | Rival band, people chip | Its name; the people's name opens Shared sites |
@@ -269,10 +269,19 @@ Two ideas from the turn orb round come after the main build: letting leaders alw
     row to the rest, in the same place.
   - Pressing a column fills the panel with that one thing, and `‹ Wild tubers ›` steps to the next one.
   - That thing's heading opens its big view, which holds the plant mix.
+- **Pictures instead of dense text** (Ray, playtest of step 3, boards `Pic…`). These replace the `Job`, `JobNew`,
+  `Herd` and `Band` boards where they differ:
+  - A hex shows what is on it as painted things, one number each; pressing one opens it. The ground's facts are in
+    the big view.
+  - A job shows who goes, what they bring and one big button, with at most two choices, `Take` and `Run by`.
+  - Max, the leave-standing share, kit and priority are in the big view, and Max and priority on the Work tab.
+  - Scout, Trade and Split open in the big view, never in a card on the left.
+  - **No scroll bars.** What does not fit is pages, `‹ 1 of 2 ›`, so arrows or a controller can turn them.
+  - Never two buttons that answer the same question, and never the same figure drawn twice in one crew.
 - **Built in #1235:** one job in the bottom panel and its big view for gathering, farms, hunting, herds,
   wood, stone, roads, stores, monuments, first builds and a whole order; the big view of what is picked.
   The compose, order and store sheets, the details card's text, chips and list, and the army cards are
-  gone. The left card holds only a form (Trade, Scout, Split).
+  gone, and so is the left card in play.
 - **Left to #1236:** the Stores big view, the Fetch and Send windows, and the Work tab's wording.
 - **Events stand at the top only.** The choice of docking them at the bottom is gone, since the bottom panel
   is there.
