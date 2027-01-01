@@ -288,15 +288,15 @@ func _split_through_the_ui(band: Dictionary, workers: int) -> bool:
 	map_view.call("handle_hex_click", int(band.get(CURRENT_X_KEY, NO_TILE)),
 		int(band.get(CURRENT_Y_KEY, NO_TILE)), MOUSE_BUTTON_LEFT)
 	await _frames(UI_SETTLE_FRAMES)
-	var verb := _verb_button(hud, HudComposeVocab.VERB_SPLIT)
+	var verb := _verb_button(hud, HudComposeVocab.COMPOSE_MISSION_SPLIT)
 	if verb == null:
-		_fail("clicking band %d's hex drew no Split verb in its card" % entity)
+		_fail("clicking band %d's hex drew no Split verb in its panel" % entity)
 		return false
 	_press_through_viewport(verb)
 	await _frames(UI_SETTLE_FRAMES)
 	var panel: Object = hud.get("_bandpanel")
 	if not bool(panel.call("verb_is_open")):
-		_fail(("pressing Split in the band's card opened no sheet — the verb closed as it opened. "
+		_fail(("pressing Split in the band's panel opened no sheet — the verb closed as it opened. "
 			+ "The jump back to the band's hex must not move the selection off the band"))
 		return false
 	if bool(loadout.call("is_expanded")) or not bool(loadout.call("is_open")):
@@ -353,10 +353,10 @@ func _descendants(root: Node, out: Array[Node]) -> Array[Node]:
 	return out
 
 
-func _verb_button(hud: Node, id: StringName) -> Button:
+func _verb_button(hud: Node, mission: String) -> Button:
 	for node in _descendants(hud, []):
-		if node is Button and node.has_meta(HudWidgets.VERB_BUTTON_META) \
-				and node.is_visible_in_tree() and node.get_meta(HudWidgets.VERB_BUTTON_META) == id:
+		if node is Button and node.is_visible_in_tree() \
+				and String((node.get_meta(LandPanel.ACTION_META, {}) as Dictionary).get("mission", "")) == mission:
 			return node
 	return null
 

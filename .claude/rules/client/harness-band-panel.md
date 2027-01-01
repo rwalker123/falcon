@@ -467,7 +467,7 @@ makes the second easy to miss when counting a log by eye.) (**The split sheet is
 real verb**: `_open_split_sheet` closes any open verb, selects the panel band on its own hex, requires
 `verb_enabled(split)` and emits the panel's REAL `action_invoked(VERB_SPLIT)` — writing the pending
 verb directly would pass against a Split that no longer opens anything, which is the regression the
-frames exist to catch. Every sheet assertion reads `_sheet_root()`, the selection drawer's allocation
+frames exist to catch. Every form assertion reads `_sheet_root()`, the HUD's allocation
 host.) (The
 only `ERROR:` lines in a clean log are Godot's own shutdown RID-leak noise, which is why the status
 is the verdict and an `ERROR:` count is not.) (The two tallies are no longer equal, and that is not
@@ -994,7 +994,7 @@ Rendered on the left dock and judged mostly PNG-less:
 - **`_assert_band_verbs_registered`** — the five verb ids lead the action registry in
   `HudComposeVocab.BAND_VERBS` order, ahead of `⚒` and `▲`.
 - **`_assert_parties_zone_has_no_footer`** — the parties zone carries no verb button
-  (`HudWidgets.VERB_BUTTON_META`) and no send.
+  (`LandPanel.ACTION_META`) and no send.
 - **`_assert_band_verbs_dispatch`** — every verb pressed through the panel's REAL `action_invoked`
   reaches `dispatch_verb`, judged by what it does: Move arms the tile pick (under a banner naming the
   band), and Scout, Trade and Split each open their sheet on the band's own hex with NO pick
@@ -2337,11 +2337,8 @@ equal to `people_idle` in `_assert_idle_attention_nets_the_muster`.
 
 ## The work strip's port (issue #877)
 
-The Work board's source rows wear the work strip (`band-city-panel.md` -> "THE WORK STRIP") and open a
-compose sheet on a click, so the walk's inspector-dialog states for forage, hunt, working and tile rows
-were retired with the card: the sections and worst-case-fit frames, the kits and upkeep gates, the
-priority and floor-swap pickers, the dialog's centring, modality, ESC precedence and reselect states, and
-the crew-split frame. The roadwork row's inspector keeps its own claims. What replaced them:
+The Work board's source rows wear the work strip (`band-city-panel.md` -> "THE WORK STRIP") and open
+the source's job on a click. The roadwork row's inspector keeps its own claims.
 
 - **A row is found by its rung slot** (`WORK_ROW_RUNG_META`, stamped on the marks run when no rung mark
   is drawn), and a row's name by `_row_name_label` (the first ellipsised expanding Label under the row).
@@ -2363,9 +2360,8 @@ the crew-split frame. The roadwork row's inspector keeps its own claims. What re
   overflows its room. A fixture row that states `workers` without the three staffed keys draws no bar, which
   real wire data never does (they sum to `workers`); `_build_state_band_fixture` states them.
 - **The row click is driven through the row's `gui_input`** (`_render_work_row_click_states`): a pointer press at
-  a forage, hunt and groundwork row's name opens the matching sheet beside the selection card (non-empty
-  anchor) and the sheet is still open after the next snapshot refresh; a press on the strip's chip opens the
-  rung card and not the sheet. `Main` is not instanced, so the map's focus-and-select hop is stood in for by a
+  a forage, hunt and groundwork row's name opens that source's job (`JobController.subject_key()`); a
+  press on the strip's chip opens the rung card and no job. `Main` is not instanced, so the map's focus-and-select hop is stood in for by a
   listener on `alert_focus_requested`.
 
 ## The Scouting range card (#875)

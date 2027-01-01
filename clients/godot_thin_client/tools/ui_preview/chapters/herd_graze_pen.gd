@@ -570,7 +570,7 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("herd_predator_heading")
 	h._assert_hud("a pack that has set off names the camp on its card",
-		h._hud.occupant_detail.text.contains("Heading for %s"
+		Readout.picked_text(h).contains("Heading for %s"
 			% HudFormat.band_name(camp)))
 	h._hud._band_labor._player_bands = bands_before
 	# A HERBIVORE (the deer, prey_sense_radius absent/0) is byte-for-byte unchanged — still "game".
@@ -1005,7 +1005,7 @@ func run(harness) -> void:
 	# Judged as a PAIR with the plant tile beside it, because a line rendered unconditionally would
 	# satisfy the positive alone — and the negative is the `> 0` gate's whole contract: a crew that
 	# carries nothing that helps must read no line, never `−0 work`.
-	var corral_drawer: String = h._hud.occupant_detail.text
+	var corral_drawer: String = Readout.picked_text(h)
 	h._assert_hud("a geared animal build states what its keepers ADD to it each turn",
 		corral_drawer.contains(HudSelectionVocab.BUILD_GEAR_WORK_ROW_FORMAT
 			% DetailFormat.format_work_units(HerdFx.ANIMAL_BUILD_WORK_FROM_GEAR)))
@@ -1122,10 +1122,9 @@ func run(harness) -> void:
 		is_equal_approx(h._hud._topbar.faction_knowledge(HudConst.PLAYER_FACTION_ID,
 			HudFloraVocab.KNOWLEDGE_TRACK_PENNING), TWO_METER_PENNING))
 	h._assert_hud("…and THIS HERD's own progress lives in its own drawer's Husbandry row",
-		Q.has_label_containing(h._hud.occupant_detail,
-			DetailFormat.rung_badge_markup(DetailFormat.husbandry_built_label())))
+		Readout.picked_text(h).contains(DetailFormat.husbandry_built_label()))
 	h._assert_hud("…and no knowledge percent leaks into the drawer, where it would read as a stat of the animal",
-		not Q.has_label_containing(h._hud.occupant_detail,
+		not Readout.picked_text(h).contains(
 			KnowledgeFx.label_for(HudFloraVocab.KNOWLEDGE_TRACK_PENNING)))
 	# **THE GATED-CORRAL BRIDGE ASSERTION IS REMOVED, NOT WEAKENED.** It read the gated Corral control's
 	# own face — "Your people know Penning 45% — ♻ hunt a tamed herd to learn it" — and the compose

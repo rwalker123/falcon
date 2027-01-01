@@ -9017,8 +9017,8 @@ func _clear_trade_manifest() -> void:
 
 ## **REGISTER THE BAND VERBS ON THE PANEL'S ACTION BAR** — every entry of `HudComposeVocab.BAND_VERBS`,
 ## in order, AHEAD of the panel's own `⚒` / `▲` (which the panel registers when it builds). Each one's
-## `enabled` is `verb_enabled` against the panel band, the same predicate the drawer's verb row asks, and
-## a press comes back on `action_invoked` into `dispatch_verb` — the drawer's row calls the same one.
+## `enabled` is `verb_enabled` against the panel band, the same predicate the bottom panel asks, and
+## a press comes back on `action_invoked` into `dispatch_verb` — the bottom panel calls the same one.
 func _register_band_verbs() -> void:
     if _panel == null:
         return
@@ -9080,14 +9080,14 @@ func verb_block_reasons(mission: String, band: Dictionary) -> PackedStringArray:
     return reasons
 
 ## The verb face's hover for `band`: its name alone when it can act, else its reasons first
-## (`HudWidgets.disabled_tooltip`). Both surfaces' faces read it — the drawer's verb row when it builds,
+## (`HudWidgets.disabled_tooltip`). Both surfaces' faces read it — the bottom panel when it builds,
 ## the panel's action bar through `register_action`'s live tooltip.
 func verb_tooltip(mission: String, band: Dictionary) -> String:
     var verb := HudComposeVocab.verb_for_mission(mission)
     return HudWidgets.disabled_tooltip(verb_block_reasons(mission, band),
         String(verb.get(HudComposeVocab.VERB_KEY_TOOLTIP, "")))
 
-## **THE ONE DISPATCH** — the panel's action bar and the drawer's verb row both call it, with the band
+## **THE ONE DISPATCH** — the panel's action bar and the bottom panel both call it, with the band
 ## each surface is about. A verb pressed over a pending one replaces it.
 ##
 ## - **Move** arms the destination pick; the click is the order (`TargetingController.begin_move_band`).

@@ -1039,12 +1039,6 @@ const SEND_STATION_CONFIRM_META := "send_station_confirm"
 ## reachable only through the inline `pressed` lambda, and therefore only through this handle.
 const SEND_EXPEDITION_CONFIRM_META := "send_expedition_confirm"
 
-## A band VERB button on the tile panel's band drawer (issue #529), as `Button` meta carrying the
-## verb's registry id (`HudComposeVocab.VERB_*`). The drawer's row is built from the same list as the
-## Band panel's action bar, so a harness asserting "the same five ids, in order" reads it by this
-## handle — the faces are art or a glyph, and neither is text a harness may match on.
-const VERB_BUTTON_META := "band_verb"
-
 ## The pending verb's sheet as mounted in its band's drawer — its node name and its `Control` meta,
 ## whose value is the verb's MISSION (`BandPanelController.build_verb_form`). How the drawer finds the
 ## sheet it is replacing, and how a harness finds which verb's sheet a drawer is showing.

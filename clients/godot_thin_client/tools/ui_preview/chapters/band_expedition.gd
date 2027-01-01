@@ -3381,17 +3381,10 @@ func _render_foreign_beside_own_state() -> void:
 		Readout.detail_excerpt(drawer, HudDisclosureVocab.DETAIL_ROW_MORALE)
 			== Readout.DETAIL_EXCERPT_ABSENT)
 
-	# …and nothing of OURS is offered on it. The verb row is the drawer's band orders, and the allocation
-	# host is what carries it — a card that merely rendered no ROWS would satisfy every claim above
-	# while still handing the player a button that names somebody else's people.
-	#
-	# ⛔ **THE CLAIM IS THE HOST'S VISIBILITY, NOT THE BUTTON'S ABSENCE FROM THE TREE.**
-	# `_render_occupant_drawer` hides the host for a foreign band rather than emptying it, so the
-	# PREVIOUS state's verb row is still parented under it and a tree walk finds
-	# one on every frame in the chapter. Asking the node whether it is drawn is the honest question,
-	# and the paired positive below is what stops it passing on a host that never shows at all.
+	# …and nothing of OURS is offered on it: a card that merely rendered no ROWS would satisfy every claim
+	# above while still handing the player a button that names somebody else's people.
 	h._assert_hud("no band orders are offered on a band that is not ours",
-		not h._hud.allocation_panel.visible)
+		Readout.verb_ids(h).is_empty() and not h._hud.allocation_panel.visible)
 
 	# The PAIRED POSITIVE, on the very same roster: selecting OUR band on that hex brings the whole
 	# vitals block AND its orders back. Without it every absence above passes on a drawer that has
@@ -3404,9 +3397,8 @@ func _render_foreign_beside_own_state() -> void:
 			!= Readout.DETAIL_EXCERPT_ABSENT
 		and Readout.detail_excerpt(own_drawer, HudDisclosureVocab.DETAIL_ROW_MORALE)
 			!= Readout.DETAIL_EXCERPT_ABSENT)
-	h._assert_hud("…and its own verb row is offered, so the host really does show for OUR bands",
-		h._hud.allocation_panel.visible
-		and Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_BUTTON_META) != null)
+	h._assert_hud("…and its own verbs are offered (%s)" % str(Readout.verb_ids(h)),
+		Readout.verb_ids(h).size() == HudComposeVocab.BAND_VERBS.size())
 
 	h._hud.clear_selection()
 	await h._settle()

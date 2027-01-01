@@ -24,7 +24,7 @@ paths:
     `need == "herd"` targeting glow in `AnnotationRenderer.draw_targeting` (it haloed every huntable herd, fogged ones
     included — the halo WAS the leak), and the `selection_payload` re-resolve of `selected_herd_id`
     (a selected herd that WALKS into fog kept streaming live biomass/ecology + a live forecast; it now
-    drops with its marker and the hex falls back to the tile card). **The server still exports every
+    drops with its marker and the hex falls back to the land). **The server still exports every
     herd unfiltered — a wire-level leak tracked separately — so this client gate is LOAD-BEARING, not
     cosmetic. Never read `herds` by coordinate without it.**
   - **Units — same rule, plus the ownership exception** (`_unit_hidden_by_fog`, the ONE definition):
@@ -40,22 +40,23 @@ paths:
     foreign band walking into fog kept streaming live state — now drops its selection, mirroring the
     herd rule). Already-correct (left alone): everything player-scoped — `ExchangeNetworkRenderer`'s supply-link lines and rings (its shipment arrows fog-gate the far end),
     `BandOverlayRenderer._selected_player_band`, the `need == "band"` targeting glow, band alerts, own work highlights.
-    Hud mirrors the exception in `_assemble_roster` (an unseen hex lists your own units, never foreign
+    `SelectionCardController._assemble_roster` mirrors the exception (an unseen hex lists your own units, never foreign
     ones, and no herds) and appends `OCCUPANTS_UNSEEN_OTHERS_HINT` ("Out of sight — you can't see
     anything here but your own.") so a lone own-party row never implies the hex is otherwise empty.
     ui_preview: `tile_sight_own_expedition` (the regression guard — own expedition on Unexplored still
     listed + selectable + Move/Recall) / `tile_sight_foreign_hidden` / `tile_sight_foreign_visible`.
-  - **Hud (says the truth):** the Tile card leads with a **`Sight:` row** — `In sight` (SIGNAL cyan) /
-    `Remembered — not in sight now` / `Unexplored` (both INK_DIM; it states what you KNOW, so it never
-    borrows the WARN/DANGER palette) — via `_tile_sight_line` + `DetailFormat.sight_value_hex`. On an unseen hex,
-    `_tile_contents_unseen` (which re-reads MapView's `visibility_state` flag — NOT a second visibility
-    test) makes `_assemble_roster` list nothing, `_build_forage_assign_controls` offer nothing, and
-    `_render_unknown_contents_note` state it in the drawer instead of an empty list
+  - **Hud (says the truth):** the chip facts lead with **`Sight`** — `In sight` /
+    `Remembered — not in sight now` / `Unexplored` (`SelectionCardController.chip_descriptors`,
+    `_tile_sight_value`; it states what you KNOW, so it never borrows the WARN/DANGER palette).
+    On an unseen hex,
+    `tile_contents_unseen` (which re-reads MapView's `visibility_state` flag — NOT a second visibility
+    test) makes `_assemble_roster` list nothing, the gathering job not
+    open, and `AboutData._ground_rows` state it in the big view instead of an empty list
     ("You remember the ground here, but not what's on it now." / "Nobody has been here. Send a band to
     reveal what's on this ground."). **The remembered one states and does not instruct** — it closed
     `… — bands and herds move. Scout it to see.` until issue #462, and scouting cannot take a hex out
     of the very state that sentence describes; the unexplored one keeps its verb because there sending
-    a band DOES change the state. That rule, and the drawer sentences deleted alongside it, live in
+    a band DOES change the state. That rule, and the wording of both, live in
     `land-readouts.md` → "An unseen hex says so ONCE, and promises nothing it cannot do".
     An EMPTY roster is a claim of emptiness the client can't back up, so it
     is never rendered on a hex you can't see. Terrain rows stay (geography is remembered knowledge;
@@ -74,9 +75,9 @@ paths:
   delta share it): **`carryingCapacity`** → `carrying_capacity` (the herd's CURRENT derived K, what it
   caps at on its range) and **`grazeRangeRadius`** → `graze_range_radius` (the hex radius of its
   grazing range: small game 0, big game 1, migratory = its loiter_radius). Surfaced two ways:
-  - **A pack that has set off for one of our camps** opens its drawer with `⚠ Heading for <camp>`
+  - **A pack that has set off for one of our camps** opens its rows with `⚠ Heading for <camp>`
     (`PACK_HEADING_FORMAT`, off the herd's `heading_for_band`; the caller resolves the name).
-  - **Herd drawer rows** (`DetailFormat.herd_summary_lines`): the stock row carries what is standing vs
+  - **A herd's rows** (`DetailFormat.herd_summary_lines`): the stock row carries what is standing vs
     the K its range supports as a **`current / max` pair**, in ANIMALS — **`Herd: 15 / 22 · Thriving`**.
     **THE KEY NAMES THE UNIT** (`HERD_STOCK_ROW` / `HERD_STOCK_BIOMASS_ROW`): `Herd` counts animals,
     `Biomass` is the fallback for a species the wire published no `body_mass` for, and the label switches
@@ -87,7 +88,7 @@ paths:
     gone**: `quantise_animal_take`'s `affordable` arm and its *"cannot spare a whole animal"* early
     return moved to the engagement, where the room is now spent, and `max(1, carryable)` became that
     `ceil`. **The ecology phase RIDES this row** rather than standing as
-    an `Ecology:` row of its own, exactly as it does on the tile card's `Foraging` / `Grazing` rows and
+    an `Ecology:` row of its own, exactly as it does on the land's `Foraging` / `Grazing` rows and
     for the same reason (`HudFloraVocab.STOCK_PHASE_CLAUSE_FORMAT`); `_value_hex` keys the stock row
     names to `ecology_value_hex`, which matches the phase word wherever in the value it sits, so folding
     forked no styling. **The herd states NO `Position`** — see `selection-card.md`. The old standalone
@@ -140,7 +141,7 @@ paths:
   `%AllocationPanel` emits `cancel_order_requested`; `Main._on_hud_cancel_order` sends the
   **repurposed** `cancel_order <faction> <band_bits>` (now clears ALL assignments → fully
   idle). **Move band** is the one remaining targeting flow, and the whole targeting cluster now
-  lives in `ui/hud/TargetingController.gd` (held as `_targeting`): the drawer's **Move** button
+  lives in `ui/hud/TargetingController.gd` (held as `_targeting`): the bottom panel's **Move** button
   connects straight to `TargetingController.begin_move_band`, which enters tile-targeting
   (`_pending_move_band` → `_current_targeting_info` returns `command: "move", need: "tile"`), the
   top-centre banner reads "MOVE … click a destination tile", and the destination click
@@ -210,7 +211,7 @@ paths:
   through the same `is_under_kept` call: the established overhunt ⚠ (amber marks + severity stripe +
   the row's own keeping mark) and the `WORK_ROW_UNDER_HERDED_NOTE` ("Animals drifting off — add hands
   to this row's crew.") in its inspector strip, so the shed reads WHEREVER the herd is listed, not
-  only in its drawer — see `band-city-panel.md` → "THE WORK TAB IS FOUR SECTIONS".
+  only in its job — see `band-city-panel.md` → "THE WORK TAB IS FOUR SECTIONS".
   band_panel_preview `band_panel_under_herded` / `band_panel_keepers_short` /
   `band_panel_keepers_staffed`.
 - **Per-species husbandry ceiling — gate the ladder by species** (Grazing 2d-δ,
@@ -220,7 +221,7 @@ paths:
   tameable + roams but never pennable, **`"pen"`** (or **empty/absent** ⇒ treated as pen) the full
   ladder. `SourceForecast.husbandry_ceiling(herd)` normalizes it (unknown → `"pen"`, so an un-tagged herd behaves
   exactly as before the field shipped). Two gates, both keyed off it:
-  - **Herd drawer** (`_herd_summary_lines`): `"wild"` shows **no** husbandry track at all (no
+  - **A herd's rows** (`herd_summary_lines`): `"wild"` shows **no** husbandry track at all (no
     domestication / corral / pen rows), just the dim `Wild game — hunt only` hint; `"pastoral"` keeps
     the domestication (Husbandry) row but replaces the whole corral/pen readout with the dim `Herdable,
     not pennable` hint; `"pen"` renders the full ladder. The hints are colon-free, so
@@ -242,7 +243,7 @@ paths:
   `native/src/lib.rs herds_to_array`) is true, a **Corral** row shows "🐄 Penned"
   (SIGNAL tint). The herd end of the intensification ladder — a penned, domesticated herd.
   While the pen is still being built under the Corral policy (`corralProgress`, decoded as
-  `corral_progress`; `0 < p < 1`) the SAME row reports the meter — the animal twin of the tile card's
+  `corral_progress`; `0 < p < 1`) the SAME row reports the meter — the animal twin of the land's
   Cultivation row. See the Cultivate/Corral investment-rung bullet under **Labor allocation UI**, and
   "The build meter says WORK" below for what a meter row states now.
 - **The pen is a managed POPULATION** (`docs/plan_corral_managed_population.md`; snapshot
@@ -281,7 +282,7 @@ paths:
   `penExtendProgress` → `pen_radius` / `pen_footprint_tiles` / `pen_pasture_fraction` /
   `pen_extend_progress`, decoded in `native/src/dict/subsistence.rs`). A penned herd grazes its own
   fenced footprint, and that grass is one of the only TWO things that feed it. Three surfaces:
-  - **Herd drawer** (`herd_summary_lines`, corralled branch): a **`Pen: radius R · N tiles`** footprint
+  - **A herd's rows** (`herd_summary_lines`, corralled branch): a **`Pen: radius R · N tiles`** footprint
     row — `pen_footprint_tiles` is the SERVER's in-bounds count, shown **verbatim** (the closed-form
     hex-disk count is wrong at map edges) — and the **`Fed:`** row, which carries the whole feed story
     in FOUR states (`DetailFormat.pen_feed_value`):
@@ -323,7 +324,7 @@ paths:
       The Work row's hover states the same two facts (`pen_underfed_hover`): `⚠ Underfed: short 6.6
       feed/turn` and the Fix line indented under it.
     - **The Work tab's herd row warns by the same test.** `BandPanelController._work_source_models` asks
-      `PenStatus.herd_is_starving` (the tile card's, the map badge's and the turn orb's one test) on a hunt
+      `PenStatus.herd_is_starving` (the land's, the map badge's and the turn orb's one test) on a hunt
       row: the row gets the `⚠` mark, the amber stripe, the attention flag, the remedy hover and, in the note
       slot when the graver rung-loss note has not taken it, `Underfed — short N feed/turn`
       (`DetailFormat.pen_underfed_note`; `Underfed — only N% fed` where no shortfall is published). Pinned by
@@ -378,20 +379,13 @@ paths:
     carried in (7%), 12.79 owed by the land and 11.30 still owed after the draw. Its shares and its
     draw are deliberately set apart so a division-based fodder share answers 12% where the subtraction
     answers 7% — an assertion both arithmetics satisfied would be vacuous.
-  - ⛔ **THE EXTEND AFFORDANCE IS NOT ON THIS CARD** (`docs/plan_standing_upkeep.md` §4.9 item 12c).
-    `_build_extend_pen_control` and its `Fencing N%` badge retired; the ring is declared from the work
-    row's standing-rung mark, and `band-city-panel.md` → "`extend_pen` is declared from the
-    standing-rung mark" owns the whole of it. **The command did not move** —
-    `extend_pen <faction> <x> <y>` at the pen anchor (a penned herd sits AT `corralled_at`, so its own
-    tile), `Main.format_extend_pen` untouched — only its entry point did.
-    **What survives here is the history the control accumulated**, which is about the COMMAND rather
-    than about the button: the ring gained a crew in §2.2 and lost it again in §2.5. It rides the same
-    `animal:pen` rung as the pen it widens, so it cannot be the one build in the game that is free —
-    but what it costs is the pen site's own crew, not a crew named on the verb, and the grammar is
-    **closed at three tokens** (a fourth is a parse error). The stepper, its `idleWorkers` clamp, the
-    disabled-at-zero button and `_pen_extend_crew` all went with that. The server still rejects an
-    extend at max radius / unowned / Herding-unknown with a feed message, and the client still does not
-    pre-gate — max radius is not on the wire.
+  - **Extending a pen** is `extend_pen <faction> <x> <y>` at the pen anchor (a penned herd sits AT
+    `corralled_at`, so its own tile), `Main.format_extend_pen`. It is pressed from a herd's job
+    (`.claude/rules/client/land-panel.md`) and the Work row's standing-rung mark (`band-city-panel.md` →
+    "`extend_pen` is declared from the standing-rung mark"). The ring rides the same `animal:pen` rung as
+    the pen it widens, and what it costs is the pen site's own crew, not a crew named on the verb: the
+    grammar is **closed at three tokens**. The server rejects an extend at max radius / unowned /
+    Herding-unknown with a feed message, and the client does not pre-gate — max radius is not on the wire.
   - **Map footprint highlight** (`BandOverlayRenderer.draw_pen_footprint_highlight`, drawn under the herd markers
     when a corralled herd is selected): the fenced hex disk of radius `pen_radius` around the pen anchor,
     in a distinct **enclosure-green** tint (`PEN_FOOTPRINT_FILL`/`_OUTLINE`) — deliberately NOT the gold
@@ -399,10 +393,7 @@ paths:
     wrapped-column / `_hex_distance` / `_fill_hex` / `_outline_hex` primitives (bounds-clamped by the
     loop). A corralled herd draws no roam-range, so exactly one of the two ever renders.
   ui_preview: `herd_pen_self_feeding` (radius 2 · 19 tiles, `Fed: 100% — all pasture`) /
-  `herd_pen_extending` (mid-extension; ⛔ its subject WAS the `Fencing 60%` badge and is now that the
-  badge and the `Extend pen` button are GONE from the card, asserted against a precondition that the
-  fixture really has a ring 60% banked and a liveness claim that the action row still draws
-  `Assign herders ▸`) / `herd_pen_foddered`
+  `herd_pen_extending` (the same pen mid-extension) / `herd_pen_foddered`
   (`Fed: 100% — 88% pasture · 12% fodder`) / `herd_pen_no_fodder` (the `no fodder` state, appended
   last in its chapter) / `herd_domesticated` (radius 1 · 7 tiles, `Fed: 100% — 0% pasture · 100%
   fodder` — the barren footprint fodder carries outright); map_preview:

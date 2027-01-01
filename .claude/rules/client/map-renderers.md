@@ -38,7 +38,7 @@ paths:
 | `ui/hud/hud_hex_card_vocab.gd` | The card's copy and model keys: the row / tag / model key names, the three payload keys `MapView` adds to the hover info (`work_rows`, `hex_screen_rect`, `card_avoid_rect`), and the words |
 ## A marker's NAME comes from the sim, and `_rebuild_unit_markers` counts nothing
 
-`marker["id"]` — what the Occupants drawer titles itself with and what the selection card's roster row
+`marker["id"]` — what the bottom panel titles itself with and what its name
 reads — is `HudFormat.band_name(entry)`, the client's one band-naming rule. It used to be a counter
 this loop kept over the RAW `populations` array (parties included), plus a dedup loop that bumped the
 counter on a collision, while `HudFormat` numbered the expedition-FILTERED roster; one live party was
@@ -72,8 +72,7 @@ panel, so membership is one rule with no fog gate of its own. An army's identity
 `Hud.show_army_selection` → `SelectionCardController.apply_army_row`, which does what a panel row click does: mine
 lights `SUBJECT_ARMY` with a short own card (`HudArmyVocab.own_card_lines`: Army, Soldiers, Units when more than one, Status when shared; no Attack) and opens the order of battle on the row's unit; another people's lights the read-only card for its first
 sighted unit. It does not echo `roster_occupant_selected` back; a panel row click emits it with the `army` kind so the
-ring re-anchors. `ui_preview`'s `tile_panel` chapter walks every selectable `_subject_row_descriptors` kind through an
-explicit table and fails on an unmapped kind.
+ring re-anchors.
 
 **A march party is not a band.** A population row with `is_expedition` and `expedition_mission == "attack"` (the party
 a Squad march or a militia war party becomes) is dropped at `_units_on_tile`, so the Bands roster, the ring and the
@@ -124,12 +123,12 @@ same gesture committed a labor order — no confirmation, no undo, no dialog. Re
 Ray, who kept triggering it, assumed he had misclicked something, and only found it after the fact.
 
 **And what it committed was unbounded.** It sent `idle_workers` and read no crew ceiling at all, so
-it would put fifteen hunters on a herd whose `max_useful_workers` the compose sheet states as three
+it would put fifteen hunters on a herd whose `max_useful_workers` the job states as three
 one line below — the very number the board's `+` gate and every stepper in the client are struck at.
 
 **The click on the line above stays, and that is the whole fix**: `handle_hex_click` runs as it
 always did, so a double-click is now two selecting clicks (the select-then-cycle ring above). Nothing
-reads `InputEventMouseButton.double_click` in this file any more. **The compose sheet is the assign
+reads `InputEventMouseButton.double_click` in this file any more. **The job is the assign
 path**, and was throughout — it has the stepper, the cap, the kit picker and a commit button.
 
 **What survived, and why each is a separate call from removing the gesture:**
@@ -138,14 +137,14 @@ path**, and was throughout — it has the stepper, the cap, the kit picker and a
   `_unit_at_point` and its fog gate is one of the three `herd-readouts.md` records as load-bearing,
   so it is left standing with its doc corrected rather than deleted along with its one user.
 - **`HudBandLaborState.improvement_for_hunt`** — written for this shortcut (issue #442: a quick-hunt
-  had to keep the pen the band was already building), and NOT caller-less: the herd compose sheet
+  had to keep the pen the band was already building), and NOT caller-less: the herd's job
   seeds and re-seeds through it (`DrawerComposeController`'s `composed_improvement`).
 - **`Hud._resolve_assign_band`** — unaffected; targeting, move-band and both compose paths resolve
   the acting band through it.
 - **The untailed `assign_labor` wire line.** The quick-hunt was `command_guard`'s driver for the form
   that names no kit, and deleting it naively would have taken that parser coverage with it, silently.
   `_drive_assign_labor` emits the same line through `Hud._emit_assign_labor` at
-  `KitRoster.NO_KIT_ID` instead — **not** through a compose sheet at the job default, which is the
+  `KitRoster.NO_KIT_ID` instead — **not** through a job at the job default, which is the
   other route to an untailed line and which `_record` refuses outright as a fixture error (*"the
   token is legitimately omitted and the assertion could never fail"*). `cargo xtask command-guard`
   still parses both forms: `assign_labor 0 71204 hunt game_deer_07 0.5 2` and its
@@ -325,7 +324,7 @@ panned the map underneath it. **On macOS a trackpad or Magic Mouse scroll arrive
 not a wheel button**, which is why the reported symptom was a pan rather than a zoom.
 
 **`MapView` therefore declines them itself, once, for every surface in the client.** This is not a
-per-panel fix: the Telling panel, the compose sheet, the band dock and the Inspector all sit on the
+per-panel fix: the Telling panel, the big view, the band dock and the Inspector all sit on the
 same routing, so a guard written in a panel would be the same guard written five times and missed on
 the sixth. `_is_pointer_navigation_input` names the three kinds; `_pointer_claimed_by_ui` decides.
 
@@ -358,11 +357,11 @@ answering gestures altogether.
 ## `_tile_info_at`'s forage-patch cross-ref is a WIRING, and it is guarded
 
 The patch block in `_tile_info_at` copies the `forage_patches` row across key by key from an explicit
-list, `patch_`-prefixing each one, and every forage compose sheet reads its source out of that
+list, `patch_`-prefixing each one, and every patch's job reads its source out of that
 `tile_info` and nowhere else. **A key the decoder emits but this block omits is silently absent on the
 plant web** — no error, no zero to notice — and it has shipped that way five times
 (`perWorkerBiomass`/`regrowthSamples`, then `materialPerBiomass`/`perWorkerMaterial`, then a
-per-site builders kit that crossed onto no `tile_info` for a release while the compose sheet read it
+per-site builders kit that crossed onto no `tile_info` for a release while the forecast read it
 there and there only, so every forage build quoted no kit at all, and then the
 material-half-of-upkeep arc's SEVEN at once — see `harness-headless-guards.md`). Adding a
 `ForagePatchState` field is therefore **two edits here**: the copy line, and an entry in

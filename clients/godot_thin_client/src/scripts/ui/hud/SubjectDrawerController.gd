@@ -16,13 +16,9 @@ extends RefCounted
 ## disclosure fan-out (`_refresh_disclosure_hosts`) on the HUD node calling IN, and connects the two fit
 ## signals + `_refit_left_dock` to this controller's `fit_subject_drawer`.
 ##
-## THE BAND VERBS ARE THE BAND PANEL'S (issue #529). A selected player band's drawer offers the verb
-## row built from `HudComposeVocab.BAND_VERBS` — the list the Band panel's action bar registers — with
-## the panel controller's own `verb_enabled` predicate and `dispatch_verb`, so the two surfaces cannot
-## offer different verbs or gate one differently. A pending verb's SHEET is mounted here too, in the
-## drawer of the band it is for, under that band's verb row (`_mount_verb_form`). A selected EXPEDITION keeps its own Move,
-## which is the typed `TargetingController.begin_move_band`. The is-this-mine test needs no
-## collaborator at all: `HudConst.is_player_unit` is a `class_name` static, called directly.
+## A BAND'S VERBS ARE NOT OFFERED HERE: the bottom panel carries them (`LandPanelController`). A pending
+## verb's SHEET is mounted here, in the drawer of the band it is for (`_mount_verb_form`). The
+## is-this-mine test needs no collaborator at all: `HudConst.is_player_unit` is a `class_name` static, called directly.
 ##
 ## THE FIT PATH IS THE HIGH-RISK PIECE. `fit_subject_drawer` does `await _host.get_tree().process_frame`
 ## — a `RefCounted` has no `get_tree()`, so the frame wait is threaded through the injected HOST node
@@ -1537,7 +1533,8 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
         # neither; a pending verb's form is mounted under this host.
         _occupant_detail.visible = false
         _occupant_detail.text = ""
-        _build_band_verb_actions()
+        _clear_allocation_panel()
+        _allocation_panel.visible = false
         return
     # Herd / expedition / non-player band (or no-panel fallback) → the Occupants card drawer,
     # unchanged. Expedition → Recall/Move panel; player band (fallback) → allocation panel; herd →
@@ -1622,9 +1619,7 @@ func _herd_lines(ctx: DetailFormat.Context) -> Array[String]:
 ## layout to maintain.
 ##
 ## It writes the drawer's `%AllocationPanel` node — HudLayer's, passed in — so it stays with the
-## drawer render dispatch; the controller never needs a second host. Its sibling on the same host
-## (`_build_band_verb_actions`) is a branch of `_render_occupant_drawer`
-## and lives here for the same reason.
+## drawer render dispatch; the controller never needs a second host.
 func _build_allocation_panel(band: Dictionary, target: VBoxContainer = null) -> void:
     var container: VBoxContainer = target if target != null else _allocation_panel
     if container == null:
@@ -1642,50 +1637,6 @@ func _build_allocation_panel(band: Dictionary, target: VBoxContainer = null) -> 
     # the Parties list, whose scroll is a few rows tall here.
     for section in _bandpanel.build_flat_sections(band):
         container.add_child(section)
-    # The docked path offers the verbs from `_build_band_verb_actions`; this host must offer them too,
-    # or a selected player band has no way to be ordered at all here (see `_make_band_verb_row`).
-    container.add_child(_make_band_verb_row(band))
-
-## The selected PLAYER band's drawer actions (§18): the verb row. Shares the allocation-panel host
-## with `_build_allocation_panel` — the two branches are mutually
-## exclusive on the selected occupant, so the fallback path's own row is never doubled.
-func _build_band_verb_actions() -> void:
-    if _allocation_panel == null:
-        return
-    _clear_allocation_panel()
-    _allocation_panel.visible = true
-    var row := _make_band_verb_row(_selection.unit())
-    # The bottom panel carries these verbs, so the card does not show them.
-    row.visible = false
-    _allocation_panel.add_child(row)
-
-## **THE VERB ROW — built from the SAME list the Band panel's action bar registers**
-## (`HudComposeVocab.BAND_VERBS`), in the same order, with the same face (`BandCityPanel.make_icon_button`),
-## the same `enabled` predicate and the same dispatch (`BandPanelController.verb_enabled` /
-## `dispatch_verb`). **Both hosts build it through here**: the docked path beside the panel pointer and
-## the NO-PANEL fallback under the band content, which used to inherit its only order from a block the
-## Band panel rework deleted and silently offered none. `ui_preview`'s tile-panel chapter asserts the
-## row carries the five ids in order, which is what catches either host losing it.
-##
-## The row acts on THIS row's band — the one the player picked in the list, which on a hex carrying
-## several is the whole point — re-read live from the roster so a press never dispatches a stale dict.
-func _make_band_verb_row(band: Dictionary) -> HBoxContainer:
-    var live := _band_labor.player_band_by_entity(int(band.get("entity", -1)))
-    if live.is_empty():
-        live = band
-    var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", HudSelectionVocab.CARD_LINK_SEPARATION)
-    for verb in HudComposeVocab.BAND_VERBS:
-        var mission := String(verb[HudComposeVocab.VERB_KEY_MISSION])
-        var button := LookStyle.link(String(verb[HudComposeVocab.VERB_KEY_TOOLTIP]))
-        button.set_meta(HudWidgets.VERB_BUTTON_META, StringName(verb[HudComposeVocab.VERB_KEY_ID]))
-        LookStyle.set_link_enabled(button, _bandpanel.verb_enabled(mission, live))
-        # **A GREYED VERB SAYS WHY** — the gate's own reasons lead the hover, the verb's name follows
-        # (`selection-card.md` → "A DISABLED CONTROL SAYS WHY"). An available verb keeps its name.
-        button.tooltip_text = _bandpanel.verb_tooltip(mission, live)
-        button.pressed.connect(func() -> void: _bandpanel.dispatch_verb(mission, live))
-        row.add_child(button)
-    return row
 
 ## Empty the allocation host. The pending verb's sheet is detached before this runs
 ## (`render_subject_drawer`), so what is freed here never holds a focused field.
@@ -1704,8 +1655,8 @@ func _verb_form_matches() -> bool:
     return not sender.is_empty() \
         and int(sender.get("entity", -1)) == int(_selection.unit().get("entity", -2))
 
-## Mount the pending verb's sheet under the band's verb row, when the selection is the band the verb is
-## for. Always LAST, so the sheet sits at the bottom of the card with the other verbs.
+## Mount the pending verb's sheet, when the selection is the band the verb is for. Always LAST, so the
+## sheet sits at the bottom of the card.
 func _mount_verb_form() -> void:
     if _allocation_panel == null or not _verb_form_matches():
         return
@@ -1713,7 +1664,7 @@ func _mount_verb_form() -> void:
     if form == null:
         return
     # A branch that HID the host (the land, a herd, a foreign band) left the previous subject's
-    # content parented under it — a player band's verb row, say — and showing the host again would
+    # content parented under it, and showing the host again would
     # show that too. The sheet is the host's whole content there.
     if not _allocation_panel.visible:
         _clear_allocation_panel()

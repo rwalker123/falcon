@@ -225,10 +225,7 @@ func run(harness) -> void:
 	# to DRAW: a mark missing from this client's fallback font renders as an invisible gap rather than
 	# as a tofu box, which no assertion catches and only a rendered frame does.
 	await h._save("trade_verb_row")
-	var trade_btn := _verb_button(HudComposeVocab.VERB_TRADE)
-	h._assert_hud("the band drawer's verb row offers Trade", trade_btn != null)
-	if trade_btn != null:
-		trade_btn.emit_signal("pressed")
+	h._assert_hud("the band's panel offers Trade", Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE))
 	await h._settle()
 	# **STATE — THE SHIPMENT SHEET, ON THE SENDER'S OWN DRAWER.** Pressing the verb opens the sheet in
 	# the band's drawer with no pick armed: the destination is the LAST step, so the sheet names none.
@@ -296,9 +293,7 @@ func run(harness) -> void:
 	# map rings every band tied LIVE to the sender — the neighbour, never the parked tie — and a click
 	# on a ringed band sets the sheet's destination without sending or selecting. The `To` row then
 	# states it, with what is REMEMBERED of where it is, and a `✕` to clear it.
-	var reopen_for_preselect := _verb_button(HudComposeVocab.VERB_TRADE)
-	if reopen_for_preselect != null:
-		reopen_for_preselect.emit_signal("pressed")
+	Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await h._settle()
 	await _load_reference_manifest()
 	var highlight: Array = h._hud._targeting._current_targeting_info().get(
@@ -443,9 +438,7 @@ func run(harness) -> void:
 	var handed: Array[Dictionary] = []
 	var record_handed := func(info: Dictionary) -> void: handed.append(info)
 	h._hud._targeting.targeting_changed.connect(record_handed)
-	var reopen_for_move := _verb_button(HudComposeVocab.VERB_TRADE)
-	if reopen_for_move != null:
-		reopen_for_move.emit_signal("pressed")
+	Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await h._settle()
 	var moved := _neighbour_band()
 	moved["pos"] = [NEIGHBOUR_MOVED_TO.x, NEIGHBOUR_MOVED_TO.y]
@@ -466,9 +459,7 @@ func run(harness) -> void:
 	await h._settle()
 
 	# The cargo states below compose on an open sheet: re-open it and load the same manifest.
-	var reopen := _verb_button(HudComposeVocab.VERB_TRADE)
-	if reopen != null:
-		reopen.emit_signal("pressed")
+	Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await h._settle()
 	await _load_reference_manifest()
 
@@ -652,7 +643,7 @@ func run(harness) -> void:
 	h._hud.show_unit_selection(_trade_party())
 	await h._settle()
 	await h._save("trade_party_panel")
-	var party_text: String = h._hud.occupant_detail.text
+	var party_text: String = Readout.picked_text(h)
 	h._assert_hud("a trade party names its MISSION",
 		party_text.contains(HudExpeditionVocab.EXPEDITION_MISSION_LABELS[
 			HudExpeditionVocab.EXPEDITION_MISSION_TRADE]))
@@ -1172,23 +1163,6 @@ func _parties_zone() -> Node:
 func _verb_form() -> Control:
 	return Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) as Control
 
-## The drawer verb-row button for one verb, found by the meta every verb button carries: their faces
-## are art or a glyph, which this chapter would otherwise be asserting its own copy of.
-func _verb_button(verb_id: StringName) -> Button:
-	return _find_verb_button(h._hud.allocation_panel, verb_id)
-
-func _find_verb_button(root: Node, verb_id: StringName) -> Button:
-	if root == null:
-		return null
-	if root is Button and StringName((root as Button).get_meta(
-			HudWidgets.VERB_BUTTON_META, &"")) == verb_id:
-		return root as Button
-	for child in root.get_children():
-		var found := _find_verb_button(child, verb_id)
-		if found != null:
-			return found
-	return null
-
 ## The reference manifest the loaded states compose: the party raised through its own stepper first,
 ## because the party is the CAP's other term, then the food and hide rows loaded through their own `+`
 ## presses, so the clamp-to-the-pile and the meter are both exercised by the controls a player uses.
@@ -1634,9 +1608,7 @@ func _render_prototype_scene() -> void:
 	}])
 	h._hud.show_unit_selection(band)
 	await h._settle()
-	var verb := _verb_button(HudComposeVocab.VERB_TRADE)
-	if verb != null:
-		verb.emit_signal("pressed")
+	Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await h._settle()
 	h._hud.notify_targeting_click(_tile_info(PROTOTYPE_DEST_TILE))
 	await h._settle()

@@ -24,7 +24,7 @@ paths:
 
 | Script | Purpose |
 |--------|---------|
-| `ui/hud/BandPanelController.gd` | `RefCounted` controller (HUD decomposition Phase 2d, `docs/plan_hud_decomposition.md`) owning the **BAND/CITY PANEL's whole render path** — the last big mass to leave `Hud.gd`. It holds the panel HANDLE (`_panel`), the three public **zone builders** `build_band_zone` / `build_work_zone` / `build_parties_zone` and everything under them (the band zone's vitals/PEOPLE/food-outlook/WORKFORCE + role cards; the work zone's four collapsible sections, site rows, pool lines, inspector strip and source models; the parties zone's rows and inspector strip; and the **BAND VERBS** — their registration on the action bar, their `enabled` predicate, the one dispatch and the verb sheets' form builders, see "THE BAND VERBS"), the panel's **cycler + snapshot refresh** (`render_band` / `refresh_snapshot` / `rerender` / `cycle_band` / `focus_band` / `select_expedition` / `focus_labor_source` / `confirm_recall_expedition` / `_push_zone_badges`), and the **zone state that survives a snapshot** — `_collapsed_sections` / `_work_sort` / `_work_open_key` / `_work_policy_open` / `_work_zone_host` / `_work_zone_band` / `_party_open_key` / `_send_expedition_count` — ~1,580 lines, 72 moved functions. Hud holds it as `_bandpanel`, constructed in `_ready` after `_disclosures` (the vitals row wires its carets through it). **THE PANEL HANDLE IS PRIVATE** — the two non-moving `HudLayer` readers (`_refresh_disclosure_hosts`, `_render_occupant_drawer`) only ever asked "is a panel injected?", so they ask **`has_panel()`** instead of holding the node. **The injection surface is TWO Callables** (it was nine, then six; the three detail-line ones went with `BandDetailLines`, and the send-expedition targeting ones went with `TargetingController`), each retained on HudLayer by the "an injection you still have to hold is relocated, not eliminated" test: `_emit_assign_labor` (owns the `assign_labor_requested` emit + optimistic pending write, so `assign_labor` stays INDIRECT) · `_herd_label_for_id`. Each is reached through a **typed adapter**. The band verbs' picks and sends (`begin_move_band` / `begin_verb_pick` / `send_expedition_to` / `disarm_verb_picks`) go through a typed **`TargetingController`** collaborator, not Callables. **THE IS-THIS-MINE TEST IS ONE STATIC ON `HudConst`, AND IT FAILS CLOSED.** `HudConst.is_player_unit(unit)` is a `class_name` static every host calls directly — no preload, no injection, no `Callable` through a constructor, which was the objection the six private `_is_player_unit` copies were justified by. A row that carries NO `faction` key defaults to `HudConst.NO_FACTION_ID` and is therefore NOT the player's; defaulting it to `PLAYER_FACTION_ID` made an unattributed row the player's own and exempted it from every foreign-disclosure gate. Collaborators: the SAME `_band_labor` / `_compose` model instances BY REFERENCE, `_selectioncard` (roster lookup + map pinning, for the cycler / labor-source / party jump routing, **plus `selected_terrain_label()`** — the one selection read the vitals rows need), `_disclosures` for `wire_label` ONLY, **`_banddetail` (a typed `BandDetailLines` ref — the vitals label and the parties inspector strip render through it; the three `*_fn` members `_unit_summary_lines_fn` / `_expedition_summary_lines_fn` / `_expedition_row_tooltip_fn` and their adapter wrappers are DELETED, the tooltip being a static `DetailFormat.expedition_row_tooltip` call now)**, and the HUD CanvasLayer as the **host** it `add_child`s its `ConfirmationDialog` into (a `RefCounted` cannot parent — the `TurnOrbController` pattern). **Every signal it emits is RELAYED by HudLayer** (the controller never emits a HudLayer signal), among them `cancel_order_requested` · `send_trade_expedition_requested` · `recall_expedition_requested` · **`split_band_requested`** · `alert_focus_requested` · `roster_occupant_selected`. **`set_band_city_panel` / `cycle_panel_band` / `focus_panel_band` MUST stay callable on the HUD node** — `Main._wire_band_city_panel` probes all three with `has_method` and binds the latter two to `BandCityPanel`'s `cycle_requested` / `subject_activated`, and a failed probe fails SILENTLY — so HudLayer keeps them as thin delegators. **`_build_allocation_panel` does NOT live on this controller**: it writes the drawer's `%AllocationPanel` node, so it stays with the drawer render dispatch (it moved to `SubjectDrawerController` with that dispatch in Phase 2c-3, still a thin function stacking this controller's three public zone builders; its two siblings on that host, `_build_band_move_actions` / `_build_expedition_panel`, are branches of `_render_occupant_drawer` and travelled with it for the same reason). Word tables, formats and thresholds stay on `HudLayer` and are read back as `HudLayer.X`, the `HudWidgets`/`HudFormat`/`SelectionCardController`/`DrawerComposeController` convention. Behaviour identical to the old inlined band-panel code |
+| `ui/hud/BandPanelController.gd` | `RefCounted` controller (HUD decomposition Phase 2d, `docs/plan_hud_decomposition.md`) owning the **BAND/CITY PANEL's whole render path** — the last big mass to leave `Hud.gd`. It holds the panel HANDLE (`_panel`), the three public **zone builders** `build_band_zone` / `build_work_zone` / `build_parties_zone` and everything under them (the band zone's vitals/PEOPLE/food-outlook/WORKFORCE + role cards; the work zone's four collapsible sections, site rows, pool lines, inspector strip and source models; the parties zone's rows and inspector strip; and the **BAND VERBS** — their registration on the action bar, their `enabled` predicate, the one dispatch and the verb forms' builders, see "THE BAND VERBS"), the panel's **cycler + snapshot refresh** (`render_band` / `refresh_snapshot` / `rerender` / `cycle_band` / `focus_band` / `select_expedition` / `focus_labor_source` / `confirm_recall_expedition` / `_push_zone_badges`), and the **zone state that survives a snapshot** — `_collapsed_sections` / `_work_sort` / `_work_open_key` / `_work_policy_open` / `_work_zone_host` / `_work_zone_band` / `_party_open_key` / `_send_expedition_count` — ~1,580 lines, 72 moved functions. Hud holds it as `_bandpanel`, constructed in `_ready` after `_disclosures` (the vitals row wires its carets through it). **THE PANEL HANDLE IS PRIVATE** — the two non-moving `HudLayer` readers (`_refresh_disclosure_hosts`, `_render_occupant_drawer`) only ever asked "is a panel injected?", so they ask **`has_panel()`** instead of holding the node. **The injection surface is TWO Callables** (it was nine, then six; the three detail-line ones went with `BandDetailLines`, and the send-expedition targeting ones went with `TargetingController`), each retained on HudLayer by the "an injection you still have to hold is relocated, not eliminated" test: `_emit_assign_labor` (owns the `assign_labor_requested` emit + optimistic pending write, so `assign_labor` stays INDIRECT) · `_herd_label_for_id`. Each is reached through a **typed adapter**. The band verbs' picks and sends (`begin_move_band` / `begin_verb_pick` / `send_expedition_to` / `disarm_verb_picks`) go through a typed **`TargetingController`** collaborator, not Callables. **THE IS-THIS-MINE TEST IS ONE STATIC ON `HudConst`, AND IT FAILS CLOSED.** `HudConst.is_player_unit(unit)` is a `class_name` static every host calls directly — no preload, no injection, no `Callable` through a constructor, which was the objection the six private `_is_player_unit` copies were justified by. A row that carries NO `faction` key defaults to `HudConst.NO_FACTION_ID` and is therefore NOT the player's; defaulting it to `PLAYER_FACTION_ID` made an unattributed row the player's own and exempted it from every foreign-disclosure gate. Collaborators: the SAME `_band_labor` / `_compose` model instances BY REFERENCE, `_selectioncard` (roster lookup + map pinning, for the cycler / labor-source / party jump routing, **plus `selected_terrain_label()`** — the one selection read the vitals rows need), `_disclosures` for `wire_label` ONLY, **`_banddetail` (a typed `BandDetailLines` ref — the vitals label and the parties inspector strip render through it; the three `*_fn` members `_unit_summary_lines_fn` / `_expedition_summary_lines_fn` / `_expedition_row_tooltip_fn` and their adapter wrappers are DELETED, the tooltip being a static `DetailFormat.expedition_row_tooltip` call now)**, and the HUD CanvasLayer as the **host** it `add_child`s its `ConfirmationDialog` into (a `RefCounted` cannot parent — the `TurnOrbController` pattern). **Every signal it emits is RELAYED by HudLayer** (the controller never emits a HudLayer signal), among them `cancel_order_requested` · `send_trade_expedition_requested` · `recall_expedition_requested` · **`split_band_requested`** · `alert_focus_requested` · `roster_occupant_selected`. **`set_band_city_panel` / `cycle_panel_band` / `focus_panel_band` MUST stay callable on the HUD node** — `Main._wire_band_city_panel` probes all three with `has_method` and binds the latter two to `BandCityPanel`'s `cycle_requested` / `subject_activated`, and a failed probe fails SILENTLY — so HudLayer keeps them as thin delegators. **`_build_allocation_panel` does NOT live on this controller**: it writes the drawer's `%AllocationPanel` node, so it stays with the drawer render dispatch (it moved to `SubjectDrawerController` with that dispatch in Phase 2c-3, still a thin function stacking this controller's three public zone builders; it is a branch of the drawer's render). Word tables, formats and thresholds stay on `HudLayer` and are read back as `HudLayer.X`, the `HudWidgets`/`HudFormat`/`SelectionCardController`/`DrawerComposeController` convention. Behaviour identical to the old inlined band-panel code |
 | `ui/BandCityPanel.gd` / `.tscn` | The dockable **Band/City command center** CanvasLayer — persistent whenever ≥1 player band exists, dockable to any of the 4 edges (default left, persisted to `user://band_city_dock.cfg`) + collapse-to-rail (the rail runs along the dock's PLENTIFUL axis — stacked on L/R, one line with the restore toggle right-justified on T/B — and `COLLAPSED_SIZE` is a FLOOR on the strip it reserves, not an answer; see "The collapsed rail runs along the dock's plentiful axis"). Header (stage glyph/name/label + the band's hex coordinates + `◀ n/N ▶` cycler + 2×2 dock chooser + collapse) plus an **ACTION REGISTRY** — a registration seam (`register_action` / `action_invoked`) holding every verb the panel offers, the `⚒` included, rendered on its own BAR row under the header on a vertical dock, on the SUBJECT ROW itself on a horizontal one and on the COLLAPSED RAIL in either, taking zero height wherever it is not the live mount; see "The action registry is ONE list with THREE mount points" — body hosts **AN ORDERED LIST OF NAMED ZONES AT A FIXED CROSS-AXIS SIZE**, declared by the SUBJECT via **`set_zone_layout(specs)`** and filled by **`set_zones(contents)`** (keys `&"band"`/`&"work"`/`&"knowledge"`/`&"parties"`; the panel OWNS and frees them, and frees a content handed in for a zone the layout does not declare). A band declares three, the faction page four — see "THE BODY IS AN ORDERED LIST OF ZONES". Two shells, chosen by the panel's own **WIDTH** (`wide_shell_min_width()` — never a dock-edge test, so a resizable dock needs no special case). **That threshold is DERIVED FROM THE LIVE ZONE LIST, never hand-picked and never a fixed set of terms**: it sums each declared zone's flank (an EXPANDING zone contributing `ZONE_WORK_MIN_WIDTH`, the one readable board column the test exists to protect) plus **one `RAIL_SEPARATOR_SPAN` per GAP** plus `PANEL_CHROME_H` — so a band's three come to 380 + 380 + 354 + 2×25 + 26 = **1190** and the faction page's four to 380 + 380 + 354 + 354 + 3×25 + 26 = **1569**. **It is therefore PER-SUBJECT**: on a window between the two the faction page correctly tabs while a band's page stays abreast, which is also why `set_zone_layout` is called BEFORE the zone contents are built. `ZONE_WORK_MIN_WIDTH` (380) MIRRORS Hud's `WORK_COLUMN_MIN_WIDTH` — one readable board column — and `ZONE_WORK_MAX_WIDTH` (1520) is its upper bound. The chrome term is load-bearing because the threshold is tested against the panel's OUTER `_panel_extent().x` while the zones live in `_interior_size()`. It shipped hand-picked at **900**, which broke the whole 900–1055 band (the derived threshold was 1056 then, before the flanks widened): the work zone came out 224px, Hud clamped to one column, its labels clipped — and the NARROW shell would have given the board the full 874px, so flipping wide early made it ~4× narrower, degrading the thing the wide shell exists to improve. `PANEL_CHROME_H` is a `const`; `_wide_separator_span()` and `_fixed_zone_span()` are FUNCTIONS over `_zone_layout`, shared by `wide_shell_min_width()`, `_card_width()` and `zone_size()` so none of them can disagree about how much width the chrome eats. (`WIDE_SEPARATOR_SPAN`, the `const` that hard-wired TWO gaps, is deleted — it was the one term a fourth column could not have been added around.) **wide** (in practice T/B) = every declared zone side by side, the flanks fixed at `ZONE_BAND_WIDTH` (380) / `ZONE_PARTY_WIDTH` (354, its own measured value — see "The wide shell's flanks and the side dock's width are independent") / `ZONE_KNOWLEDGE_WIDTH` (the same 354, taking the same floor for the same rule), work EXPAND_FILL, `LINE_SOFT` hairlines in every gap, no tab bar; **narrow** (in practice L/R) = the subject's own tab bar under the header + exactly one zone beneath it (active tab = SIGNAL ink + a 2px SIGNAL underline, badges via `set_tab_badge(zone, text, hot)`, selection persisted as `CONFIG_KEY_TAB`). **The cross-axis size is FIXED** — `PANEL_WIDTH` 440 (L/R) / `_horizontal_panel_height()` = the body budget (`PANEL_HEIGHT_WIDE`, 418) **plus the active shell's own chrome** (`_shell_chrome_height()`: 0 wide, the tab bar narrow), clamped to `MAX_WIDE_HEIGHT_FRACTION` of the window (T/B) — see "The strip's height is `PANEL_HEIGHT_WIDE`, at every bottom dock" — so `current_reservation_size()` changes ONLY on dock/collapse/hide/viewport-resize and a content edit can no longer re-emit `reservation_changed` → `MapView.set_reserved_inset` → cache invalidation (the map flicker on every `+` press). **ONE `ScrollContainer` exists on screen — the page's own** (`PageScroll`: vertical on a side dock, horizontal on a bottom dock; see "One page, one scroll"), and `_assert_scroll_only_where_sanctioned` asserts exactly that. Nothing inside the page scrolls; a zone reads its box from **`work_zone_size()`** — a named reader of the KEYED **`zone_size(zone)`**, which is one answer with one parameter rather than a named accessor per zone that a fourth zone would have to add a fifth of — the zone's interior after chrome — e.g. 414×1107 in a 440 L dock, 789×300 in a 1920 bottom dock with the chrome rail sharing that row — and re-renders on the **`zones_resized`** signal). **Zone hosts are plain `Control`s, not containers**, so an over-wide zone content cannot push the card past its fixed cross-axis size; `clip_contents` keeps overflow inside its own zone. Reserves its edge via `reservation_changed(edge, size)` → `Main._apply_reservation(&"band_panel", …)`, which since issue #377 fans a HORIZONTAL dock's reservation to the map at 0 (the card floats over live map) and a TOP dock's to the HUD at 0 as well (its readouts belong beside the card, not below the strip). On a **BOTTOM** dock the strip also carries **a trailing CHROME RAIL** the HUD parks the stacked corner chrome into (`rail_slot_host` / `set_rail_width`, issue #324) — a SIBLING of the card, not a cell of its row, and bottom-only since #377 (a top dock takes nothing from the corner, so its chrome stays home). See "Band/City dockable panel". See "Band/City dockable panel" + `docs/plan_band_city_dock.md` |
 | `ui/hud/FlowColumns.gd` | The bottom dock's **column-major flow** `Container`: one zone's blocks, filled down to the strip height, then on into the next column; min width = columns × width + gaps. See "One page, one scroll" |
 | `ui/hud/DisclosureTriangle.gd` | The Work tab section head's fold control's MARK — a filled triangle (`▼` open, `▶` folded) DRAWN with `draw_colored_polygon`, its bounding box (`drawn_rect`) centred in its rect by geometry; laid full-rect over the ghost Button that is the hit area. See "THE SECTION HEAD'S TRIANGLE IS DRAWN" |
@@ -42,7 +42,7 @@ paths:
 | `ui/hud/TradeHoverCard.gd` | The Trade tab's hover card: a row's rating piles or a shipment's cargo, placed beside the row and never under the list panel |
 | `ui/hud/FactionMark.gd` | **The one faction mark** — a flag glyph in `MapView.faction_color`, on every counterparty; the slot a faction's flag (#647) fills |
 | `ui/hud/CrewSplitMarks.gd` | One small square per worker THE SIM STAFFED, **drawn** (a custom-draw `Control`, not glyphs): how a staffed row's crew divides into keepers, hands holding a whole kit and bare hands (`keepers_staffed` / `kitted_staffed` / `bare_staffed`) — see "THE CREW BAR" below. Mounted under the crew number of every staffed Work-tab row and under the crew number of the compose sheets |
-| `ui/hud/WorkStrip.gd` | **The work strip (#877)** — ONE control a source wears on its Work row AND on its compose sheet, built from one model (`model_from_row`) by one builder (`build`): the standing-rung mark, the ladder chip, the floor glyph, the one `⚠`, the `ⓘ`, then the crew number over a `CrewSplitMarks` bar. All-`static`. `build_chip` / `fill_layer` are shared with the rung card's stop row (`RungLadder`) |
+| `ui/hud/WorkStrip.gd` | **The work strip (#877)** — ONE control a source wears on its Work row, its job reading the same model; built from one model (`model_from_row`) by one builder (`build`): the standing-rung mark, the ladder chip, the floor glyph, the one `⚠`, the `ⓘ`, then the crew number over a `CrewSplitMarks` bar. All-`static`. `build_chip` / `fill_layer` are shared with the rung card's stop row (`RungLadder`) |
 | `ui/hud/RungCardController.gd` | `RefCounted` owner of the ONE rung-card popup (#877): the plant / animal destination track, the ring card and the deposit track, opened from a row's strip or a sheet's strip alike, plus the crop step, the stop row, the declarations and the working put-down. It emits `improvement_requested`, `crop_chosen`, `extend_pen_requested`, and `unqueue_requested`; `BandPanelController` relays them. Hud holds it as `_rungcard` |
 | `ui/hud/LeaderPortrait.gd` | The leader block's 48px portrait square on the Band tab (#859): draws one of eight faces from the leader's level's set (`leader_`, `city_leader_`, `nation_leader_` `01..08.png`) picked by FNV-1a of the leader's name (`portrait_path`), falling back to `leader_placeholder.png`, else a faction-coloured head-and-shoulders silhouette; `empty` dims it, `council` adds the group badge. See "THE BAND TAB SHOWS WHO LEADS THE BAND" |
 | `ui/hud/RungLinkIcon.gd` | A supply link's rung as a glyph (path dotted, trail dashed, dirt road solid pigment, paved road double; open ground a faint dot) |
@@ -287,23 +287,14 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   Current actions / Band roles / Orders / Send-expedition VBoxes; the legacy
   `_build_allocation_panel(band, target)` wrapper still exists and fills the flat
   `%AllocationPanel` (the no-panel `ui_preview` fallback) by appending those same blocks.
-  Herd/expedition detail stays in the Occupants card (`%OccupantDetail` / `%AllocationPanel`
-  — still the expedition host **and** the no-panel fallback).
+  A herd's or a party's detail is the bottom panel's and its big view's (`land-panel.md`);
+  `%AllocationPanel` is the verb form's host and the no-panel fallback.
 - **Arrival schedule — WHEN the steady food actually lands** (the discrete twin of the steady
   `realized_yield` headline). The sim streams `LaborAssignment.arrivalSchedule:[float]` (index i = food
   delivered i+1 turns from now, length = `arrivals_horizon_turns` = 20, `0.0` = nothing that turn, EMPTY =
   "not projected" — never a famine), decoded in `native/src/lib.rs` beside `realized_yield` as
   `arrival_schedule` (a `PackedFloat32Array`; `Hud._as_schedule` coerces a fixture Array/absent to
-  packed). Two client surfaces, both presentation over sim numbers — no yield/ecology is re-derived:
-  - **Per-source TICK STRIP** (GONE with the gather sheet; no surface draws it): under each Current-actions
-    Forage/Hunt row's secondary line (an indented line 3, inside
-    the row container so the section-block/wide-tall packing is untouched), a compact 20-cell strip — one
-    cell per upcoming turn, `HEALTHY` = a delivering turn, `LINE_SOFT` = an empty one, ~2px apart. **It
-    renders ONLY when the schedule has a GAP** (`ArrivalStrip.has_gap` — at least one `0.0` in the
-    horizon): a continuous forage source has no lumpiness to explain, so it gets no strip; the gap test
-    is the whole rule (deliberately NOT a hunt/forage kind check). Per-cell tooltip `"Turn N — +X.XX
-    food"` / `"Turn N — nothing lands"` (N = `_current_turn + i + 1`; relative "in N turns" before the
-    first overlay).
+  packed). One client surface, presentation over sim numbers — no yield/ecology is re-derived:
   - **Merged FOOD OUTLOOK chart** (`ui/hud/FoodOutlookChart.gd`, a `_draw` Control) — its own **section
     block** (`_build_food_outlook_block`, appended right after the summary block, headed `FOOD OUTLOOK`;
     BBCode can't host a drawn chart, so it is NOT a summary line). Composed CLIENT-SIDE: start from the
@@ -327,12 +318,12 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   pins the exact band so ring/Tile card/roster/panel all agree.
 - **`_panel_band` is the ACTING band, not just the displayed one.** Because it survives a
   selection change and the faction page and is re-resolved every snapshot, it is the middle rung
-  of `Hud._resolve_assign_band` — so a compose sheet opened on a herd or a tile staffs the band
+  of `Hud._resolve_assign_band` — so a job opened on a herd or a tile staffs the band
   the panel is showing rather than the first one in the roster. Callers must **re-resolve it by
   entity** (`HudBandLaborState.player_band_by_entity`) rather than read `panel_band()` directly:
   `set_panel_band` stores `unit.duplicate(true)`, a render-time copy, and the idle-worker count on
   it is what the compose steppers cap against. The rationale and its guards are in `labor-ui.md`
-  → "The `Band:` picker opens on the band the player is LOOKING AT".
+  → "What a job keeps between renders".
 - **Bands vs expeditions.** `update_band_alerts` splits the player faction into
   `_player_bands` (resident bands — NOT `is_expedition`) and `_player_expeditions`
   (detached scout/hunt parties). The cycler + band-picker read `_player_bands`
@@ -353,8 +344,7 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   A row click reuses the cycler's routing —
   `alert_focus_requested`→`focus_and_select_tile` + `roster_occupant_selected`→
   `MapView.select_occupant` — so the map ring moves to the expedition and the
-  **Occupants card** (not the band panel) renders its `_build_expedition_panel`
-  drawer; `_panel_band` stays put. `home_band_entity` is decoded in
+  bottom panel reads it; `_panel_band` stays put. `home_band_entity` is decoded in
   `native/src/lib.rs population_to_dict` from the snapshot's `homeBandEntity`,
   flowed onto the MapView unit marker, and covered by `marker_field_guard`.
 - **Responsive body — AN ORDERED LIST OF NAMED ZONES, two shells (`set_zone_layout` + `set_zones`).** The block-packing body
@@ -713,15 +703,9 @@ stretch, and widening it into that gap would put it over a live HUD column.
   **The chips ARE the summary and the filter** (All / 🌿 Foraging n · rate / 🦌 Hunting n · rate / ⚠ k,
   the last hidden at k = 0), replacing collapsible group headers. Both the header total and the chip
   rates state BOTH products, each only when non-zero — see "Work rows and the two hunt products".
-  **Rows are TWO lines at a fixed `WORK_ROW_TWO_LINE_HEIGHT`** (44 = `WORK_ROW_HEIGHT` + the two-line
-  stepper's own gap + one `WORK_INSPECTOR_NOTE_LINE_HEIGHT`): **line one is identity and controls** —
-  severity stripe (WARN overdrawing/overstaffed, SIGNAL pending) · glyph · name · the SOURCE-RUNG mark
-  · the rung-on-offer slot · policy/⚠ marks · the `−/+` — and **line two is the ACCOUNTS then the
-  FLOOR**, full width, indented onto the name's own column. See "THE ROW IS TWO LINES" below. The rung mark and the
-  policy marks are TWO AXES — what the source IS against what is being done to it — and the row keeps
-  both; the rung slot is reserved on every row, so the label's share of a
-  `WORK_COLUMN_MIN_WIDTH` column is ~20px narrower than the marks column alone would suggest (spec in
-  `labor-ui.md` → "The work row carries TWO axes"). **There is no capacity arithmetic**: the rows are blocks of the Work zone's
+  **A row's anatomy** is "THE ROW IS TWO LINES" below. The rung word and the priority mark are TWO
+  AXES: what the source IS against what is being done to it, and the row keeps both.
+  **There is no capacity arithmetic**: the rows are blocks of the Work zone's
   flow, which fills each column to the strip's height column-major, so no row count or column cap is
   derived from `work_zone_size()` and no row is left out. **EVERY reserved height must be
   what the element actually draws at** — the default `HudStyle` button chrome pads 9px top and bottom,
@@ -758,8 +742,7 @@ stretch, and widening it into that gap would put it over a live HUD column.
   badge hot (`HudFormat.awaits_orders` is the one test).
 - **Zone `parties`** (`BandPanelController.build_parties_zone`): head + a `⋯` menu (`Recall all parties (n)`,
   behind the same confirm), one row per party (mission glyph · subject · phase · a **DANGER-red**
-  recall `✕` — steady, full-opacity, reading as a destructive control like the Work inspector's
-  Unassign), and an **inspector strip** the row body opens. It launches nothing: the band's orders
+  recall `✕` — steady, full-opacity, reading as a destructive control), and an **inspector strip** the row body opens. It launches nothing: the band's orders
   are verbs on the action bar (see "THE BAND VERBS").
   **A REAL RECALL CONFIRMS; A CANCEL DOES NOT** — see "THE RECALL VERB FOLLOWS THE SIM" below.
   `BandPanelController.confirm_recall_expedition(exp)` names the party (`_party_confirm_label`: its
@@ -803,7 +786,7 @@ stretch, and widening it into that gap would put it over a live HUD column.
   Workers tooltip already states what it costs, so a modal would ask the player to confirm a number
   they are looking at.
 - **The panel has no Clear all; Move is a verb.** Move is the first of the band verbs on the
-  action bar (and on the tile panel's band drawer), arming `TargetingController.begin_move_band`
+  action bar (and among the bottom panel's verbs), arming `TargetingController.begin_move_band`
   for the panel's band — see "THE BAND VERBS".
 - **A zone must FIT its zone.** The hosts clip, so overflow is invisible in a frame — and a zone
   content whose *minimum* size exceeds the zone (four policy rungs abreast in a 380px dock) does worse:
@@ -816,8 +799,7 @@ stretch, and widening it into that gap would put it over a live HUD column.
   clipped and two extra `_assert_zone_content_fits` failures. **The faces were the problem, not the
   column count**: they are one word each now (`Everything` / `Best` / `Learning`,
   `HudComposeVocab.FLOOR_PRESET_LABELS`, with the phrase each stands for leading its tooltip), and the
-  grid measures **234px of a 356px column** at the shared `POLICY_PICKER_COLUMNS` (3). So both this
-  zone's pickers — the parties launch sheet and the work inspector's — take the shared default and the
+  grid measures **234px of a 356px column** at the shared `POLICY_PICKER_COLUMNS` (3). So this zone's picker takes the shared default and the
   Band panel's picker is no longer a different creature from the free-floating one. **The horizontal
   padding was NOT cut**: the shortened faces alone left 122px spare, so trimming `POLICY_PICKER_PADDING_H`
   would have been chrome spent on nothing.
@@ -2494,7 +2476,7 @@ row and the mission button for the same job, and the face carries the kit's name
   kit against the band's own item condition, because the cohort's `scoutVantageRange` is quoted at the
   job's DEFAULT kit and would sit beside a `No kit` selection. The Kit row's popover states the same
   vantage in the same words (`DetailFormat.KIT_ROLE_SCOUT_VANTAGE_FORMAT`).
-- **The pick emits on the press**, like the work inspector's policy picker: a card has no Send, so a
+- **The pick emits on the press**: a card has no Send, so a
   pick that only moved client state would leave the sim running the kit the card had stopped naming. The
   command re-states the role's head count and moves only the kit token, which `Main._kit_token` omits at
   the job default. An unstaffed role emits nothing: the pick is held and rides the first `+`.
@@ -2503,7 +2485,7 @@ row and the mission button for the same job, and the face carries the kit's name
   because the cycler walks bands, and seeded from the wire's resolved `LaborAssignment.kitId`.
 - **Nothing is greyed**: `build_kit_row` asks `KitRoster.kit_offer` per entry as everywhere, and a
   band-wide role has no quarry a kit could fail to change.
-- **Two card-shaped deviations from the compose sheets' row**: no field key (the card is already
+- **Two card-shaped deviations from a field row**: no field key (the card is already
   headed, and the key would leave the control ~73px of a ~137px card), and `compact_chrome`
   (`HudWidgets.compact` at the work zone's row size, so the face does not clip to `Wayfinding ki`).
 - **Frame and assertions:** `band_panel_role_kits` (the LEFT dock, both cards).
@@ -2548,8 +2530,7 @@ means no build is declared there. The Work tab therefore draws a build where the
   and it clears the improvement while leaving the take crew standing, so the row returns to its `⌃`
   offer face on the same frame. `unqueue` withdraws a DECLARATION: the banked meter
   survives it and re-declaring is one `⌃` press.
-- **The site sheet carries the same crew sentence** on its strip's chip (the sheet's strip is built from the
-  same producer as the row), for the same reason: one build, one control, one sentence.
+- **The site's job states the same crew sentence** (it reads the same producer as the row), for the same reason: one build, one control, one sentence.
 - **The rung card states its cap** — `up to N builders at once` (`RUNG_MAX_BUILDERS_FORMAT`) off the
   rung catalog's `maxBuilders` (`RungLadder.max_builders_by_rung`), beside the price, so the player
   sees how many hands a rung can use before declaring it.
@@ -2558,7 +2539,7 @@ means no build is declared there. The Work tab therefore draws a build where the
 - **Tile and band improvements have no chip.** Their GROUNDWORK crew rows (`_build_tile_row`,
   `_build_band_improvement_row`) are read-only, and no client control starts such a build.
 - **A tile row is a button to its hex.** A left press on a GROUNDWORK tile row (`_build_tile_row`, every
-  tile branch) goes to the hex and opens that branch's sheet through `_open_source_sheet`, which for a tile
+  tile branch) goes to the hex and opens that branch's job through `_open_source_sheet`, which for a tile
   row sends the BRANCH in the signal's last slot (`source_sheet_requested(kind, x, y, herd_id, slot)`:
   a tile's slot is its branch, the others' their material). The ladder chip keeps its own press, and the
   drying rack, which has no hex, stays a plain row.
@@ -2617,102 +2598,102 @@ specified in `labor-ui.md` → "A BUILD THAT IS NOT MOVING DOES NOT GET TO WEAR 
 is resolved ONCE per source in `_work_source_models`, and the model carries it as `build_stalled`
 rather than the row builder asking the question a second way.
 
-## THE WORK INSPECTOR IS A DIALOG, AND THE ZONE STOPS PAYING FOR IT (§4.9 item 12d)
+## THE ROW IS TWO LINES, plus the rung word and the priority pill
 
-> **Since #877 the dialog hosts the ROADWORK roster row's card alone** (`_build_road_inspector`). A
-> forage, hunt, working or tile row opens its job on a click, and everything the dialog drew
-> for those rows is on the job or on the strip — see "THE WORK STRIP". The passages below describe
-> the dialog's own geometry, which is unchanged.
+A source's Work row (`BandPanelController._build_work_row`) is: line one, identity (glyph, name, the
+for-tribe mark); the rung word the site stands on (`HudWorkVocab.site_crew_line`); the accounts line;
+the priority pill on its own line, so neither line above is cut short to seat it (a chief's order row
+draws none); and the work strip at the right. The severity stripe is a sibling of the whole text column,
+so it runs the row's full height. The row is reserved at exactly what it draws
+(`HudWorkVocab.site_row_height`, `TWO_LINE_STEPPER_SEPARATION` between lines), and the lines under line
+one are indented onto the name's column (`WORK_ROW_ACCOUNTS_INDENT`).
 
-`docs/plan_standing_upkeep.md` §4.9 item 12d. The board's inspector strip is a **persistent,
-viewport-centred, NON-MODAL `WorkInspectorDialog`** on its own `CanvasLayer`. It is a **rehost, not a
-redesign**: `BandPanelController._build_work_inspector` builds exactly what it built before — the head
-line, the conditional notes, the arrivals strip, the links row and whichever of the three pickers is
-open — and the only thing that changed is who hosts it and who pays for it.
+### The accounts line
 
-**THE ZONE USED TO HAVE FOUR PIXELS, AND EVERY EXPANSION OVERFLOWED IT.** A strip drawn inside the work
-zone, with the priority or kits picker open, asked far more than the zone could give, so the strip
-could not stay there. That is why the inspector is a dialog: no selection and no picker takes anything
-from the page.
+- `_work_row_summary_text`: **every account the source pays, each only when non-zero**
+  (`SourceForecast.yield_components_labelled` off the assignment's resolved rows, never a forecast),
+  then the floor (`HudComposeVocab.FLOOR_VALUE_FORMAT`, the floor presets' own phrasing), joined by
+  `HudWorkVocab.WORK_INSPECT_SENTENCE_SEPARATOR`. A row with no confirmed yield states the floor alone.
+- A need row states its hunting state, and a row that has lent hands states the loan, **in place of** the
+  yields: both price a standing crew the row does not have at that moment.
+- ⛔ **The line elides and carries its whole self on its hover, set unconditionally.** An unwrapped
+  `Label` reports its whole text as its minimum width, and in a `clip_contents` zone one long line clamps
+  the tab's column and slices every row's stepper off. The floor is what the trim reaches and it is
+  stated nowhere else on the row.
+- ⛔ **`MOUSE_FILTER_PASS`, not the STOP `HudWidgets.set_label_tooltip` leaves.** The row is one click
+  target; STOP on its widest control punches a dead hole in it.
+- The name is what may never yield: it expands and ellipsises, never hard-clips.
+- The glyph is `HudBandLaborState.food_module_icon` / `food_module_sprite` for a patch and the species for
+  a herd, the map marker's own, so a source reads the same in both places. An unresolved module draws none.
+- An overstaffed source adds `SourceForecast.overstaff_hover`. It is LABOUR (idle hands) and never the
+  overdraw `⚠`, which is ecology; the two use different marks.
+- A hunt row warns `IMPROVEMENT_DEAL_DEPLETED_NOTE` when the pen on offer would pay nothing at the band's
+  output (`_pen_rung_pays_nothing`). It is gated on the enclosing rung, never on a feed figure: the words
+  are "Too depleted to pen".
+- **A row's jump follows the herd.** `_focus_hunt_source` resolves the herd's LIVE tile from
+  `find_world_herd`, falling back to the assignment's target only when the herd is unknown; herds migrate.
+  A patch is a fixed tile.
 
-**A WINDOW CANNOT CHANGE A ZONE'S HEIGHT, and that is the whole fix.** `_open_rung_track`'s own
-docstring had been making the argument for a smaller piece of content in this same zone — *"the detail
-breakdowns are popovers and the destructive confirms are `ConfirmationDialog`s. It costs the zone
-nothing at all."* The inspector was the piece it was never applied to. Hosting it off the zone makes
-the overflow **impossible** rather than made to fit.
+### The player's rank
+
+- The pill cycles High / Normal / Low and sends `work_priority` (see below); `ProductionPlaceView` and the
+  job use the same three words (`HudWidgets.build_work_priority_picker`, `WORK_PRIORITY_HINT`).
+- ⛔ **THE WIRE ORDINALS ARE NOT THE SHEDDING ORDER.** `SourcePriority` numbers `Normal = 0, High = 1,
+  Low = 2`; the band sheds Low, Normal, High. The native decoder inserts the lowercase WORD
+  (`dict/population.rs`), which is also the command's token, and the reading order is
+  `HudWorkVocab.WORK_PRIORITY_LEVELS`. Never sort on a number.
+- `HudWorkVocab.work_priority_of` reads anything unrecognised as `normal`: a three-way control handed a
+  fourth token lights none of them.
+- Ink: `work_priority_ink`, SIGNAL for High and DANGER for Low. It is a function because `HudStyle`'s
+  colours are `static var`, which a `const` cannot be built from.
+- **THE RANK SURVIVES A PENDING CREW EDIT.** `assign_labor` states no priority, so
+  `HudBandLaborState.effective_worker_map` carries the confirmed rank onto the pending row; without it a
+  High mark blanks on the player's own `+` press.
+
+### The Roadwork pool line
+
+`_build_pool_line` states the bill, not only the hands: the shortfall mark
+(`HudWorkVocab.UPKEEP_POOL_SHORT_MARK`, WARN) and the coverage sentence both come from the one composer,
+`upkeep_pool_coverage_line`, off the cohort's fields with no client arithmetic (the rows on the wire are
+fog-filtered). The role's hint rides the ROW's hover, since the mark is conditional.
+
+## THE WORK INSPECTOR IS A DIALOG, AND THE ZONE STOPS PAYING FOR IT
+
+The dialog hosts the ROADWORK roster row's card alone (`BandPanelController._build_road_inspector`):
+the head line, a rule, `Jump to source` and the road's put-down. A forage, hunt, working or tile row
+opens its job on a click. It is a **persistent, viewport-hosted, NON-MODAL `WorkInspectorDialog`** on its
+own `CanvasLayer`, so no selection takes anything from a zone's height.
 
 ### Four properties, each load-bearing
 
-- **CENTRED OVER THE MAP**, not centred on the panel and not anchored to the row. On a bottom dock
-  the panel is a strip with a screen of map above it; on a side dock a column with map beside it — so
-  one centre lands over the MAP on every edge and the board stays visible. Floating it off the panel's
-  map-facing edge aligned to the selected row reads better and was **declined**: four dock edges means
-  four placements plus clamping. **It centred in the raw VIEWPORT until the sections made the card
-  340px tall** — see "…AND IT STOPPED PRETENDING TO BE A CRAMPED STRIP" for the measurement that moved
-  it onto the room.
-- ⛔ **NON-MODAL — no catcher, no scrim.** The card re-targets when another board row is selected,
-  which is only possible if the board stays live underneath. This card covers its own rect and nothing else
-  (`PanelRoot`'s autopsy in reverse — every pixel it claims is dead map).
-- **PERSISTENT, with an explicit dismiss.** It does not close on an outside click; a stepper press on
-  a different row is ordinary use. The `✕` in the head closes it, and so does **ESC**.
-- **EVERY DOCK, not the horizontal one.** The vertical dock does not need it — its box is the full
-  window height less chrome — but a fork means two layouts and two frame families, which is exactly
-  the shape that hid both defects above. One behaviour, one code path, one matrix. The vertical dock
-  gets the freed rows too.
+- **CENTRED OVER THE MAP.** `WorkInspectorDialog._room()` is the viewport inside `VIEWPORT_MARGIN`, cut
+  back to the MAP-FACING side of the panel card with `ANCHOR_GAP` of clearance
+  (`BandCityPanel.map_facing_edge` is the one table naming that side). One centre, one rect, no
+  dock-edge fork.
+- ⛔ **NON-MODAL — no catcher, no scrim.** The card re-targets when another board row is selected, so the
+  board stays live underneath. It covers its own rect and nothing else.
+- **PERSISTENT, with an explicit dismiss.** It does not close on an outside click; the `✕` in the head
+  closes it, and so does **ESC**.
+- **EVERY DOCK.** One behaviour, one code path.
 
 ### ⛔ A `Control` ON A `CanvasLayer`, NEVER A `Popup`
 
-**`Popup` auto-hides on an outside click and on parent focus loss**, which is precisely the dismissal
-semantics item 12d forbids. `_open_rung_track` is a `PopupPanel` because it is *transient* (open,
-pick, gone); a persistent non-modal surface fighting `Popup`'s auto-hide is the wrong node. The layer
-gives the one property the slice needs — **it does not participate in any zone's layout** — with no
-focus semantics to fight and no scrim by default.
-
-**`HudLayer.WORK_INSPECTOR_LAYER_INDEX` is 105 and the ladder is stated as relations**:
-`BandCityPanel.LAYER_INDEX` (103) → `EventDockPanel.LAYER_INDEX` (104) → this → `COMPOSE_LAYER_INDEX`
-(106, now defined as `WORK_INSPECTOR_LAYER_INDEX + 1`) → `Main`'s `PauseLayer` (200). **Above the
-event bar** because the bar is `MOUSE_FILTER_STOP` and a picker drawn under it is unreachable rather
-than merely obscured. **Below the compose layer**, which carries the Supply and leader sheets.
-
-**The rung track and the ring price card still come up over it**, and it is structural rather than
-lucky: both are `PopupPanel`s, i.e. embedded SUBWINDOWS, and Godot composites those above every
-`CanvasLayer` of the parent viewport. `band_panel_work_inspector_dialog_over_track` is the frame, with
-the node kinds asserted beside it — a price card opening behind the surface that spawned it is exactly
-the kind of thing that ships.
-
-### The height arithmetic MOVED, it did not die
-
-`BandPanelController._work_inspector_height` keeps its job and changes **consumer**: it stopped being
-a term in the ZONE's budget and became the **dialog's own `min_height`**. That is what keeps
-*reserved ≥ drawn* a claim anybody can still make — deleting it would have made the rehost
-unfalsifiable rather than free. The strip keeps its `WORK_INSPECTOR_META` and its
-`custom_minimum_size`, so `_assert_work_inspector_fits` reads exactly what it always read.
-
-The inspector's OWN arithmetic is a sum over three sections — see the section below.
+`Popup` auto-hides on an outside click and on parent focus loss, which a persistent non-modal surface
+cannot have. The layer gives the one property needed — it does not participate in any zone's layout.
+`HudLayer.WORK_INSPECTOR_LAYER_INDEX` is 105: above the event bar (which is `MOUSE_FILTER_STOP`), below
+the layer that carries the Supply and leader sheets.
 
 ### The lifecycle, and what happens when the row stops existing
 
-The key is `_work_open_key`, exactly as before, and every render reconciles the card against it —
-`_fill_work_zone` records what the column builder resolved (`_work_inspected`) and syncs on the way
-out, which is what makes the reconcile total across that builder's three exits (an empty board, the
-expanded road roster, the ordinary path). **Opening a second row RE-MOUNTS rather than closing and
-reopening**, so the card stays up and its body changes; a close-and-reopen would blink the surface the
-player is working in and throw away the fit it had settled on.
+The key is `_work_open_key`. Every render reconciles the card against it: `_fill_work_zone` records what
+the column builder resolved (`_work_inspected`) and syncs on the way out. Opening a second row RE-MOUNTS
+rather than closing and reopening. **The card comes down when its row stops existing, read widely** —
+filtered off the board, the band switched, the faction page pinned, the panel hidden or collapsed, the
+narrow shell tabbed away from Work. `BandCityPanel.shows_zone(zone)` answers the tab and collapse half;
+`zone_size()` cannot, being the box content is built against.
 
-**The card comes down when its row stops existing, and "stops existing" is read widely.** Unassigned
-to 0, filtered off the board, the band switched by the cycler, the faction page pinned, the panel
-hidden with no bands left, the narrow shell tabbed away from Work, the panel collapsed — every one of
-those closes it. Closing is the right answer in all of them for one reason: this card is a surface for
-acting on a row, and a card floating over the map with nothing behind it to act on is worse than no
-card. `BandCityPanel.shows_zone(zone)` is the seam for the tab/collapse half — `zone_size()` cannot
-answer it, being the box a zone's content is BUILT against, and every zone is built on every render
-whichever tab is up.
-
-**ESC closes it, fourth in `Main.escape_claimant`'s chain**: pause-resume → Supply sheet → leader sheet → targeting
-→ **work inspector** → pause. Behind the sheets and behind targeting because it is the OUTERMOST
-working surface of the three (a sheet is transient and modal; targeting is a question the client has
-asked and is waiting on; this one is still there afterwards, so it yields). Ahead of the pause menu
-because a surface with an explicit dismiss must answer ESC before ESC means *leave the game*.
+**ESC closes it** in `Main.escape_claimant`'s chain: pause-resume → Supply sheet → leader sheet →
+targeting → **work inspector** → … → pause.
 
 > #### ⛔ A TAB SWITCH IS NOT A RESIZE, AND `zones_resized` COULD NOT CARRY IT
 >
@@ -2756,510 +2737,16 @@ because a surface with an explicit dismiss must answer ESC before ESC means *lea
 > not reachable through the toggle — `_toggle_work_inspector` sets the key and mounts inside one call
 > stack — and where a fill genuinely cannot mount (no host) no card is drawn and the pause menu is the
 > honest claimant.
->
-> **BOTH CLAIMS ARE PAIRED, AND THE OLD ONE WAS DRIVING ITS OWN PROOF.** `band_panel_preview`'s
-> tab-switch state called `rerender()` immediately after `set_active_tab` — a re-render runs
-> `_fill_work_zone`, which ends on the reconcile — so the card came down on the HARNESS's push and the
-> claim passed while the real tab click did not. Nothing but `set_active_tab` is called there now, and
-> three claims stand on the one state: the card is down, the shell really has swapped (work zone not
-> shown, band zone shown), and ESC falls through to `ESC_PAUSE`. **Frame:**
-> `band_panel_work_inspector_tab_away`.
 
-### What the matrix asserts, and why it is a matrix
+### The dialog fits its content
 
-`band_panel_preview._render_work_inspector_dialog_states` walks **eleven dock/viewport
-configurations** — LEFT at 1080/900/768/720 and BOTTOM at 1920×1080, 1600×900, 1440×900, 1366×768,
-1280×800, 1152×720, 1024×768 — on the file's fullest band (a long board of rows; the reference band
-would report hundreds of pixels of spare and prove nothing). Both shipped overflows are gone.
+The card is fitted to a body whose autowrap labels report a wrap width of zero until the container has
+sorted them, so `refit` needs all three of: the coalescing DEFERS a second request rather than
+discarding it (`_fit_requested`); the height is read a frame AFTER the width is applied; and
+`_body.minimum_size_changed` asks for the fit, wired in `_ready`. A room too small for the content
+clamps the card and its own `ScrollContainer` carries the rest.
 
-**It walked FOUR PICKER STATES per configuration until item 12d's second pass retired them**, and the
-loop went with them: there is no expansion left that a click could change, so the zone figure is taken
-once and the interesting number moved to the CARD's height against the room it is centred in. That is
-a stronger reading of the same property, not a weaker one.
-
-The claims that cannot rot, each paired with its liveness half:
-
-- **the strip is outside every zone and inside the dialog** — the containment claim INVERTED, so it is
-  paired with the card really drawing its head, its links row and its close `✕`
-  (`_assert_work_inspector_is_a_dialog`);
-- **the dialog is non-modal** — its layer holds the card and nothing else (no catcher), its rect is a
-  fraction of the viewport, paired with the board underneath really drawing rows;
-- **it survives a re-select** — the SAME card instance holding a DIFFERENT strip, paired with the same
-  key still closing it;
-- **it is centred over the map** — the card's centre is the ROOM's and its rect does not intersect
-  `BandCityPanel.card_rect()`, which is the one claim no arithmetic can make, and the one that caught
-  the 340px card running through a bottom dock's panel.
-
-`_assert_work_inspector_worst_case_fits` was the ONE state that ever tested the strip's ceiling and it
-tested the bottom dock; it is **kept and retargeted** — the worst-case model is mounted into the real
-card, and the ceiling is now asserted to FIT the viewport it is centred in rather than to be an
-unreserved 106px risk against a 396px box.
-
-### …AND IT STOPPED PRETENDING TO BE A CRAMPED STRIP — the three SECTIONS
-
-`docs/plan_standing_upkeep.md` §4.9 item 12d, second pass. The card shows **everything at once**:
-
-```
- 🌾 Harvest (70, 17)                    ✕      the readout — notes, arrivals, unchanged
- ────────────────────────────────────────
- POLICY      [Everything] [Best] [Learning]
- ────────────────────────────────────────
- PRIORITY    [High] [Normal] [Low]
-             <the rank hint>
- ────────────────────────────────────────
- KITS        Harvesters [Harvesting kit ▾]
-             Tending: 2 workers now · …        ← only where the site OWES upkeep
- ────────────────────────────────────────
- Jump to source                  Unassign
-```
-
-**POLICY, PRIORITY and KITS are SECTIONS with their content shown; `Jump to source` and `Unassign`
-are pure ACTIONS with no content, so they are the only two buttons left.** That is the whole
-distinction the card now draws, and it is what the assertions test: a section reappearing as a link
-fails, and a link demoted to a header fails.
-
-#### ⛔ `_work_picker_open` RETIRED ENTIRELY
-
-The state (`WORK_PICKER_NONE`/`_FLOOR`/`_PRIORITY`/`_KITS`), `_toggle_work_picker`, and the
-`Change policy` / `Priority` / `Kits` links that toggled them existed **only** because the strip paid
-for the tallest picker and could afford exactly one. The dialog competes for no zone height, so the
-whole mechanism was rent-control for rent no longer charged. Removing it also deletes a defect class —
-a picker left open when the row changed — and makes the card stateless about what it is showing.
-`_work_open_key` is now the inspector's only state.
-
-**`WORK_INSPECT_POLICY` ("Change policy") retired with them**: a header names what is below it, so the
-POLICY section takes `WORK_INSPECT_POLICY_SECTION` ("Policy"). `WORK_INSPECT_PRIORITY` and
-`WORK_INSPECT_KITS` were already nouns and are reused unchanged — the former is also the CRAFTING
-panel's bench-link face, which is why it stays a shared const.
-
-#### The height is a SUM now, and the retired MAX is the claim that had to be inverted
-
-| term | value | note |
-|---|---|---|
-| base `WORK_INSPECTOR_HEIGHT` | 64 | head + actions row + gaps + card padding, unchanged |
-| conditional notes ×3 | 20 each | overdraw, `note`, `muted_note` |
-| `WORK_INSPECTOR_SECTION_HEAD_HEIGHT` | **27** | rule (1) + gap (6) + label line (14) + gap (6) |
-| POLICY section | **59** | head + the floor picker's 32 |
-| PRIORITY section | **79** | head + the rank picker's 52 (grid + hint) |
-| KITS section | **49** | head + the TAKE control line (22) — every row that has kits |
-| …its standing BILL | **20** | one note line, only where the site owes one. It was **42** — a second control line and this — until `docs/plan_pool_toe.md` §3 retired the Upkeep PICKER beside it |
-| `WORK_INSPECTOR_ACTIONS_RULE_HEIGHT` | **7** | the hairline above the two actions and its gap |
-| a WRAPPED line, each after the first | **17** | `WORK_INSPECTOR_NOTE_WRAP_LINE_HEIGHT`, added per line the sentence takes beyond one |
-| the take crew's gear-shortfall line | **20** | `WORK_INSPECTOR_KITS_SHORTFALL_HEIGHT` — independent of the bill, a WILD source owing no keeping and still able to be short of the tools its take crew carries |
-| **`WORK_INSPECTOR_CEILING_HEIGHT`** | **372** | every conditional child at ONE LINE EACH, on a row with kits — a **floor** on the worst case since the notes started wrapping. It was **394** with the Upkeep picker's control line in it |
-
-⛔ **BOTH FIGURES WERE RECORDED 20 LOW UNTIL THIS PASS (374 / 352), AND THE SHORTFALL ROW ABOVE IS
-WHY.** That term has been in the `const` since item 12c and was never in the prose; it was re-added
-term by term rather than the total adjusted by the difference. Re-derive from
-`hud_work_vocab.WORK_INSPECTOR_CEILING_HEIGHT` if this table and the expression ever disagree again.
-
-An ordinary KEPT row with no conditional notes measures **278** and a WILD one **258**; the rendered
-card is **298** at the fixture's width, on the wild board row the dialog frames open (the priority hint
-and the note it carries). It read *"the rendered card is 340"* while a wild row still drew an Upkeep
-picker it had no bill for, and a KEPT row measured **300** while that picker still drew at all.
-
-> #### ⛔ RETIRED — THE UPKEEP KIT PICKER, and the 22px it reserved
->
-> The KITS section drew a second control line, `Upkeep [Tillage kit ▾]`, over the bill.
-> `docs/plan_pool_toe.md` §3 retired it: **a site's keeping tools follow from its own rung**, so there
-> is no per-site choice to offer. It was also **actively wrong by then** — its `(default)` mark came
-> off `upkeepKitNamed`, which §4 left `false` on every source, so EVERY entry wore the mark
-> including one the player had just picked.
->
-> **The two were ONE term and are now one term less a line.** The section's conditional half reserved
-> `22 + 20 = 42` (`WORK_INSPECTOR_KITS_UPKEEP_HEIGHT`) and reserves
-> `WORK_INSPECTOR_KITS_BILL_HEIGHT` (20) — the BILL survived the picker on purpose: it is the only
-> statement of this site's standing price on the card, and what a player presses when a good runs
-> short is the PRIORITY section two sections up.
->
-> **The ceiling is 372 now** (base 64 + three 20px notes + 14 arrivals + 7 actions rule + sections
-> 59 / 79 / 69 + the take crew's own 20px shortfall line), against the **696px a 720-high window
-> leaves the card** — a margin of **324**. The retired figure was **394**; see the correction under
-> the table above for why both had been written 20 low.
->
-> **What outlived the control is the fall-through's REASON, and it is still true**: no source states
-> a keeping kit, so the face the picker showed was the CLIENT's own
-> `KitRoster.keeping_kit_for` derivation, and the mark could never be re-derived client-side — with
-> nothing stated, the derivation IS both the selection and the default, which is exactly what an
-> UNNAMED row means. Nothing sim-side resolves a keeping kit per site any more, so nothing on the
-> wire can confirm or contradict it either. **The section rule is
-`HudStyle.LINE_SOFT` at `BandCityPanel._make_zone_separator`'s thickness** — the panel's own hairline
-vocabulary, turned on its side — and the headers are `HudWidgets.alloc_section_label`, which is what
-the allocation panel already heads its sections with. Nothing was invented.
-
-**`WORK_INSPECTOR_SECTION_RULE_THICKNESS` is a TWIN of `BandCityPanel.ZONE_SEPARATOR_THICKNESS`, not a
-read of it** — a vocab leaf reaching for a `class_name`d panel script at class load is a cycle waiting
-to happen.
-
-#### ⛔ THE CARD'S PROSE WRAPS NOW — the elide was the STRIP's constraint, not the card's
-
-Reported from play, on the shipped card: the material-shortfall note read
-
-```
-Short of hurdles — 0.03 of the 0.05 a turn it needs. The bench or a trad…
-```
-
-— cut off one word into the only clause that says what to DO about it. **The elide was correct for
-every day the inspector was a strip inside the work zone** and is stated in `HudWidgets.
-build_status_part`: the zone's box is reserved and `clip_contents`, so an unwrapped `Label` reporting
-its whole text as a minimum width clamps the entire tab's column and slices the work head's readout
-and every board row's stepper off the right edge. Item 12d moved the inspector into
-`WorkInspectorDialog` — a card on its own `CanvasLayer`, in no zone's layout, clipping on neither axis
-— and the elide simply stayed behind, exactly like the mutually-exclusive pickers the same item
-retired.
-
-**FOUR LINES WRAP, AND THE HEAD LINE STILL CLIPS.** The overdraw warning, the `note`, the `muted_note`
-and the KITS section's standing bill are sentences a player reads to act, and they take
-`HudWidgets.build_wrapping_status_part`. The title keeps `clip_text` — it is an identity, its rung
-clause is *designed* to be the first thing to go, and a wrapping title would move every control below
-it whenever a species name ran long.
-
-**A SECOND BUILDER, NEVER A WIDER DEFAULT.** `build_status_part`'s `elide` flag is chosen by *can this
-host grow?*; wrapping is chosen by *is this line prose?*. Folding them into one tri-state would let a
-caller pass "wrap" to a host that clips — and the tile card's flow, the drawer's standing summary, the
-parties inspector's detail lines are all still in reserved-width boxes
-that need the elide. `band_panel_work_inspector_width` / `_assert_zone_content_width_fits` still hold
-them to it, and `band_panel_parties_inspector_narrow` is the frame that shows one still eliding.
-
-**THE HEIGHT FOLLOWS THE WRAP, MEASURED RATHER THAN ALLOWED FOR.** `_work_inspector_wrap_overflow`
-asks the FONT — through `HudWidgets.wrapped_status_part_lines`, at the card's real column width, with
-the drawn label's own break flags — how many lines the sentence takes, and adds
-`WORK_INSPECTOR_NOTE_WRAP_LINE_HEIGHT` for each one past the first. A fixed "notes get two lines"
-allowance was the alternative and was declined: it is right until the first sentence that needs three
-and nothing says so. Three properties make the measurement safe to trust:
-
-- **The width is a LOWER BOUND on the drawn column.** `_work_inspector_note_width` is
-  `WorkInspectorDialog.CONTENT_WIDTH` less the strip's own padding (**342**), while the card really
-  lays the note out at **350** — `AutoSizingPanel.fit_width` never goes BELOW `target_width` and may go
-  above. Measuring narrow over-counts lines, which is the safe direction; the drawn rect is asserted
-  against that column so the two cannot drift apart.
-- **A wrapped line costs 17, not 14, and that is the trap.** `WORK_INSPECTOR_NOTE_LINE_HEIGHT` is a
-  ONE-line label's measured height; a `Label` spends its theme `line_spacing` BETWEEN lines, so a
-  two-line note draws **31**. The first cut priced wrapped lines at 14 and under-reserved by 3px a
-  line — caught by the harness on two states (402 reserved against 407 drawn at the worst case, 334
-  against 336 on a kept herd), which is exactly why `reserved >= drawn` is asserted against a
-  laid-out label rather than against the arithmetic that produced it.
-- **The ceiling stayed a constant and changed meaning.** `WORK_INSPECTOR_CEILING_HEIGHT` is the total
-  AT ONE LINE PER NOTE, so it is now a floor rather than the worst case. The equality assertion split
-  in two: the reservation is above the ceiling, and the excess is WHOLE wrapped lines and nothing else
-  — which still fails on a fifth conditional child of any other height, the structural question the
-  equality was really asking.
-
-**THE CARD WAS NOT WIDENED, AND THE MEASUREMENT IS WHY.** The shortfall sentence takes exactly **2**
-lines at the shipped column, and the priority hint and the standing bill still fit on one; a wider card
-would buy one line back at the cost of the width the head line, the two 3-cell grids and the kit
-pickers were all laid out at. `CONTENT_WIDTH` stays `BandCityPanel.ZONE_PARTY_WIDTH`. If a sentence
-ever reaches three or four lines the width is the lever to reach for — the card is free-floating and no
-zone constrains it — but nothing measured today asks for it.
-
-**AND THE WORST CASE STAGES A WRAP, OR THE CLAIM IS VACUOUS.**
-`_assert_work_inspector_worst_case_fits`'s fixture note was `"Animals are drifting off."` — one line,
-which makes *"reserved >= drawn with a wrapped note in it"* the old claim under a new name. It is the
-shipped shortfall sentence's own shape now, and the harness asserts `Label.get_line_count() >= 2` on
-the DRAWN label before it measures anything. Frames: `band_panel_work_material_short` (the sentence
-whole, over two lines, in DANGER ink) and `band_panel_work_kits_kept_herd`.
-
-#### The kits hint came back, and the tooltips lost the half it duplicates
-
-It was cut for one reason: *"two kit lines plus a hint would be 64 — 12 over the current max, which
-busts the wide shell by 8."* That arithmetic was about a 396px zone box. **The tooltips keep what only
-they say** — which of the two pickers this is (the crew's tool against the site's) and the upkeep
-one's per-site scope — and lose the `none` sentence the visible line now carries. Deleting them
-outright would have lost the distinguishing half.
-
-**The hint is SHORTER than `WORK_PRIORITY_HINT`, and that is a measurement.** The first draft ran seven
-characters past it and rendered **ellipsised** in the frame — a hint the card reserved one line for and
-could not fit. It names the picker's own face (`No kit`) rather than the wire token, so the line and
-the entry read as one thing.
-
-#### ⛔ THE PLACEMENT MOVED FROM THE VIEWPORT TO THE ROOM, and the sections are what forced it
-
-The card was **viewport-centred** for one slice, which was safe while it was 104–156px tall: the
-viewport's centre was always over map. At **340** it is not. Measured on a 1920×1080 bottom dock: a
-viewport-centred card spans y=370…710 while the panel card starts at **624** — it covered the header
-and the top of the very board the rehost exists to free.
-
-**`WorkInspectorDialog._room()` is the viewport inside `VIEWPORT_MARGIN`, cut back to the MAP-FACING
-side of the panel card with `ANCHOR_GAP` of clearance** —
-`BandCityPanel.map_facing_edge` is the ONE table naming which side of a docked card faces the map.
-The placement rule is unchanged in KIND: one centre, one rect, no dock-edge fork. What changed is that
-*"the board stays visible"* is now structural rather than a consequence of the card being small.
-
-**The cost is a scroll on the four smallest BOTTOM docks.** The room a bottom dock leaves is the map
-band above it, and at 1366×768 / 1280×800 / 1152×720 / 1024×768 that is 264–296px against a **298px**
-card — the WILD board row those frames open; a KEPT row is 340 — so `fit_to_content` clamps the card
-and its own `ScrollContainer` carries the rest. `band_panel_work_inspector_dialog_tight` is the frame,
-and on it the KITS take row and both actions are below the fold. It read *"the KITS upkeep row and
-both actions are below the fold"*, which was written while a wild source still drew an Upkeep picker
-it had no bill for; that row has no upkeep row to push under the fold at all. **Against the raw
-VIEWPORT the card fits every configuration** (298–340 of the 696px a 720-high window leaves, a margin
-of 356 or better), so this is a cost of not covering the board rather than of the card being too tall.
-A vertical dock has 356–716px of margin everywhere.
-
-⛔ **THE WILD ROW IS SHORTER AND THAT IS NOT A FIX FOR THE CLAMP.** Dropping the Upkeep row takes 42px
-off a wild card, which eases the four smallest bottom docks by exactly that much and changes nothing
-about the mechanism: a KEPT row on the same dock still scrolls. The clamp is a property of the room a
-bottom dock leaves, not of the KITS section.
-
-#### The assertions that had to be inverted, and why they were kept
-
-Three claims on this branch asserted properties the slice then deleted. **Each was inverted, not
-deleted** — a claim quietly guarding retired behaviour is worse than no claim:
-
-| was | is |
-|---|---|
-| `_assert_kits_picker_is_exclusive_and_costs_the_max` — the three pickers are mutually exclusive and the strip reserves the MAX | `_assert_sections_are_drawn_and_cost_the_sum` — all three sections draw on one render and the card reserves the SUM, term for term against the producer, plus *"more than the tallest section alone"* |
-| *"with the expansion CLOSED the strip draws neither picker"* | `_assert_kits_section_draws_both_controls` — both pickers, their rosters, `none` on both and the site's BILL, with **no click at all**, staged on a source that stands on a rung. It asserted *"and the HINT"* until the hint retired; `_assert_wild_source_offers_no_upkeep` is its other arm, and neither is worth anything without the other |
-| *"the pick CLOSES the picker"* | the PRIORITY section is still drawn after a pick, which is what lets the three levels be pressed in sequence the way a player does |
-| *"`Change policy` swapped the strip to the FLOOR picker … the priority picker is GONE with it"* | both grids are on the card at once, each under its own header |
-| *"the card is centred in the VIEWPORT"* | the card is centred in the ROOM the dock leaves |
-
-`_press_work_inspector_link` is **deleted** — there is no link left that opens anything, and its last
-caller went with the swap frame it drove.
-
-### …AND IT SOMETIMES DREW AT FULL ROOM HEIGHT AROUND 300px OF CONTENT
-
-Reported from play: *"sometimes the job panel is displaying full height, it doesn't always do this when
-I bring it up, but I've seen no real pattern."* On a ~1263px window the card spanned ~1178px — the whole
-room it may use — while the head line, POLICY, PRIORITY, KITS, the kept-at line and the actions row
-occupied the top ~300px, **with no scrollbar and the content not stretched**.
-
-That last detail is what names the cause. A body whose combined minimum were genuinely huge would draw
-tall or engage the scroll; it did neither. The card was sized from a measurement that was wrong at fit
-time and then never corrected.
-
-**A `VBoxContainer` WHOSE CHILDREN HAVE NOT BEEN SORTED REPORTS ITS AUTOWRAP LABELS AT A WRAP WIDTH OF
-ZERO** — one word per line — so the number `refit` reads at the instant of a mount is not the previous
-content's wrapping, it is nobody's. Measured on this very body: **736 where it settles at 278**, and
-**3773 against 408** on the fullest strip in `band_panel_preview`. 31 of the 51 fits in one harness run
-had a same-frame reading that differed materially from the settled one.
-
-**THE ORDERING THAT SHIPS IT.** `refit` coalesces across a frame. A re-mount landing after a fit is
-armed and before it resumes leaves that fit measuring a body which has just been replaced; it asks
-`fit_to_content` for more than the room has, the room's ceiling wins, the internal scroll is set AUTO
-over content that then fits (so no bar draws), and the re-mount's own fit — **the one thing that would
-ever have measured the new body — was DISCARDED by the coalescing guard**. Nothing re-fits until some
-unrelated event re-mounts, which is the "no real pattern". Reproduced to the pixel in the harness:
-card **638 of a 638px room** around 278px of strip.
-
-**THREE CHANGES, AND NONE OF THEM IS A FRAME COUNT** — the card needs all three:
-
-- **The coalescing DEFERS rather than DISCARDS** (`_fit_requested`, cleared at the start of the run that
-  honours it, re-run at the end). One coalesced re-run, never a queue.
-- **The height is read a frame AFTER the width is applied**, not in the same pass — Godot's container
-  sort is deferred, so a combined minimum read in the pass that just moved the card's width reports the
-  previous width's wrapping.
-- **`_body.minimum_size_changed` asks for the fit**, wired in `_ready`. This is the one that makes a
-  wrong fit RECOVERABLE rather than permanent: every fit is a measurement taken at one instant and the
-  card does not choose that instant, so the body says so whenever the number it reports moves, and a fit
-  taken mid-rebuild is corrected on the frame it settles. The coalescer collapses the burst a rebuild
-  emits, and a re-run that measures the same value applies the same size, so it converges.
-
-**THE CLAIM THAT CATCHES IT IS ABOUT THE CARD'S HEIGHT AGAINST ITS CONTENT'S, AND THAT DISTINCTION IS
-THE WHOLE OF WHY THE DEFECT REACHED A PLAYER THROUGH A GREEN HARNESS.**
-`_assert_dialog_fits_its_room` passes on a card that IS the room — it printed `386x638 of 1896x638`
-against the defect, in the same run that reported it. `band_panel_work_inspector_dialog_remount` drives
-the ordering deliberately (the re-mount connected to `process_frame` FIRST, so it runs ahead of the
-armed fit's resume — which is where every live re-mount runs, input and applied snapshots both
-preceding a handler armed a frame earlier) and asserts the DRAWN height against the strip's, paired
-with `_assert_work_inspector_is_a_dialog` and a non-degenerate strip rect, since a card drawing nothing
-is trivially not too tall. **The plain mount is measured first as the negative control**, or the claim
-says nothing about the re-mount having been the trigger. Sabotage-verified: with the three changes
-reverted the plain mount still passes at 298 and the re-mount fails at `638 drawn, content 278 + chrome
-20, room 638`.
-
-**The bound is an UPPER one, deliberately** — the card is legitimately SHORTER than its content in a
-room too small for it (`band_panel_work_inspector_dialog_tight`), where its scroll carries the rest;
-the defect is only ever taller.
-
-## THE ROW IS TWO LINES, AND THE INSPECTOR'S SENTENCE PAID FOR THE SECOND ONE
-
-**Line one is IDENTITY AND CONTROLS** — stripe · glyph · name · the SOURCE-RUNG mark · the
-rung-on-offer slot · policy/⚠ marks · the `−/+`. **Line two is the ACCOUNTS, then the FLOOR** —
-`+0.97 /turn · 50% left standing` — full width, indented onto the name's own column by
-`WORK_ROW_ACCOUNTS_INDENT` (the icon slot plus its separation, derived rather than measured, the
-stripe living outside both lines' container). One row is therefore `WORK_ROW_TWO_LINE_HEIGHT` — 44px,
-and its three terms are:
-`WORK_ROW_HEIGHT`, `TWO_LINE_STEPPER_SEPARATION`, and a part at `ALLOC_SECTION_FONT_SIZE`, whose
-measured line height is the one `WORK_INSPECTOR_NOTE_LINE_HEIGHT` states. **The board's own 13px type
-has no measured line height anywhere in this client**, which is why the second line takes the strip's
-10px register rather than the row's.
-
-**THE ACCOUNTS LEFT LINE ONE BECAUSE 356px DOES NOT HOLD BOTH.** Everything on a row but the name is
-fixed-width, and the accounts had a 46px slot (`WORK_ROW_RATE_WIDTH`, retired): so the row fell
-through **food → fodder → materials** picking exactly ONE, and the material arm further named one
-material and counted the rest (`+0.24 fibre +3`). Both were WIDTH compromises rather than readings —
-a hay meadow paying meat AND feed had to choose — and the slot was still taking the name's pixels: at
-46px the name measured **96px** and ellipsised on any species longer than `Hunt Red Deer`. On its own
-line the list is stated **in full**, `SourceForecast.yield_components` like every other per-turn
-readout, and the name column measures **146px**.
-
-> ### THE 16px CAME OUT OF THE INSPECTOR, AND ONLY THE WHOLE SENTENCE WOULD PAY IT
->
-> The taller row costs the work zone **16px**, in exactly one state — fund mode on, a row selected —
-> where the board floors to a single row and that row grows. It is not a function of
-> source count: it is the same 16px at 9 sources and at 34, and `PANEL_HEIGHT_WIDE` is out of travel
-> (the strip is fixed at `PANEL_HEIGHT_WIDE`).
->
-> **The strip's one-sentence readout is what paid, and dropping a CLAUSE of it would have freed
-> nothing.** It read *accounts · 50% left standing · ● Working · 3 assigned* on ONE `Label`, so
-> deleting the now-redundant accounts left a line surviving its other three clauses at exactly the
-> same height. The whole `Label` and its `ZONE_BLOCK_SEPARATION` went instead — 20px, which pays the
-> 16 — and `WORK_INSPECTOR_EXTENT` fell **78 → 58**.
->
-> **So the FLOOR travelled to line two with the accounts.** Of the three surviving clauses it was the
-> only one the row could not otherwise state: the stepper's count IS `N assigned`, and *pending* is
-> the row's amber name and its SIGNAL stripe. `HudComposeVocab.FLOOR_VALUE_FORMAT` is the phrasing the floor presets' tooltips and
-> the chart's caption use, so one number is never worded two ways.
->
-> **What the strip still carries:** its head (icon + name + `✕`), the overdraw line, the under-kept
-> `note`, the `muted_note`, the three SECTIONS with
-> their controls, and a TWO-button actions row (`Jump to source` / **`Unassign`**). Every one of those
-> is either a control or a warning the row has no room for. **It read "the FOUR links (Jump to source
-> / Change policy / Priority / Unassign) and, when open, exactly ONE of the two pickers"** until §4.9
-> item 12d's second pass drew every picker at once and demoted three of those links to headers.
-
-**A HUNT ROW'S FODDER IS A STRUCTURAL ZERO** (no animal is harvested for feed) and renders no term;
-the material terms read the assignment's **RESOLVED `material_yield`** — what the source actually
-credited this turn, never a rate the compose sheet would project (`labor-ui.md` → "AN INEDIBLE QUARRY
-QUOTES WHAT IT PAYS"). A trade branch stood between food and fodder until arc #527 (`⇄+0.22`, the
-retired `FoodIcons.TRADE_GOODS_GLYPH`), and for one release after it the wolf's row read `+0.00`.
-**A row with no CONFIRMED yield states no account clause at all** and its line two is the floor alone,
-which is the pending row's ordinary face.
-
-**THE ELIDE SURVIVES AS A FLOOR AND THE FOUR-CROP WORST CASE STILL REACHES IT — by 10px, and the cut
-lands on the FLOOR.** A `Label` with no overrun behaviour reports its whole text as its minimum width,
-so in this `clip_contents` zone one long line clamps the entire tab's column up to that width and
-slices the right edge off every row's stepper (measured at **528px of the 356px zone**, with the name
-allocated Godot's 1px floor). What the two-line row promises is that the ACCOUNTS never have to be
-cut: all four crops need **241px of a 322px line**, and it is the trailing `50% left standing` that
-takes the line to 332. **The floor's only home is that line** — the strip's sentence is gone and
-`HudFormat.floor_hint` carries the zone's prose rather than the percentage — so line two carries the
-WHOLE of itself on its own hover, `HudWidgets.set_label_tooltip` at `MOUSE_FILTER_PASS` (the rung
-slot's rule: STOP across the row's widest control would punch a full-width dead hole in a row that is
-one click target). **The name is still what may never yield** — a row the player cannot identify is
-useless whatever else it shows.
-
-**THE COST IS PAGE LENGTH, AND IT IS ACCEPTED.** Nine sources are more rows down the page; the board
-must not shrink back to fit more, and no new `ScrollContainer` may be added (the page is the panel's
-one scroll).
-
-**`SourceForecast.capped_material_components` IS RETIRED**, with `ONE_SLOT_MATERIAL_LIMIT`,
-`MATERIAL_COMPONENTS_UNCAPPED` and `MATERIAL_OVERFLOW_FORMAT` — line two has the width and the map's
-on-tile plate sizes to its measured run, so no caller had one fixed slot left and an unreachable cap
-is a thing the next reader assumes is load-bearing. `signed_material_components` is the plain joiner
-again. Frames: `band_panel_work_material_forage` / `band_panel_work_material_crops`, whose four-crop
-row reads `+0.06 fibre · +0.07 grape · +0.06 tea · +0.07 tobacco` whole.
-
-### THE PLAYER'S RANK LEADS LINE TWO, AND LEADING IS THE WHOLE ARGUMENT (§4.9 item 9b)
-
-A worked row carries the player's own rank — *where this band gives it up when it cannot cover
-everything it holds* — and a marked row prints it at the **head** of line two:
-
-```
-High priority · +0.07 tobacco · 50% left standing
-Low priority · +0.18 /turn · 50% left standing
-```
-
-**A `Normal` row prints NOTHING, and its line two is byte-identical to what it printed before the
-mark existed.** The default is the overwhelming majority of rows, and a prefix on it would spend this
-board's scarcest resource — line width — saying that nothing has been decided.
-
-**LEADING, BECAUSE THIS LINE ALREADY ELIDES AND THE TRIM LANDS ON THE TAIL.** The four-cash-crop
-worst case reaches the elide by design (241px of accounts, 322px of line, the trailing
-`50% left standing` taking it past), so a rank hung on the END would be the first thing cut — on the
-widest board, which is to say exactly when a famine makes the rank matter. First on the line is the
-one position the trim cannot reach. **Measured with the mark on: 310px of that 322px line — 69 mark
-+ 241 accounts — so the accounts still render whole (253 allocated) and the floor is still what the
-trim takes.** `band_panel_work_priority_widest` is the frame and
-`_assert_marked_row_accounts_still_fit` the claim; the number is printed beside it, because a future
-account format has to be measured against it.
-
-**IT IS ITS OWN `Label`, NOT A SPLICE INTO THE ACCOUNTS STRING.** The accounts carry
-`OVERRUN_TRIM_ELLIPSIS`, an unconditional hover of their own whole text and `MOUSE_FILTER_PASS`;
-a spliced prefix would sit inside the text the trim measures AND inside the tooltip that repeats it,
-so the accounts would start being cut to make room for a word that never needs cutting. The prefix is
-fixed-width and `MOUSE_FILTER_IGNORE` (the accounts own this line's hover), and the 20px
-`WORK_ROW_ACCOUNTS_INDENT` is unspent — the mark sits inside the name's column with the accounts, not
-beside the stripe. The two share one `HBoxContainer` at **zero separation**: the prefix carries
-`WORK_INSPECT_SENTENCE_SEPARATOR` in its own text exactly as the accounts carry the one before the
-floor clause, so line two's spacing is stated in one place instead of half in a string and half in a
-container constant.
-
-**THE INK IS `SIGNAL` FOR HIGH AND `DANGER` FOR LOW** — this HUD's two ends of *the player has
-singled this out*: SIGNAL is what a surface wears when it is the thing being attended to, DANGER what
-it wears when it is the thing that gets given up. Both are resolved by
-`HudWorkVocab.work_priority_ink`, a **function** rather than a `const` table, because `HudStyle`'s
-palette entries are `static var` (the theme is swappable) and a `const` initialised from one is a
-parse error.
-
-**⛔ THE WIRE ORDINALS ARE NOT THE SHEDDING ORDER, AND NO GDScript EVER SEES THEM.**
-`SourcePriority` numbers `Normal = 0, High = 1, Low = 2` — Normal first because a FlatBuffers scalar
-equal to its default costs no bytes — while the band sheds **Low, Normal, High**. The native decoder
-therefore inserts the lowercase WORD (`dict/population.rs`), which is also exactly the token
-`work_priority` takes, so the picker echoes back the string it was shown and nothing between the
-button and the socket has a second spelling to invent. A client handed the number would sooner or
-later sort on it and paint that untruth. The words, the reading order (`WORK_PRIORITY_LEVELS`), the
-faces, the prefixes and the hint all live in `hud_work_vocab.gd`; `HudWorkVocab.work_priority_of`
-normalizes anything unrecognised to `normal`, the `upkeep_fund_mode` rule — a control offering three
-choices must not be handed a fourth token that lights none of them.
-
-**THE MARK SURVIVES A PENDING CREW EDIT.** `assign_labor` states no priority — it is
-`work_priority`'s alone — so `HudBandLaborState.effective_worker_map` carries the CONFIRMED rank onto
-the pending row, exactly as it does the published crew ceiling and the improvement. Without it a High
-mark would blank for the one frame the `+` is being clicked in, and the player would watch their own
-prefix flicker off their own press.
-
-### …AND THE CONTROL IS ITS OWN SECTION (it was a fourth LINK, with the two pickers exclusive)
-
-⛔ **THE LINK RETIRED WITH `_work_picker_open`** (§4.9 item 12d, second pass) — see "…AND IT STOPPED
-PRETENDING TO BE A CRAMPED STRIP". The retired shape: *"The work inspector's links row is Jump to
-source · Change policy · Priority · Unassign — the rank beside the floor because the two are the same
-kind of control (a standing property of this row, picked from three buttons), and ahead of the
-destructive one, which stays last. Measured: the four-link row asks 289px of the 356px side-dock zone,
-and the zone's widest content is unmoved at 354 of 356."* The rank is a SECTION now, drawn on every
-open card; the row is two pure actions and `Unassign` still stays last. **The control itself did not
-change at all**, which is why everything below still holds.
-
-`HudWidgets.build_work_priority_picker` is `build_floor_picker`'s shape down to the shared
-`_policy_rung_cell`: three equal cells — **High · Normal · Low**, the current one wearing the primary
-treatment — under a single hint line, `WORK_PRIORITY_HINT`:
-
-> When something runs short, the band spends it on high priority first.
-
-**ONE sentence, naming no resource, deliberately.** The rank orders the shedding walk's workers today
-and the pen-feed split as of the same slice; a per-consumer list would have to grow every time
-another scarcity handler learns to read it.
-
-> #### ⛔ RETIRED — `_work_picker_open`, the three-valued state, and the whole exclusion it enforced
->
-> §4.9 item 12d, second pass. **Quoted rather than deleted, because every word of it was true of a
-> strip inside a fixed zone**: *"`_work_picker_open` IS A THREE-VALUED STATE, NOT TWO BOOLS. It was
-> `_work_floor_open: bool`. Two bools would admit a fourth state — both pickers open — that
-> `_work_inspector_height` would have to reserve for, and the strip's tallest state is what the work
-> zone's box is sized against. A three-valued state cannot express it: opening either picker CLOSES
-> the other by assignment, through the one `_toggle_work_picker`, so the exclusion is structural
-> rather than a discipline two link handlers have to keep."*
->
-> **BOTH pickers open is the SPECIFICATION now**, so the state, its toggle and the three links that
-> drove it are gone and the card is stateless about what it is showing. The one clause that outlived
-> the rest is the diagnosis under it — that the tallest state is what a fixed box is sized against —
-> and the answer to it was to stop having a fixed box.
->
-> **The base extent is unmoved** — the links row gained a fourth link, not a line, so
-> `WORK_INSPECTOR_EXTENT` is still 58, and it survived the demotion of three of those links to
-> section headers for the same reason. The priority picker is
-> `WORK_INSPECTOR_PRIORITY_PICKER_HEIGHT` = the floor picker's three cells **plus one hint line and
-> its block gap** (52 against 32). It was the taller of the two, and *"`WORK_INSPECTOR_CEILING_HEIGHT`
-> counts IT — the ceiling is a max over the pair, never a sum"* was the point of saying so; the
-> ceiling is a SUM over all three sections now (374), so the comparison is history and the 52 is
-> simply one term of it.
->
-> **THE 444-of-396 THAT PICKER ASKED OF A WIDE DOCK WAS NEVER RENDERED, and item 12c's measurement is
-> what found it.** It had overrun the horizontal dock since this slice shipped, for the reason this
-> file records twice: every picker-open frame was a tall dock and every wide-dock frame had the
-> expansion closed. §4.9 item 12d fixed it BY CONSTRUCTION rather than by a patch — the strip stopped
-> competing for zone height — and the dock/viewport matrix is what closes the frame-family gap.
+### The work priority command
 
 **THE COMMAND IS `work_priority <faction> <band> <x> <y> <level>` / `… <herd_id> <level>`**, emitted
 as `BandPanelController.work_priority_requested`, relayed by `HudLayer` and formatted by
@@ -3271,9 +2758,8 @@ ground. Its source is spelled by `Main.site_address` like every other site verb 
 
 **⛔ NO OPTIMISTIC OVERLAY, AND THEREFORE NO ROLLBACK HANDLE.** `LaborAssignment.priority` is captured
 LIVE off the allocation the command mutates and the server re-captures after every command, so the
-new mark arrives on this command's own recapture. A local pending copy would be a second statement of one value, which is the drift §4.9 forbids, and a
-send that does not go leaves nothing behind to undo. The pick CLOSES the picker, exactly as a floor
-pick does.
+new mark arrives on this command's own recapture. A local pending copy would be a second statement
+of one value, and a send that does not go leaves nothing behind to undo.
 
 ## The aggregates carry a SIBLING (issues #337 / #449 / #527)
 
@@ -3452,8 +2938,8 @@ it speaks once animals are already leaving — is answered by the rung's GRACE: 
 counts the forgiven turns and the card's `At risk:` row states the countdown, so the ⚠ still arrives
 before the shed does.
 
-- **The note names the ROLE CARD, because that is the only control that moves the number.** It named
-  the compose sheet's `KEEPERS` row for one release, which is now a control the player cannot find.
+- **The note names the ROLE CARD, because that is the only control that moves the number.** It names no
+  other control.
 - **The reason goes in the TOOLTIP, not a second strip line.** `_work_inspector_height` reserves ONE
   open height for every row, so a line added here is paid for by every open inspector; a tooltip
   costs no layout at all. `build_status_part` is a bare `Label` with no autowrap, so the note's
@@ -3609,7 +3095,7 @@ doing the same thing either way, and the source's own card says which on its run
   note reads *this rung is sliding back* rather than *nobody is building this*. **A count derived by
   dividing the shortfall would be a client inventing a number the sim never stated**, and there is no
   build-crew threshold to quote beside it either: the rate a builder had to beat retired with the
-  fullness test, and the compose sheet states the rate as a standing PRICE instead.
+  fullness test, and the ladder states the rate as a standing PRICE instead.
 - **IT IS THE KEEPER WARNING**, so there is nothing left to be exclusive with. It still WINS the
   `note` slot over the overstaff note, which is keyed on something else entirely: some hands bringing
   nothing home is a smaller thing than the ground or the flock being lost.
@@ -3635,7 +3121,7 @@ up, the rung-in-progress `◎60%` mark beside it, and the sliding-back note in t
 > `HudWorkVocab.pool_toe_row_is_short` — the pool lines' own test, the keys being one spelling). An
 > absent or empty table claims nothing and is never short. **`kit_workers_holding < workers` is NOT
 > the test any more**: hands the row does not claim kit for work bare BY DESIGN, so the comparison
-> flagged every over-crewed row falsely. The compose sheet's committed-row line gates on the same
+> flagged every over-crewed row falsely. The committed-row line gates on the same
 > table.
 >
 > The note NAMES the short items — `Short of baskets`, `Short of spears and sleds`
@@ -3673,7 +3159,7 @@ COMPLETE kit, over the row's own `workers`); `_work_row_kit_note` turns it into 
   two levers refusing the same lever. Reported from play on a Harvest row's inspector card: *"We
   don't need all the AI gibberish after the '1 of 2 ..... available'. If the same gibberish is on the
   hunt line, remove that as well."* One producer serves forage, hunt and extract, so one edit covered
-  all three; the compose sheets never carried it.
+  all three.
 
   **What went with the words:** that clause was the ONLY place the row said that adding workers makes
   a kit shortfall **worse** rather than better — the band's items settle by the rows' Priority, High
@@ -3750,19 +3236,6 @@ second, shorter wording for one fact is what `KitRoster.shortfall_sentence` exis
 > was green throughout. **The only proof of the rendered colour is a frame read by eye**, which is
 > how this was found and is why the state exists.
 
-**The full pair is DRAWN in the work inspector card's KITS section, directly under the take picker**
-— the control that chose the kit — because a two-line board row has nowhere to put a sentence. It is
-reserved by `WORK_INSPECTOR_KITS_SHORTFALL_HEIGHT`, **charged apart from the Upkeep pair**: the two
-are independent, a WILD source owing no keeping bill and still able to be short of the gear its take
-crew carries. The term is in `WORK_INSPECTOR_CEILING_HEIGHT`, so
-`band_panel_preview._assert_work_inspector_worst_case_fits` stages it — a term added to the ceiling
-and to nothing else fails there on a negative excess.
-
-Frames: `band_panel_work_kit_short` — a short row, a row covered in full and a row on the itemless
-kit on ONE board, with the inspector open on the short one. **The contrast is the claim**: a mark on
-all three would prove nothing, and a `0` on the itemless row is the exact mis-read the sim's
-`== workers` contract exists to prevent.
-
 ## The WORK board's rung-ready mark
 
 Issue #412, `docs/plan_worked_source_marks.md` §5 — the panel twin of the map badge.
@@ -3776,8 +3249,8 @@ two would erase the distinction the feature exists to draw:
 | ready | `ready_glyph` / `building_glyph` | what it **COULD BE** (`⌃` + the offered rung's glyph, SIGNAL) or what it **IS BECOMING** (`<glyph><percent>%`, SIGNAL_DEEP) — one slot, two mutually exclusive states |
 | marks | `marks` | what the band is **DOING** (the verb in flight, plus `⚠`) |
 
-The ready answer is `RungGates.next_rung_ready`, the same call the map badge and the compose sheet's
-gates make, so the three surfaces cannot disagree about what is climbable. The `⌃` chevron is
+The ready answer is `RungGates.next_rung_ready`, the same call the map badge and the job's
+ladder make, so the three surfaces cannot disagree about what is climbable. The `⌃` chevron is
 load-bearing, not decoration: the verb and standing-rung glyphs COLLIDE (`▦` is both "Sow" and "this
 is a Field"), so the glyph alone would read as *done*.
 
@@ -3814,7 +3287,7 @@ flag anywhere on this panel.
 
 `overstaffed` is `HudDepositVocab.overstaffed_clause(workers, useful)` over
 `SourceForecast.crew_is_wasted`, measured against the SAME ceiling the row's `+` gate is struck at —
-`SourceForecast.worked_row_ceiling` through `crew_cap_state`, the one reader the compose sheet and
+`SourceForecast.worked_row_ceiling` through `crew_cap_state`, the one reader the job and
 the map list also call on this row — so the ceiling is resolved once per arm and spent twice.
 
 ⛔ **AND IT IS A FALLBACK, NOT A SECOND VOICE.** Where the wire published the row's ceiling,
@@ -3851,7 +3324,7 @@ exactly to its ceiling. Without the second half both pass on a renderer that fla
 in the game.
 
 ⛔ **AND THE FIXTURES SHRINK THE GROUND UNDER A STANDING CREW rather than over-assigning.** Every web
-caps its stepper at this same ceiling, so the over-assignment cannot be made on a compose sheet at
+caps its stepper at this same ceiling, so the over-assignment cannot be made on a stepper at
 all; what a player really reaches is a patch drawn down or a stand cut back beneath the crew already
 on it. Each fixture's crew is the SHIPPED cap plus a named surplus (`CAP_DEMO_WASTED_EXTRA`,
 `WORKINGS_WASTED_HANDS`), so a re-dial of either `max_useful_*` moves the fixture with it instead of
@@ -3888,11 +3361,6 @@ declared build names a destination and lays every rung on the way, so the sectio
 OPENS A LADDER TRACK") is what the control does today, and everything here is the reasoning it
 inherited.
 
-**What it replaced was a trap.** The only way to order a build was the tile compose sheet's
-`🌱 Cultivate this patch` checkbox, which is not the commit: the only thing that commits it is a button
-reading **`Forage`**, so ticking the box and closing the sheet did nothing at all. Reported from play,
-repeatedly.
-
 - **THE SIM'S ORDERING CONSTRAINT IS SATISFIED BY CONSTRUCTION.** `cultivate` / `sow` / `tame` / `corral`
   reach only bands **already working the source** (`queue_build_on_working_bands`), and a work row exists
   precisely because this band works it. That is why the press sends the verb ALONE and no `assign_labor`
@@ -3914,14 +3382,13 @@ repeatedly.
   overlay restores all three.
 - **The tooltip carries the job's PRICE** — `75 work · 4 work a turn from Agriculture to hold` — and no
   turn count, the crew chip's hover being where the sim's own estimate is quoted. The price is on this
-  tab because Ray moved it off the compose sheet:
-  *"That information should be on the work tab. No need to have it here, it is useless."*
+  tab.
 
 **The press is asserted on BOTH webs**, driven through the real handler with the line read back off
 `Main.format_improvement` — either web alone passes on a builder that gets the grammar backwards.
 Sabotage-verified three ways: the wrong verb fails the command claim naming it; dropping the overlay
 write fails *"all 3 declarations are on the board on the same frame (found 0)"* while the command
-claim correctly stays green; dropping the unworked-ground fork fails exactly one of the compose sheet's
+claim correctly stays green; dropping the unworked-ground fork fails exactly one of the
 two remedy frames.
 
 Frames: `band_panel_rung_ready` (a tended patch offers Sow, a tamed pen-ceiling Aurochs offers Corral,
@@ -4126,8 +3593,8 @@ hunted from the herd drawer's sheet.
 - **One predicate, one dispatch, two surfaces.** Each registration's `enabled` is
   `not _panel_is_faction and verb_enabled(verb, band)`: Scout and Trade need an idle worker,
   Split needs a pool that can fork (`_split_worker_pool`), Move is always live. `action_invoked` routes
-  to `dispatch_verb(verb, band)`, which the tile panel's band drawer calls too, off the same list
-  (`selection-card.md` → "THE BAND DRAWER'S VERB ROW"). `render_band` / `render_faction` call
+  to `dispatch_verb(verb, band)`, which the bottom panel's verbs call too, off the same list
+  (`selection-card.md` → "The verb form"). `render_band` / `render_faction` call
   `_panel.refresh_actions()` so the bar re-reads the predicates on every subject change.
 - **The sheet first, the target last.** Move arms the tile pick and the click is the order. Scout,
   Trade and Split open their sheet on the band's own hex — the band is selected there through the
@@ -4958,7 +4425,7 @@ perfectly useless control that photographs as an ordinary card.
 > a reservation that computed the wrap and a container that performed it.
 
 **TWO PLAN FIGURES WERE WRONG, both re-measured.** A picker in this zone is **22px**, not the plan's
-`32 + 6`: that is the COMPOSE SHEET's control, and the block gap is charged once per BLOCK rather than
+`32 + 6`: that is a full-size control, and the block gap is charged once per BLOCK rather than
 per line (`WORK_COMPACT_PICKER_LINE_HEIGHT`, the one measured figure the queue settings strip and the
 inspector pair both name). And the pair never rides one line, above.
 
@@ -5058,8 +4525,7 @@ and rot on the walk; `transitKeepsTurns` tells them apart (`rot_place`):
   chief's row (hand commands are refused there), the fix states the crew alone.
 
 A short kit item the band cannot make now adds `Can't make <item> yet: <the craft offer's reason>` to
-the same hover (`_add_cant_make_warns`), on every staffed row; the inspector's KITS line does not carry
-it. `band_panel_preview`'s `band_panel_work_row_rot_at_kill` / `_rot_cant_make` cover both.
+the same hover (`_add_cant_make_warns`), on every staffed row. `band_panel_preview`'s `band_panel_work_row_rot_at_kill` / `_rot_cant_make` cover both.
 
 **A FAR ROW'S FODDER AND MATERIALS ARE ITS HOME RATES** (#706) — forage, hunt or pen alike, the
 readers making no kind check. Its accounts line reads
@@ -5489,10 +4955,9 @@ priority list. A staffed row's `workers` is the SIM's answer, so the Work tab dr
   - A need row (hunting by need) draws no bar; its count slot is unchanged.
 - **THE MAX CHIP.** A static `Max N` label (`HudWidgets.build_max_chip`, `MAX_CHIP_META`) sits beside the
   Priority pill on the row's pill line, only while the row's `max_workers` is above zero. It is not a
-  control: the Max is set on the source's sheet.
-- **THE MAX IS SET ON THE SHEET.** A staffed row's sheet draws the Max stepper after Priority
-  (`HudWidgets.add_max_stepper`, `No max` at 0, `Lower the max` / `Raise the max`, bounded above by the
-  band's working-age people), live (see "THE WORK STRIP"). **`Stop working here` sends `stop_labor`**
+  control: the Max is set on the source's job.
+- **THE MAX IS SET ON THE JOB** (`At most − +`, `.claude/rules/client/land-panel.md`), live (see "THE WORK
+  STRIP"). **`Stop working here` sends `stop_labor`**
   (`stop_labor_requested` → `Hud` → `Main.format_stop_labor`), never `assign_labor … 0`: on a staffed row a
   count of zero is a Max of none.
 - ⛔ **A RESTATE MUST SEND THE MAX, NEVER THE CREW.** `_emit_work_assign` takes `RESTATE_STANDING_COUNT`
@@ -5556,13 +5021,12 @@ priority list. A staffed row's `workers` is the SIM's answer, so the Work tab dr
   `+` ceiling that read the sim's useful crew are gone: no control clamps a crew any more. The keepers' own
   figure is the sim's, never derived here.
 
-The compose sheet's half is `labor-ui.md` → "STAFFED SOURCES ON THE COMPOSE SHEETS".
+A job's half is `labor-ui.md` → "STAFFED SOURCES ON THE COMPOSE SHEETS".
 
-## THE WORK STRIP — one control on the row and on the sheet (#877)
+## THE WORK STRIP — one control on the row, one model for the job (#877)
 
-A source's Work row and its compose sheet wear the SAME control, `WorkStrip`, built from the same
-model. It replaced the row's rung slot, marks run, kit mark, crew number and bar, and the improvement
-control the sheets used to mount; and it retired the Work inspector for source rows.
+A source's Work row wears `WorkStrip`, and its job reads the same model (`WorkStrip.model_from_row`,
+`JobController`), so the two state one crew, rung and warning.
 
 - **Left to right:** the standing-rung mark (a ghost button opening the ring card on a penned herd), the
   ladder slot, the floor glyph, the one `⚠`, the `ⓘ`, and the crew column.
@@ -5582,7 +5046,7 @@ control the sheets used to mount; and it retired the Work inspector for source r
   pen-underfed and keeping-short sentences the row's producer already wrote (`warn_lines`). No new
   sentence exists for it.
   **A staffed row short of the crew it asked for joins the same ⚠** (forage, hunt, extract, tile and band
-  improvement rows, and the compose sheet's strip; not need rows): `BandPanelController._add_short_crew_warn`
+  improvement rows; not need rows): `BandPanelController._add_short_crew_warn`
   appends `HudWorkVocab.short_crew_reason` to `warn_lines`. SHORT (`HudWorkVocab.crew_shortfall`) is
   `max_workers > 0` and `workers < min(max_workers, useful_crew)`; or a no-Max `bare_idle` row (an unarmed
   hand adds nothing there, `LaborAssignment.bareIdle`, carried through `HudBandLaborState.STAFFED_KEYS`),
@@ -5626,49 +5090,25 @@ control the sheets used to mount; and it retired the Work inspector for source r
   going to the segments in proportion, and the `+N` counts the remainder; a plain "first N" hid the last
   two segments on a crew of seven.
 - **THE CHIP'S HOVER IS THE ESTIMATE.** While builders are staffed on the site the chip says
-  `3 building (up to 4), done in ≈5 turns`, on the row and on the sheet alike, since both read the one
-  producer's `build_turns`; the sheet prints no turn figure of its own.
+  `3 building (up to 4), done in ≈5 turns`, on the row, and the job reads the same
+  producer's `build_turns`.
 - **"Too depleted to pen" rides the strip's `⚠`** (`HudComposeVocab.IMPROVEMENT_DEAL_DEPLETED_NOTE`, appended to
   `warn_lines` where the Corral rung, on offer or in flight, would pay under the flow floor).
 
-**A ROW CLICK OPENS THE SOURCE'S SHEET.** The press selects the source exactly as `Show on map` does and
-opens its compose sheet (`BandPanelController._open_source_sheet` → `source_sheet_requested` →
-`DrawerComposeController.open_source_sheet`, which resolves the herd, tile or working). The strip's own
-buttons stop the press.
+**A ROW CLICK OPENS THE SOURCE'S JOB.** The press selects the source exactly as `Show on map` does and
+opens its job (`BandPanelController._open_source_sheet` → `source_sheet_requested` →
+`DrawerComposeController.open_source_sheet`, which resolves the herd, tile or working; `land-panel.md` →
+"One job"). The strip's own buttons stop the press.
 
-**THE SHEET'S STRIP IS BUILT FROM THE SHEET'S OWN WIRE SOURCE** (`source_strip_row(..., source)` and
+**A JOB'S STRIP IS BUILT FROM ITS OWN WIRE SOURCE** (`source_strip_row(..., source)` and
 `strip_handlers(..., wire_source)`), so the chip, the rung card it opens and the readout beside it read
 one dictionary; the board's rows read the controller's lookups. A source the band does not work yet goes
 through the same producer from an empty assignment, with a crew of zero.
 
-**WHAT THE INSPECTOR'S CONTENT BECAME** (every row of the old card has a home):
-
-| the inspector's | now |
-|---|---|
-| head (mark, name, rung) | the row, and the sheet's title |
-| `Jump to source` | `Show on map`, at the left of the worked source's action row |
-| `Unassign` | `Stop working here` on the sheet |
-| a working's `Stop holding this working` | `Stop working here` on the deposit sheet (`stop_labor` drops the holding); no put-down row remains anywhere on the client |
-| Priority, Max, floor presets, Kit | the sheet's own segments, steppers and kit row |
-| the take-kit picker and its shortfall | the sheet's Kit row and its `N of M available` line |
-| notes, the site's bill, a foreign build | the job's notes (the site's tending line is the crew bar's and `⚠`'s hover) |
-
-**The worked-source action row is `Show on map` · `Done` · `Stop working here`.** `Done` closes the
-sheet and is kept because every edit on a worked sheet is live.
-
-**THE RUNG CARD IS A `PopupPanel`, so it draws above the sheet's `CanvasLayer`.** A running row's chip
+**THE RUNG CARD IS A `PopupPanel`, so it draws above the surface it is pressed from.** A running row's chip
 doubles as a STOP row on the card: `RungLadder.build_track(rows, on_pick, title, on_stop)` renders the
 in-flight leg as the filling chip with `— click to stop` and calls `on_stop`, which withdraws the queued
 build. The card is anchored to whichever control was pressed.
-
-**Retired with the inspector:** `_build_work_inspector`, `_build_working_inspector`,
-`_work_inspector_height` and the kit / upkeep / priority inspector helpers, `_commit_work_floor`,
-`_commit_stop_labor`, the row's `marks` string (`warn_lines` replaced it), the kit mark glyph, the
-improvement control and its pace colours (`HudWidgets.build_improvement_control`,
-`improvement_pace_color` / `_stops`), the sheet's pointer line, offer line and gear line
-(`_build_improvement_control`, `_build_deposit_offer_line`, `_build_gear_for`), the
-`STAFFED_*` crew-block constants, the sheet's own crew-split sentence and the turn-estimate face
-(`≈N turns`). The sim still prices a build; the strip states the progress and the rung card the pile.
 
 **Harnesses.** `band_panel_preview` drives the board's strips (the climbing chip, the stalled chip, the
 `⌃` offers, the strip's `⚠` for the kit shortfall) and every deposit-track claim through
@@ -5753,9 +5193,9 @@ The labor-side contract is `labor-ui.md` -> "HUNTING BY NEED". The rows it adds 
   part. Each term is clamped to the part it leaves. Role-card ceilings still use the unmustered idle
   count.
 - **A NEED ROW SHORT OF ITS HUNT-TURN KIT** goes through the same `_work_row_kit_note` as any take row
-  (the model's `kit_note` and the `◆` in `marks`, and the inspector's KITS section): it has no
+  (the model's `kit_note` and the `◆` in `marks`): it has no
   special path. Frames `band_panel_people_out_hunting`, `band_panel_people_no_lending`,
-  `band_panel_need_kit_short`, `band_panel_need_kit_short_inspector`.
+  `band_panel_need_kit_short`.
 - **Heights.** The meter is a party line (`_work_row_party_lines`), so the row's height and the
   board's reservation pay for it without a second edit.
 

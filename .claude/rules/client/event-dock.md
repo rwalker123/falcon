@@ -355,10 +355,10 @@ only per-row signal**; every other one it publishes is about the strip.
   only place the two meet**, so the join happens exactly once, in `HudLayer.show_band_work_tab`
   (`HudBandLaborState.player_band_by_band_id`) — the dock never learns an entity and the panel never
   learns a `band_id`. `Main` relays, as it does for every other dock signal.
-- **The route is the compose sheet's, not a second one** — `jump_to_band_entity`, whose note forbids
+- **The route is the job's, not a second one** — `jump_to_band_entity`, whose note forbids
   a second way to make a band the subject. Everything downstream of the join (jump only when the
   subject is not already that band, tab set AFTER the jump, an unresolvable band still gets the tab)
-  is `show_work_tab`'s own contract; see `labor-ui.md` → "THERE IS NO CHECKBOX ANY MORE".
+  is `show_work_tab`'s own contract.
 - **The link is a `Button`, and it must not be `clip_text`.** Clipping keeps a Button's text out of
   its minimum size, which beside a `SIZE_EXPAND_FILL` label means it is allocated exactly zero pixels
   — it shipped that way for one build, passing every count-and-press assertion while rendering
@@ -675,7 +675,7 @@ because a notification the player has to go and find is the thing this arc exist
 
 - **The left-dock command feed is gone** — `CommandFeedPanel` (the card), its nodes in
   `HudLayer.tscn`, and `ui/hud/CommandFeedController.gd`. Its `KIND_STYLE` alert table and its
-  `status=` token rule moved into `HudEventVocab`; the left dock is the selection card's again.
+  `status=` token rule moved into `HudEventVocab`; the left dock is the left card's again.
 - **The Inspector's `[SIM]` command stream is gone** — see `inspector-panels.md`. Its *console
   chatter* is not: it fills the Logs tab's buffer AND rides out to the dock's System channel. The
   Commands tab that used to mirror it has since been deleted, so the dock is the only surface a

@@ -34,7 +34,7 @@ place.** While it stands its maker neither works nor owns the source (the sim's 
 again ends the promise, so a left site is never shared: it leaves the screen, the map and the Peoples row by
 itself, and an old refusal does not keep it (`_describe` skips `refused` while we have promised to leave). Its
 `LOOKS` table is the one look of each state (fill, alpha, edge, glow), shared by the Peoples row's swatches,
-the tile card's mark and the map. A place with no hex on the wire (a herd out of sight) is `NO_HEX`: it counts and is stepped to, draws
+the Shared sites card's mark and the map. A place with no hex on the wire (a herd out of sight) is `NO_HEX`: it counts and is stepped to, draws
 nothing on the map and reads `Out of sight` for its nearest band. No coordinate is shown anywhere.
 
 `WarnPlacesPanel` is a stage work screen (`HudStageVocab.ID_WARN_PLACES`, tab `Shared sites`), an
@@ -139,9 +139,10 @@ limit apply, and the wire line is unchanged. Countering a `stay_offer` keeps the
 the player name any tradeable good and amount (the leg editor, named not drawn), has no pack meter, and sends as
 `Ask for this`. The seed is `_warn_their_leg`.
 
-**Where it is entered.** Every other people with a place on a hex wears its name in its colour with a small
-hex mark on the tile card's title line (`SelectionCardController.people_mark_pressed`); it opens the panel
-on that place. The Peoples tab's row for a people with places is one button (`WarnPlacesRow_<faction>`:
+**Where it is entered.** Every other people with a place on a hex is named, in its colour, on the bottom
+panel's heading line (`LandPanelController._people_word` / `_people_quiet`). The name is a link only where
+`peoples_on` says so (a shared site or a hostile people), and pressing it (`SelectionCardController.press_people`,
+`people_mark_pressed`) opens the panel on that place. that place. The Peoples tab's row for a people with places is one button (`WarnPlacesRow_<faction>`:
 mark, `2 shared sites`, a swatch and count per open state, `→`; no row at zero shared sites; the hover is two
 lines, `You both work these places.` then `Open to ask them to leave.`, or `Open to send soldiers.` with no
 tribe). A waiting `demand` or `stay_offer` of THEIRS is one line on
@@ -349,7 +350,7 @@ the desktop clamps a bordered window's height), each with asserted claims: the f
 place (Farm, tended patch, patch, deposit, land, herd by species) with its name and
 icon, the `2 / 3` stepper, the site stepper and its wrap, a site leaving the screen when either people
 leaves it, the reveal on open, the picked hex wholly in the clear area and clear of the card (at 1920x1080,
-3840x1050 and interface scale 1.15), and the centring of the tile card's name marks. The chapter's `warn_places_on_the_way_*` frames render the greyed button for a demand and an offer and the
+3840x1050 and interface scale 1.15). The chapter's `warn_places_on_the_way_*` frames render the greyed button for a demand and an offer and the
 place returning to its actions when the row is gone; the places view lights only the places, which
 `map_preview` asserts for a band's own hex. `map_preview`'s places
 states assert the shade, each state's

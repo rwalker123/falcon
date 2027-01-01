@@ -264,15 +264,16 @@ Two ideas from the turn orb round come after the main build: letting leaders alw
 - **A resource nobody works leads with the amount** ("60 here"), not with "0" hands. A worked one leads with its
   hands and what they bring ("11 hands, +6.8 food").
 - **Stores that are not built share one last column, "Build"**, with a word for each kind of store.
-- **The heading opens a details card** over the map's left side. It holds everything the old Tile panel said and
-  the panel does not, until the big views replace it. Esc closes the card, then the panel.
-- **What replaces the details card** (Ray, playtest of step 2; built in #1235):
-  - No "2 more". Every column that fits is shown; when they do not all fit, `‹ 1 of 2 ›` turns the row to the
-    rest, in the same place.
+- **No details card** (Ray, playtest of step 2):
+  - No "2 more" columns. Every column that fits is shown; when they do not all fit, `‹ 1 of 2 ›` turns the
+    row to the rest, in the same place.
   - Pressing a column fills the panel with that one thing, and `‹ Wild tubers ›` steps to the next one.
   - That thing's heading opens its big view, which holds the plant mix.
-  - The card goes last, once all it holds has a place: "Thriving" under the number, the temperature in the
-    quiet words, the height and the hex numbers in the hover card.
+- **Built in #1235:** one job in the bottom panel and its big view for gathering, farms, hunting, herds,
+  wood, stone, roads, stores, monuments, first builds and a whole order; the big view of what is picked.
+  The compose, order and store sheets, the details card's text, chips and list, and the army cards are
+  gone. The left card holds only a form (Trade, Scout, Split).
+- **Left to #1236:** the Stores big view, the Fetch and Send windows, and the Work tab's wording.
 - **Events stand at the top only.** The choice of docking them at the bottom is gone, since the bottom panel
   is there.
 - **A band's painting follows its stage:** a camp, a thatched village, then a town.

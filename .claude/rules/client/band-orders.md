@@ -4,11 +4,13 @@ paths:
   - "clients/godot_thin_client/src/scripts/ui/hud/BandOrdersController.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/BandOrdersView.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/BandOrdersSheets.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/{JobController,JobModelKind}.gd"
+  - "clients/godot_thin_client/tools/ui_preview/chapters/job_kind.gd"
   - "clients/godot_thin_client/tools/band_panel_orders.gd"
   - "clients/godot_thin_client/tools/ui_preview/chapters/band_orders.gd"
 ---
 
-# Band orders -- the chief on the Work tab and the sheets (#860)
+# Band orders -- the chief on the Work tab and in the jobs (#860)
 
 The sim half is `.claude/rules/core_sim/work-party.md` (the band-order sections and wire paragraph);
 the design is `docs/plan_labor_at_scale.md` -> "Band orders -- the chief", with the visual reference
@@ -25,7 +27,7 @@ what each button sends.
   rows), `land_gives`. `"kit"` can be set with no hands short. For food and fodder `target` and `on_hand` are **turns** and
   `draw` / `take` are units a turn; for a material all of them are units.
   `take` is the steady income for food (a hunt's loads averaged), and what landed last turn for the rest.
-  A food source's own figure on the sheet follows the same rule per row (`HudOrdersVocab.food_of`, the sim's
+  A food source's own figure in the job follows the same rule per row (`HudOrdersVocab.food_of`, the sim's
   `steady_food`). `take` is the whole band's, so every row that brings the product in is listed and the rows add
   up to it. The split between the chief's crews and the player's is the total's tooltip, shown only when the
   player's rows bring some in.
@@ -46,9 +48,9 @@ top of the sections list and partitions the rows through `BandOrdersController.s
   Moonhollow` / `The elders of Moonhollow`; it does nothing on click) left of the dim `ORRIN'S ORDERS` title. With no
   art on disk (`LeaderPortrait.has_art()`) the title stands alone; the title clips, so the header never widens the
   group. Then one line per order in a FIXED order -- Food, Fodder, then
-  the materials in wire order (`HudOrdersVocab.shown_orders` ranks them, so the sheets agree; every
+  the materials in wire order (`HudOrdersVocab.shown_orders` ranks them, so every surface agrees; every
   order the wire holds is shown, fodder included with or without `has_consumers`, because chief rows are filed under it by kind) -- each with a ▸/▾ caret, icon, name (opens the order's
-  sheet), `· 12 turns` or `· 12.4 on hand` (no keep figure: the goal lives on the Stores tab, #1075), the state, the order's Priority
+  job), `· 12 turns` or `· 12.4 on hand` (no keep figure: the goal lives on the Stores tab, #1075), the state, the order's Priority
   chip, the crew number over a three-way bar (keeps up / refills / short, tooltip carries the numbers).
   **Every order is FOLDED by default**: collapsed shows that line alone. The open state is
   `BandOrdersController.is_open` / `toggle_fold`, keyed `band_id|kind|part` for the session only (never
@@ -66,11 +68,11 @@ top of the sections list and partitions the rows through `BandOrdersController.s
   `HudOrdersVocab.released_line_text`, no `keep N`), then a dim `INK_DIM` state `You crew it — Hand it to Orrin`
   (`CREWED_BY_YOU` + `HAND_IT_FORMAT`, `who_lower` for a council) whose link sends the whole-kind
   `claim` (`BandOrdersController.send_claim(band, kind)`; meta `ORDER_HAND_BACK_META`). No caret / fold,
-  Priority chip, crew number or crew bar (its rows sit under `Yours`); the name and `›` still open the sheet.
+  Priority chip, crew number or crew bar (its rows sit under `Yours`); the name and `›` still open the job.
   `state_of` is never consulted for it, no kit clause, and `HudOrdersVocab.chief_orders` filters it out of
   `summary_of` (the number's hover and the alert's names) and out of the `↳ Also` target kinds.
   A chief-owned order with one released ROW is unchanged (row-level release).
-- **Four doors to the order's sheet, one call** (`controller.open_sheet(band, kind)`): the name (an
+- **Four doors to the order's job, one call** (`controller.open_sheet(band, kind)`): the name (an
   inline link: hover lifts the ink to `SIGNAL` and boxes it), the `· … keep N` detail (same link
   treatment, `ORDER_DETAIL_META`), the `Priority: X` chip (a `Button`, `priority_button`, whose border
   lights on hover; it keeps `ORDER_PRIORITY_META`) and a trailing `›` after the crew column
@@ -160,16 +162,13 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
 
 ## A stand, a source and the whole order
 
-- **Stone and wood are per stand.** The tile's cutters / diggers icon opens the TILE's Assign sheet
-  (`DrawerComposeController._build_deposit_assign_controls`, a wrapper over `_build_deposit_assign_controls_core`,
-  the hunt / gather pattern) and never the whole order. Under a chief-owned order: a stand the chief works
-  (`chief_owned` row) gets `Orrin cuts this stand for the wood order.` (`digs` for stone) and `Crew this stand
-  yourself` (release with `{x, y}`) under the Band picker, every control disabled but the work strip, Show on map
-  and Done, `Stop working here` hidden; a player's stand gets the dashed `Orrin could cut this stand for you` with
-  `Hand it to Orrin` (claim with `{x, y}`), the sheet live; a site with no row gets the dim line `Orrin keeps wood
-  — what you cut here counts toward his order.` and a live Cut. A player-owned (released) order keeps today's
-  sheet under the `could keep it for you` strip (whole-kind claim). The strip's button sits on its own line
-  (`offer_strip(..., stacked)`) because `Crew this stand yourself` would squeeze the sentence.
+- **A stand or a source is its own job** (`JobModelGather`, `JobModelHunt`, `JobModel.deposit`), never the
+  whole order. A chief's row says `<Leader> sends them` and its verb is `Crew it yourself` (release with the
+  row's address) and its controls read as facts only, with no `Stop` (the sim refuses a hand command on it). A player's row or place under a
+  chief-owned order offers `Let <leader>` (claim with its address) beside its own `Start` / `Stop`. On a stone
+  or wood stand the notes carry `could keep it for you` with a hand-it link (claim of the whole kind) while
+  the player runs the order, or the no-row line (`BandOrdersSheets.no_row_words`) where the chief owns it and
+  the stand has no row.
 - **The whole order is a job in the bottom panel**, opened from the Work tab's doors and from a Stores row
   below its goal (`order_sheet_requested` -> `JobController.open_kind`): `land-panel.md` -> "A whole kind
   of work". The fodder job's `What eats it` list reads every tamed or penned herd the band's people keep
@@ -179,11 +178,6 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
 - **Wire rows name their tile `target_x` / `target_y`**, never `x` / `y`: the source and stand lists read
   those. (`x` / `y` belong to herd dicts and the Work-tab models, which is where the pen line and
   `BandOrdersController` read them.)
-- **Gather sheet**: `_build_forage_assign_controls` is a thin
-  wrapper over the unchanged `_core` builder; after the core it mounts a strip under the Band picker.
-  A chief's row gets `<Leader> hunts this for the food order.` with `Crew it yourself` (release with the
-  row's address) and every control under the strip is disabled except the work strip, `Show on map` and
-  `Done`; `Stop working here` is hidden on a chief's row (the sim refuses a hand command on it); a player's row under a chief-owned order gets the dashed offer with `Hand it to` (claim).
 - **Council wording**: `HudOrdersVocab.who_verb` conjugates for an elders' council (`The elders keep`).
 
 ## Key scripts
@@ -193,6 +187,7 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
 | `ui/hud/hud_orders_vocab.gd` | `HudOrdersVocab`: every word of the arc, the wire readers, `state_of`, `eta_turns`, `summary_of`, `by_product_rows`. |
 | `ui/hud/BandOrdersController.gd` | The sends, the row lookups (`side_of`, `order_for_source`) and the request to open an order's job. |
 | `ui/hud/BandOrdersView.gd` | The Work tab group, its line, crew bar, `Also` line and legend. A line's icon is art (`order_texture`: `HudSprites` food / wood / stone, the crop-role bale for Fodder), its glyph the fallback; an Also coming in line draws `hide` / `bone` / `fibre` the same way. |
+| `ui/hud/BandOrdersView.gd` (goal state) | The refill / at-target state names the goal: `Refilling · back to <goal> in ≈3 turns` / `Holding at <goal>`, the goal an underlined `LinkButton` that calls `BandOrdersController.open_stores()` (-> `stores_requested` -> `BandPanelController.show_stores_tab`). No job carries a keep stepper; the goal value is read from the Stores row (`HudOrdersVocab.goal_text`), so a goal is set by dragging its handle on Stores. |
 | `ui/hud/BandOrdersSheets.gd` | What an order runs: its rows, their names and takes, the portrait and the words a job says about one row. |
 | `ui/hud/JobModelKind.gd` | The whole order's job: title, verbs, columns and big-view sections. |
 | `tools/ui_preview/chapters/job_kind.gd` | A whole order's job, led and player-run: every press, the pick rules, a place and the way back. |
@@ -204,9 +199,8 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
 - A site is named by the map's terrain label through `Main` -> `Hud.set_terrain_label_lookup` ->
   `BandOrdersController.site_name` (`Karst Highland (21, 14)`); the order itself carries no name, and the
   bare coordinates stand in until the lookup is injected.
-- The fodder sheet's per-herd fodder is `fodder_draw + pen_fodder_shortfall`; the sim publishes no single
+- The fodder job's per-herd fodder is `fodder_draw + pen_fodder_shortfall`; the sim publishes no single
   per-pen demand figure.
 - A player row's offer picks the fodder order when the row's `fodder_yield` exceeds its food yield, else
   the food order.
 - On screen the word is **fodder** everywhere; `Hay Meadow` and `hay grass` stay as plant and place names.
-| `ui/hud/BandOrdersView.gd` (goal state) | The refill / at-target state names the goal: `Refilling · back to <goal> in ≈3 turns` / `Holding at <goal>`, the goal an underlined `LinkButton` that calls `BandOrdersController.open_stores()` (-> `stores_requested` -> `BandPanelController.show_stores_tab`). The keep stepper is gone from the sheets; the goal value is read from the Stores row (`HudOrdersVocab.goal_text`), so a goal is set by dragging its handle on Stores. |

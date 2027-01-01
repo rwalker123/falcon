@@ -5797,7 +5797,8 @@ func _assert_parties_zone_has_no_footer() -> void:
 	if zone == null:
 		return
 	_assert_band_panel("…and carries no command footer — no verb and no send under it",
-		_find_meta_control(zone, HudWidgets.VERB_BUTTON_META) == null
+		not HudComposeVocab.BAND_VERBS.any(func(verb: Dictionary) -> bool:
+				return _has_button_containing(zone, String(verb[HudComposeVocab.VERB_KEY_TOOLTIP])))
 			and _find_meta_control(zone, HudWidgets.SEND_EXPEDITION_CONFIRM_META) == null)
 	_assert_band_panel("…while its list of parties stays",
 		_has_label_containing(zone, HudWorkVocab.ZONE_HEADER_PARTIES.to_upper()))

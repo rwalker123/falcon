@@ -106,7 +106,7 @@ same dict in a place a player had to know a hotkey to reach.
 per-biome tile counts for the bare map. That is **not** the same table as `terrain_tags` (biomes, not
 environmental tags), so the empty key's registry row is `KIND_RAMP` precisely to give it a home: the
 legend button is never in a dead state, and `L`'s one irreplaceable job moved onto it. The biome names
-remain reachable from the Inspector's Terrain tab and from any hex's tile card, which is why this is a
+remain reachable from the Inspector's Terrain tab and from any hex's bottom panel, which is why this is a
 relocation rather than a loss.
 
 ### THE CATCHER MUST NOT EAT A PRESS AIMED AT THE PICKER'S OWN BUTTONS
@@ -310,7 +310,7 @@ is correct. Neither is a two-tone ramp: MapView's `_color_for_tile` rides the ge
 `GRID_COLOR.lerp(overlay_color, value)` path off `OVERLAY_COLORS` (`HUNT_DANGER_OVERLAY_COLOR` orange /
 `THREAT_OVERLAY_COLOR` red, so the two read apart) — empty ground stays grid-colored — and the generic
 scalar legend handles both. The overlay selector + legend are data-driven off `channel_order`, so the
-channels appear with no picker edit. **The herd drawer shows the four RAW components, NOT a verdict
+channels appear with no picker edit. **A herd's rows show the four RAW components, NOT a verdict
 word** (`Hud._herd_summary_lines` → `_append_danger_component_lines`, after Ecology, on EVERY herd): a
 word can't survive the roster (a mammoth and later mech-infantry can't both be "Deadly"), so each is a
 relative bar + raw value, Elevation-style — **Attack** / **Defense** bar against the max across
@@ -359,7 +359,7 @@ this channel are load-bearing:
 - **It paints CAPACITY, not fill.** "How good a pasture is this ground?" is the question the layer
   exists to answer (is prairie really pasture; is forest really poor?) and it is a property of the
   biome. The *fill* (`biomass / capacity` — "how eaten-down is it?") is a different question: it rides
-  the legend as a map-wide standing-stock %, and per-tile on the tile card. It earns its own ramp only
+  the legend as a map-wide standing-stock %, and per-tile on the land's rows. It earns its own ramp only
   once herds actually eat graze (Phase 2b).
 - **Zero pasture is NOT low pasture, and the ramp must never say it is.** A desert at 8/8 (full, but
   marginal) and a glacier that carries no pasture at all are completely different facts — and a naive
@@ -587,7 +587,7 @@ map draws.
 
 **THE HERD WEB HAS NO OWNER ON THE WIRE, so condition 2 is a PATCH-ONLY test.** `HerdTelemetryState`
 carries no owning faction at all — the pre-existing gap `RungGates.hunt_gates`' own docstring records
-— so a herd another faction has tamed reads as ours here, exactly as on the compose sheet, and
+— so a herd another faction has tamed reads as ours here, exactly as on the job, and
 condition 1 is the whole faction test on that web. Nothing in the channel invents an ownership signal
 from `domestication` or a nearby band: closing the gap means putting an owner on the herd row and
 reading it in the shared gate, for all four surfaces at once.
@@ -694,7 +694,7 @@ gradient to find. So the two readings are carried by different things and never 
   killing hex and a heavy contour along every edge where killing ground meets living ground. Its
   placement and its zoom gate are `map-renderers.md`'s, the pass living in `MapView`.
 
-Lethality is `TileSurvivability.is_lethal` — the SAME authority the tile card's `⚠ Lethal cold` chip
+Lethality is `TileSurvivability.is_lethal` — the SAME authority the bottom panel's lethal climate
 reads (`band-readouts.md`), never a threshold re-derived here, so the map and the card cannot
 disagree. The pass is silent until the sim has published its model, exactly as the chip is.
 
@@ -978,7 +978,7 @@ lifecycle `_source_rows` already has: this frame's answers, readable after this 
 above states a rate the take produced; this is the one place the label speaks for a take that produced
 none, and a bare `+0.00` is a claim about FOOD — false on a working, which pays a material and no
 food. `_yield_label_rate_text` takes a `zero_account` and the call sites resolve it once per row off
-**`SourceForecast.row_zero_account`**, the SHARED seam the tile card's deposit rows and the work row's
+**`SourceForecast.row_zero_account`**, the SHARED seam the land's deposit rows and the work row's
 second line are held to, so a working reads `+0.00 wood` and no surface can print a food figure on a
 source with no food account. A row answering `YIELD_ACCOUNT_NONE` states **no rate at all** —
 the row's rate cell is left EMPTY, which is that seam's own caller contract rather
@@ -1029,15 +1029,15 @@ mark through **`HudDepositVocab.floor_mark(deposit, floor)`**, this arc's one fo
 reaches through `_working_row(tile, material)`, the `(tile, material)` join it already made to refuse
 a phantom marker. A renewing wood is unchanged and reads the zone it is set to.
 
-**AND THE FLOOR IT WOULD HAVE BEEN MARKING IS ONE NOBODY CHOSE.** The compose sheet offers the dial
+**AND THE FLOOR IT WOULD HAVE BEEN MARKING IS ONE NOBODY CHOSE.** The job offers the dial
 only where the ground grows back, so a finite working's row carries `DEFAULT_HARVEST_FLOOR` — 0.5,
 which is exactly the value that classifies as the peak. The mark was drawn at its most confident on
 the one working that has no floor at all. **The silence is the established answer**, not a new one:
 What a finite working's warning IS remains the
-RUNWAY, which the tile card and the roster state and a hex-sized pill has never had room for.
+RUNWAY, which the job and the roster state and a hex-sized pill has never had room for.
 
-**The same fork reaches the drawer's standing summary** (`DrawerComposeController._standing_summary_model`
-takes the `deposits` row on its `extract` calls), so the Stone row's hover on the tile card and the working's
+**The same fork reaches the job's standing summary** (`DrawerComposeController._standing_summary_model`
+takes the `deposits` row on its `extract` calls), so the Stone row's hover on the land's rows and the working's
 row in the row model cannot answer differently about one working. An `extract` row arriving without a row answers the finite
 reading, which is the safe way round: the failure being forbidden is a quarry claiming `♻`.
 
@@ -1119,7 +1119,7 @@ so the bare tile-outline fallback is only the LOD / overflow case.
   marker and the two must read apart.
 - **The badge** (`_queue_source_badge` / `_draw_source_badge`): ONE plate per source under its marker,
   carrying `⚒N` crew — **`BADGE_CREW_GLYPH` reads `HudSelectionVocab.SOURCE_CREW_MARK`, one spelling
-  for one idea** (issue #650), since the tile card's deposit rows wear the same mark and a hex whose
+  for one idea** (issue #650), since the land's deposit rows wear the same mark and a hex whose
   badge said `⚒4` beside a card row silent about a crew was half of what Ray reported — and, when the source can climb, a `⌃` chevron + the verb glyph. One plate rather
   than two because three sources × two elements is six things in forty pixels. **Below the icon,
   never upper-right** — `HERD_DISTRESS_BADGE_OFFSET_FACTOR` owns that corner, and a herd can be both
@@ -1146,7 +1146,7 @@ so the bare tile-outline fallback is only the LOD / overflow case.
   `map_worked_unstaffed`, an A/B on ONE band with only the source's `builders_staffed` moving.
 - **THE RUNG IT REPORTS IS THE LEG IN FLIGHT, NOT THE ENTRY'S DESTINATION** (§2.8). A `sow` ordered
   on untended ground is one declared build and two legs, so the declared rung's own meter reads 0% for
-  as long as the crew is clearing — the plate sat at `▦0%` beside a tile card reading 18%.
+  as long as the crew is clearing — the plate sat at `▦0%` beside a land row reading 18%.
   `RungGates.leg_in_progress` re-points `rung_in_progress`'s answer at the first published leg still
   owing work, and this renderer takes it for the same reason it takes `build_is_stalled`: the plate
   and the WORK board are held to ONE verdict, so a leg-aware board beside a destination-bound badge
@@ -1199,7 +1199,7 @@ so the bare tile-outline fallback is only the LOD / overflow case.
     `rung_in_progress` / `next_rung_ready` answer for the FOOD webs and return nothing for an
     `extract` kind, and a working's ladder is declared from the Work board, so the plate states the
     crew (`⚒N`) and stops. It is the same plate a worked patch or a hunted herd wears, which is what
-    makes the map mark and the tile card's trailing worker figure count one number.
+    makes the map mark and the land row's worker figure count one number.
   - **It is the map-side twin of `SubjectDrawerController._cutters_on_working`, and it is local on
     purpose.** That helper sums the same `(tile, material)` crew across every player band but reaches
     it through `HudBandLaborState`; a renderer must not depend on the HUD's band-labor model (the
@@ -1268,7 +1268,7 @@ so the bare tile-outline fallback is only the LOD / overflow case.
 and every band's `labor_assignments`; the only thing missing was faction knowledge, so
 `Hud.faction_knowledge_changed` → `Main` → `MapView.set_faction_knowledge` pushes the raw
 `{track: progress}` row and the renderer asks `RungGates` itself. Pushing the row rather than a
-digested mark model keeps ONE derivation for the map, the work board and the compose sheet.
+digested mark model keeps ONE derivation for the map, the work board and the job.
 `faction_knowledge` is cleared in `reset_world_state` — pushed in from another surface, keyed by
 tracks a new world reuses (`.claude/rules/core_sim/world-handoff.md`).
 
@@ -1283,7 +1283,7 @@ picture with each hex probed for its own web's mark colour and for the absence o
 
 The badge entry's `crew` is `HudWorkVocab.site_crew(hands, builders)` (`builders` = the source's
 `builders_staffed`), and the row model reads that entry's `crew`, so the hex, the bar, the Work row
-and the tile card print one number. See `labor-ui.md` → "ONE CREW FIGURE FOR A SITE".
+and the bottom panel print one number. See `labor-ui.md` → "ONE CREW FIGURE FOR A SITE".
 
 ## The held-step mark on a worked marker (issue #175)
 

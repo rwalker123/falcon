@@ -69,8 +69,8 @@ To make a swipe zoom, set **Swipe** to Zoom in **Options**. Option + swipe then 
 **Esc** closes the innermost thing open, in this order:
 
 1. a Workbench tile pick
-2. a work sheet
-3. the Supply sheet
+2. the Supply sheet
+3. a leader's sheet
 4. choosing a target for an order
 5. the work inspector
 6. an open knowledge entry

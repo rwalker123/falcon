@@ -105,7 +105,7 @@ paths:
     starving"`, detail `"40% fed — the herd is shrinking"`, icon = the corral 🐄 (`FoodIcons.POLICY_ICONS`).
     **Found via the band's own Corral labor assignments, never a scan of `herds`** — a herd carries no
     owner field client-side, so scanning would alarm on a RIVAL's pen. Its **Jump routes to the HERD**
-    (`_starving_pen_at` → `BandPanelController.focus_labor_source`, the Band panel's Hunt-row path), so the drawer that
+    (`_starving_pen_at` → `BandPanelController.focus_labor_source`, the Band panel's Hunt-row path), so the panel that
     explains the alert actually opens. **On the double-report question:** a pen only goes unfed when
     the keeper's larder came up short, so the same empty larder usually also trips `starving`
     (critical) on that band. They are **not one alert twice** — one cause, two different losses (the
@@ -129,7 +129,7 @@ paths:
     keeping it**, on the neglect clock. A site's crew keeps it before it collects
     (`docs/plan_site_crews.md`), so the remedy is that source's work-row stepper; the orb is what
     FINDS the source, a band's rows being spread across a scrolling Work tab.
-    **The urgency rides the detail TEXT, not a card row** — a persistent countdown on the tile card
+    **The urgency rides the detail TEXT, not a card row** — a persistent countdown on the land's rows
     would be a permanent readout of a condition that is usually irrelevant. Detail names the crew, the
     bill and the clock: `Crew short 1 work — sheds in 3 turns` / `Crew short 1.5 work — lapses in 2
     turns` (`HudAttentionVocab.ATTENTION_UNDER_KEPT_DETAIL_FORMAT`). It named the Husbandry or
@@ -147,11 +147,11 @@ paths:
     > smaller than a keeper demand and so it fired on **every managed herd**.
     >
     > **Reported from play**: a herd with 6 keepers supplying 9.0 against a demand of 8.27 —
-    > `upkeepShortfall == 0`, fully covered — with the orb crying under-crewed while the herd card
+    > `upkeepShortfall == 0`, fully covered — with the orb crying under-crewed while the herd's rows
     > correctly stayed silent. One screen, two answers, and the wrong one was the one that found the
     > player.
     >
-    > **Both producers now call `SourceForecast.is_under_kept`, the herd card's own gate**, which reads
+    > **Both producers now call `SourceForecast.is_under_kept`, the herd rows' own gate**, which reads
     > the sim's published `upkeepShortfall` — the same number the decay and the shed act on. One
     > function, both surfaces. The roster threading below went with the crew reads.
     >
@@ -283,7 +283,7 @@ paths:
     `round(biomass / carrying_capacity × 100)` off the herd dict. Sorted collapsing first, then N
     ascending; capped at `ATTENTION_HERD_THINNING_MAX_ROWS` with a `"+N more herds thinning"`
     overflow row. **Jump → the herd** (`_alerted_herd_at` → `BandPanelController.focus_labor_source`,
-    so the hunt row/drawer opens). Icon `▽`. ui_preview `turn_orb_herd_thinning` (negative controls: a
+    so the herd is the picked thing). Icon `▽`. ui_preview `turn_orb_herd_thinning` (negative controls: a
     stressed herd nobody of ours hunts, a healthy hunted herd and a corralled herd raise no row).
 
   The fourth (`_awaiting_orders_attention`) runs over the **EXPEDITIONS** split out of that loop:
@@ -300,7 +300,7 @@ paths:
     even the aggregate row is actionable, not a dead `Open ▸` stub). **Its Jump reuses the Band
     panel's expedition-row path**: `AttentionController.on_turn_orb_focus` resolves an awaiting expedition
     standing on the jumped-to tile (`_awaiting_expedition_at`) and routes through
-    `BandPanelController.select_expedition` (recenter + pin that exact expedition so its drawer opens),
+    `BandPanelController.select_expedition` (recenter + pin that exact expedition, which the bottom panel then shows),
     falling back to the plain `alert_focus_requested` recenter for the band-located producers.
 
   A sixth producer is snapshot-driven rather than band-derived:

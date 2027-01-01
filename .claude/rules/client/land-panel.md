@@ -6,6 +6,7 @@ paths:
   - "clients/godot_thin_client/src/scripts/ui/hud/hud_land_panel_vocab.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/Job*.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/BigView.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/AboutData.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/hud_job_vocab.gd"
   - "clients/godot_thin_client/tools/ui_preview/chapters/land_panel.gd"
   - "clients/godot_thin_client/src/scripts/ui/LookStyle.gd"
@@ -110,8 +111,7 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
 
 The panel stands whenever a hex is selected and `panel_allowed()`. The **left card** (the Tile card, in
 the layout's `sheet` rect) stands only while a verb's form is open, and holds the form under the sending
-band's name. `Hud.set_detail_card_open` still opens it to be read in full; no door of the player's calls it,
-and only harness chapters do.
+band's name. It holds nothing else.
 
 Pressing the heading opens the **big view of what is picked** (`JobController` subject `about`); `N more`
 opens it at `Here`. The panel under it stays the picked thing's own. A new pick, the heading, `✕` and Esc

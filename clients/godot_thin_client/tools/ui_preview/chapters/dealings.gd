@@ -15,6 +15,7 @@ extends RefCounted
 ## and be spelled into a line the server's parser refuses.
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
+const Readout := preload("res://tools/ui_preview/readouts.gd")
 const EXPECTED_CHECKPOINTS := 242
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -846,12 +847,9 @@ func _answer_sheet_states(panel: BandCityPanel) -> void:
 
 func _trade_sheet_states(panel: BandCityPanel) -> void:
 	panel.set_active_tab(BandCityPanel.ZONE_PARTIES)
-	h._hud.show_unit_selection(_home_band())
+	_show_home()
 	await h._settle()
-	var trade_btn := _verb_button(HudComposeVocab.VERB_TRADE)
-	h._assert_hud("trade: the drawer offers the Trade verb", trade_btn != null)
-	if trade_btn != null:
-		trade_btn.emit_signal("pressed")
+	h._assert_hud("trade: the panel offers the Trade verb", Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE))
 	await h._settle()
 	var modes := _choice_buttons()
 	h._assert_hud("trade: the sheet offers Gift, Offer and Propose, in that order",
@@ -894,9 +892,7 @@ func _trade_sheet_states(panel: BandCityPanel) -> void:
 			not gift_line.ends_with(" offer") and gift_line == line.trim_suffix(" offer"))
 
 	# ---- the PROPOSE mode, on the destination the sim published a standing link to ----------------------
-	trade_btn = _verb_button(HudComposeVocab.VERB_TRADE)
-	if trade_btn != null:
-		trade_btn.emit_signal("pressed")
+	Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await h._settle()
 	h._hud.notify_targeting_click(_tile_info(BRACK_SEEN))
 	await h._settle()
@@ -947,9 +943,7 @@ func _trade_sheet_states(panel: BandCityPanel) -> void:
 			MAIN_SCRIPT.cargo_wire_text(MAIN_SCRIPT.cargo_wire_amount(2.0))]
 		h._assert_hud("trade: …`%s` (got `%s`)" % [expected, line], line == expected)
 	# The link going away drops the mode back to a gift rather than leaving a mode it cannot send.
-	trade_btn = _verb_button(HudComposeVocab.VERB_TRADE)
-	if trade_btn != null:
-		trade_btn.emit_signal("pressed")
+	Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await h._settle()
 	h._hud.notify_targeting_click(_tile_info(BRACK_SEEN))
 	await h._settle()
@@ -968,12 +962,9 @@ func _trade_sheet_states(panel: BandCityPanel) -> void:
 # ---- (d) THE SCOUT SHEET -------------------------------------------------------------------------
 
 func _scout_sheet_states(panel: BandCityPanel) -> void:
-	h._hud.show_unit_selection(_home_band())
+	_show_home()
 	await h._settle()
-	var scout_btn := _verb_button(HudComposeVocab.VERB_SCOUT)
-	h._assert_hud("scout: the drawer offers the Scout verb", scout_btn != null)
-	if scout_btn != null:
-		scout_btn.emit_signal("pressed")
+	h._assert_hud("scout: the panel offers the Scout verb", Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_SCOUT))
 	await h._settle()
 	var orders := _choice_buttons()
 	h._assert_hud("scout: the sheet offers Keep, Give and Offer, with Keep the default",
@@ -1356,19 +1347,11 @@ func _has(text: String, needle: String) -> bool:
 func _form() -> Control:
 	return Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) as Control
 
-func _verb_button(verb_id: StringName) -> Button:
-	return _find_verb_button(h._hud.allocation_panel, verb_id)
-
-func _find_verb_button(root: Node, verb_id: StringName) -> Button:
-	if root == null:
-		return null
-	if root is Button and StringName((root as Button).get_meta(HudWidgets.VERB_BUTTON_META, &"")) == verb_id:
-		return root as Button
-	for child in root.get_children():
-		var found := _find_verb_button(child, verb_id)
-		if found != null:
-			return found
-	return null
+## Our home band picked on its hex, as a map click does: the panel that carries its verbs stands only on one.
+func _show_home() -> void:
+	var band := _home_band()
+	band["tile_info"] = _tile_info(HOME_TILE)
+	h._hud.show_unit_selection(band)
 
 func _tile_info(tile: Vector2i) -> Dictionary:
 	return {"x": tile.x, "y": tile.y, "visibility_state": "active"}

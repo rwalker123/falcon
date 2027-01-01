@@ -172,32 +172,6 @@ const OCCUPANTS_HUNT_LOCAL_WORKERS := 4
 # *"the quick-hunt axis guard's herd, and idle workers for the shortcut to have something to send."*
 # The map's double-click quick-hunt is gone; see the retirement note where states 5 / 5a stood.
 
-## How many Buttons under `root` wear this face — the "is the same order offered twice?" test.
-## The verb-row ids under `root`, in tree order — read off `HudWidgets.VERB_BUTTON_META`, never off a
-## face (a verb's face is art or a glyph).
-func _verb_ids(root: Node) -> Array[StringName]:
-	var ids: Array[StringName] = []
-	if root == null:
-		return ids
-	if root is Button and (root as Button).has_meta(HudWidgets.VERB_BUTTON_META):
-		ids.append(StringName((root as Button).get_meta(HudWidgets.VERB_BUTTON_META)))
-	for child in root.get_children():
-		ids.append_array(_verb_ids(child))
-	return ids
-
-## The verb-row button for `verb_id` under `root`, or `null`.
-func _verb_button(root: Node, verb_id: StringName) -> Button:
-	if root == null:
-		return null
-	if root is Button and StringName((root as Button).get_meta(
-			HudWidgets.VERB_BUTTON_META, &"")) == verb_id:
-		return root as Button
-	for child in root.get_children():
-		var found := _verb_button(child, verb_id)
-		if found != null:
-			return found
-	return null
-
 ## **THE STAND IS SILENT WHERE THE VERB IS UNAVAILABLE** (issue #464), asserted over the REAL line
 ## producer rather than a picture: a `Foraging` row that never rendered and one that rendered off the
 ## bottom of a scrolled drawer look identical in a PNG, and the claim being made is about which rows
@@ -442,18 +416,21 @@ func _assert_greyed_verbs_say_why(panel: BandCityPanel, roster: Array) -> void:
 		"target_y": 24, "floor": 0.5}]
 	h._hud._selectioncard.select_roster_occupant("unit", TILE_PANEL_MOVE_BAND_ENTITY)
 	h._hud._bandpanel.render_band(band)
+	h._hud.reapply_selection("unit", band)
 	await h._settle()
 	for verb_id in NO_IDLE_GREYED_VERBS:
 		var staffed_verb := HudComposeVocab.verb_for_id(verb_id)
-		var staffed_button := _verb_button(h._hud.allocation_panel, verb_id)
+		var staffed_button := Readout.panel_verb(h, String(HudComposeVocab.verb_for_id(verb_id)[HudComposeVocab.VERB_KEY_MISSION]))
 		h._assert_hud("a band whose hands are all on staffed rows keeps its %s verb enabled — \"%s\""
-				% [verb_id, staffed_button.tooltip_text if staffed_button != null else "<none>"],
-			staffed_button != null and not staffed_button.disabled
-				and staffed_button.tooltip_text == String(staffed_verb[HudComposeVocab.VERB_KEY_TOOLTIP]))
+				% [verb_id, staffed_button.get("reason", "<none>")],
+			bool(staffed_button.get("enabled", false))
+				and staffed_button["word"] == String(staffed_verb[HudComposeVocab.VERB_KEY_TOOLTIP]))
 	band["labor_assignments"] = [{"kind": HudConst.LABOR_KIND_WARRIOR, "workers": hands}]
 	h._hud._selectioncard.select_roster_occupant("unit", TILE_PANEL_MOVE_BAND_ENTITY)
-	# The panel shows the SAME band, so its action bar is asked the same gate as the drawer row.
+	# The Band panel shows the SAME band, so its action bar is asked the same gate; the bottom panel
+	# reads the selected unit, which a snapshot reapplies with the band's new rows.
 	h._hud._bandpanel.render_band(band)
+	h._hud.reapply_selection("unit", band)
 	await h._settle()
 	for verb_id in NO_IDLE_GREYED_VERBS:
 		var verb := HudComposeVocab.verb_for_id(verb_id)
@@ -461,10 +438,10 @@ func _assert_greyed_verbs_say_why(panel: BandCityPanel, roster: Array) -> void:
 				HudComposeVocab.VERB_BLOCKED_NO_IDLE_FORMAT
 					% String(verb[HudComposeVocab.VERB_KEY_ACTION])]),
 			String(verb[HudComposeVocab.VERB_KEY_TOOLTIP]))
-		var button := _verb_button(h._hud.allocation_panel, verb_id)
+		var button := Readout.panel_verb(h, String(HudComposeVocab.verb_for_id(verb_id)[HudComposeVocab.VERB_KEY_MISSION]))
 		h._assert_hud("a band with every hand on a player-set row has its %s verb greyed and its hover leads with why — \"%s\""
-				% [verb_id, button.tooltip_text if button != null else "<none>"],
-			button != null and button.disabled and button.tooltip_text == want)
+				% [verb_id, button.get("reason", "<none>")],
+			not bool(button.get("enabled", true)) and button["reason"] == want)
 		var bar_button: Variant = panel._action_buttons.get(verb_id)
 		h._assert_hud("…and the Band panel's %s face says the same — \"%s\"" % [verb_id,
 				(bar_button as Button).tooltip_text if bar_button is Button else "<none>"],
@@ -472,14 +449,11 @@ func _assert_greyed_verbs_say_why(panel: BandCityPanel, roster: Array) -> void:
 				and (bar_button as Button).tooltip_text == want)
 	for verb_id in NO_IDLE_LIVE_VERBS:
 		var verb := HudComposeVocab.verb_for_id(verb_id)
-		var button := _verb_button(h._hud.allocation_panel, verb_id)
+		var button := Readout.panel_verb(h, String(HudComposeVocab.verb_for_id(verb_id)[HudComposeVocab.VERB_KEY_MISSION]))
 		h._assert_hud("…while the live %s verb keeps its plain name — \"%s\""
-				% [verb_id, button.tooltip_text if button != null else "<none>"],
-			button != null and not button.disabled
-				and button.tooltip_text == String(verb[HudComposeVocab.VERB_KEY_TOOLTIP]))
-	# The panel reads the selected unit, which a snapshot reapplies with the band's new rows.
-	h._hud.reapply_selection("unit", band)
-	await h._settle()
+				% [verb_id, button.get("word", "<none>")],
+			bool(button.get("enabled", false))
+				and button["word"] == String(verb[HudComposeVocab.VERB_KEY_TOOLTIP]))
 	var scout := _panel_scout()
 	var shown := ""
 	if scout != null:
@@ -1233,9 +1207,9 @@ func run(harness) -> void:
 	# `%AllocationPanel` with the band's zones stacked flat, and the band's verb row under them. The
 	# row must be there exactly ONCE, with the four verbs in order: none offered strands the band, and
 	# two would offer every order twice.
-	h._assert_hud("the no-panel fallback shows ONE verb row — the four verbs, in order (%s)"
-			% str(_verb_ids(h._hud.allocation_panel)),
-		_verb_ids(h._hud.allocation_panel) == EXPECTED_VERB_IDS)
+	h._assert_hud("a hex with a band of ours offers the four verbs once, in order (%s)"
+			% str(Readout.verb_ids(h)),
+		Readout.verb_ids(h) == EXPECTED_VERB_IDS)
 
 	# tile_panel_no_flash — THE FLASH-MECHANISM GUARD (docs/plan_hud_decomposition.md §2a). The
 	# tile-inspector "flash" on every turn-advance was `_render_selection_panel` UNCONDITIONALLY
@@ -1610,17 +1584,14 @@ func run(harness) -> void:
 
 	# THE VERB ROW (§18, issue #529): the docked drawer offers the SAME four verbs the Band panel's
 	# action bar does, in the same order.
-	h._assert_hud("the player-band drawer's verb row carries the four verbs, in order (%s)"
-			% str(_verb_ids(h._hud.allocation_panel)),
-		_verb_ids(h._hud.allocation_panel) == EXPECTED_VERB_IDS)
+	h._assert_hud("the panel offers the four band verbs, in order (%s)"
+			% str(Readout.verb_ids(h)),
+		Readout.verb_ids(h) == EXPECTED_VERB_IDS)
 	# THE MOVE ASSERTION. Driven through the row's REAL button — calling `_targeting.begin_move_band`
 	# directly would assert the resolver, not the wiring — and the pending move must name the band
 	# SELECTED IN THE LIST (302), never the faction default (`_player_band`, 301), which is what a naive
 	# wiring resolves to on a crowded hex.
-	var tile_panel_move_btn: Button = _verb_button(h._hud.allocation_panel, HudComposeVocab.VERB_MOVE)
-	h._assert_hud("the player-band drawer offers Move", tile_panel_move_btn != null)
-	if tile_panel_move_btn != null:
-		tile_panel_move_btn.emit_signal("pressed")
+	h._assert_hud("the panel offers Move", Readout.press_verb(h, HudComposeVocab.VERB_MISSION_MOVE))
 	await h._settle()
 	h._assert_hud("Move enters move-band targeting", h._hud.is_targeting_active())
 	h._assert_hud("…targeting the band SELECTED IN THE LIST, not the faction default",

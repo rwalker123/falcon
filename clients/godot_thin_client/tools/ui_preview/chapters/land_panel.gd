@@ -1054,8 +1054,6 @@ func _card_leftovers() -> Array:
 		var control := node as Control
 		if not control.is_visible_in_tree():
 			continue
-		if control.has_meta(HudWidgets.VERB_BUTTON_META):
-			found.append("verb %s" % control.get_meta(HudWidgets.VERB_BUTTON_META))
 		if control is WarnHexMark:
 			found.append("hexagon")
 		for mark: String in ["dot", "row_icon", "glyph_label"]:

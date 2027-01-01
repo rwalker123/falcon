@@ -112,7 +112,7 @@ is rebuilt on every keystroke — have no reliable lifecycle hooks to hang a sta
 predicate cannot go out of balance, because it is recomputed from the world every frame; and being
 pure is what lets the whole policy be enumerated without standing up a scene.
 
-**Targeting, the compose sheet and the work inspector are NOT owners.** They permit map motion
+**Targeting, a job and the work inspector are NOT owners.** They permit map motion
 because you pan while choosing a target. That is reasonable and was left alone.
 
 **The modal-menu flag is PUSHED, not discovered.** The overlay is `Main`'s `$PauseLayer`, so

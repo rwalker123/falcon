@@ -2489,7 +2489,7 @@ func _blocked_herd_frames() -> void:
 	h._show_herd(boar)
 	await h._settle()
 	await h._save("herd_blocked_escapement")
-	var escapement_card: String = h._hud.occupant_detail.get_parsed_text()
+	var escapement_card: String = Readout.picked_text(h)
 	h._assert_hud("a blocked herd's card states the escapement cause with its numbers",
 		escapement_card.contains(ESCAPEMENT_BOAR_SENTENCE))
 
@@ -2499,7 +2499,7 @@ func _blocked_herd_frames() -> void:
 	h._show_herd(boar)
 	await h._settle()
 	await h._save("herd_blocked_predators")
-	var predators_card: String = h._hud.occupant_detail.get_parsed_text()
+	var predators_card: String = Readout.picked_text(h)
 	h._assert_hud("…and a herd whose growth a wolf pack ate says so, naming the pack and the same numbers",
 		predators_card.contains(PREDATORS_NAMED_SENTENCE) and not predators_card.contains("Builds only while"))
 

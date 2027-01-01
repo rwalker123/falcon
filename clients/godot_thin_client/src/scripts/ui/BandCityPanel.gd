@@ -3014,9 +3014,7 @@ func _apply_action_pip(button: Button, count: int) -> void:
 ## UNTINTED, for the same reason the quarry picker is: `apply_button` sets no `icon_*_color` and the
 ## stock theme's is opaque white, so the mark renders in its authored two-tone fill.
 ##
-## **PUBLIC AND `static`** because the tile panel's band drawer builds its verb row from it
-## (`SubjectDrawerController`): the drawer's row and this panel's action bar offer the same verbs, so
-## they wear the same face — and the no-dock host has no panel instance to ask.
+## **PUBLIC AND `static`** because `ProductionStrip` builds its buttons with it.
 static func make_icon_button(glyph: String, tooltip: String, sprite: Texture2D = null) -> Button:
 	var btn := Button.new()
 	if sprite != null:

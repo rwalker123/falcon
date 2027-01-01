@@ -831,8 +831,8 @@ const STATION_SEND_ALREADY_REASON := "Your people are already posted with them."
 # =====================================================================================
 
 ## **THE ONE SOURCE OF TRUTH FOR WHAT A BAND CAN BE TOLD TO DO.** The Band panel registers every entry
-## on its action bar (`BandPanelController.register_band_verbs`) and the tile panel's band drawer
-## builds its verb row from the same entries (`SubjectDrawerController`), with the same `enabled`
+## on its action bar (`BandPanelController.register_band_verbs`) and the bottom panel
+## builds its verbs from the same entries (`LandPanelController`), with the same `enabled`
 ## predicate and the same dispatch (`BandPanelController.verb_enabled` / `dispatch_verb`). A verb
 ## added here appears on both; a verb that lived in one list only would be the drift this exists to
 ## end. Hunting is deliberately NOT one: it stays on the herd tile's own `Assign ▸` flow.

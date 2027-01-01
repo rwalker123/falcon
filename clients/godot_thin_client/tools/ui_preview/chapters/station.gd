@@ -268,7 +268,7 @@ func run(harness) -> void:
 	h._hud.show_unit_selection(_party_stationed())
 	await h._settle()
 	await h._save("station_party_detail")
-	var party_text: String = h._hud.occupant_detail.text
+	var party_text: String = Readout.picked_text(h)
 	h._assert_hud("station: the party's detail names its host and mission",
 		Readout.detail_excerpt(party_text, HudExpeditionVocab.STATION_HOST_ROW).contains(
 			STATIONED_NAME)

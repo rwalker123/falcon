@@ -111,8 +111,8 @@ const POSITION_ROW := "Position:"
 const BAND_PANEL_POINTER_TEXT := "Labor allocation is in the Band / City panel."
 
 # …but a band's ORDERS are map actions, and the player is already on the map with this hex open, so
-# the band's verb row stays in the drawer beside the pointer (§18). Its verbs are the Band/City panel's
-# own (`HudComposeVocab.BAND_VERBS`) — one order, one name, on both surfaces.
+# the bottom panel offers the band's verbs. They are the Band/City panel's own
+# (`HudComposeVocab.BAND_VERBS`) — one order, one name, on both surfaces.
 
 # **THE CREW MARK — `⚒`, ONE SPELLING FOR "THIS MANY PEOPLE WORK THIS SOURCE"** (issue #650).
 # It is the map badge's own mark (`BandOverlayRenderer.BADGE_CREW_GLYPH` reads it from here) and now

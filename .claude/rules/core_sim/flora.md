@@ -120,10 +120,8 @@ forage exactly as it does for overhunting. *Sim-only — the client already rend
   reader (`checkpoints.md`), and the `ForageState` record plus `ForageRegistry::{from_states,
   update_from_states}` followed it, having nothing left to decode. Never wired to the FlatBuffers
   client stream.
-- **Companion client slice:** the sim side of the forage policy axis (§0-iii) is complete — the
-  client `%ForageAssignControls` policy picker (mirroring `%HerdAssignControls`) that emits the
-  policy in the `assign_labor forage` command is a **client-dev follow-up**. A client patch-ecology
-  readout (thriving/stressed/collapsing on the map/tile, like herds) is a possible later slice.
+- **The client half** is a patch's job (`.claude/rules/client/land-panel.md` → "A patch's job"), which
+  composes the `assign_labor forage` command.
 
 ### The Flora Roster (F1) — what a tile's capacity is MADE OF
 
@@ -689,26 +687,26 @@ becomes a real decision beside **how hard do I press** (the harvest floor).
   as `f32`"*, and a third would be indistinguishable from the commit species. On the wire it is
   `AssignLaborCommand.take_species` (proto field 12, append-only).
 - **Wire (append-only):** `LaborAssignment.takeSpecies:[string]` — the selection itself, so it
-  round-trips (a compose sheet reopened on the row has no other way to show what the crew was sent
+  round-trips (a job reopened on the row has no other way to show what the crew was sent
   for), **empty = the whole basket**; and `ForagePatchState.compositionStandingBiomass:[float]`, the
   biomass each `composition` entry accounts for (`share × biomass`), **index-aligned** with it, so a
-  crop chip can read `70% (63)` without holding any capacity arithmetic.
+  plant row can read `70% (63)` without holding any capacity arithmetic.
   > **The standing biomass rides the PATCH ROW rather than `FloraShareInfo`, and the reason is the
   > memo.** A composition entry is a pure function of ground and config, derived once per tile per
   > world and shared by refcount (`snapshot/flora_quotes.rs`); a standing biomass moves every turn, so
   > putting it there would rebuild — and deep-copy two `String`s per named plant of — every patch's
   > basket every turn. Every per-entry vector comes out of **one call** (`patch_composition_info`
   > returns a `PublishedBasket`), so no later edit can leave them describing different baskets.
-- **THE SHEET MUST BE ABLE TO PRICE A NARROWING BEFORE COMMITTING TO IT** —
+- **THE JOB MUST BE ABLE TO PRICE A NARROWING BEFORE COMMITTING TO IT** —
   `ForagePatchState.compositionProvisionsPerBiomass` / `compositionFodderPerBiomass`, the same
   index-aligned shape, from `forage::patch_species_rates` (the scalar twin of
   `patch_material_yields`: the patch's basket at its **standing** rung, the favored crop's
   interpolated gain on its own term, **not** scaled by share).
-  > **`provisionsPerBiomass` is the BASKET AVERAGE, so it cannot answer a crop chip.** Without the
-  > per-species pair a compose sheet's forecast sits still while the player ticks plants and quotes
+  > **`provisionsPerBiomass` is the BASKET AVERAGE, so it cannot answer a plant row.** Without the
+  > per-species pair a job's forecast sits still while the player ticks plants and quotes
   > live when they drag the worker dial — and *a readout that is live for one control and inert for
-  > the other is worse than one that is inert for both*: it teaches that toggling chips is free, when
-  > it is the entire decision. A sheet composes
+  > the other is worse than one that is inert for both*: it teaches that toggling plants is free, when
+  > it is the entire decision. A job composes
   > `available = max(0, B − floor·K) × Σ_S share` and `rate = Σ_S share × rate ÷ Σ_S share`, which is
   > `materialPerBiomass` / `perWorkerMaterial`'s existing contract at finer grain — the same three
   > rules: never summed by the sim, **empty is "no row" not zero**, key always present. A forecast
@@ -728,7 +726,7 @@ becomes a real decision beside **how hard do I press** (the harvest floor).
   > `[MaterialPayoff]` (FlatBuffers has no vector-of-vectors; that is plumbing, not a model). Off the
   > same `patch_species_rates` seam, so all three accounts come from one basket at one rung.
   >
-  > **Without it the motivating example is the one thing the sheet cannot answer.** Baskets are made
+  > **Without it the motivating example is the one thing the job cannot answer.** Baskets are made
   > of **fibre** and baskets are what let a gatherer carry more food, so *"tick cotton, see how much
   > fibre"* is the first thing a player tries — and `materialPerBiomass` beside it is basket-averaged.
   > The scalar accounts were priced and the account the argument rested on was not.
@@ -736,7 +734,7 @@ becomes a real decision beside **how hard do I press** (the harvest floor).
   > **The three rules bind harder here than for a scalar.** Rows merge by material id **within one
   > plant and stop there**: a characteristic reading belongs to the batch a take creates, and
   > averaging two species' would invent a plant that is not growing there — so the sim never sums
-  > across species and the *sheet's* weighted mean is a **rate**, not a merged reading. **Empty rows
+  > across species and the *job's* weighted mean is a **rate**, not a merged reading. **Empty rows
   > are "no row", never zero** (a grain pays no material; a `0` row would read as a crop that pays
   > badly), and every entry is present, empty rows and all.
   >
@@ -759,21 +757,20 @@ becomes a real decision beside **how hard do I press** (the harvest floor).
   reads 1 against the whole basket's 2, off the **encoded envelope**; and one selection publishes one
   key order however it was typed, duplicates included. The codec's own half is
   `sim_schema::the_selective_gathers_selection_and_standing_biomass_survive_the_wire`.
-- **Client:** nothing renders either field yet — the chips, the picker and the sheet's per-species
-  availability are the client pass.
+- **Client:** a patch's job states each plant's part of the take (`JobModelGather`).
 
 ### A WILD gather's material rate is on the wire too — the rung-1 half (arc #527)
 
 The crop picker's quotes above answer *a commitment* at rungs 2 and 3. **Rung 1 had nothing**, and
 the retired `ForagePatchState.tradePerBiomass` had no replacement — so a tile whose realized
-basket is 32% cotton and 26% tobacco composed a forage sheet reading `0.24 → 0.18 FOOD · — FODDER`
+basket is 32% cotton and 26% tobacco composed a forage forecast reading `0.24 → 0.18 FOOD · — FODDER`
 while the turn banked its fibre and leaf. The sim credited them correctly the whole time
 (`systems/labor.rs`, decomposed per species); the wire had nowhere to say so.
 
 | Field | Answers |
 |---|---|
 | `ForagePatchState.materialPerBiomass` | what **one unit of this patch's biomass** is made of — the twin of `provisionsPerBiomass`, so it composes at **any** floor: `ceiling(floor) = max(0, B − floor·K) × rate` |
-| `ForagePatchState.perWorkerMaterial` | what **one gatherer** brings home per turn — the twin of `perWorkerYield`, so a sheet clamps `min(workers × rate, ceiling)` per material. **Folds in the tile's seasonal weight**, so it is honestly **empty in a dead season** |
+| `ForagePatchState.perWorkerMaterial` | what **one gatherer** brings home per turn — the twin of `perWorkerYield`, so a job clamps `min(workers × rate, ceiling)` per material. **Folds in the tile's seasonal weight**, so it is honestly **empty in a dead season** |
 
 Both `[MaterialPayoff]`, the same table the picker and the herd rates use. Same three contracts:
 **never summed**, **empty is "no row" not zero**, **key always present**.
@@ -800,8 +797,8 @@ rate passes a single-species fixture and is off by 10× here).
 the real map, that every source's rate is *published* and that a patch never publishes one material
 twice — a rate derived right and written nowhere looks exactly like the retired field's absence. **It
 covers `perWorkerMaterial` on both webs too**, as `materialPerBiomass × perWorkerBiomass`: that is
-the field the compose sheet clamps with, so a codec that dropped it would zero every material row on
-the sheet with the suite green. The plant twin carries the **dead-season** half — a patch whose
+the field the job clamps with, so a codec that dropped it would zero every material row on
+the job with the suite green. The plant twin carries the **dead-season** half — a patch whose
 `perWorkerBiomass` is `0` publishes an **empty** per-worker vector, "no row" rather than a column of
 zeros.
 

@@ -82,7 +82,7 @@ placement and the height fit cannot disagree about how much room there is.
 
 **WHICH PART of that rect is the ceiling is decided by where the card will SIT, and the caller
 declares it with `centred_in_room`.** A card pinned where it is and growing downward (the
-compose sheets, the fork card) may use only what lies below its own top edge — a fit that took
+popup cards, the fork card) may use only what lies below its own top edge — a fit that took
 the whole room would run it off the bottom with its internal scroll left disabled. A card the
 caller CENTRES once the fit is done is nowhere in particular at fit time, so it may use the
 room's whole height, and it is measured **without being moved**: the ceiling comes off the room
@@ -119,7 +119,7 @@ WRITTEN INTO, and the two cases split on the pointer rather than on the pixels: 
 `MOUSE_FILTER_STOP` by design (it eats its own clicks so the map beneath does not get them), so a
 modal sheet drawn under it is not merely obscured — every control under the bar's rect is
 **unreachable**, including the `✕` that would put the sheet away. Reported from play with screenshots
-on a compose sheet.
+on a popup card.
 
 **So a modal write surface takes a CanvasLayer above the overlay's**, and the ladder is stated in
 `HudLayer.COMPOSE_LAYER_INDEX` as the relation rather than as its value —
@@ -243,7 +243,7 @@ vertical band with the RIGHT DOCK** where it used to share one with the readouts
 claims moved with it, not away.
 
 **A bar whose edge tracked a MEASURED width is the flicker rule again**: it would
-jump when the player selects a tile and the selection card appears, or when a
+jump when the player selects a tile and the left card appears, or when a
 metric gains a digit — and worse than on the band panel, since an event arrives
 every turn. `ui_preview` asserts the live rects never exceed the authored numbers,
 so a scene edit that outgrows a column fails loudly instead of the bar quietly
@@ -324,7 +324,7 @@ and `right_dock` in `_ready()`.
 
 **The current roster:** LEFT = Tile 10 · Stockpile 20. **The command feed card is
 gone** (issue #272): its events are the event dock's now (`event-dock.md`), `R` toggles
-that instead, and the left column is the selection card's again — which is what its
+that instead, and the left column is the left card's again — which is what its
 40%-of-dock `DockScrollFit` cap existed to protect in the first place.
 RIGHT = Victory 20 alone; a right dock with no card showing is hidden, taking no width and no mouse. **The Terrain Types card that held slot 30 is gone**, with `L`
 and `LegendController`: the map's legend rides the minimap picker's own popover now
@@ -343,7 +343,7 @@ spilling under a sideways scrollbar (which reads as unpolished for a game HUD).
 the scene (`HudLayer.tscn`); both docks use `AUTO`, so a scrollbar appears only
 when the stack actually overflows.
 
-**Migration status:** `TilePanel` (the one selection card) and
+**Migration status:** `TilePanel` (the left card) and
 `TerrainLegendPanel` are now `PanelCard`s (the last two dropped the bespoke
 `AutoSizingPanel` height math and the legend's absolute `PRESET_TOP_RIGHT`
 positioning that used to overlap the Victory panel). `StockpilePanel` and

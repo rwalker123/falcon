@@ -93,7 +93,7 @@ The Work zone: a Bands section, then Shared works.
   inspector is not mounted on the tribe page.
 - Shared works: one row per `tribe_works` entry: branch label and `(x, y)`; the target rung (or the standing one when
   `target_rung` is empty); the workers on it, `N of M workers` where `M` is what the work wants now (`TribePage.work_wants`: the build's
-  `builders_cap` while it builds, else `upkeep_workers_needed`, as the tile card reads them) and a bare `N workers` where
+  `builders_cap` while it builds, else `upkeep_workers_needed`, as the land's rows read them) and a bare `N workers` where
   the wire has no such figure. The work is the tribe's, so the row never says whom it is handed to; its hover lists each
   band that sends workers, `Greyfen 3` per line (`TribePage.senders_of`, read off each member's own `for_tribe` labor
   row on the work's tile - a `roadwork` row for a `route` work, a `tile` row on the branch otherwise); a `✕ Stop`.
@@ -196,7 +196,7 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 - **The city page is `BandPanelController._city_page_id`**, the tribe page's twin keyed by `city_id` (a lone chiefed
   band is a city with no tribe behind it, so the key cannot be `tribe_id`). `render_city` and `render_tribe` share
   `_render_group_page`; `render_tribe` of a tribe whose bands are wards renders the city, so a caller holding a
-  `tribe_id` (the tile card's shared-works landing) lands on the right page. Every gate asks `_is_aggregate_page()`.
+  `tribe_id` (the shared-works landing) lands on the right page. Every gate asks `_is_aggregate_page()`.
 - **`TribePage` in city mode** (`city_mode`): the header is `<name> City` over `3 wards`
   (`HudFormat.city_subtitle`); the Tribe zone opens with ONE amber line while `city_failing_turns > 0`, `Failing: short of a
   granary · 14 turns left` (`TribePage.failing_text`: the `city_short_of` bits named in the row's own order and joined
@@ -251,12 +251,12 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 
 `TribePage._build_work_row` adds `Open` before `Stop` on a works row that has a store job (`work_page`, `on_open_page` wired in
 `BandPanelController._group_work_page`): a store of ours that stands, is being built or is falling in, and a finished monument; a
-road row is unchanged. `Open` opens the same job the tile card's line opens (`land-panel.md`, "A store's job"), and
+road row is unchanged. `Open` opens the same job the land's line opens (`land-panel.md`, "A store's job"), and
 `Stop` wears the job's hover (what is lost when nobody looks after it).
 
 ## Shared works: a press on the row only goes to its hex; `Open` opens
 
-A press on a works row outside its buttons ONLY goes to the hex (centre and select, so its tile card shows:
+A press on a works row outside its buttons ONLY goes to the hex (centre and select, so the bottom panel shows it:
 `focus_labor_source`) through `TribePage.on_go_to_work`, wired in `BandPanelController._group_work_page` (so the tribe, city and
 faction pages all do it). The row's hover is `Go to this tile.`
 (`HudTribeVocab.WORK_ROW_TIP`). **`Open` is the only thing that opens**: a store work wears `Open`

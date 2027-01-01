@@ -619,7 +619,7 @@ func _disarm_other_picks(keep: StringName) -> void:
 # ---- Move-band -----------------------------------------------------------------------------------
 
 ## Move-band: enter tile-targeting; the destination click emits move_band_requested. `band` is the
-## verb's own band where a surface names one (the Band panel's bar, the drawer's verb row); empty
+## verb's own band where a surface names one (the Band panel's bar, the bottom panel); empty
 ## falls back to `_resolve_assign_band` — the selected player band, else the panel band.
 func begin_move_band(band: Dictionary = {}) -> void:
 	# Targeting asks the player to click the map — a sheet floating over it is a trap (§15).

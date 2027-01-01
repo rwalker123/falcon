@@ -409,6 +409,33 @@ static func herd_door(h) -> Dictionary:
 static func press_panel(h, action: Dictionary) -> void:
 	(h._hud._landpanel as LandPanelController)._on_action(action, null)
 
+## The panel's band verb for `mission`, `{word, enabled, reason, action}`, `{}` where it offers none.
+static func panel_verb(h, mission: String) -> Dictionary:
+	for verb: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("verbs", []):
+		var action: Dictionary = verb.get("action", {})
+		if action.get(HudLandPanelVocab.ACTION, "") == HudLandPanelVocab.ACT_VERB \
+				and action.get("mission", "") == mission:
+			return verb
+	return {}
+
+## The registry ids of the band verbs the panel offers, in order.
+static func verb_ids(h) -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for verb: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("verbs", []):
+		var action: Dictionary = verb.get("action", {})
+		if action.get(HudLandPanelVocab.ACTION, "") == HudLandPanelVocab.ACT_VERB:
+			ids.append(StringName(HudComposeVocab.verb_for_mission(
+				String(action["mission"]))[HudComposeVocab.VERB_KEY_ID]))
+	return ids
+
+## Press the panel's verb as a click on it does; `false` where the panel offers none.
+static func press_verb(h, mission: String) -> bool:
+	var verb := panel_verb(h, mission)
+	if verb.is_empty():
+		return false
+	press_panel(h, verb["action"])
+	return true
+
 ## Every word a panel column carries on its face.
 static func panel_column_words(h, id: String) -> String:
 	var column := panel_column(h, id)
