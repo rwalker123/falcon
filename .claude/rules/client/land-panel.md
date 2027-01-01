@@ -33,7 +33,9 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/hud/hud_painting_vocab.gd` | Which painting each selection wears |
 | `ui/hud/LandPanelModel.gd` | What the panel says, as a plain Dictionary; column order |
 | `ui/hud/LandPanel.gd` | The view: painting, names, verbs, columns, the column pager, ✕ |
-| `ui/hud/LandPanelController.gd` | Gathers the selection's facts, answers presses, owns when the detail card shows |
+| `ui/hud/LandPanelController.gd` | Gathers the selection's facts, answers presses, owns when the left card shows |
+| `ui/hud/JobModelAbout.gd` | The big view of what is picked: every column written out, the card's lines as `name value` rows, plants, units, what is on the hex |
+| `ui/hud/AboutData.gd` | Reads what that view is written from off the drawer, the chips and the sighted armies |
 | `ui/hud/hud_land_panel_vocab.gd` | Every word and number of the panel |
 | `ui/hud/JobController.gd` | Which job is open and whether its big view is; gathers its facts and answers its presses |
 | `ui/hud/JobModel.gd` | What a job's panel and big view say, as plain Dictionaries (deposits, and the parts every job shares) |
@@ -104,10 +106,16 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
 
 ## The panel
 
-The panel stands whenever a hex is selected and `panel_allowed()`. The **detail card** (the Tile
-card, in the layout's `sheet` rect) shows only when the heading is pressed, or a verb that needs its
-form opens it (and then closes it when the form ends). Every fact of the card is in a column, in a
-column's tooltip, or in the card.
+The panel stands whenever a hex is selected and `panel_allowed()`. The **left card** (the Tile card, in
+the layout's `sheet` rect) stands only while a verb's form is open, and holds the form under the sending
+band's name. `Hud.set_detail_card_open` still opens it to be read in full; no door of the player's calls it,
+and only harness chapters do.
+
+Pressing the heading opens the **big view of what is picked** (`JobController` subject `about`); `N more`
+opens it at `Here`. The panel under it stays the picked thing's own. A new pick, the heading, `✕` and Esc
+close it. Every fact of the card is a column, written out there with its hover, or an `About` row. A card
+line nobody mapped shows as a row: only the keys in `ABOUT_HERD_SAID` and `AboutData`'s `said` list, and a
+value the columns already say, are left out.
 
 - **Presses reuse the card's own paths.** A name goes through the roster's selection, so the map's
   click cycle stays in step. A column name opens the same sheet or popup as the card's row, hung
@@ -149,8 +157,8 @@ column's tooltip, or in the card.
   again when `panel_allowed_changed` fires.
 - **The stepper sets the row's Max** through `BandPanelController.set_source_max`, and shows only
   where one band of the player's works the job and no chief runs it.
-- **A herd's phase goes unsaid only when thriving** under predators or in a starving pen, whose verb reads
-  `Send herders`. The Hunters / Herders hover carries the standing summary of the hunt.
+- **A stock that is thriving says so under its number** where the column has a free line, else on the
+  hover; a herd under predators or in a starving pen, whose verb reads `Send herders`, says it nowhere. The Hunters / Herders hover carries the standing summary of the hunt.
 - **A rival's strength has a bar only beside our own figure.**
 - **A column has one line under the figure.** A stepper takes the place of the bar and the note,
   and the note moves to the hover.

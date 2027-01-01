@@ -76,7 +76,7 @@ To make a swipe zoom, set **Swipe** to Zoom in **Options**. Option + swipe then 
 6. an open knowledge entry
 7. a screen or question on the stage: one step **Back** (see below)
 8. a job's big view, then the job
-9. the details card for a hex
+9. the large view of a hex, or a form at the left
 10. the panel for a hex
 11. otherwise, opens or closes the menu
 

@@ -71,6 +71,7 @@ const GROUND_SUB := "goes here next"
 const TAG_WATER := "water"
 const TAG_RIVER := "river"
 const TAG_TEMPERATURE_FORMAT := "%d°"
+const TAG_HEIGHT_FORMAT := "height %d"
 const PATCH_NAME_FALLBACK := "Forage"
 ## Every figure states its unit. A herd is counted in head; a work row says how many of its crew.
 const HERD_HEADS_FORMAT := "%d head"

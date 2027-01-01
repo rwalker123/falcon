@@ -231,3 +231,6 @@ const SEND_HERDERS := "Send herders"
 
 ## A state line too long for one line.
 const WRAPPED_NOTE_LINES := 2
+
+## How sure, written out where there are no pips to draw.
+const PIPS_WORDS := "%d of %d"

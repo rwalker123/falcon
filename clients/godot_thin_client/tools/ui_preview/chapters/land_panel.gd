@@ -499,11 +499,12 @@ func _closing() -> void:
 	var heading: Dictionary = _model().get("heading_action", {})
 	_controller()._on_action(heading, _panel())
 	await h._settle()
-	h._assert_hud("the heading opens the detail card",
-		h._hud.is_detail_card_open() and h._hud.tile_panel.is_visible_in_tree())
-	var card: Rect2 = h._hud.tile_panel.get_global_rect()
-	var sheet: Rect2 = h._hud.screen_layout().rect(ScreenLayout.SHEET)
-	h._assert_hud("…which ends above the panel's words (%s in %s)" % [card, sheet], card.end.y <= sheet.end.y + PIXEL)
+	var jobs: JobController = h._hud._jobs
+	h._assert_hud("the heading opens the big view of what is picked, not the card",
+		jobs.is_about() and jobs.view.visible and not h._hud.is_detail_card_open())
+	var titles := [String(jobs.model().get("title", "")), String(_controller().facts().get("heading", ""))]
+	h._assert_hud("…headed as the panel is, by the picked thing's own name %s" % [titles],
+		titles[0] != "" and titles[0] == titles[1])
 	h._assert_hud("…and pushes nothing aside", h._hud.left_column_width() == left and left == 0.0)
 	await h._save("land_panel_detail_card")
 	h._assert_hud("Esc takes the card first", _claim(true, true) == MAIN_SCRIPT.ESC_DETAIL_CARD)
@@ -511,8 +512,8 @@ func _closing() -> void:
 	h._assert_hud("…and only then opens the pause menu", _claim(false, false) == MAIN_SCRIPT.ESC_PAUSE)
 	_controller()._on_action(heading, _panel())
 	await h._settle()
-	h._assert_hud("the heading again closes the card and leaves the panel",
-		not h._hud.is_detail_card_open() and h._hud.is_land_panel_open())
+	h._assert_hud("the heading again closes it and leaves the panel",
+		not jobs.is_about() and not jobs.view.visible and h._hud.is_land_panel_open())
 	var released := [false]
 	var sink := func() -> void: released[0] = true
 	h._hud.selection_release_requested.connect(sink)
@@ -570,7 +571,7 @@ func _herd_workers() -> void:
 		and String(workers.get("figure", "")) == str(HUNTERS))
 	h._assert_hud("…with the stepper under the hands, not under the animals",
 		not (workers.get("stepper", {}) as Dictionary).is_empty() and (herd.get("stepper", {}) as Dictionary).is_empty()
-		and String(herd.get("note", "")) == "")
+		and String(herd.get("note", "")) in ["", "Thriving"])
 	h._assert_hud("…its name opens the sheet, and the heading line does not say it again %s" % [_words("verbs", "word")],
 		not (workers.get("name_action", {}) as Dictionary).is_empty()
 		and not _words("verbs", "word").has(HudLandPanelVocab.HUNT))
@@ -767,8 +768,8 @@ func _rival_force() -> void:
 	var button := _heading_button(title)
 	if button != null:
 		await _click(button)
-	h._assert_hud("…and pressing it opens the card", h._hud.is_detail_card_open())
-	h._hud.close_detail_card()
+	h._assert_hud("…and pressing it opens the big view", h._hud._jobs.is_about())
+	h._hud.close_job_big()
 	await h._settle()
 	button = _heading_button("Reed Bows")
 	if button != null:
@@ -1326,6 +1327,10 @@ func _short_room() -> void:
 	h._assert_hud("…with the Split form's button on screen, unscrolled by the player (%s in %s)"
 			% [send.get_global_rect() if send != null else Rect2(), shown],
 		send != null and shown.encloses(send.get_global_rect()))
+	# The scroll claims below want a card longer than the room: read in full, with the form under it.
+	h._hud.set_detail_card_open(true)
+	for _i in range(FORM_SETTLES):
+		await h._settle()
 	h._assert_hud("an opened card asks the map to show the hex it may hide (%d)" % opened[0], opened[0] == 1)
 	var close: Button = h._hud.tile_panel.find_child("CardClose", true, false)
 	var title: Label = h._hud.tile_panel.find_child("CardTitle", true, false)

@@ -3,12 +3,13 @@ extends RefCounted
 
 ## **The land panel's facts and presses.** Gathers what the hex and its lit subject hold (off the same data
 ## functions the detail card reads), hands them to `LandPanelModel`, draws the answer with `LandPanel`, and
-## turns a press back into the call today's button makes. It also owns the detail card's open state: the
-## card (`%TilePanel`) keeps its rows and controllers and shows only when asked for.
+## turns a press back into the call today's button makes. The card (`%TilePanel`) holds only an open verb's
+## form, and shows only while one stands.
 
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 const P = HudComposeVocab.BARE_FORECAST_PREFIX
 const FP = HudComposeVocab.FORAGE_FORECAST_PREFIX
+const HudJobVocabRef = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
 var view: LandPanel = null
 ## Set once both exist; a job draws through this panel.
@@ -16,9 +17,6 @@ var jobs: JobController = null
 
 var _page := 0
 var _page_hex := Vector2i(-1, -1)
-
-## Frames between a verb press and its form standing where it will.
-const FORM_SETTLE_FRAMES := 3
 
 var _hud: CanvasLayer = null
 var _layout: ScreenLayoutController = null
@@ -32,6 +30,7 @@ var _dcc: DrawerComposeController = null
 var _bandpanel: BandPanelController = null
 var _banddetail: BandDetailLines = null
 var _camp: CampStoryController = null
+var _about := AboutData.new()
 var _battles: BattleController = null
 var _targeting: TargetingController = null
 var _tile_panel: PanelCard = null
@@ -40,11 +39,6 @@ var _dock_bottom_margin := 0
 var _card_look: DetailCardLook = null
 var _item_names: Dictionary = {}
 
-var _card_open := false
-## The card was opened to hold a band verb's form, and closes when the form goes.
-var _card_from_verb := false
-## The verb whose form the open card has been scrolled to.
-var _form_shown := ""
 ## How many times the facts were read and the panel laid out; a harness reads both.
 var refresh_count := 0
 var place_count := 0
@@ -70,6 +64,7 @@ func setup(parts: Dictionary) -> void:
 	_camp = parts["camp"]
 	_battles = parts["battles"]
 	_targeting = parts["targeting"]
+	_about.setup(parts)
 	_tile_panel = parts["tile_panel"]
 	_dock = parts["dock"]
 	_dock_bottom_margin = _dock.get_theme_constant("margin_bottom")
@@ -91,7 +86,7 @@ func setup(parts: Dictionary) -> void:
 	_card_look.name = "DetailCardLook"
 	_hud.add_child(_card_look)
 	_card_look.setup(_tile_panel, _layout.glass())
-	_card_look.close_requested.connect(func() -> void: set_card_open(false))
+	_card_look.close_requested.connect(close_form)
 
 
 func set_item_names(names: Dictionary) -> void:
@@ -104,32 +99,53 @@ func is_panel_open() -> bool:
 	return view != null and view.visible
 
 
-func is_card_open() -> bool:
-	return _card_open and _tile_panel.visible
-
-
 func set_card_open(open: bool) -> void:
-	if _card_open == open:
+	if open == _drawer.reading:
 		return
-	_card_open = open
 	if not open:
-		_card_from_verb = false
-		# The heading closes the card and the verb's form standing in it, both.
-		if _bandpanel.has_pending_verb():
-			_bandpanel.close_verb_form()
-	_sync_card()
-	if open and not _selection.tile_info().is_empty():
-		_drawer.fit_subject_drawer(true)
+		close_form()
+		return
+	_drawer.reading = true
+	_rerender_card()
+	_drawer.fit_subject_drawer(true)
+
+
+func _rerender_card() -> void:
+	_drawer.render_subject_drawer()
 	refresh()
+
+
+func is_card_open() -> bool:
+	return _tile_panel.visible
+
+
+## The card's `✕` and Esc: the verb's form goes, and the card with it.
+func close_form() -> void:
+	var was_reading := _drawer.reading
+	_drawer.reading = false
+	if _bandpanel.has_pending_verb():
+		_bandpanel.close_verb_form()
+	if was_reading:
+		_rerender_card()
+	else:
+		refresh()
 
 
 ## `✕`: the panel and the card close and the hex is let go.
 func close_panel() -> void:
 	if jobs != null:
 		jobs.close()
-	_card_open = false
-	_card_from_verb = false
 	_hud.call("release_selection")
+
+
+## What the big view of what is picked is written from.
+func about_data() -> Dictionary:
+	return _about.gather(_facts, _names(_facts), _climate_words)
+
+
+## The panel's facts as last read.
+func facts() -> Dictionary:
+	return _facts
 
 
 func request_refresh() -> void:
@@ -149,13 +165,9 @@ func refresh() -> void:
 	_queued = false
 	if view == null:
 		return
-	if _card_from_verb and not _bandpanel.has_pending_verb():
-		_card_from_verb = false
-		_card_open = false
 	var open := not _selection.tile_info().is_empty()
 	_layout.set_panel_open(open)
 	_sync_card()
-	_follow_form()
 	refresh_count += 1
 	# The facts are read even while a stage screen hides the panel, so closing it never shows old ones.
 	if open:
@@ -165,7 +177,9 @@ func refresh() -> void:
 			_page_hex = hex
 			_page = 0
 		_facts = _gather()
-		if jobs != null and jobs.holds_selection():
+		if jobs != null and jobs.is_about():
+			jobs.show_about()
+		elif jobs != null and jobs.holds_selection():
 			# The ground's own heading, not the card's lit subject, names the hex in the job's quiet words.
 			var job_facts := jobs.panel_facts(_land_facts(_selection.tile_info()), _facts)
 			if not job_facts.is_empty():
@@ -178,8 +192,12 @@ func refresh() -> void:
 		if picked != _picked:
 			_picked = picked
 			_layout.close_map()
-		_card_look.set_heading(String(_facts.get("heading", "")),
-			V.HEX % [int(tile.get("x", -1)), int(tile.get("y", -1))])
+		var sender := _bandpanel.verb_band()
+		if _drawer.reading:
+			_card_look.set_heading(String(_facts.get("heading", "")),
+				V.HEX % [int(tile.get("x", -1)), int(tile.get("y", -1))])
+		else:
+			_card_look.set_heading(HudFormat.band_name(sender) if not sender.is_empty() else "", "")
 		_card_look.queue_dress()
 	_place()
 
@@ -204,10 +222,11 @@ func _place() -> void:
 
 ## The card stands in the layout's `sheet` rect, only while it is asked for.
 func _sync_card() -> void:
-	var shown := _card_open and _layout.panel_allowed() and not _selection.tile_info().is_empty()
+	var form := (_drawer.reading or _drawer.verb_form_shown()) and not _selection.tile_info().is_empty()
+	var shown := form and _layout.panel_allowed()
 	_tile_panel.visible = shown
 	_dock.visible = shown
-	_layout.set_card_shown(shown, _card_open and not _selection.tile_info().is_empty())
+	_layout.set_card_shown(shown, form)
 	if not shown:
 		return
 	var sheet := _layout.rect(ScreenLayout.SHEET)
@@ -225,37 +244,6 @@ func _sync_card() -> void:
 		_card_look.set_head_fade(0.0 if _layout.card_over_events() or _layout.events_rect().size.y <= 0.0
 			else GlassLayer.EVENTS_FOOT)
 	_dock.add_theme_constant_override("margin_bottom", margin)
-
-
-## A verb's form opens under the card's own facts, so a short card is scrolled down to it.
-func _follow_form() -> void:
-	var mission := _compose.verb_mission() if _card_open and _compose.has_verb() else ""
-	if mission == _form_shown:
-		return
-	_form_shown = mission
-	if mission != "":
-		_scroll_to_form()
-
-
-func _scroll_to_form() -> void:
-	# The form is laid out, and the card stood in its new rect, over the next frames.
-	for _frame in FORM_SETTLE_FRAMES:
-		await _tile_panel.get_tree().process_frame
-	# Only where the card has the whole room, whose head the heading and the list would otherwise fill.
-	if not _layout.card_fills():
-		return
-	var form: Control = null
-	for node: Node in _tile_panel.find_children("*", "Control", true, false):
-		if node.has_meta(HudWidgets.VERB_FORM_META) and (node as Control).is_visible_in_tree():
-			form = node as Control
-	var at: Node = form.get_parent() if form != null else null
-	# A snapshot may rebuild the form between two frames; the scroll stops there.
-	while at != null and is_instance_valid(form):
-		var scroll := at as ScrollContainer
-		if scroll != null:
-			scroll.scroll_vertical += int(form.global_position.y - scroll.global_position.y)
-			await _tile_panel.get_tree().process_frame
-		at = at.get_parent()
 
 
 # ---- facts --------------------------------------------------------------------
@@ -308,14 +296,20 @@ func _once(quiet: Array) -> Array:
 func _deadly_climate(tile: Dictionary, facts: Dictionary) -> Dictionary:
 	if String(facts.get("kind", "")) == V.KIND_UNEXPLORED:
 		return {}
+	var chip := _climate_chip(tile)
+	if chip.is_empty() or String(chip["tooltip"]) == "":
+		return {}
+	var words := String(chip["text"]).trim_prefix(HudSelectionVocab.CHIP_CLIMATE_LETHAL_PREFIX)
+	var said := _quiet(_climate_words(words), LookStyle.Tone.DANGER, String(chip["tooltip"]))
+	# Where the line is tight, the band alone is said and the reading goes to the hover.
+	said["short"] = String(said["text"]).get_slice(V.CLIMATE_JOIN, 0)
+	return said
+
+
+func _climate_chip(tile: Dictionary) -> Dictionary:
 	for chip: Dictionary in _card.chip_descriptors(tile):
-		if String(chip["key"]) != "climate" or String(chip["tooltip"]) == "":
-			continue
-		var words := String(chip["text"]).trim_prefix(HudSelectionVocab.CHIP_CLIMATE_LETHAL_PREFIX)
-		var said := _quiet(_climate_words(words), LookStyle.Tone.DANGER, String(chip["tooltip"]))
-		# Where the line is tight, the band alone is said and the reading goes to the hover.
-		said["short"] = String(said["text"]).get_slice(V.CLIMATE_JOIN, 0)
-		return said
+		if String(chip["key"]) == "climate":
+			return chip
 	return {}
 
 
@@ -444,6 +438,10 @@ func _land_facts(tile: Dictionary) -> Dictionary:
 	if int(tile.get("river_edges", 0)) != 0:
 		quiet.append(_quiet(V.BY_A_RIVER))
 	_people_quiet(quiet)
+	# Last, so it is the first to give way. A climate that kills already leads the line.
+	var mild := _climate_chip(tile)
+	if not mild.is_empty() and String(mild["tooltip"]) == "":
+		quiet.append(_quiet(_climate_words(String(mild["text"]))))
 	var columns: Array = []
 	var farmed := false
 	var quarried := false
@@ -661,7 +659,7 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 		door = {V.ACTION: V.ACT_DOOR, "meta": HudDisclosureVocab.door_meta(
 			HudDisclosureVocab.DOOR_KIND_FORAGE, _dcc.forage_subject_key(tile))}
 	var rung := RungQuotes.held(tile, FP)
-	return LandPanelModel.job_column({"id": "forage", "name": name,
+	return _with_phase(LandPanelModel.job_column({"id": "forage", "name": name,
 		"thing": V.THING_PATCH if rung.is_empty() else RungQuotes.name_of(rung).to_lower(),
 		"name_short": _plant_short_name(tile), "crew": crew, "stock": building,
 		"amount": _whole(float(tile.get("patch_biomass", 0.0))), "amount_side": V.OF % _whole(capacity),
@@ -669,7 +667,26 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 		"warn": _warn_word(tile, FP, rows),
 		"lost": _lost_turns(tile, FP), "kit_short": rows["kit_short"], "note": note,
 		"name_action": door, "stepper": rows["stepper"],
-		"tooltip": HudFormat.join_tooltip_lines(tip_lines)})
+		"tooltip": HudFormat.join_tooltip_lines(tip_lines)}), String(tile.get("patch_ecology_phase", "")))
+
+
+## A stock's phase under its number, quiet; in the hover where that line is taken.
+func _with_phase(column: Dictionary, phase: String) -> Dictionary:
+	var word := phase.strip_edges().to_lower()
+	if word == "":
+		return column
+	var said := _phase_word(word)
+	if String(column["note"]) == "" and (column["stepper"] as Dictionary).is_empty():
+		column["note"] = said
+		column["note_tone"] = LookStyle.Tone.QUIET
+	else:
+		column["tooltip"] = HudFormat.join_tooltip_lines([String(column["tooltip"]), said] as Array[String])
+	return column
+
+
+func _phase_word(phase: String) -> String:
+	return DetailFormat.ecology_phase_label(phase).trim_prefix("%s " % HudSelectionVocab.RUNG_HAZARD_GLYPH)
+
 
 ## The first of the plants alone, for a column too narrow for `_plant_name`.
 func _plant_short_name(tile: Dictionary) -> String:
@@ -834,7 +851,8 @@ func _road_columns(tile: Dictionary) -> Array:
 			keeper = _band_labor.band_label_for_id(HudRouteVocab.keeper_band_id_of(road))
 		var note := HudRouteVocab.progress_clause(road,
 			HudRouteVocab.is_queued(road, _band_labor.road_queue_tiles()))
-		var tip_lines: Array[String] = [HudRouteVocab.upkeep_value(road, keeper), HudRouteVocab.reverting_value(road)]
+		var tip_lines: Array[String] = [HudRouteVocab.bonus_tooltip(road), HudRouteVocab.upkeep_value(road, keeper),
+			HudRouteVocab.reverting_value(road)]
 		out.append(LandPanelModel.column("road:%d" % index,
 			HudRouteVocab.rung_label(HudRouteVocab.rung_of(road)), {
 				"side": side if side != "" else V.NAME_ROAD.to_lower(), "side_tone": tone, "note": note,
@@ -852,8 +870,9 @@ func _graze_column(tile: Dictionary, remembered: bool) -> Dictionary:
 	var shown := _whole(capacity)
 	if remembered:
 		return LandPanelModel.column("graze", V.NAME_GRAZING, {"figure": V.UP_TO % shown})
-	return LandPanelModel.column("graze", V.NAME_GRAZING, {
-		"figure": _whole(float(tile.get("graze_biomass", 0.0))), "side": V.OF % shown})
+	return _with_phase(LandPanelModel.column("graze", V.NAME_GRAZING, {
+		"figure": _whole(float(tile.get("graze_biomass", 0.0))), "side": V.OF % shown}),
+		String(tile.get("graze_ecology_phase", "")))
 
 
 # ---- bands, wards and parties -------------------------------------------------
@@ -1086,15 +1105,16 @@ func _herd_facts(selected: Dictionary) -> Dictionary:
 	var starving := RungQuotes.is_enclosed(herd) and PenStatus.is_starving(PenStatus.fed_fraction(herd))
 	if predator != "":
 		quiet.append(_quiet(V.EATING % _plural_species(predator), LookStyle.Tone.DANGER))
-	# Only a thriving herd goes unsaid: under predators, or with its feed in danger.
-	if phase != "" and not (phase == V.PHASE_THRIVING and (predator != "" or starving)):
+	var biomass := float(herd.get("biomass", 0.0))
+	# A thriving herd says so under its number, and not at all under predators or with its feed in danger.
+	var thriving := phase == V.PHASE_THRIVING
+	if phase != "" and not (thriving and (predator != "" or starving or biomass > 0.0)):
 		# Red only for a herd being lost.
 		var low := phase == V.PHASE_COLLAPSING
-		quiet.append(_quiet(DetailFormat.ecology_phase_label(phase).trim_prefix("⚠ ").to_lower(),
+		quiet.append(_quiet(_phase_word(phase).to_lower(),
 			LookStyle.Tone.DANGER if low else LookStyle.Tone.QUIET))
 	_people_quiet(quiet)
 	var columns: Array = []
-	var biomass := float(herd.get("biomass", 0.0))
 	var capacity := float(herd.get("carrying_capacity", 0.0))
 	var mass := float(herd.get("body_mass", 0.0))
 	var head := SourceForecast.animal_count(biomass, mass)
@@ -1112,6 +1132,8 @@ func _herd_facts(selected: Dictionary) -> Dictionary:
 			"side": V.LAND_FEEDS % HudArmyVocab.grouped(ceiling) if ceiling > 0 else "",
 			"side_short": V.LAND_FEEDS_SHORT % HudArmyVocab.grouped(ceiling) if ceiling > 0 else "",
 			"bar": LandPanelModel.bar(count, ceiling) if ceiling > 0 else {},
+			"note": _phase_word(phase) if thriving and predator == "" and not starving else "",
+			"note_tone": LookStyle.Tone.QUIET,
 			"rank": V.RANK_WORKED if not workers.is_empty() else LandPanelModel.work_rank(false, 0, true)}))
 	var gives := _herd_gives(herd)
 	# A herd our hands are on says what it gives; one nobody works, what it could.
@@ -1281,7 +1303,8 @@ func _on_action(action: Dictionary, source: Control) -> void:
 		return
 	match String(action.get(V.ACTION, "")):
 		V.ACT_MORE:
-			set_card_open(not _card_open if bool(action.get("toggle", false)) else true)
+			# The heading opens the big view; `N more` opens it at what is on the hex.
+			jobs.open_about("" if bool(action.get("toggle", false)) else HudJobVocabRef.SECTION_HERE)
 		V.ACT_SELECT:
 			_card.choose_name(String(action["kind"]), action.get("payload"))
 		V.ACT_PEOPLE:
@@ -1317,10 +1340,7 @@ func _press_verb(mission: String, band_entity: int) -> void:
 	if mission == HudComposeVocab.VERB_MISSION_MOVE:
 		_bandpanel.dispatch_verb(mission, band)
 		return
-	var was_open := _card_open
-	set_card_open(true)
 	_bandpanel.dispatch_verb(mission, band)
-	_card_from_verb = _card_from_verb or not was_open
 	refresh()
 
 

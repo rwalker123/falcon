@@ -76,6 +76,8 @@ var _subject_scroll: ScrollContainer = null
 var _left_dock_scroll: ScrollContainer = null
 
 # --- Owned state (moved off HudLayer, all drawer-only) ---
+## The card is open to be read (`Hud.set_detail_card_open`), not only for a verb's form.
+var reading := false
 # One drawer fit in flight at a time — see `fit_subject_drawer`.
 var _enemy_card: EnemyArmyCard = null
 var _force_card: ForceCard = null
@@ -197,6 +199,15 @@ func render_subject_drawer(from_selection: bool = false) -> void:
         _render_army_drawer()
     else:
         _render_occupant_drawer(from_selection)
+    # A FORM SHOWN TO THE PLAYER STANDS ALONE: the card's other content is read only by a harness that
+    # asks for it (`reading`); the player reads it in the bottom panel and the big view.
+    var alone := not reading and _verb_form_matches()
+    if alone:
+        for old: Control in [_tile_detail, _occupant_detail, _herd_assign_controls, _enemy_card, _force_card]:
+            if old != null and is_instance_valid(old):
+                old.visible = false
+        _clear_allocation_panel()
+    _selectioncard.set_form_only(alone)
     _mount_verb_form()
     # An OPEN compose sheet re-renders IN PLACE against the fresh subject. This is the SNAPSHOT path
     # (`reapply_selection` → here, every turn), and it must NOT close the sheet — closing would make
@@ -271,6 +282,36 @@ func _force_camp(members: Array, camp: Dictionary) -> Dictionary:
     return camp
 
 # ---- what the land panel reads off this drawer -----------------------------------------------------
+
+## The card's lines for what is picked, as the big view reads them: `{lines, plant_lines}`. `ctx` takes the
+## rows' hovers. A band of ours has none: its page is the band panel's.
+func about_lines(ctx: DetailFormat.Context) -> Dictionary:
+    var lines: Array[String] = []
+    var plant_lines: Array[String] = []
+    match _selection.subject():
+        HudSelectionState.SUBJECT_LAND:
+            var tile := _selection.tile_info()
+            lines = _tile_terrain_lines(tile, ctx)
+            plant_lines = DetailFormat.flora_composition_lines(tile.get("patch_composition", []),
+                String(tile.get("patch_committed_species", "")).strip_edges(),
+                float(tile.get("patch_biomass", 0.0)), _role_icon_px())
+        HudSelectionState.SUBJECT_HERD:
+            lines = _herd_lines(ctx)
+            # The heading's `Hunt` already says it can only be hunted.
+            if _drawercompose.herd_compose_available(_selection.herd()):
+                var hints := [DetailFormat.HUSBANDRY_WILD_HINT, DetailFormat.HUSBANDRY_WILD_PREDATOR_HINT]
+                lines.assign(lines.filter(func(line: String) -> bool: return not hints.has(line)))
+        HudSelectionState.SUBJECT_UNIT:
+            var unit := _selection.unit()
+            if bool(unit.get("is_expedition", false)) or not HudConst.is_player_unit(unit):
+                lines = _banddetail.unit_summary_lines(unit, _selectioncard.selected_terrain_label(), ctx)
+    return {"lines": lines, "plant_lines": plant_lines}
+
+
+## Is a verb's form standing in the card?
+func verb_form_shown() -> bool:
+    return _verb_form_matches()
+
 
 func live_working(working: Dictionary) -> Dictionary:
     return _live_working(working)
@@ -1630,30 +1671,7 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
     # band detail (the roster still lists it). Falls back to the legacy in-card drawer only when no
     # panel is injected (e.g. the HUD-only ui_preview harness).
     if is_player_band and _bandpanel.has_panel():
-        # **A SELECTION WINS; A PASSIVE RE-RENDER DOES NOT.** This branch re-asserts the selected band
-        # as the panel's subject on EVERY render, and the drawer is re-rendered for reasons that have
-        # nothing to do with the selection — a disclosure toggle re-renders its hosts so a caret can
-        # flip, and a snapshot restates the whole card every turn. So with a band selected, opening any
-        # faction row threw the page away and landed on that band. Reported from play; it is the second
-        # half of the same defect `_refresh_disclosure_hosts` carried, and it hid behind the first
-        # because both need a band SELECTED to show up.
-        #
-        # **A BARE "not on the faction page" GATE WAS TOO WIDE**, though, and that was the other half of
-        # the report: with the page up, clicking a player band's marker moved the map ring and rendered
-        # the pointer below while the panel went on showing the rollup, so only the cycler could leave
-        # the page. `from_selection` is what tells the two apart — the player picking an occupant is the
-        # explicit "make this the subject" act, and it wins exactly as the cycler's ▶ does.
-        # `render_band` clears the page flag itself, so nothing else is needed here.
-        #
-        # The panel is deliberately decoupled from the selection already ("selecting a herd or an empty
-        # tile leaves `panel_band` intact — the panel persists across selection changes"); this branch
-        # was the one exception, and the faction page is where that exception starts doing damage.
-        #
-        # **…AND A PENDING VERB HOLDS IT** (issue #529): while a verb is pending for the panel's band,
-        # another player band selected on the same hex must not replace the band the verb is FOR
-        # (`BandPanelController.holds_panel_subject`).
-        if (from_selection or not _bandpanel.is_faction_page()) and not _bandpanel.holds_panel_subject():
-            _bandpanel.render_band(_selection.unit())
+        _seat_band_panel(from_selection)
         if _herd_assign_controls != null:
             _herd_assign_controls.visible = false
         # The band's detail is the Band panel's and its orders are the bottom panel's, so the card adds
@@ -1673,26 +1691,7 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
             _band_labor.terrain_rating_at(int(_selection.unit().get("current_x", -1)),
                 int(_selection.unit().get("current_y", -1))) if _band_labor != null else "")
     elif not _selection.herd().is_empty():
-        # **NO KEEPER COUNT IS THREADED IN ANY MORE** (`docs/plan_standing_upkeep.md` §2.5). The
-        # drawer used to be handed the `maintain` crews summed across the player's bands; maintenance
-        # left the tile, so the herd's own published upkeep — its share of the band's husbandry pool —
-        # is the whole of what the keeping rows read, and the producer resolves it from the herd dict.
-        # **THE ONE LABOR FACT THE PURE PRODUCER CANNOT SEE IS THREADED IN**: a rung this faction has
-        # declared on the herd and put nobody on, which is what makes the Husbandry / Corral row
-        # render at a meter of zero instead of vanishing (`DetailFormat.BUILD_UNSTARTED_VALUE`).
-        # **AND THE BUILD CREW BESIDE IT** (`docs/plan_standing_upkeep.md` §4.6a): the wire's
-        # `BUILD_METER_HOLDS` is a crew treading water with a crew on it and a build parked on purpose
-        # without one, and the producer cannot see which from the herd dict alone.
-        # **AND THE CONTEXT GOES IN, for the rung rows' hovers** — the animal twin of the tile card's
-        # `⚠` row, whose remedy is that row's own `[hint=…]` since the `At risk:` row it used
-        # to hang under is retired.
-        lines = DetailFormat.herd_summary_lines(_selection.herd(), _band_labor.world_herds(),
-            _band_labor.unstaffed_build_hunt(String(_selection.herd().get("id", "")),
-                SourceForecast.build_crew_staffed(_selection.herd(), HudComposeVocab.BARE_FORECAST_PREFIX)),
-            SourceForecast.build_crew_staffed(_selection.herd(), HudComposeVocab.BARE_FORECAST_PREFIX), ctx,
-            _band_labor.working_floor_hunt(String(_selection.herd().get("id", ""))),
-            _band_labor.builder_label(RungQuotes.builder_band(_selection.herd())),
-            _band_labor.builder_label(int(_selection.herd().get("heading_for_band", HudConst.NO_BAND_ID))))
+        lines = _herd_lines(ctx)
     # The panel's `Hunt` already says it can only be hunted.
     if is_herd and _drawercompose.herd_compose_available(_selection.herd()):
         lines = lines.filter(func(line: String) -> bool:
@@ -1713,6 +1712,56 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
         _drawercompose.build_herd_drawer_actions(_selection.herd())
     elif _herd_assign_controls != null:
         _herd_assign_controls.visible = false
+
+## The selected player band becomes the band panel's subject.
+func _seat_band_panel(from_selection: bool) -> void:
+    # **A SELECTION WINS; A PASSIVE RE-RENDER DOES NOT.** This branch re-asserts the selected band
+    # as the panel's subject on EVERY render, and the drawer is re-rendered for reasons that have
+    # nothing to do with the selection — a disclosure toggle re-renders its hosts so a caret can
+    # flip, and a snapshot restates the whole card every turn. So with a band selected, opening any
+    # faction row threw the page away and landed on that band. Reported from play; it is the second
+    # half of the same defect `_refresh_disclosure_hosts` carried, and it hid behind the first
+    # because both need a band SELECTED to show up.
+    #
+    # **A BARE "not on the faction page" GATE WAS TOO WIDE**, though, and that was the other half of
+    # the report: with the page up, clicking a player band's marker moved the map ring and rendered
+    # the pointer below while the panel went on showing the rollup, so only the cycler could leave
+    # the page. `from_selection` is what tells the two apart — the player picking an occupant is the
+    # explicit "make this the subject" act, and it wins exactly as the cycler's ▶ does.
+    # `render_band` clears the page flag itself, so nothing else is needed here.
+    #
+    # The panel is deliberately decoupled from the selection already ("selecting a herd or an empty
+    # tile leaves `panel_band` intact — the panel persists across selection changes"); this branch
+    # was the one exception, and the faction page is where that exception starts doing damage.
+    #
+    # **…AND A PENDING VERB HOLDS IT** (issue #529): while a verb is pending for the panel's band,
+    # another player band selected on the same hex must not replace the band the verb is FOR
+    # (`BandPanelController.holds_panel_subject`).
+    if (from_selection or not _bandpanel.is_faction_page()) and not _bandpanel.holds_panel_subject():
+        _bandpanel.render_band(_selection.unit())
+
+## The selected herd's rows.
+func _herd_lines(ctx: DetailFormat.Context) -> Array[String]:
+    # **NO KEEPER COUNT IS THREADED IN ANY MORE** (`docs/plan_standing_upkeep.md` §2.5). The
+    # drawer used to be handed the `maintain` crews summed across the player's bands; maintenance
+    # left the tile, so the herd's own published upkeep — its share of the band's husbandry pool —
+    # is the whole of what the keeping rows read, and the producer resolves it from the herd dict.
+    # **THE ONE LABOR FACT THE PURE PRODUCER CANNOT SEE IS THREADED IN**: a rung this faction has
+    # declared on the herd and put nobody on, which is what makes the Husbandry / Corral row
+    # render at a meter of zero instead of vanishing (`DetailFormat.BUILD_UNSTARTED_VALUE`).
+    # **AND THE BUILD CREW BESIDE IT** (`docs/plan_standing_upkeep.md` §4.6a): the wire's
+    # `BUILD_METER_HOLDS` is a crew treading water with a crew on it and a build parked on purpose
+    # without one, and the producer cannot see which from the herd dict alone.
+    # **AND THE CONTEXT GOES IN, for the rung rows' hovers** — the animal twin of the tile card's
+    # `⚠` row, whose remedy is that row's own `[hint=…]` since the `At risk:` row it used
+    # to hang under is retired.
+    return DetailFormat.herd_summary_lines(_selection.herd(), _band_labor.world_herds(),
+        _band_labor.unstaffed_build_hunt(String(_selection.herd().get("id", "")),
+            SourceForecast.build_crew_staffed(_selection.herd(), HudComposeVocab.BARE_FORECAST_PREFIX)),
+        SourceForecast.build_crew_staffed(_selection.herd(), HudComposeVocab.BARE_FORECAST_PREFIX), ctx,
+        _band_labor.working_floor_hunt(String(_selection.herd().get("id", ""))),
+        _band_labor.builder_label(RungQuotes.builder_band(_selection.herd())),
+        _band_labor.builder_label(int(_selection.herd().get("heading_for_band", HudConst.NO_BAND_ID))))
 
 ## Stack the ZONE contents into `target` — the legacy flat host (the Occupants card's
 ## %AllocationPanel, used by the no-dock `ui_preview` harness). It renders exactly what the dock

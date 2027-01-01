@@ -7,6 +7,9 @@ extends RefCounted
 
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
+## The presses in the big view of what is picked that open something else.
+const LEAVES_ABOUT := [V.ACT_VERB, V.ACT_PARTY_MOVE, V.ACT_ATTACK, V.ACT_BATTLE, V.ACT_PEOPLE, V.ACT_DOOR,
+	V.ACT_ROAD, V.ACT_HERD]
 
 ## The open job's hex should be left in sight on the map.
 signal hex_wanted
@@ -176,8 +179,56 @@ func open(subject: String) -> void:
 			_bandpanel.focus_labor_source(_hex.x, _hex.y)
 		hex_wanted.emit()
 	_layout.set_big_open(_big)
-	_panel.set_card_open(false)
-	_panel.refresh()
+	_panel.close_form()
+
+
+# ---- the big view of what is picked -------------------------------------------
+
+func is_about() -> bool:
+	return _subject == J.ABOUT_SUBJECT
+
+
+## The panel stays the picked thing's own: only the big view opens, over what is picked. `section` is where it
+## opens; asked for again with none, it closes.
+func open_about(section: String = "") -> void:
+	if is_about():
+		if section == "":
+			close()
+		else:
+			view.show_section(section)
+		return
+	close()
+	_subject = J.ABOUT_SUBJECT
+	_picked = []
+	_big = true
+	_section = section
+	_layout.set_big_open(true)
+	_panel.close_form()
+	view.show_section(section)
+
+
+## Redraws it from the panel's fresh facts; closes it once something else is picked.
+func show_about() -> void:
+	if not _holds_pick() or _panel.facts().is_empty():
+		close()
+		return
+	_model = JobModelAbout.about(_panel.about_data())
+	_show_big()
+
+
+## A press in it is the panel's own; one that opens something else closes it first.
+func _about_action(action: Dictionary, source: Control) -> void:
+	if LEAVES_ABOUT.has(action.get(V.ACTION, "")):
+		close()
+	_panel._on_action(action, source)
+	# Another thing on the hex: the view stays, and is that thing's.
+	if action.get(V.ACTION, "") == V.ACT_SELECT:
+		if is_about():
+			_picked = []
+			view.to_top()
+			_panel.request_refresh()
+		else:
+			open_about()
 
 
 func close() -> void:
@@ -205,6 +256,9 @@ func open_big(section: String = "") -> void:
 
 
 func close_big() -> void:
+	if is_about():
+		close()
+		return
 	if not _big:
 		return
 	_big = false
@@ -218,7 +272,7 @@ func close_big() -> void:
 ## Is the open job still the thing picked? Answers `false` while the selection has not reached its hex.
 ## Closes the job where the pick has moved off it.
 func holds_selection() -> bool:
-	if not is_open():
+	if not is_open() or is_about():
 		return false
 	if _is_herd():
 		return _holds_herd()
@@ -672,6 +726,9 @@ func _place() -> void:
 # ---- presses ---------------------------------------------------------------------
 
 func on_action(action: Dictionary, _source: Control = null) -> void:
+	if is_about() and action.get(V.ACTION, "") != V.ACT_JOB:
+		_about_action(action, _source)
+		return
 	var facts := facts()
 	if facts.is_empty():
 		return

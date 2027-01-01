@@ -112,6 +112,10 @@ func show_section(kind: String) -> void:
 		_scroll.ensure_control_visible(found)
 
 
+func to_top() -> void:
+	_scroll.scroll_vertical = 0
+
+
 func _layout() -> void:
 	if _model.is_empty() or _fit.is_empty() or size.x <= 0.0:
 		return
@@ -179,7 +183,7 @@ func _set_heading(pad: float, width: float) -> float:
 
 
 ## A row of words, each a link where it carries an action.
-func _patch_links(row: HBoxContainer, entries: Array, size_px: int, word_key: String) -> void:
+func _patch_links(row: Container, entries: Array, size_px: int, word_key: String) -> void:
 	_trim(row, entries.size())
 	for index in entries.size():
 		if index >= row.get_child_count():
@@ -242,7 +246,7 @@ func _set_sections(two: bool, width: float, gap: float) -> void:
 	var seen := {}
 	var order := [0, 0]
 	for data: Dictionary in _model.get("sections", []):
-		var kind := String(data[J.KIND])
+		var kind := String(data.get(J.ID, data[J.KIND]))
 		var root: Control = _sections.get(kind)
 		if root == null:
 			root = _make_section(kind)
@@ -338,6 +342,10 @@ func _fill(root: Control, data: Dictionary, width: float) -> void:
 			_fill_eats(root, data, width)
 		J.S_GOODS:
 			_fill_goods(root, data, width)
+		J.S_COLUMN:
+			_fill_column(root, data, width)
+		J.S_FACTS:
+			_fill_facts(root, data)
 
 
 func _fill_chart(root: Control, data: Dictionary, width: float) -> void:
@@ -1019,6 +1027,106 @@ func _press_goal(button: Button, direction: int) -> void:
 	action["direction"] = direction
 	action[J.COARSE] = _shift_held
 	action_requested.emit(action, button)
+
+
+## One panel column written out: its name (a link where the column opens something), the figure and what
+## stands beside it, the bar, the note, every line of its hover, and its links.
+func _fill_column(root: Control, data: Dictionary, width: float) -> void:
+	var head := _part(root, "Head", func() -> Control:
+		var made := _link(J.TITLE_FONT) as LookStyle.LookLink
+		made.add_theme_font_override("font", LookStyle.heading_font())
+		made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		made.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		return made) as LookStyle.LookLink
+	var action: Dictionary = data["action"]
+	head.text = String(data["title"])
+	head.set_meta(ACTION_META, action)
+	head.disabled = action.is_empty()
+	head.plain = action.is_empty()
+	head.mouse_default_cursor_shape = Control.CURSOR_ARROW if action.is_empty() else Control.CURSOR_POINTING_HAND
+	head.add_theme_color_override("font_disabled_color", LookStyle.INK)
+	var figure := _part(root, "Figure", func() -> Control:
+		var made := HFlowContainer.new()
+		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		made.add_theme_constant_override("h_separation", J.ROW_GAP)
+		made.add_child(LookStyle.figure())
+		made.add_child(LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET))
+		return made)
+	var number := figure.get_child(0) as Label
+	number.text = String(data["figure"])
+	number.visible = number.text != ""
+	number.add_theme_color_override("font_color", LookStyle.color_of(data["figure_tone"]))
+	var side := figure.get_child(1) as Label
+	side.text = String(data["words"])
+	side.add_theme_color_override("font_color", LookStyle.DANGER if data["side_tone"] == LookStyle.Tone.DANGER
+		else LookStyle.QUIET)
+	side.size_flags_vertical = Control.SIZE_SHRINK_END
+	figure.visible = number.text != "" or side.text != ""
+	var bar := _part(root, "Bar", func() -> Control:
+		var made := LookStyle.bar(0.0, 1.0)
+		made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		return made) as LookStyle.LookBar
+	var shown: Dictionary = data["bar"]
+	bar.visible = not shown.is_empty()
+	if not shown.is_empty():
+		bar.custom_minimum_size = Vector2(minf(J.CHART_SIZE.x, width), LookStyle.BAR_MARK_SIZE.y)
+		bar.set_values(float(shown["value"]), float(shown["max"]), float(shown["mark"]), shown["tone"])
+	var note := _part(root, "Note", func() -> Control: return _wrapped(LookStyle.text(LookStyle.SIDE_SIZE))) as Label
+	note.text = String(data["note"])
+	note.visible = note.text != ""
+	note.add_theme_color_override("font_color", LookStyle.color_of(data["note_tone"]))
+	var lines: Array = data["lines"]
+	var box := _part(root, "Lines", func() -> Control: return _stack(0)) as VBoxContainer
+	_trim(box, lines.size())
+	for index in lines.size():
+		if index >= box.get_child_count():
+			box.add_child(_wrapped(LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET)))
+		(box.get_child(index) as Label).text = String(lines[index])
+	var links := _part(root, "Links", func() -> Control:
+		var made := HFlowContainer.new()
+		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		made.add_theme_constant_override("h_separation", V.VERB_GAP)
+		return made) as HFlowContainer
+	_patch_links(links, data["links"], LookStyle.LINK_SIZE, "word")
+
+
+## `name  value` rows; a row that opens something has its name as the link.
+func _fill_facts(root: Control, data: Dictionary) -> void:
+	_title(root, String(data["title"]))
+	var rows: Array = data["rows"]
+	var box := _part(root, "Rows", func() -> Control: return _stack(J.ROW_GAP)) as VBoxContainer
+	_trim(box, rows.size())
+	for index in rows.size():
+		if index >= box.get_child_count():
+			var made := _row("Line", J.ROW_GAP * 2)
+			var link := _link(LookStyle.SIDE_SIZE) as LookStyle.LookLink
+			link.custom_minimum_size.x = J.KIT_NAME_WIDTH
+			link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			link.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			made.add_child(link)
+			var name_label := _wrapped(LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET))
+			name_label.size_flags_horizontal = Control.SIZE_FILL
+			name_label.custom_minimum_size.x = J.KIT_NAME_WIDTH
+			name_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			made.add_child(name_label)
+			var value := _wrapped(LookStyle.text(LookStyle.SIDE_SIZE))
+			value.mouse_filter = Control.MOUSE_FILTER_PASS
+			made.add_child(value)
+			box.add_child(made)
+		var row: Dictionary = rows[index]
+		var line := box.get_child(index)
+		var action: Dictionary = row["action"]
+		var link := line.get_child(0) as Button
+		link.visible = not action.is_empty()
+		link.text = String(row["name"])
+		link.set_meta(ACTION_META, action)
+		var name_label := line.get_child(1) as Label
+		name_label.visible = action.is_empty() and String(row["name"]) != ""
+		name_label.text = String(row["name"])
+		var value := line.get_child(2) as Label
+		value.text = String(row["value"])
+		value.tooltip_text = String(row["tooltip"])
+		value.add_theme_color_override("font_color", LookStyle.color_of(row["tone"]))
 
 
 ## The next turns' takes as bars, the first and the changes labelled.

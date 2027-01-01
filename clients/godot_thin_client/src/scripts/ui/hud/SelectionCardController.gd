@@ -103,11 +103,30 @@ func _assemble_roster(tile_info: Dictionary) -> void:
 	if _selection.has_herd() and find_roster_herd(String(_selection.herd().get("id", ""))).is_empty():
 		_selection.roster_herds().append(_selection.herd())
 
+## The card is a verb's form alone: no chips, list or name marks.
+var _form_only := false
+
+func set_form_only(alone: bool) -> void:
+	if alone == _form_only:
+		return
+	_form_only = alone
+	if alone:
+		_show_list(false)
+		if _tile_chips != null:
+			_tile_chips.visible = false
+		if _tile_panel != null:
+			_tile_panel.set_header_trailing([])
+	elif not _selection.tile_info().is_empty():
+		_render_tile_card(_selection.tile_info())
+		_rebuild_subject_list()
+
 ## The card's chrome: the coordinates as the title, and the pinned chip strip. The terrain ROWS
 ## are no longer here — they are the land subject's drawer content, rendered by HudLayer's
 ## `_render_subject_drawer` when the land row is the lit one.
 func _render_tile_card(tile_info: Dictionary) -> void:
 	if _tile_panel == null:
+		return
+	if _form_only:
 		return
 	_render_people_marks(tile_info)
 	_build_tile_chips(tile_info)
@@ -125,7 +144,7 @@ func set_peoples_on_hex(provider: Callable) -> void:
 
 ## The warn-off section changed: redraw the marks for the hex on show.
 func refresh_people_marks() -> void:
-	if _tile_panel != null and _tile_panel.visible:
+	if _tile_panel != null and _tile_panel.visible and not _form_only:
 		_render_people_marks(_selection.tile_info())
 
 func _render_people_marks(tile_info: Dictionary) -> void:
@@ -567,7 +586,8 @@ func _rebuild_subject_list() -> void:
 	_subject_row_keys = keys
 
 ## The list of what is on the hex, and its divider, stand only where there is more than one thing to pick.
-func _show_list(shown: bool) -> void:
+func _show_list(wanted: bool) -> void:
+	var shown := wanted and not _form_only
 	_subject_list.visible = shown
 	var divider := _subject_list.get_node_or_null("../SubjectDivider") as Control
 	if divider != null:

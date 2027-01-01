@@ -135,6 +135,8 @@ static func _tags(info: Dictionary, work_rows: Array) -> Array:
 		tags.append(_tag(food, face.get("sprite"), String(face.get("glyph", "")), HudStyle.INK_DIM))
 	if info.has("temperature"):
 		tags.append(_tag(V.TAG_TEMPERATURE_FORMAT % int(round(float(info["temperature"]))), null, "", HudStyle.INK_DIM))
+	if info.has("relative_height"):
+		tags.append(_tag(V.TAG_HEIGHT_FORMAT % int(info["relative_height"]), null, "", HudStyle.INK_DIM))
 	if info.has("river_edges") and int(info["river_edges"]) != 0:
 		tags.append(_tag(V.TAG_RIVER, null, "", HudStyle.SIGNAL))
 	if String(info.get("visibility_state", "")) == "discovered":

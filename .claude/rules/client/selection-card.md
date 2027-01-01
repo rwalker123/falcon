@@ -25,6 +25,10 @@ as names, the picked one in full ink, with no borders.
 
 ## The card in the new look
 
+A player sees this card only while a verb's form is open: the other content is hidden then, and everything
+else it said is in the bottom panel and its big view (`land-panel.md` → "The panel"). The builders below
+still render it for `Hud.set_detail_card_open`, which only harness chapters call.
+
 `DetailCardLook` re-inks what the card's builders draw and takes out what the bottom panel already says.
 The card shows no state square, row icon, activity mark, hexagon, warning glyph, `▸`, `(1)` count,
 pointer line, `Position` row or verb button; their nodes are built and hidden, so the builders patch them

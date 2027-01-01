@@ -1238,8 +1238,8 @@ func _ready() -> void:
     _load_hud_panel_prefs()
     _apply_hud_style()
     _setup_build_overlay()
-    # THE LAND PANEL: what is on the selected hex, over the map. The selection card above is its detail
-    # card, shown when asked for.
+    # THE LAND PANEL: what is on the selected hex, over the map. The selection card above holds a verb's
+    # form only.
     _landpanel = LandPanelController.new()
     _landpanel.setup({"hud": self, "layout": _layout, "layout_root": layout_root, "selection": _selection,
         "band_labor": _band_labor, "compose": _compose, "topbar": _topbar, "card": _selectioncard,
@@ -2990,7 +2990,8 @@ func _hide_selection_card() -> void:
 
 # ---- the land panel and its detail card ----------------------------------------------------------
 
-## The detail card: every fact and row about the selection, shown when asked for.
+## The left card opened to be read. No door of the player's does this: the heading opens the big view
+## (`JobController.open_about`), and the card stands for a verb's form only.
 func set_detail_card_open(open: bool) -> void:
     if _landpanel != null:
         _landpanel.set_card_open(open)
@@ -2999,7 +3000,8 @@ func is_detail_card_open() -> bool:
     return _landpanel != null and _landpanel.is_card_open()
 
 func close_detail_card() -> void:
-    set_detail_card_open(false)
+    if _landpanel != null:
+        _landpanel.close_form()
 
 func is_job_open() -> bool:
     return _jobs != null and _jobs.is_open()

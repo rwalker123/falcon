@@ -65,6 +65,8 @@ const S_KEEP := "keep"
 const S_ORDER_PRIORITY := "order_priority"
 const S_EATS := "eats"
 const S_GOODS := "goods"
+const S_COLUMN := "column"
+const S_FACTS := "facts"
 const SIDE := "side"
 
 # ---- words ------------------------------------------------------------------
@@ -345,3 +347,64 @@ const PANEL_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority":
 const HERD_IMPROVE_WIDTH := 290.0
 ## …and what a column's own controls need, below which the next column goes to the next page.
 const PANEL_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0, "kit": 176.0, "crop": 176.0, "keep": 208.0, "needs": 208.0}
+
+# ---- the big view of the picked thing ----------------------------------------
+const ABOUT_SUBJECT := "about"
+## A section's own key, where a view holds several of one kind.
+const ID := "id"
+const SECTION_ABOUT := "about_facts"
+const SECTION_HERE := "here"
+const SECTION_PLANTS := "plants"
+const SECTION_UNITS := "force_units"
+const ABOUT_COLUMN_ID := "column:%s"
+const ABOUT_TITLES := {"land": "The ground", "remembered": "The ground", "unexplored": "The ground",
+	"herd": "The herd", "band": "The band", "foreign": "The band", "party": "The party",
+	"own_army": "The army", "rival_army": "The army", "force": "The army", "battle": "The battle"}
+const ABOUT_HERE := "Here"
+const ABOUT_PLANTS := "What grows here"
+const ABOUT_UNITS := "Units"
+const ABOUT_PICKED := "picked"
+const ABOUT_CLIMATE := "Climate"
+const ABOUT_SIGHT := "Seen"
+const ABOUT_SIGHT_NOW := "now"
+const ABOUT_SIGHT_LAST := "last seen"
+const ABOUT_LAND_WORDS := "How good to live on"
+const ABOUT_TAGS := "Features"
+const ABOUT_SITE := "Place"
+const ABOUT_PEOPLE := "People"
+const ABOUT_NOW := "Doing"
+const ABOUT_STRENGTH := "Strength"
+const ABOUT_SOLDIERS := "Soldiers"
+const ABOUT_READINESS := "Readiness"
+const ABOUT_ORDERS := "Their orders"
+const ABOUT_READ := "%s, read turn %d"
+const ABOUT_SHARE := "%d%%"
+const ABOUT_SHARE_TAGS := "%s  %s"
+const ABOUT_STOCK := "%d standing"
+const ABOUT_CROP := "your crop"
+const ABOUT_METER := "%d%%"
+const ABOUT_METER_CELLS := "[▰▱]+"
+const ABOUT_METER_FULL := "▰"
+const ABOUT_BBCODE := "\\[/?[a-z_]+[^\\]]*\\]"
+## Marks a line wears that the new look never draws.
+const ABOUT_GLYPHS: Array[String] = ["⚠ ", "⚠", "🐄 ", "🐄", "⚑ ", "⚑", "♻ ", "♻"]
+## A value this short says too little to be matched against a column's words.
+const ABOUT_SHORT := 3
+const ABOUT_PARTS := " · "
+## `tiles` as the new look says it.
+const ABOUT_HEXES := {"tiles": "hexes", "Tiles": "Hexes", " tile": " hex", " / ": " of "}
+const ABOUT_JOIN := ", "
+const ABOUT_BAND_WORDS := "%d people"
+const ABOUT_ARMY_WORDS := "%s soldiers"
+const ABOUT_HERD_WORDS := "%s head"
+const ABOUT_BATTLE_WORDS := "battle"
+const ABOUT_LAND := "the land"
+## Row keys the panel's columns already say; every other line of the card shows.
+const ABOUT_HERD_SAID: Array[String] = ["Herd"]
+const ABOUT_COUNT_WORDS := "%s, %s"
+const ABOUT_RECON := "Recon"
+const ABOUT_ATTACK := "Attack"
+const ABOUT_LEADER := "Leads"
+const ABOUT_UNKNOWN := "unknown"
+const ABOUT_CHIPS := {"sight": ABOUT_SIGHT, "habitability": ABOUT_LAND_WORDS, "climate": ABOUT_CLIMATE,
+	"tags": ABOUT_TAGS, "site": ABOUT_SITE}

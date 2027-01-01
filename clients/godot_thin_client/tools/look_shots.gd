@@ -37,7 +37,7 @@ const NONE := Vector2i(-1, -1)
 const NOTHING := "nothing"
 const RIVAL_ARMY := "rival_army"
 ## The detail card open over a hex with several jobs, and a compose sheet hung from a column of the panel.
-const DETAIL_CARD := "detail_card"
+const ABOUT_LAND := "about_land"
 const COLUMN_SHEET := "column_sheet"
 ## A wood or stone job, in the panel and in the big view: one the band cuts, and one it has not started.
 const JOB := "job"
@@ -90,9 +90,9 @@ const RAISED_ROAD := "raised_road"
 const ANY_ROAD := "any_road"
 ## The `Split` form, opened from the panel's own verb.
 const SPLIT_FORM := "split_form"
-## The detail card over one subject: the picture's name to the selection it is opened on.
-const CARD_OF := {"detail_card_band": "own_band", "detail_card_herd": "wild_herd",
-	"detail_card_rival": "rival_band", "split_form": "own_band"}
+## The big view of what is picked, and the split form: the picture's name to the selection it is opened on.
+const CARD_OF := {"about_band": "own_band", "about_herd": "wild_herd", "about_rival": "rival_band",
+	"about_army": RIVAL_ARMY, "split_form": "own_band"}
 ## The sizes whose frame time is taken, with the panel over the map and without it, and over how many frames.
 const TIMED_SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(3840, 1050)]
 const TIMED_FRAMES := 240
@@ -102,7 +102,7 @@ const USEC_PER_MSEC := 1000.0
 const KINDS: Array[String] = [
 	NOTHING, "worked_farm", "several_jobs", "wood_or_stone", "bare_land", "water", "own_band",
 	"wild_herd", "pen", "store", "sacred_site", "rival_band", "remembered", "unexplored",
-	DETAIL_CARD, "detail_card_band", "detail_card_herd", "detail_card_rival", COLUMN_SHEET, SPLIT_FORM,
+	ABOUT_LAND, "about_band", "about_herd", "about_rival", COLUMN_SHEET, SPLIT_FORM,
 	"canned_food", "canned_morale", "canned_farm_lost", "canned_starving_pen", "canned_rival_army",
 	"canned_remembered", JOB, JOB_BIG, NEW_JOB, NEW_JOB_BIG,
 	HUNT_JOB, HUNT_JOB_BIG, NEW_HUNT, NEW_HUNT_BIG, PEN_JOB, PEN_JOB_BIG,
@@ -111,7 +111,7 @@ const KINDS: Array[String] = [
 	STORE_JOB, STORE_JOB_BIG, NEW_STORE, NEW_STORE_BIG,
 	ROAD_JOB, ROAD_JOB_BIG,
 	# Last: it opens the order of battle, which is closed again after its picture.
-	RIVAL_ARMY,
+	RIVAL_ARMY, "about_army",
 ]
 ## The danger set: states a new game does not hold. Each picture is the live map with canned facts fed to
 ## the panel over the selection named here.
@@ -327,6 +327,7 @@ func _kinds_at(tile: Vector2i, farmed: Dictionary, dug: Dictionary, stores: Dict
 			"army":
 				if String(data.get("side", "")) != HudArmyVocab.SIDE_OWN:
 					kinds.append(RIVAL_ARMY)
+					kinds.append("about_army")
 	if water:
 		kinds.append("water")
 		return kinds
@@ -354,7 +355,7 @@ func _kinds_at(tile: Vector2i, farmed: Dictionary, dug: Dictionary, stores: Dict
 	jobs += 1 if stores.has(tile) else 0
 	if jobs >= SEVERAL_JOBS:
 		kinds.append("several_jobs")
-		kinds.append(DETAIL_CARD)
+		kinds.append(ABOUT_LAND)
 	if farmed.has(tile) or dug.has(tile):
 		kinds.append(COLUMN_SHEET)
 	if occupants.is_empty() and deposits.is_empty() and not farmed.has(tile) and not stores.has(tile):
@@ -417,8 +418,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	var hud: HudLayer = _main.get("hud")
 	if kind == SPLIT_FORM:
 		_press_verb(hud, HudComposeVocab.VERB_SPLIT)
-	elif kind == DETAIL_CARD or CARD_OF.has(kind):
-		hud.set_detail_card_open(true)
+	elif kind == ABOUT_LAND or CARD_OF.has(kind):
+		(hud.get("_jobs") as JobController).open_about()
 	elif kind == COLUMN_SHEET:
 		_press_first_door(hud)
 	elif JOB_ON.has(kind):
@@ -451,7 +452,7 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	print("%s: %s %s" % [TAG, path, "" if tile == NONE else str(tile)])
 	hud.close_job()
 	hud.close_detail_card()
-	if kind == RIVAL_ARMY:
+	if kind == RIVAL_ARMY or kind == "about_army":
 		_press_escape()
 	# The map centres again for the closed card, on the layout of a later frame.
 	await _settle()
