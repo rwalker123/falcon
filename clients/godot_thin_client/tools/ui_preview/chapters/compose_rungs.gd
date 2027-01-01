@@ -246,17 +246,10 @@ func run(harness) -> void:
 	await h._settle()
 	h._show_herd(stale_herd_b)
 	await h._settle()
-	var stale_door := Readout.herd_door(h)
-	assert(not stale_door.is_empty())
-	var asked: Array[String] = []
-	var note := func(herd_id: String) -> void: asked.append(herd_id)
-	h._hud._drawercompose.herd_job_requested.connect(note)
-	Readout.press_panel(h, stale_door)
-	h._hud._drawercompose.herd_job_requested.disconnect(note)
-	await h._settle()
 	await h._save("herd_assign_button_targets_selected_herd")
-	# The job asked for must be herd B's (the herd now shown), never the herd A it was first wired against.
-	assert(asked == [String(stale_herd_b["id"])])
+	# The job standing must be herd B's (the herd now picked), never the herd A that was picked first.
+	h._assert_hud("the picked herd's job is the one on the panel (%s)" % h._hud._jobs.subject_key(),
+		h._hud._jobs.subject_key() == JobVocab.HERD_SUBJECT + String(stale_herd_b["id"]))
 	h._hud._jobs.close()
 	h._hud._compose.reset_hunt_source()
 
@@ -319,9 +312,6 @@ func run(harness) -> void:
 	# FRESH closure onto the compose-open button.
 	h._show_herd(reopen_wild)
 	await h._settle()
-	# Open the job through the panel's own door.
-	Readout.press_panel(h, Readout.herd_door(h))
-	await h._settle()
 	# BASELINE — the pre-tame numbers, so the claim below is proven to be a CHANGE and not a coincidence.
 	# The ladder's work still owed is the witness (issue #442): unambiguously per-herd, so a stale captured
 	# dict shows through it.
@@ -341,8 +331,6 @@ func run(harness) -> void:
 		% Readout.herd_door_word(h),
 		Readout.herd_door_word(h).to_lower() == HudComposeVocab.HERD_CREW_LABEL.to_lower()
 			or Readout.herd_door_word(h) == HudLandPanelVocab.HERDERS)
-	Readout.press_panel(h, Readout.herd_door(h))
-	await h._settle()
 	await h._save("herd_compose_reopen_fresh")
 	h._assert_hud("the reopened job quotes the FRESH meter (%s owed), not the captured one: %s"
 		% [fresh_owed, _job_ladder()], _job_ladder().contains(fresh_owed))

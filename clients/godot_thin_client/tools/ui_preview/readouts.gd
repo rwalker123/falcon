@@ -398,14 +398,6 @@ static func panel_column(h, id: String) -> Dictionary:
 			return column
 	return {}
 
-## The action that opens the picked herd's job: the heading's verb, or its workers' name.
-static func herd_door(h) -> Dictionary:
-	for verb: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("verbs", []):
-		var action: Dictionary = verb.get("action", {})
-		if action.get(HudLandPanelVocab.ACTION, "") == HudLandPanelVocab.ACT_HERD:
-			return action
-	return panel_column(h, "workers").get("name_action", {})
-
 static func press_panel(h, action: Dictionary) -> void:
 	(h._hud._landpanel as LandPanelController)._on_action(action, null)
 
@@ -444,6 +436,13 @@ static func panel_column_words(h, id: String) -> String:
 
 ## The word on that door: the heading's verb, or the workers' column's name.
 static func herd_door_word(h) -> String:
+	# An open herd job is its own door: its crew's noun is the word.
+	var jobs: JobController = h._hud._jobs
+	if jobs.is_picked_herd():
+		for column: Dictionary in jobs.model().get("columns", []):
+			if String(column.get("id", "")) == "hands":
+				return HudComposeVocab.HERD_CREW_LABEL if String(column.get("name", "")) == Job.HERDERS \
+					else HudComposeVocab.HUNT_CREW_LABEL
 	for verb: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("verbs", []):
 		if (verb.get("action", {}) as Dictionary).get(HudLandPanelVocab.ACTION, "") == HudLandPanelVocab.ACT_HERD:
 			return String(verb.get("word", ""))
@@ -456,4 +455,9 @@ static func herd_crew_hover(h, herd: Dictionary) -> String:
 	on_hex["tile_info"] = {"x": int(herd.get("x", 0)), "y": int(herd.get("y", 0)), "visibility_state": "active"}
 	h._show_herd(on_hex)
 	await h._settle()
+	# A herd that opens as its job says this on the hover of its people.
+	var jobs: JobController = h._hud._jobs
+	if jobs.is_picked_herd():
+		var crew: JobRow.Part = h._hud._landpanel.view.job_row().part(JobParts.CREW)
+		return "" if crew == null else (crew as JobRow.Crew).button.tooltip_text
 	return String(panel_column(h, "workers").get("tooltip", ""))

@@ -6,7 +6,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 30
+const EXPECTED_CHECKPOINTS := 31
 
 const Readout := preload("res://tools/ui_preview/readouts.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
@@ -163,17 +163,43 @@ func _ground(band: Dictionary) -> void:
 		odd.size() == 1 and odd[0]["name"] == "Moon dust" and odd[0]["value"] == "3 hexes")
 
 
+## A herd with nobody free to send opens the view of what is picked; one with hands to send opens its job,
+## whose big view says the same of the herd.
 func _herd(band: Dictionary) -> void:
 	await _pick(_tile(band), "herd", String(HerdFx.herd_fixture()["id"]))
 	await _open()
+	h._assert_hud("a herd we may hunt now opens its job, which says `The herd` (%s)"
+			% _section(Job.SECTION_ABOUT).get("title", ""),
+		h._hud._jobs.is_picked_herd() and _view().visible
+			and _section(Job.SECTION_ABOUT).get("title", "") == "The herd"
+			and _rows(Job.SECTION_ABOUT).get("Danger", "") == Job.ABOUT_HARMLESS)
+	await h._save("about_herd_job")
+	var busy: Dictionary = band.duplicate(true)
+	busy["working_age"] = 0
+	busy["idle_workers"] = 0
+	busy["labor_assignments"] = []
+	# An earlier chapter's stamped builders or unanswered orders would make it a herd this band works.
+	h._hud._band_labor._pending_labor.clear()
+	var staffed: int = BandFx.CrewFx.staffed
+	BandFx.CrewFx.staffed = 0
+	h._set_world_herds([HerdFx.herd_fixture()])
+	# An earlier chapter's unanswered orders would make the herd one this band works.
+	h._hud._band_labor._pending_labor.clear()
+	h._hud.update_band_alerts([busy])
+	await _pick(_tile(busy), "herd", String(HerdFx.herd_fixture()["id"]))
+	# The strip before its big view: the dim go button and the one reason beside it.
+	await h._save("about_herd_strip")
+	await _open()
 	h._assert_hud("a herd's big view says `The herd` (%s)" % _section(Job.SECTION_ABOUT).get("title", ""),
-		_section(Job.SECTION_ABOUT).get("title", "") == "The herd")
+		h._hud._jobs.is_about() and _section(Job.SECTION_ABOUT).get("title", "") == "The herd")
 	var rows := _rows(Job.SECTION_ABOUT)
 	h._assert_hud("a herd that can hurt nobody says so in one row (%s)" % str(rows),
 		rows.get("Danger", "") == Job.ABOUT_HARMLESS and not rows.has("Attack") and not rows.has("Aggressive"))
 	Readout.assert_columns_written_out(h, "herd")
 	Readout.assert_well_formed(h, "herd")
 	await h._save("about_herd")
+	BandFx.CrewFx.staffed = staffed
+	h._hud.update_band_alerts([band])
 
 
 func _own_band() -> void:

@@ -231,10 +231,9 @@ func _press(action: Dictionary) -> void:
 
 
 func _verb(word: String) -> void:
-	for verb: Dictionary in _model().get("verbs", []):
-		if String(verb["word"]) == word:
-			await _press(verb["action"])
-			return
+	if Job_readouts.press(h._hud._landpanel.view, word):
+		await h._settle()
+		return
 	h._assert_hud("the job offers `%s` (%s)" % [word, ", ".join(PackedStringArray(_verbs()))], false)
 
 

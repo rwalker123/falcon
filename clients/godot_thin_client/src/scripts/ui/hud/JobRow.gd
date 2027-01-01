@@ -32,10 +32,13 @@ func part(id: String) -> Part:
 	return found if found != null and found.visible else null
 
 
+## Every part at the full heights where they fit; else the pictures shrink, and only then do parts leave,
+## the least needed first.
 func show_parts(parts: Array, width: float) -> void:
 	size = Vector2(width, J.PARTS_HEIGHT)
 	var small := width < V.THINGS_WIDE_FROM
 	var made: Array[Part] = []
+	var by_data: Dictionary = {}
 	var wanted := {}
 	for data: Dictionary in parts:
 		var id := String(data["id"])
@@ -48,22 +51,30 @@ func show_parts(parts: Array, width: float) -> void:
 			add_child(node)
 			_parts[id] = node
 		node.id = id
-		node.show_part(data, small)
+		by_data[id] = data
 		wanted[id] = true
 		made.append(node)
 	for id: String in _parts:
 		(_parts[id] as Part).visible = wanted.has(id)
-	# What will not fit gives way, the least needed first.
-	for droppable: String in JobParts.DROP_ORDER:
-		if _width_of(made) <= width:
-			break
+	var droppables: Array[String] = [""]
+	droppables.append_array(JobParts.DROP_ORDER)
+	for droppable: String in droppables:
 		for index in range(made.size() - 1, -1, -1):
 			var id: String = made[index].id
-			if id == droppable or id.begins_with("%s:" % droppable):
+			if droppable != "" and (id == droppable or id.begins_with("%s:" % droppable)):
 				made[index].visible = false
 				made.remove_at(index)
-	var spare := maxf(width - _width_of(made), 0.0)
-	var gap := J.PARTS_GAP if spare >= 0.0 else V.COLUMN_GAP
+		var fits := false
+		for scale: float in J.PART_SCALES:
+			for node in made:
+				node.show_part(by_data[node.id], small, scale)
+			fits = _width_of(made, J.PARTS_GAP_MIN) <= width
+			if fits:
+				break
+		if fits:
+			break
+	var between := maxi(made.size() - 1, 1)
+	var gap := clampf((width - _width_of(made, 0.0)) / between, J.PARTS_GAP_MIN, J.PARTS_GAP)
 	var at := 0.0
 	var keys: Array[Control] = []
 	_shown = []
@@ -82,11 +93,11 @@ func show_parts(parts: Array, width: float) -> void:
 		button.focus_neighbor_right = button.get_path_to(keys[mini(index + 1, keys.size() - 1)])
 
 
-static func _width_of(made: Array[Part]) -> float:
+static func _width_of(made: Array[Part], gap: float) -> float:
 	var total := 0.0
 	for node in made:
 		total += node.size.x
-	return total + J.PARTS_GAP * maxi(made.size() - 1, 0)
+	return total + gap * maxi(made.size() - 1, 0)
 
 
 static func _make(kind: String) -> Part:
@@ -141,7 +152,7 @@ class Part:
 		var out: Array[Control] = []
 		return out
 
-	func show_part(new_data: Dictionary, _small: bool) -> void:
+	func show_part(new_data: Dictionary, _small: bool, _scale: float) -> void:
 		data = new_data
 		tooltip_text = String(data.get("tooltip", ""))
 
@@ -165,6 +176,11 @@ class Part:
 
 	static func _tint(label: Label, danger: bool) -> void:
 		label.add_theme_color_override("font_color", LookStyle.DANGER if danger else LookStyle.INK)
+
+	## The minimum first: a part laid again at a smaller height must be free to shrink.
+	func _fit(box: Vector2) -> void:
+		custom_minimum_size = box
+		size = box
 
 	func _send(action: Dictionary, source: Control) -> void:
 		if not action.is_empty():
@@ -190,8 +206,8 @@ class Pressable:
 		return out
 
 	func _dress(box: Vector2, said: String) -> void:
-		size = box
 		custom_minimum_size = box
+		size = box
 		button.position = Vector2.ZERO
 		button.size = box
 		var open := not (data.get("action", {}) as Dictionary).is_empty()
@@ -218,16 +234,16 @@ class Crew:
 			var picture := ObjectPicture.new()
 			add_child(picture)
 			pictures.append(picture)
-		_figure = _label(LookStyle.FIGURE_SIZE, LookStyle.Tone.INK, true)
-		_side = _label(LookStyle.SIDE_SIZE)
+		_figure = _label(J.PART_FIGURE_SIZE, LookStyle.Tone.INK, true)
+		_side = _label(J.PART_WORD_SIZE)
 		_warn = _label(J.PART_WARN_SIZE)
 		_rule = ColorRect.new()
 		_rule.color = LookStyle.UNDERLINE
 		_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_rule)
 
-	func show_part(new_data: Dictionary, small: bool) -> void:
-		super(new_data, small)
+	func show_part(new_data: Dictionary, small: bool, scale: float) -> void:
+		super(new_data, small, scale)
 		var arts: Array = data["arts"]
 		var count := int(data["count"])
 		var at := 0.0
@@ -236,12 +252,14 @@ class Crew:
 			picture.visible = index < count and index < arts.size()
 			if not picture.visible:
 				continue
-			var wide := ObjectPicture.width_for(String(arts[index]), J.PART_ART_HEIGHT, J.CREW_ART_MOST)
+			var art := String(arts[index])
+			var tall := J.PART_ART_HEIGHT * scale * HudObjectVocab.height_factor(art)
+			var wide := ObjectPicture.width_for(art, tall, J.CREW_ART_MOST * scale)
 			picture.missing = index >= int(data["lit"])
-			picture.position = Vector2(at, 0.0)
-			picture.show_art(String(arts[index]), Vector2(wide, J.PART_ART_HEIGHT))
-			at += wide - J.CREW_OVERLAP
-		var art_width := at + J.CREW_OVERLAP
+			picture.position = Vector2(at, J.PART_ART_HEIGHT - tall)
+			picture.show_art(art, Vector2(wide, tall))
+			at += wide - J.CREW_OVERLAP * scale
+		var art_width := at + J.CREW_OVERLAP * scale
 		var x := art_width + J.PART_BESIDE_GAP
 		var figure := _put(_figure, String(data["figure"]), x, J.BESIDE_TOP)
 		# With no figure the words stand where it would, level with the people.
@@ -271,22 +289,22 @@ class Yield:
 		super()
 		picture = ObjectPicture.new()
 		add_child(picture)
-		_figure = _label(LookStyle.FIGURE_SIZE, LookStyle.Tone.INK, true)
-		_side = _label(LookStyle.SIDE_SIZE)
+		_figure = _label(J.PART_FIGURE_SIZE, LookStyle.Tone.INK, true)
+		_side = _label(J.PART_WORD_SIZE)
 
-	func show_part(new_data: Dictionary, small: bool) -> void:
-		super(new_data, small)
+	func show_part(new_data: Dictionary, small: bool, scale: float) -> void:
+		super(new_data, small, scale)
 		var art := String(data["art"])
-		var art_width := ObjectPicture.width_for(art, J.PART_ART_HEIGHT, V.THING_ART_MOST)
+		var tall := J.PART_GOODS_HEIGHT * scale
+		var art_width := ObjectPicture.width_for(art, tall, V.THING_ART_MOST * scale)
 		var x := art_width + J.PART_BESIDE_GAP
 		var figure := _put(_figure, String(data["figure"]), x, J.BESIDE_TOP)
 		var side := _put(_side, String(data["side"]), x,
 			J.BESIDE_TOP + (J.BESIDE_FIGURE if figure > 0.0 else J.BESIDE_FIGURE * 0.5))
 		picture.missing = bool(data.get("grey", false))
-		picture.position = Vector2.ZERO
-		picture.show_art(art, Vector2(art_width, J.PART_ART_HEIGHT))
-		size = Vector2(x + maxf(figure, side), J.PARTS_HEIGHT)
-		custom_minimum_size = size
+		picture.position = Vector2(0.0, J.PART_ART_HEIGHT - tall)
+		picture.show_art(art, Vector2(art_width, tall))
+		_fit(Vector2(x + maxf(figure, side), J.PARTS_HEIGHT))
 
 
 ## `label` over `‹ value ›`.
@@ -301,13 +319,13 @@ class Spin:
 
 	func _init() -> void:
 		super()
-		_title = _label(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET)
+		_title = _label(J.PART_LABEL_SIZE, LookStyle.Tone.QUIET)
 		lower = _arrow(LookStyle.PREV_GLYPH, "prev")
 		_open = JobRow.plain_button()
 		_open.pressed.connect(func() -> void: _send(data.get("open", {}), _open))
 		add_child(_open)
 		raise = _arrow(LookStyle.NEXT_GLYPH, "next")
-		value_label = _label(LookStyle.NAME_SIZE, LookStyle.Tone.INK, true)
+		value_label = _label(J.SPIN_VALUE_SIZE, LookStyle.Tone.INK, true)
 
 	func _arrow(glyph: String, side: String) -> Button:
 		var arrow := JobRow.plain_button()
@@ -325,17 +343,23 @@ class Spin:
 				out.append(arrow)
 		return out
 
-	func show_part(new_data: Dictionary, small: bool) -> void:
-		super(new_data, small)
+	func show_part(new_data: Dictionary, small: bool, scale: float) -> void:
+		super(new_data, small, scale)
 		var glyphs: Array = data.get("glyphs", [LookStyle.PREV_GLYPH, LookStyle.NEXT_GLYPH])
 		var prev: Dictionary = data.get("prev", {})
 		var next: Dictionary = data.get("next", {})
 		var steps := not (prev.is_empty() and next.is_empty())
 		var value := String(data["value"])
-		var wide := maxf(JobRow._wide(value, LookStyle.strong_font(), LookStyle.NAME_SIZE) + V.PICK_AIR,
-			J.SPIN_VALUE_MIN)
+		# Wide enough for the widest value this spin can show, so its arrows never move.
+		var wide := 0.0
+		for said: Variant in [value] + (data.get("widest", []) as Array):
+			wide = maxf(wide, JobRow._wide(String(said), LookStyle.strong_font(), J.SPIN_VALUE_SIZE))
+		wide += V.PICK_AIR
 		var hit := LookStyle.STEPPER_HIT
 		var title := _put(_title, String(data["label"]), 0.0, J.SPIN_LABEL_TOP)
+		# The `‹` glyph's own left edge stands under the label's, its press reaching a little further.
+		var inset := maxf((hit.x - JobRow._wide(String(glyphs[0]), LookStyle.text_font(),
+			LookStyle.STEPPER_GLYPH_SIZE)) * 0.5, 0.0)
 		var index := 0
 		for arrow: Button in [lower, raise]:
 			var action: Dictionary = prev if index == 0 else next
@@ -346,10 +370,10 @@ class Spin:
 			arrow.accessibility_name = "%s %s, %s" % [data["label"], value, "previous" if index == 0 else "next"]
 			arrow.size = hit
 			index += 1
-		var left: float = hit.x if steps else 0.0
-		lower.position = Vector2(0.0, J.SPIN_ROW_TOP)
+		var left: float = hit.x - inset if steps else 0.0
+		lower.position = Vector2(-inset, J.SPIN_ROW_TOP)
 		value_label.text = value
-		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if steps else HORIZONTAL_ALIGNMENT_LEFT
 		value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		value_label.position = Vector2(left, J.SPIN_ROW_TOP)
 		value_label.size = Vector2(wide, hit.y)
@@ -360,9 +384,8 @@ class Spin:
 		_open.size = value_label.size
 		_open.accessibility_name = "%s %s" % [data["label"], value]
 		raise.position = Vector2(left + wide, J.SPIN_ROW_TOP)
-		var total := maxf(wide + left * 2.0, title)
-		size = Vector2(total, J.PARTS_HEIGHT)
-		custom_minimum_size = size
+		var total := maxf(left + wide + (hit.x if steps else 0.0), title)
+		_fit(Vector2(total, J.PARTS_HEIGHT))
 
 
 class Next:
@@ -377,23 +400,24 @@ class Next:
 		super()
 		picture = ObjectPicture.new()
 		add_child(picture)
-		_top = _label(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET)
-		_name = _label(LookStyle.SIDE_SIZE)
+		_top = _label(J.PART_LABEL_SIZE, LookStyle.Tone.QUIET)
+		_name = _label(J.PART_NAME_SIZE)
 		_rule = ColorRect.new()
 		_rule.color = LookStyle.UNDERLINE
 		_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_rule)
 
-	func show_part(new_data: Dictionary, small: bool) -> void:
-		super(new_data, small)
+	func show_part(new_data: Dictionary, small: bool, scale: float) -> void:
+		super(new_data, small, scale)
 		var art := String(data["art"])
-		var art_width := ObjectPicture.width_for(art, J.PART_ART_HEIGHT, V.THING_ART_MOST)
-		picture.position = Vector2.ZERO
-		picture.show_art(art, Vector2(art_width, J.PART_ART_HEIGHT))
+		var tall := J.PART_NEXT_HEIGHT * scale
+		var art_width := ObjectPicture.width_for(art, tall, V.THING_ART_MOST * scale)
+		picture.position = Vector2(0.0, J.PART_ART_HEIGHT - tall)
+		picture.show_art(art, Vector2(art_width, tall))
 		var x := art_width + J.PART_BESIDE_GAP
-		var top := _put(_top, String(data["label"]), x, J.BESIDE_TOP)
-		var named := _put(_name, String(data["name"]), x, J.BESIDE_TOP + J.PART_LINE)
-		_rule.position = Vector2(x, J.BESIDE_TOP + J.PART_LINE * 2.0 - 1.0)
+		var top := _put(_top, String(data["label"]), x, J.SPIN_LABEL_TOP)
+		var named := _put(_name, String(data["name"]), x, J.SPIN_ROW_TOP)
+		_rule.position = Vector2(x, J.SPIN_ROW_TOP + _name.get_minimum_size().y - 1.0)
 		_rule.size = Vector2(named, 1.0)
 		_dress(Vector2(x + maxf(top, named), J.PARTS_HEIGHT), "%s %s" % [data["label"], data["name"]])
 
@@ -408,15 +432,16 @@ class Words:
 
 	func _init() -> void:
 		super()
-		_top = _label(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET)
-		_figure = _label(LookStyle.FIGURE_SIZE, LookStyle.Tone.INK, true)
+		_top = _label(J.PART_LABEL_SIZE, LookStyle.Tone.QUIET)
+		_figure = _label(J.PART_FIGURE_SIZE, LookStyle.Tone.INK, true)
 		_under = _label(J.PART_WARN_SIZE)
 
-	func show_part(new_data: Dictionary, small: bool) -> void:
-		super(new_data, small)
+	func show_part(new_data: Dictionary, small: bool, scale: float) -> void:
+		super(new_data, small, scale)
 		var top := _put(_top, String(data["label"]), 0.0, J.SPIN_LABEL_TOP)
-		var figure := _put(_figure, String(data["figure"]), 0.0, J.SPIN_ROW_TOP)
-		var under := _put(_under, String(data.get("under", "")), 0.0, J.SPIN_ROW_TOP + J.PART_ART_HEIGHT * 0.5)
+		var figure := _put(_figure, String(data["figure"]), 0.0, J.SPIN_ROW_TOP - J.WORDS_FIGURE_LIFT)
+		var under := _put(_under, String(data.get("under", "")), 0.0,
+			J.SPIN_ROW_TOP - J.WORDS_FIGURE_LIFT + J.BESIDE_FIGURE)
 		_tint(_figure, bool(data.get("danger", false)) and _under.text == "")
 		_tint(_under, bool(data.get("danger", false)))
 		_dress(Vector2(maxf(maxf(top, figure), under), J.PARTS_HEIGHT),
@@ -442,8 +467,8 @@ class Go:
 			out.append(button)
 		return out
 
-	func show_part(new_data: Dictionary, small: bool) -> void:
-		super(new_data, small)
+	func show_part(new_data: Dictionary, small: bool, scale: float) -> void:
+		super(new_data, small, scale)
 		var size_px := J.GO_SIZE_SMALL if small else J.GO_SIZE
 		button.text = String(data["word"])
 		button.add_theme_font_override("font", LookStyle.heading_font())
@@ -466,7 +491,7 @@ class Go:
 		button.accessibility_name = button.text
 		var wide := maxf(J.GO_MIN_WIDTH_SMALL if small else J.GO_MIN_WIDTH,
 			JobRow._wide(button.text, LookStyle.heading_font(), size_px) + J.GO_PAD * 2.0)
-		button.position = Vector2(0.0, J.GO_TOP)
-		button.size = Vector2(wide, J.GO_HEIGHT)
-		size = Vector2(wide, J.PARTS_HEIGHT)
-		custom_minimum_size = size
+		var tall := J.GO_HEIGHT_SMALL if small else J.GO_HEIGHT
+		button.position = Vector2(0.0, J.PART_ART_HEIGHT - J.GO_LIFT - tall)
+		button.size = Vector2(wide, tall)
+		_fit(Vector2(wide, J.PARTS_HEIGHT))

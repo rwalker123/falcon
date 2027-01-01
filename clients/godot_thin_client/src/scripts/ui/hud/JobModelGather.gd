@@ -307,6 +307,7 @@ static func _crop_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
 		return JobModel.action(J.OP_CROP, {"species": ids[posmod(index + direction, ids.size())]})
 	var parts := {"pick": {"label": name, "can_step": ids.size() > 1,
 		"can_open": true, "prev": step.call(-1), "next": step.call(1),
+		"labels": ids.map(func(id: String) -> String: return _display_name(f, id)),
 		"open": JobModel.action(J.OP_BIG, {"section": J.SECTION_CROP}), "tooltip": ""}}
 	if not _is_new_farm(f):
 		return JobModel.column("crop", J.CROP, parts)

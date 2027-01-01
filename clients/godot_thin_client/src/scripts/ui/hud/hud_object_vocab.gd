@@ -41,11 +41,31 @@ const PERSON_WOOD := "person_wood"
 const PERSON_STONE := "person_stone"
 const PERSON_BUILD := "person_build"
 const PERSON_ROAD := "person_road"
-## The figures of a gathering crew of one, two and three or more; other work repeats its one figure.
+const PERSON_HUNT_2 := "person_hunt_2"
+const PERSON_HUNT_3 := "person_hunt_3"
+const PERSON_HERD_2 := "person_herd_2"
+const PERSON_HERD_3 := "person_herd_3"
+const PERSON_WOOD_2 := "person_wood_2"
+const PERSON_WOOD_3 := "person_wood_3"
+const PERSON_STONE_2 := "person_stone_2"
+const PERSON_STONE_3 := "person_stone_3"
+const PERSON_ROAD_2 := "person_road_2"
+## Each work's people, first to third: a crew never shows the same person twice.
 const GATHER_CREW: Array[String] = [PERSON_GATHER, PERSON_GATHER_2, PERSON_GATHER_3]
+const HUNT_CREW: Array[String] = [PERSON_HUNT, PERSON_HUNT_2, PERSON_HUNT_3]
+const HERD_CREW: Array[String] = [PERSON_HERD, PERSON_HERD_2, PERSON_HERD_3]
+const WOOD_CREW: Array[String] = [PERSON_WOOD, PERSON_WOOD_2, PERSON_WOOD_3]
+const STONE_CREW: Array[String] = [PERSON_STONE, PERSON_STONE_2, PERSON_STONE_3]
+const ROAD_CREW: Array[String] = [PERSON_ROAD, PERSON_ROAD_2]
+## Who keeps a store: no one cutting.
+const STORE_CREW: Array[String] = [PERSON_GATHER_3, PERSON_GATHER_2]
+## A kneeling or crouching person stands lower, so that all look the same size.
+const PERSON_HEIGHTS := {PERSON_STONE_2: 0.76, PERSON_HUNT_3: 0.90}
 const CREW_MOST := 3
 const PERSONS: Array[String] = [PERSON_GATHER, PERSON_GATHER_2, PERSON_GATHER_3, PERSON_HUNT, PERSON_HERD,
-	PERSON_WOOD, PERSON_STONE, PERSON_BUILD, PERSON_ROAD, PERSON_SCOUT]
+	PERSON_WOOD, PERSON_STONE, PERSON_BUILD, PERSON_ROAD, PERSON_SCOUT, PERSON_HUNT_2, PERSON_HUNT_3,
+	PERSON_HERD_2, PERSON_HERD_3, PERSON_WOOD_2, PERSON_WOOD_3, PERSON_STONE_2, PERSON_STONE_3,
+	PERSON_ROAD_2]
 
 const GOODS_FOOD := "goods_food"
 const GOODS_MEAT := "goods_meat"
@@ -78,6 +98,11 @@ const GOODS_IDS: Array[String] = ["food", "meat", "fodder", "bone", "cordage", "
 	"hurdles", "leather", "stone", "tea", "timber", "tobacco", "wood"]
 
 static var _cache: Dictionary = {}
+
+
+## The share of the row's people height that `key` stands at.
+static func height_factor(key: String) -> float:
+	return float(PERSON_HEIGHTS.get(key, 1.0))
 
 
 static func key_of(family: String, id: String) -> String:

@@ -530,7 +530,7 @@ func _building() -> void:
 	var next: JobRow.Part = h._hud._landpanel.view.job_row().part(JobParts.NEXT)
 	h._assert_hud("…and the panel draws what is being built, saying so, above its foot (%s in %s)"
 			% [next.get_global_rect() if next else null, panel_rect],
-		next != null and String(next.data["label"]).begins_with(Job.BUILDING)
+		next != null and String(next.data["label"]).begins_with(Job.NEXT_BUILDING)
 			and panel_rect.grow(1.0).encloses(next.get_global_rect()))
 	_jobs().open_big()
 	await h._settle()
@@ -778,7 +778,8 @@ func _first_builds() -> void:
 		and String(_verb("Build").get("reason", "")) == "Nobody is old enough to work.")
 	var dim := _heading("Build")
 	h._assert_hud("…as drawn", dim != null and dim.disabled)
-	_jobs().on_action(_verb("Build")["action"])
+	if dim != null:
+		dim.pressed.emit()
 	_lines_are([], "…and sends nothing")
 
 

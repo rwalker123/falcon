@@ -51,7 +51,7 @@ static func _wide_of(text: String, font: Font, size_px: int) -> float:
 static func caption_of(item: Dictionary) -> Array:
 	var name_words := String(item.get("name", ""))
 	var short := String(item.get("short", ""))
-	if short != "" and _caption_width(name_words, item) > V.THING_CAPTION_MOST:
+	if short != "" and _wide_of(name_words, LookStyle.text_font(), V.THING_CAPTION_SIZE) > V.THING_NAME_MOST:
 		name_words = short
 	return [name_words, String(item.get("figure", "")), String(item.get("side", ""))]
 
@@ -62,6 +62,9 @@ static func _caption_width(name_words: String, item: Dictionary) -> float:
 	for part: Array in [[name_words, LookStyle.text_font()], [String(item.get("figure", "")),
 			LookStyle.strong_font()], [String(item.get("side", "")), LookStyle.text_font()]]:
 		var wide := _wide_of(part[0], part[1], V.THING_CAPTION_SIZE)
+		# The name alone gives way; a figure is never cut.
+		if shown == 0 and part[0] == name_words:
+			wide = minf(wide, V.THING_NAME_MOST)
 		if wide <= 0.0:
 			continue
 		total += wide + (V.THING_CAPTION_GAP if shown > 0 else 0)
@@ -159,6 +162,8 @@ class Thing:
 		picture = ObjectPicture.new()
 		add_child(picture)
 		_name = LookStyle.text(V.THING_CAPTION_SIZE)
+		_name.clip_text = true
+		_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		add_child(_name)
 		_figure = LookStyle.text(V.THING_CAPTION_SIZE)
 		_figure.add_theme_font_override("font", LookStyle.strong_font())
@@ -207,7 +212,11 @@ class Thing:
 		disabled = not openable
 		focus_mode = Control.FOCUS_ALL if openable else Control.FOCUS_NONE
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if openable else Control.CURSOR_ARROW
+		# A name too long for its line is whole on the hover.
+		var whole := String(data.get("name", ""))
 		tooltip_text = String(data.get("tooltip", ""))
+		if ThingsRow._wide_of(whole, LookStyle.text_font(), V.THING_CAPTION_SIZE) > V.THING_NAME_MOST:
+			tooltip_text = HudFormat.join_tooltip_lines([whole, tooltip_text] as Array[String])
 		picture.faded = bool(data.get("dim", false))
 		picture.position = Vector2.ZERO
 		picture.show_art(String(data.get("art", "")), Vector2(box.x, art_tall))
@@ -221,6 +230,9 @@ class Thing:
 			label.text = words[index]
 			label.visible = words[index] != ""
 			var wide: float = label.get_minimum_size().x if label.visible else 0.0
+			if label == _name and label.visible:
+				wide = minf(ThingsRow._wide_of(label.text, LookStyle.text_font(), V.THING_CAPTION_SIZE),
+					V.THING_NAME_MOST)
 			widths.append(wide)
 			if label.visible:
 				total += wide + (V.THING_CAPTION_GAP if shown > 0 else 0)

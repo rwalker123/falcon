@@ -28,6 +28,7 @@ const JobReadouts := preload("res://tools/ui_preview/job_readouts.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
+const HudJobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
 const FULL_CANVAS := Vector2i(1920, 1080)
 const SMALL_CANVAS := Vector2i(1280, 800)
@@ -154,6 +155,9 @@ func _facts_quiet() -> Array:
 
 ## The facts written as columns: what the panel's things are made from and what the big view says.
 func _columns() -> Array:
+	# A job's columns are the job's model: the panel draws them as parts.
+	if String(_model().get(HudLandPanelVocab.LAYOUT, "")) == HudLandPanelVocab.LAYOUT_JOB:
+		return h._hud._jobs.model().get("columns", [])
 	if String(_model().get(HudLandPanelVocab.LAYOUT, "")) != HudLandPanelVocab.LAYOUT_THINGS:
 		return _model().get("columns", [])
 	var written := _controller().facts().duplicate()
@@ -204,8 +208,36 @@ func _assert_fits(what: String) -> void:
 		if rect.position.x < last_end - PIXEL:
 			overlaps.append(String(column["id"]))
 		last_end = rect.end.x
+	if _is_job():
+		last_end = -INF
+		for id: String in _panel().job_row().shown_parts():
+			var rect := _panel().job_row().part(id).get_global_rect()
+			if not window.grow(PIXEL).encloses(rect):
+				outside.append("%s %s" % [id, rect])
+			if rect.position.x < last_end - PIXEL:
+				overlaps.append(id)
+			last_end = rect.end.x
 	h._assert_hud("%s: every column is on screen %s" % [what, outside], outside.is_empty())
 	h._assert_hud("%s: no column stands on its neighbour %s" % [what, overlaps], overlaps.is_empty())
+
+func _is_job() -> bool:
+	return String(_model().get(HudLandPanelVocab.LAYOUT, "")) == HudLandPanelVocab.LAYOUT_JOB
+
+## What the job panel's part `id` draws, `{}` where it draws none.
+func _part(id: String) -> Dictionary:
+	var part := _panel().job_row().part(id)
+	return part.data if _is_job() and part != null else {}
+
+## The herd's head as the job's heading says it, `{}` with none.
+func _head_word() -> Dictionary:
+	for entry: Dictionary in _model().get("quiet", []):
+		if String(entry["text"]).ends_with(HudLandPanelVocab.HERD_HERE.trim_prefix("%s")):
+			return entry
+	return {}
+
+func _written(id: String) -> bool:
+	return (h._hud._jobs.model().get("sections", []) as Array).any(func(section: Dictionary) -> bool:
+		return String(section.get(HudJobVocab.ID, "")) == "%s:%s" % [HudJobVocab.S_COLUMN, id])
 
 func _show(tile: Dictionary) -> void:
 	h._hud.release_selection()
@@ -265,14 +297,13 @@ func _herd(tag: String) -> void:
 	await h._settle()
 	h._assert_hud("%s herd: the heading is the species (%s)" % [tag, _model().get("heading")],
 		String(_model().get("heading", "")) == "Red Deer")
-	h._assert_hud("%s herd: a herd column with its count against what the land feeds (%s)"
-			% [tag, _column("herd").get("side")],
-		not _column("herd").is_empty() and not (_column("herd").get("bar", {}) as Dictionary).is_empty())
-	var workers := _column("workers")
-	h._assert_hud("%s herd: a worked herd opens from its workers' name, an unworked one from the verb %s" % [tag,
-			_words("verbs", "word")],
-		not _words("verbs", "word").has(HudLandPanelVocab.HUNT) if not workers.is_empty()
-		else _words("verbs", "word").has(HudLandPanelVocab.HUNT))
+	var head := _head_word()
+	h._assert_hud("%s herd: its head is said against what the land feeds, and in the big view (%s, %s)"
+			% [tag, head.get("text"), head.get("tooltip")],
+		String(head.get("tooltip", "")).contains("this land feeds") and _written("herd"))
+	h._assert_hud("%s herd: a herd we may hunt opens as its job, with no `%s` beside the heading %s"
+			% [tag, HudLandPanelVocab.HUNT, _words("verbs", "word")],
+		_is_job() and not _part(JobParts.CREW).is_empty() and not _words("verbs", "word").has(HudLandPanelVocab.HUNT))
 	_assert_fits("%s herd" % tag)
 	await h._save("land_panel_herd_%s" % tag)
 
@@ -596,34 +627,43 @@ func _hunting_band(extra: Dictionary = {}, workers: int = HUNTERS) -> Dictionary
 	return band
 
 func _show_herd(herd: Dictionary, bands: Array) -> void:
+	# An earlier chapter's unanswered orders and stamped builders would stand on this herd; this walk
+	# counts hunters.
+	h._hud._band_labor._pending_labor.clear()
+	var staffed: int = BandFx.CrewFx.staffed
+	BandFx.CrewFx.staffed = 0
 	h._hud.update_band_alerts(bands)
 	h._hud.release_selection()
 	h._set_world_herds([herd])
-	# An earlier chapter's build catalog can leave builders on the fixture herd; this walk counts hunters.
 	herd[HudComposeVocab.BARE_FORECAST_PREFIX + SourceForecast.FORECAST_BUILDERS_STAFFED_KEY] = 0
 	var shown := herd.duplicate(true)
 	shown["tile_info"] = HerdFx.plain_herd_tile_info()
 	h._show_herd(shown)
 	await h._settle()
+	BandFx.CrewFx.staffed = staffed
 
 func _herd_workers() -> void:
 	await _show_herd(HerdFx.herd_fixture(), [_hunting_band()])
-	var workers := _column("workers")
-	var herd := _column("herd")
-	h._assert_hud("a worked herd says how many hunt it, under `%s` (%s %s)" % [HudComposeVocab.HUNT_CREW_LABEL,
-			workers.get("name"), workers.get("figure")],
-		String(workers.get("name", "")) == HudComposeVocab.HUNT_CREW_LABEL
-		and String(workers.get("figure", "")) == str(HUNTERS))
+	var crew := _part(JobParts.CREW)
+	h._assert_hud("a worked herd says how many hunt it (%s %s)" % [crew.get("figure"), crew.get("side")],
+		String(crew.get("figure", "")) == str(HUNTERS) and String(crew.get("side", "")) == HudJobVocab.AT_WORK)
 	h._assert_hud("…with the stepper under the hands, not under the animals",
-		not (workers.get("stepper", {}) as Dictionary).is_empty() and (herd.get("stepper", {}) as Dictionary).is_empty()
-		and String(herd.get("note", "")) in ["", "Thriving"])
-	h._assert_hud("…its name opens the sheet, and the heading line does not say it again %s" % [_words("verbs", "word")],
-		not (workers.get("name_action", {}) as Dictionary).is_empty()
-		and not _words("verbs", "word").has(HudLandPanelVocab.HUNT))
+		not (_column("hands").get("stepper", {}) as Dictionary).is_empty() and _column("herd").is_empty())
+	var door: Button = (_panel().job_row().part(JobParts.CREW) as JobRow.Crew).button
+	door.pressed.emit()
+	await h._settle()
+	h._assert_hud("…its people open the big view, and the heading line offers no `%s` %s" % [HudLandPanelVocab.HUNT,
+			_words("verbs", "word")],
+		h._hud._jobs.is_big_open() and not _words("verbs", "word").has(HudLandPanelVocab.HUNT))
+	h._hud.close_job_big()
+	await h._settle()
 	await h._save("land_panel_herd_worked")
 	await _show_herd(HerdFx.herd_fixture(), [_working_band()])
-	h._assert_hud("an unworked herd has no hunters column and keeps its verb %s" % [_words("verbs", "word")],
-		_column("workers").is_empty() and _words("verbs", "word").has(HudLandPanelVocab.HUNT))
+	h._assert_hud("an unworked herd's job says who will go and offers `%s` (%s, %s)" % [HudJobVocab.START,
+			_part(JobParts.CREW).get("side"), _part(JobParts.GO).get("word")],
+		String(_part(JobParts.CREW).get("side", "")) == HudJobVocab.WILL_GO
+			and String(_part(JobParts.GO).get("word", "")) == HudJobVocab.START
+			and not _words("verbs", "word").has(HudJobVocab.STOP))
 	var raising := HerdFx.herd_fixture()
 	var built := raising.duplicate(true)
 	h._hud.update_band_alerts([_working_band()])
@@ -634,10 +674,9 @@ func _herd_workers() -> void:
 	shown_built["tile_info"] = HerdFx.plain_herd_tile_info()
 	h._show_herd(shown_built)
 	await h._settle()
-	h._assert_hud("builders on a herd nobody hunts are not called hunting (%s %s)" % [_column("workers").get("figure"),
-			_column("workers").get("side")],
-		String(_column("workers").get("tail", "")) == HudLandPanelVocab.CREW_BUILDING
-		and String(_column("workers").get("side", "")) == HudLandPanelVocab.HANDS)
+	h._assert_hud("builders on a herd nobody hunts are not called hunting (%s %s)" % [
+			_part(JobParts.CREW).get("figure"), _part(JobParts.CREW).get("side")],
+		String(_part(JobParts.CREW).get("side", "")) == HudLandPanelVocab.CREW_BUILDING)
 	var pen := HerdFx.starving_pen_herd_fixture()
 	pen["id"] = HERD_ID
 	await _show_herd(pen, [_hunting_band()])
@@ -646,8 +685,9 @@ func _herd_workers() -> void:
 			feed.get("side"), feed.get("note")],
 		String(feed.get("side", "")) == HudLandPanelVocab.FED and String(feed.get("figure", "")).ends_with("%")
 		and String(feed.get("note", "")) == HudLandPanelVocab.FROM_BOTH % [40, 7])
-	h._assert_hud("…and its hands are the herders (%s)" % _column("workers").get("name"),
-		String(_column("workers").get("name", "")) == HudComposeVocab.HERD_CREW_LABEL)
+	h._assert_hud("…and the big view writes the feed (%s)" % _column("hands").get("name"), _written("pen"))
+	h._assert_hud("…and its hands are the herders (%s)" % _column("hands").get("name"),
+		String(_column("hands").get("name", "")) == HudJobVocab.HERDERS)
 	await h._save("land_panel_pen_worked")
 
 func _kit_words() -> void:
@@ -663,11 +703,14 @@ func _kit_words() -> void:
 	HudOrdersVocab._item_words = held
 
 func _need_hunt() -> void:
-	await _show_herd(HerdFx.herd_fixture(), [_hunting_band({"move_with_herd": true, "muster_crew": 0}, 0)])
-	var workers := _column("workers")
-	h._assert_hud("a hunt by need has no stepper and says what the sheet says (%s)" % workers.get("side"),
-		String(workers.get("side", "")) == HudLandPanelVocab.NEED_WAITING
-		and (workers.get("stepper", {}) as Dictionary).is_empty())
+	# Only a herd that moves can be hunted by need.
+	var moving := HerdFx.herd_fixture()
+	moving["size_class"] = HudComposeVocab.SIZE_CLASS_MIGRATORY
+	await _show_herd(moving, [_hunting_band({"move_with_herd": true, "muster_crew": 0}, 0)])
+	var crew := _part(JobParts.CREW)
+	h._assert_hud("a hunt by need has no stepper and says what the sheet says (%s)" % crew.get("side"),
+		String(crew.get("side", "")) == HudLandPanelVocab.NEED_WAITING
+		and (_column("hands").get("stepper", {}) as Dictionary).is_empty())
 	await h._save("land_panel_need_hunt")
 
 # ---- words -----------------------------------------------------------------------------------------------
@@ -761,15 +804,15 @@ func _assert_deadly(what: String) -> void:
 ## A row is ours at no hands, and a hand order not yet answered counts.
 func _held_rows() -> void:
 	await _show_herd(HerdFx.herd_fixture(), [_hunting_band({}, 0)])
-	h._assert_hud("a herd row held at no hands keeps its column (%s)" % _column("workers").get("figure"),
-		String(_column("workers").get("figure", "")) == "0")
+	h._assert_hud("a herd row held at no hands keeps its people on the panel (%s)" % _part(JobParts.CREW).get("figure"),
+		String(_part(JobParts.CREW).get("figure", "")) == "0")
 	await _show_herd(HerdFx.herd_fixture(), [_working_band()])
 	h._hud._band_labor.record_pending_assign(OWN_BAND, SourceForecast.LABOR_KIND_HUNT, HUNTERS, HEX.x, HEX.y,
 		HERD_ID, 0.5)
 	h._hud._band_labor.changed.emit(&"pending")
 	await h._settle()
-	var ordered := _column("workers")
-	h._assert_hud("a hunt ordered and not yet answered has its column, at the order (%s)"
+	var ordered := _column("hands")
+	h._assert_hud("a hunt ordered and not yet answered stands at the order (%s, %s)"
 			% [ordered.get("stepper", {}).get("value")],
 		int((ordered.get("stepper", {}) as Dictionary).get("value", 0)) == HUNTERS)
 	h._hud._band_labor._pending_labor.clear()
@@ -955,24 +998,29 @@ func _any_reaches_map(at: Vector2) -> Array:
 
 func _words_take_the_mouse() -> void:
 	await _show_herd(HerdFx.herd_fixture(), [_hunting_band()])
-	var workers := _panel().column_control("workers")
-	var herd := _panel().column_control("herd")
-	h._assert_hud("the probes have their columns", workers != null and herd != null)
-	if workers == null or herd == null:
+	var row := _panel().job_row()
+	var crew := row.part(JobParts.CREW) as JobRow.Crew
+	var brought := row.part(JobParts.YIELD) as JobRow.Yield
+	var take := row.part("take") as JobRow.Spin
+	h._assert_hud("the probes have their parts", crew != null and brought != null and take != null)
+	if crew == null or brought == null or take == null:
 		return
 	var heading: Control = _panel()._heading_row
 	var last := heading.get_child(heading.get_child_count() - 1) as Control
 	var targets := {
-		"a figure": workers._figure.get_global_rect().get_center(),
-		"side words": herd._side.get_global_rect().get_center(),
-		"a bar": herd._bar_slot.get_global_rect().get_center(),
-		"the stepper's value": workers._stepper.get_global_rect().get_center(),
-		"a column's name": herd._name.get_global_rect().get_center(),
+		"a figure": crew._figure.get_global_rect().get_center(),
+		"side words": brought._side.get_global_rect().get_center(),
+		"a picture": brought.picture.get_global_rect().get_center(),
+		"the spin's value": take.value_label.get_global_rect().get_center(),
+		"a spin's label": take._title.get_global_rect().get_center(),
 		"empty heading line": Vector2(last.get_global_rect().end.x + PRESS_GAP, last.get_global_rect().get_center().y),
 	}
 	for name: String in targets:
 		var reached: Array = await _any_reaches_map(targets[name])
 		h._assert_hud("%s on the panel takes click, wheel and right press (%s)" % [name, reached], reached.is_empty())
+		# A press on a part may open the big view, which would stand over the next point.
+		h._hud.close_job_big()
+		await h._settle()
 	var panel: Rect2 = h._hud.screen_layout().rect(ScreenLayout.PANEL)
 	var painting: Array = await _any_reaches_map(Vector2(panel.position.x + panel.size.x * PRESS_SHARE,
 		panel.position.y + PAINTING_DEPTH))
@@ -1237,15 +1285,18 @@ func _words_and_numbers() -> void:
 	await _show_herd(HerdFx.wild_herd_fixture(), [_working_band()])
 	h._hud.set_detail_card_open(true)
 	await h._settle()
-	h._assert_hud("where the panel offers Hunt the card does not say `hunt only` (%s)" % [_words("verbs", "word")],
-		_words("verbs", "word").has(HudLandPanelVocab.HUNT)
+	h._assert_hud("where the panel offers the hunt the card does not say `hunt only` (%s)" % [
+			_part(JobParts.GO).get("word")],
+		String(_part(JobParts.GO).get("word", "")) == HudJobVocab.START
 			and not String(h._hud.occupant_detail.text).contains("hunt only"))
 	_assert_rows_pulled("a herd's card")
 	h._hud.close_detail_card()
 	await h._settle()
 	await _show_herd(HerdFx.herd_fixture(), [_hunting_band()])
-	h._assert_hud("a worked herd gives, one nobody works could (%s)" % _column("gives").get("name"),
-		String(_column("gives").get("name", "")) == HudLandPanelVocab.GIVES)
+	h._assert_hud("a worked herd says what it gives a turn (%s %s)" % [_part(JobParts.YIELD).get("figure"),
+			_part(JobParts.YIELD).get("side")],
+		String(_part(JobParts.YIELD).get("figure", "")).begins_with("+")
+			and String(_part(JobParts.YIELD).get("side", "")).ends_with(HudJobVocab.A_TURN))
 	var pen := HerdFx.unfoddered_pen_herd_fixture()
 	pen["pen_fed_fraction"] = 1.0
 	pen["pen_pasture_fraction"] = 0.0
@@ -1901,12 +1952,12 @@ func _type_and_rows() -> void:
 	h._canvas_size = FULL_CANVAS
 	await h._settle()
 	await _show_herd(HerdFx.herd_fixture(), [_hunting_band({HudOrdersVocab.ROW_CHIEF_OWNED_KEY: true})])
-	var sent := _panel().column_control("workers")
-	var sent_middle: float = sent._note.get_global_rect().get_center().y
+	var sent := _panel().job_row().part(HudJobVocab.RUN_BY_ID) as JobRow.Spin
+	var sent_middle: float = -1.0 if sent == null else sent.value_label.get_global_rect().get_center().y
 	await _show_herd(HerdFx.herd_fixture(), [_hunting_band()])
-	var asked := _panel().column_control("workers")
-	var asked_middle: float = asked._stepper_word.get_global_rect().get_center().y
-	h._assert_hud("`at most` and `X sends them` stand at one height (%.0f, %.0f)" % [asked_middle, sent_middle],
+	var asked := _panel().job_row().part(HudJobVocab.RUN_BY_ID) as JobRow.Spin
+	var asked_middle: float = -2.0 if asked == null else asked.value_label.get_global_rect().get_center().y
+	h._assert_hud("a leader's `Run by` and yours stand at one height (%.0f, %.0f)" % [asked_middle, sent_middle],
 		absf(asked_middle - sent_middle) <= PIXEL)
 	var tile := BaseFx.food_tile_fixture()
 	tile["visibility_state"] = HudConst.VISIBILITY_UNEXPLORED

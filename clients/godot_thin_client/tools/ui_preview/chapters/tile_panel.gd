@@ -1303,7 +1303,9 @@ func run(harness) -> void:
 	h._assert_hud("a snapshot re-render leaves the herd's job OPEN", h._hud.is_job_open())
 	h._hud.reapply_selection("herd", HerdFx.raid_boar_herd())   # a DIFFERENT herd id
 	await h._settle()
-	h._assert_hud("a snapshot that swaps the herd closes its job", not h._hud.is_job_open())
+	h._assert_hud("a snapshot that swaps the herd closes its job, and the new herd's stands (%s)"
+			% h._hud._jobs.subject_key(),
+		h._hud._jobs.subject_key() == Job.HERD_SUBJECT + String(HerdFx.raid_boar_herd()["id"]))
 	# tile_panel_standing — §14's own frame: the drawer's CLOSED read state on a source the player
 	# already works. The summary reuses `SourceForecast.source_yield_readout` verbatim, so it wears the same three
 	# parts a Band-panel Current-actions row does — the policy glyph + crew + rate, the ⚠ overdraw

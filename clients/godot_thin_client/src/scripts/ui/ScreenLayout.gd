@@ -47,6 +47,8 @@ const PANEL_HEIGHT := 336.0
 ## The panel's text block: from its heading line to its foot. A panel with less room than
 ## `PANEL_HEIGHT` gives up painting, never text.
 const TEXT_HEIGHT := 176.0
+## A job's text block: its pictures are taller than the columns, and the painting gives the room.
+const JOB_TEXT_HEIGHT := 212.0
 ## The text block of a subject with no columns: the heading line alone.
 const STRIP_TEXT_HEIGHT := 64.0
 ## With no painting, the glass above the heading line: enough to fade in.
@@ -103,7 +105,7 @@ static func big_fit(room_width: float, small: bool) -> Dictionary:
 ## their rows.
 static func compute(canvas: Vector2, insets: Dictionary, events_height: float, corner: Vector2,
 		panel_open: bool, card_open: bool = false, columns: bool = true,
-		events_foot: float = 0.0, big_open: bool = false) -> Dictionary:
+		events_foot: float = 0.0, big_open: bool = false, job: bool = false) -> Dictionary:
 	var small := is_small(canvas)
 	var left := float(insets.get(SIDE_LEFT, 0.0))
 	var top := float(insets.get(SIDE_TOP, 0.0))
@@ -119,7 +121,8 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 	var card_needs_room := card_open and (small
 		or room.size.y - PANEL_HEIGHT - events.size.y < CARD_MIN_HEIGHT)
 	var strip := panel_open and (not columns or card_needs_room)
-	var text_height := TEXT_HEIGHT if columns or not panel_open else STRIP_TEXT_HEIGHT
+	var text_height := STRIP_TEXT_HEIGHT if panel_open and not columns \
+		else (JOB_TEXT_HEIGHT if job and panel_open else TEXT_HEIGHT)
 	var panel_height := minf(text_height + STRIP_LEAD if strip else PANEL_HEIGHT, room.size.y)
 	var panel := Rect2(room.position.x, room.end.y - panel_height,
 		minf(PANEL_WIDTH, room.size.x), panel_height)
@@ -209,7 +212,8 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 ## where the opened map stands wholly above the panel's words.
 static func compose(canvas: Vector2, insets: Dictionary, events_height: float, nav: Vector2, turn: Vector2,
 		separation: float, link: Vector2, map_asked: bool, panel_open: bool, card_open: bool = false,
-		columns: bool = true, events_foot: float = 0.0, big_open: bool = false) -> Dictionary:
+		columns: bool = true, events_foot: float = 0.0, big_open: bool = false,
+		job: bool = false) -> Dictionary:
 	if big_open:
 		# The small layout gives the big view the whole room; elsewhere the corner stays as it is.
 		var stands := Vector2.ZERO
@@ -220,7 +224,8 @@ static func compose(canvas: Vector2, insets: Dictionary, events_height: float, n
 		shut[NAV_SHOWN] = not is_small(canvas) and nav.y > 0.0
 		return shut
 	# Where the words and the card stand, which the corner does not decide.
-	var bare := compute(canvas, insets, events_height, Vector2.ZERO, panel_open, card_open, columns, events_foot)
+	var bare := compute(canvas, insets, events_height, Vector2.ZERO, panel_open, card_open, columns, events_foot,
+		false, job)
 	var covered := is_small(canvas) and panel_open and not bool(bare[CARD_FILLS]) and nav.y > 0.0
 	var offered := false
 	if covered:
@@ -233,7 +238,8 @@ static func compose(canvas: Vector2, insets: Dictionary, events_height: float, n
 	# The word stands in the corner's own room, above what is in it.
 	if offered:
 		corner = Vector2(maxf(corner.x, link.x), corner.y + link.y)
-	var rects := compute(canvas, insets, events_height, corner, panel_open, card_open, columns, events_foot)
+	var rects := compute(canvas, insets, events_height, corner, panel_open, card_open, columns, events_foot,
+		false, job)
 	rects[MAP_OFFERED] = offered
 	rects[NAV_SHOWN] = shown
 	return rects

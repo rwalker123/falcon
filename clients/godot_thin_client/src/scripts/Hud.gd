@@ -2989,8 +2989,13 @@ func is_job_open() -> bool:
     return _jobs != null and _jobs.is_open()
 
 func close_job() -> void:
-    if _jobs != null:
-        _jobs.close()
+    if _jobs == null:
+        return
+    # A picked herd's job is the pick itself: Esc lets both go.
+    if _jobs.is_picked_herd():
+        close_land_panel()
+        return
+    _jobs.close()
 
 func is_job_big_open() -> bool:
     return _jobs != null and _jobs.is_big_open()

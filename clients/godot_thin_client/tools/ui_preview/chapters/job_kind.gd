@@ -147,9 +147,7 @@ func _verb_tip(word: String) -> String:
 
 
 func _press_verb(word: String) -> void:
-	for verb: Dictionary in _model().get("verbs", []):
-		if String(verb["word"]) == word:
-			_jobs().on_action(verb["action"])
+	h._assert_hud("the panel draws `%s`" % word, JobReadouts.press(_jobs()._panel.view, word))
 
 
 ## `Run by`, pressed where it stands in the big view.
@@ -182,10 +180,15 @@ func _press_priority(word: String) -> void:
 			await _big(choice["meta"])
 
 
-func _nudge(direction: int) -> void:
-	var action: Dictionary = (_col("keep")["nudge"]["action"] as Dictionary).duplicate()
-	action["direction"] = direction
-	_jobs().on_action(action)
+## The panel's own `−` or `+` beside `Keep`; the row is laid again first, as the last press moved the goal.
+func _nudge(direction: int, live: bool = true) -> void:
+	await h._settle()
+	var part := _jobs()._panel.view.job_row().part("keep") as JobRow.Spin
+	var arrow: Button = null if part == null else (part.lower if direction < 0 else part.raise)
+	h._assert_hud("the panel draws a %s `%s` beside Keep" % ["live" if live else "dead",
+			"−" if direction < 0 else "+"], arrow != null and arrow.disabled != live)
+	if arrow != null and not arrow.disabled:
+		arrow.pressed.emit()
 
 
 func _lines_are(expected: Array, label: String) -> void:
@@ -260,18 +263,18 @@ func _goals() -> void:
 	var keep := _col("keep")
 	h._assert_hud("the goal is the Stores row's (%s, %s)" % [keep.get("figure"), keep.get("side")],
 		keep.get("figure") == "30" and keep.get("side") == "has 8")
-	_nudge(1)
+	await _nudge(1)
 	_lines_are(["band_goal 0 %d wood 31" % bid], "+ sends the Stores tab's goal change")
 	await h._settle()
 	h._assert_hud("…and holds the new figure until a snapshot", _col("keep").get("figure") == "31")
-	_nudge(1)
+	await _nudge(1)
 	_lines_are(["band_goal 0 %d wood 32" % bid], "…a second + steps from the held one")
 	h._hud.update_band_alerts([_band()])
 	h._hud._drawercompose.note_job_data()
 	await h._settle()
 	h._assert_hud("a snapshot drops the held figure", _col("keep").get("figure") == "30")
 	_lines = []
-	_nudge(-1)
+	await _nudge(-1)
 	_lines_are(["band_goal 0 %d wood 29" % bid], "− sends one less")
 	await h._settle()
 	var coarse: Dictionary = (_col("keep")["nudge"]["action"] as Dictionary).duplicate()
@@ -283,7 +286,7 @@ func _goals() -> void:
 	await _open(band, "food")
 	h._assert_hud("food's goal is in turns (%s)" % [_col("keep").get("figure")],
 		_col("keep").get("figure") == "20 turns")
-	_nudge(1)
+	await _nudge(1)
 	_lines_are(["band_goal 0 %d %s 21" % [bid, HudStoresVocab.GOOD_FOOD]], "food's goal is sent for its own good")
 
 	# The handle's floor, and a goal that is not set.
@@ -292,7 +295,7 @@ func _goals() -> void:
 	await _stand(one)
 	await _open(one, "wood")
 	h._assert_hud("a goal of 1 cannot go lower", not bool(_col("keep")["nudge"]["can_lower"]))
-	_nudge(-1)
+	await _nudge(-1, false)
 	_lines_are([], "…and − sends nothing")
 	var unset := _band()
 	unset["band_orders"][3]["target"] = 0
@@ -301,7 +304,7 @@ func _goals() -> void:
 	await _open(unset, "wood")
 	h._assert_hud("a goal that is not set says so (%s)" % [_col("keep").get("figure")],
 		_col("keep").get("figure") == "not set")
-	_nudge(1)
+	await _nudge(1)
 	_lines_are(["band_goal 0 %d wood 1" % bid], "…and + sets the first one")
 	var none := _band(true, false)
 	await _stand(none)

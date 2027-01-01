@@ -161,20 +161,7 @@ func facts() -> Dictionary:
 
 func open(subject: String) -> void:
 	if subject != _subject:
-		_subject = subject
-		_picked = []
-		_big = false
-		_section = ""
-		_dragging = false
-		_declaring = ""
-		_goal_held = {}
-		_all_places = false
-		_store_pending = {}
-		_store_order = []
-		_sent = {}
-		var at := subject.trim_prefix(J.PATCH_SUBJECT).trim_prefix(J.TILE_SUBJECT).trim_prefix(J.ROAD_SUBJECT) \
-			.get_slice(":", 0).split(",")
-		_hex = Vector2i(int(at[0]), int(at[1])) if at.size() == 2 else Vector2i(-1, -1)
+		_take(subject)
 		# A herd's job stands on the herd's own selection, so a herd not picked yet is picked.
 		if _is_herd() and String(_selection.herd().get("id", "")) != _herd_id():
 			_card.choose_name("herd", _herd_id())
@@ -185,6 +172,36 @@ func open(subject: String) -> void:
 		hex_wanted.emit()
 	_layout.set_big_open(_big)
 	_panel.close_form()
+
+
+## The picked herd's job, taken up by the panel as it draws the pick. Nothing is sent.
+func adopt_herd(herd_id: String) -> void:
+	_take(J.HERD_SUBJECT + herd_id)
+	# Remember the pick now, so that a pick made before the next pass still closes the job.
+	_holds_herd()
+	hex_wanted.emit()
+
+
+## Whether the open job is the picked herd itself, which Esc lets go with the hex.
+func is_picked_herd() -> bool:
+	return is_open() and _is_herd() and String(_selection.herd().get("id", "")) == _herd_id()
+
+
+func _take(subject: String) -> void:
+	_subject = subject
+	_picked = []
+	_big = false
+	_section = ""
+	_dragging = false
+	_declaring = ""
+	_goal_held = {}
+	_all_places = false
+	_store_pending = {}
+	_store_order = []
+	_sent = {}
+	var at := subject.trim_prefix(J.PATCH_SUBJECT).trim_prefix(J.TILE_SUBJECT).trim_prefix(J.ROAD_SUBJECT) \
+		.get_slice(":", 0).split(",")
+	_hex = Vector2i(int(at[0]), int(at[1])) if at.size() == 2 else Vector2i(-1, -1)
 
 
 # ---- the big view of what is picked -------------------------------------------
@@ -374,6 +391,11 @@ func _herd_panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
 		return {}
 	_gathered = _gather_herd(facts, panel)
 	_model = JobModelHunt.herd(_gathered)
+	# What the picked herd's own big view said of it, which no part of the job does.
+	var said := _panel.herd_about_section(panel)
+	if not said.is_empty():
+		said[J.SIDE] = 0
+		(_model["sections"] as Array).append(said)
 	return _job_facts(land, panel.get("painting", {}))
 
 
@@ -578,7 +600,8 @@ func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 	JobParts.apply(_model, _gathered, _job_type(), land, _compose.run_by_leader(_subject))
 	var out := {
 		"kind": "job", "heading": _model["title"], "heading_action": JobModel.action(J.OP_BIG),
-		"quiet": _model["panel_quiet"], "names": [], "verbs": _model["panel_verbs"], "columns": _model["columns"],
+		"quiet": _model["panel_quiet"], "names": _herd_names(), "verbs": _model["panel_verbs"],
+		"columns": _model["columns"],
 		"painting": painting, V.LAYOUT: V.LAYOUT_JOB, "parts": _model["parts"],
 	}
 	var keys := [] if _is_kind() else _step_keys(land)
@@ -589,6 +612,15 @@ func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 			"next": JobModel.action(J.OP_STEP, {"key": keys[posmod(index + 1, keys.size())]})}
 	_show_big()
 	return out
+
+
+## The other things on the hex, which a herd's heading keeps so each stays one press away.
+func _herd_names() -> Array:
+	if not _is_herd():
+		return []
+	var names: Array = (_gathered.get("panel", {}) as Dictionary).get("names", [])
+	return names.map(func(entry: Dictionary) -> Dictionary:
+		return entry.merged({"text": _model["title"]}, true) if bool(entry.get("lit", false)) else entry)
 
 
 func _job_type() -> String:
@@ -796,7 +828,11 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 			close_big()
 			return
 		J.OP_BACK:
+			var from_herd := is_picked_herd()
 			close()
+			# A picked herd would open again: back is to its ground.
+			if from_herd:
+				_card.choose_name("land", null)
 			hex_wanted.emit()
 			return
 		J.OP_STEP:

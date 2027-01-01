@@ -145,6 +145,14 @@ func about_data() -> Dictionary:
 	return _about.gather(_facts, _names(_facts), _climate_words)
 
 
+## The facts the big view of the picked herd writes (`The herd`), `{}` with none.
+func herd_about_section(panel: Dictionary) -> Dictionary:
+	for section: Dictionary in JobModelAbout.about(_about.gather(panel, [], _climate_words))["sections"]:
+		if String(section.get(HudJobVocabRef.ID, "")) == HudJobVocabRef.SECTION_ABOUT:
+			return section
+	return {}
+
+
 ## The panel's facts as last read.
 func facts() -> Dictionary:
 	return _facts
@@ -187,8 +195,14 @@ func refresh() -> void:
 			var job_facts := jobs.panel_facts(_land_facts(_selection.tile_info()), _facts)
 			if not job_facts.is_empty():
 				_facts = job_facts
+		elif jobs != null and _opens_as_job():
+			jobs.adopt_herd(String(_selection.herd().get("id", "")))
+			var herd_job := jobs.panel_facts(_land_facts(_selection.tile_info()), _facts)
+			if not herd_job.is_empty():
+				_facts = herd_job
 		_layout.set_panel_columns(not (_facts.get("columns", []) as Array).is_empty()
-			or not (_facts.get(V.ITEMS, []) as Array).is_empty())
+			or not (_facts.get(V.ITEMS, []) as Array).is_empty(),
+			String(_facts.get(V.LAYOUT, "")) == V.LAYOUT_JOB)
 		var tile := _selection.tile_info()
 		var picked := [tile.get("x", -1), tile.get("y", -1), _selection.subject(),
 			_selection.unit().get("entity", -1), _selection.herd().get("id", ""),
@@ -280,7 +294,88 @@ func _gather() -> Dictionary:
 	var kind := String(facts.get("kind", ""))
 	if kind == V.KIND_LAND or kind == V.KIND_REMEMBERED:
 		_as_things(facts, names)
+	elif kind == V.KIND_HERD:
+		_as_herd_thing(facts, names)
 	return facts
+
+
+# ---- a picked herd -------------------------------------------------------------
+
+## A picked herd our people work, or may hunt or herd now, opens as its job.
+func _opens_as_job() -> bool:
+	return not jobs.is_open() and _selection.subject() == HudSelectionState.SUBJECT_HERD \
+		and _herd_block(_live_herd(_selection.herd())) == ""
+
+
+func _live_herd(selected: Dictionary) -> Dictionary:
+	var live := _band_labor.find_world_herd(String(selected.get("id", "")))
+	return live if not live.is_empty() else selected
+
+
+## Why nobody can be sent to `herd` now, in a few words; `""` where its job opens.
+func _herd_block(herd: Dictionary) -> String:
+	var herd_id := String(herd.get("id", ""))
+	if not bool(herd.get("huntable", false)):
+		return V.HERD_NOT_HUNTED
+	var band := _dcc.job_seed_band()
+	if band.is_empty():
+		return V.HERD_NO_BAND
+	var worked := _card.herd_site_crew(herd) > 0 or bool(_need_hunt(herd_id)["need"]) \
+		or not _bands_on(SourceForecast.LABOR_KIND_HUNT, int(herd.get("x", -1)), int(herd.get("y", -1)),
+			herd_id).is_empty()
+	if worked:
+		return ""
+	if _card.tile_contents_unseen(_selection.tile_info()):
+		return V.HERD_UNSEEN
+	if bool(herd.get("has_owner", false)) \
+			and int(herd.get("owner", -1)) != int(band.get("faction", HudConst.PLAYER_FACTION_ID)):
+		return V.HERD_THEIRS
+	return "" if _idle_hands() > 0 else V.HERD_NOBODY_FREE
+
+
+## A herd nobody can be sent to: its picture and head, what endangers it, and the dim button with why.
+func _as_herd_thing(facts: Dictionary, names: Array) -> void:
+	var herd := _live_herd(_selection.herd())
+	var reason := _herd_block(herd)
+	if reason == "" or (jobs != null and jobs.is_open()
+			and jobs.subject_key() == HudJobVocabRef.HERD_SUBJECT + String(herd.get("id", ""))):
+		return
+	var species := String(herd.get("species", herd.get("label", "")))
+	var head := _herd_head(herd)
+	var item := {"id": "herd", "name": species, "art": HudObjectVocab.animal(species), "action": {},
+		"figure": HudArmyVocab.grouped(head) if head > 0 else "", "rank": V.RANK_PLAIN,
+		"tooltip": herd_head_words(herd)}
+	var quiet: Array = (facts.get("quiet", []) as Array).duplicate()
+	for entry: Dictionary in names:
+		if String(entry["kind"]) == "land":
+			quiet.append(_quiet(String(entry["text"]), LookStyle.Tone.QUIET, String(entry["tooltip"]),
+				entry["action"]))
+	var others := _name_items(names.filter(func(entry: Dictionary) -> bool:
+		return not bool(entry.get("lit", false))))
+	var word: String = V.HUNT
+	if _dcc.herd_is_managed(herd):
+		word = V.HERDERS
+	facts["verbs"] = [_verb(reason, {}, false), _verb(word, {}, false, reason)]
+	facts[V.LAYOUT] = V.LAYOUT_THINGS
+	facts[V.ITEMS] = [item] + others
+	facts["panel_quiet"] = quiet
+
+
+## Animals in `herd`, its weight where it is not counted in head.
+static func _herd_head(herd: Dictionary) -> int:
+	var head := SourceForecast.animal_count(float(herd.get("biomass", 0.0)), float(herd.get("body_mass", 0.0)))
+	return head if head != SourceForecast.ANIMAL_COUNT_NONE else roundi(float(herd.get("biomass", 0.0)))
+
+
+## `19 of the 22 this land feeds`.
+static func herd_head_words(herd: Dictionary) -> String:
+	var capacity := float(herd.get("carrying_capacity", 0.0))
+	var head := SourceForecast.animal_count(float(herd.get("biomass", 0.0)), float(herd.get("body_mass", 0.0)))
+	var ceiling := SourceForecast.animal_count(capacity, float(herd.get("body_mass", 0.0))) \
+		if head != SourceForecast.ANIMAL_COUNT_NONE else roundi(capacity)
+	if ceiling <= 0:
+		return ""
+	return V.HERD_OF_FEEDS % [HudArmyVocab.grouped(_herd_head(herd)), HudArmyVocab.grouped(ceiling)]
 
 
 # ---- the hex as things ---------------------------------------------------------
@@ -390,9 +485,7 @@ func _herd_item(item: Dictionary, selected: Dictionary) -> void:
 	var species := String(herd.get("species", herd.get("label", "")))
 	item["name"] = species
 	item["art"] = HudObjectVocab.animal(species)
-	var head := SourceForecast.animal_count(float(herd.get("biomass", 0.0)), float(herd.get("body_mass", 0.0)))
-	if head == SourceForecast.ANIMAL_COUNT_NONE:
-		head = roundi(float(herd.get("biomass", 0.0)))
+	var head := _herd_head(herd)
 	item["figure"] = HudArmyVocab.grouped(head) if head > 0 else ""
 	var crew := _card.herd_site_crew(herd)
 	var rows := _job_rows(SourceForecast.LABOR_KIND_HUNT, int(herd.get("x", -1)), int(herd.get("y", -1)),

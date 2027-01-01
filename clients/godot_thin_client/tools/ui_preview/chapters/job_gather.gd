@@ -259,10 +259,9 @@ func _press(action: Dictionary) -> void:
 
 
 func _verb(word: String) -> void:
-	for verb: Dictionary in _model().get("verbs", []):
-		if String(verb["word"]) == word:
-			await _press(verb["action"])
-			return
+	if Job_readouts.press(h._hud._landpanel.view, word):
+		await h._settle()
+		return
 	h._assert_hud("the job offers `%s` (%s)" % [word, str(_verbs())], false)
 
 
@@ -653,7 +652,18 @@ func _command_strings() -> void:
 
 	# Declaring a rung: the job's Build and crop line against the rung card's crop step.
 	var declare_job := await _job_line(worked, tile, func() -> void:
-		await _press(_col("improve")["links"][0]["action"])
+		# `Next` on the panel where the row holds it, else the job's own name: both open the big view.
+		var next: JobRow.Part = h._hud._landpanel.view.job_row().part(JobParts.NEXT)
+		if next != null:
+			next.keys()[0].pressed.emit()
+		else:
+			h._assert_hud("the job's name opens the big view", Job_readouts.press(h._hud._landpanel.view,
+				String(h._hud._jobs.model()["title"])))
+		await h._settle()
+		var build := Job_readouts.improve_button(h._hud._jobs.view, "cultivate")
+		h._assert_hud("the panel leads to the ladder's Build", build != null and not build.disabled)
+		build.pressed.emit()
+		await h._settle()
 		var rows: Array = _section(Job.S_CROP).get("rows", [])
 		h._assert_hud("Build asks which crop first, nothing sent (%s)" % _sent(), _lines.is_empty()
 			and h._hud._jobs.is_big_open() and not rows.is_empty())

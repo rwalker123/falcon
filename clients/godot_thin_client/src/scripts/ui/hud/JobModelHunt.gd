@@ -46,7 +46,10 @@ static func herd(gathered: Dictionary) -> Dictionary:
 		"quiet": _quiet(gathered),
 		"verbs": _verbs(f),
 		"columns": columns,
-		"sections": JobModel.written_columns(columns, ["pen"]) + _sections(gathered, rows, kit, facts_only),
+		# The picked herd's own facts that no part of the job says.
+		"sections": JobModel.written_columns(columns, ["pen"]) \
+			+ JobModel.written_columns((gathered["panel"] as Dictionary).get("columns", []), ["herd", "fights"]) \
+			+ _sections(gathered, rows, kit, facts_only),
 	})
 
 
@@ -153,7 +156,8 @@ static func _quiet(gathered: Dictionary) -> Array:
 	if _leaving(f):
 		out.append({"text": J.LEAVING})
 	for quiet: Dictionary in (gathered["panel"] as Dictionary).get("quiet", []):
-		if quiet.get("tone", LookStyle.Tone.QUIET) == LookStyle.Tone.DANGER:
+		# Dangers, and another people's name, which opens what is known of them.
+		if quiet.get("tone", LookStyle.Tone.QUIET) == LookStyle.Tone.DANGER or quiet.has("color"):
 			out.append(quiet)
 	if bool(f["migratory"]):
 		var on: bool = f["move_camp"]

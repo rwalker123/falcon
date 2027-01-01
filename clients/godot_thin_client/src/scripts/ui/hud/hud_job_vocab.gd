@@ -3,6 +3,8 @@ extends RefCounted
 ## Words and measures of the one-job panel and its big view (`JobModel`, `JobController`, `BigView`,
 ## `JobFloorChart`). Canvas px.
 
+const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
+
 # ---- the presses ------------------------------------------------------------
 const OP := "op"
 const OP_BIG := "open_big"
@@ -455,28 +457,48 @@ const OF_WANTED := "%d of %d"
 const TURN_WORD := "turn"
 const YIELD_TOO_FAR := "too far to carry"
 
-# The parts row, in canvas px.
-const PARTS_TOP := 206.0
-const PARTS_HEIGHT := 126.0
+# The parts row, in canvas px. Every picture stands on one line, `PART_FEET_LIFT` above the screen's foot.
+## How tall each kind of picture stands; a person's own factor is `HudObjectVocab.height_factor`.
+const PART_ART_HEIGHT := 122.0
+const PART_GOODS_HEIGHT := 88.0
+const PART_NEXT_HEIGHT := 92.0
+## The people's heights a row tries in turn, as shares of `PART_ART_HEIGHT` (104 px and 84 px).
+const PART_SCALES: Array[float] = [1.0, 104.0 / PART_ART_HEIGHT, 84.0 / PART_ART_HEIGHT]
+const PART_FEET_LIFT := 30.0
+const PARTS_TOP := V.CONTENT_TEXT_TOP + ScreenLayout.JOB_TEXT_HEIGHT - PART_FEET_LIFT - PART_ART_HEIGHT
+const PARTS_HEIGHT := 142.0
 const PARTS_GAP := 36.0
-const PART_ART_HEIGHT := 72.0
-const PART_LINE := 26.0
-## The words beside a part's picture: their gap from it, their top and the figure's line.
+## The parts stand this close before a picture shrinks or a part leaves.
+const PARTS_GAP_MIN := 20.0
+## The words beside a part's picture: their gap from it, the figure's top and the drop to the word under it.
 const PART_BESIDE_GAP := 14.0
-const BESIDE_TOP := 8.0
-const BESIDE_FIGURE := 34.0
-const CREW_ART_MOST := 60.0
-const CREW_OVERLAP := 16.0
-const SPIN_LABEL_TOP := 14.0
-const SPIN_ROW_TOP := 40.0
-const SPIN_VALUE_MIN := 96.0
+const BESIDE_TOP := 36.0
+const BESIDE_FIGURE := 44.0
+const PART_LINE := 30.0
+const PART_FIGURE_SIZE := 40
+const PART_WORD_SIZE := 24
+const PART_NAME_SIZE := 28
+const PART_LABEL_SIZE := 22
+const CREW_ART_MOST := 112.0
+const CREW_OVERLAP := 24.0
+## A spin's label and the row of its value, level with the figure and the word beside a picture.
+const SPIN_LABEL_TOP := 42.0
+const SPIN_ROW_TOP := 74.0
+const SPIN_VALUE_SIZE := 30
+## A fact with no picture stands its figure a little over the spins' row.
+const WORDS_FIGURE_LIFT := 6.0
+## The widest goal a `Keep` can be stepped to, for the room its arrows keep.
+const KEEP_WIDEST := "000"
+const NEXT_BUILDING := "Building"
 const PART_WARN_SIZE := 18
 const GO_SIZE := 36
 const GO_SIZE_SMALL := 30
 const GO_MIN_WIDTH := 150.0
 const GO_MIN_WIDTH_SMALL := 120.0
-const GO_HEIGHT := 60.0
-const GO_TOP := 30.0
+const GO_HEIGHT := 72.0
+const GO_HEIGHT_SMALL := 60.0
+## The button ends this far above the parts row's feet.
+const GO_LIFT := 10.0
 const GO_PAD := 24.0
 const GO_STRAW := Color("e3cfa0")
 const GO_INK := Color("2a1d10")

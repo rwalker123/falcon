@@ -44,6 +44,7 @@ var _card_asked := false
 var _panel_open := false
 var _big_open := false
 var _panel_columns := true
+var _panel_job := false
 var _stage_showing := false
 var _rects: Dictionary = {}
 var _queued := false
@@ -97,11 +98,13 @@ func set_panel_open(open: bool) -> void:
 	_panel_open = open
 	request()
 
-## Whether the panel's subject has columns: without any it is only its heading strip.
-func set_panel_columns(columns: bool) -> void:
-	if columns == _panel_columns:
+## Whether the panel's subject has columns: without any it is only its heading strip. A `job`'s pictures
+## take a taller text block.
+func set_panel_columns(columns: bool, job: bool = false) -> void:
+	if columns == _panel_columns and job == _panel_job:
 		return
 	_panel_columns = columns
+	_panel_job = job
 	request()
 
 ## The detail card stands at the left of the room, and the work bar keeps to the right of it.
@@ -290,7 +293,7 @@ func apply_now() -> void:
 	var rects := ScreenLayout.compose(canvas, insets, _events_height, nav, turn,
 		_corner.get_theme_constant("separation"), _map_link.get_combined_minimum_size(), _map_asked,
 		panel_shown(), _card_shown, _panel_columns, GlassLayer.EVENTS_FOOT if _events_glass else 0.0,
-		big_open())
+		big_open(), _panel_job)
 	var offered := bool(rects[ScreenLayout.MAP_OFFERED])
 	if not offered:
 		_map_asked = false

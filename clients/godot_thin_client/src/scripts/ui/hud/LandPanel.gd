@@ -371,9 +371,14 @@ func _set_heading(width: float, stacked: bool = false) -> void:
 		for index in shown:
 			var entry: Dictionary = names[index]
 			var lit := bool(entry.get("lit", false))
+			var step: Dictionary = _model.get("heading_step", {}) if lit else {}
+			if not step.is_empty():
+				parts.append(_arrow_part(LookStyle.PREV_GLYPH, step.get("prev", {})))
 			parts.append({"text": String(entry["text"]), "action": (_model.get("heading_action", {}) if lit
 				else entry.get("action", {})), "tone": LookStyle.Tone.INK if lit else LookStyle.Tone.QUIET,
 				"tooltip": String(entry.get("tooltip", "")), "big": true})
+			if not step.is_empty():
+				parts.append(_arrow_part(LookStyle.NEXT_GLYPH, step.get("next", {})))
 		var lit_row := 0.0
 		for part: Dictionary in parts:
 			lit_row += _heading_width(part) + V.HEADING_GAP

@@ -253,8 +253,8 @@ const THING_WARN_SIZE := 18
 const THING_CAPTION_GAP := 6
 const THING_GAP := 22.0
 const THING_MIN_WIDTH := 88.0
-## A caption wider than this takes the thing's short name.
-const THING_CAPTION_MOST := 230.0
+## The most a thing's name takes of its line: a longer one takes the short name, and then an ellipsis.
+const THING_NAME_MOST := 190.0
 ## The wide heading's column: the ground's name and the idle hands under it.
 const THINGS_HEAD_MIN := 230.0
 const THINGS_HEAD_MAX := 360.0
@@ -279,6 +279,14 @@ const FADED_ALPHA := 0.45
 const MISSING_ALPHA := 0.25
 
 const ITEMS := "items"
+## Why nobody can be sent to a picked herd.
+const HERD_NOT_HUNTED := "cannot be hunted"
+const HERD_NO_BAND := "no band to send"
+const HERD_UNSEEN := "not seen now"
+const HERD_THEIRS := "another people's"
+const HERD_NOBODY_FREE := "nobody free"
+const HERD_HERE := "%s here"
+const HERD_OF_FEEDS := "%s of the %s this land feeds"
 const ACT_BUILD_OPEN := "build_open"
 const ACT_BUILD_BACK := "build_back"
 const IDLE_ONE := "idle hand"
@@ -288,6 +296,7 @@ const BUILDING_WORD := "building"
 const BACK := "‹ Back"
 const BUILD_ID := "build"
 const MATERIAL_WOOD := "wood"
+const MATERIAL_STONE := "stone"
 const AT_WORK_COUNT := "%d at work"
 const NAMES_RANK := -1
 const TIP_GATHER := "Gather %s"
