@@ -75,6 +75,14 @@ const HERD_JOB_ON := {HUNT_JOB: "hunted_herd", HUNT_JOB_BIG: "hunted_herd", NEW_
 	NEW_HUNT_BIG: "unhunted_herd", PEN_JOB: "pen", PEN_JOB_BIG: "pen"}
 const JOB_ON := {JOB: "wood_or_stone", JOB_BIG: "wood_or_stone", NEW_JOB: "new_working",
 	NEW_JOB_BIG: "new_working"}
+## A store's job (`tile:<x>,<y>:<branch>`): over a standing store, and over bare ground.
+const STORE_JOB := "job_store"
+const STORE_JOB_BIG := "job_store_big"
+const NEW_STORE := "new_store"
+const NEW_STORE_BIG := "new_store_big"
+const STORE_JOB_ON := {STORE_JOB: "store", STORE_JOB_BIG: "store", NEW_STORE: "bare_land",
+	NEW_STORE_BIG: "bare_land"}
+const STORE_BRANCHES: Array[String] = ["goods_stores", "food_stores"]
 ## The `Split` form, opened from the panel's own verb.
 const SPLIT_FORM := "split_form"
 ## The detail card over one subject: the picture's name to the selection it is opened on.
@@ -95,6 +103,7 @@ const KINDS: Array[String] = [
 	HUNT_JOB, HUNT_JOB_BIG, NEW_HUNT, NEW_HUNT_BIG, PEN_JOB, PEN_JOB_BIG,
 	PATCH_JOB, PATCH_JOB_BIG, NEW_PATCH, NEW_PATCH_BIG, FARM_JOB, FARM_JOB_BIG, NEW_FARM, NEW_FARM_BIG,
 	KIND_JOB, KIND_JOB_BIG, KIND_JOB_FOOD_BIG, KIND_JOB_FODDER_BIG,
+	STORE_JOB, STORE_JOB_BIG, NEW_STORE, NEW_STORE_BIG,
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY,
 ]
@@ -275,6 +284,9 @@ func _find_selections() -> Dictionary:
 	for job: String in PATCH_JOB_ON:
 		if found.has(PATCH_JOB_ON[job]):
 			found[job] = found[PATCH_JOB_ON[job]]
+	for job: String in STORE_JOB_ON:
+		if found.has(STORE_JOB_ON[job]):
+			found[job] = found[STORE_JOB_ON[job]]
 	return found
 
 
@@ -377,8 +389,8 @@ func _store_tiles(snapshot: Dictionary) -> Dictionary:
 func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	if tile != NONE:
 		var subject := String(CARD_OF.get(kind, CANNED_ON.get(kind, JOB_ON.get(kind, HERD_JOB_ON.get(kind,
-			PATCH_JOB_ON.get(kind,
-			"own_band" if KIND_JOB_OF.has(kind) else kind))))))
+			PATCH_JOB_ON.get(kind, STORE_JOB_ON.get(kind,
+			"own_band" if KIND_JOB_OF.has(kind) else kind)))))))
 		_select(tile, String(OCCUPANT_OF.get(subject, LAND)), subject)
 	await _settle()
 	_clear_the_screen()
@@ -400,6 +412,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		await _open_kind_job(hud, KIND_JOB_OF[kind], kind != KIND_JOB)
 	elif PATCH_JOB_ON.has(kind):
 		await _open_patch_job(hud, kind.ends_with("_big"))
+	elif STORE_JOB_ON.has(kind):
+		await _open_store_job(hud, kind.ends_with("_big"))
 	elif HERD_JOB_ON.has(kind):
 		await _open_herd_job(hud, kind == HUNT_JOB_BIG or kind == NEW_HUNT_BIG or kind == PEN_JOB_BIG)
 	await _settle()
@@ -418,7 +432,6 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		_fail("could not write %s (%s)" % [path, error_string(error)])
 		return
 	print("%s: %s %s" % [TAG, path, "" if tile == NONE else str(tile)])
-	hud.close_compose_sheet()
 	hud.close_job()
 	hud.close_detail_card()
 	if kind == RIVAL_ARMY:
@@ -569,7 +582,30 @@ func _open_patch_job(hud: HudLayer, big: bool) -> void:
 		jobs.open_big()
 
 
-## Press the first column name that opens a sheet.
+func _open_store_job(hud: HudLayer, big: bool) -> void:
+	var jobs := hud.get("_jobs") as JobController
+	var selection := hud.get("_selection") as HudSelectionState
+	var compose := hud.get("_drawercompose") as DrawerComposeController
+	var info := selection.tile_info()
+	var branches := STORE_BRANCHES.duplicate()
+	# What stands on the hex comes first.
+	for branch: String in STORE_BRANCHES:
+		if compose.has_store_page(int(info.get("x", -1)), int(info.get("y", -1)), branch):
+			branches.erase(branch)
+			branches.push_front(branch)
+	for branch: String in branches:
+		compose.open_tile_job(selection.tile_info(), branch)
+		await _settle()
+		if jobs.is_open():
+			break
+	if not jobs.is_open():
+		_fail("no store can be opened on this hex")
+		return
+	if big:
+		jobs.open_big()
+
+
+## Press the first column name that opens a job.
 func _press_first_door(hud: HudLayer) -> void:
 	var view: LandPanel = (hud.get("_landpanel") as LandPanelController).view
 	for column: Dictionary in view.model().get("columns", []):
@@ -577,7 +613,7 @@ func _press_first_door(hud: HudLayer) -> void:
 		if not action.is_empty():
 			view.action_requested.emit(action, view.column_control(String(column["id"])))
 			return
-	_fail("no column on this hex opens a sheet")
+	_fail("no column on this hex opens a job")
 
 
 func _press_escape() -> void:

@@ -548,7 +548,7 @@ frame**, and only then reads the height. The second wait is the whole point:
   out at**. Measured against a stale narrow width they approach one word per line, which is a card
   hundreds of pixels taller than its content with all of it as slack in the scroll region.
 
-**`ComposeSheet.refit` shipped exactly this bug and was fixed exactly this way**
+**A compose card shipped exactly this bug and was fixed exactly this way**
 (`harness-ui-preview.md` → "a latent fit race was fixed", where it cost one frame 19px). It is
 repeated here rather than shared because the two cards have different chrome and different collapsed
 states.

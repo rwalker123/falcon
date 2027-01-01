@@ -61,6 +61,7 @@ Its heading names what you have selected. When more than one thing is on the hex
 Under the heading are up to five columns, each one job or thing on the hex: the plants, wood, stone, stores, a sacred site, a road, grazing, a herd. A column about to lose something comes first and is written in red (*farm lost in 2 turns*). A job that only needs a look says so in plain letters: *10 sleds short*, a plant patch *slipping*, a herd *drifting* (animals wander off), hands *taking too much* (more than grows back), *too many* hands, a store *out of reach*, *food spoiling*. What does not fit is on the next page: press **‹** or **›** beside *1 of 2*. Stores you could build and have not stand together under **Build**.
 
 - **The big figure** is how many people work it, with what they bring a turn beside it (*11 hands, +6.8 food*). Where nobody works it, the figure is what is there (*30 here*).
+- **A store or monument** opens the same way: click its column's name. One you have not built yet opens with **Build**.
 - **A herd or pen your people work** has its own **Hunters** or **Herders** column, apart from the animals.
 - **Click a column's name** to choose who works it.
 - **A herd** opens in the same panel too: see *Food and Work*.

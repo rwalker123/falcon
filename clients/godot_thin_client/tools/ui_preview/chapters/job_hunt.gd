@@ -151,7 +151,6 @@ func _herd(extra: Dictionary = {}) -> Dictionary:
 ## Stand `band` and `herd` up and pick the herd, with nothing composed and no job open.
 func _stand(band: Dictionary, herd: Dictionary) -> void:
 	h._hud._jobs.close()
-	h._hud.close_compose_sheet()
 	h._hud._band_labor._pending_labor = {}
 	h._hud._band_labor._player_bands = [band]
 	h._hud._band_labor._player_band = band
@@ -248,8 +247,7 @@ func _worked_wild() -> void:
 	CrewFx.staffed = 0
 	await _stand(band, herd)
 	await _open(herd)
-	h._assert_hud("a herd opens its job, not a sheet", h._hud._jobs.is_open()
-		and not h._hud._drawercompose.is_compose_sheet_open())
+	h._assert_hud("a herd opens its job, not a sheet", h._hud._jobs.is_open())
 	h._assert_hud("…headed with the herd's name (%s)" % _model().get("title", ""),
 		String(_model().get("title", "")) == "Red Deer")
 	h._assert_hud("…saying whose and who sends them (%s)" % _quiet(),

@@ -1,6 +1,6 @@
 ---
 paths:
-  - "clients/godot_thin_client/src/scripts/ui/hud/{ComposeSheet,ComposeState,DrawerComposeController}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/{ComposeState,DrawerComposeController}.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/{HudBandLaborState,SourceForecast,FoodOutlookChart}.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/{hud_compose_vocab,hud_work_vocab}.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/RungGates.gd"
@@ -15,8 +15,8 @@ paths:
 
 # Labor allocation UI — the compose sheet and forecasts
 
-> **The hunt sheet and the gather sheet are gone**: a herd and a patch are composed on their job
-> (`land-panel.md` → "One job"). Text below that describes either sheet records why its reading, rules
+> **There is no compose sheet**: a herd, a patch, a working, a store and a leader's order are composed on
+> their job (`land-panel.md` → "One job"). Text below that describes a sheet records why its reading, rules
 > and commands are as they are.
 
 > ⛔ **A FAR HERD IS AN ORDINARY HUNT AND A FAR PATCH AN ORDINARY GATHER.** There is no hunting
@@ -395,7 +395,6 @@ keep their own readouts.
 | `ui/hud/HudBandLaborState.gd` | `RefCounted` state model (HUD decomposition Phase 0) — "the digested per-snapshot player world + optimistic overlay": `player_band`/`player_bands`/`panel_band`/`player_expeditions`, `world_herds`, grid scalars, `current_turn`, the `prev_band_sizes` losing-population diff, the `forage_patch_lookup`/`food_module_by_tile` lookups, and the `pending_labor` optimistic overlay. Ingest mutators (`set_turn`/`set_grid(width, height, wrap)`/`set_world_herds`/`set_panel_band`/`ingest_snapshot_bands`/`set_food_modules`/`set_forage_patches`) + the pending API (`record_pending_assign`/`record_pending_move`/`reconcile_pending`/`pending_assigns_for`/`pending_key`) + the moved-on derived readers `effective_worker_map`/`effective_idle`/`effective_forage_workers`/`effective_hunt_workers` (pure functions of `pending_labor` + a band) + the statics `as_schedule` and **`labor_assignments_of(band)`** (the public band-dict `labor_assignments` reader — `DetailFormat` + `AttentionController` reach it as `HudBandLaborState.labor_assignments_of`; it merged HudLayer's `_labor_assignments_of` static into the byte-identical private copy that already lived here, and its four internal callers now call it unqualified. The MapView-side `BandOverlayRenderer._labor_assignments_of_marker` deliberately stays a LOCAL copy — a renderer must not depend on the HUD's band-labor model). Also owns the **thin band-labor readers** every consumer reaches through `_band_labor.` — the roster pair `current_player_bands`/`player_band_by_entity`, the per-source lookups `forage_assignment_of`/`hunt_assignment_of` and their `workers_for_forage`/`workers_for_hunt`/`policy_for_hunt`/`policy_for_forage`/**`source_crew_pool_forage`/`source_crew_pool_hunt`** (the ONE pool both of a compose sheet's steppers draw on — it replaced the four per-activity `assignable_*` ceilings, which were each right about ONE command and wrong side by side on a sheet that edits both)/**`unstaffed_build_forage`/`unstaffed_build_hunt`** (a rung this faction has DECLARED and put nobody on, read off the CONFIRMED wire row alone — see `selection-card.md` → "A build DECLARED with nobody on it is a fourth state") — plus the DERIVED READS over its own tables that the `BandPanelController` shared-layer pass brought home: `find_world_herd` (8 call sites file-wide — herds MIGRATE, so this list, never an assignment's launch-time target, is the authority on where a hunted herd is), `food_module_icon` (+ its `FOOD_SITE_KIND_GAME_TRAIL` key), `effective_role_workers`/`workers_for_role` (the band-wide-role twins of `effective_forage_workers`/`workers_for_hunt`), and **`band_parties`/`band_party_workers`** — the pair that KILLED the band↔parties straddle, since the WORKFORCE header's `· N away` clause and the parties zone's row set now read one filter over `player_expeditions()` rather than the band zone calling into the parties zone. **`band_party_workers` feeds a HEADER CLAUSE, not a bar segment** — the sim removes a party's members from the parent cohort on launch, so its sum sits OUTSIDE the `working_age` the WORKFORCE segments partition (`band-city-panel.md` → "PARTIES ARE A HEADER CLAUSE"). Plus the canonical policy-rung consts `HUNT_POLICY_OPTIONS`/`FORAGE_POLICY_OPTIONS`/`DEFAULT_HUNT_POLICY` (the last aliases `SourceForecast`'s; `HudLayer` re-exports all three via `const X = HudBandLaborState.X`). Emits `changed(reason)`, consumed by nothing yet | **#871: `STAFFED_KINDS` / `STAFFED_KEYS` / `is_staffed_row`, the Max readers `effective_*_max`, and `has_*_row`** (see "STAFFED WORK ROWS" in `band-city-panel.md`).
 | `ui/hud/ComposeState.gd` | `RefCounted` state model (HUD decomposition Phase 2c-1) — "what the player is dialing but has not committed": the tile card's **forage** compose (`forage_key`/`count`/`policy`/`species`/`band` + its autofill one-shot), the herd drawer's **hunt** compose (`hunt_key`/`count`/`policy`/`band` + its own one-shot), the **pending BAND VERB** (issue #529: `open_verb` / `clear_verb`, the verb, its band and the hex its sheet is anchored on — shared state because both the action bar and the tile panel's band drawer press verbs and the sheet renders in the band's drawer, `targeting.md` → "THE BAND VERBS' TARGET IS THE LAST STEP"), and the open sheet's subject identity (`kind`/`subject`; `COMPOSE_KIND_*` alias to its `KIND_*`). Mutators are named for the transition — `begin_*_source` + `seed_*` (the two-step re-seed: the caller must resolve the actual band between them, and `seed_*` records that band as `forage_seeded_band()` / `hunt_seeded_band()` so an ACTOR-band change re-seeds like a source change — see "THE COMPOSITION RE-SEEDS ON A SOURCE CHANGE **OR AN ACTOR-BAND CHANGE**"), `set_*`, `arm_*_autofill`/`consume_*_autofill`, `reset_*_source` (the harnesses' way to stage a fresh compose), `set_composing`/`clear_composing` — and the three READ-MODIFY-WRITEs get explicit ones so the field is never read and written apart: **`clamp_forage_count`/`clamp_hunt_count`** and **`resolve_forage_species(resolver: Callable)`** (the RMW is the model's; the crop RULES stay with the caller, so it holds no flora knowledge). Pure DATA — which is exactly why **the `ComposeSheet` NODE lives on `DrawerComposeController`**, beside the lifecycle that opens it, rather than on this model. The model instance is SHARED: `BandPanelController` (the band verbs' sheets) and that controller (the drawer) hold the same one. Deliberately **NO `changed` signal**, unlike the Phase-0 pair: nothing subscribes (the compose builders re-render explicitly) and unused API is a liability. **`hunt_policy()` is PUBLIC beyond its builder, but its readers are all HERD-DRAWER ones now** (`_tame_stalled_hint` / `_herd_crew_noun`): `HudWidgets.build_policy_picker`'s `selected` fallback — the one real cross-boundary read, where a work-inspector or party-compose render picked up the DRAWER's rung — was DEAD (every caller passed an explicit, provably non-empty `selected`) and is **deleted**; `selected` is a REQUIRED param, so the shared builder now owns none of its callers' state and the drawer/band-panel boundary is structural rather than conventional | **Its `*_count` is `*_max` since #871** (the player's Max, `0` = none) with a `*_priority` beside it; the autofill one-shots are retired.
 | `ui/hud/DrawerComposeController.gd` | `RefCounted` controller (HUD decomposition Phase 2c-2b, `docs/plan_hud_decomposition.md`) owning the selection drawer's **COMPOSE half** — the other half of the selection card, after `SelectionCardController` took the identity/list one. It holds the **compose-sheet lifecycle** (`_ensure_compose_sheet` / `open_forage_compose` / `refresh_compose_sheet` / `is_compose_sheet_open` / `close_compose_sheet` / `_compose_anchor_rect`, and the `ComposeSheet` NODE itself), the **herd drawer-action builder** (`build_herd_drawer_actions` + the standing-summary / compose-open-button / extend-pen factories and their in-place diffing twins), the **compose builder** (`_build_forage_assign_controls`), and the **compose-only** forecast/gate/picker layer beneath them (`_forecast_worker_cap` / `_forecast_yield_row` / `_is_overdraw` / `_hunt_take_rate` / `_hunt_delivered` / `_hunt_avg_window_turns` / `_hunt_policy_takes` / `_payoff_take` / `_local_hunt_preview_bbcode` / `_local_forage_preview_bbcode` / `_forage_policy_takes` / `_forage_policy_gates` / `_hunt_policy_gates` / `_sow_site_refusal_reason` / `_tame_stalled_hint` / the `_flora_entry_*` sub-layer / `_build_crop_picker` / `_build_band_picker`) — ~1,400 lines, 54 functions. It also owns the herd drawer-actions diff cache `_herd_drawer_shape` (zero external readers), so a per-snapshot restate still patches nodes rather than tearing them down. The drawer RENDER DISPATCH (`_render_land_drawer` / `_render_occupant_drawer` / `_render_subject_drawer` / the terrain-lines producer + `_tile_detail_lines_cache` / `_fit_subject_drawer`) and the `%AllocationPanel` expedition/band-move branches later left `HudLayer` too, into `ui/hud/SubjectDrawerController.gd` (Phase 2c-3), and call IN here through `refresh_compose_sheet` / `build_herd_drawer_actions` / the door seams (`open_door`, `open_door_meta`, `tile_branch_models`). Hud holds it as `_drawercompose`, constructed in `_ready` after `_selectioncard`. **THE INJECTION SURFACE IS EXACTLY THREE CALLABLES** — `_resolve_assign_band` / `_herd_label_for_id` / `_emit_assign_labor`, each retained on HudLayer because it has callers on the other side too (and `_emit_assign_labor` additionally owns the `assign_labor_requested` emit, the optimistic pending write and `_after_pending_change()`, which is why `assign_labor` stays INDIRECT). Each is reached through a **typed adapter** rather than called raw — `Callable.call` returns `Variant`, which would push an untyped value into every consumer. Everything else is a collaborator: the SAME `_compose` / `_band_labor` / `_selection` model instances (BY REFERENCE), `_topbar` for `faction_knowledge` ONLY (the rung gates), `_selectioncard` for `tile_contents_unseen` ONLY, the one drawer-action container it fills (`%HerdAssignControls`; the land's doors are rows of `%TileDetail`), `tile_panel` READ-ONLY (the rect the sheet floats beside), and the HUD CanvasLayer as the **host** it `add_child`s the `ComposeSheet` into (a `RefCounted` cannot parent — the `TurnOrbController` fork-panel pattern). **Absorptions shrank that boundary:** `_format_food_module_label` + its `FOOD_MODULE_LABELS` table → `HudFormat.food_module_label` (vocabulary, not compose logic), and — the highest-leverage one — the grid-wrap flag `_grid_wrap_horizontal` **onto `HudBandLaborState` as `wrap_horizontal()`**, beside the `grid_width()` it is meaningless without, so the moving set calls `SourceForecast.hex_distance_wrapped(…, _band_labor.grid_width(), _band_labor.wrap_horizontal())` DIRECTLY and the `_hex_distance_wrapped` injection disappeared (that pass-through survives on HudLayer for its other callers). `_band_display_name` went to the band-naming rule in `HudFormat` for the same reason (`band_name` since issue #615 — see `hud-modules.md` → "One band, one name"). **Its signals are RELAYED by HudLayer** (the controller never emits a HudLayer signal). Every herd is an ordinary hunt (see "A FAR SOURCE IS AN ORDINARY SHEET"), and `extend_pen_requested` moved to `BandPanelController` with the ring's declaration. **`is_compose_sheet_open` / `close_compose_sheet` MUST stay callable on the HUD node** — `Main._unhandled_input`'s Esc precedence and ~11 ui_preview sites probe them BY NAME, and a `has_method` probe fails SILENTLY — so HudLayer keeps them as thin delegators. Word tables, formats and thresholds stay on `HudLayer` and are read back as `HudLayer.X`, the `HudWidgets`/`HudFormat`/`FactionReadouts`/`SelectionCardController` convention. Behaviour identical to the old inlined drawer-compose code | **#871: the crew block** (`_mount_work_strip`, `_mount_priority_and_max`, `_mount_row_details`), the live re-senders (`_send_*_assignment`), `_emit_work_priority` / `_emit_stop_labor`, and `chart_crew_target` (see "STAFFED SOURCES ON THE COMPOSE SHEETS").
-| `ui/hud/ComposeSheet.gd` | The selection card's **write state** — the floating **compose sheet** (`docs/plan_tile_panel_layout.md` §10-§15). Composing is MODAL BY NATURE (open, decide, commit, done), so the two ~270px compose blocks (the forage block and `%HerdAssignControls`) left the drawer for a sheet that borrows space only while in use; the drawer keeps the detail rows and the way in: a land source's row IS the door (`selection-card.md` → "THE LAND CARD'S ROWS ARE THE DOORS", its standing summary on the row's crew clause and hover) and a herd keeps one `Assign … ▸` control whose second line is its summary. **That button wears `primary` while ITS sheet is open and `ghost` at rest — never `armed`**: `armed` is the destructive/warned treatment (DANGER border), and "its sheet is open" is a LIVE state, which this HUD spells in SIGNAL cyan (the Sight chip, the selection accent, the turn orb's calm pulse). **Its card is an `AutoSizingPanel`, NOT a `DockScrollFit` card** — it floats against the VIEWPORT, which is the opposite of what the drawer above needs, and picking wrong misbehaves silently rather than failing (`.claude/rules/client/panel-framework.md`). **The body is held `BODY_CLIP_INSET` (2px) inside the scroll's clip edge on both sides** (an empty `panel` stylebox override on `_scroll`, added to the width fit's chrome): the window stretches the 1920x1080 base by a fractional factor (0.972 on a 3840x1050 window), the scissor snaps the clip edge between device pixels and halves the last column, and a row's 1px right border sits exactly there — the commit button read as missing its right border; ui_preview's `_assert_compose_sheet_rows_inside_scroll` requires every body row inside the scroll rect shrunk by that inset. **Its width is FITTED to its content like its height** — `CARD_WIDTH` is the nominal, not a cap; see "THE CARD IS AS WIDE AS ITS WIDEST ROW" below, and "THE HEIGHT CHROME IS THE HEADER **ROW**" beside it for the same measurement error on the other axis. **`_panel` is held as a member for the assertion, not for the layout** — the `PanelContainer` that draws the card is a real `Container` in a plain `Control`, so its minimum is the one honest measure of what the fit owes. **The node IS the full-screen dismiss catcher with the card as its CHILD**, reusing `NarrativeForkPanel`'s nesting exactly (siblings make the ordering ambiguous and the catcher eats the card's own clicks), pinned to the viewport EXPLICITLY via `_sync_to_viewport` — a hidden Control's anchors never settle, and the full-rect preset would also overwrite the size. **NO SCRIM, and that is the one deliberate departure from the fork panel:** a fork is a story beat demanding attention, an assignment is composed *against* the map (work-range ring, herd position, hunt reach are all live context), so the catcher dismisses without dimming. **And that is also why the catcher dismisses on a real CLICK only, never a wheel tick** (`DISMISS_BUTTONS`, an ALLOWLIST of left/right/middle so a future Godot wheel/extra index stays non-dismissing by default): the catcher is `MOUSE_FILTER_STOP` across the whole viewport, so an idle scroll over the un-scrimmed map lands on it, and dismissing there would throw away the composition mid-read. `NarrativeForkPanel` is deliberately left as-is — a modal scrimmed story beat has no such gesture — so the two diverge here on purpose; do NOT factor out a shared predicate for one differing call site. (**Not** a map-zoom passthrough: the catcher stops the wheel either way, so the map cannot zoom while a sheet is open, and a wheel over the card is absorbed by its own `ScrollContainer`.) Guarded by ui_preview's paired wheel-leaves-OPEN / left-click-CLOSES assertions. The sheet floats BESIDE its anchor card (`_place_card`: right of it, else left, else above/below for a top/bottom-docked strip, else the viewport margin) so the list + summary it is editing stay readable. It knows nothing about foraging or hunting: `open(eyebrow, title, subject_key, anchor)` returns the content VBox and the caller fills it. `subject_key` is what lets a per-snapshot refresh tell "the same source, restated" from "a different source, gone" |
 | `ui/hud/RungGates.gd` | **All-`static`, stateless** shared RUNG-GATE layer — the one answer to "may this source climb its next rung, and if not, why not?". Extracted from `DrawerComposeController` (issue #412) when the compose sheet stopped being the only surface asking: the Band panel's WORK board marks a source that can climb, and the MAP marks it on the source's own marker — and a renderer must not depend on the HUD's compose controller. Shared-layers-BEFORE-controllers, the same measurement that produced `SourceForecast` and `HudWidgets`. Holds `forage_gates` / `hunt_gates` / `sow_site_refusal_reason` (moved VERBATIM, so the compose sheet's greying is unchanged), **`forage_gates_from_patch`** (the BARE-keyed twin for a raw wire patch — the RAW wire patch carries its keys BARE while the `tile_info` cross-ref `patch_`-prefixes every one of them, and this adapter is the ONE place that mapping is written down. **The prefixing is UNIFORM now (#442)** — `is_cultivated`/`cultivation_progress` were the last unprefixed strays on the cross-ref and are stamped `patch_`-prefixed like their siblings, so there is no longer a mixed convention to remember; reading a `tile_info` key without the prefix silently answers nothing (`hud_compose_vocab.gd` → `BARE_FORECAST_PREFIX` carries the long form)), and **`next_rung_ready`** — the READY test all three surfaces mark from — plus **`knowledge_gate_unmet`** (with its `RUNG_KNOWLEDGE_TRACKS` map: is THIS rung blocked on knowledge specifically? — the same `track < KNOWLEDGE_COMPLETE` test the gate builders make, asked on its own so the compose sheet can suppress that reason **structurally instead of by matching its words**; one caller, for the reason the "A KNOWLEDGE gate renders NO improvement control" section gives). **`leg_in_progress` is `rung_in_progress`'s sibling** — the same `{policy, glyph, progress}` RE-POINTED at the first published leg still owing work, for a declared build that names a DESTINATION and climbs every rung on the way (`band-city-panel.md` → "THE ROW'S PERCENTAGE IS THE LEG IN FLIGHT'S"). It takes the OTHER answer as a parameter rather than resolving the verb a second time (`SourceForecast.build_is_stalled`'s discipline), so the caller keeps the declared rung the entry's PRICE is quoted at; the Work board and the map badge both call it and a source with no legs falls straight through. **STATELESS IS THE INVARIANT**: the one impurity, faction knowledge, is threaded in as a `knowledge` PARAMETER (`FactionReadouts.faction_tracks(faction)`, the whole `{track: progress}` row `faction_knowledge` reads one key out of), never reached for. `next_rung_ready` requires all three of OFFERED (husbandry ceiling / `can_cultivate`-`can_sow` + willing ground), UNGATED (the gate functions answer nothing), and NOT-ALREADY-RUNNING (a patch mid-Cultivate is progress, not an opportunity), **highest rung first**. **That ordering is load-bearing on the PLANT web only** and its assertion needed care: `is_cultivated` retires Cultivate, so on a TENDED patch the two rungs are mutually exclusive and an ordering test there passes with the branches swapped (measured). `Sow` needs no prior patch, so a WILD patch on sowable ground is the one shape that clears both gates at once. On the animal web the rungs are always mutually exclusive — Tame retires at a full meter, Corral requires one — so ordering is genuinely not load-bearing there. `FactionReadouts.faction_knowledge` deliberately does NOT call `RungGates.track`: dependency DIRECTION outranks the one-definition rule for a `float(d.get(k, 0.0))` |
 | `ui/hud/RungLadder.gd` | **All-`static`, stateless** shared LADDER-TRACK layer (`docs/plan_standing_upkeep.md` §2.8) — the one answer to *"what does this source's branch hold, where does it stand on it, and how far may the player send it?"*. `RungGates` answers *may this source climb its NEXT rung*, which is the right question for a MARK; a declared build names a **destination** now and lays every rung between where the source stands and there, so the picker has to state the WHOLE branch and `next_rung_ready` structurally cannot. `track(kind, source, prefix, improvement, knowledge, band)` walks `SourceForecast.rung_branch_for_kind` bottom rung first and puts every rung in exactly one of six states — `banked` (already paid for, and it contributes NO figure: a previous improvement is a RECEIPT, NOT A DISCOUNT) · `standing` · `path` · `target` · `locked` · `open` — beside its own owing and its own chained date; `has_track` is the *is there anything to offer* test a caller asks before floating a card, and `build_track(rows, on_pick)` renders it, a **`Button` where the rung may be picked and a `Label` where it may not** (the improvement control's own shape-is-the-statement rule — a greyed button on a locked rung offers an act the sim refuses). ⛔ **IT RE-DERIVES NEITHER THE WORK NOR THE TURNS**: a leg's owing and its chained date are `SourceForecast.build_legs`' rows, read where the queued entry publishes them, and a rung NO entry covers has no leg — its owing is the per-rung `workCost − workDone` pair the wire publishes for exactly that pre-commit question (the same two numbers `forage::plant_build_legs` subtracts), and it states **no date at all**, a chain being computed against a crew this client cannot see. **STATELESS IS THE INVARIANT** — faction knowledge is a `knowledge` PARAMETER and the press handler a `Callable`, `RungGates`'s own treatment. Its two OUTRIGHT bars (`HudFloraVocab.GATE_REASON_SPECIES_NEVER_TAMED` / `_PENNED` / `GATE_REASON_CROP_CANNOT_CLIMB_FORMAT`) are the one place a rung `RungGates` WITHHOLDS is rendered instead: a mark promises the verb is available, a track says what the branch holds, and a rung silently missing from it reads as a shorter ladder. A rung barred from BELOW takes the blocking rung's own reason (`GATE_REASON_PATH_BLOCKED_FORMAT`), because a climb lays every leg and offering a destination whose path is refused is a job that queues and then blocks. **It owns the card's SECOND PAGE too** (§4.15) — `rung_commits_a_crop` (the plant/animal fork: `tame` and `corral` name no species and stay one click), `crop_choices` (one row per legally sowable plant, each stating what ITS OWN Sow would cost and what THIS rung would then pay it, with `Sim picks` last naming the plant it would resolve to) and `build_crop_step`. ⛔ **EVERY FIGURE ON A CROP ROW IS QUOTED AS PUBLISHED and none is derived from another**: the per-crop price is `FloraShareInfo.sowWorkCost` (carried onto the basket entry by `SourceForecast.flora_basket_entries` with its own presence key) while the patch's own Field-row price is `fieldWorkCost`, and a committed patch's published `share` is its REWEIGHTED one where the price is struck on the tile's basket — so the client re-derives neither the price from the share nor either price from the other. **An ABSENT `sowWorkCost` renders NO ROW**, that being the wire's "this plant cannot climb to a Field here" (the tile-specific legality the species-global `can_sow` ceiling cannot express, and the same predicate `default_species_for_rung` filters on) — which is also what keeps `Sim picks` naming the plant the sim would really settle on. The Field row states its price and **no reason**: the per-crop figures are the cause, made visible |
 | `ui/hud/RungQuotes.gd` | **All-`static`, stateless** reader of a patch's and a herd's generic `rung_quotes` (issue #175) -- one quote per rung above its branch root, in climb order -- and the stamp that joins each quote to the `ladder_rungs` catalog. See "RUNG QUOTES" below. |
@@ -1455,146 +1454,6 @@ default) is one DEVICE pixel whatever the scale; `draw_rect` of the same height 
 rule also needs `resized.connect(queue_redraw)`: a Control draws once on entering the tree, before its
 container has laid it out, so the only pass runs at `size.x == 0` and the dash loop never iterates.
 
-### THE CARD IS AS WIDE AS ITS WIDEST ROW, and `CARD_WIDTH` is only where that starts
-
-`ComposeSheet.CARD_WIDTH` (340) is the sheet's **nominal** width — where a narrow sheet reads and the
-floor no sheet goes below. It was never a cap, and treating it as the card's actual width is what
-put the third intent preset and the `Hunt Here` button over the card's edge in play. The card is an
-`AutoSizingPanel`, i.e. a plain `Control`, so **no child minimum ever reaches it**: pinning its rect
-to 340 did not make the content fit 340, it only stopped the card from admitting how wide the content
-is (`panel-framework.md` → "`AutoSizingPanel` IS A PLAIN `Control`"). What actually rendered was the
-inner `PanelContainer` growing out of the card, while `_place_card`'s right-edge clamp and its
-off-screen fallback were still computed from 340.
-
-**Every sheet crossed it; the hunt sheet crosses it hardest.** Measured against the 306px the 340
-card left usable (its 13+13 stylebox margins and the scroll gutter):
-
-| sheet | widest row demands | fitted card |
-|---|---|---|
-| forage, staple patch (`food_tile`) · wolf (`herd_hunt_pelts_only`) | **336** | 370 |
-| local hunt, two accounts (`herd_hunt_local_sustain`, `herd_hunt_big_game_window`) | **384** | 418 |
-| forage, three accounts (`forage_three_accounts`, `floor_chart_full`) | **529** | 563 |
-
-The binding row is the **intent-preset grid** in every one of them — three cells abreast, each a
-preset name over its product line, and a hay-meadow preset carries two accounts
-(`0.24 food · 0.40 fodder`) where a staple forage preset carries one. That is the content's honest demand at those faces, so the
-card grows to it: `_fit_width` measures the body's rows AND the header row beside them (the header is
-outside the scroll and carries the subject's name), and the ceiling is the **viewport** — declared per
-fit, for the same reason the height ceiling is (`refit`).
-
-**The scroll gutter is reserved unconditionally.** The sheet's ceiling is the viewport, so window
-height turns the internal scrollbar on and off, and the bar is laid OVER the body's right edge rather
-than narrowing it — a gutter reserved only while scrolling would clip the widest rows on the frame it
-appears and jump the card's width on every fit. Its width is asked of the bar, not named as a
-constant, and full-width rows fill it, so it costs no visible asymmetry.
-
-**The assertion is a MEASUREMENT against the card's real width, never against `CARD_WIDTH`** —
-`ui_preview._assert_compose_sheet_fits` fails when any row (header included) demands more than the
-card's fitted width less its chrome and gutter. Pinning the constant would fail every sheet that
-legitimately grew. It runs on nine states spanning all three branches and both webs, and is
-sabotage-verified: dropping the `_fit_width` call fails exactly those nine and nothing else. A frame
-alone cannot hold this claim in either direction — the overflowing `PanelContainer` renders a
-plausible-looking card at the wrong width, which is why the regression reached play.
-
-### THE HEIGHT CHROME IS THE HEADER **ROW**, NOT THE TITLE LABEL
-
-The height fit is the same story one axis over, and it went wrong the same way. `refit` composed the
-card's chrome from `_header` — the title label — where the header ROW is that title beside
-the ✕ `Button`, and **the button is the taller of the two** (41 against 20 at the shipped faces). So
-the chrome ran **21px short** on every sheet, while `_fit_width` had measured `_header_row` all along.
-The two fits now read the same node.
-
-**The 21px split into two failures, and the second is the one that reached play.**
-
-- **In a roomy window it cost the card's RECT, not a pixel of render.** `CARD_EXTRA_PADDING` absorbed
-  12 of it and the `PanelContainer` — a real `Container` inside a plain `Control` — grew the remaining
-  **9px out the bottom of the card**, silently, since a `Control` does not clip. Every frame looked
-  right; what was 9px wrong was the number `_place_card` clamps against the viewport and the number
-  `fit_to_content` compares to decide anything.
-- **In a SHORT window it silenced the scroll.** `fit_to_content` asks "must this scroll?" by comparing
-  that same chrome-derived desired height against the room below the card, so an understated desired
-  height sails under a ceiling the real content does not clear: the scroll stayed **DISABLED** on a
-  sheet that genuinely did not fit, the panel ran out of the card and off the bottom of the screen,
-  and `Hunt Here` was sliced. Reported from play. The internal scroll exists for exactly this case
-  (the note above records the same button sliced once before, when a fixed 560px `max_height` clipped
-  a four-species basket), and a chrome that under-measures is how it fails to arm.
-
-**The assertion measures the PANEL'S OWN MINIMUM, because re-deriving the chrome would agree with
-`refit` by construction.** Godot aggregates that minimum from the real children, so it is an
-independent answer; a check written out of the same header + separation + margin expression would pass
-with the bug fully restored. `ui_preview._assert_compose_sheet_card_holds_its_content` rides on all
-nine `_assert_compose_sheet_fits` states and requires the card to be at least as tall as the panel it
-draws. It needs no viewport-clamped branch: where a sheet is genuinely taller than the room beneath it
-the scroll comes on, a scrolling `ScrollContainer` stops propagating its child's height, the panel's
-minimum collapses and the card contains it again — **a card clamped short with the scroll still off is
-precisely the failure.**
-
-**THE CLAMPED REGIME NEEDS ITS OWN CHECK, AND A GENEROUS SQUEEZE PROVES NOTHING.** Every rendered
-state runs in a viewport far taller than its sheet, so all nine assert only the roomy case.
-`_assert_compose_sheet_scrolls_when_clamped` squeezes one of them through `bottom_margin` — the one
-term of `max_available` that `refit` does not re-declare per fit, so the REAL `refit` runs with the
-REAL chrome and the canvas is untouched (shrinking it would re-render every later frame and cost the
-harness its bit-identity reference). **The room it leaves is the panel's own minimum**, because the
-window in which a correct and a short chrome disagree is exactly the size of the error: an aggressive
-first cut clamped to 200px and **passed with the bug restored** — at that room the sheet scrolls
-either way. At `panel_min` the correct chrome asks for `panel_min + CARD_EXTRA_PADDING` and must
-clamp; the short one asks for `panel_min − 9` and does not. All three of its assertions (the squeeze
-really clamped, the scroll came on, the card holds the panel) are sabotage-verified to fail, alongside
-eight of the nine roomy ones.
-
-#### …AND THE HEIGHT MUST BE READ A FRAME AFTER THE WIDTH IS FITTED
-
-`refit` waits a frame *before* it measures anything, for the reason above — and then fitted the
-card's WIDTH and read `_body.get_combined_minimum_size().y` in the same pass. Godot's container sort
-is deferred, so that height is the **previous** width's wrapping: the same one-frame staleness the
-leading `await` exists for, arriving one step further in and after it.
-
-**It was latent until a few words of copy moved a sheet across a line boundary.** Naming the keeping
-role on the offered face's standing price (`… · 2 work a turn from Agriculture to hold`) put
-`forage_fodder_locked` 19px — one line — over what `refit` had fitted to, and the card rendered
-**782px against a panel demanding 789 with the internal scroll still DISABLED**, which is exactly the
-state `_assert_compose_sheet_card_holds_its_content` was written to catch. Nothing about that state
-is special except that it was the only one within a line of the boundary; every sheet had the race.
-
-`refit` therefore waits a **second** frame after `_fit_width` / `_place_card`, re-checking `visible`
-and the two nodes on the way out like the first wait does. Measured across all eleven states that
-assertion rides: the mis-fitted one moves to its correct 801, and every other card, panel minimum and
-body minimum is unchanged to the pixel — so this is a fit that was wrong on one state rather than a
-resize of the family. `_fit_pending` is already false by then, so a refit arriving during the second
-wait is not swallowed.
-
-### THE SHEET DISMISSES ON PRESS **AND** RELEASE, BOTH OUTSIDE THE CARD
-
-`ComposeSheet` mounts a full-viewport catcher at `MOUSE_FILTER_STOP` and used to close on
-`event.pressed` alone. Its geometry settles **asynchronously for at least two frames** after it
-renders: `_body.minimum_size_changed → refit → _place_card`, `refit` re-arms itself, and `_place_card`
-has two boundary flips that move the card by hundreds of pixels (the beside-the-anchor → hug-the-left
-branch, and the height clamp).
-
-**So a player pressing a control during that window lost their composition silently.** The card moved
-out from under the pointer between the frame they saw and the frame they clicked, the press hit the
-catcher, and the sheet vanished. The window reopens on *any* later re-render that changes the body's
-height — a forecast reply landing, a per-snapshot refresh.
-
-**One condition fixes it**: dismiss requires the press **and** the release, both outside the card. A
-press that lands where the card *was* is then harmless. **Deliberately no timer, no frame-count guard
-and no "recently moved" flag** — a second mechanism guarding the first is worse than the bug. Escape
-and the `✕` are different paths and are untouched.
-
-The pair that matters: a press outside then a drag ONTO the card must not dismiss, and a press on the
-card then a release outside must not dismiss. Both are asserted, and the sabotage (restoring
-press-only) fails exactly the three negatives while the positive stays green.
-
-> **This is also the `ui_preview` flake, wearing a synthetic pointer.** `compose_band_switch_forage`
-> failed and passed clean three times: the harness pressed a rect it had computed, the card had moved,
-> the press hit the catcher, the sheet closed, and **five assertions failed as a cascade from one bad
-> press** — which read as five independent problems. `_pick_actor_band` now settles first, **asserts
-> the press point is inside the card**, waits on `about_to_popup` rather than counting frames, and
-> **asserts the sheet survived the press**. That last line is what turns the cascade into one legible
-> failure naming the rect it aimed at. The pointer drive itself was NOT retired — driving the real
-> control is the whole value of that state, and this repo has been bitten by a faked signal passing
-> through a dead picker.
-
 ### THE OFFER TEST AND THE TRACK TEST ASK ONE QUESTION (§4.7)
 
 `RungGates.rung_has_room` is a bare `not SourceForecast.improvement_is_done(...)`, and
@@ -2334,91 +2193,6 @@ sim's forward simulation, not a per-turn drawdown), so folding the chart in woul
 correct.
 
 ---
-
-## THE SHEET LIVES ON ITS OWN CANVAS LAYER, ABOVE THE EVENT DOCK
-
-`HudLayer.tscn`'s root `CanvasLayer` declares no `layer` at all and `Main` raises it to `HUD_LAYER`
-(101) on boot, while `EventDockPanel` puts ITSELF on `LAYER_INDEX` (104) from its own `_ready`. A
-compose sheet parented onto the HUD was therefore **under** a top-docked event bar — and the bar is
-`MOUSE_FILTER_STOP` by design, so it also swallowed every click meant for the sheet: the `✕` and the
-`Band:` / `Kit` rows under the bar's band could not be pressed at all. Reported from play with
-screenshots.
-
-**`HudLayer.compose_host()` is a `CanvasLayer` at `COMPOSE_LAYER_INDEX`, and the const is the
-RELATION rather than the number** — which states the invariant the next reader has to preserve instead
-of restating a number they would have to go and check. **That is what let a fourth rung be inserted
-UNDER it without touching a digit anywhere**: `docs/plan_standing_upkeep.md` §4.9 item 12d put the
-Band panel's work-inspector dialog on its own layer between the bar and the sheet, so the const reads
-`WORK_INSPECTOR_LAYER_INDEX + 1` now and resolves to 106. There is no load cycle to fear:
-`EventDockPanel` references nothing on `HudLayer` at class-load time, so the `const` direction runs
-one way only (`hud-modules.md` → the `const` direction rule). The ladder it joins is
-`BandCityPanel.LAYER_INDEX` 103 → `EventDockPanel.LAYER_INDEX` 104 →
-`HudLayer.WORK_INSPECTOR_LAYER_INDEX` 105 → compose → `Main`'s `PauseLayer` 200.
-
-**The sheet stays ON TOP of the work-inspector dialog, and that is the decision rather than the
-accident.** `ComposeSheet` IS a full-viewport `MOUSE_FILTER_STOP` catcher with its card centred inside
-it; a centred non-modal dialog drawn OVER it would take the clicks meant for that card and leave a
-modal sheet partly unreachable. So a click on the inspector card with a sheet open is a dismissal —
-the same trade already accepted for the Band/City panel itself.
-
-- **It is created IN CODE, in `_ready`, not in `HudLayer.tscn`.** Every offline harness stands the HUD
-  up differently and several instance it without `Main`, so a node that exists only in the scene is a
-  silent divergence between what the harnesses render and what the game runs. It is the same idiom
-  `EventDockPanel._ready`, `MinimapPanel.setup` and `OverlayPicker._open` already use.
-- **`DrawerComposeController._ensure_compose_sheet` is its client.**
-- **`_host` keeps every other job it has** in both controllers — `get_tree()`, the confirm dialog, the
-  motion node, the deferred measurements. Only the compose surface's PARENT moved.
-- **A sibling `CanvasLayer` carries an identity transform**, so `ComposeSheet._sync_to_viewport` —
-  which reads `get_viewport().get_visible_rect()` and writes a parent-local `position` — resolves to
-  exactly the global coordinates it did before. Asserted rather
-  than assumed, in `event_dock.gd`'s `compose_sheet_over_event_dock`.
-
-**THE FULL-WINDOW CATCHER STAYS, SO A CLICK ON THE BAR IS A DISMISSAL BY DESIGN.** `ComposeSheet` IS
-its dismiss catcher with the card nested inside it, and now that the sheet is on top a press on the
-event bar lands on the catcher: the sheet closes and the bar does not get the click. That is the
-wanted behaviour for a modal write surface — one click puts the sheet away, and the bar is still
-there for the second — and it is not a case to carve the bar's band out of.
-
-**And the sheet gains no `room_bounds`.** It COVERS the bar rather than dodging it, which is the fork
-`panel-framework.md` → "…AND THE OTHER ANSWER IS TO DRAW ABOVE THE OVERLAY" states: a card you READ
-insets off an overlay, a surface you WRITE INTO draws above it, and giving one both is two mechanisms
-answering one question.
-
-## `ComposeSheet.refit` COALESCES ITS FITS — a deferred request, never a discarded one
-
-The fit is a two-frame `await` (the content height is a function of the card's width, so a
-measurement taken in the same frame the body was rebuilt reports the previous wrapping), and
-`_fit_pending` keeps two of them from interleaving. That guard used to `return` on a request arriving
-mid-fit, which **throws it away**: the card is then left fitted to content that has already been
-replaced.
-
-**IT IS REACHABLE IN THE GAME, and it is invisible to everything that watches.**
-`DrawerComposeController.refresh_compose_sheet` refits on every snapshot, so a snapshot landing in
-the same frame as an `open()` had its fit swallowed. Nothing reported it because it **self-heals on
-the next snapshot**, and because a card fitted too TALL still holds its content — so
-`_assert_compose_sheet_card_holds_its_content` passes, and the preview run's exit status never
-notices. The author had already reasoned about swallowing on the SECOND await ("`_fit_pending` is
-already false here, so a refit arriving during this wait is not swallowed") and simply left the first
-window open.
-
-`_fit_requested` closes it: a request arriving mid-fit is recorded and re-run once the in-flight pass
-lands. **One coalesced re-run, not a queue** — the flag records THAT a fit was wanted, never how many
-— and it is cleared at the START of the run that honours it, so a request arriving during that re-run
-is recorded afresh rather than lost in turn.
-
-### ⚠ …and it is NOT what makes a card render taller than its content
-
-Worth stating because it is the obvious suspect and it is wrong. `refit`'s **`chrome` term
-over-counts**: on `ui_preview`'s `forage_take_default` it comes to **83** while the card's actual
-non-scroll furniture in the drawn layout (`_card.size.y - _scroll.size.y`) is **27**, so the card is
-fitted some 56px taller than it needs and draws with empty space under its commit button.
-`_header_row.get_combined_minimum_size().y` (41) is the term that does not survive contact with the
-laid-out header.
-
-Measured before and after the coalescing flag, that frame is **identical** — card 766, content 683,
-chrome 83 — because both of that state's two opens land before the first fit resumes from its await,
-so the single fit that runs already measures the final body. A dropped fit and an over-counted chrome
-produce the same symptom, and only the second one is producing it here.
 
 ## THE PRE-LAUNCH FIGHT IS DOWN TO ONE LINE, AND IT ONLY EVER REFUSES
 
@@ -3748,14 +3522,6 @@ retires, so no rung of that picker can be disabled.
 >   remedy note beneath, and Ray's verdict was that one line is all it needs and the pointer should be
 >   clickable. `work_tab_requested(band_entity)` is a `DrawerComposeController` signal relayed by
 >   `HudLayer` to the panel — **the compose sheet never reaches the dock itself**.
->   - **THE SHEET CLOSES AS THE LINK NAVIGATES** (`_navigate_to_work_tab`), and that is not tidiness.
->     The compose surfaces moved to `HudLayer.COMPOSE_LAYER_INDEX` (106 since §4.9 item 12d inserted a
->     rung beneath it; 105 when this shipped), above `BandCityPanel`'s 103,
->     and `ComposeSheet` IS a full-viewport `MOUSE_FILTER_STOP` dismiss catcher — so a sheet left open
->     lands the player on the board this sentence sent them to and swallows their first press, the `⌃`
->     it just told them to use. It is the only control inside a compose surface that navigates to
->     another one; everything else the sheet emits is a command, and those already close.
->     `.claude/rules/client/panel-framework.md` carries the layering decision.
 > - **THE LINK CARRIES THE ACTING BAND, and shipping it without one was a defect.** It named the tab
 >   alone, so from the FACTION page it landed on the faction's Work **rollup** — a list of bands, with
 >   no `⌃` anywhere on it — delivering the player to a surface that cannot do what the sentence

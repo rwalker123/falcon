@@ -454,7 +454,7 @@ func _close_and_stage_states() -> void:
 	await h._settle()
 	h._assert_hud("choosing the channel again puts the tab back, in front", _controller().is_showing() and _tabs() == [PRODUCTION])
 	h._assert_hud("Esc with the tab held is the stage's Back",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, h._hud.is_stage_open())
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, h._hud.is_stage_open())
 			== MAIN_SCRIPT.ESC_STAGE_BACK)
 	h._hud.stage_back()
 	await h._settle()

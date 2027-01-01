@@ -687,12 +687,12 @@ func _on_the_stage(oob) -> void:
 	oob._start_rename()
 	await h._settle()
 	h._assert_hud("stage: a rename in progress is Esc's first step",
-		oob.has_escape_step() and MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, true,
+		oob.has_escape_step() and MAIN_SCRIPT.escape_claimant(false, false, false, false, false, true,
 			oob.has_escape_step()) == MAIN_SCRIPT.ESC_ORDER_OF_BATTLE)
 	oob.escape()
 	await h._settle()
 	h._assert_hud("stage: with the step done Esc is the stage's Back, and Back closes the view",
-		not oob.has_escape_step() and MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, true,
+		not oob.has_escape_step() and MAIN_SCRIPT.escape_claimant(false, false, false, false, false, true,
 			oob.has_escape_step()) == MAIN_SCRIPT.ESC_STAGE_BACK and stage.back() and not oob.is_open())
 	oob.open_view(ArmyFx.HOME)
 	await h._settle()

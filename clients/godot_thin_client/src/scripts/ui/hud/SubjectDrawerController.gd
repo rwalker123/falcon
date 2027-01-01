@@ -50,7 +50,7 @@ var _topbar: FactionReadouts = null
 var _selectioncard: SelectionCardController = null
 # The compose half's herd drawer-action fill (`build_herd_drawer_actions`), the land card's doors
 # (`open_door` / `open_door_meta` / the gates and standing facts) 
-# and the per-snapshot sheet refresh (`refresh_compose_sheet`).
+# and the per-snapshot sheet refresh (`note_job_data`).
 var _drawercompose: DrawerComposeController = null
 # The band/city panel: the player-band fork (`has_panel` / `render_band`), the flat host's three zone
 # builders, and the parties recall confirm.
@@ -202,7 +202,7 @@ func render_subject_drawer(from_selection: bool = false) -> void:
     # (`reapply_selection` → here, every turn), and it must NOT close the sheet — closing would make
     # it unusable under autoplay (§15). A SELECTION change has already closed the sheet by the time it
     # reaches here, so this is a no-op there.
-    _drawercompose.refresh_compose_sheet()
+    _drawercompose.note_job_data()
     fit_subject_drawer()
 
 ## **THE SIGHTED-ARMY CARD** -- read-only: the `EnemyArmyCard` scouting report, with `Attack` while it is in sight. The button asks the HUD (`army_attack_requested`) to open attack mode;

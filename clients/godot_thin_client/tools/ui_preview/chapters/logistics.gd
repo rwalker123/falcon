@@ -214,7 +214,7 @@ func run(harness) -> void:
 		and String(_sent[0]["verb"]) == "supply_move" and MAIN_SCRIPT.format_supply_command(_sent[0]).get("line", "").begins_with("supply_move 0 "))
 
 	# Nobody in reach can give: both Fill buttons are disabled and say why.
-	h._hud._supply.close_sheet()
+	h._hud._supply.close_supply_sheet()
 	sheet.open(int(roster[0].get("band_id", -1)), SupplyController.MODE_SUPPLY, "provisions", [roster[0]])
 	await h._settle()
 	var lone_fill: Button = _find_all_meta(sheet, "supply_fill_good")[0]
@@ -224,7 +224,7 @@ func run(harness) -> void:
 	h._assert_hud("Fill every need is disabled with nobody to give, and says why",
 		lone_all.disabled and lone_all.tooltip_text == HudStoresVocab.FILL_ALL_NO_GIVER)
 	await h._save("supply_sheet_nobody_to_give")
-	h._hud._supply.close_sheet()
+	h._hud._supply.close_supply_sheet()
 
 	# ---- THE ORB ------------------------------------------------------------------------------------------------
 	panel.set_dock(SIDE_LEFT)
@@ -289,7 +289,7 @@ func _sheet_plural_cases() -> void:
 	await h._settle()
 	var hide_fill: Button = _find_all_meta(sheet, "supply_fill_good")[0]
 	h._assert_hud("sheet: a material keeps its plain word (`%s`)" % hide_fill.text, hide_fill.text == "Fill hide")
-	h._hud._supply.close_sheet()
+	h._hud._supply.close_supply_sheet()
 
 func _short_actions(roster: Array) -> Array:
 	h._hud._supply.refresh(roster, TURN)
@@ -533,7 +533,7 @@ func _queued_cases() -> void:
 	h._assert_hud("the reopened sheet needs what is left, not the gross short", _texts(sheet).contains("short 4"))
 	h._assert_hud("...and does not list the covered food", not _texts(sheet).contains("Food"))
 	var sheet_text := _texts(sheet)
-	h._hud._supply.close_sheet()
+	h._hud._supply.close_supply_sheet()
 	var plan := SupplyPlan.candidates(ashfell, "provisions", roster, SupplyPlan.MODE_SUPPLY)
 	var thorn_entry := {}
 	for entry in plan:
@@ -954,11 +954,10 @@ func _press_row(zone: Control, good: String) -> void:
 	_mouse(view, float(HudStoresVocab.ROW_PADDING) + 2.0, view.size.y * 0.5, true)
 
 func _nothing_open() -> bool:
-	return not h._hud._supply.is_sheet_open() and not h._hud.is_compose_sheet_open() and not h._hud.is_production_open()
+	return not h._hud._supply.is_sheet_open() and not h._hud.is_production_open()
 
 func _close_everything() -> void:
-	h._hud._supply.close_sheet()
-	h._hud._drawercompose.close_compose_sheet()
+	h._hud._supply.close_supply_sheet()
 	h._hud._jobs.close()
 	h._hud.release_selection()
 
@@ -1019,7 +1018,7 @@ func _below_goal_cases() -> void:
 	await h._settle()
 	h._assert_hud("click: below goal with a chief's food order opens that order's job, not the Supply sheet (%s)"
 			% h._hud._jobs.subject_key(),
-		not h._hud._supply.is_sheet_open() and not h._hud.is_compose_sheet_open() and h._hud._jobs.is_open()
+		not h._hud._supply.is_sheet_open() and h._hud._jobs.is_open()
 		and h._hud._jobs.subject_key() == "%s%d:food" % [JobVocab.KIND_SUBJECT, int(lowfen["entity"])])
 	var note := _job_note()
 	h._hud._jobs.open_big()
@@ -1034,7 +1033,7 @@ func _below_goal_cases() -> void:
 	_close_everything()
 	_press_row(zone, "hide")
 	h._assert_hud("click: below goal, no order, not a kit, a band in reach can give -> the Supply sheet on it",
-		h._hud._supply.is_sheet_open() and h._hud._supply.sheet().good() == "hide" and not h._hud.is_compose_sheet_open())
+		h._hud._supply.is_sheet_open() and h._hud._supply.sheet().good() == "hide")
 	await h._settle()
 	await h._save("supply_sheet_below_goal")
 	var sheet: SupplySheet = h._hud._supply.sheet()
@@ -1109,7 +1108,7 @@ func _below_goal_cases() -> void:
 	await h._settle()
 	h._hud.production_open_requested.disconnect(counter)
 	h._assert_hud("click: a kit row below goal that the band can make asks the Production overlay to open, and no sheet opens",
-		opens.size() == 1 and not h._hud._supply.is_sheet_open() and not h._hud.is_compose_sheet_open())
+		opens.size() == 1 and not h._hud._supply.is_sheet_open())
 
 	_order_cases()
 
@@ -1525,7 +1524,7 @@ func _headline_cases() -> void:
 	await h._settle()
 	h._assert_hud("out: the sheet head says none left (got `%s`)" % _texts(sheet),
 		_texts(sheet).contains("Smokehollow is short of 139 fodder · none left") and not _texts(sheet).contains("0 turns"))
-	h._hud._supply.close_sheet()
+	h._hud._supply.close_supply_sheet()
 	# `helps growth`: quiet, in its group, in no count, no orb row, a press goes where a kept-up row's does.
 	var quiet := _headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, false, false, false, false)
 	var quiet_fodder: Dictionary = (quiet[0]["store_rows"] as Array)[0]

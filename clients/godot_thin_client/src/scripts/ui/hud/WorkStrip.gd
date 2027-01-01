@@ -3,8 +3,8 @@ extends RefCounted
 
 ## **THE WORK STRIP — ONE CONTROL FOR A SOURCE'S RUNG, WARNINGS AND CREW** (issue #877,
 ## `docs/plan_labor_at_scale.md` → "Builds join the site's crew"). Built once and mounted by every Work-tab
-## row with a crew (forage, hunt, extract, tile, band improvement) AND by the compose sheet of the same
-## source, so a row and its sheet can never disagree.
+## row with a crew (forage, hunt, extract, tile, band improvement) AND by the job of the same
+## source, so a row and its job can never disagree.
 ##
 ## Left to right: the standing rung's mark (a ring button on a penned herd), the ladder slot, the floor
 ## glyph, `⚠`, `ⓘ`, then a column of the crew number over the crew bar. A part the source does not have
@@ -33,9 +33,6 @@ const M_LADDER_KIND := "ladder_kind"
 const M_LADDER_GLYPH := "ladder_glyph"
 ## The ladder chip's `HudSprites` mark id ('' = the text glyph is the face), set by a row whose rung has art.
 const M_LADDER_MARK := "ladder_mark"
-## The rung NAME the chip carries beside its art ('' = none). Opt-in: a row sets `chip_named` (the tile crew sheet's
-## strip row does; the Work tab rows do not) and the producer's `building_name` / `ready_name` rides through.
-const M_LADDER_NAME := "ladder_name"
 const M_LADDER_PROGRESS := "ladder_progress"
 const M_LADDER_TIP := "ladder_tip"
 const M_FLOOR_GLYPH := "floor_glyph"
@@ -99,19 +96,16 @@ static func model_from_row(row: Dictionary) -> Dictionary:
     var kind := LADDER_NONE
     var glyph := ""
     var mark := ""
-    var rung_name := ""
     var tip := ""
     if building_glyph != "":
         glyph = building_glyph
         mark = String(row.get("building_sprite", ""))
-        rung_name = String(row.get("building_name", ""))
         kind = LADDER_STALLED if build_phase(row) == PHASE_STALLED else LADDER_BUILDING
         tip = String(row.get(ROW_BUILD_TIP_KEY, ""))
     elif ready_glyph != "":
         kind = LADDER_OFFER
         glyph = ready_glyph
         mark = String(row.get("ready_sprite", ""))
-        rung_name = String(row.get("ready_name", ""))
         tip = HudWorkVocab.WORK_STRIP_OFFER_TIP
     var rung_tip := String(row.get("rung_tooltip", ""))
     if bool(row.get("ring_in_flight", false)):
@@ -146,7 +140,7 @@ static func model_from_row(row: Dictionary) -> Dictionary:
         M_RUNG_ART: String(row.get("rung_sprite", "")),
         M_RUNG_TIP: rung_tip,
         M_RING_OFFERED: bool(row.get("ring_offered", false)),
-        M_LADDER_KIND: kind, M_LADDER_GLYPH: glyph, M_LADDER_MARK: mark, M_LADDER_NAME: rung_name if bool(row.get("chip_named", false)) else "",
+        M_LADDER_KIND: kind, M_LADDER_GLYPH: glyph, M_LADDER_MARK: mark,
         M_LADDER_PROGRESS: progress, M_LADDER_TIP: tip,
         M_LADDER_REPAIR: building_glyph != "" and bool(row.get(ROW_REPAIR_KEY, false)),
         M_LADDER_DECLARED: bool(row.get(ROW_DECLARED_KEY, true)),
@@ -163,10 +157,8 @@ static func model_from_row(row: Dictionary) -> Dictionary:
 
 ## **DRAW THE STRIP.** `handlers` carries `on_ladder: Callable(anchor: Control)` and
 ## `on_ring: Callable(anchor: Control)`, each called with the control that was pressed so the rung card
-## anchors under it. `sheet` takes the compose sheet's larger squares and lets the marks fill the width. `chip_only` draws the
-## ladder chip and nothing else (no rung mark, glyphs, warn, info or crew column): the tile build sheet's and store page's strip,
-## whose workers are stated in words; the caller drops a strip with no chip (`has_marks`).
-static func build(model: Dictionary, handlers: Dictionary, sheet: bool = false, chip_only: bool = false) -> HBoxContainer:
+## anchors under it.
+static func build(model: Dictionary, handlers: Dictionary) -> HBoxContainer:
     var strip := HBoxContainer.new()
     strip.add_theme_constant_override("separation", HudWorkVocab.WORK_STRIP_SEPARATION)
     strip.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -175,14 +167,9 @@ static func build(model: Dictionary, handlers: Dictionary, sheet: bool = false, 
     marks.add_theme_constant_override("separation", HudWorkVocab.WORK_STRIP_MARKS_SEPARATION)
     marks.mouse_filter = Control.MOUSE_FILTER_PASS
     marks.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-    if sheet:
-        marks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     strip.add_child(marks)
-    if not chip_only:
-        _add_rung_mark(marks, model, handlers)
+    _add_rung_mark(marks, model, handlers)
     _add_ladder(marks, model, handlers)
-    if chip_only:
-        return strip
     var floor_glyph := String(model.get(M_FLOOR_GLYPH, ""))
     if floor_glyph != "":
         var floor_label := _mark_label(floor_glyph, HudStyle.INK_DIM, String(model.get(M_FLOOR_TIP, "")))
@@ -206,12 +193,8 @@ static func build(model: Dictionary, handlers: Dictionary, sheet: bool = false, 
         var info := _mark_label(HudWorkVocab.SITE_KEEPING_TOOLS_MARK, HudStyle.INK_DIM, info_tip)
         info.set_meta(HudWorkVocab.WORK_STRIP_INFO_META, info_tip)
         marks.add_child(info)
-    strip.add_child(_build_crew_column(model, sheet))
+    strip.add_child(_build_crew_column(model))
     return strip
-
-## Does a strip built `chip_only` carry its chip? (An empty strip is not mounted, so no empty row opens.)
-static func has_marks(strip: HBoxContainer) -> bool:
-    return strip.get_child_count() > 0 and (strip.get_child(0) as Control).get_child_count() > 0
 
 ## **THE HANDS THE HOLD CREW GAVE A BENCH ORDER, ON ITS OWN LINE UNDER THE STRIP** (`null` when the sim's
 ## sentence is empty, so nothing is mounted and no gap opens). Amber, right-aligned under the crew figure it
@@ -322,18 +305,11 @@ static func _add_ladder(marks: HBoxContainer, model: Dictionary, handlers: Dicti
     if building and not repair and not bool(model.get(M_LADDER_DECLARED, true)):
         # Part-built and nobody ordered it: the press chooses how to build it, it does not stop anything.
         chip_tip += (SourceForecast.TOOLTIP_LINE_SEPARATOR if chip_tip != "" else "") + HudWorkVocab.WORK_ROW_UNORDERED_TIP
-    var rung_name := String(model.get(M_LADDER_NAME, ""))
-    if rung_name != "":
-        # NAMED CHIP (the tile crew sheet): the name leads the text; it clips with an ellipsis, so the full
-        # name rides the hover.
-        face_text = (HudWorkVocab.WORK_ROW_NAMED_BUILDING_FORMAT % [rung_name, progress_pct]) if building \
-            else HudWorkVocab.WORK_ROW_NAMED_READY_FORMAT % rung_name
-        chip_tip = rung_name if chip_tip == "" else HudWorkVocab.WORK_ROW_NAMED_TIP_FORMAT % [rung_name, chip_tip]
     var chip := build_chip(face_text, float(model.get(M_LADDER_PROGRESS, 0.0)) if building else 0.0,
         chip_tip, building, kind == LADDER_STALLED or repair,
         func(anchor: Control) -> void:
             if on_ladder.is_valid():
-                on_ladder.call(anchor), art, rung_name != "", repair)
+                on_ladder.call(anchor), art, repair)
     chip.set_meta(HudWorkVocab.WORK_STRIP_REPAIR_META, repair)
     chip.set_meta(HudWorkVocab.WORK_STRIP_LADDER_META, kind)
     chip.set_meta(HudWorkVocab.WORK_ROW_BUILD_KIND_META, kind)
@@ -345,7 +321,7 @@ static func _add_ladder(marks: HBoxContainer, model: Dictionary, handlers: Dicti
 ## FIRST so it draws beneath), the progress fill, then the face, transparent to the pointer so every
 ## click lands on the button. `on_press` receives the container as the anchor for the rung card.
 static func build_chip(face: String, progress: float, tip: String, filled: bool, warn: bool,
-        on_press: Callable, sprite: Texture2D = null, named: bool = false, repair: bool = false) -> PanelContainer:
+        on_press: Callable, sprite: Texture2D = null, repair: bool = false) -> PanelContainer:
     var chip := PanelContainer.new()
     chip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
     chip.custom_minimum_size = Vector2(HudWorkVocab.WORK_STRIP_LADDER_MIN_WIDTH, 0.0)
@@ -366,13 +342,10 @@ static func build_chip(face: String, progress: float, tip: String, filled: bool,
     if filled:
         chip.add_child(fill_layer(progress, HudStyle.WARN if repair else HudStyle.SIGNAL_DEEP))
     # A repair's fill is WARN, so its figure takes the plain ink: WARN on WARN cannot be read.
-    chip.add_child(_chip_face(face, warn and not repair, sprite, named))
-    if named:
-        chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    chip.add_child(_chip_face(face, warn and not repair, sprite))
     return chip
 
-static func _chip_face(face: String, warn: bool, sprite: Texture2D = null,
-        named: bool = false) -> MarginContainer:
+static func _chip_face(face: String, warn: bool, sprite: Texture2D = null) -> MarginContainer:
     var inner := MarginContainer.new()
     inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
     for side in ["margin_left", "margin_right"]:
@@ -384,11 +357,6 @@ static func _chip_face(face: String, warn: bool, sprite: Texture2D = null,
     label.mouse_filter = Control.MOUSE_FILTER_IGNORE
     label.add_theme_font_size_override("font_size", HudWorkVocab.WORK_ROW_FONT_SIZE)
     label.add_theme_color_override("font_color", HudStyle.WARN if warn else HudStyle.INK)
-    if named:
-        label.clip_text = true
-        label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-        label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
     if sprite == null:
         inner.add_child(label)
         return inner
@@ -426,7 +394,7 @@ static func fill_layer(progress: float, fill: Color = HudStyle.SIGNAL_DEEP) -> C
     return layer
 
 ## The crew column: the number over the bar. A need row keeps its need-count label in the number slot.
-static func _build_crew_column(model: Dictionary, sheet: bool) -> VBoxContainer:
+static func _build_crew_column(model: Dictionary) -> VBoxContainer:
     var column := VBoxContainer.new()
     column.add_theme_constant_override("separation", 0)
     column.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -451,7 +419,7 @@ static func _build_crew_column(model: Dictionary, sheet: bool) -> VBoxContainer:
     if not need_row:
         var bar := CrewSplitMarks.build(int(model.get(M_KEEPERS, 0)), int(model.get(M_KITTED, 0)),
             int(model.get(M_BARE, 0)), String(model.get(M_KIT_NAMES, "")), int(model.get(M_HOLD, 0)),
-            sheet, int(model.get(M_BUILDERS, 0)))
+            false, int(model.get(M_BUILDERS, 0)))
         bar.custom_minimum_size.x = maxf(bar.custom_minimum_size.x, HudWorkVocab.WORK_STRIP_CREW_WIDTH)
         bar.size_flags_horizontal = Control.SIZE_SHRINK_END
         column.add_child(bar)

@@ -39,8 +39,8 @@ fit from the live viewport** (a fixed pixel cap can only ever bite before the re
 the same argument the height ceiling already rests on). It is deliberately **opt-in**: a
 caller that has never measured its content width keeps its fixed-width behaviour rather than
 collapsing onto its widest child. `NarrativeForkPanel` is that caller — 660px of card around
-a 169px content minimum, because its prose wraps — while `ComposeSheet` is the one that
-needed it (see `labor-ui.md` → "THE CARD IS AS WIDE AS ITS WIDEST ROW").
+a 169px content minimum, because its prose wraps — while a card of rows is the kind that
+needs it.
 
 **A caller that mounts fresh content must apply its nominal width BEFORE the frame it measures in.**
 `fit_width(0, 0)` is how: with no content measurement it can only resolve to `target_width`. The
@@ -119,7 +119,7 @@ WRITTEN INTO, and the two cases split on the pointer rather than on the pixels: 
 `MOUSE_FILTER_STOP` by design (it eats its own clicks so the map beneath does not get them), so a
 modal sheet drawn under it is not merely obscured — every control under the bar's rect is
 **unreachable**, including the `✕` that would put the sheet away. Reported from play with screenshots
-on the forage/hunt compose sheet.
+on a compose sheet.
 
 **So a modal write surface takes a CanvasLayer above the overlay's**, and the ladder is stated in
 `HudLayer.COMPOSE_LAYER_INDEX` as the relation rather than as its value —
@@ -127,52 +127,23 @@ on the forage/hunt compose sheet.
 `EventDockPanel.LAYER_INDEX` (104) below it and `Main`'s `PauseLayer` (200) still over everything.
 **Stating it as a relation is what let a fourth rung be inserted with no digit edited anywhere**:
 `docs/plan_standing_upkeep.md` §4.9 item 12d put the Band panel's work-inspector dialog on its own
-layer between the bar and the sheet, so the compose const now resolves to 106 and the sheet is still
-one above whatever precedes it. `compose_host()` is the node, created in
-`HudLayer._ready` (the same in-code idiom `EventDockPanel._ready` and `OverlayPicker` use), and
-`DrawerComposeController._ensure_compose_sheet` is its client.
+layer between the bar and the sheets. `compose_host()` is the node, created in `HudLayer._ready` (the
+same in-code idiom `EventDockPanel._ready` and `OverlayPicker` use); the Supply sheet and the leader
+sheets mount on it.
 
 **WHICH CASE TAKES WHICH:**
 
 | the surface | the answer |
 |---|---|
 | a free-floating card you READ — the crafting ledger, the knowledge screen | `FloatingRoom` as `room_bounds`, i.e. **dodge** the events |
-| a MODAL surface you WRITE INTO — a compose sheet | a CanvasLayer **above** the overlay's; no `room_bounds`, no inset |
+| a MODAL surface you WRITE INTO — the Supply sheet, the leader sheets | a CanvasLayer **above** the overlay's; no `room_bounds`, no inset |
 | a PERSISTENT NON-MODAL surface you write into — the Band panel's `WorkInspectorDialog` | the same: a CanvasLayer above the overlay's, no `room_bounds`, and **no catcher either**, because the surface it floats over has to stay live underneath (`band-city-panel.md` → "THE WORK INSPECTOR IS A DIALOG") |
 
 **A modal surface gains no `room_bounds`, deliberately.** It covers the bar rather than dodging it,
 and giving it both would be two mechanisms answering one question.
 
-**AND THE SHEET KEEPS ITS FULL-WINDOW DISMISS CATCHER, WHICH MAKES A CLICK ON THE BAR A DISMISSAL.**
-`ComposeSheet` IS its catcher (`MOUSE_FILTER_STOP`, card nested inside it), so once it is on top a
-press anywhere outside the card — the event bar included — closes the sheet and does not reach the
-bar. That is the intended behaviour for a modal write surface, not a regression to carve the bar's
-band out of: one click puts the sheet away and the bar is still there for the second.
-
-**AND THE BAND/CITY PANEL IS NOW UNDER THAT CATCHER TOO — a decision, not a side effect.**
-`COMPOSE_LAYER_INDEX` is 106, above `BandCityPanel.LAYER_INDEX` (103), the dock's 104 and the work
-inspector's 105,
-where the sheet used to sit at the HUD's 101, i.e. **under** the panel. So with a sheet open the
-first click anywhere on the Band/City panel is swallowed as a dismissal instead of reaching the
-panel. That is accepted and is not to be re-litigated: no integer is both above 104 and below 103,
-and carving the catcher back is the option that was explicitly declined. A click on the panel IS a
-click outside the sheet, and one click to put a transient write surface away before using the
-persistent command centre is the wanted behaviour.
-
-**THE ONE LOOPHOLE IT OPENS IS CLOSED AT THE SOURCE.** The sheet's improvement control carries a
-live `Work tab` link that jumps the Band panel to that band's Work board (see
-`.claude/rules/client/labor-ui.md` → "ONE LINE, AND `Work tab` IS A LIVE LINK") — so a sheet left
-open would land the player on a board whose first press, the `⌃` the sentence just told them to use,
-hits the catcher. `DrawerComposeController._navigate_to_work_tab` closes the sheet as it emits, and
-it is the only control inside a compose surface that navigates to another one: everything else the
-sheet emits is a command, and those already close through `close_compose_sheet()`.
-
-**A sibling CanvasLayer carries an identity transform**, so nothing about either surface's geometry
-moved: `ComposeSheet._sync_to_viewport` reads `get_viewport().get_visible_rect()` and writes a
-parent-local `position`, and resolves to the same global rect it did as a child of the HUD.
-`event_dock.gd`'s `compose_sheet_over_event_dock` asserts that rather than assuming it, beside the layer
-indices and a rendered frame — stacking order is a property of the indices and no pixel comparison can
-state it, while an index claim alone passes on a sheet that never opened.
+**A modal sheet's full-window catcher makes a click on the bar or the Band panel a dismissal**, which is
+intended: one click puts the sheet away, and what was under it is there for the second.
 
 ### A RESERVATION GOES TO TWO PLACES — `Main.push_hud_strip`
 
@@ -194,9 +165,8 @@ made from it, is the nominal number.
 of the bottom instead, and `fit_to_content`'s scroll test — which compares the caller's own
 `content_height + extra_height` against the room below the card — under-reports by the same amount, so
 a sheet that genuinely does not fit is left with its scroll DISABLED and runs off the screen. Whatever
-a caller passes as `extra_height` must therefore be the chrome that is really there. `ComposeSheet`
-measured its title label where its header ROW carries a taller ✕ button; the autopsy and the two
-assertions that pin it are in `labor-ui.md` → "THE HEIGHT CHROME IS THE HEADER **ROW**".
+a caller passes as `extra_height` must therefore be the chrome that is really there. A header ROW carrying a ✕
+button is taller than its title label.
 
 ## Key scripts
 
@@ -396,7 +366,6 @@ Every screen the player opens (Production, Knowledge, the order of battle, the o
 - **A strip rides the top of the region**: `‹ Back`, one tab per held surface (the showing one gold text with a gold underline, the others dim), and a right-aligned red pill `N waiting for you`. The pill opens the orb's attention list.
 - **Back** steps to the tab on the left. On the leftmost tab it is `✕ Close` for a work screen and `‹ Not now` for a question (parked unanswered, never retaken on its own). Esc is one Back step (`Main.escape_claimant`, `ESC_STAGE_BACK`, after the knowledge reading and before the pause menu).
 - **A question waits when the stage is busy**: it gets an orb row and counts in the pill, and takes the stage when it is empty or when its row or the pill is clicked. A work screen the player opens always takes the stage.
-- **The store page is a work surface too** (`HudStageVocab.ID_STORE`, `StorePage`): one tab whose title is the store's kind word; `show_work` on the held id brings it forward, and `_adopt_entry` (and `set_title`, for a snapshot that renames it behind another tab) keeps the strip's tab title current. See `band-city-panel.md` -> "The store page".
 - **`close(id)` removes the entry BEFORE running the closer**, so an owner's `close` is `if stage.is_open(ID): stage.close(ID); return` and the closer re-enters it to do the real work. `withdraw(id)` removes without any closer (the question is gone). `ask` on a held id only refreshes the entry, so a re-render of a held surface is the owner's job; `show_work` on a held id brings it forward, so refresh paths guard with `if not stage.is_open(id)`.
 - The outfitting card's collapsed reopen pill is not a surface: its node returns to the HUD and re-places itself against the stage region (`StartingLoadoutController.refit_room`).
 - **Removing a held entry keeps the showing one showing.** `_remove_at` re-points `_showing` only when the removed entry IS the showing one (the tab to its left, else the new first); an entry behind it just shifts the index. Applies to `close`, `withdraw` and `not_now`; pinned by `stage/remove` asserts in `stage.gd`.

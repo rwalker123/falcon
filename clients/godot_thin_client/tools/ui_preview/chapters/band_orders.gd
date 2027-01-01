@@ -200,7 +200,7 @@ func _open_order(band: Dictionary, kind: String) -> void:
 ## The same job after a snapshot.
 func _refresh_order(band: Dictionary) -> void:
 	_push(band)
-	h._hud._drawercompose.refresh_compose_sheet()
+	h._hud._drawercompose.note_job_data()
 	await h._settle()
 
 func _quiet_words() -> Array:
@@ -249,7 +249,6 @@ func _last_line() -> String:
 	return String(MAIN_SCRIPT.format_band_order(_sent[_sent.size() - 1]).get("line", ""))
 
 func _open_deposit(working: Dictionary) -> void:
-	h._hud._drawercompose.close_compose_sheet()
 	h._hud._jobs.close()
 	var tile: Dictionary = _workings._workings_tile([working])
 	tile["x"] = working["tile_x"]
@@ -313,8 +312,7 @@ func _stone_sheets() -> void:
 	h._assert_hud("…and says what he sends (%s)" % [_job_notes()], _job_says("Orrin sends 5 diggers this turn"))
 	h._assert_hud("…and the kitted/bare split", _job_says("2 with sleds · 3 bare-handed"))
 	h._assert_hud("…and the ETA", _job_says("Back to 30 in about 18 turns."))
-	h._assert_hud("…with no compose sheet or commit row",
-		not h._hud.is_compose_sheet_open() and not _view_says("Stop working here"))
+	h._assert_hud("…with no commit row", not _view_says("Stop working here"))
 	_sent.clear()
 	h._assert_hud("the Priority choice is there", _view_press_priority("high"))
 	h._assert_hud("…and High sends `set 30 high` (got `%s`)" % _last_line(),

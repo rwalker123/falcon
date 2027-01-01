@@ -3810,16 +3810,15 @@ func _send_runtime_command(line: String, message: String,
 ##   (4) the Band panel's WORK INSPECTOR dialog closes;
 ##   (5) the ORDER OF BATTLE's full view closes (issue #981) -- a full-screen modal, so it answers ESC ahead of the
 ##       pause menu, behind every working surface that can be open above it (a march's map pick, the verb sheet, the
-##       work inspector, a compose sheet) and ahead of the knowledge reading, which it covers;
+##       work inspector) and ahead of the knowledge reading, which it covers;
 ##   (6) an open KNOWLEDGE READING closes;
 ##   (7) otherwise the pause menu opens.
 ## Extracted as a pure static so the ORDER can be asserted without standing up the whole app scene
-## (ui_preview drives it with the real HUD's own `is_compose_sheet_open` / `is_targeting_active`).
+## (ui_preview drives it with the real HUD's own `is_targeting_active`).
 ##
 ## **THE WORK INSPECTOR SITS FOURTH, AND EACH NEIGHBOUR IS A DECISION**
-## (`docs/plan_standing_upkeep.md` §4.9 item 12d). It is behind the compose sheet and behind targeting
-## because it is the OUTERMOST working surface of the three: the sheet is transient and modal and the
-## targeting flow is a question the client has asked and is waiting on, while this dialog is
+## (`docs/plan_standing_upkeep.md` §4.9 item 12d). It is behind targeting because it is the outer
+## working surface: the targeting flow is a question the client has asked and is waiting on, while this dialog is
 ## PERSISTENT — the one that is still there afterwards, so it is the one that yields. It is ahead of
 ## the pause menu because a surface with an explicit dismiss must answer ESC before ESC means "leave
 ## the game"; a persistent card that ignored the key would be the only dismissible surface in the
@@ -3835,8 +3834,7 @@ func _send_runtime_command(line: String, message: String,
 ## knowledge screen up and nothing selected, ESC still falls through to the pause menu exactly as it
 ## did before — the plan asks ESC to close the reading and asks nothing about closing the screen.
 const ESC_RESUME := "resume"
-const ESC_COMPOSE_SHEET := "compose_sheet"
-## The Supply sheet (#1075) is a modal like the compose sheet: it answers ESC ahead of a pick or the stage.
+## The Supply sheet (#1075) is a modal: it answers ESC ahead of a pick or the stage.
 const ESC_SUPPLY_SHEET := "supply_sheet"
 const ESC_LEADER_SHEET := "leader_sheet"
 const ESC_TARGETING := "targeting"
@@ -3846,7 +3844,7 @@ const ESC_ORDER_OF_BATTLE := "order_of_battle"
 const ESC_KNOWLEDGE_DETAIL := "knowledge_detail"
 ## **THE STAGE'S BACK** (`docs/plan_panel_stage.md`): every opened screen and every question the game asked is on the
 ## stage, and ESC is one step of its Back -- the tab to the left, or on the leftmost one a close (a work screen) or
-## "not now" (a question). It sits behind every step above (a compose sheet, a pick, a verb form, the work inspector,
+## "not now" (a question). It sits behind every step above (a pick, a verb form, the work inspector,
 ## a knowledge reading are all INSIDE or ABOVE a stage card) and ahead of the pause menu. `ESC_ORDER_OF_BATTLE` is only the
 ## order of battle's INNER steps (a rename, a chooser, the muster list, a send mode); the view itself leaves by Back.
 const ESC_STAGE_BACK := "stage_back"
@@ -3856,7 +3854,7 @@ const ESC_JOB := "job"
 const ESC_LAND_PANEL := "land_panel"
 const ESC_PAUSE := "pause"
 
-static func escape_claimant(pause_open: bool, compose_open: bool, targeting: bool,
+static func escape_claimant(pause_open: bool, targeting: bool,
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
         stage_open: bool = false, order_of_battle_open: bool = false,
         supply_sheet_open: bool = false, leader_sheet_open: bool = false,
@@ -3864,8 +3862,6 @@ static func escape_claimant(pause_open: bool, compose_open: bool, targeting: boo
         job_big_open: bool = false, job_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
-    if compose_open:
-        return ESC_COMPOSE_SHEET
     if supply_sheet_open:
         return ESC_SUPPLY_SHEET
     if leader_sheet_open:
@@ -3903,7 +3899,6 @@ func _unhandled_input(event: InputEvent) -> void:
             return
         var claimant := escape_claimant(
             pause_layer != null and pause_layer.visible,
-            hud != null and hud.has_method("is_compose_sheet_open") and bool(hud.call("is_compose_sheet_open")),
             hud != null and hud.has_method("is_targeting_active") and bool(hud.call("is_targeting_active")),
             hud != null and hud.has_method("is_work_inspector_open") and bool(hud.call("is_work_inspector_open")),
             hud != null and hud.has_method("is_knowledge_detail_open") and bool(hud.call("is_knowledge_detail_open")),
@@ -3923,9 +3918,6 @@ func _unhandled_input(event: InputEvent) -> void:
                 if not (pause_menu != null and pause_menu.has_method("consume_escape")
                         and bool(pause_menu.call("consume_escape"))):
                     _hide_pause_menu()
-                get_viewport().set_input_as_handled()
-            ESC_COMPOSE_SHEET:
-                hud.call("close_compose_sheet")
                 get_viewport().set_input_as_handled()
             ESC_SUPPLY_SHEET:
                 hud.call("close_supply_sheet")

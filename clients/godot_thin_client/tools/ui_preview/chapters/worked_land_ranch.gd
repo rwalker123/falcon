@@ -60,7 +60,6 @@ func run(harness) -> void:
 	await _off_site_states()
 	await _pen_states()
 	_tended_patch_offers_farm()
-	h._hud._drawercompose.close_compose_sheet()
 	await _another_peoples_build()
 
 ## **A TENDED PATCH MUST OFFER THE FARM** (playtest, #175): Seed Selection known, the ground watered

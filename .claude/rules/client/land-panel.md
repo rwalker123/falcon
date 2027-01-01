@@ -43,6 +43,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/hud/BigView.gd` | The big view: heading line, sections in one or two columns, scrolling |
 | `ui/hud/JobFloorChart.gd` | The floor chart in the new look, on `HarvestFloorChart`'s model and input |
 | `ui/hud/hud_job_vocab.gd` | Every word and number of a job |
+| `ui/hud/JobModelStore.gd` | The store's job: heading, columns, big-view sections, goods order and goal steps |
 
 ## One layout owner
 
@@ -231,6 +232,35 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
 - **A place is a link** that picks its hex and opens that place's own job; `the elders send them` there comes
   back.
 - **A wire row names its herd `fauna_id`** (`BandOrdersSheets.herd_of`).
+
+### A store's job
+
+- **Subject `tile:<x>,<y>:<branch>`** (storehouse, granary, drying rack, monument), one job for a hex with
+  nothing yet and for what stands, is being built or is falling in. Every door opens it
+  (`open_tile_job`, or `open_tribe_tile_job` with the tribe pinned) and picks the hex.
+- **Standing:** heading is the store's name; quiet words give the ground, who keeps it, the state and who may
+  use it. Verbs: `Fetch` (the open band lists the store and it holds something), then `Stop` while someone
+  looks after it, else `Send workers` (one of ours owns it) or `Take over` (nobody does). Columns: Holds (a
+  store only), Hands, Improve, and Who only with a keeper to pick.
+- **Nothing there yet:** `New storehouse`, verb `Build` (dim with its reason on hover), columns Needs and
+  Kept by. The ladder's `Build` on bare ground is the same press. A band sends `assign_labor <f> <b> tile
+  <branch> <x> <y> 0` then `build <verb> <f> <x> <y>`; a tribe sends `tribe_work <f> <b> <branch> <x> <y>
+  <first rung>`, the rung named because a work with no rung only places the branch's root. The job shows
+  building until a snapshot replaces it.
+- **Stop:** a tribe's store sends `tribe_work <f> <b> stop <branch> <x> <y>`, a band's own `stop_labor`. The
+  hover says what is lost (`HudStoresVocab.stop_tip`; `turns_if_unkept` is the number, `-1` for none).
+  `Send workers` and `Take over` go to the owner, or to the picked band or tribe where there is none. A band's
+  own store is kept by `store_owner_band`.
+- **Goods** (big view): one row per good, `N held`, a goal stepper: `Any` is unset, `None` is 0. `-` from Any
+  sets None, `+` sets held plus one step. `store_goal <f> <x> <y> <branch> <good> <n|clear>`. Steppers need a
+  tribe with a leader; without one the goals read as text. A tribe's goods store lists every good it can take;
+  a band's own and a food store list what they hold. The order is fixed when the job opens (held most first,
+  then goals with none held, then by name) and a press never moves a row or the scroll.
+- **Only the bands' share counts as theirs:** every reader uses `held_part` (`amount - sheltered`); the Holds
+  figure counts the whole `stored_weight`. A sheltered line lists the bands' own goods on hover. A bench tool
+  lying in the store is a row with no stepper.
+- **Another people's store** publishes nothing and is not read as standing.
+- **Who:** a tribe replaces its members, with the fold to list them; the picked member stays listed.
 
 ## The glass
 

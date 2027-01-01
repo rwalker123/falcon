@@ -4,30 +4,15 @@ extends RefCounted
 ## "What the player is dialing but has not committed" — the in-progress compose state shared by the
 ## selection card's two compose builders and the Band panel's party sheet (HUD decomposition Phase
 ## 2c-1, `docs/plan_hud_decomposition.md`). Pure DATA: it never holds a scene node or a `%Name`
-## lookup, which is exactly why the `ComposeSheet` node handle itself stays on `HudLayer` — a model
-## owns the composition, not the surface it is drawn on.
+## lookup.
 ##
 ## TWO GROUPS, deliberately kept apart:
 ##   • `forage_*` — the tile card's "assign foragers" block. Read/written inside ONE builder.
 ##   • `hunt_*`   — the herd drawer's "assign hunters/herders" block. Two reads leak out of its
 ##                  builder (`_herd_crew_noun`, the improvement control's deal) — see `hunt_floor()`.
-## `kind()` / `subject()` are the compose sheet's SUBJECT identity, not a group of their own: they say
-## which source the open sheet is composing so a per-snapshot refresh can tell "the same source,
-## restated" from "a different source, gone".
 ##
 ## There is deliberately NO `changed` signal (unlike `HudSelectionState`): nothing subscribes — the
 ## compose builders re-render themselves explicitly on every edit — and an unused API is a liability.
-
-# Which source kind the open compose sheet is composing. Aliased back onto `HudLayer` as
-# `COMPOSE_KIND_*` so every existing reference works.
-const KIND_NONE := ""
-## …and the two deposit branches' (issue #650). ONE kind for both, because what a sheet composes is
-## a CREW on a working and the branch decides only the noun on the button: a `KIND_FORESTRY` beside a
-## `KIND_EXTRACTION` would be two identical groups keyed apart by a word.
-const KIND_DEPOSIT := "deposit"
-## …and the tile-sourced branches' crew sheet (belief's monument, food stores' pit, ...). One kind for
-## every tile branch: what a sheet composes is a band and a crew on an improvement, keyed `x,y:branch`.
-const KIND_TILE := "tile"
 
 ## "No band" for every band-ENTITY slot here — the picked actor and the band a composition was last
 ## seeded for. Distinct from `HudConst.NO_BAND_ID`, which is the WIRE's band id; these hold the
@@ -243,10 +228,6 @@ func reset_tile_source() -> void:
 
 func set_tile_band(entity: int) -> void:
 	_tile_band = entity
-
-# ---- The open sheet's subject identity -----------------------------------------------------------
-var _kind: String = KIND_NONE
-var _subject: String = ""
 
 ## Both floors start on the caller's default (`SourceForecast.DEFAULT_HARVEST_FLOOR` — the food peak,
 ## which is also what the sim assumes for a command carrying no floor token), passed in rather than
@@ -575,24 +556,6 @@ func hunt_kit_id() -> String:
 
 func set_hunt_kit_id(kit_id: String) -> void:
 	_hunt_kit_id = kit_id
-
-# ---- The open sheet's subject ---------------------------------------------------------------------
-
-func kind() -> String:
-	return _kind
-
-func subject() -> String:
-	return _subject
-
-func set_composing(compose_kind: String, compose_subject: String) -> void:
-	_kind = compose_kind
-	_subject = compose_subject
-
-## The sheet closed — `ComposeSheet.closed` is what drives this, so the node and the model can never
-## disagree about whether a sheet is open.
-func clear_composing() -> void:
-	_kind = KIND_NONE
-	_subject = ""
 
 # ---- The PENDING BAND VERB (issue #529) ----------------------------------------------------------
 #

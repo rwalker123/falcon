@@ -402,10 +402,9 @@ var _band_labor: HudBandLaborState = null
 # and re-renders on its `subject_changed`. The DRAWER + compose stay on HudLayer (Phase 2c).
 var _selectioncard: SelectionCardController = null
 # "What the player is dialing but has not committed" (HUD decomposition Phase 2c-1) — the forage /
-# hunt drawer compose blocks, the parties-zone party compose, and the open sheet's subject identity.
+# hunt drawer compose blocks and the parties-zone party compose.
 # Every former `_forage_assign_*` / `_hunt_assign_*` / `_send_party_*` / `_compose_kind` /
-# `_compose_subject` member lives here now. The `ComposeSheet` NODE lives on `DrawerComposeController`
-# beside the lifecycle that opens it — a model holds pure data, never a scene handle. This state is
+# `_compose_subject` member lives here now. A model holds pure data, never a scene handle. This state is
 # shared: BOTH HudLayer (the parties zone) and that controller (the drawer) hold the same instance.
 var _compose: ComposeState = null
 
@@ -474,10 +473,9 @@ var _leaders: LeaderController = null
 ## THE STAGE (`docs/plan_panel_stage.md`): the one place opened screens and the game's questions are shown. Built
 ## before every controller that hands it a surface.
 var _stage: StageController = null
-# The drawer's COMPOSE half (HUD decomposition Phase 2c-2b): the compose-sheet lifecycle and node, the
-# drawer-action builders, the two compose builders and the compose-only forecast/gate/picker layer.
-# HudLayer keeps the drawer RENDER DISPATCH and calls in; the two methods Main reaches by name
-# (`is_compose_sheet_open` / `close_compose_sheet`) stay here as thin delegators below.
+# The drawer's COMPOSE half (HUD decomposition Phase 2c-2b): the drawer-action builders, the job
+# facts and presses, and the compose-only forecast/gate/picker layer. HudLayer keeps the drawer
+# RENDER DISPATCH and calls in.
 var _drawercompose: DrawerComposeController = null
 # The BAND/CITY PANEL (HUD decomposition Phase 2d): the panel handle itself, the three zone builders
 # (`band` / `work` / `parties`) and everything under them, the zone state that survives a snapshot
@@ -590,16 +588,6 @@ var _right_column_bottom_clearance: float = 0.0
 ## references nothing on `HudLayer` at class-load time, so the `const` direction runs one way only
 ## (see `.claude/rules/client/hud-modules.md`).
 ##
-## ⛔ **THE BAND/CITY PANEL CHANGED SIDES, AND THAT IS A DECISION RATHER THAN A SIDE EFFECT.** The
-## sheet used to sit at `HUD_LAYER` (101), i.e. UNDER the panel's 103; at 106 it is over it, and
-## `ComposeSheet` IS a full-viewport `MOUSE_FILTER_STOP` dismiss catcher. So with a sheet open, the
-## first click anywhere on the Band/City panel is swallowed as a dismissal instead of reaching the
-## panel. **Intended, and not to be re-litigated**: no integer is both above 104 and below 103, a
-## click on the panel IS a click outside the sheet, and one click to put a transient write surface
-## away before using the persistent command centre is the wanted behaviour. The one case where the
-## sheet would be sabotaging its own affordance — its `Work tab` link, which sends the player to a
-## board on 103 — is closed by `DrawerComposeController._navigate_to_work_tab` closing the sheet as
-## it navigates. `.claude/rules/client/panel-framework.md` carries the long form.
 ## **THE WORK INSPECTOR'S OWN LAYER, ONE ABOVE THE EVENT DOCK** (`docs/plan_standing_upkeep.md` §4.9
 ## item 12d). The Band panel's work-board inspector is a persistent, NON-MODAL, viewport-centred
 ## `WorkInspectorDialog` now rather than a strip inside the work zone, and it takes a layer for the one
@@ -607,14 +595,8 @@ var _right_column_bottom_clearance: float = 0.0
 ## layout, so no expansion of that card can ever cost the board a row again.
 ##
 ## **ABOVE THE BAR (104) BECAUSE IT IS A SURFACE YOU WRITE INTO** — the bar is `MOUSE_FILTER_STOP` by
-## design, so a picker drawn under it is not merely obscured but unreachable, which is the same
-## autopsy `COMPOSE_LAYER_INDEX` below carries.
-##
-## ⛔ **AND BELOW THE COMPOSE LAYER, WHICH IS WHY THAT CONST IS NOW RELATIVE TO THIS ONE.**
-## `ComposeSheet` IS a full-viewport `MOUSE_FILTER_STOP` dismiss catcher with its card centred inside
-## it; a centred dialog drawn OVER it would take the clicks meant for that card and leave a modal sheet
-## partly unreachable. So the sheet stays on top and a click on this dialog with a sheet open is a
-## dismissal — exactly the trade already accepted for the Band/City panel itself.
+## design, so a picker drawn under it is unreachable. It stands below the modal layer (`compose_host`),
+## so a modal sheet's clicks are its own.
 ## (The order of battle has no layer of its own: it is a work screen on the panel stage.)
 const WORK_INSPECTOR_LAYER_INDEX := EventDockPanel.LAYER_INDEX + 1
 ## The node the const names, created in `_ready` (see `work_inspector_host`).
@@ -626,18 +608,6 @@ const COMPOSE_LAYER_INDEX := WORK_INSPECTOR_LAYER_INDEX + 1
 const COMPOSE_LAYER_NAME := &"ComposeLayer"
 var _compose_layer: CanvasLayer = null
 
-## The host a compose surface parents itself into — the drawer's compose sheet
-## (`DrawerComposeController`).
-##
-## **NOT `self`, WHICH IS WHAT IT USED TO BE.** Everything else a `RefCounted` controller parents onto
-## this node (the fork panel, the targeting banner, the disclosure popover, the confirm dialog) is
-## content the event bar may legitimately overlap; a compose sheet is a MODAL WRITE surface, and a
-## surface you are typing into cannot be under an overlay that swallows the pointer.
-##
-## A sibling `CanvasLayer` carries an identity transform (no `offset` / `scale` / `transform` is set
-## on it), so the sheet's viewport arithmetic — `ComposeSheet._sync_to_viewport`, which reads
-## `get_viewport().get_visible_rect()` and writes a parent-local `position` — resolves to exactly the
-## global coordinates it did as a child of the HUD.
 ## Reached by `Main` through `has_method` for the Esc claimant chain (`Main.escape_claimant`).
 func is_supply_sheet_open() -> bool:
     return _supply != null and _supply.is_sheet_open()
@@ -668,6 +638,8 @@ func update_leaders(leaders_variant: Variant) -> void:
     _turnorb.set_event_attention(_attention.event_attention())
     _bandpanel.rerender()
 
+## The host a modal sheet parents itself into (the Supply sheet, the leader sheets): above the event
+## bar, so nothing swallows the pointer over a surface being written into.
 func compose_host() -> Node:
     return _compose_layer
 
@@ -677,18 +649,18 @@ func work_inspector_host() -> Node:
     return _work_inspector_layer
 
 ## Is the Band panel's work inspector dialog up? Reached BY NAME from `Main._unhandled_input` for the
-## ESC chain (`Main.escape_claimant`), the `is_compose_sheet_open` idiom — a `has_method` probe that
+## ESC chain (`Main.escape_claimant`), a `has_method` probe that
 ## fails SILENTLY, so this method must stay callable on the HUD node.
 func is_work_inspector_open() -> bool:
     return _bandpanel != null and _bandpanel.is_work_inspector_open()
 
-## …and put it away. ESC's handler, and the twin of `close_compose_sheet`.
+## …and put it away. ESC's handler.
 func close_work_inspector() -> void:
     if _bandpanel != null:
         _bandpanel.close_work_inspector()
 
 ## Is a KNOWLEDGE READING open on the knowledge screen? Reached BY NAME from `Main._unhandled_input`
-## for the ESC chain, the `is_compose_sheet_open` idiom — a `has_method` probe that fails SILENTLY,
+## for the ESC chain, a `has_method` probe that fails SILENTLY,
 ## so this method must stay callable on the HUD node.
 ##
 ## ⛔ **IT ANSWERS FOR THE READING, NOT FOR THE SCREEN.** With the screen open and nothing selected
@@ -827,7 +799,7 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: band_order_requested.emit(payload))
     _drawercompose = DrawerComposeController.new(
         _compose, _band_labor, _selection, _topbar, _selectioncard, self,
-        herd_assign_controls, tile_panel,
+        herd_assign_controls,
         _resolve_assign_band, _herd_label_for_id, _emit_assign_labor)
     # A priority mark / `Stop working here` from a source sheet go straight out (#871): live on the
     # allocation, so no overlay of their own. A stop does drop the source's pending assign first.
@@ -902,7 +874,6 @@ func _ready() -> void:
     # LOGISTICS (L1): the supply sheet, the Stores rows' actions and the orb's supply rows are one cluster.
     _supply = SupplyController.new()
     _supply.setup(compose_host, _turnorb)
-    _supply.set_stage(_stage)
     _supply.command_requested.connect(func(payload: Dictionary) -> void: supply_command_requested.emit(payload))
     _supply.set_store_reader(_open_store_info)
     _bandpanel.set_supply(_supply)
@@ -912,10 +883,10 @@ func _ready() -> void:
     _leaders.command_requested.connect(func(payload: Dictionary) -> void: leader_command_requested.emit(payload))
     _bandpanel.set_leaders(_leaders)
     _bandorders.stores_requested.connect(func() -> void: _bandpanel.show_stores_tab())
-    # A click on a Work-tab row opens that source's sheet (issue #877): the row has already selected
-    # the source, and the compose controller resolves the selection and opens the right sheet.
+    # A click on a Work-tab row opens that source's job (issue #877): the row has already selected
+    # the source, and the compose controller resolves the selection.
     _bandpanel.source_sheet_requested.connect(_drawercompose.open_source_sheet)
-    _bandpanel.tribe_work_sheet_requested.connect(_drawercompose.open_tribe_tile_sheet)
+    _bandpanel.tribe_work_sheet_requested.connect(_drawercompose.open_tribe_tile_job)
     _bandpanel.cancel_order_requested.connect(
         func(band: Dictionary, scope: String) -> void: cancel_order_requested.emit(band, scope))
     _bandpanel.upkeep_mode_requested.connect(
@@ -1222,11 +1193,8 @@ func _ready() -> void:
     # the ONLY thing that tells a sheet to redraw.
     _drawercompose.set_forecast_query(_forecast_query)
     _leaders.set_query(_forecast_query)
-    # **AN ANSWER MAY RE-RENDER A SHEET AND MAY NEVER CLOSE ONE** (`may_close = false`). A reply is
-    # about a question the sheet composed; only a SNAPSHOT can retire a subject, so the teardown
-    # belongs to that path alone. See `DrawerComposeController.refresh_compose_sheet`.
     _forecast_query.answered.connect(func(subject: String) -> void:
-        _drawercompose.refresh_compose_sheet(false)
+        _drawercompose.note_job_data()
         _leaders.on_answered(subject))
     _turnorb.focus_requested.connect(_attention.on_turn_orb_focus)
     # The fight's cost on the orb and the Militia card reads ONE rule for "this turn": whether the battle controller still holds
@@ -1257,7 +1225,7 @@ func _ready() -> void:
         func(enemy: int) -> void: _order_of_battle.open_attack(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
     _drawer.set_camp_story(_camp_story)
     _drawercompose.set_supply(_supply)
-    _supply.page_reader = _drawercompose.store_page_extras
+    _supply.page_reader = _drawercompose.tile_standing_facts
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
     # hence its minimum size — and this controller's fit gate + declared rail widths are measurements
@@ -1294,6 +1262,7 @@ func _ready() -> void:
     _drawercompose.deposit_job_requested.connect(_jobs.open)
     _drawercompose.herd_job_requested.connect(_jobs.open_herd)
     _drawercompose.patch_job_requested.connect(_jobs.open)
+    _drawercompose.tile_job_requested.connect(_jobs.open)
     _bandorders.order_sheet_requested.connect(_jobs.open_kind)
     _jobs.hex_wanted.connect(func() -> void: selection_in_sight_requested.emit())
     # A map pick needs the map the big view covers; the job itself stays in the bottom panel.
@@ -2414,11 +2383,8 @@ func _on_work_row_improvement_requested(payload: Dictionary) -> void:
             bool(payload.get("move_with_herd", false)),
             bool(payload.get("leave_kill", false)))
         _after_pending_change()
-        # …and an OPEN compose sheet on that source flips OFFERED → DECLARED on the same frame. It
-        # reads the declaration through the overlay (`build_verb`'s `composed` argument), and
-        # `_after_pending_change` re-renders the drawer but not the floating sheet, so a sheet left
-        # open while the player declares from the board would go on offering a rung already queued.
-        _drawercompose.refresh_compose_sheet()
+        # …and an open job on that source reads DECLARED on the same frame.
+        _drawercompose.note_job_data()
     improvement_requested.emit(payload)
 
 # ---- Optimistic pending labor (slice 3b UX) --------------------------------
@@ -2462,10 +2428,8 @@ func _on_queue_row_unqueue_requested(payload: Dictionary) -> void:
             int(payload.get("x", -1)), int(payload.get("y", -1)),
             String(payload.get("herd_id", "")), String(payload.get("material", "")))
         _after_pending_change()
-        # …and an OPEN compose sheet on that source stops reading DECLARED on the same frame, the
-        # mirror of the declaration relay's own refresh: `_after_pending_change` re-renders the drawer
-        # and the panel but never the floating sheet.
-        _drawercompose.refresh_compose_sheet()
+        # …and an open job on that source stops reading DECLARED on the same frame.
+        _drawercompose.note_job_data()
     unqueue_requested.emit(payload)
 
 ## **THE WITHDRAWAL'S ROLLBACK**, for an `unqueue` that never left the client — `drop_pending_assign`'s
@@ -2480,7 +2444,7 @@ func drop_pending_unqueue(payload: Dictionary) -> void:
             int(payload.get("y", -1)), String(payload.get("herd_id", "")),
             String(payload.get("material", "")))):
         _after_pending_change()
-        _drawercompose.refresh_compose_sheet()
+        _drawercompose.note_job_data()
 
 ## **THE OPTIMISTIC WRITE'S UNDO, FOR A COMMAND THAT NEVER WENT.** `_emit_assign_labor` records the
 ## pending entry BEFORE the send, which is right; nothing rolled it back when the send failed, so a
@@ -2496,19 +2460,9 @@ func drop_pending_unqueue(payload: Dictionary) -> void:
 ## write got. Without it the card keeps the number it has just stopped believing, which is the whole
 ## defect one frame later.
 ##
-## **AND THE ROLLBACK REFRESHES EVERYTHING THE WRITE REFRESHED, WHICH IS ONE SURFACE MORE THAN THAT.**
-## `_on_work_row_improvement_requested` — the declaration this same rollback undoes — follows
-## `_after_pending_change()` with an explicit compose-sheet refresh, because that helper re-renders
-## the drawer and the panel but NOT the floating sheet. Dropping the entry without the same call left
-## a sheet open on that source rendering DECLARED for a declaration the server refused, beside a queue
-## row that had already vanished: two surfaces disagreeing about one source, which is the failure this
-## arc keeps paying for.
-##
-## **IT GOES THROUGH `withdraw_declaration` RATHER THAN `refresh_compose_sheet`, and a plain refresh
-## really does leave the sheet saying DECLARED** — the sheet ADOPTS the overlay's rung into its own
-## composition on the frame the `⌃` is pressed, so the refresh alone re-renders a declaration nothing
-## is keeping. That seam withdraws the adoption for THIS source and THIS rung and then re-renders;
-## the whole reason it lives on the controller is that the compose state is the controller's.
+## **`withdraw_declaration` IS PART OF THE ROLLBACK**: a job adopts the overlay's rung into its own
+## composition on the frame the `⌃` is pressed, so a plain redraw would leave it saying DECLARED. That
+## seam withdraws the adoption for this source and rung, then re-renders.
 func drop_pending_assign(payload: Dictionary) -> void:
     var entity := int(payload.get("pending_entity", -1))
     if entity < 0:
@@ -2544,18 +2498,12 @@ func _on_stop_labor_requested(payload: Dictionary) -> void:
                 String(payload.get("herd_id", "")), material)):
             _after_pending_change()
     stop_labor_requested.emit(payload)
-    # A Stop from the tile card or the tribe's Work tab changes what the open store page says (its footer): re-read it.
-    if _supply != null:
-        _supply.refresh_store_page()
+    # A Stop from the tile card or the tribe's Work tab changes what an open job says.
+    _drawercompose.note_job_data()
 
 ## The move twin. The move overlay is one slot per band, so the payload's rollback handle is the whole
 ## identity — see `HudBandLaborState.drop_pending_move`.
 ##
-## **IT DOES NOT REFRESH THE COMPOSE SHEET, AND THAT IS NOT THE ASYMMETRY ABOVE.** A move is written
-## from targeting, and `TargetingController.begin_move_band` CLOSES the sheet before the player is
-## asked to click the map (§15 — a sheet floating over a targeting click is a trap), so no sheet can
-## be open on the source when the send fails. The write path refreshes nothing for the same reason, so
-## the pair still matches; adding a call here would only re-render a sheet nobody can have open.
 func drop_pending_move(payload: Dictionary) -> void:
     var entity := int(payload.get("pending_entity", -1))
     if entity < 0:
@@ -2587,22 +2535,6 @@ func _refresh_disclosure_hosts() -> void:
 
 # ---- THE COMPOSE SHEET: the two reflective delegators -----------------------------------------
 #
-# The sheet itself (lifecycle, drawer actions, compose builders, forecast/gate/picker layer) lives in
-# `DrawerComposeController`. These two methods are probed BY NAME from outside the HUD — Esc
-# precedence in `Main._unhandled_input` and the ui_preview harness — and a `has_method` probe fails
-# SILENTLY, so they must keep resolving on the HUD node itself.
-
-## Is a compose sheet open? `Main._unhandled_input` asks this FIRST on Esc — the sheet is the
-## innermost surface, so it claims the key ahead of targeting-cancel and the pause menu (§15).
-func is_compose_sheet_open() -> bool:
-    return _drawercompose.is_compose_sheet_open()
-
-## Close any open sheet and return to the read state. Idempotent, so every close reason (commit, ✕,
-## catcher click, Esc, selection change, targeting) can call it unconditionally.
-func close_compose_sheet() -> void:
-    _drawercompose.close_compose_sheet()
-
-
 # ⛔ **RETIRED: `quick_assign_hunters(herd_id)`** — the map's double-click convenience, which
 # assigned *"ALL of the player band's currently-idle workers to hunt `herd_id` at the default floor"*.
 #
@@ -2852,7 +2784,6 @@ func reset_world_state() -> void:
 ## stays, the battle row is lit and the battle's panel comes back to the stage with its verdict showing -- it never replays.
 ## `reapply_selection` never reaches here, so a refresh does not reopen what the player put away.
 func show_battle_selection(id: int) -> void:
-    close_compose_sheet()
     _bandpanel.note_selection_occupant({})
     var row := {"id": id, "title": ""}
     for held in _selectioncard.battles_here():
@@ -2863,18 +2794,12 @@ func show_battle_selection(id: int) -> void:
     _on_selection_subject_changed()
 
 func show_tile_selection(tile_info: Dictionary) -> void:
-    # A selection change invalidates the subject being composed (§15) — and a pending band verb's
-    # sheet, unless the new tile is its band's. A targeting click never lands here: MapView hands it to
-    # `notify_targeting_click` instead of selecting.
-    close_compose_sheet()
     _bandpanel.note_selection_tile(tile_info)
     _selection.select_tile(tile_info.duplicate(true) if tile_info is Dictionary else {})
     _render_selection_panel(_selection.tile_info(), {}, {})
     _open_gates_card_at(_selection.tile_info())
 
 func show_unit_selection(unit_data: Dictionary) -> void:
-    # A selection change invalidates the subject being composed (§15).
-    close_compose_sheet()
     var tile_info: Dictionary = {}
     var tile_variant: Variant = unit_data.get("tile_info", {})
     if tile_variant is Dictionary:
@@ -2893,8 +2818,6 @@ func show_unit_selection(unit_data: Dictionary) -> void:
     _open_gates_card_at(tile_info)
 
 func show_herd_selection(herd_data: Dictionary) -> void:
-    # A selection change invalidates the subject being composed (§15).
-    close_compose_sheet()
     var tile_info: Dictionary = {}
     var tile_variant: Variant = herd_data.get("tile_info", {})
     if tile_variant is Dictionary and not (tile_variant as Dictionary).is_empty():
@@ -2956,8 +2879,6 @@ func _show_own_army_at(hex: Vector2i) -> void:
 ## `SelectionCardController.render` takes the selection straight back to the first band and the
 ## cycle's land stop is invisible.
 func show_land_selection() -> void:
-    # A selection change invalidates the subject being composed (§15).
-    close_compose_sheet()
     _bandpanel.note_selection_occupant({})
     _selectioncard.select_land_subject()
     _render_selection_panel(_selection.tile_info(), {}, {})
@@ -3057,13 +2978,11 @@ func _render_selection_panel(_tile_info: Dictionary, _unit_data: Dictionary, _he
     if _landpanel != null:
         _landpanel.request_refresh()
 
-## The controller changed the lit subject via a roster/land CLICK. Re-render BOTH halves: close the
-## compose sheet (a selection change invalidates the subject being composed, §15) then re-run the whole
+## The controller changed the lit subject via a roster/land CLICK: re-run the whole
 ## panel (which resets the tint context, re-renders the list accent, and re-renders the drawer for the
 ## new subject). The auto-pick does NOT route here — it emits only `roster_occupant_selected`, since it
 ## runs mid-`render`.
 func _on_selection_subject_changed() -> void:
-    close_compose_sheet()
     _render_selection_panel(_selection.tile_info(), {}, {})
 
 ## Hide the whole selection card (no tile, no occupant). One place, so the drawer's three
@@ -3111,7 +3030,6 @@ func close_land_panel() -> void:
 
 ## Let go of the selected hex: no tile, no occupant, nothing shown; the map drops its outline.
 func release_selection() -> void:
-    close_compose_sheet()
     _selection.clear()
     _bandpanel.note_selection_tile({})
     _bandpanel.note_selection_occupant({})
@@ -3207,8 +3125,6 @@ func show_band_work_tab(band_id: int) -> void:
     _bandpanel.show_work_tab(int(band.get("entity", NO_BAND_ENTITY)))
 
 func clear_selection() -> void:
-    # A selection change invalidates the subject being composed (§15).
-    close_compose_sheet()
     _selection.select_land()
     # The occupant cleared, so the verb's band is no longer the selection and its sheet goes. No tile
     # at all closes the card, which is closing the selection.
@@ -3355,9 +3271,7 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # changes turn to turn (the coordinator re-renders occupant/tile cards separately, but
     # a herd/tile selection reads _band_labor.player_band(), which only just refreshed here).
     _drawercompose.refresh_drawer_actions()
-    # An OPEN compose sheet re-renders IN PLACE against the fresh subject — it must not close on a
-    # snapshot, or it would be unusable under autoplay (§15). It closes only if its subject is gone.
-    _drawercompose.refresh_compose_sheet()
+    _drawercompose.note_job_data()
     if _landpanel != null:
         _landpanel.request_refresh()
 

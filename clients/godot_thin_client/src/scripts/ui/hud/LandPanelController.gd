@@ -114,7 +114,6 @@ func set_card_open(open: bool) -> void:
 	_card_open = open
 	if not open:
 		_card_from_verb = false
-		_dcc.close_compose_sheet()
 		# The heading closes the card and the verb's form standing in it, both.
 		if _bandpanel.has_pending_verb():
 			_bandpanel.close_verb_form()
@@ -130,7 +129,6 @@ func close_panel() -> void:
 		jobs.close()
 	_card_open = false
 	_card_from_verb = false
-	_dcc.close_compose_sheet()
 	_hud.call("release_selection")
 
 

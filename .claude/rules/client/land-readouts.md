@@ -403,7 +403,7 @@ paths:
   **SIZING — the picker's LIST scrolls within itself, and the cap is MEASURED**
   (`FLORA_CROP_LIST_MAX_HEIGHT`, derived as `FLORA_CROP_LIST_VISIBLE_ROWS × row + separations`, with the
   rows on the work board's compact idiom via `HudWidgets.compact` — default button chrome pads 9px top AND
-  bottom and makes the whole picker unaffordable). The ComposeSheet's `CARD_MAX_HEIGHT` is deliberately
+  bottom and makes the whole picker unaffordable). A card's `max_height` is deliberately
   NOT raised (that cap belongs to every compose card), so the picker lives in the room the sheet has
   left. **Five rows, so NO SHIPPED BASKET EVER HIDES A CROP** — the longest a tile can carry today is 5
   (the navigable-hex valley+fishery blend), and a picker that hides the best crop behind a scroll is the

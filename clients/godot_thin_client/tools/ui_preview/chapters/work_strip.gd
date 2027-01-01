@@ -6,7 +6,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended LAST so no earlier frame moves.
 
 ## The checkpoints this chapter owes the walk -- assertions made plus frames saved, as a FLOOR.
-const EXPECTED_CHECKPOINTS := 238
+const EXPECTED_CHECKPOINTS := 237
 
 ## ONE CREW FIGURE FOR A SITE: one harvester on a patch whose sow has four builders on it reads 5 on the
 ## sheet, the tile card's land row and the Work row, split `1 harvesting · 4 building`.
@@ -806,7 +806,7 @@ func _repair_chip() -> void:
 		var repair: bool = entry[0]
 		var marks := HBoxContainer.new()
 		var model := {WorkStrip.M_LADDER_KIND: WorkStrip.LADDER_STALLED, WorkStrip.M_LADDER_GLYPH: "F",
-			WorkStrip.M_LADDER_MARK: "cultivate", WorkStrip.M_LADDER_NAME: "",
+			WorkStrip.M_LADDER_MARK: "cultivate",
 			WorkStrip.M_LADDER_PROGRESS: float(entry[1]),
 			WorkStrip.M_LADDER_TIP: "4 building", WorkStrip.M_LADDER_REPAIR: repair, WorkStrip.M_ROW: {}}
 		WorkStrip._add_ladder(marks, model, {})
@@ -828,13 +828,6 @@ func _repair_chip() -> void:
 		if face != null and bool(chip.get_meta(HudWorkVocab.WORK_STRIP_REPAIR_META, false)):
 			h._assert_hud("repair chip: the figure is not WARN on WARN (%s)" % face.text,
 				not face.get_theme_color("font_color").is_equal_approx(HudStyle.WARN))
-	# The tile crew sheet's NAMED chip carries the same hover under its name.
-	var named_marks := HBoxContainer.new()
-	WorkStrip._add_ladder(named_marks, {WorkStrip.M_LADDER_KIND: WorkStrip.LADDER_STALLED, WorkStrip.M_LADDER_GLYPH: "F",
-		WorkStrip.M_LADDER_MARK: "cultivate", WorkStrip.M_LADDER_NAME: "Storehouse", WorkStrip.M_LADDER_PROGRESS: 0.95,
-		WorkStrip.M_LADDER_TIP: "4 building", WorkStrip.M_LADDER_REPAIR: true, WorkStrip.M_ROW: {}}, {})
-	h._assert_hud("repair chip: the tile crew sheet's named chip says `Fell out of repair` too",
-		named_marks.get_child(0).tooltip_text.contains(HudWorkVocab.WORK_ROW_REPAIR_TIP))
 	await h._save("work_strip_repair_chip")
 	box.queue_free()
 	await h._settle()

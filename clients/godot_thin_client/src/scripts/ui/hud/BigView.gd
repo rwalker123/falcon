@@ -334,6 +334,8 @@ func _fill(root: Control, data: Dictionary, width: float) -> void:
 			_fill_order_priority(root, data)
 		J.S_EATS:
 			_fill_eats(root, data, width)
+		J.S_GOODS:
+			_fill_goods(root, data, width)
 
 
 func _fill_chart(root: Control, data: Dictionary, width: float) -> void:
@@ -667,6 +669,14 @@ func _fill_who(root: Control, data: Dictionary) -> void:
 			"meta": row["action"]}])
 		(line.get_child(1) as Label).text = String(row["idle"])
 		(line.get_child(2) as Label).text = String(row["distance"])
+	var fold: Dictionary = data.get("fold", {})
+	var button := _part(root, "Fold", func() -> Control:
+		var made := _link(LookStyle.LINK_SIZE)
+		made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		return made) as Button
+	button.visible = not fold.is_empty()
+	button.text = String(fold.get("word", ""))
+	button.set_meta(ACTION_META, fold.get("action", {}))
 
 
 ## A line a plant: its name (on, or the chosen crop, underlined), its share, what it gives and its price.
@@ -878,6 +888,132 @@ func _fill_eats(root: Control, data: Dictionary, width: float) -> void:
 		LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))) as Label
 	key.text = String(data["key"])
 	key.visible = key.text != ""
+
+
+## A row a good: its mark and name, how much the store holds, the bar with the goal's mark on it, and
+## the goal with its `− +` and clear.
+func _fill_goods(root: Control, data: Dictionary, width: float) -> void:
+	_title(root, String(data["title"]))
+	var hint := _part(root, "Hint", func() -> Control: return _wrapped(LookStyle.text(LookStyle.NOTE_SIZE))) as Label
+	hint.text = String(data["hint"])
+	hint.visible = hint.text != ""
+	hint.set_meta("store_goal_hint", data["hint_led"])
+	hint.add_theme_color_override("font_color", LookStyle.QUIET if bool(data["hint_led"]) else LookStyle.DANGER)
+	var kept := _part(root, "Sheltered", func() -> Control:
+		return _wrapped(LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))) as Label
+	kept.text = String(data["sheltered"])
+	kept.visible = kept.text != ""
+	kept.tooltip_text = String(data["sheltered_tip"])
+	kept.mouse_filter = Control.MOUSE_FILTER_PASS
+	if kept.visible:
+		kept.set_meta(HudStoresVocab.STORE_PAGE_SHELTERED_META, kept.text)
+	elif kept.has_meta(HudStoresVocab.STORE_PAGE_SHELTERED_META):
+		kept.remove_meta(HudStoresVocab.STORE_PAGE_SHELTERED_META)
+	var rows: Array = data["rows"]
+	var box := _part(root, "Rows", func() -> Control: return _stack(0)) as VBoxContainer
+	_trim(box, rows.size())
+	for index in rows.size():
+		if index >= box.get_child_count():
+			box.add_child(_goods_line())
+		_set_goods_line(box.get_child(index), rows[index], width)
+
+
+func _goods_line() -> HBoxContainer:
+	var line := _row("Good", J.ROW_GAP)
+	line.custom_minimum_size.y = J.GOODS_ROW
+	var mark := Control.new()
+	mark.custom_minimum_size = Vector2(J.GOODS_ICON, J.GOODS_ICON)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(mark)
+	var name_label := _improve_cell(J.GOODS_NAME_WIDTH)
+	name_label.clip_text = true
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(name_label)
+	var bar := LookStyle.bar(0.0, 1.0)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.mark_ink = LookStyle.GOLD
+	line.add_child(bar)
+	var count := _improve_cell(J.GOODS_COUNT_WIDTH)
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	line.add_child(count)
+	var stepper := LookStyle.stepper()
+	stepper.value_label.custom_minimum_size.x = J.GOODS_GOAL_WIDTH
+	stepper.lowered.connect(func() -> void: _press_goal(stepper.lower_button, -1))
+	stepper.raised.connect(func() -> void: _press_goal(stepper.raise_button, 1))
+	line.add_child(stepper)
+	var clear := _link(LookStyle.LINK_SIZE)
+	clear.text = HudStoresVocab.GOAL_ANY
+	clear.tooltip_text = HudStoresVocab.STORE_SHEET_ANY_TIP
+	clear.custom_minimum_size.x = J.GOODS_CLEAR_WIDTH
+	line.add_child(clear)
+	return line
+
+
+func _set_goods_line(line: HBoxContainer, row: Dictionary, width: float) -> void:
+	var good := String(row["good"])
+	line.set_meta("store_goal_row", good)
+	var mark := line.get_child(0) as Control
+	if String(mark.get_meta("good", "")) != good:
+		mark.set_meta("good", good)
+		for old in mark.get_children():
+			mark.remove_child(old)
+			old.queue_free()
+		var art := HudWidgets.good_mark(ProductionWidgets.icon_for(good), J.GOODS_ICON)
+		art.set_anchors_preset(Control.PRESET_FULL_RECT)
+		mark.add_child(art)
+	var name_label := line.get_child(1) as Label
+	name_label.text = String(row["name"])
+	name_label.tooltip_text = String(row["name"])
+	# A narrow column gives up the bar's and the name's room before the goal's.
+	var narrow := width < J.COLUMN_WIDTH
+	name_label.custom_minimum_size.x = 0.0 if narrow else J.GOODS_NAME_WIDTH
+	var bar := line.get_child(2) as LookStyle.LookBar
+	bar.custom_minimum_size = Vector2(J.GOODS_BAR_WIDTH * (0.5 if narrow else 1.0), LookStyle.BAR_MARK_SIZE.y)
+	bar.set_values(float(row["held"]), float(row["max"]),
+		float(row["goal"]) if int(row["goal"]) >= 0 and String(row["face"]) != "" else LookStyle.BAR_NO_MARK,
+		LookStyle.Tone.INK)
+	(line.get_child(3) as Label).text = String(row["count"])
+	var stepper := line.get_child(4) as LookStyle.LookStepper
+	var control := String(row["control"])
+	var steps := control == J.GOAL_STEPPER
+	stepper.visible = control != ""
+	stepper.lower_button.visible = steps
+	stepper.raise_button.visible = steps
+	stepper.set_value(String(row["face"]))
+	stepper.value_label.set_meta("store_goal_value", String(row["face"]))
+	_mark_meta(stepper.lower_button, "store_goal_less", good, steps)
+	_mark_meta(stepper.raise_button, "store_goal_more", good, steps)
+	if steps:
+		stepper.set_bounds(int(row["goal"]) != 0, true)
+		for button: Button in [stepper.lower_button, stepper.raise_button]:
+			button.set_meta(ACTION_META, JobModel.action(J.OP_STORE_GOAL,
+				{"good": good, "goal": row["goal"], "held": row["held"]}))
+	var clear := line.get_child(5) as Button
+	# Its room is kept, so the rows' steppers stand in one column.
+	clear.modulate.a = 1.0 if bool(row["clear"]) else 0.0
+	clear.disabled = not bool(row["clear"])
+	clear.mouse_filter = Control.MOUSE_FILTER_STOP if bool(row["clear"]) else Control.MOUSE_FILTER_IGNORE
+	clear.visible = control == J.GOAL_STEPPER
+	_mark_meta(clear, "store_goal_any", good, bool(row["clear"]))
+	clear.set_meta(ACTION_META, JobModel.action(J.OP_STORE_GOAL, {"good": good, "clear": true}))
+	_mark_meta(line, HudStoresVocab.STORE_SHEET_DIM_META, true, bool(row["dim"]))
+	# The mark, name and count of a good the store has none of are dimmed; never the presses.
+	for part: CanvasItem in [mark, name_label, line.get_child(3)]:
+		part.modulate.a = J.GOODS_DIM_ALPHA if bool(row["dim"]) else 1.0
+
+
+static func _mark_meta(node: Node, meta: StringName, value: Variant, on: bool) -> void:
+	if on:
+		node.set_meta(meta, value)
+	elif node.has_meta(meta):
+		node.remove_meta(meta)
+
+
+func _press_goal(button: Button, direction: int) -> void:
+	var action: Dictionary = (button.get_meta(ACTION_META) as Dictionary).duplicate()
+	action["direction"] = direction
+	action[J.COARSE] = _shift_held
+	action_requested.emit(action, button)
 
 
 ## The next turns' takes as bars, the first and the changes labelled.

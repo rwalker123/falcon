@@ -55,7 +55,6 @@ func run(harness) -> void:
 	await _forage_job_takes_the_previewed_crew()
 	ForecastFx.staffing_preview_canned = {}
 	h._hud.forecast_query().reset()
-	h._hud._drawercompose.close_compose_sheet()
 	h._close_job()
 	h._hud._compose.reset_forage_source()
 	h._hud._compose.reset_hunt_source()

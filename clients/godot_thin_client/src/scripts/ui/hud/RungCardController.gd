@@ -330,16 +330,25 @@ func open_tile_track(band: Dictionary, tile_info: Dictionary, branch: String, cr
             dismiss()
             # The rung being raised is only followed: the sim refuses a rung already stood at or above.
             if verb != building:
-                _emit_tile_declaration(band, x, y, verb, branch, tribe),
+                declare_tile(band, x, y, verb, branch, tribe),
         HudWorkVocab.RUNG_TRACK_TITLE, _max_builders_by_rung(),
         func() -> void:
             dismiss()
-            if not tribe.is_empty():
-                _emit_tribe_work(tribe, branch, x, y, "", HudTribeVocab.COMMAND_STOP)
-                return
-            emit_unqueue(band, {"x": x, "y": y, "herd_id": "", "branch": branch,
-                "material": branch, "kind": HudConst.LABOR_KIND_TILE})))
+            cancel_tile(band, x, y, branch, tribe)))
     _popup.popup(_anchor_rect(anchor))
+
+## A rung of a tile branch pressed: the band's declaration, or the tribe's shared work.
+func declare_tile(band: Dictionary, x: int, y: int, verb: String, branch: String,
+        tribe: Dictionary = {}) -> void:
+    _emit_tile_declaration(band, x, y, verb, branch, tribe)
+
+## Stop building on a tile: the tribe's shared work, else the band's queued row.
+func cancel_tile(band: Dictionary, x: int, y: int, branch: String, tribe: Dictionary = {}) -> void:
+    if not tribe.is_empty():
+        _emit_tribe_work(tribe, branch, x, y, "", HudTribeVocab.COMMAND_STOP)
+        return
+    emit_unqueue(band, {"x": x, "y": y, "herd_id": "", "branch": branch,
+        "material": branch, "kind": HudConst.LABOR_KIND_TILE})
 
 ## The rows of one tile branch's track on one hex -- what the card renders, and what a harness re-asks of
 ## a drawn `⌃` to prove its press opens something.

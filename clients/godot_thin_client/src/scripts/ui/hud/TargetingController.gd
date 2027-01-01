@@ -27,8 +27,6 @@ extends RefCounted
 ## Collaborators + injections:
 ##   • `_band_labor` — `record_pending_move` (the optimistic move overlay) and the grid pair
 ##     (`grid_width` / `wrap_horizontal`) the wrap-aware hex distance reads.
-##   • `_drawercompose` — the cluster's three `close_compose_sheet()` nudges (a targeting flow closes a
-##     sheet floating over the map — §15).
 ##   • **A REFUSED CLICK IS A HINT AT THE CURSOR, NEVER A FEED EVENT** (`show_pick_hint`): every armed pick
 ##     (a verb pick) answers a click on a non-target through that ONE path. The hint goes when the
 ##     pick ends or the pointer moves to another hex.
@@ -625,7 +623,6 @@ func _disarm_other_picks(keep: StringName) -> void:
 ## falls back to `_resolve_assign_band` — the selected player band, else the panel band.
 func begin_move_band(band: Dictionary = {}) -> void:
 	# Targeting asks the player to click the map — a sheet floating over it is a trap (§15).
-	_drawercompose.close_compose_sheet()
 	if band.is_empty():
 		band = _resolve_assign_band()
 	if band.is_empty():
@@ -689,7 +686,6 @@ func begin_verb_pick(band: Dictionary, mission: String, commit: Callable,
 		_refresh_banner_text()
 		return
 	# Targeting asks the player to click the map — a sheet floating over it is a trap (§15).
-	_drawercompose.close_compose_sheet()
 	_disarm_other_picks(PICK_KIND_VERB)
 	_pending_verb_pick = {VERB_PICK_BAND_KEY: band.duplicate(true), VERB_PICK_MISSION_KEY: mission,
 		PICK_COMMIT_KEY: commit, PICK_HOVER_KEY: hover}

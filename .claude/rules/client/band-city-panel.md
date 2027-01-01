@@ -2620,8 +2620,8 @@ rather than the row builder asking the question a second way.
 ## THE WORK INSPECTOR IS A DIALOG, AND THE ZONE STOPS PAYING FOR IT (§4.9 item 12d)
 
 > **Since #877 the dialog hosts the ROADWORK roster row's card alone** (`_build_road_inspector`). A
-> forage, hunt, working or tile row opens its compose sheet on a click, and everything the dialog drew
-> for those rows is on the sheet or on the strip — see "THE WORK STRIP". The passages below describe
+> forage, hunt, working or tile row opens its job on a click, and everything the dialog drew
+> for those rows is on the job or on the strip — see "THE WORK STRIP". The passages below describe
 > the dialog's own geometry, which is unchanged.
 
 `docs/plan_standing_upkeep.md` §4.9 item 12d. The board's inspector strip is a **persistent,
@@ -2651,8 +2651,7 @@ the overflow **impossible** rather than made to fit.
   340px tall** — see "…AND IT STOPPED PRETENDING TO BE A CRAMPED STRIP" for the measurement that moved
   it onto the room.
 - ⛔ **NON-MODAL — no catcher, no scrim.** The card re-targets when another board row is selected,
-  which is only possible if the board stays live underneath. `ComposeSheet` IS its own full-viewport
-  `MOUSE_FILTER_STOP` catcher; this card covers its own rect and nothing else
+  which is only possible if the board stays live underneath. This card covers its own rect and nothing else
   (`PanelRoot`'s autopsy in reverse — every pixel it claims is dead map).
 - **PERSISTENT, with an explicit dismiss.** It does not close on an outside click; a stepper press on
   a different row is ordinary use. The `✕` in the head closes it, and so does **ESC**.
@@ -2673,10 +2672,7 @@ focus semantics to fight and no scrim by default.
 `BandCityPanel.LAYER_INDEX` (103) → `EventDockPanel.LAYER_INDEX` (104) → this → `COMPOSE_LAYER_INDEX`
 (106, now defined as `WORK_INSPECTOR_LAYER_INDEX + 1`) → `Main`'s `PauseLayer` (200). **Above the
 event bar** because the bar is `MOUSE_FILTER_STOP` and a picker drawn under it is unreachable rather
-than merely obscured — `COMPOSE_LAYER_INDEX`'s own autopsy. **Below the compose layer** because
-`ComposeSheet` is a catcher with its card centred inside it, and a centred dialog drawn OVER that
-would take the clicks meant for the sheet; so with a sheet open the first click on this card is a
-dismissal, exactly the trade already accepted for the Band/City panel itself.
+than merely obscured. **Below the compose layer**, which carries the Supply and leader sheets.
 
 **The rung track and the ring price card still come up over it**, and it is structural rather than
 lucky: both are `PopupPanel`s, i.e. embedded SUBWINDOWS, and Godot composites those above every
@@ -2712,9 +2708,9 @@ card. `BandCityPanel.shows_zone(zone)` is the seam for the tab/collapse half —
 answer it, being the box a zone's content is BUILT against, and every zone is built on every render
 whichever tab is up.
 
-**ESC closes it, fourth in `Main.escape_claimant`'s chain**: pause-resume → compose sheet → targeting
-→ **work inspector** → pause. Behind the sheet and behind targeting because it is the OUTERMOST
-working surface of the three (the sheet is transient and modal; targeting is a question the client has
+**ESC closes it, fourth in `Main.escape_claimant`'s chain**: pause-resume → Supply sheet → leader sheet → targeting
+→ **work inspector** → pause. Behind the sheets and behind targeting because it is the OUTERMOST
+working surface of the three (a sheet is transient and modal; targeting is a question the client has
 asked and is waiting on; this one is still there afterwards, so it yields). Ahead of the pause menu
 because a surface with an explicit dismiss must answer ESC before ESC means *leave the game*.
 
@@ -3046,8 +3042,7 @@ ever have measured the new body — was DISCARDED by the coalescing guard**. Not
 unrelated event re-mounts, which is the "no real pattern". Reproduced to the pixel in the harness:
 card **638 of a 638px room** around 278px of strip.
 
-**THREE CHANGES, AND NONE OF THEM IS A FRAME COUNT** — all three are `ComposeSheet`'s, which had solved
-this and which this card was written without:
+**THREE CHANGES, AND NONE OF THEM IS A FRAME COUNT** — the card needs all three:
 
 - **The coalescing DEFERS rather than DISCARDS** (`_fit_requested`, cleared at the start of the run that
   honours it, re-run at the end). One coalesced re-run, never a queue.
@@ -6142,7 +6137,7 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
   declared (`HudStoresVocab.offers_storehouse`). The sim sends that row only while the band has no storehouse of
   its own on its tile, and sends `tile_kept: true` on it always (it means the rung is a tile improvement, not
   that one stands), so `tile_kept` is never read for this offer. It arms
-  `TargetingController.begin_verb_pick` with mission `storehouse`; the click opens the tile build sheet for the
+  `TargetingController.begin_verb_pick` with mission `storehouse`; the click opens the store's job for the
   `goods_stores` branch after `HudTileVocab.site_refusal`. The target dictionary carries the tile's own info
   under `PICK_TILE_INFO_KEY`.
 - **Transfer lines.** `SupplyController.moved_this_turn` also reads causes 13 and 14 (into a store, from a
@@ -6203,79 +6198,13 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
 - **Tile card.** A store that stands or is being built is ONE line keyed by its own name, `Storehouse: 50 / 200 ›` (`40%` while it
   is built; the worker mark kept, the falling-in `⚠` kept; `DrawerComposeController.store_card_row`, which `tile_branch_models`
   folds into the row's key and value), on one line at the card's normal width up to `400 / 400 ⚠`. With no store the row stays under
-  the branch's name (`Goods stores: No store`). Pressing it opens the store page. The owner, what it holds, who may use it, `Fetch` and `Goals` are on the page, not the card
+  the branch's name (`Goods stores: No store`). Pressing it opens the store's job. The owner, what it holds, who may use it, `Fetch` and the goals are on the job, not the card
   (`SubjectDrawerController._append_tile_branch_rows` writes the `›` from `DrawerComposeController.has_store_page`). Another
-  people's store keeps its published line and opens nothing (`HudStorageVocab.page_kind`: a store branch with no capacity and
+  people's store keeps its published line and is not read as standing (`HudStorageVocab.page_kind`: a store branch with no capacity and
   nothing queued is `PAGE_NONE`).
-- **The store page** (`StorePage.gd`, owned by `SupplyController`, opened by `open_store_page` from the card's line, the tribe
-  page's `Open` and every other door into a tile improvement: `DrawerComposeController.open_tile_compose` routes to it whenever
-  `store_page_extras` answers). It is the one page for a tile store of ours that stands, is being built or is falling in, and for
-  a standing monument (no list of goods). Top to bottom: the title `Storehouse · 50 / 200`; the owner (tribe, band, or `Nobody's`)
-  with `N of M workers` (stage-2 wording: `M` is `BandPanelController.work_wants`, absent where the wire states no want); the
-  state line (`building, 40%`, `Falls in, 12 turns left`) in the card's words; who may use it; the work strip's ladder chip
-  (`_mount_tile_strip`, at its natural size at the left; none while a store's first build is in flight, since the state line says it); one row per good it can take with its goal, the ones it holds first; and the footer. **Only the goods list
-  scrolls**: the head and footer stay put, and the page grows with its content up to the stage
-  region's height less `STORE_PAGE_REGION_MARGIN` top and bottom (`StorePage.refit`, run by the stage and again a frame after each
-  rebuild, sets the list's minimum height to its content or what room is left, so a short list leaves no empty scroll area).
-  **It is a work surface on the stage** (`HudStageVocab.ID_STORE`, `show_work` from `SupplyController.open_store_page`, the one open
-  path): the node is the card itself, with no scrim and no full-window catcher, so the map and docked panels beside it stay live. The
-  tab is titled with the store's kind word (`Storehouse`, `Storage pit`, the monument's); opening another store shows it in the same
-  tab, brought forward, and `StageController._adopt_entry` renames the tab. ✕, the strip's Back/Close and Esc (`ESC_STAGE_BACK`)
-  all close the stage entry, whose closer (`StorePage.put_away`) clears the page's pending goals and row order. The page belongs to
-  the store it was opened on: a snapshot refreshes it in front or held behind another tab (and renames the tab), and it leaves when
-  `store_view` is empty (gone or another people's) or on `StageController.reset`; selecting another tile, changing band or ending a
-  turn does not touch it. A Stop from the tile card or the tribe's Work tab re-reads it (`Hud._on_stop_labor_requested`). `Fetch` opens
-  the Supply sheet as a small modal on the popover layer above the stage and leaves the page up (Esc closes the sheet first,
-  `ESC_SUPPLY_SHEET`). Pinned by `logistics_fetch.gd` `_store_page_on_stage` / `_store_page_event_bar` (frames `store_page_on_stage`,
-  `store_page_two_tabs`, `store_page_long_stage_3840x1050`, `store_page_event_bar_top_3840x1050`). The page holds no commands of its own but
-  `store_goal`: the lines, chip, who-for picker and the footer's callables come in on the view
-  (`DrawerComposeController.store_page_extras` through `SupplyController.page_reader`).
-- **What is ours, what is sheltered, bench tools.** A store or monument is shown only where the sim says `own_people` (a foreign one reads
-  zero of everything else and opens no page: `DrawerComposeController.store_is_ours`). `sheltered_weight` is the part of `stored_weight` that is
-  the bands' own goods under a tribe store's roof; when it is above zero one line sits right after `Open to...` (over the goals sentence)
-  and says `Also keeping your bands' own goods: 56` (the title's unit), its hover listing them by good (`Spears 10, Hide 6`,
-  `StorePage.sheltered_tip`). Each `stored_goods` entry carries `sheltered` (the bands' own part of `amount`; absent reads 0), and every
-  reader counts only `HudWorkVocab.held_part` = `amount - sheltered`: the page's `N held` (a good that is only sheltered has no row unless
-  it has a goal, then `0 held`), `SupplyPlan.held_of` / `held_goods` (what Fetch and the Supply sheet can take and offer) and
-  `HudWorkVocab.stored_goods_lines` (the card's `Holds` text and the Work row's hover). The title and the capacity bar still count the
-  whole `stored_weight`, the roof's real load.
-  A bench tool is listed only where one really lies in the store, as a row without a stepper (still fetchable): the set is the published
-  `tool_item_id` of every material (`SupplyController.set_bench_tools`, off `update_crafting_catalogues`), never a list of names.
-- **Footer.** `Fetch` where the card used to show it (the open band lists the store and it holds something; opens the Supply
-  sheet) and `Stop` while someone looks after it: a tribe's store sends `tribe_work <f> <b> stop <branch> <x> <y>`, a band's own
-  `stop_labor`. Its hover says what is lost when nobody looks after it; `turns_until_lost` is `-1` while kept; `turns_if_unkept` is the turns a kept store lasts once nobody works it (33 storehouse, 23 pit,
-  `-1` = none stated), so the hover reads `Nobody will work here. It falls in after about 33 turns, and what's inside is lost.` (the sentence
-  without the number where none is stated; no mention of contents for a monument or an empty store). The tribe Work row's Stop reads the same
-  (`HudStoresVocab.stop_tip`). While nobody works it `Stop` is `Send workers` where one of ours owns the store (no picker: a tribe store sends the
-  `tribe_work` line, a band's own the no-limit `assign_labor ... tile <branch> <x> <y> 0`, both to the owner) and `Take over` where it has no
-  owner (`Nobody's`), with the `Band:` who-for picker beside the button; its line is the PICKED band's or tribe's, and the new owner is theirs
-  (a standing monument, which publishes no owner, gets `Send workers` with the picker; `StorePage`'s `take_over` view key); with people on it the footer is Stop alone and the picker is not drawn. A band's own store is looked
-  after by its OWNER band (`store_owner_band`), never the first band that has a tile row. Goals exist only on a tribe's store (a band's own lists what it holds); a leaderless
-  tribe reads the goals as text.
-- **Goals** are `store_goal <f> <x> <y> <branch> <good> <n|clear>`. One row per good (held plus goal), `N held`, a stepper whose
-  unset face reads `Any`, `None` for 0, else the number; `Any` returns a set goal to unset. Steppers exist only when the tribe has a
-  leader, acting or settled (`SupplyController.store_view` takes `led` as: some member band publishes a non-zero
-  `tribe_leader_id`, the sim's own test for `store_goal`); a leaderless tribe shows `Goals need a leader, and the tribe has none
-  yet.` and no steppers. The list keeps its scroll position across a press. From Any, `-` sets None (0) in one press (a held good too) and `+` sets held plus one step (1 at 0 held).
-  A food store has the single row Food, held or not. **A tribe's goods store lists EVERY good it can take** (a store takes any good by
-  default, so a row added at Any changed nothing): every catalogue material (`MaterialCarry.ids`) and equipment item name, minus fodder
-  and bench tools not in the store. The order is fixed when the page opens (`StorePage._opening_order`, also when another store is
-  opened in the tab): held goods most first, then goods with a goal and none held by name, then the rest by name. It is NOT re-sorted
-  while open (`_order`; a goal set or cleared, or a snapshot, never moves a row from under the pointer; a good that first appears is
-  appended), so a good with a limit set sits in the second group only the next time the page opens. A third-group row (none held, no
-  limit) has its mark, name and count dimmed (`STORE_SHEET_DIM_ALPHA`, meta `store_goal_dim`), never its buttons: `-` from Any is None,
-  `+` a number. Leaderless the same full list reads goals as text; a band's own store and a food store list what they hold. Fetch
-  offers only what is held.
-- **The first build (a hex with no store)** is the tile build sheet, not the page: `Band:` picker (the tribe, its bands once shown,
-  bands outside it), the ladder chip and ONE button named `Build ` and the catalog's rung name in lower case (`Build storage pit`, `Build monument`: never the verb). The
-  strip on the sheet and the page is the ladder chip alone (`WorkStrip.build(..., chip_only)`): no crew number or bar, since the workers
-  are stated in words, and nothing is mounted, no empty row, where there is no chip (`WorkStrip.has_marks`). The player
-  chooses to build and for whom, never how many people. A tribe sends `tribe_work <f> <b> <branch> <x> <y> <first rung>` (the rung is
-  NAMED: a work with no rung only places the branch's root). A band sends `assign_labor <f> <b> tile <branch> <x> <y> 0` and then
-  `build <verb> <f> <x> <y>`. A staffed tile row at 0 has no Max and the sim declares the branch's first rung on it
-  (`declare_the_branchs_first_build` fires for a staffed row at any count), so the explicit `build` is a harmless repeat that names the rung.
+- **The store's job** holds everything else about a store and the first build on a bare hex:
+  `land-panel.md` → "A store's job".
 - **Gaps on the wire.** A tribe proposal's text carries no goods reason, so only its label (`Storehouse · <tribe>`) and mark are client-owned.
 
 | Script | Role |
 |---|---|
-| `ui/hud/StorePage.gd` | The store page: the head, the scrolling goods list (`rows_of`, the goal steppers, `goal_requested(good, value, clear)`), the footer |

@@ -43,7 +43,7 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 255
+const EXPECTED_CHECKPOINTS := 252
 
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
 var h
@@ -2849,7 +2849,6 @@ func _assert_every_door_opens_its_sheet() -> void:
 	h._assert_hud("…and it opens the FORAGE job on this tile (%s)" % h._hud._jobs.subject_key(),
 		h._hud._jobs.is_open()
 			and h._hud._jobs.subject_key() == Job.PATCH_SUBJECT + dc.forage_subject_key(shown))
-	h._assert_hud("…and no sheet opens", not h._hud.is_compose_sheet_open())
 	_close_job()
 	await h._settle()
 	# WOOD and STONE -> their own working's sheet (the pair is the claim: one hex, two workings)
@@ -2860,7 +2859,6 @@ func _assert_every_door_opens_its_sheet() -> void:
 		await h._settle()
 		h._assert_hud("the `%s` door opens THAT working's job (%s)" % [key, h._hud._jobs.subject_key()],
 			key != "" and h._hud._jobs.is_open() and h._hud._jobs.subject_key() == String(pair[1]))
-		h._assert_hud("…and no sheet opens", not h._hud.is_compose_sheet_open())
 		_close_job()
 		await h._settle()
 	# ROAD x2 -> the ladder card for THAT road's index
@@ -2884,7 +2882,7 @@ func _assert_every_door_opens_its_sheet() -> void:
 		h._assert_hud("the `%s` row is a plain readout (no door meta)" % key,
 			DoorQ.meta_for(h._hud, key) == "" and not DoorQ.press(h._hud, key))
 	h._assert_hud("…and no sheet or card opened for any of them",
-		not h._hud.is_compose_sheet_open() and dc.open_door_meta() == "")
+		not h._hud.is_job_open() and dc.open_door_meta() == "")
 	# the whole card's door count is exactly its door rows: forage + wood + stone + two roads
 	h._assert_hud("the card carries exactly five doors (%d)" % DoorQ.all_metas(h._hud).size(),
 		DoorQ.all_metas(h._hud).size() == 5)
@@ -2948,7 +2946,7 @@ func _surface_overdraw_states() -> void:
 
 # ---- THE JOB IN THE PANEL AND THE BIG VIEW -----------------------------------------
 
-const ESC_NOTHING_OPEN := [false, false, false, false, false, false, false, false, false, false, false, true]
+const ESC_NOTHING_OPEN := [false, false, false, false, false, false, false, false, false, false, true]
 const JOB_SMALL_CANVAS := Vector2i(1280, 800)
 const JOB_WIDE_CANVAS := Vector2i(1920, 1080)
 const JOB_MAX_PICKED := 3

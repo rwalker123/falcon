@@ -27,7 +27,7 @@ var _panel: LandPanelController = null
 var _item_names: Dictionary = {}
 
 ## The open job's subject key (`x,y:material` for a working, `herd:<id>` for a herd, `patch:<x>,<y>` for
-## a patch), `""` with none.
+## a patch, `tile:<x>,<y>:<branch>` for a tile improvement), `""` with none.
 var _subject := ""
 var _hex := Vector2i(-1, -1)
 ## What was picked when the job first stood on its hex; a different pick closes it.
@@ -41,6 +41,13 @@ var _dragging := false
 var _declaring := ""
 ## A goal pressed and not yet in a snapshot: `{row, value}`, `row` the Stores row it was pressed on.
 var _goal_held: Dictionary = {}
+## A store's goals pressed and not yet in a snapshot (`{good: value}`), the improvement row they were
+## pressed on, and the order its full goods list opened in.
+var _store_pending: Dictionary = {}
+var _store_pressed_on: Dictionary = {}
+var _store_order: Array = []
+## A first build sent and not yet in a snapshot: `{bands, tribe}`.
+var _sent: Dictionary = {}
 var _gathered: Dictionary = {}
 var _model: Dictionary = {}
 
@@ -102,6 +109,10 @@ func _herd_id() -> String:
 	return _subject.trim_prefix(J.HERD_SUBJECT)
 
 
+func _is_tile() -> bool:
+	return _subject.begins_with(J.TILE_SUBJECT)
+
+
 func open_herd(herd_id: String) -> void:
 	open(J.HERD_SUBJECT + herd_id)
 
@@ -146,11 +157,18 @@ func open(subject: String) -> void:
 		_declaring = ""
 		_goal_held = {}
 		_all_places = false
-		var at := subject.trim_prefix(J.PATCH_SUBJECT).get_slice(":", 0).split(",")
+		_store_pending = {}
+		_store_order = []
+		_sent = {}
+		var at := subject.trim_prefix(J.PATCH_SUBJECT).trim_prefix(J.TILE_SUBJECT).get_slice(":", 0).split(",")
 		_hex = Vector2i(int(at[0]), int(at[1])) if at.size() == 2 else Vector2i(-1, -1)
 		# A herd's job stands on the herd's own selection, so a herd not picked yet is picked.
 		if _is_herd() and String(_selection.herd().get("id", "")) != _herd_id():
 			_card.choose_name("herd", _herd_id())
+		# A store's job is asked for from the Work tab, a tribe's page and events too, so its hex is picked.
+		var tile := _selection.tile_info()
+		if _is_tile() and Vector2i(int(tile.get("x", -1)), int(tile.get("y", -1))) != _hex:
+			_bandpanel.focus_labor_source(_hex.x, _hex.y)
 		hex_wanted.emit()
 	_layout.set_big_open(_big)
 	_panel.set_card_open(false)
@@ -271,6 +289,8 @@ func panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
 		return _kind_panel_facts(land)
 	if _is_patch():
 		return _patch_panel_facts(land)
+	if _is_tile():
+		return _tile_panel_facts(land)
 	var facts := _dcc.deposit_facts(_subject, _dragging)
 	if facts.is_empty():
 		close()
@@ -305,6 +325,50 @@ func _patch_panel_facts(land: Dictionary) -> Dictionary:
 		_gathered["declaring"] = ""
 	_model = JobModelGather.patch(_gathered)
 	return _job_facts(land, land.get("painting", {}))
+
+
+func _tile_panel_facts(land: Dictionary) -> Dictionary:
+	var facts := _dcc.tile_facts(_subject)
+	if facts.is_empty():
+		close()
+		return {}
+	_gathered = _gather_tile(facts, land)
+	_model = JobModelStore.store(_gathered)
+	return _job_facts(land, _gathered["painting"])
+
+
+func _gather_tile(facts: Dictionary, land: Dictionary) -> Dictionary:
+	var branch := String(facts["branch"])
+	var ladder := _rung.tile_ladder()
+	var track: Array = []
+	if not ladder.is_empty():
+		track = _rung.tile_track_rows(facts["band"], facts["tile_info"], branch, int(facts["crew"]))
+		if not RungLadder.has_track(track):
+			track = []
+	var monument := HudTileVocab.catalog_min_belief(HudTileVocab.first_buildable(ladder, branch)) > HudTileVocab.BELIEF_NONE
+	var goods: Array = []
+	if bool(facts["standing"]):
+		var improvement: Dictionary = facts["improvement"]
+		# A pressed goal is shown until a snapshot replaces the row it was pressed on.
+		if not _store_pending.is_empty() and not is_same(_store_pressed_on, improvement):
+			_store_pending = {}
+		if bool(facts["is_store"]):
+			if _store_order.is_empty() and JobModelStore.lists_every_good(facts):
+				_store_order = JobModelStore.opening_order(improvement, _item_names, facts["bench_tools"])
+			goods = JobModelStore.goods_rows(facts, _store_order)
+	elif not _sent.is_empty():
+		# The press is held until the next snapshot; a band's refused one rolls its pending row back.
+		var band: Dictionary = facts["band"]
+		if is_same(_sent["bands"], _labor.current_player_bands()) and (bool(_sent["tribe"])
+				or _labor.has_tile_row(band, int(facts["x"]), int(facts["y"]), branch)):
+			facts["sent"] = true
+		else:
+			_sent = {}
+	return {
+		"facts": facts, "track": track, "rows": JobModelStore.ladder_rows(track, _rung.max_builders_by_rung()),
+		"goods": goods, "pending": _store_pending, "names": _item_names, "ground": land.get("heading", ""),
+		"painting": land.get("painting", {}) if monument or not bool(facts["standing"]) else HudPaintingVocab.for_store(),
+	}
 
 
 func _kind_panel_facts(land: Dictionary) -> Dictionary:
@@ -449,8 +513,12 @@ func _step_keys(land: Dictionary) -> Array:
 		if String(open_action.get(V.ACTION, "")) != V.ACT_DOOR:
 			continue
 		var parts := HudDisclosureVocab.parse_door_meta(String(open_action.get("meta", "")))
-		if not parts.is_empty() and String(parts[0]) == HudDisclosureVocab.DOOR_KIND_DEPOSIT:
+		if parts.is_empty():
+			continue
+		if String(parts[0]) == HudDisclosureVocab.DOOR_KIND_DEPOSIT:
 			keys.append(String(parts[1]))
+		elif String(parts[0]) == HudDisclosureVocab.DOOR_KIND_TILE:
+			keys.append(_dcc.tile_job_subject(int(tile.get("x", -1)), int(tile.get("y", -1)), String(parts[1])))
 	if not keys.has(_subject):
 		keys.append(_subject)
 	return keys
@@ -600,6 +668,9 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 			return
 		_ when _is_patch():
 			_patch_action(action, facts)
+			return
+		_ when _is_tile():
+			_tile_action(action, facts)
 			return
 		J.OP_FLOOR:
 			# A dial that has not moved off the committed row's floor sends nothing while it is held.
@@ -794,3 +865,56 @@ func _patch_action(action: Dictionary, facts: Dictionary) -> void:
 		_:
 			return
 	_panel.refresh()
+
+
+func _tile_action(action: Dictionary, facts: Dictionary) -> void:
+	var branch := String(facts["branch"])
+	var x: int = facts["x"]
+	var y: int = facts["y"]
+	match String(action.get(J.OP, "")):
+		J.OP_FETCH:
+			_dcc.tile_fetch(facts)
+			return
+		J.OP_STOP:
+			_dcc.tile_stop(facts)
+		J.OP_KEEP_UP:
+			_dcc.tile_keep_up(facts)
+		J.OP_FIRST_BUILD:
+			var sent := {"bands": _labor.current_player_bands(), "tribe": not (facts["tribe"] as Dictionary).is_empty()}
+			if _dcc.tile_first_build(facts):
+				_sent = sent
+		J.OP_BUILD when not bool(facts["standing"]) and String(action["verb"]) == String(facts["verb"]):
+			# The first rung on bare ground is the heading's `Build`, crew line and all.
+			_tile_action(JobModel.action(J.OP_FIRST_BUILD), facts)
+			return
+		J.OP_BUILD:
+			var verb := String(action["verb"])
+			# The rung being raised is only followed: the sim refuses a rung already stood at or above.
+			if verb != RungLadder.tile_building_verb(_gathered["track"]):
+				_rung.declare_tile(facts["band"], x, y, verb, branch, facts["tribe"])
+		J.OP_CANCEL:
+			_rung.cancel_tile(facts["band"], x, y, branch, facts["tribe"])
+		J.OP_BAND:
+			_dcc.tile_set_band(facts, int(action["entity"]))
+		J.OP_TRIBE:
+			_dcc.tile_set_tribe(facts, int(action["tribe_id"]))
+		J.OP_FOLD:
+			_dcc.tile_toggle_fold()
+		J.OP_STORE_GOAL:
+			_send_store_goal(action, facts)
+		_:
+			return
+	_panel.refresh()
+
+
+func _send_store_goal(action: Dictionary, facts: Dictionary) -> void:
+	var good := String(action["good"])
+	var clear := bool(action.get("clear", false))
+	var value := 0
+	if not clear:
+		value = JobModelStore.stepped_goal(int(action["goal"]), int(action["held"]), int(action["direction"]),
+			bool(action.get(J.COARSE, false)))
+	_store_pressed_on = facts["improvement"]
+	_store_pending[good] = HudStoresVocab.GOAL_UNSET if clear else value
+	_supply.send_store_goal(int(facts["x"]), int(facts["y"]), String(facts["branch"]), good, value, clear,
+		String(facts["name"]))

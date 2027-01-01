@@ -30,10 +30,6 @@ const ACTION_GIVE := "give"
 var _popover_host: Callable
 var _orb: TurnOrbController = null
 var _sheet: SupplySheet = null
-## The store page (#1077), owned here because this controller is the one emitter of the logistics verbs.
-var _store_sheet: StorePage = null
-## The stage the store page is a work surface of (`HudStageVocab.ID_STORE`).
-var _stage: StageController = null
 var _bands: Array = []
 var _turn := 0
 var _names: Dictionary = {}
@@ -47,15 +43,10 @@ func setup(popover_host: Callable, orb: TurnOrbController) -> void:
 	if _orb != null:
 		_orb.supply_action_requested.connect(on_orb_action)
 
-func set_stage(stage: StageController) -> void:
-	_stage = stage
-
 func set_item_names(names: Dictionary) -> void:
 	_names = names
 	if _sheet != null:
 		_sheet.set_names(names)
-	if _store_sheet != null:
-		_store_sheet.set_names(names)
 
 ## The display names (`{item_id: name}`) the rosters publish.
 func item_names() -> Dictionary:
@@ -69,8 +60,6 @@ func set_item_count_names(count_names: Dictionary) -> void:
 	_count_names = count_names
 	if _sheet != null:
 		_sheet.set_count_names(count_names)
-	if _store_sheet != null:
-		_store_sheet.set_count_names(count_names)
 
 ## One snapshot: the player's own bands (no parties) and the turn.
 func refresh(player_bands: Array, turn: int) -> void:
@@ -78,15 +67,6 @@ func refresh(player_bands: Array, turn: int) -> void:
 	_turn = turn
 	if _sheet != null and _sheet.is_open():
 		_sheet.refresh(_bands)
-	if _store_sheet != null and _store_sheet.is_open():
-		var held := _store_sheet.view()
-		var view := store_view(int(held.get("x", -1)), int(held.get("y", -1)), String(held.get("branch", "")))
-		# The page belongs to its store: it follows each snapshot (in front or held behind another tab) and leaves when the store is gone.
-		if view.is_empty():
-			close_store_page()
-		else:
-			_store_sheet.refresh(view)
-			_retitle(view)
 	if _orb != null:
 		_orb.set_supply_attention(attention_rows())
 
@@ -105,29 +85,14 @@ func band_name_of(band_id: int) -> String:
 
 # ---- The sheet -----------------------------------------------------------------------------------------------
 
-## The Supply sheet (a modal over the stage): Esc closes it through the one claimant (`Main.ESC_SUPPLY_SHEET`). The store page is on
-## the stage and leaves by the stage's Back, so it is not this.
+## The Supply sheet (a modal over the stage): Esc closes it through the one claimant (`Main.ESC_SUPPLY_SHEET`).
 func is_sheet_open() -> bool:
 	return _sheet != null and _sheet.visible
 
-## The Supply sheet only (Esc): the store page below it stays.
+## Esc's handler.
 func close_supply_sheet() -> void:
 	if _sheet != null:
 		_sheet.close()
-
-## Both: the Supply sheet and the store page.
-func close_sheet() -> void:
-	close_supply_sheet()
-	close_store_page()
-
-## Take the store page off the stage; its closer puts it away. The same state whichever route closed it.
-func close_store_page() -> void:
-	if _store_sheet == null:
-		return
-	if _stage != null and _stage.is_open(HudStageVocab.ID_STORE):
-		_stage.close(HudStageVocab.ID_STORE)
-	else:
-		_store_sheet.put_away()
 
 func sheet() -> SupplySheet:
 	if _sheet == null:
@@ -160,30 +125,17 @@ func open_fetch(band: Dictionary, x: int, y: int, branch: String) -> void:
 func can_fetch(band: Dictionary, x: int, y: int, branch: String) -> bool:
 	return SupplyPlan.can_fetch_from(band, x, y, branch)
 
-# ---- The store page -----------------------------------------------------------------------------
+# ---- A tile store of ours --------------------------------------------------------------------
 
-func store_sheet() -> StorePage:
-	if _store_sheet == null:
-		_store_sheet = StorePage.new()
-		_store_sheet.set_names(_names)
-		_store_sheet.set_count_names(_count_names)
-		_store_sheet.goal_requested.connect(_on_store_goal)
-		_store_sheet.close_requested.connect(close_store_page)
-		_store_sheet.rebuilt.connect(func() -> void:
-			if _stage != null:
-				_stage.refit_surface(HudStageVocab.ID_STORE))
-	return _store_sheet
-
-## `Callable(x, y, branch) -> Dictionary`: what the page draws about a tile improvement of ours that stands, is being built or is falling
-## in (`DrawerComposeController.store_page_extras`: title, owner and workers lines, the chip, the footer's commands), `{}` for a tile with
-## nothing the page is for.
+## `Callable(x, y, branch) -> Dictionary`: what stands on a tile improvement of ours
+## (`DrawerComposeController.tile_standing_facts`), `{}` for a tile with nothing of ours.
 var page_reader: Callable = Callable()
 
-## What the store page draws for the improvement at (x, y, branch): the reader's lines and commands plus `{x, y, branch, owner, led,
-## goals}` for the goals; `{}` when the frame has no such page. `led` is whether the tribe has a leader (the sim refuses a goal without
-## one); the wire names the leader only by name, so it is read as a member band whose own leader is that name.
+## What a store's job reads about the improvement at (x, y, branch): the reader's facts plus `{led,
+## goals, bench_tools}` for the goals; `{}` when nothing of ours is there. `led` is whether the tribe has a leader
+## (the sim refuses a goal without one).
 ## The equipment items that bound a craft line (a loom, a tanning frame): the published `tool_item_id` of every material. No store takes
-## one, so the page offers no goal for them.
+## one, so no goal is offered for them.
 var _bench_tools: Array = []
 
 func set_bench_tools(materials: Variant) -> void:
@@ -209,18 +161,15 @@ func store_view(x: int, y: int, branch: String) -> Dictionary:
 		return {}
 	var improvement: Dictionary = view.get("improvement", {})
 	var tribe_id := int(improvement.get("owner_tribe", HudTribeVocab.NO_TRIBE))
-	var owner := ""
 	var led := false
 	if is_tribe_store(improvement):
 		for band_variant in _bands:
 			var band: Dictionary = band_variant
 			if int(band.get(HudTribeVocab.KEY_TRIBE_ID, HudTribeVocab.NO_TRIBE)) != tribe_id:
 				continue
-			if owner == "":
-				owner = String(band.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
 			if _tribe_has_leader(band):
 				led = true
-	view.merge({"x": x, "y": y, "branch": branch, "owner": owner, "led": led, "bench_tools": _bench_tools,
+	view.merge({"x": x, "y": y, "branch": branch, "led": led, "bench_tools": _bench_tools,
 		"goals": is_tribe_store(improvement)}, true)
 	return view
 
@@ -231,35 +180,6 @@ static func _tribe_has_leader(band: Dictionary) -> bool:
 ## A store of OUR tribe's: the sim publishes `has_owner_tribe` for the viewer's own people only, and a store carries a capacity.
 static func is_tribe_store(improvement: Dictionary) -> bool:
 	return bool(improvement.get("has_owner_tribe", false)) and float(improvement.get("store_capacity", 0.0)) > 0.0
-
-func open_store_page(x: int, y: int, branch: String) -> void:
-	var view := store_view(x, y, branch)
-	if view.is_empty():
-		return
-	var page := store_sheet()
-	page.open(view)
-	if _stage != null:
-		_stage.show_work(HudStageVocab.ID_STORE, page, _page_title(view), page.put_away)
-
-## The tab's title: what the page is for, the kind word its own title leads with (`Storehouse`, `Drying pit`), without the count.
-static func _page_title(view: Dictionary) -> String:
-	var kind := String(view.get("kind", ""))
-	return kind if kind != "" else HudStoresVocab.STORE_KIND_FALLBACK.capitalize()
-
-func _retitle(view: Dictionary) -> void:
-	if _stage != null:
-		_stage.set_title(HudStageVocab.ID_STORE, _page_title(view))
-
-## Re-read the open page from the frame (a choice on the page changed what it says).
-func refresh_store_page() -> void:
-	if _store_sheet != null and _store_sheet.is_open():
-		var current := _store_sheet.view()
-		_store_sheet.refresh(store_view(int(current.get("x", -1)), int(current.get("y", -1)), String(current.get("branch", ""))))
-
-func _on_store_goal(good: String, value: int, clear: bool) -> void:
-	var view := _store_sheet.view()
-	send_store_goal(int(view.get("x", -1)), int(view.get("y", -1)), String(view.get("branch", "")), good, value, clear,
-		String(view.get("kind", "")))
 
 # ---- What a press on a Stores row does ------------------------------------------------------------------------
 

@@ -25,6 +25,13 @@ const COARSE := "coarse"
 const OP_GOAL := "goal"
 const OP_PLACE := "place"
 const OP_SHOW := "show"
+const OP_FETCH := "fetch"
+const OP_KEEP_UP := "keep_up"
+const OP_FIRST_BUILD := "first_build"
+const OP_TRIBE := "tribe"
+const OP_FOLD := "fold"
+## A press on a good's goal: `good`, `held`, `goal`, and `direction` or `clear`.
+const OP_STORE_GOAL := "store_goal"
 const OP_BUILD := "build"
 const OP_CANCEL := "cancel"
 const OP_EXTEND := "extend_pen"
@@ -57,6 +64,7 @@ const S_PLACES := "places"
 const S_KEEP := "keep"
 const S_ORDER_PRIORITY := "order_priority"
 const S_EATS := "eats"
+const S_GOODS := "goods"
 const SIDE := "side"
 
 # ---- words ------------------------------------------------------------------
@@ -116,6 +124,7 @@ const PER_TURN := "/turn"
 const UPKEEP_TAIL := "/turn upkeep"
 const PRICE_JOIN := " · "
 const THEN_JOIN := ", then "
+const THEN := "then %s"
 const ABOUT := "about "
 const ABOUT_GLYPH := "≈"
 ## Dropped from a kit's name under the Kit column's own title.
@@ -190,6 +199,32 @@ const TOOLS_LOSS := "%s: %s"
 const SLIPPING_NOW := "This ground is slipping"
 const CROP_SHARE_WIDTH := 56.0
 const CROP_PRICE_WIDTH := 120.0
+
+# ---- a store, a rack, a monument --------------------------------------------
+const TILE_SUBJECT := "tile:"
+const HOLDS := "Holds"
+const OF_FOOD := "of %s food"
+const IT_NEEDS := "of %d it needs"
+const NEEDS := "Needs"
+const KEPT_BY := "Kept by"
+const CHANGE := "Change"
+const GOODS := "Goods"
+const LOOKS_AFTER := "%s looks after it"
+const UNKEPT := "%s's, nobody looks after it"
+## Before a band listed under its tribe.
+const MEMBER_INDENT := "  "
+const NOBODY_OLD_ENOUGH := "Nobody is old enough to work."
+## A goods row's goal: stepped by the player, or only read where the tribe has no leader.
+const GOAL_STEPPER := "stepper"
+const GOAL_TEXT := "text"
+const GOODS_ROW := 44.0
+const GOODS_NAME_WIDTH := 180.0
+const GOODS_BAR_WIDTH := 130.0
+const GOODS_COUNT_WIDTH := 56.0
+const GOODS_GOAL_WIDTH := 56.0
+const GOODS_CLEAR_WIDTH := 52.0
+const GOODS_ICON := 22.0
+const GOODS_DIM_ALPHA := 0.45
 
 # ---- a whole kind of work ---------------------------------------------------
 const KIND_SUBJECT := "kind:"
@@ -277,8 +312,9 @@ const ITEM_BAR_HEIGHT := 7.0
 const DOT := 7.0
 ## Panel column widths, as the boards space them.
 const PANEL_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority": 196.0, "improve": 196.0, "crop": 196.0,
-	"keep": 260.0, "places": 150.0}
+	"keep": 260.0, "places": 150.0,
+	"holds": 268.0, "needs": 300.0, "keeper": 228.0, "who": 228.0}
 ## A herd's rung names are long, and their cost stands beside them.
 const HERD_IMPROVE_WIDTH := 290.0
 ## …and what a column's own controls need, below which the next column goes to the next page.
-const PANEL_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0, "kit": 176.0, "crop": 176.0, "keep": 208.0}
+const PANEL_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0, "kit": 176.0, "crop": 176.0, "keep": 208.0, "needs": 208.0}

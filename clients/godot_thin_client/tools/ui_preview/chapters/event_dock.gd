@@ -8,7 +8,6 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const BuildSheetFx := preload("res://tools/ui_preview/fixtures_build_sheet.gd")
 const EXPECTED_CHECKPOINTS := 181
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -1975,25 +1974,11 @@ func _pointer_states(event_dock: EventDockPanel) -> void:
 	h._assert_hud("the open log takes every press inside it (%s)"
 			% ("all consumed" if leaked_at.x < 0.0 else "leaked at %s" % leaked_at), leaked_at.x < 0.0)
 
-	# The compose sheet still covers the events.
-	var band_before: Dictionary = h._hud._band_labor.player_band()
-	var bands_before: Array = h._hud._band_labor._player_bands
-	h._hud._band_labor._player_band = BandFx.band_fixture()
-	h._hud._band_labor._player_bands = [h._hud._band_labor._player_band]
-	h._show_tile(BaseFx.food_tile_fixture())
-	var ladder_before := BuildSheetFx.stage(h)
-	BuildSheetFx.open(h)
-	await h._settle()
-	await h._save("compose_sheet_over_event_dock")
-	var compose_layer: CanvasLayer = h._hud.compose_host()
-	h._assert_hud("the compose sheet is drawn above the events (compose %d, events %d)"
-			% [compose_layer.layer if compose_layer != null else -1, event_dock.layer],
-		compose_layer != null and compose_layer.layer > event_dock.layer
-			and h._hud.is_compose_sheet_open())
-	BuildSheetFx.restore(h, ladder_before)
-	h._hud.release_selection()
-	h._hud._band_labor._player_band = band_before
-	h._hud._band_labor._player_bands = bands_before
+	# The modal layer (the Supply sheet's and the leader sheets') still covers the events.
+	var modal_layer: CanvasLayer = h._hud.compose_host()
+	h._assert_hud("the modal layer is drawn above the events (modal %d, events %d)"
+			% [modal_layer.layer if modal_layer != null else -1, event_dock.layer],
+		modal_layer != null and modal_layer.layer > event_dock.layer)
 	event_dock.set_expanded(false)
 	await h._settle()
 

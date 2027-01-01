@@ -23,6 +23,9 @@ const DoorQ := preload("res://tools/ui_preview/door_query.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
+const BUILD_WORD := "Build"
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+
 ## The checkpoints this chapter owes the walk (a FLOOR; see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
 const EXPECTED_CHECKPOINTS := 55
 
@@ -268,25 +271,17 @@ func _reason_text(branch: String) -> String:
 func _door_count() -> int:
 	return DoorQ.all_metas(h._hud).size()
 
-func _sheet() -> Node:
-	return h._hud._drawercompose._compose_sheet
+## Every line the open job draws in the panel.
+func _job_text() -> String:
+	return " | ".join(JobReadout.lines(h._hud._landpanel.view))
 
-func _sheet_text() -> String:
-	var parts: Array[String] = []
-	var stack: Array = [_sheet()]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		if node is Label:
-			parts.append((node as Label).text)
-		elif node is Button:
-			parts.append((node as Button).text)
-		stack.append_array(node.get_children())
-	return " | ".join(parts)
+func _close_job() -> void:
+	h._hud._jobs.close()
 
-func _close_sheet() -> void:
-	h._hud._drawercompose.close_compose_sheet()
+func _job_key(branch: String) -> String:
+	return "tile:%d,%d:%s" % [TILE_X, TILE_Y, branch]
 
-## Open the build sheet from the tile card's own door and press its one button; returns the command lines the real builders make
+## Open the job from the tile card's own door and press its `Build`; returns the command lines the real builders make
 ## of the emitted payloads, in the order they go out: the no-limit crew line, then the explicit first build.
 func _commit_build(branch: String) -> Array:
 	if not _is_door(branch):
@@ -298,12 +293,13 @@ func _commit_build(branch: String) -> Array:
 	h._hud.improvement_requested.connect(build_sink)
 	_press_door(branch)
 	await h._settle()
-	var commit := Q.find_meta_node(_sheet(), HudWidgets.COMPOSE_COMMIT_META) as Button
-	if commit != null:
-		commit.pressed.emit()
+	await h._settle()
+	JobReadout.press(h._hud._landpanel.view, BUILD_WORD)
 	await h._settle()
 	h._hud.assign_labor_requested.disconnect(sink)
 	h._hud.improvement_requested.disconnect(build_sink)
+	_close_job()
+	await h._settle()
 	var lines: Array = []
 	for entry in sent:
 		lines.append(String((MAIN_SCRIPT.format_assign_labor(entry[1]) as Dictionary).get("line", "")) if entry[0] == "assign" \
@@ -429,8 +425,8 @@ func run(harness) -> void:
 	h._assert_hud("…and its hover says why in plain words (%s)" % _reason_text(BELIEF_BRANCH),
 		_reason_text(BELIEF_BRANCH).contains(HudTileVocab.SITE_FEW_BELIEF_SHORT)
 			and _reason_text(BELIEF_BRANCH).contains(HudTileVocab.SITE_BELIEF_HAVE_SOME))
-	h._assert_hud("…and pressing nothing opens no sheet (a readout row carries no door meta)",
-		not _press_door(BELIEF_BRANCH) and not h._hud.is_compose_sheet_open())
+	h._assert_hud("…and pressing nothing opens no job (a readout row carries no door meta)",
+		not _press_door(BELIEF_BRANCH))
 	_row_order_claims(_tile(BELIEF_FEW), false, "a sacred-ground readout")
 	await h._save("tile_branches_site_greyed")
 	# ⛔ A refused branch is a readout, but a crew standing on it is still a stated fact: SIGNAL-ink figure + count,
@@ -457,27 +453,28 @@ func run(harness) -> void:
 	h._assert_hud("…and a refused readout with no crew carries no mark",
 		DetailFormat.detail_bbcode(bare_lines, bare_ctx).count(HudSprites.SPRITE_PATHS["workers"]) == 0)
 
-	# ---- THE CREW SHEET ---------------------------------------------------------------------------
+	# ---- THE JOB AND ITS BUILD ---------------------------------------------------------------------------
 	_stage(band, [], 1.0, 1.0)
 	h._show_tile(_tile(BELIEF_PRESENT))
 	await h._settle()
 	var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
 	_press_door(BELIEF_BRANCH)
 	await h._settle()
-	h._assert_hud("the Sacred site door opens the crew sheet on its branch",
-		h._hud.is_compose_sheet_open() and h._hud._compose.kind() == ComposeState.KIND_TILE
-			and h._hud._compose.subject() == "%d,%d:%s" % [TILE_X, TILE_Y, BELIEF_BRANCH])
-	await h._save("tile_branches_build_sheet")
-	h._assert_hud("the build sheet has no crew stepper and no `Assign crew`",
-		not _sheet_text().contains("Assign crew") and not _sheet_text().contains("Crew") and _sheet_text().to_lower().contains("monument"))
-	_close_sheet()
+	await h._settle()
+	h._assert_hud("the Sacred site door opens the job on its branch (%s)" % h._hud._jobs.subject_key(),
+		h._hud._jobs.subject_key() == _job_key(BELIEF_BRANCH))
+	await h._save("tile_branches_build_job")
+	h._assert_hud("the job has no crew stepper and no `Assign crew` (%s)" % _job_text(),
+		not _job_text().contains("Assign crew") and not _job_text().contains("Crew")
+			and _job_text().to_lower().contains("monument"))
+	_close_job()
 	await h._settle()
 	var lines := await _commit_build(BELIEF_BRANCH)
-	h._assert_hud("the monument sheet sends the no-limit crew line, then the explicit build (%s)" % str(lines),
+	h._assert_hud("the monument job sends the no-limit crew line, then the explicit build (%s)" % str(lines),
 		lines == ["assign_labor %d %d tile %s %d %d 0" % [HudConst.PLAYER_FACTION_ID, band_id, BELIEF_BRANCH, TILE_X, TILE_Y],
 			"build raise %d %d %d" % [HudConst.PLAYER_FACTION_ID, TILE_X, TILE_Y]])
 	var pit_lines := await _commit_build(STORES_BRANCH)
-	h._assert_hud("the pit sheet sends the same two lines on its own branch (%s)" % str(pit_lines),
+	h._assert_hud("the pit job sends the same two lines on its own branch (%s)" % str(pit_lines),
 		pit_lines == ["assign_labor %d %d tile %s %d %d 0" % [HudConst.PLAYER_FACTION_ID, band_id, STORES_BRANCH, TILE_X, TILE_Y],
 			"build dig %d %d %d" % [HudConst.PLAYER_FACTION_ID, TILE_X, TILE_Y]])
 
@@ -600,7 +597,7 @@ func run(harness) -> void:
 		not bare_row.has("ready_glyph"))
 
 	await _door_state_claims()
-	await _crew_sheet_chip_claims()
+	await _job_rung_claims()
 	await _tile_row_art_claims()
 	await _store_reach_claims()
 	await _held_rack_claims()
@@ -663,29 +660,18 @@ func _door_state_claims() -> void:
 			and DoorQ.washed(h._hud, HudStyle.DOOR_HOVER_WASH_HEX) == [meta_a])
 	h._hud.tile_detail.meta_hover_ended.emit(meta_a)
 	await h._settle()
-	# -- selected: the open sheet washes its row, stronger, and only that row; closing takes it down
+	# -- a press opens that row's job, and washes nothing: the job itself says what is open
 	DoorQ.press(h._hud, ancestors)
 	await h._settle()
-	h._assert_hud("an open crew sheet washes its own row with the SELECTED wash and no other",
-		DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX) == [meta_a])
-	h._hud.tile_detail.meta_hover_started.emit(meta_a)
-	h._assert_hud("selected + hovered shows selected",
-		DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX) == [meta_a]
-			and DoorQ.washed(h._hud, HudStyle.DOOR_HOVER_WASH_HEX).is_empty())
+	h._assert_hud("the first door opens its job with no selected wash (%s)" % h._hud._jobs.subject_key(),
+		h._hud._jobs.subject_key() == _job_key(BELIEF_BRANCH)
+			and DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX).is_empty())
 	await h._save("tile_branches_door_selected")
-	h._hud.tile_detail.meta_hover_ended.emit(meta_a)
-	h._hud.close_compose_sheet()
-	await h._settle()
-	h._assert_hud("closing the sheet takes the selected wash down",
-		DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX).is_empty())
-	# -- the second door opens ITS sheet, not the first's
 	DoorQ.press(h._hud, stores)
 	await h._settle()
-	h._assert_hud("the store door opens the store's sheet and washes the store row",
-		h._hud._compose.kind() == ComposeState.KIND_TILE
-			and h._hud._compose.subject() == "%d,%d:%s" % [TILE_X, TILE_Y, STORES_BRANCH]
-			and DoorQ.washed(h._hud, HudStyle.DOOR_SELECTED_WASH_HEX) == [meta_s])
-	h._hud.close_compose_sheet()
+	h._assert_hud("the store door opens the store's job, not the first's (%s)" % h._hud._jobs.subject_key(),
+		h._hud._jobs.subject_key() == _job_key(STORES_BRANCH))
+	_close_job()
 	await h._settle()
 	# -- standing facts: the crew rides the row, and the hover carries the refusal-free row sentence
 	_stage(_band(CREW_TWO, CREW_NONE), pit, 1.0, 1.0)
@@ -763,24 +749,10 @@ func _tile_row_art_claims() -> void:
 		chip_label != null and chip_label.text == "25%" and _chip_texture(chip) == pit_art)
 	h._assert_hud("…and the chip's model carries the mark id",
 		String(ForageFx.strip_model(building_row).get(WorkStrip.M_LADDER_MARK, "")) == "storage_pit")
-	h._assert_hud("…and the Work tab row's chip carries NO rung name (the name is the crew sheet's alone)",
-		String(ForageFx.strip_model(building_row).get(WorkStrip.M_LADDER_NAME, "x")) == ""
-			and chip_label != null and not chip_label.text.contains("Storage pit"))
-	# The crew sheet's strip row: the same chip, named. Built through the sheet's own producer + WorkStrip.
-	var sheet_strip := WorkStrip.build(WorkStrip.model_from_row(
-		bp.tile_strip_row(band, TILE_X, TILE_Y, STORES_BRANCH)), {}, true)
-	column.add_child(sheet_strip)
-	var sheet_chip := Q.find_meta_node(sheet_strip, HudWorkVocab.WORK_STRIP_LADDER_META)
-	var sheet_label := _chip_label(sheet_chip) if sheet_chip != null else null
-	h._assert_hud("crew sheet chip, queued: reads `Storage pit 25%%` beside the art, label clipped with an ellipsis (%s)"
-			% [sheet_label.text if sheet_label != null else "no label"],
-		sheet_label != null and sheet_label.text == "Storage pit 25%"
-			and sheet_label.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
-			and _chip_texture(sheet_chip) == pit_art
-			and (sheet_chip as Control).tooltip_text.begins_with("Storage pit"))
+	h._assert_hud("…and the Work tab row's chip carries no rung name (the name is the job's)",
+		chip_label != null and not chip_label.text.contains("Storage pit"))
 	await h._settle()
 	await h._save("tile_branches_row_art")
-	sheet_strip.queue_free()
 
 	# A held row with nothing queued: the rung is OFFERED, wearing the same art; the belief branch's is the dolmen.
 	_stage(band, [], 1.0, 1.0)
@@ -795,17 +767,8 @@ func _tile_row_art_claims() -> void:
 			slot is TextureRect and (slot as TextureRect).texture == HudSprites.for_mark(mark)
 				and offer_chip != null and _chip_texture(offer_chip) == HudSprites.for_mark(mark))
 		var offer_name := "Storage pit" if branch == STORES_BRANCH else "Monument"
-		var offer_strip := WorkStrip.build(WorkStrip.model_from_row(
-			bp.tile_strip_row(band, TILE_X, TILE_Y, branch)), {}, true)
-		column.add_child(offer_strip)
-		var named_chip := Q.find_meta_node(offer_strip, HudWorkVocab.WORK_STRIP_LADDER_META)
-		var named_label := _chip_label(named_chip) if named_chip != null else null
-		h._assert_hud("crew sheet chip (%s), offered: reads `%s ⌃` with the art (%s)" % [branch, offer_name,
-				named_label.text if named_label != null else "no label"],
-			named_label != null and named_label.text == offer_name + " ⌃"
-				and _chip_texture(named_chip) == HudSprites.for_mark(mark))
 		var plain_label := _chip_label(offer_chip) if offer_chip != null else null
-		h._assert_hud("crew sheet chip (%s): the Work tab row's chip beside it has no name (%s)" % [branch,
+		h._assert_hud("tile row (%s): the chip has no rung name (%s)" % [branch,
 				plain_label.text if plain_label != null else "no label"],
 			plain_label != null and not plain_label.text.contains(offer_name))
 	await h._settle()
@@ -1186,12 +1149,9 @@ func _short_crew_claims() -> void:
 	_stage(_band(CREW_NONE, CREW_NONE), [], 0.0, 0.0)
 	await h._settle()
 
-## The crew sheet's work-strip LADDER CHIP: on every state of the sheet, the same face as the Work tab's row
-## for the same tile + branch, and a press opens the rung card for THAT branch.
-func _crew_sheet_chip_claims() -> void:
+## The job on each store branch, with and without a crew: it opens on that branch and names its rung.
+func _job_rung_claims() -> void:
 	var rung_names := {BELIEF_BRANCH: "Monument", STORES_BRANCH: "Storage pit"}
-	var rung_keys := {BELIEF_BRANCH: "belief:monument", STORES_BRANCH: "food_stores:storage_pit"}
-	# The Work tab's chip reads the belief off the map's lookup (a tile with none offers no monument).
 	h._hud.update_tile_beliefs({Vector2i(TILE_X, TILE_Y): BELIEF_PRESENT})
 	for crewed in [false, true]:
 		var band := _band(CREW_TWO if crewed else CREW_NONE, CREW_TWO if crewed else CREW_NONE)
@@ -1199,49 +1159,14 @@ func _crew_sheet_chip_claims() -> void:
 		h._show_tile(_tile(BELIEF_PRESENT))
 		await h._settle()
 		for branch in [BELIEF_BRANCH, STORES_BRANCH]:
-			var label := "%s sheet, %s" % [branch, "crewed" if crewed else "no crew yet"]
+			var label := "%s job, %s" % [branch, "crewed" if crewed else "no crew yet"]
 			_press_door(branch)
 			await h._settle()
-			var sheet = _sheet()
-			var strip_model := ForageFx.strip_model(sheet)
-			h._assert_hud("%s: the sheet mounts the work strip with a ladder chip (%s)" % [label,
-					ForageFx.describe(sheet)],
-				not strip_model.is_empty()
-					and String(strip_model.get(WorkStrip.M_LADDER_KIND, WorkStrip.LADDER_NONE))
-						!= WorkStrip.LADDER_NONE)
-			# The Work tab's row for the same tile + branch, built by the board's own builder.
-			var board_row: Control = h._hud._bandpanel._build_tile_row(band,
-				h._hud._bandpanel._tile_model(band, TILE_X, TILE_Y, branch, _tile_assignment(branch, CREW_TWO)
-					if crewed else {}))
-			var board_model := ForageFx.strip_model(board_row)
-			h._assert_hud("%s: the chip's face matches the Work tab row's (%s vs %s)" % [label,
-					ForageFx.describe(sheet), ForageFx.describe(board_row)],
-				String(strip_model.get(WorkStrip.M_LADDER_KIND, "")) == String(board_model.get(WorkStrip.M_LADDER_KIND, "x"))
-					and strip_model.get(WorkStrip.M_LADDER_GLYPH) == board_model.get(WorkStrip.M_LADDER_GLYPH))
-			board_row.free()
-			var chip_button: Button = null
-			var strip := ForageFx.find_strip(sheet)
-			if strip != null:
-				var chip := Q.find_meta_node(strip, HudWorkVocab.WORK_STRIP_LADDER_META)
-				for child in (chip.get_children() if chip != null else []):
-					if child is Button:
-						chip_button = child as Button
-			h._assert_hud("%s: the chip is a pressable button" % label, chip_button != null)
-			if chip_button != null:
-				if crewed and branch == BELIEF_BRANCH:
-					await h._save("tile_branches_crew_sheet_chip")
-				chip_button.pressed.emit()
-				await h._settle()
-				h._assert_hud("%s: pressing the chip opens the rung card" % label,
-					h._hud._rungcard.is_open())
-				var named := false
-				for control in _collect_meta(h._hud, HudWorkVocab.RUNG_TRACK_RUNG_META):
-					named = named or String(control.get_meta(HudWorkVocab.RUNG_TRACK_RUNG_META)) == rung_keys[branch]
-				h._assert_hud("%s: …and its track carries the branch's own rung (%s)" % [label, rung_names[branch]],
-					named and Q.has_label_containing(h._hud._rungcard.card(), rung_names[branch]))
-				h._hud._rungcard.dismiss()
-				await h._settle()
-			h._hud.close_compose_sheet()
+			h._assert_hud("%s: the door opens it (%s)" % [label, h._hud._jobs.subject_key()],
+				h._hud._jobs.subject_key() == _job_key(branch))
+			h._assert_hud("%s: …and it names the branch's own rung (%s)" % [label, _job_text()],
+				_job_text().to_lower().contains(String(rung_names[branch]).to_lower()))
+			_close_job()
 			await h._settle()
 	h._hud.update_tile_beliefs({})
 	_stage(_band(CREW_NONE, CREW_NONE), [], 0.0, 0.0)

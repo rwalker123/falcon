@@ -5616,7 +5616,7 @@ func _assert_send_armed(state_name: String, mission: String, meta: String) -> vo
 func _assert_escape_cancels_the_pick_first(meta: String) -> void:
 	var main_script: Script = load("res://src/scripts/Main.gd")
 	_assert_band_panel("Esc while the pick is armed belongs to targeting",
-		main_script.escape_claimant(false, _hud.is_compose_sheet_open(), _hud.is_targeting_active(),
+		main_script.escape_claimant(false, _hud.is_targeting_active(),
 			false, false, _hud.is_verb_form_open()) == main_script.ESC_TARGETING)
 	_hud.cancel_active_targeting()
 	await _settle()
@@ -5625,7 +5625,7 @@ func _assert_escape_cancels_the_pick_first(meta: String) -> void:
 		_verb_sheet() != null and not _hud.is_targeting_active()
 			and send != null and not send.button_pressed)
 	_assert_band_panel("…and the second Esc is the sheet's own",
-		main_script.escape_claimant(false, _hud.is_compose_sheet_open(), _hud.is_targeting_active(),
+		main_script.escape_claimant(false, _hud.is_targeting_active(),
 			false, false, _hud.is_verb_form_open()) == main_script.ESC_VERB_FORM)
 	_press_verb_send(meta)
 	await _settle()
@@ -5763,7 +5763,7 @@ func _assert_occupant_change_closes_the_verb() -> void:
 		_assert_band_panel("…drops the highlight", not _hud._targeting.is_preselect_on()
 			and not _hud.is_targeting_active())
 		_assert_band_panel("…and Esc goes to the next claimant, not the sheet",
-			main_script.escape_claimant(false, _hud.is_compose_sheet_open(),
+			main_script.escape_claimant(false,
 				_hud.is_targeting_active(), false, false, _hud.is_verb_form_open())
 				!= main_script.ESC_VERB_FORM)
 	_push_bands([_scout_expedition_fixture(), _band_fixture(), _field_party_fixture()])
@@ -19241,9 +19241,6 @@ func _press_row_with_pointer(row: Control) -> void:
 
 ## What the sheet's anchor is: the selection card's rect, which a sheet floats beside. Empty = nothing to
 ## float beside (the sheet would open at the canvas corner).
-func _sheet_anchor_is_set() -> bool:
-	return _hud._drawercompose._compose_anchor_rect().size.x > 0.0
-
 func _render_work_row_click_states() -> void:
 	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
@@ -19272,10 +19269,7 @@ func _render_work_row_click_states() -> void:
 		await _settle()
 		var patch_job := "patch:%d,%d" % [QUEUE_SECOND_PATCH.x, QUEUE_SECOND_PATCH.y]
 		_assert_band_panel("row click - a pointer press on a forage row opens the patch's JOB (%s)"
-				% _hud._jobs.subject_key(), _hud._jobs.subject_key() == patch_job
-				and not _hud._drawercompose.is_compose_sheet_open())
-		_assert_band_panel("row click - …floating beside a selection card with a real rect (anchor %s)"
-				% str(_hud._drawercompose._compose_anchor_rect()), _sheet_anchor_is_set())
+				% _hud._jobs.subject_key(), _hud._jobs.subject_key() == patch_job)
 		await _save("band_panel_row_click_forage_job")
 		_push_bands([_crew_split_band(CREW_SPLIT_MID_CREW, CREW_SPLIT_MID_KEEPERS, CREW_SPLIT_MID_KITTED),
 			_crew_split_other_band()])
@@ -19297,8 +19291,7 @@ func _render_work_row_click_states() -> void:
 		await _settle()
 		var job_of := "herd:" + hunt_id
 		_assert_band_panel("row click - a pointer press on a hunt row opens the herd's JOB (%s)"
-				% _hud._jobs.subject_key(), _hud._jobs.subject_key() == job_of
-				and not _hud._drawercompose.is_compose_sheet_open())
+				% _hud._jobs.subject_key(), _hud._jobs.subject_key() == job_of)
 		_hud.reapply_selection("herd", herd)
 		await _settle()
 		_assert_band_panel("row click - …and it is STILL open after the next snapshot refresh",
@@ -19317,7 +19310,7 @@ func _render_work_row_click_states() -> void:
 		await _settle()
 		_assert_band_panel("row click - a pointer press on a groundwork row opens the WORKING's job (%s)"
 				% _hud._jobs.subject_key(),
-			_hud._jobs.is_open() and not _hud._drawercompose.is_compose_sheet_open())
+			_hud._jobs.is_open())
 		_push_bands([_crew_split_band(CREW_SPLIT_MID_CREW, CREW_SPLIT_MID_KEEPERS, CREW_SPLIT_MID_KITTED),
 			_crew_split_other_band()])
 		await _settle()
@@ -19339,8 +19332,8 @@ func _render_work_row_click_states() -> void:
 		await _settle()
 		_assert_band_panel("row click - a pointer press on the strip's chip opens the RUNG CARD",
 			_hud._rungcard.is_open())
-		_assert_band_panel("row click - …and does NOT open the sheet",
-			not _hud._drawercompose.is_compose_sheet_open())
+		_assert_band_panel("row click - …and does NOT open a job",
+			not _hud._jobs.is_open())
 		await _save("band_panel_row_click_chip_rung_card")
 		_hud._rungcard.dismiss()
 		await _settle()

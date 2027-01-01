@@ -3101,23 +3101,6 @@ func _tile_model(band: Dictionary, x: int, y: int, branch: String, assignment: D
     _put_staffed_fields(model, _band_labor.effective_worker_map(band).get(key, {}), assignment, band)
     return model
 
-## **THE TILE CREW SHEET'S STRIP ROW** -- `{row, ...}` for one `(tile, branch)` whether or not this band crews
-## it: the Work tab's own strip row (`_tile_strip_row`), ladder chip included, so the sheet's chip and the
-## board row's cannot disagree. A band that does not crew the tile reads at a crew of zero; the rung card
-## the chip opens is what names the missing crew.
-func tile_strip_row(band: Dictionary, x: int, y: int, branch: String) -> Dictionary:
-    var model := {}
-    for candidate in _tile_source_models(band):
-        if (candidate as Dictionary)["tile"] == Vector2i(x, y) \
-                and String((candidate as Dictionary)["branch"]) == branch:
-            model = candidate
-    if model.is_empty():
-        model = _tile_model(band, x, y, branch, {})
-    var sheet_row := _tile_strip_row(model, model["tile_row"], Vector2i(x, y), branch)
-    # Only the crew sheet's strip names its chip's rung (the sheet has the width); the Work tab row does not.
-    sheet_row["chip_named"] = true
-    return sheet_row
-
 ## **THE BAND IMPROVEMENT CREW ROWS THIS BAND HOLDS** (a drying rack): one model per `band` labor row.
 ## Staffed like a tile row (the sim strikes the crew; the Max lives on a sheet), but the improvement is
 ## the band's own, so the row has no tile - it names its branch alone. Listed with the tile crews, after
@@ -3363,7 +3346,7 @@ func _build_tile_row(band: Dictionary, model: Dictionary) -> PanelContainer:
     (shell[SITE_ROW_SHELL_BODY] as HBoxContainer).add_child(_build_row_strip(band, strip_row))
     return row
 
-## The strip row of a tile crew's row (and of the crew sheet): the keeping mark off the standing bill and
+## The strip row of a tile crew's row: the keeping mark off the standing bill and
 ## the crew, and the ladder chip (`_put_tile_ladder_chip`). A tile crew has no floor, so that part draws nothing.
 func _tile_strip_row(model: Dictionary, improvement: Dictionary, tile: Vector2i, branch: String) -> Dictionary:
     var kept := float(improvement.get("upkeep_supplied", SourceForecast.NO_UPKEEP_DEMAND))
@@ -9997,8 +9980,7 @@ func _group_work_page(members: Array, group_id: int, is_city: bool) -> TribePage
     page.work_page = func(x: int, y: int, branch: String) -> Dictionary:
         return _supply.store_view(x, y, branch) if _supply != null else {}
     page.on_open_page = func(x: int, y: int, branch: String) -> void:
-        if _supply != null:
-            _supply.open_store_page(x, y, branch)
+        source_sheet_requested.emit(HudConst.LABOR_KIND_TILE, x, y, "", branch)
     page.on_go_to_work = func(work: Dictionary) -> void:
         focus_labor_source(int(work.get(HudTribeVocab.WORK_X, -1)), int(work.get(HudTribeVocab.WORK_Y, -1)))
     page.on_open_work = func(work: Dictionary) -> void: _open_tribe_work(members, work)

@@ -1085,30 +1085,16 @@ const GOAL_UNSET := -1
 
 # ---- The tribe store sheet (#1077, piece 2) -----------------------------------------------------------------------
 
-const STORE_SHEET_WIDTH := 560.0
-const STORE_SHEET_ROW_HEIGHT := 34.0
-const STORE_SHEET_VALUE_WIDTH := 56.0
-const STORE_SHEET_STOCK_WIDTH := 84.0
-const STORE_SHEET_ANY_WIDTH := 52.0
-const STORE_SHEET_TITLE_FORMAT := "%s · %s"
 const STORE_SHEET_HINT := "The most of each good it takes from your bands. Any takes what they can spare."
 const STORE_SHEET_NO_LEADER := "Goals need a leader, and the tribe has none yet."
 const STORE_SHEET_STOCK_FORMAT := "%d held"
 const STORE_SHEET_ANY_TIP := "Back to Any: take whatever the bands can spare."
-## A row for a good the store takes by default and holds none of, with no limit set: its mark, name and count are dimmed to this alpha.
-const STORE_SHEET_DIM_ALPHA := 0.45
 const STORE_SHEET_DIM_META := &"store_goal_dim"
-## The Fetch button in the store page's footer.
+## The store's `Fetch` button.
 const FETCH_BUTTON := "Fetch"
 const FETCH_TIP := "Take goods from this store with the band you have open."
 
 # ---- The store page (one page for a tile store or monument of ours) -----------------------------------------------------
-## The page grows with its content up to the stage region's height less this margin top and bottom, then ONLY the goods list scrolls.
-const STORE_PAGE_REGION_MARGIN := 12.0
-## The page's id on the nodes a harness finds it by.
-const STORE_PAGE_NAME := "StorePage"
-const STORE_PAGE_TITLE_FORMAT := "%s · %d / %d"
-const STORE_PAGE_OWNER_FORMAT := "%s · %s"
 const STORE_PAGE_REACH_TRIBE := "Open to the tribe's bands in reach"
 const STORE_PAGE_REACH_ALL := "Open to any band in reach"
 const STORE_PAGE_STOP := "Stop"
@@ -1127,14 +1113,8 @@ const STORE_PAGE_TAKE_OVER := "Take over"
 const STORE_PAGE_TAKE_OVER_TIP := "It becomes theirs, along with everything inside."
 const STORE_PAGE_SEND_WORKERS := "Send workers"
 const STORE_PAGE_SEND_WORKERS_TIP := "Workers go to keep it standing."
-const STORE_PAGE_TAKE_OVER_META := &"store_page_take_over"
-const STORE_PAGE_SEND_WORKERS_META := &"store_page_send_workers"
 const STORE_PAGE_OPEN := "Open"
-const STORE_PAGE_OPEN_TIP := "Open this store's page."
-const STORE_PAGE_LIST_SCROLL_META := &"store_goal_scroll"
-const STORE_PAGE_FOOTER_META := &"store_page_footer"
-const STORE_PAGE_CHIP_META := &"store_page_chip"
-const STORE_SHEET_CLOSE_META := &"store_goal_close"
+const STORE_PAGE_OPEN_TIP := "Open this store."
 
 # ---- The row's right-hand cells as number + icon (#1077, Ray's playtest) ----------------------------------------------
 #

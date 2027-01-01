@@ -1060,12 +1060,6 @@ const READ_ONLY_FIELD_META := "read_only_field"
 ## Trade sheet's pre-selected destination back to unset.
 const FIELD_CLEAR_META := "field_clear"
 
-## A compose sheet's COMMIT button, as `Button` meta — set by both sheets' builders. Its face is the
-## thing under test whenever the crew noun moves (`Forage` / `Tend` / `Unassign` on the plant web,
-## `Hunt Here` / the raid verdict on the animal one), so a harness that found it BY text could only
-## ever confirm the string it already assumed. Identity is the only stable handle.
-const COMPOSE_COMMIT_META := "compose_commit"
-
 const WORK_PARTY_LINE_META := "work_party_line"
 
 ## RETIRED — **`CHECKBOX_LIVE_FONT_COLOR_SLOTS`**, every font-colour slot a live `CheckBox` drew its
@@ -1092,8 +1086,6 @@ const WORK_PARTY_LINE_META := "work_party_line"
 ## THIS SPECIES' art reached the row must ask by the key it was resolved with, or the claim is about
 ## the label instead.
 const FLORA_CROP_ROW_SPECIES_META := "flora_crop_row_species"
-
-
 
 ## ONE RUNG of the policy picker: a clickable, styleable, disable-able `Button` with a TWO-LINE face
 ## whose lines carry DIFFERENT TYPE — which `Button.text` structurally cannot do (one font size per

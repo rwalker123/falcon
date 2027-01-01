@@ -11,6 +11,9 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED THROUGH THE REAL EMITTERS** - a press on the control, the HUD signal it
 ## raises, and `Main.format_tribe_command` / `format_tribe_scout` / `format_chief_proposal` spelling it.
 
+const BUILD_WORD := "Build"
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const HudJobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const EXPECTED_CHECKPOINTS := 104
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -776,7 +779,7 @@ func run(harness) -> void:
 	h._hud.improvement_requested.disconnect(build_record)
 	drawer._dismiss_road_ladder()
 
-	# ---- THE TILE CREW SHEET (storage) ------------------------------------------------------------------
+	# ---- THE STORE'S JOB (storage) ------------------------------------------------------------------
 	var tb := TileBranches.new()
 	tb.h = h
 	h._hud.update_ladder_rungs(tb._catalog())
@@ -797,15 +800,14 @@ func run(harness) -> void:
 	tb._knowledge(1.0, 1.0)
 	h._show_tile(tile_info)
 	await h._settle()
-	drawer.open_tile_compose(tile_info, TileBranches.STORES_BRANCH)
-	await h._settle()
-	h._assert_hud("the tile crew sheet defaults to the tribe from the tribe's page (%s)" % _sheet_picker_face(),
-		_sheet_picker_face() == TRIBE_NAME)
-	h._assert_hud("…and the sheet has no crew stepper and no hint, only the build button",
-		not _labels_text(drawer._compose_sheet).contains("Crew") and _sheet_commit() != null)
-	await h._save("tribe_tile_sheet")
-	var commit := _sheet_commit()
-	h._assert_hud("the sheet's commit is present", commit != null)
+	await _open_store_job(tile_info)
+	h._assert_hud("the store's job defaults to the tribe from the tribe's page (%s)" % _job_who(),
+		_job_who() == TRIBE_NAME)
+	h._assert_hud("…and the job has no crew stepper, only `Build`",
+		not " | ".join(JobReadout.lines(h._hud._jobs.view)).contains("Crew") and _job_build() != null)
+	await h._save("tribe_store_job")
+	var commit := _job_build()
+	h._assert_hud("the job's `Build` is present", commit != null)
 	if commit != null:
 		commit.pressed.emit()
 	await h._settle()
@@ -816,10 +818,8 @@ func run(harness) -> void:
 	# A rung pressed from the tribe's strip: through the rung card.
 	tile_lines.clear()
 	h._show_tile(tile_info)
-	drawer.open_tile_compose(tile_info, TileBranches.STORES_BRANCH)
+	h._hud._jobs.close()
 	await h._settle()
-	var strip_ladder := _collect_meta(drawer._compose_sheet, HudTileVocab.STRIP_META)
-	h._assert_hud("the sheet mounts the work strip", not strip_ladder.is_empty())
 	h._hud._rungcard.open_tile_track(TribeRoster.address_band(TribeRoster.members(
 		h._hud._band_labor.player_bands(), TRIBE_ID)), tile_info, TileBranches.STORES_BRANCH, 0, null,
 		{"faction": FACTION, "band_id": 11})
@@ -855,32 +855,23 @@ func run(harness) -> void:
 		tile_lines == ["tribe_work 0 11 stop %s %d %d" % [
 			TileBranches.STORES_BRANCH, TileBranches.TILE_X, TileBranches.TILE_Y]])
 	h._hud.update_tile_improvements([])
-	h._hud._drawercompose.close_compose_sheet()
-	# A member picked on the sheet: today's `assign_labor`.
-	drawer.open_tile_compose(tile_info, TileBranches.STORES_BRANCH)
+	# A member picked on `Who`: today's `assign_labor` row. The job is read before anything was declared.
+	h._hud._jobs.close()
+	h._hud.release_selection()
+	h._show_tile(tile_info)
+	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
-	var sheet_picker := _sheet_picker()
-	h._assert_hud("no fold button stands beside the tile sheet's picker",
-		sheet_picker != null and _row_has_only_the_pulldown(sheet_picker))
-	h._assert_hud("the tile sheet's last entry is Production's fold wording",
-		sheet_picker != null and sheet_picker.get_item_text(sheet_picker.item_count - 1) == HudTribeVocab.PICKER_FOLD_SHOW_ENTRY)
-	_fold_via_popup(_sheet_picker())
-	await h._settle()
-	h._assert_hud("the fold on the sheet keeps the face on the tribe (%s)" % _sheet_picker_face(),
-		_sheet_picker_face() == TRIBE_NAME)
-	h._assert_hud("…and lists the members beneath it", _sheet_picker().get_item_text(1) == "Pinewold")
-	var sheet_open := _sheet_picker()
-	if sheet_open != null:
-		sheet_open.show_popup()
-		await h._settle()
-	await h._save("tribe_sheet_picker_open")
-	if sheet_open != null:
-		sheet_open.get_popup().hide()
-	_pick_sheet_entry("Greyfen")
-	await h._settle()
+	await _open_store_job(tile_info)
+	h._assert_hud("`Who` offers Production's fold wording", _who_button(HudTribeVocab.PICKER_FOLD_SHOW_ENTRY) != null)
+	await _press_who(HudTribeVocab.PICKER_FOLD_SHOW_ENTRY)
+	h._assert_hud("the fold keeps the pick on the tribe (%s)" % _job_who(), _job_who() == TRIBE_NAME)
+	h._assert_hud("…and lists the members beneath it", _who_button(HudJobVocab.MEMBER_INDENT + "Pinewold") != null)
+	await h._save("tribe_store_job_who")
+	await _press_who(HudJobVocab.MEMBER_INDENT + "Greyfen")
 	tile_lines.clear()
-	h._assert_hud("picking a member on the sheet lists that band (%s)" % _sheet_picker_face(), _sheet_picker_face() == "Greyfen")
-	commit = _sheet_commit()
+	labor_lines.clear()
+	h._assert_hud("picking a member lists that band (%s)" % _job_who(), _job_who() == "Greyfen")
+	commit = _job_build()
 	if commit != null:
 		commit.pressed.emit()
 	await h._settle()
@@ -889,16 +880,18 @@ func run(harness) -> void:
 	h._hud.tribe_command_requested.disconnect(tile_record)
 	h._hud.assign_labor_requested.disconnect(labor_record)
 	# Drilled in: the card defaults to that member.
-	h._hud._drawercompose.close_compose_sheet()
+	h._hud._jobs.close()
+	h._hud._band_labor._pending_labor.clear()
 	h._hud.show_unit_selection(roster[1])
 	await h._settle()
 	h._show_tile(tile_info)
 	drawer._compose.begin_tile_source("", -1)
-	drawer.open_tile_compose(tile_info, TileBranches.STORES_BRANCH)
+	await _open_store_job(tile_info)
+	h._assert_hud("opened from a member's own panel the job defaults to that band (%s / %s / %s)" % [_job_who(), h._hud._jobs.subject_key(), str(h._hud._jobs.model().get("sections", []))],
+		_job_who() == "Greyfen")
+	h._hud._jobs.close()
+	h._hud.update_tile_improvements([])
 	await h._settle()
-	h._assert_hud("opened from a member's own panel the card defaults to that band (%s)" % _sheet_picker_face(),
-		_sheet_picker_face() == "Greyfen")
-	h._hud._drawercompose.close_compose_sheet()
 
 	# ---- THE PRODUCTION OVERLAY'S SCOPE -------------------------------------------------------------------
 	# The overlay's dropdown lists the whole people, then the tribe in place of its members with a fold beside it,
@@ -1189,12 +1182,37 @@ func _picker_face() -> String:
 	var picker := _picker_in(h._hud._drawercompose._road_ladder)
 	return picker.text if picker != null else ""
 
-func _sheet_picker() -> OptionButton:
-	return _picker_in(h._hud._drawercompose._compose_sheet)
+## The store's job over the picked hex, its big view up.
+func _open_store_job(tile_info: Dictionary) -> void:
+	h._hud._drawercompose.open_tile_job(tile_info, TileBranches.STORES_BRANCH)
+	await h._settle()
+	h._hud._jobs.open_big()
+	await h._settle()
+	await h._settle()
 
-func _sheet_picker_face() -> String:
-	var picker := _sheet_picker()
-	return picker.text if picker != null else ""
+## The name chosen on the job's `Who`, `""` where there is no choice to make.
+func _job_who() -> String:
+	for section: Dictionary in h._hud._jobs.model().get("sections", []):
+		if String(section[HudJobVocab.KIND]) == HudJobVocab.S_WHO:
+			for row: Dictionary in section["rows"]:
+				if bool(row["chosen"]):
+					return String(row["name"]).strip_edges()
+	return ""
+
+func _who_button(word: String) -> Button:
+	var section: Control = h._hud._jobs.view.section(HudJobVocab.S_WHO)
+	return null if section == null else JobReadout.button(section, word)
+
+func _press_who(word: String) -> void:
+	var button := _who_button(word)
+	h._assert_hud("`Who` draws `%s`" % word.strip_edges(), button != null)
+	if button != null:
+		button.pressed.emit()
+	await h._settle()
+	await h._settle()
+
+func _job_build() -> Button:
+	return JobReadout.button(h._hud._jobs.view, BUILD_WORD)
 
 ## Whether the fold is open, read off the road card's pulldown: its last entry offers to fold it back.
 ## `N of M workers` where the wire carries what the work wants now, and the hover naming each band that sends workers.
@@ -1280,9 +1298,6 @@ func _picker_entries() -> Array:
 func _pick_entry(label: String) -> void:
 	_pick_in(_picker_in(h._hud._drawercompose._road_ladder), label)
 
-func _pick_sheet_entry(label: String) -> void:
-	_pick_in(_sheet_picker(), label)
-
 func _pick_in(picker: OptionButton, label: String) -> void:
 	if picker == null:
 		return
@@ -1298,11 +1313,6 @@ func _rung_button(rung_key: String, root: Node = null) -> Button:
 				return control
 			for button in _all_buttons(control as Node):
 				return button
-	return null
-
-func _sheet_commit() -> Button:
-	for control in _collect_meta(h._hud._drawercompose._compose_sheet, HudWidgets.COMPOSE_COMMIT_META):
-		return control
 	return null
 
 func _orb_buttons(face: String) -> Array:

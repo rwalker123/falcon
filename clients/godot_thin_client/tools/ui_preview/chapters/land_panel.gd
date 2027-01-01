@@ -21,12 +21,11 @@ const STORES_CHAPTER := preload("res://tools/ui_preview/chapters/logistics_store
 const NARROW_COLUMN := 120.0
 ## A 1280x720 window's canvas scale.
 const SHRUNK_SCALE := 0.9
-const EXPECTED_CHECKPOINTS := 612
+const EXPECTED_CHECKPOINTS := 609
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
-const BuildSheetFx := preload("res://tools/ui_preview/fixtures_build_sheet.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 
 const FULL_CANVAS := Vector2i(1920, 1080)
@@ -471,28 +470,9 @@ func _sheet() -> void:
 	control._name.pressed.emit()
 	await h._settle()
 	await h._settle()
-	h._assert_hud("…in the panel, with no sheet", h._hud._jobs.is_open() and not h._hud.is_compose_sheet_open())
+	h._assert_hud("…in the panel, with no sheet", h._hud._jobs.is_open())
 	h._hud._jobs.close()
 	await h._settle()
-	# Where a sheet stands is read on the tile's build sheet, opened as a door on this panel.
-	var ladder_before := BuildSheetFx.stage(h)
-	control = _panel().column_control("forage")
-	h._hud._drawercompose.open_door_above(HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_TILE,
-		BuildSheetFx.BRANCH), _controller()._above(control), control)
-	await h._settle()
-	await h._settle()
-	var sheet: ComposeSheet = h._hud._drawercompose._compose_sheet
-	var layout: ScreenLayoutController = h._hud.screen_layout()
-	var top := layout.rect(ScreenLayout.PANEL_TEXT).position.y
-	var window: Rect2 = h.get_viewport().get_visible_rect()
-	var rect: Rect2 = sheet._card.get_global_rect()
-	h._assert_hud("the sheet is open with the detail card still closed",
-		h._hud.is_compose_sheet_open() and not h._hud.is_detail_card_open())
-	h._assert_hud("…standing above the heading line (%s, %.0f)" % [rect, top],
-		rect.end.y <= top - ScreenLayout.SHEET_GAP + PIXEL)
-	h._assert_hud("…and on screen (%s)" % rect, window.grow(PIXEL).encloses(rect))
-	await h._save("land_panel_sheet")
-	BuildSheetFx.restore(h, ladder_before)
 
 func _stage() -> void:
 	await _show(BaseFx.food_tile_fixture())
@@ -510,7 +490,7 @@ func _stage() -> void:
 	await h._settle()
 
 func _claim(card: bool, panel: bool) -> String:
-	return MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false,
+	return MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false,
 		card, panel)
 
 func _closing() -> void:
@@ -1245,9 +1225,9 @@ func _words_and_numbers() -> void:
 	if drawn != null:
 		drawn.pressed.emit()
 	await h._settle()
-	h._assert_hud("pressing a `Build` link opens its sheet (%s)" % [words_of.front()],
-		drawn != null and h._hud._drawercompose.is_compose_sheet_open())
-	h._hud.close_compose_sheet()
+	h._assert_hud("pressing a `Build` link opens its job (%s / %s)" % [words_of.front(), h._hud._jobs.subject_key()],
+		drawn != null and h._hud._jobs.subject_key().begins_with("tile:"))
+	h._hud._jobs.close()
 	await h._settle()
 	h._hud.update_ladder_rungs(rungs)
 	h._assert_hud("no limit, not no max", HudLandPanelVocab.NO_MAX == "no limit")

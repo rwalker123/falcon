@@ -173,8 +173,8 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
     in a column that also has to show the land, the roster and the detail rows. Composing is **modal
     by nature** (open, decide, commit, done), so the herd drawer's `%HerdAssignControls` ends at a
     single **`Assign hunters ▸` / `Assign herders ▸`** control (`build_herd_drawer_actions`), the LAND
-    drawer has **no action container at all** (its sheets open from the card's door rows, below), and
-    the block itself renders into the floating `ui/hud/ComposeSheet.gd`. `%AllocationPanel` stays
+    drawer has **no action container at all** (its jobs open from the card's door rows, below), and
+    there is no floating sheet: a source is composed on its job (`land-panel.md` → "One job"). `%AllocationPanel` stays
     INLINE (for an expedition it is two buttons and a callout).
     - ⛔ **THE HERD CONTROL'S STANDING SUMMARY IS ITS SECOND LINE, NOT A ROW ABOVE IT.** Ray, on the
       deposit drawer: *"See the 2 foresters +0.60 wood. That looks strange there … I think that would
@@ -199,14 +199,14 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
       foot buttons (`Assign harvesters ▸`, `Assign foresters ▸` / `Assign diggers ▸`, `Road ▸`, the
       tile branches' step and crew buttons). The rows of `%TileDetail`'s table that name a source ARE
       the controls, and every sheet they open (`open_forage_compose`, `open_deposit_compose`,
-      `open_tile_compose`, `_open_road_ladder`) is unchanged:
+      `open_tile_job`, `_open_road_ladder`) is unchanged:
 
       | row | opens | is a door exactly when |
       |---|---|---|
       | `Foraging` | the patch's job | `_forage_compose_available` |
-      | each deposit's material row | THAT working's deposit sheet | `_deposit_compose_available` |
+      | each deposit's material row | THAT working's job | `_deposit_compose_available` |
       | each `Road` row | the ladder card for that road's index | the road exists |
-      | `Sacred site` / the branch row | the tile build sheet (the store page where something stands) | the branch is offered and `_tile_compose_available` |
+      | `Sacred site` / the branch row | the store's job | the branch is offered and `_tile_build_available`, or something stands |
 
       The tile-sourced rows are driven off the catalog (`DrawerComposeController.tile_branch_models`,
       `HudTileVocab.readout_row_key`): a branch whose site term is belief is stated by the dead's own
@@ -272,17 +272,8 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
         sentence the row already registers. They come from the same `_standing_summary_model` call the
         retired button made. A tile branch the site term refuses stays a readout whose hover is the
         refusal (`HudTileVocab.refusal_hover`: the short reason, then the long one).
-      - **THE TILE BRANCH STEP CARD** (Monument / Storage pit) is reached row → build sheet or store page → the work-strip
-        ladder chip (`DrawerComposeController._mount_tile_strip`), the same chip the Work tab's tile row wears
-        (`BandPanelController.tile_strip_row`, `RungCardController.open_tile_track`).
-    - **The builders were NOT reparented — they were PARAMETERISED.** `_build_forage_assign_controls(
-      tile_info, target)` takes an explicit target
-      container, because reparenting a `%Name` node silently clears `unique_name_in_owner` and breaks
-      every lookup in the owner script (`PanelCard`'s contract note). Every rebuild path (stepper
-      tick, policy click, band-picker change) re-runs the same builder against the same target, so the
-      compose state members (`_forage_assign_*` / `_hunt_assign_*` and the autofill one-shots) are
-      untouched — the sheet is a different HOST, not a different state model. **Gate-reason lines
-      travel WITH the picker**: they explain the greyed buttons, so they belong beside them.
+      - **THE TILE BRANCH STEP CARD** (Monument / Storage pit) opens from the Work tab's tile row chip
+        (`RungCardController.open_tile_track`); the store's job carries the same ladder itself.
     - ⛔ **EXTEND-PEN LEFT THE DRAWER** (`docs/plan_standing_upkeep.md` §4.9 item 12c). The dead claim,
       verbatim: *"Extend-pen stays in the DRAWER. It is a one-click standing action on a built pen, not
       a compose flow; hiding it behind a sheet you must open first would be worse. So
@@ -300,28 +291,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
       sim-answered `overdraws`) and the `· only N of M working` overstaff note (labor). `has_yield` is
       the one key the readout needs that is not on the wire assignment, so it is set locally; every
       number comes off the assignment the sim sent. Unstaffed → no second line, just the label.
-    - **LIFECYCLE.** Opens on the drawer button; one sheet at a time. Closes on commit, the `✕`, a
-      catcher click, `Esc`, a **selection change** (`show_*_selection` / `_select_roster_occupant` /
-      `_on_land_row_selected` / `clear_selection`) or a **targeting flow starting** (`_on_move_band_
-      pressed` / `_on_send_expedition_pressed` — a sheet floating
-      over the map while the player is asked to click a hex is a trap). **A SNAPSHOT MUST NOT CLOSE
-      IT** — `reapply_selection` runs every turn and closing would make the sheet unusable under
-      autoplay; `_refresh_compose_sheet` (called from `_render_subject_drawer`, the snapshot
-      chokepoint, and again from `update_band_alerts` so a staffing change lands too) re-renders it
-      IN PLACE and closes only when the composed subject is actually gone. `close_compose_sheet` is
-      idempotent, and `ComposeSheet.closed` is what clears `_compose_kind`/`_compose_subject`, so the
-      two can never disagree about whether a sheet is open.
-    - **ESC PRECEDENCE.** `Hud.is_compose_sheet_open()` is checked BEFORE `is_targeting_active()` —
-      the sheet is the innermost surface. The chain is `Main.escape_claimant(pause_open,
-      compose_open, targeting, work_inspector_open, knowledge_detail_open)`, a pure static extracted
-      so the ORDER is assertable without standing up the app scene; `Main._unhandled_input` matches
-      on its answer. **The fourth term is the Band panel's work-inspector dialog**
-      (`docs/plan_standing_upkeep.md` §4.9 item 12d), which sits behind targeting and ahead of the
-      pause menu: it is the OUTERMOST working surface of the three — the sheet is transient and
-      modal, targeting is a question the client has asked and is waiting on, and this one is still
-      there afterwards, so it yields. **The fifth is the knowledge screen's open READING**
-      (`knowledge-panel.md`), which claims the key only while a reading is open and never merely
-      because the screen is.
+    - **ESC** is `Main.escape_claimant`'s chain; a job steps back from its big view, then the job, then the hex.
     - **Nothing is re-derived.** Every yield, forecast, ceiling and gate reason comes from the same
       call it came from when the block lived in the drawer, and the work range gate / herd
       local-vs-expedition branch still read the **selected band's** position, explicitly threaded.

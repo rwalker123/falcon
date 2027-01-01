@@ -128,24 +128,23 @@ where: `warn-off.md` -> "Who may warn off, and where".
 ## The `Band:` picker (tile card)
 
 `DrawerComposeController._build_band_picker(…, tribe)` takes a tribe context only from the two cards that start a shared
-work: the road ladder card and the tile build sheet. The hunt, forage and deposit sheets pass none and stay a flat list of
-bands. With a tribe present `TribePicker.build_row` lists the tribe in place of its members; the fold is the
+work: the road ladder card and the store job's `Who` (`_who_rows`, the same entries as rows). With a tribe present `TribePicker.build_row` lists the tribe in place of its members; the fold is the
 pulldown's LAST ENTRY (`HudTribeVocab.PICKER_FOLD_SHOW_ENTRY` / `_HIDE_ENTRY`, the same words the Production strip's
 pulldown reads), not a triangle beside it. Picking it flips the fold and re-renders the card without reopening the list (as Production does);
 the closed face keeps naming the current pick. Opened, the fold lists the members indented beneath. The fold
 (`_tribe_picker_open`) starts closed each time a card opens.
 
-- **Default:** the tribe, unless the Band panel is drilled into a member of it. Tile sheet: that member becomes the
+- **Default:** the tribe, unless the Band panel is drilled into a member of it. Store job: that member becomes the
   default band; a band that already crews the tile branch also keeps its own row. Road card: the nearest band's tribe,
   unless the road has a keeper in the roster or the panel is drilled into a member of that tribe (old nearest default).
 - A tribe pick is addressed by the first member (`TribeRoster.address_band`) for gear, hands and strip reads.
 - **Commands, tribe picked:** a road grade or pave sends `tribe_work <f> <b> route <x> <y> <rung>` with the catalog's
   rung id (`route:dirt_road` / `route:paved_road`, off `route_rungs()` by verb, `HudTribeVocab.ROAD_VERB_RUNGS` as the
   fallback); a tile rung sends `tribe_work <f> <b> <branch> <x> <y> <rung_key>` (`RungCardController.open_tile_track`'s
-  `tribe` argument, `rung_key_of_verb`); the build sheet's button sends `tribe_work <f> <b> <branch> <x> <y> <first rung>` (the rung named, since a work with no rung only places the branch's root), or
+  `tribe` argument, `rung_key_of_verb`); the store job's `Build` sends `tribe_work <f> <b> <branch> <x> <y> <first rung>` (the rung named, since a work with no rung only places the branch's root), or
   `tribe_work <f> <b> stop <branch> <x> <y>` while the tribe holds that work. The rung card's stop-building link, opened
   for a tribe, sends that same stop (`COMMAND_STOP`): a `tribe_work` line with no rung reads to the sim as "keep the
-  target", so a rung-less line would leave the build running. No crew stepper is drawn on the sheet, for a tribe or a band.
+  target", so a rung-less line would leave the build running. No crew stepper is drawn on the job, for a tribe or a band.
 - A member picked: the old commands (`build …`, `assign_labor`).
 - Every tribe command leaves through `tribe_command_requested` (`{action, faction, band_id, …}`), relayed by `Hud` and
   spelled by `Main.format_tribe_command`; `tribe_levy <f> <b> none|low|normal|high` and the tribe page's Stop share it.
@@ -252,23 +251,21 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 
 ## Shared works: the Open button (#1077)
 
-`TribePage._build_work_row` adds `Open` before `Stop` on a works row that has a store page (`work_page`, `on_open_page` wired in
+`TribePage._build_work_row` adds `Open` before `Stop` on a works row that has a store job (`work_page`, `on_open_page` wired in
 `BandPanelController._group_work_page`): a store of ours that stands, is being built or is falling in, and a finished monument; a
-road row is unchanged. `Open` opens the same page the tile card's line opens (`band-city-panel.md`, "Fetching from a store"), and
-`Stop` wears the page's hover (what is lost when nobody looks after it).
+road row is unchanged. `Open` opens the same job the tile card's line opens (`land-panel.md`, "A store's job"), and
+`Stop` wears the job's hover (what is lost when nobody looks after it).
 
 ## Shared works: a press on the row only goes to its hex; `Open` opens
 
 A press on a works row outside its buttons ONLY goes to the hex (centre and select, so its tile card shows:
 `focus_labor_source`) through `TribePage.on_go_to_work`, wired in `BandPanelController._group_work_page` (so the tribe, city and
-faction pages all do it). It opens nothing, and an open store page stays as it is. The row's hover is `Go to this tile.`
-(`HudTribeVocab.WORK_ROW_TIP`). **`Open` is the only thing that opens**: a work with a store page wears `Open` for the page
-(`on_open_page`, on the stage); any other non-road work wears `Open` for its crew sheet (`on_open_work`, meta
-`tribe_work_open_sheet`), which goes to the hex and emits `tribe_work_sheet_requested`, relayed by `Hud` to
-`DrawerComposeController.open_tribe_tile_sheet`. That opens the store page where something stands or is being built, else the tile
-build sheet with the tribe pinned (`_tile_tribe_pin`), so `Band:` reads the tribe and not the member band that crews the work (which
-`_seed_tile_tribe` would otherwise pick). A road has neither button. The row's labels ignore the mouse, so the press reaches the row;
-Open and Stop stop their own press.
+faction pages all do it). The row's hover is `Go to this tile.`
+(`HudTribeVocab.WORK_ROW_TIP`). **`Open` is the only thing that opens**: a store work wears `Open`
+(`on_open_page`), any other non-road work wears `Open` too (`on_open_work`, meta `tribe_work_open_sheet`), and both
+reach the store's job (`DrawerComposeController.open_tribe_tile_job`) with the tribe pinned (`_tile_tribe_pin`), so a
+first build is for the tribe and not the member band that crews the work. A road has neither button. The row's labels
+ignore the mouse, so the press reaches the row; Open and Stop stop their own press.
 
 A work that is a store names the thing, `Storehouse (13, 12)` or `Storage pit (x, y)`, with its state under it
 (`62 / 200 stored`, `building, 30%`) from `_tribe_store_lines`; any other work keeps the branch name and rung line.

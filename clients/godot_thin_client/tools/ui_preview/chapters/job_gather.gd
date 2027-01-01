@@ -168,7 +168,6 @@ func _near(at: Dictionary) -> Vector2i:
 ## Stand `bands` and the tile up with nothing composed and no job open.
 func _stand(band: Dictionary, tile: Dictionary, others: Array = []) -> void:
 	h._hud._jobs.close()
-	h._hud.close_compose_sheet()
 	h._hud._band_labor._pending_labor = {}
 	h._hud._band_labor._player_bands = [band] + others
 	h._hud._band_labor._player_band = band
@@ -287,8 +286,7 @@ func _wild_worked() -> void:
 	CrewFx.staffed = 0
 	await _stand(_band(_near(tile), tile, true), tile)
 	await _open(tile)
-	h._assert_hud("a patch opens its job, not a sheet", h._hud._jobs.is_open()
-		and not h._hud._drawercompose.is_compose_sheet_open())
+	h._assert_hud("a patch opens its job, not a sheet", h._hud._jobs.is_open())
 	var land := ""
 	for column: Dictionary in h._hud._landpanel.view.model().get("columns", []):
 		land += String(column.get("name", ""))

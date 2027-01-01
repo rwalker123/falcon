@@ -171,21 +171,6 @@ const OCCUPANTS_HUNT_LOCAL_WORKERS := 4
 # *"the quick-hunt axis guard's herd, and idle workers for the shortcut to have something to send."*
 # The map's double-click quick-hunt is gone; see the retirement note where states 5 / 5a stood.
 
-## A synthetic PRESSED mouse-button event, for driving a Control's real `gui_input` handler. The
-## harness has no OS input, so this is how a click/wheel gesture is put through the shipped code path
-## rather than calling the handler's effect directly.
-## A synthetic catcher event. **It takes BOTH halves of a click now** — the compose sheet dismisses on
-## a press AND a release that both land outside the card, so a press-only driver can no longer state
-## either the positive or the negatives (`ComposeSheet._on_catcher_input`). The position is in the
-## catcher's own space, which is what that handler measures the card's rect in.
-func _mouse_button_event(button_index: int, pressed: bool = true,
-		at: Vector2 = Vector2.ZERO) -> InputEventMouseButton:
-	var event := InputEventMouseButton.new()
-	event.button_index = button_index
-	event.pressed = pressed
-	event.position = at
-	return event
-
 ## How many Buttons under `root` wear this face — the "is the same order offered twice?" test.
 ## The verb-row ids under `root`, in tree order — read off `HudWidgets.VERB_BUTTON_META`, never off a
 ## face (a verb's face is art or a glyph).
@@ -1289,34 +1274,6 @@ func _run_army_cycle() -> void:
 	await h.get_tree().process_frame
 
 const Spine := preload("res://tools/ui_preview/compose_vocab.gd")
-const BuildSheetFx := preload("res://tools/ui_preview/fixtures_build_sheet.gd")
-
-## A compose sheet squeezed short of its content scrolls inside its card (`ComposeSheet`).
-func _assert_sheet_scrolls_when_clamped(state: String) -> void:
-	var sheet: ComposeSheet = h._hud._drawercompose._compose_sheet
-	if sheet == null or not sheet.visible or sheet._panel == null:
-		h._assert_hud("%s has an open compose sheet to squeeze" % state, false)
-		return
-	var roomy: float = sheet._card.size.y
-	var room: float = sheet._panel.get_combined_minimum_size().y
-	var restore: float = sheet._card.bottom_margin
-	sheet._card.bottom_margin = maxf(
-		sheet.size.y - sheet._card.global_position.y - room, restore)
-	sheet.refit()
-	await h._settle(false)
-	var clamped: float = sheet._card.size.y
-	var demanded: float = sheet._panel.get_combined_minimum_size().y
-	var scrolling := sheet._scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED
-	h._assert_hud("%s squeezed to %.0f: the card really is clamped short of its roomy height (%.0f, was %.0f)"
-		% [state, room, clamped, roomy], clamped < roomy)
-	h._assert_hud("%s squeezed to %.0f: a sheet that no longer fits turns its internal scroll ON"
-		% [state, room], scrolling)
-	h._assert_hud("%s squeezed to %.0f: …and the card still holds the panel it draws (%.0f demanded, %.0f card)"
-		% [state, room, demanded, clamped], clamped >= demanded - Spine.COMPOSE_FIT_SLACK)
-	sheet._card.bottom_margin = restore
-	sheet.refit()
-	await h._settle(false)
-
 func run(harness) -> void:
 	h = harness
 
@@ -1622,26 +1579,9 @@ func run(harness) -> void:
 	h._hud.clear_selection()
 	h._hud._band_labor._player_band = {}
 
-	# ---- PART 2: THE COMPOSE SHEET (docs/plan_tile_panel_layout.md §10-§17) ----------------------
-	# The two ~270px compose blocks left the drawer for a floating sheet. The states above are now the
-	# READ state (a standing summary + `Assign … ▸`, and the drawer is visibly shorter for it); these
-	# are the WRITE state.
-
-	# tile_panel_compose_build — the tile's build sheet open over the LAND, floating beside the
-	# selection card. The MAP MUST STILL BE VISIBLE behind it, so unlike NarrativeForkPanel this sheet
-	# draws NO scrim.
-	h._hud._band_labor._player_band = BandFx.forage_range_bands()[0]
-	h._hud._band_labor._player_bands = []
-	h._show_tile(BaseFx.food_tile_fixture())
-	var ladder_before := BuildSheetFx.stage(h)
-	BuildSheetFx.open(h)
-	await h._settle()
-	h._assert_hud("the build sheet opens", h._hud.is_compose_sheet_open())
-	await h._save("tile_panel_compose_build")
-	await _assert_sheet_scrolls_when_clamped("the build sheet")
+	# ---- PART 2: THE HERD'S JOB ---------------------------------------------------------------
 
 	# tile_panel_compose_herd — the herd's job for a band beyond its apron, with its party section.
-	BuildSheetFx.restore(h, ladder_before)
 	h._hud._band_labor._player_bands = [BandFx.hunt_distance_bands()[1]]   # only the FAR band
 	h._hud._band_labor._player_band = h._hud._band_labor._player_bands[0]
 	h._hud._compose.reset_hunt_source()
@@ -1672,117 +1612,6 @@ func run(harness) -> void:
 	h._hud.reapply_selection("herd", HerdFx.raid_boar_herd())   # a DIFFERENT herd id
 	await h._settle()
 	h._assert_hud("a snapshot that swaps the herd closes its job", not h._hud.is_job_open())
-	h._hud._band_labor._player_band = BandFx.forage_range_bands()[0]
-	h._hud._jobs.close()
-	h._show_tile(BaseFx.food_tile_fixture())
-	ladder_before = BuildSheetFx.stage(h)
-	BuildSheetFx.open(h)
-	await h._settle()
-
-	# (2) A SNAPSHOT MUST NOT CLOSE THE SHEET. `reapply_selection` runs every turn; closing on it
-	# would make the sheet unusable under autoplay. Driven through the real per-snapshot path — the
-	# same `reapply_selection("herd", …)` Main replays from MapView's payload — with the sheet open.
-	h._assert_hud("precondition: the build sheet is open before the snapshot",
-		h._hud.is_compose_sheet_open())
-	h._hud.reapply_selection("tile", BaseFx.food_tile_fixture())
-	await h._settle()
-	h._assert_hud("a snapshot re-render leaves the compose sheet OPEN",
-		h._hud.is_compose_sheet_open())
-	# …and the SAME refresh DOES close it when the subject it is composing is gone. This half is what
-	# proves the half above is not vacuous: the refresh really ran and chose to keep the sheet.
-	h._hud.update_ladder_rungs([])
-	h._hud.reapply_selection("tile", BaseFx.food_tile_fixture())
-	await h._settle()
-	h._assert_hud("a snapshot that drops the rung closes its sheet",
-		not h._hud.is_compose_sheet_open())
-	# Re-open for the targeting assertion below.
-	BuildSheetFx.restore(h, ladder_before)
-	ladder_before = BuildSheetFx.stage(h)
-	BuildSheetFx.open(h)
-	await h._settle()
-
-	# (3) STARTING A TARGETING FLOW CLOSES THE SHEET — a floating sheet over the map while the player
-	# is being asked to click a hex is a trap. Driven through the real Move-band entry point.
-	h._hud._targeting.begin_move_band()
-	await h._settle()
-	h._assert_hud("starting move-band targeting closes the compose sheet",
-		not h._hud.is_compose_sheet_open())
-
-	# (1) ESC PRECEDENCE. The chain lives in `Main.escape_claimant`, driven here with the REAL HUD's
-	# own `is_compose_sheet_open()` / `is_targeting_active()` rather than hardcoded booleans. It is
-	# asserted with BOTH TRUE AT ONCE — targeting is still armed above and the player then opens the
-	# sheet on top of it (the drawer stays clickable during targeting, so this is a state the client
-	# really reaches). Both-true is the only configuration that can tell the ORDER apart: with the
-	# sheet open alone, any ordering answers "compose_sheet".
-	h._show_tile(BaseFx.food_tile_fixture())
-	BuildSheetFx.open(h)
-	h._hud._targeting.begin_move_band()
-	BuildSheetFx.open(h)
-	await h._settle()
-	h._assert_hud("precondition: a sheet and targeting are BOTH active",
-		h._hud.is_compose_sheet_open() and h._hud.is_targeting_active())
-	h._assert_hud("ESC claims the sheet AHEAD of targeting (and never the pause menu)",
-		h.MAIN_SCRIPT.escape_claimant(false, h._hud.is_compose_sheet_open(),
-			h._hud.is_targeting_active(), h._hud.is_work_inspector_open(),
-			h._hud.is_knowledge_detail_open())
-			== h.MAIN_SCRIPT.ESC_COMPOSE_SHEET)
-	h._hud.close_compose_sheet()
-	await h._settle()
-	h._assert_hud("…and with the sheet closed, ESC falls back through to targeting-cancel",
-		h.MAIN_SCRIPT.escape_claimant(false, h._hud.is_compose_sheet_open(),
-			h._hud.is_targeting_active(), h._hud.is_work_inspector_open(),
-			h._hud.is_knowledge_detail_open())
-			== h.MAIN_SCRIPT.ESC_TARGETING)
-	h._hud.cancel_active_targeting()
-	await h._settle()
-
-	# (4) A WHEEL TICK OVER THE CATCHER MUST NOT DISMISS THE SHEET. The catcher is MOUSE_FILTER_STOP
-	# across the whole viewport, so an idle scroll anywhere over the map lands on it — and this sheet
-	# has NO SCRIM precisely because the player is still reading that map while composing. Dismissing
-	# on a wheel tick would throw the composition away mid-read. Driven through the REAL handler by
-	# emitting the catcher's own `gui_input`, and paired with the left-click half, which is what proves
-	# the wheel half is not vacuous (i.e. that click-outside dismissal still works at all).
-	h._show_tile(BaseFx.food_tile_fixture())
-	BuildSheetFx.open(h)
-	await h._settle()
-	h._assert_hud("precondition: the sheet is open before the wheel tick",
-		h._hud.is_compose_sheet_open())
-	for wheel_button in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		h._hud._drawercompose._compose_sheet.gui_input.emit(_mouse_button_event(wheel_button))
-	await h._settle()
-	h._assert_hud("a wheel tick on the catcher leaves the compose sheet OPEN",
-		h._hud.is_compose_sheet_open())
-	# (5) A DISMISS NEEDS BOTH HALVES OF THE CLICK OUTSIDE THE CARD. It dismissed on the PRESS alone,
-	# and the card's geometry settles asynchronously for at least two frames after a render — with two
-	# boundary flips in `_place_card` that move it by hundreds of pixels — so a player pressing a
-	# control could have the card move out from under the pointer between the frame they saw and the
-	# frame they clicked, and their press threw the composition away. The four claims are a SET: the
-	# positive alone passes on the old press-only handler, and any one negative alone passes on a
-	# catcher that stopped dismissing at all.
-	var sheet: ComposeSheet = h._hud._drawercompose._compose_sheet
-	var on_the_card: Vector2 = sheet._card.position + sheet._card.size * 0.5
-	var off_the_card := Vector2.ZERO
-	sheet.gui_input.emit(_mouse_button_event(MOUSE_BUTTON_LEFT, true, off_the_card))
-	await h._settle()
-	h._assert_hud("a PRESS alone leaves the compose sheet OPEN — the card may still be moving under it",
-		h._hud.is_compose_sheet_open())
-	sheet.gui_input.emit(_mouse_button_event(MOUSE_BUTTON_LEFT, false, on_the_card))
-	await h._settle()
-	h._assert_hud("…and a press outside DRAGGED onto the card leaves it OPEN",
-		h._hud.is_compose_sheet_open())
-	# The release above cleared the latch, which is exactly the state a press that landed ON the card
-	# leaves the catcher in — Godot routes the release to whichever control took the press.
-	sheet.gui_input.emit(_mouse_button_event(MOUSE_BUTTON_LEFT, false, off_the_card))
-	await h._settle()
-	h._assert_hud("…and a release with no press of its own leaves it OPEN",
-		h._hud.is_compose_sheet_open())
-	sheet.gui_input.emit(_mouse_button_event(MOUSE_BUTTON_LEFT, true, off_the_card))
-	sheet.gui_input.emit(_mouse_button_event(MOUSE_BUTTON_LEFT, false, off_the_card))
-	await h._settle()
-	h._assert_hud("a press AND release outside the card still CLOSES the compose sheet",
-		not h._hud.is_compose_sheet_open())
-	BuildSheetFx.restore(h, ladder_before)
-
 	# tile_panel_standing — §14's own frame: the drawer's CLOSED read state on a source the player
 	# already works. The summary reuses `SourceForecast.source_yield_readout` verbatim, so it wears the same three
 	# parts a Band-panel Current-actions row does — the policy glyph + crew + rate, the ⚠ overdraw
