@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 61
+const EXPECTED_CHECKPOINTS := 64
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
@@ -283,9 +283,38 @@ func _assert_all_keepers_deal_note() -> void:
 		and (note as Label).get_theme_color("font_color") == HudStyle.WARN)
 	block.free()
 
+## The catalog join: every quote of a source and of its basket takes its rung's whole row, a later catalog
+## writes over what an earlier one stamped, and a rung the catalog does not carry is left as it came.
+func _assert_rung_stamp() -> void:
+	var held := "plant:tended"
+	var unknown := "plant:unheard_of"
+	var quote := func(rung: String) -> Dictionary: return {RungQuotes.KEY_RUNG: rung, RungQuotes.KEY_PROGRESS: 0.5}
+	var patch := {RungQuotes.QUOTES_KEY: [quote.call(held), quote.call(unknown)],
+		"composition": [{RungQuotes.QUOTES_KEY: [quote.call(held)]}]}
+	var row := {RungQuotes.KEY_RUNG: held, RungQuotes.KEY_VERB: "cultivate", RungQuotes.KEY_ORDER: 2,
+		RungQuotes.KEY_BRANCH: "plant", RungQuotes.KEY_TRAITS: ["managed"], RungQuotes.KEY_UNLOCK: "cultivation",
+		RungQuotes.KEY_REQUIRES_RUNG: "plant:wild", RungQuotes.KEY_EARNS: "seed", RungQuotes.KEY_SITE_RELAXATIONS: [1],
+		RungQuotes.KEY_SIZE_TIERS: [2], RungQuotes.KEY_KNOWLEDGE_GAINS: [3], RungQuotes.KEY_REQUIRES_HELD_BELOW: true,
+		RungQuotes.KEY_REQUIRES_OWNERSHIP: true, RungQuotes.KEY_REQUIRES_CROP: true, RungQuotes.KEY_PLACES_SOURCE: true,
+		RungQuotes.KEY_LABEL: "Tended", RungQuotes.KEY_LABEL_FALLBACK: "Patch"}
+	RungQuotes.enrich_sources([patch], [row])
+	var want := row.merged({RungQuotes.KEY_PROGRESS: 0.5})
+	var own: Dictionary = patch[RungQuotes.QUOTES_KEY][0]
+	var basket: Dictionary = patch["composition"][0][RungQuotes.QUOTES_KEY][0]
+	h._assert_hud("a quote takes its rung's whole catalog row, the patch's and its basket's (%s)" % own,
+		own == want and basket == want)
+	h._assert_hud("…and a rung the catalog lacks is left as it came",
+		patch[RungQuotes.QUOTES_KEY][1] == quote.call(unknown))
+	RungQuotes.enrich_sources([patch], [{RungQuotes.KEY_RUNG: held}])
+	h._assert_hud("…and a later catalog writes over it, defaults and all (%s)" % own,
+		own.get(RungQuotes.KEY_VERB) == "" and own.get(RungQuotes.KEY_ORDER) == RungQuotes.ORDER_UNPLACED
+		and own.get(RungQuotes.KEY_TRAITS) == [] and own.get(RungQuotes.KEY_PLACES_SOURCE) == false
+		and own.get(RungQuotes.KEY_PROGRESS) == 0.5)
+
 func run(harness) -> void:
 	h = harness
 	_assert_all_keepers_deal_note()
+	_assert_rung_stamp()
 
 	# A rung blocked only on knowledge: no Build, no crop choice, and the lesson is still named.
 	var locked_tile := BaseFx.unbuilt(BaseFx.food_tile_fixture())

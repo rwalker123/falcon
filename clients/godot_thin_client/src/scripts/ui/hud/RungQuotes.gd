@@ -93,12 +93,34 @@ static func enrich_sources(sources: Variant, catalog: Array, prefix: String = ""
 				if entry is Dictionary:
 					_enrich_list((entry as Dictionary).get(QUOTES_KEY, []), by_key)
 
+## Each rung's stamp by its `rung_key`, built once a pass: a quote takes its rung's in one `merge`. A forage
+## section is thousands of quotes, and a write for each field of each is most of an applied snapshot.
 static func _by_rung_key(catalog: Array) -> Dictionary:
 	var by_key: Dictionary = {}
 	for row in catalog:
 		if row is Dictionary:
-			by_key[String((row as Dictionary).get(KEY_RUNG, ""))] = row
+			by_key[String((row as Dictionary).get(KEY_RUNG, ""))] = _stamp_of(row)
 	return by_key
+
+static func _stamp_of(rung: Dictionary) -> Dictionary:
+	return {
+		KEY_VERB: String(rung.get(KEY_VERB, "")),
+		KEY_ORDER: int(rung.get(KEY_ORDER, ORDER_UNPLACED)),
+		KEY_BRANCH: String(rung.get(KEY_BRANCH, "")),
+		KEY_TRAITS: rung.get(KEY_TRAITS, []),
+		KEY_UNLOCK: String(rung.get(KEY_UNLOCK, "")),
+		KEY_REQUIRES_RUNG: String(rung.get(KEY_REQUIRES_RUNG, "")),
+		KEY_EARNS: String(rung.get(KEY_EARNS, "")),
+		KEY_SITE_RELAXATIONS: rung.get(KEY_SITE_RELAXATIONS, []),
+		KEY_SIZE_TIERS: rung.get(KEY_SIZE_TIERS, []),
+		KEY_KNOWLEDGE_GAINS: rung.get(KEY_KNOWLEDGE_GAINS, []),
+		KEY_REQUIRES_HELD_BELOW: bool(rung.get(KEY_REQUIRES_HELD_BELOW, false)),
+		KEY_REQUIRES_OWNERSHIP: bool(rung.get(KEY_REQUIRES_OWNERSHIP, false)),
+		KEY_REQUIRES_CROP: bool(rung.get(KEY_REQUIRES_CROP, false)),
+		KEY_PLACES_SOURCE: bool(rung.get(KEY_PLACES_SOURCE, false)),
+		KEY_LABEL: String(rung.get(KEY_LABEL, "")),
+		KEY_LABEL_FALLBACK: String(rung.get(KEY_LABEL_FALLBACK, "")),
+	}
 
 static func _enrich_list(quotes_variant: Variant, by_key: Dictionary) -> void:
 	if not (quotes_variant is Array):
@@ -107,26 +129,9 @@ static func _enrich_list(quotes_variant: Variant, by_key: Dictionary) -> void:
 		if not (quote_variant is Dictionary):
 			continue
 		var quote: Dictionary = quote_variant
-		var row: Variant = by_key.get(String(quote.get(KEY_RUNG, "")))
-		if not (row is Dictionary):
-			continue
-		var rung: Dictionary = row
-		quote[KEY_VERB] = String(rung.get(KEY_VERB, ""))
-		quote[KEY_ORDER] = int(rung.get(KEY_ORDER, ORDER_UNPLACED))
-		quote[KEY_BRANCH] = String(rung.get(KEY_BRANCH, ""))
-		quote[KEY_TRAITS] = rung.get(KEY_TRAITS, [])
-		quote[KEY_UNLOCK] = String(rung.get(KEY_UNLOCK, ""))
-		quote[KEY_REQUIRES_RUNG] = String(rung.get(KEY_REQUIRES_RUNG, ""))
-		quote[KEY_EARNS] = String(rung.get(KEY_EARNS, ""))
-		quote[KEY_SITE_RELAXATIONS] = rung.get(KEY_SITE_RELAXATIONS, [])
-		quote[KEY_SIZE_TIERS] = rung.get(KEY_SIZE_TIERS, [])
-		quote[KEY_KNOWLEDGE_GAINS] = rung.get(KEY_KNOWLEDGE_GAINS, [])
-		quote[KEY_REQUIRES_HELD_BELOW] = bool(rung.get(KEY_REQUIRES_HELD_BELOW, false))
-		quote[KEY_REQUIRES_OWNERSHIP] = bool(rung.get(KEY_REQUIRES_OWNERSHIP, false))
-		quote[KEY_REQUIRES_CROP] = bool(rung.get(KEY_REQUIRES_CROP, false))
-		quote[KEY_PLACES_SOURCE] = bool(rung.get(KEY_PLACES_SOURCE, false))
-		quote[KEY_LABEL] = String(rung.get(KEY_LABEL, ""))
-		quote[KEY_LABEL_FALLBACK] = String(rung.get(KEY_LABEL_FALLBACK, ""))
+		var stamp: Variant = by_key.get(quote.get(KEY_RUNG, ""))
+		if stamp != null:
+			quote.merge(stamp, true)
 
 # ---- READERS ---------------------------------------------------------------------------------------
 
