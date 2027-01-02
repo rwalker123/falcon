@@ -684,15 +684,22 @@ func _command_strings() -> void:
 			h._assert_hud("the job's name opens the big view", Job_readouts.press(h._hud._landpanel.view,
 				String(h._hud._jobs.model()["title"])))
 		await h._settle()
-		var build := Job_readouts.improve_button(h._hud._jobs.view, "cultivate")
-		h._assert_hud("the panel leads to the ladder's Build", build != null and not build.disabled)
-		build.pressed.emit()
+		var view: BigView = h._hud._jobs.view
+		h._assert_hud("the job leads to the ladder's Build", Job_readouts.open_build(view))
 		await h._settle()
-		var rows: Array = _section(Job.S_CROP).get("rows", [])
+		var panel := Job_readouts.panel_of(view)
+		var go := panel.find_child("Go", true, false) as Button
+		var crops: Array = panel.model().get("crops", [])
 		h._assert_hud("Build asks which crop first, nothing sent (%s)" % _sent(), _lines.is_empty()
-			and h._hud._jobs.is_big_open() and not rows.is_empty())
-		crop[0] = String(rows[0]["species"])
-		await _big(rows[0]["action"]))
+			and go != null and go.disabled and go.tooltip_text == Job.NO_CROP_YET and not crops.is_empty())
+		crop[0] = String(crops[0]["species"])
+		h._assert_hud("the panel has the crop to click", await Job_readouts.pick_crop(view, crop[0]))
+		await h._settle()
+		var build := Job_readouts.improve_button(view, "cultivate")
+		h._assert_hud("the panel's Build goes live once a crop is picked", build != null and not build.disabled)
+		if build != null:
+			build.pressed.emit()
+		await h._settle())
 	await _stand(worked, tile)
 	await _open(tile)
 	var row: Dictionary = h._hud._jobs._gathered["strip"][WorkStrip.M_ROW]

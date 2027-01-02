@@ -433,9 +433,11 @@ func _commands() -> void:
 	await _stand([_pit(), _made_row(0), _made_row(1)], 2)
 	await _press_thing(V.BUNDLE_ID)
 	await _press_cell(Fx.FOOD_BRANCH)
-	h._assert_hud("a rung no crew can start yet is `Next` with its blocker and no button (%s)" % [
+	h._assert_hud("a rung no crew can start yet is the stop, its blocker said and its button shut (%s)" % [
 			_detail().get("next", {})],
-		String((_detail().get("next", {}) as Dictionary).get("name", "")) == "Granary" and _go() == null)
+		String((_view().model().get("rung", {}) as Dictionary).get("value", "")) == "Granary"
+			and String((_detail().get("next", {}) as Dictionary).get("cost", "")) == "needs hands first"
+			and _go() != null and _go().disabled)
 	var rows: Array = [_pit()]
 	await _stand(rows, 0, false, Fx.SACRED_BELIEF + 1.0, true)
 	await _press_thing("store:%s" % Fx.FOOD_BRANCH)

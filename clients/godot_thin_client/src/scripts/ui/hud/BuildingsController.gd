@@ -57,7 +57,17 @@ func pick() -> String:
 
 
 func _sides() -> Dictionary:
-	return BuildingsModel.sides(_panel.hex_buildings(_selection.tile_info()))
+	var both := BuildingsModel.sides(_panel.hex_buildings(_selection.tile_info()))
+	(both[J.SIDE_BUILD] as Array).append_array(_jobs.wild_choices(_subject))
+	return both
+
+
+## Pick the choice `subject` names, where the panel lists it.
+func show_subject(subject: String) -> void:
+	for entry: Dictionary in _sides()[J.SIDE_BUILD]:
+		if String(entry["subject"]) == subject:
+			_side = J.SIDE_BUILD
+			_go(String(entry["id"]))
 
 
 ## The first of this side, else of the other; with neither there is no panel.

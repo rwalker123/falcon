@@ -1527,7 +1527,7 @@ func run(harness) -> void:
 	var corral_offer := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_CORRAL)
 	var corral_once := _once_lines(job)
 	h._assert_hud("Corral's OFFERED payoff names BOTH products too, food leading (%s)" % str(corral_once),
-		corral_offer != null and corral_offer.text == JobVocab.BUILD
+		corral_offer != null and corral_offer.text == JobVocab.IMPROVE_GO
 			and corral_once.size() == 1 and corral_once[0].ends_with(BOAR_CORRAL_PAYOFF_FACE))
 	h._assert_hud("…as the ONLY payoff line, an offered rung stating its payoff and nothing else",
 		corral_once.size() == 1)

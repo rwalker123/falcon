@@ -107,7 +107,7 @@ func _terrace_states() -> void:
 	var farm := JobReadout.improve_row(view, JobModel.rung_name("sow", tile,
 		HudComposeVocab.FORAGE_FORECAST_PREFIX))
 	h._assert_hud("…and the rung below it is a DONE state, not a second offer (got `%s`)" % farm,
-		JobReadout.improve_button(view, "sow") == null and farm.contains(JobVocab.NOW_WORD))
+		JobReadout.improve_button(view, "sow") == null and farm == "")
 	var ladder: Array = SourceForecast.improvement_ladder(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 	h._assert_hud("the source's ladder is the catalog's, in climb order (%s)" % str(ladder),
 		ladder == ["cultivate", "sow", TERRACE_VERB])
@@ -169,7 +169,7 @@ func _stud_states() -> void:
 	await h._save("fourth_rung_stud_offered")
 	var stud := JobReadout.improve_button(view, STUD_VERB)
 	h._assert_hud("a Pen with a catalog step above it OFFERS that step: the `stud` control is live",
-		stud != null and stud.text == JobVocab.BUILD and not stud.disabled)
+		stud != null and stud.text == JobVocab.IMPROVE_GO and not stud.disabled)
 	h._assert_hud("…named by the catalog's own label on the rung card",
 		_track_names(herd, "", false).any(func(n: String) -> bool: return n.contains(STUD_LABEL)))
 	h._assert_hud("…and a penned herd is enclosed by the catalog's trait, not by a flag",

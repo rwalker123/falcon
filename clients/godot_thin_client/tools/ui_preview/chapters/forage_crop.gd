@@ -510,9 +510,8 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("forage_sow_locked")
 	h._assert_hud("a SOURCE-gated rung offers no Build", _presses() == [])
-	h._assert_hud("…above the standing mark on the rung already built",
-		Job.improve_row(_view(), _rung_name(TileFx.tended_tile_fixture(), "cultivate")).split(" ").has(
-			JobVocab.NOW_WORD))
+	h._assert_hud("…the ladder starting above the rung already built",
+		Job.improve_row(_view(), _rung_name(TileFx.tended_tile_fixture(), "cultivate")) == "")
 
 	h._hud.update_intensification([{"faction": 0, "knowledges": {"cultivation": 1.0, "herding": 1.0, "seed_selection": 1.0, "penning": 0.0}}])
 

@@ -1948,15 +1948,15 @@ func run(harness) -> void:
 		var gated_states := _road_ladder_states()
 		var gated_faces := _road_ladder_faces()
 		var gated_tips := _road_ladder_tooltips()
-		h._assert_hud("the ladder states the WHOLE branch — one row per catalog rung, in climb order",
-			gated_states.size() == _route_rung_catalog().size())
-		h._assert_hud("the road HOLDS the floor, so the path row is where you are",
-			String(gated_states.get(HudRouteVocab.RUNG_KEY_PATH, "")) == RungLadder.STATE_STANDING)
+		h._assert_hud("the ladder steps every rung there is to order, in climb order (%s)" % [gated_states.keys()],
+			gated_states.keys() == [HudRouteVocab.RUNG_KEY_DIRT_ROAD, HudRouteVocab.RUNG_KEY_PAVED_ROAD])
+		h._assert_hud("the road HOLDS the floor, so the path is no stop",
+			not gated_states.has(HudRouteVocab.RUNG_KEY_PATH))
 		# ⛔ **THE TRAIL IS NOT LOCKED, AND THAT DISTINCTION IS THE POINT.** Nothing refuses it; there
 		# is simply no order to give. It leads with its METER, the only figure it has.
-		h._assert_hud("a rung nobody orders reads `%s`, its meter and its cause" % ROW_TRAIL_FACE,
-			String(gated_states.get(HudRouteVocab.RUNG_KEY_TRAIL, "")) == RungLadder.STATE_UNORDERED
-				and String(gated_faces.get(HudRouteVocab.RUNG_KEY_TRAIL, "")) == ROW_TRAIL_FACE)
+		h._assert_hud("a rung nobody orders is no stop, and still reads `%s`, its meter and its cause"
+				% ROW_TRAIL_FACE,
+			not gated_states.has(HudRouteVocab.RUNG_KEY_TRAIL) and _road_ladder_text().contains(ROW_TRAIL_FACE))
 		# ⛔ **ONE REFUSAL ON THE ROW.** Both built rungs are gated on the craft AND on the ground, and
 		# each states the craft: the ground gate names a rung the ladder is already displaying two
 		# lines up, so it is the refusal worth least on a line that holds one clause.
@@ -1990,7 +1990,7 @@ func run(harness) -> void:
 		h._assert_hud("…and lists BOTH refusals, including the one the row had no room for",
 			dirt_tip.contains(TIP_ROADBUILDING) and dirt_tip.contains(TIP_NEEDS_TRAIL))
 		h._assert_hud("…and the rung nobody orders explains itself there too",
-			String(gated_tips.get(HudRouteVocab.RUNG_KEY_TRAIL, "")).contains(TIP_WORN_IN))
+			dirt_tip.contains(TIP_WORN_IN))
 		var paved_tip := String(gated_tips.get(HudRouteVocab.RUNG_KEY_PAVED_ROAD, ""))
 		h._assert_hud("the top rung's hover carries its own price, payoff and both refusals",
 			paved_tip.contains(TIP_PAVED_PRICE) and paved_tip.contains(TIP_PAVED_PAYOFF)
@@ -2001,7 +2001,7 @@ func run(harness) -> void:
 		for entry_variant in _route_rung_catalog():
 			if _road_ladder_row_button(String((entry_variant as Dictionary)["rung_key"])) != null:
 				pressable += 1
-		h._assert_hud("nothing on a path's ladder may be ordered — every row is a Label",
+		h._assert_hud("nothing on a path's ladder may be ordered — every stop's press is shut",
 			pressable == 0)
 		await h._save("road_ladder_gated")
 	_dismiss_road_ladder()
@@ -2033,8 +2033,8 @@ func run(harness) -> void:
 		var live_states := _road_ladder_states()
 		var live_faces := _road_ladder_faces()
 		var live_tips := _road_ladder_tooltips()
-		h._assert_hud("a rung already paid for is BANKED — it is a receipt, never a discount",
-			String(live_states.get(HudRouteVocab.RUNG_KEY_PATH, "")) == RungLadder.STATE_BANKED)
+		h._assert_hud("a rung already paid for is no stop — it is a receipt, never a discount",
+			not live_states.has(HudRouteVocab.RUNG_KEY_PATH))
 		# ⛔ **THE PRICE IS THE BUTTON, and there is no refusal beside it.**
 		h._assert_hud("with the craft learned and a trail beneath it, `grade` is a pressable `%s`"
 			% DIRT_PRICE_FACE,
@@ -3046,60 +3046,45 @@ func _open_road_ladder() -> bool:
 	h._hud._jobs.open_big()
 	await h._settle()
 	await h._settle()
+	# A trail is wild: its ladder is on the buildings panel, behind the job's `Build`.
+	if h._hud._jobs.view.section(Job.S_IMPROVE) == null:
+		JobReadout.open_build(h._hud._jobs.view)
+		await h._settle()
+		await h._settle()
 	return not _road_ladder_states().is_empty()
 
 func _dismiss_road_ladder() -> void:
 	h._hud._jobs.close()
 
-## The drawn `Improve` rows as `rung_key -> line`. **Keyed by RUNG and never by the improvement verb**:
-## two route rungs declare no verb.
-func _road_ladder_lines() -> Dictionary:
+## Every stop of the road's ladder, `rung_key -> the drawn stop`: on the big view for a road built, on
+## the buildings panel for a trail. A rung that stands, or that nobody orders, is no stop.
+func _road_ladder_stops() -> Dictionary:
 	var out: Dictionary = {}
-	var section: Control = h._hud._jobs.view.section(Job.S_IMPROVE)
-	if section == null:
-		return out
-	for control in _collect_meta(section, HudWorkVocab.RUNG_TRACK_RUNG_META, []):
-		if control.is_visible_in_tree():
-			out[String(control.get_meta(HudWorkVocab.RUNG_TRACK_RUNG_META))] = control
+	for stop: Dictionary in JobReadout.ladder_stops(h._hud._jobs.view):
+		out[String(stop["rung"])] = stop
+	return out
+
+func _road_ladder_column(field: String) -> Dictionary:
+	var out: Dictionary = {}
+	var stops := _road_ladder_stops()
+	for key in stops:
+		out[key] = stops[key][field]
 	return out
 
 func _road_ladder_states() -> Dictionary:
-	var out: Dictionary = {}
-	var lines := _road_ladder_lines()
-	for key in lines:
-		out[key] = String((lines[key] as Control).get_meta(HudWorkVocab.RUNG_TRACK_STATE_META, ""))
-	return out
+	return _road_ladder_column("state")
 
-## The cost cell and what stands under it, as drawn: `[cost, aside, …]`.
-func _road_ladder_cost_lines(line: Control) -> Array[String]:
-	return JobReadout.lines(line.get_child(ROAD_ROW_COST_CELL))
-
-## Each row's price, whatever else it says.
+## Each stop's price, whatever else it says.
 func _road_ladder_prices() -> Dictionary:
-	var out: Dictionary = {}
-	var lines := _road_ladder_lines()
-	for key in lines:
-		out[key] = _road_ladder_cost_lines(lines[key])[0]
-	return out
+	return _road_ladder_column("price")
 
-## …and each row's FACE — the refusal under the price where it is refused, else the price or progress.
+## …and each stop's FACE — the refusal where it is refused, else the price or progress.
 func _road_ladder_faces() -> Dictionary:
-	var out: Dictionary = {}
-	var lines := _road_ladder_lines()
-	for key in lines:
-		var said := _road_ladder_cost_lines(lines[key])
-		var locked: bool = String((lines[key] as Control).get_meta(HudWorkVocab.RUNG_TRACK_STATE_META, "")) \
-			== RungLadder.STATE_LOCKED
-		out[key] = said[1] if locked and said.size() > 1 else said[0]
-	return out
+	return _road_ladder_column("face")
 
-## Each row's hover, keyed by rung.
+## Each stop's hover, keyed by rung.
 func _road_ladder_tooltips() -> Dictionary:
-	var out: Dictionary = {}
-	var lines := _road_ladder_lines()
-	for key in lines:
-		out[key] = ((lines[key] as Control).get_child(ROAD_ROW_NAME_CELL) as Control).tooltip_text
-	return out
+	return _road_ladder_column("tip")
 
 ## Who the job is acting for: the `Kept by` column's figure.
 func _road_ladder_band_face() -> String:
@@ -3124,12 +3109,9 @@ func _pick_road_ladder_band(index: int) -> void:
 func _road_ladder_abandon_button() -> Button:
 	return JobReadout.button(h._hud._jobs.view, Job.STOP_KEEPING)
 
-## The `Build` of one rung, or `null` where the ladder offers none.
+## The press of one rung, or `null` where the ladder offers none. Leaves the spinner on that rung.
 func _road_ladder_row_button(rung_key: String) -> Button:
-	var lines := _road_ladder_lines()
-	if not lines.has(rung_key):
-		return null
-	return JobReadout.button(lines[rung_key], Job.BUILD)
+	return JobReadout.ladder_stop(h._hud._jobs.view, rung_key).get("button", null) as Button
 
 ## One aside's own ink, `LookStyle.QUIET` where no line says `text`.
 func _road_ladder_aside_colour(text: String) -> Color:
@@ -3207,10 +3189,14 @@ func _road_kit_roster() -> Array:
 			KitRoster.KIT_BUILD_RUNG_KEY: KitRoster.BUILD_RUNG_ANY},
 	]
 
-## Everything the big view says of the road: its rungs and its notes.
+## Everything said of the road: each stop of its ladder and the job's notes.
 func _road_ladder_text() -> String:
 	var view: BigView = h._hud._jobs.view
-	return "\n".join([JobReadout.section_text(view, Job.S_IMPROVE), JobReadout.section_text(view, Job.S_NOTES)])
+	var said: PackedStringArray = []
+	for stop: Dictionary in JobReadout.ladder_stops(view):
+		said.append("\n".join(PackedStringArray(stop["said"])))
+	said.append(JobReadout.section_text(view, Job.S_NOTES))
+	return "\n".join(said)
 
 func _all_nodes(root: Node, out: Array[Node] = []) -> Array[Node]:
 	out.append(root)

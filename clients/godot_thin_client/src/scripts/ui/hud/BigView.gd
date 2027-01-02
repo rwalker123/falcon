@@ -498,7 +498,7 @@ func _foot_stacked() -> bool:
 	var need := _from.get_combined_minimum_size().x + J.FOOT_GO.x + J.ROW_GAP * 4 \
 		+ _pager.get_combined_minimum_size().x
 	if _why.visible:
-		need += J.GO_REASON_LEAST
+		need += J.GO_REASON_LEAST + J.FOOT_WHY_GAP
 	return need > _scroll.size.x - J.SCROLL_GUTTER
 
 
@@ -607,7 +607,7 @@ func _show_page() -> void:
 			_from.size = _from.get_combined_minimum_size()
 			_from.position = Vector2(end_of - _from.size.x,
 				foot_top + floorf((J.FOOT_GO.y - _from.size.y) * 0.5))
-			end_of = _from.position.x - J.ROW_GAP * 2
+			end_of = _from.position.x - J.FOOT_WHY_GAP
 		# With no room on this line the reason and the pager stand on the one over it.
 		var why_top := foot_top
 		if stacked:
@@ -1206,8 +1206,22 @@ func _fill_painting(root: Control, data: Dictionary, width: float) -> void:
 
 ## The ladder as its rungs' pictures in a row, each with its name, how it stands and its press under it.
 func _fill_improve(root: Control, data: Dictionary, width: float) -> void:
+	var card: Dictionary = data.get("card", {})
 	_title(root, String(data["title"]))
+	# The spinner says `Build up to` or `Improve to` where there is one; the title would say it twice.
+	(root.get_node("Title") as Control).visible = card.is_empty()
+	var spinner := _part(root, "Rung", func() -> Control:
+		var made := RungSpinner.new()
+		made.reported.connect(func(action: Dictionary) -> void: action_requested.emit(action, made))
+		return made) as RungSpinner
+	spinner.visible = not card.is_empty()
+	if not card.is_empty():
+		spinner.show_card(card)
 	var rows: Array = data["rows"]
+	if not card.is_empty():
+		# The spinner's stop, and beside it whatever is being raised while another stop is looked at.
+		rows = [card["row"]] + (data["rows"] as Array).filter(
+			func(entry: Dictionary) -> bool: return bool(entry.get("building", false)) and entry != card["row"])
 	var box := _part(root, "Rows", func() -> Control:
 		var made := HFlowContainer.new()
 		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1270,19 +1284,34 @@ func _fill_improve(root: Control, data: Dictionary, width: float) -> void:
 				cost.add_child(_rung_words(LookStyle.NOTE_SIZE))
 			var aside := cost.get_child(i + 1) as Label
 			aside.text = String(asides[i]["text"])
+			# On the spinner's card the shut press says this itself.
+			aside.visible = card.is_empty() or index > 0 or not bool(asides[i].get("press", false))
 			# A line said where the press would be is as tall as the press, so neither moves the ladder.
 			aside.custom_minimum_size.y = LookStyle.HIT_HEIGHT if bool(asides[i].get("press", false)) else 0.0
 			aside.add_theme_color_override("font_color",
 				LookStyle.DANGER if bool(asides[i]["warn"]) else LookStyle.QUIET)
 		var button := line.get_child(4) as Button
-		button.visible = String(row["word"]) != ""
+		var open := String(row["word"]) != ""
+		# The spinner names the stop, and its press is there even while it is refused.
+		var stepped: bool = not card.is_empty() and index == 0
+		(line.get_child(1) as Control).visible = not stepped
+		button.visible = open or stepped
+		button.disabled = not open
 		button.text = String(row["word"])
+		if stepped:
+			button.text = String(card["press"]["word"])
+			for entry: Dictionary in asides:
+				if bool(entry.get("press", false)):
+					button.text = String(entry["text"])
 		button.tooltip_text = tip
-		button.set_meta(ACTION_META, JobModel.row_action(row) if button.visible else {})
+		button.set_meta(ACTION_META, JobModel.row_action(row) if open else {})
 	var foot := _part(root, "Foot", func() -> Control: return _wrapped(LookStyle.text(
 		LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))) as Label
-	foot.text = String(data.get("foot", ""))
+	foot.text = "\n".join(PackedStringArray([String(card.get("also", "")), String(data.get("foot", ""))].filter(
+		func(line: String) -> bool: return line != "")))
 	foot.visible = foot.text != ""
+	foot.tooltip_text = String(card.get("also_tip", ""))
+	foot.mouse_filter = Control.MOUSE_FILTER_PASS
 
 
 func _rung_words(size_px: int) -> Label:
@@ -1607,6 +1636,9 @@ func _fill_eats(root: Control, data: Dictionary, width: float) -> void:
 ## What grows here: each plant's picture over its name and share.
 func _fill_plant_pictures(root: Control, data: Dictionary) -> void:
 	_title(root, String(data["title"]))
+	var words := _part(root, "Words", func() -> Control: return _wrapped(LookStyle.text(LookStyle.SIDE_SIZE))) as Label
+	words.text = String(data.get("words", ""))
+	words.visible = words.text != ""
 	var plants: Array = data["pens"]
 	var box := _part(root, "Plants", func() -> Control:
 		var made := HFlowContainer.new()

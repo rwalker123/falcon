@@ -213,7 +213,7 @@ static func ladder_rows(track: Array, source: Dictionary, prefix: String, builde
 		out.append({"name": HudWorkVocab.RUNG_TRACK_WILD_NAME if verb == "" \
 				else rung_name(verb, source, prefix),
 			"current": current, "cost": cost, "verb": verb, "word": word, "building": building,
-			"next": is_next, "pays": "",
+			"next": is_next, "pays": "", "state": state, "rung": String(row.get(RungLadder.ROW_RUNG_KEY, "")),
 			"tooltip": HudFormat.join_tooltip_lines(tips), "asides": asides})
 	return out
 
@@ -568,6 +568,12 @@ static func priority_column(f: Dictionary, facts_only: bool) -> Dictionary:
 	return column("priority", J.PRIORITY, parts)
 
 
+## A working's rows where nothing is composed on it yet: its ladder alone.
+static func deposit_rows(track: Array) -> Array:
+	return improve_rows({"facts": {"next_entry": {}, "staffed_crew": HudTileVocab.CREW_DEFAULT},
+		"track": track, "deal": ""})
+
+
 ## The track as `{name, current, pays, cost, verb, word, tooltip, asides}` rows.
 static func improve_rows(gathered: Dictionary) -> Array:
 	var f: Dictionary = gathered["facts"]
@@ -604,6 +610,7 @@ static func improve_rows(gathered: Dictionary) -> Array:
 			"pays": String(gathered["deal"]) if String(row.get(RungLadder.ROW_RUNG_KEY, "")) == next_rung else "",
 			"cost": cost, "verb": String(row.get(RungLadder.ROW_IMPROVEMENT_KEY, "")), "word": word,
 			"building": building, "next": String(row.get(RungLadder.ROW_RUNG_KEY, "")) == next_rung,
+			"state": state, "rung": String(row.get(RungLadder.ROW_RUNG_KEY, "")),
 			"tooltip": HudFormat.join_tooltip_lines(tips), "asides": asides})
 	return out
 

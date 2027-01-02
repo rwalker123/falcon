@@ -174,7 +174,7 @@ func _off_site_states() -> void:
 		Job.has_text(view, CREW_LINE) and not Job.has_text(view, "Nothing picked")
 			and not Job.has_text(view, "Work tab"))
 	h._assert_hud("…and no separate Sow is offered (this order IS the sow)",
-		Job.improve_button(view, "sow") == null)
+		view.section(JobVocab.S_IMPROVE) == null)
 	h._assert_hud("…with no lesson line, the lesson being learned",
 		DetailFormat.site_lesson_line(admitted, {}, {"seed_selection": KNOWN}) == "")
 	# Off the sites the server takes a crew only with a crop named, so the job lists the CROP and

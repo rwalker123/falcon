@@ -217,6 +217,10 @@ func job_seed_band() -> Dictionary:
     return _resolve_assign_band()
 
 
+## The band a new job on the picked hex would be composed on.
+func assign_band() -> Dictionary:
+    return _resolve_assign_band()
+
 func _resolve_assign_band() -> Dictionary:
     return _resolve_assign_band_fn.call()
 
@@ -3424,6 +3428,15 @@ func road_facts(subject: String) -> Dictionary:
             HudRouteVocab.ladder_entry_of(ladder, HudRouteVocab.rung_of(road))),
         "who": _who_rows(band, _road_tribe_id, x, y), "fold": _who_fold(),
         "who_name": "" if band.is_empty() else TribePicker.face_of(bands, band, _road_tribe_id)}
+
+## A road's ladder as `band` would build on it, composing nothing; `[]` before the catalog arrives.
+func road_track(road: Dictionary, band: Dictionary) -> Array:
+    var ladder := HudRouteVocab.route_ladder(_topbar.route_rungs())
+    if ladder.is_empty():
+        return []
+    return RungLadder.route_track(road, ladder, _player_knowledge(), _topbar.knowledge_labels(), band, "",
+        SourceForecast.build_crew_staffed(road, SourceForecast.BARE_SOURCE_PREFIX),
+        _road_kit_gear(band, ladder), _band_labor.road_queue_tiles())
 
 func road_set_band(entity: int) -> void:
     _road_tribe_id = HudTribeVocab.NO_TRIBE

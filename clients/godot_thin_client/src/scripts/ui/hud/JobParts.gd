@@ -25,10 +25,13 @@ const WORDS := "words"
 const GO := "go"
 const FROM := "from"
 const TAKE := "take"
+## A thing's ladder spinner in the small row, and a wild source's `Build`.
+const RUNG := "rung"
+const BUILD_PART := "build"
 const RUNG_PASTORAL := "pastoral"
 ## Which parts leave first where the row cannot hold them all.
 ## `From`, the take and the button never do.
-const DROP_ORDER: Array[String] = [NEXT, J.RUN_BY_ID, WORDS, YIELD]
+const DROP_ORDER: Array[String] = [NEXT, RUNG, J.RUN_BY_ID, WORDS, YIELD]
 
 
 ## `draft` is true where a new job has been set to be started by the band's leader.

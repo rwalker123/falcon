@@ -1189,9 +1189,9 @@ func run(harness) -> void:
 	# the two assertions above claims about a STALE verb rather than about a legitimate dip. A RUNNING
 	# Cultivate reads its own RUNNING label; this one is the DONE state's, naming the rung the patch is
 	# standing on — which the face's own words are what separate, both states being Labels now.
-	h._assert_hud("the finished rung stands as `now` with no Build, so no build in flight can explain a dip",
+	h._assert_hud("the finished rung is no stop and offers no press, so no build in flight can explain a dip",
 		Job.improve_button(_view(), "cultivate") == null
-			and Job.improve_row(_view(), _rung_name(stale_tile, "cultivate")).split(" ").has("now"))
+			and Job.improve_row(_view(), _rung_name(stale_tile, "cultivate")) == "")
 	h._hud._band_labor._player_band = prior_player_band
 	h._hud._band_labor._player_bands = prior_player_bands
 	h._hud._compose.reset_forage_source()   # the states after this one open on their own patch

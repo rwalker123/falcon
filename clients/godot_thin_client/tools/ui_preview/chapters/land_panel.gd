@@ -1479,9 +1479,9 @@ func _words_and_numbers() -> void:
 	var named: Array = buildings.model().get("cells", []).map(
 		func(cell: Dictionary) -> String: return String(cell["name"]))
 	h._assert_hud("…which is one thing, `Build`, opening onto each of them %s" % [named],
-		one_build != null and buildings.visible and cells.size() == words_of.size()
-		and named.has("Storage pit") and named.has("Storehouse"))
-	var drawn: Button = cells.back() if not cells.is_empty() else null
+		one_build != null and buildings.visible and cells.size() == words_of.size() + 1
+		and named == ["Storage pit", "Storehouse", "Tended patch"])
+	var drawn: Button = cells[words_of.size() - 1] if cells.size() >= words_of.size() else null
 	var branch := String(drawn.get_meta(BuildingsView.CELL_META)) if drawn != null else ""
 	if drawn != null:
 		drawn.pressed.emit()

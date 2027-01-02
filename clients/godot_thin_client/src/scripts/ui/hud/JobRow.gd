@@ -250,6 +250,8 @@ static func _make(kind: String) -> Part:
 			return Spin.new()
 		JobParts.NEXT:
 			return Next.new()
+		JobParts.RUNG:
+			return Rung.new()
 		JobParts.WORDS:
 			return Words.new()
 	return Go.new()
@@ -637,16 +639,60 @@ class Next:
 		super(new_data, small, scale)
 		var art := String(data["art"])
 		var tall := J.PART_NEXT_HEIGHT * scale
-		var art_width := ObjectPicture.width_for(art, tall, V.THING_ART_MOST * scale)
+		var art_width := 0.0 if art == "" else ObjectPicture.width_for(art, tall, V.THING_ART_MOST * scale)
+		picture.visible = art != ""
 		picture.position = Vector2(0.0, J.PART_ART_HEIGHT - tall)
 		picture.show_art(art, Vector2(art_width, tall))
-		var x := art_width + J.PART_BESIDE_GAP
+		var x := art_width + J.PART_BESIDE_GAP if art != "" else 0.0
 		var top := _put(_top, String(data["label"]), x, J.SPIN_LABEL_TOP)
 		var named := _put(_name, String(data["name"]), x, J.SPIN_ROW_TOP)
 		_rule.position = Vector2(x, J.SPIN_ROW_TOP + _name.get_minimum_size().y - 1.0)
 		_rule.size = Vector2(named, 1.0)
 		_dress(Vector2(_held("all", x + maxf(top, named)), J.PARTS_HEIGHT),
 			"%s %s" % [data["label"], data["name"]])
+
+
+## A thing's next rung: the ladder spinner over its press.
+class Rung:
+	extends Part
+
+	var spinner: RungSpinner = null
+	var press: Button = null
+
+	func _init() -> void:
+		super()
+		spinner = RungSpinner.new()
+		spinner.reported.connect(func(action: Dictionary) -> void: _send(action, spinner))
+		add_child(spinner)
+		press = JobRow.plain_button()
+		press.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		press.pressed.connect(func() -> void: _send((data["card"]["press"] as Dictionary)["action"], press))
+		add_child(press)
+
+	func keys() -> Array[Control]:
+		var out: Array[Control] = []
+		if press.visible:
+			out.append(press)
+		return out
+
+	func said() -> String:
+		var card: Dictionary = data["card"]
+		return "%s %s %s" % [card["label"], card["value"], press.text]
+
+	func show_part(new_data: Dictionary, small: bool, scale: float) -> void:
+		super(new_data, small, scale)
+		var card: Dictionary = data["card"]
+		spinner.show_card(card)
+		spinner.position = Vector2(0.0, J.RUNG_PART_TOP)
+		spinner.size = spinner.get_combined_minimum_size()
+		var go: Dictionary = card["press"]
+		press.text = String(go["word"]) if bool(go["enabled"]) else String(go["reason"])
+		press.disabled = not bool(go["enabled"])
+		press.position = Vector2(0.0, J.RUNG_PART_TOP + spinner.size.y)
+		var wide := _held("all", maxf(spinner.size.x, J.RUNG_PART_WIDTH))
+		press.custom_minimum_size.x = wide
+		press.size = Vector2(wide, LookStyle.HIT_HEIGHT)
+		_fit(Vector2(wide, J.PARTS_HEIGHT))
 
 
 ## A fact with no picture: a small label over its figure.

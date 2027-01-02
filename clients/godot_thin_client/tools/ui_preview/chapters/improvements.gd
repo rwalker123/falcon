@@ -923,13 +923,13 @@ func run(harness) -> void:
 	h._job_patch(tended_tile)
 	await h._settle()
 	await h._save("improvement_done_plant")
-	h._assert_hud("a finished Cultivate states it on its row, with nothing to press",
-		_rung_row(tended_tile, "cultivate").contains(JobVocab.NOW_WORD)
+	h._assert_hud("a finished Cultivate is no stop of the ladder, with nothing to press",
+		_rung_row(tended_tile, "cultivate") == ""
 			and _press_word("cultivate") == "")
 	# The ladder CONTINUES: the next rung is offered, which is what separates the done state from a
 	# dead end. A gated next rung offers no press.
 	h._assert_hud("…and the NEXT rung is OFFERED beneath it",
-		_press_word("sow") == JobVocab.BUILD)
+		_press_word("sow") == JobVocab.IMPROVE_GO)
 
 	# State 442-offered-gated
 	# is SHOWN, UNCHECKED and EXPLAINED: discovering the rung exists and what it costs to unlock must

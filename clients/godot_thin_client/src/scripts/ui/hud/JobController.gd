@@ -12,7 +12,7 @@ const LEAVES_ABOUT := [V.ACT_VERB, V.ACT_PARTY_MOVE, V.ACT_ATTACK, V.ACT_BATTLE,
 	V.ACT_ROAD, V.ACT_HERD]
 
 ## The presses that compose nothing and send nothing.
-const LEAVES_COMPOSED := [J.OP_BIG, J.OP_CLOSE_BIG, J.OP_BACK, J.OP_STEP]
+const LEAVES_COMPOSED := [J.OP_BIG, J.OP_CLOSE_BIG, J.OP_BACK, J.OP_STEP, J.OP_RUNG, J.OP_BUILD_PANEL]
 
 ## The open job's hex should be left in sight on the map.
 signal hex_wanted
@@ -68,6 +68,10 @@ var _hosted := false
 var _hosting_next := false
 ## Jobs opened so far: each opening is measured afresh.
 var _opened := 0
+## The ladder stop stepped to (a key of `RungStops`) and the crop picked for it, `""` for the first.
+var _stop := ""
+var _crop := J.NO_CROP_CHOSEN
+var _wild := WildBuilds.new()
 
 
 ## `parts` is every collaborator by name: the HUD builds it once.
@@ -94,6 +98,7 @@ func setup(parts: Dictionary) -> void:
 	view.visible = false
 	view.action_requested.connect(on_action)
 	view.closed.connect(close_big)
+	_wild.setup(_dcc, _rung, _topbar, _labor, _selection)
 	buildings = BuildingsController.new()
 	buildings.setup(self, _panel, _selection)
 	hud.add_child(buildings.view)
@@ -166,10 +171,21 @@ func host(subject: String) -> void:
 	if subject.begins_with(J.TILE_SUBJECT):
 		# A tile job composes on the band that works it, which its own opening picks.
 		_dcc.open_tile_job(_selection.tile_info(), subject.get_slice(":", 2))
-	else:
-		open(subject)
+	elif subject != _subject or not _hosted:
+		# Not `open`: the hex stays what is picked, whatever the job is on.
+		_forget_composed()
+		_take(subject)
+		var tile := _selection.tile_info()
+		_hex = Vector2i(int(tile.get("x", -1)), int(tile.get("y", -1)))
+		_layout.set_big_open(_big)
+		_panel.close_form()
 	_hosting_next = false
 	_panel.refresh()
+
+
+## The wild things' builds on the picked hex (`WildBuilds.choices`).
+func wild_choices(keep: String) -> Array:
+	return _wild.choices(keep)
 
 
 ## The panel over the hex with no job of its own: what is picked cannot be built here.
@@ -226,7 +242,8 @@ func facts() -> Dictionary:
 
 
 func open(subject: String) -> void:
-	if subject != _subject:
+	# The same job opened for itself leaves the buildings panel that was showing it.
+	if subject != _subject or _hosted != _hosting_next:
 		_take(subject)
 		# A herd's job stands on the herd's own selection, so a herd not picked yet is picked.
 		if _is_herd() and String(_selection.herd().get("id", "")) != _herd_id():
@@ -271,6 +288,8 @@ func _take(subject: String) -> void:
 	_store_pending = {}
 	_store_order = []
 	_sent = {}
+	_stop = ""
+	_crop = J.NO_CROP_CHOSEN
 	var at := subject.trim_prefix(J.PATCH_SUBJECT).trim_prefix(J.TILE_SUBJECT).trim_prefix(J.ROAD_SUBJECT) \
 		.trim_prefix(J.BUILDINGS_SUBJECT) \
 		.get_slice(":", 0).split(",")
@@ -379,7 +398,8 @@ func close_big() -> void:
 func holds_selection() -> bool:
 	if not is_open() or is_about():
 		return false
-	if _is_herd():
+	# A job the buildings panel hosts stands on the hex picked, whatever thing it is on.
+	if _is_herd() and not _hosted:
 		return _holds_herd()
 	if _is_kind():
 		return _holds_pick()
@@ -691,6 +711,8 @@ func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 	_model = JobNotes.say(_model)
 	var type := _job_type()
 	JobParts.apply(_model, _gathered, type, land, _compose.run_by_leader(_subject))
+	if type != JobParts.TYPE_KIND:
+		RungStops.shape(_model, _gathered, type, _wild.catalog(), _stop, _crop, _subject)
 	var run_by := JobParts.run_by_of(_model)
 	if not run_by.is_empty():
 		JobParts.show_run_by(run_by, bool(_run_by_held.shown(run_by["led"], _labor.current_player_bands())),
@@ -770,6 +792,13 @@ func _step_keys(land: Dictionary) -> Array:
 	return keys
 
 
+## The crew a working's ladder is read for. A build ordered on the panel sends the crew out first, so
+## nobody there yet refuses nothing.
+func _cutters(strip: Dictionary) -> int:
+	var staffed := int((strip.get(WorkStrip.M_ROW, {}) as Dictionary).get("workers", 0))
+	return HudTileVocab.CREW_DEFAULT if _hosted and staffed <= 0 else staffed
+
+
 func _gather(facts: Dictionary, land: Dictionary) -> Dictionary:
 	var band: Dictionary = facts["band"]
 	var deposit: Dictionary = facts["deposit"]
@@ -789,7 +818,8 @@ func _gather(facts: Dictionary, land: Dictionary) -> Dictionary:
 	var track: Array = []
 	if not (facts["ladder"] as Array).is_empty():
 		track = RungLadder.deposit_track(deposit, facts["ladder"], knowledge, labels,
-			int((strip.get(WorkStrip.M_ROW, {}) as Dictionary).get("workers", 0)),
+			# A build ordered on the panel sends the crew out first, so nobody there yet refuses nothing.
+			_cutters(strip),
 			SourceForecast.build_crew_staffed(deposit, SourceForecast.BARE_SOURCE_PREFIX), band)
 		if not RungLadder.has_track(track):
 			track = []
@@ -981,6 +1011,8 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 	if facts.is_empty():
 		return
 	_hold_press(action)
+	if [J.OP_BUILD, J.OP_EXTEND, J.OP_CROP_DECLARE].has(action.get(J.OP, "")):
+		facts = _work_first(facts, action)
 	match String(action.get(J.OP, "")):
 		J.OP_BIG:
 			open_big(String(action.get("section", "")))
@@ -1001,6 +1033,18 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 			return
 		J.OP_RUN_BY:
 			_compose.set_run_by_leader(_subject, bool(action["leader"]))
+			_panel.refresh()
+			return
+		J.OP_RUNG:
+			_stop = String(action["key"])
+			_panel.refresh()
+			return
+		J.OP_BUILD_PANEL:
+			open_buildings(J.SIDE_BUILD)
+			buildings.show_subject(String(action["subject"]))
+			return
+		J.OP_CROP when _hosted:
+			_crop = String(action["species"])
 			_panel.refresh()
 			return
 		_ when _is_kind():
@@ -1059,6 +1103,24 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 		_:
 			return
 	_panel.refresh()
+
+
+## A build is refused on a source nobody works, so the crew is sent first, as `Start` sends it.
+func _work_first(facts: Dictionary, action: Dictionary) -> Dictionary:
+	if bool(facts.get("is_working", true)):
+		return facts
+	if _is_patch():
+		if action.has("species") and String(action["species"]) != RungLadder.CROP_SIM_PICKS:
+			_dcc.patch_set_crop(facts, String(action["species"]))
+		_dcc.patch_start(self.facts())
+	elif _is_herd():
+		_dcc.herd_start(facts)
+	elif not (_is_tile() or _is_road() or _is_kind()):
+		_dcc.deposit_start(facts)
+	else:
+		return facts
+	_panel.refresh()
+	return self.facts()
 
 
 func _kind_action(action: Dictionary, facts: Dictionary) -> void:
@@ -1180,6 +1242,11 @@ func _patch_action(action: Dictionary, facts: Dictionary) -> void:
 			_dcc.patch_toggle_take(facts, String(action["species"]))
 		J.OP_CROP:
 			_dcc.patch_set_crop(facts, String(action["species"]))
+		J.OP_FARM:
+			# Off the gathering sites the crew's own order names the crop and places the farm.
+			_dcc.patch_set_crop(facts, String(action["species"]))
+			_panel.refresh()
+			_dcc.patch_start(self.facts())
 		J.OP_CROP_DECLARE:
 			var species := String(action["species"])
 			_declaring = ""

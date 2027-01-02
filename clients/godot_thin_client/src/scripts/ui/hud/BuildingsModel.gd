@@ -36,11 +36,11 @@ static func panel(both: Dictionary, side: String, pick: String, gathered: Dictio
 		cells.append({"id": entry["id"], "name": entry["name"], "art": entry["art"],
 			"hands": str(entry["crew"]) if standing and int(entry["crew"]) > 0 else "",
 			"warn": String(entry.get("warn", "")), "danger": bool(entry.get("danger", false)),
-			"dim": String(entry.get("refused", "")) != ""})
+			"dim": String(entry.get("refused", "")) != "" or bool(entry.get("dim", false))})
 	var offered: Array = [J.SIDE_STANDING, J.SIDE_BUILD].filter(
 		func(id: String) -> bool: return not (both[id] as Array).is_empty())
 	var out := {"title": title, "ground": ground, "side": side, "sides": offered if offered.size() > 1 else [],
-		"cells": cells, "pick": pick, "detail": {}, "go": {}, "from": {}}
+		"cells": cells, "pick": pick, "detail": {}, "go": {}, "from": {}, "rung": {}, "crops": [], "crop": J.NO_CROP_CHOSEN}
 	var entry := entry_of(entries, pick)
 	if entry.is_empty():
 		return out
@@ -70,6 +70,7 @@ static func _standing(out: Dictionary, entry: Dictionary, gathered: Dictionary, 
 	var facts: Dictionary = gathered["facts"]
 	if not bool(facts.get("standing", false)):
 		return
+	var card: Dictionary = model.get("rung", {})
 	var holds := _column(model, "holds")
 	var workers := int(facts["workers"])
 	var wants := int(facts["wants"])
@@ -82,11 +83,11 @@ static func _standing(out: Dictionary, entry: Dictionary, gathered: Dictionary, 
 		"note_danger": bool(entry["danger"]) or bool(facts["state_warn"]),
 		"keepers": {"words": (J.LOOKS_AFTER_ONE if workers == 1 else J.LOOK_AFTER_MANY) % workers,
 			"short": J.IT_NEEDS % wants if workers < wants else ""}}
-	for row: Dictionary in gathered.get("rows", []):
-		if not bool(row.get("next", false)) or String(row["verb"]) == "" or bool(row.get("current", false)):
-			continue
-		detail["next"] = {"art": JobParts.rung_art(row), "name": String(row["name"]),
-			"cost": String(row["cost"]).get_slice("\n", 0), "tooltip": String(row["tooltip"])}
+	if not card.is_empty():
+		out["rung"] = card
+		var row: Dictionary = card["row"]
+		detail["next"] = {"art": card["art"], "name": "", "cost": String(row["cost"]).get_slice("\n", 0),
+			"tooltip": String(row["tooltip"])}
 		# A rung being raised says how far once, here: the line under the store would say it again.
 		var improvement: Dictionary = facts.get("improvement", {})
 		var fraction := float(improvement.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION))
@@ -95,10 +96,11 @@ static func _standing(out: Dictionary, entry: Dictionary, gathered: Dictionary, 
 			detail["next"]["cost"] = HudHexCardVocab.BUILT_FORMAT % HudFormat.progress_percent(fraction)
 			if String(entry["warn"]) == "":
 				detail["note"] = ""
-		# The button only where the rung can be built now.
-		if String(row["word"]) == J.BUILD:
-			out["go"] = {"word": J.IMPROVE_GO, "enabled": true, "action": JobModel.row_action(row)}
-		break
+		var press: Dictionary = card["press"]
+		# Nothing to order on a rung being raised.
+		if String(press["word"]) != J.CANCEL:
+			out["go"] = {"word": press["word"], "enabled": press["enabled"], "action": press["action"],
+				"reason": press["reason"]}
 	out["detail"] = detail
 
 
@@ -106,6 +108,49 @@ static func _build(out: Dictionary, entry: Dictionary, gathered: Dictionary, mod
 	var facts: Dictionary = gathered["facts"]
 	if bool(facts.get("standing", false)):
 		return
+	var card: Dictionary = model.get("rung", {})
+	out["rung"] = card
+	# A tile's first rung is ordered as its job orders it, hands and all.
+	var first := not bool(entry.get("wild", false)) and (card.is_empty()
+		or String(card["row"].get("verb", "")) == String(facts.get("verb", "")))
+	if first:
+		_first_build(out, entry, gathered, model)
+	elif not card.is_empty():
+		_stop(out, entry, gathered, card)
+
+
+## A stop of a ladder above the tile's own first build: a wild thing's rung, or one further up.
+static func _stop(out: Dictionary, entry: Dictionary, gathered: Dictionary, card: Dictionary) -> void:
+	var row: Dictionary = card["row"]
+	var costs := String(row["cost"]).split("\n")
+	var said := PackedStringArray()
+	for index in range(1, costs.size()):
+		said.append(costs[index])
+	for aside: Dictionary in row.get("asides", []):
+		said.append(String(aside["text"]))
+	for line: String in [String(row.get("pays", "")), String(card.get("also", "")), String(card.get("foot", ""))]:
+		if line != "" and not said.has(line):
+			said.append(line)
+	var art := String(card["art"])
+	if String(entry.get("animal", "")) != "":
+		art = JobParts.rung_art(row, String(entry["animal"]))
+	var press: Dictionary = card["press"]
+	out["detail"] = {"art": art if art != "" else String(entry["art"]), "name": String(card["value"]),
+		# A refused stop still says its price; its reason stands at the press.
+		"figure": "", "side": costs[0] if costs[0] != String(press["reason"]) else "",
+		"materials": [], "tooltip": HudFormat.join_tooltip_lines([String(row.get("tooltip", "")), String(card.get("also_tip", ""))]),
+		"note": "\n".join(said),
+		"note_danger": false}
+	out["crops"] = card.get("crops", [])
+	out["crop"] = card.get("crop", J.NO_CROP_CHOSEN)
+	if not bool((gathered["facts"] as Dictionary).get("is_working", false)):
+		out["from"] = JobModel.from_of(gathered)
+	out["go"] = {"word": press["word"], "enabled": press["enabled"], "action": press["action"],
+		"reason": press["reason"], "said": "" if bool(press["enabled"]) else String(press["reason"])}
+
+
+static func _first_build(out: Dictionary, entry: Dictionary, gathered: Dictionary, model: Dictionary) -> void:
+	var facts: Dictionary = gathered["facts"]
 	var needs := _column(model, "needs")
 	var materials: Array = []
 	var pile := HudDepositVocab.catalog_material_pile(facts["entry"])

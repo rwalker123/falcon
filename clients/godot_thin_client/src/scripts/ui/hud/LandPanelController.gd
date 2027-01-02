@@ -147,7 +147,28 @@ func close_panel() -> void:
 
 ## What the big view of what is picked is written from.
 func about_data() -> Dictionary:
-	return _about.gather(_facts, _names(_facts), _climate_words)
+	var data := _about.gather(_facts, _names(_facts), _climate_words)
+	data["farm_only"] = String(_facts.get("kind", "")) == V.KIND_LAND and _farm_only(_selection.tile_info())
+	return data
+
+
+## Ground nobody can gather on that a crop can be planted in, with nothing of ours on it yet.
+func _farm_only(tile: Dictionary) -> bool:
+	var x := int(tile.get("x", -1))
+	var y := int(tile.get("y", -1))
+	return DetailFormat.offsite_crop_verb(tile) != "" and _card.forage_site_crew(tile) <= 0 \
+		and _card.forage_builders(tile) <= 0 and RungQuotes.held(tile, FP).is_empty() \
+		and String(tile.get("patch_committed_species", "")) == "" \
+		and not SourceForecast.build_is_declared(tile, FP) \
+		and _band_labor.unstaffed_build_forage(x, y, SourceForecast.build_crew_staffed(tile, FP)) == ""
+
+
+## The rung `track` says is being raised, `{}` with none.
+static func _raising(track: Array) -> Dictionary:
+	for row: Dictionary in track:
+		if bool(row.get(RungLadder.ROW_ROUTE_BUILDING_KEY, false)):
+			return row
+	return {}
 
 
 ## The facts the big view of the picked herd writes (`The herd`), `{}` with none.
@@ -416,6 +437,9 @@ func _as_things(facts: Dictionary, names: Array) -> void:
 			links = column["links"]
 	if not remembered:
 		items = _bundle_buildings(items)
+	if links.is_empty() and not remembered and jobs != null:
+		links = jobs.wild_choices("").map(func(choice: Dictionary) -> Dictionary:
+			return {"text": V.a_thing(String(choice["name"]))})
 	if not links.is_empty():
 		items.append(_build_item(links))
 	items = _name_items(names) + items
@@ -940,7 +964,11 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 	var workable := DetailFormat.tile_is_workable(tile)
 	if capacity <= 0.0 or (not remembered and not workable):
 		return {}
+	# Ground that is only farmed shows no plant until something of ours is on it.
+	if not remembered and _farm_only(tile):
+		return {}
 	var name := LandPanelModel.sentence_case(plant_name(tile))
+	var art := _plant_art(tile)
 	if remembered:
 		var seen := LandPanelModel.column("forage", name,
 			{"name_short": _plant_short_name(tile), "figure": V.UP_TO % _whole(capacity)})
@@ -952,8 +980,12 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 	var rows := _job_rows(SourceForecast.LABOR_KIND_FORAGE, x, y, "", "", false)
 	var unstaffed := _band_labor.unstaffed_build_forage(x, y,
 		SourceForecast.build_crew_staffed(tile, FP))
-	var building := _building_words(tile, FP,
-		SourceForecast.build_verb(tile, FP, SourceForecast.SOURCE_KIND_FORAGE, unstaffed))
+	var raising := SourceForecast.build_verb(tile, FP, SourceForecast.SOURCE_KIND_FORAGE, unstaffed)
+	var building := _building_words(tile, FP, raising)
+	# What is being raised here is named and pictured as itself from the start.
+	if building != "" and RungQuotes.held(tile, FP).is_empty():
+		name = JobModel.rung_name(raising, tile, FP)
+		art = HudObjectVocab.rung_of_verb(raising)
 	var builders := _card.forage_builders(tile)
 	var note := String(rows["chief"])
 	# Builders the figure's own words do not already speak for.
@@ -979,7 +1011,7 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 		"source": _source(SourceForecast.LABOR_KIND_FORAGE, x, y, "", "", V.STANDING % standing),
 		"name_action": door, "stepper": rows["stepper"],
 		"tooltip": HudFormat.join_tooltip_lines(tip_lines)}), String(tile.get("patch_ecology_phase", "")))
-	var item := {"id": "forage", "name": name, "short": _plant_short_name(tile), "art": _plant_art(tile),
+	var item := {"id": "forage", "name": name, "short": _plant_short_name(tile), "art": art,
 		"figure": _whole(float(tile.get("patch_biomass", 0.0))), "action": door, "tooltip": made["tooltip"],
 		"hover": V.TIP_GATHER % LandPanelModel.lower_first(name)}
 	_staffed(item, crew, builders, building, HudObjectVocab.PERSON_GATHER)
@@ -1102,13 +1134,27 @@ func _deposit_column(working: Dictionary, remembered: bool) -> Dictionary:
 		"kit_short": rows["kit_short"], "note": note, "name_action": door, "stepper": rows["stepper"],
 		"tooltip": HudFormat.join_tooltip_lines(tip_lines)})
 	var wood := material == V.MATERIAL_WOOD
-	var item := {"id": id, "name": called, "art": HudObjectVocab.deposit(material), "figure": _whole(stock),
+	var art := HudObjectVocab.deposit(material)
+	var raised := _raising(RungLadder.deposit_track(working, ladder, _knowledge(), _labels(),
+		HudTileVocab.CREW_DEFAULT, SourceForecast.build_crew_staffed(working, P) > 0, _dcc.assign_band()))
+	if not raised.is_empty():
+		called = LandPanelModel.sentence_case(String(raised.get(RungLadder.ROW_NAME_KEY, "")))
+		art = HudObjectVocab.rung_of_verb(String(raised.get(RungLadder.ROW_IMPROVEMENT_KEY, "")))
+	var item := {"id": id, "name": called, "art": art, "figure": _whole(stock),
 		"action": door, "tooltip": made["tooltip"],
 		"hover": (V.TIP_CUT if wood else V.TIP_DIG) % called.to_lower()}
 	_staffed(item, crew, 0, "", HudObjectVocab.PERSON_WOOD if wood else HudObjectVocab.PERSON_STONE)
 	_mark_alert(item, made)
 	made["thing"] = item
 	return made
+
+
+func _knowledge() -> Dictionary:
+	return _topbar.faction_tracks(HudConst.PLAYER_FACTION_ID) if _topbar != null else {}
+
+
+func _labels() -> Dictionary:
+	return _topbar.knowledge_labels() if _topbar != null else {}
 
 
 func _has_food_store(tile: Dictionary) -> bool:

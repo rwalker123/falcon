@@ -940,8 +940,8 @@ func run(harness) -> void:
 	# …and the rung it has already climbed reads as the STATE it is, above the one it cannot start.
 	var climbed := JobReadout.improve_row(job,
 		_rung_name(SourceForecast.IMPROVEMENT_TAME, locked_herd))
-	h._assert_hud("…beneath the DONE row for the rung this herd has climbed",
-		(climbed.ends_with(" %s" % JobVocab.NOW_WORD) or climbed.ends_with(JobVocab.DONE_WORD))
+	h._assert_hud("…the ladder starting above the rung this herd has climbed",
+		climbed == ""
 			and JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME) == null)
 
 	# State 3c-corral-ungated — the SAME herd once Penning is fully known. Nothing about the ANIMAL
@@ -954,7 +954,7 @@ func run(harness) -> void:
 	await h._save("herd_corral_ungated")
 	var corral_press := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_CORRAL)
 	h._assert_hud("Penning alone unlocks Corral — the same herd now OFFERS it",
-		corral_press != null and corral_press.text == JobVocab.BUILD)
+		corral_press != null and corral_press.text == JobVocab.IMPROVE_GO)
 	# **AND THE NOTES STOP TEACHING IT, in the same breath.** This is the animal half of the A/B the
 	# plant web runs on `forage_lesson_known`: nothing about the herd moved between the two frames, so
 	# the gated one above naming `penning` and this one naming nothing is the whole claim that the line

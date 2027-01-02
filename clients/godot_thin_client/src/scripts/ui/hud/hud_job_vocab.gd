@@ -35,6 +35,22 @@ const OP_STORE_GOAL := "store_goal"
 const OP_BUILD := "build"
 const OP_CANCEL := "cancel"
 const OP_EXTEND := "extend_pen"
+## The ladder spinner's step, and the small row's `Build`, which opens the panel's `Build` side.
+const OP_RUNG := "rung"
+const OP_BUILD_PANEL := "build_panel"
+## A farm-only ground's build: the crop named, then the crew sent.
+const OP_FARM := "farm"
+## The panel's crop chooser.
+const CROPS_A_PAGE := 3
+const CROP_ART := 56.0
+const CROP_CELL_HEIGHT := 96.0
+const NO_CROP_YET := "No crop chosen yet"
+## The panel's crop before one is picked; `Sim picks` is a pick, and its species is empty.
+const NO_CROP_CHOSEN := "-"
+const BUILD_TO := "Build up to"
+const IMPROVE_TO := "Improve to"
+## A build with its animal, where two herds stand on the hex.
+const NAMED_BUILD := "%s (%s)"
 const OP_MOVE_CAMP := "move_camp"
 const OP_LEAVE_KILL := "leave_kill"
 const SECTION_WHO := "who"
@@ -504,6 +520,10 @@ const PARTS_HEIGHT := 142.0
 ## Where the row is too narrow for both spins side by side, `Take` stands over `From`, each one line with
 ## its label beside it.
 const STACKED_TAKE_TOP := 24.0
+## A thing's ladder spinner in the small row, from the row's top.
+const RUNG_PART_TOP := 22.0
+## The spinner's width in the small row, so a longer reason on its press moves nothing.
+const RUNG_PART_WIDTH := 180.0
 const STACKED_FROM_TOP := 72.0
 const PARTS_GAP := 36.0
 ## The parts stand this close before a picture shrinks or a part leaves.
@@ -598,6 +618,10 @@ const FOOT_HEIGHT := 92.0
 const FOOT_GO := Vector2(200, 72)
 const FOOT_GO_FONT := 32
 const FOOT_REASON_WIDTH := 520.0
+## Clear space between the foot's reason and `From`.
+const FOOT_WHY_GAP := 32.0
+## Said of ground nobody gathers on that a crop can be planted in.
+const FARM_ONLY := "Nobody can forage here. It can be farmed."
 const STOCK_STANDING := "%s of %s standing"
 const STOCK_HERE := "%s of %s here"
 const GO_REASON_WIDTH := 300.0

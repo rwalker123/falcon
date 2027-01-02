@@ -273,17 +273,19 @@ static func crop_rows(gathered: Dictionary, facts_only: bool) -> Array:
 		var taken := "" if goods.is_empty() else "%s %s" % [JobModel.goods_words(goods), J.A_TURN]
 		var words := (J.CANNOT_SOW if sown else J.CANNOT_TEND) if not can \
 			else J.NOTHING_YET if goods.is_empty() else taken
+		var one := "" if goods.is_empty() else JobModel.goods_words([goods[0]])
 		var ratio := float(entry_quote.get(RungQuotes.KEY_YIELD_RATIO, SourceForecast.FLORA_CROP_RATIO_NONE))
 		if can and not goods.is_empty() and ratio > SourceForecast.FLORA_CROP_RATIO_NONE:
 			words = J.CROP_AGAINST_WILD % [words, ratio]
 		rows.append({"name": String(entry.get("display_name", species)), "species": species,
-			"share": J.SHARE % int(entry.get("percent", 0)), "gives": words, "takes": taken, "quiet": not can,
+			"share": J.SHARE % int(entry.get("percent", 0)), "gives": words, "takes": taken, "quiet": not can, "one": one,
 			"price": price, "chosen": not declaring and species == String(f["species"]),
 			"enabled": can and not facts_only, "reason": "" if can else words,
 			"action": JobModel.action(J.OP_CROP_DECLARE if declaring else J.OP_CROP,
 				{"species": species, "verb": rung})})
 	if declaring and first != "":
 		rows.append({"name": HudWorkVocab.RUNG_CROP_SIM_PICKS_LABEL, "species": RungLadder.CROP_SIM_PICKS,
+			"one": "",
 			"share": "", "gives": J.SIM_PICKS_NAMED % first, "quiet": true, "price": "", "chosen": false,
 			"enabled": not facts_only, "reason": "",
 			"action": JobModel.action(J.OP_CROP_DECLARE, {"species": RungLadder.CROP_SIM_PICKS, "verb": rung})})

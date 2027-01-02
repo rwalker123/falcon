@@ -47,9 +47,10 @@ static func about(data: Dictionary) -> Dictionary:
 	if not rows.is_empty():
 		sections.append(_facts(J.SECTION_ABOUT, String(J.ABOUT_TITLES.get(kind, J.ABOUT_TITLES["land"])), rows))
 	var plants: Array = data.get("plants", [])
-	if not plants.is_empty():
+	var farm_only := bool(data.get("farm_only", false))
+	if not plants.is_empty() or farm_only:
 		sections.append({J.KIND: J.S_EATS, J.ID: J.SECTION_PLANTS, J.SIDE: SIDE_RIGHT, "title": J.ABOUT_PLANTS,
-			"words": "", "pens": plants, "key": ""})
+			"words": J.FARM_ONLY if farm_only else "", "pens": plants, "key": ""})
 	if not (data.get("units", []) as Array).is_empty():
 		sections.append(_facts(J.SECTION_UNITS, J.ABOUT_UNITS, data["units"]))
 	if not (data.get("here", []) as Array).is_empty():

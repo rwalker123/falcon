@@ -1169,9 +1169,9 @@ func _road_who_names() -> Array:
 	return (h._hud._jobs.facts().get("who", []) as Array).map(func(row: Dictionary) -> String:
 		return String(row["name"]))
 
+## The press that grades the road: on the panel behind the job's `Build`, a trail being wild.
 func _road_build_button() -> Button:
-	var section: Control = h._hud._jobs.view.section(HudJobVocab.S_IMPROVE)
-	return null if section == null else JobReadout.button(section, HudJobVocab.BUILD)
+	return JobReadout.improve_button(h._hud._jobs.view, "grade")
 
 ## The store's job over the picked hex, its big view up.
 func _open_store_job(tile_info: Dictionary) -> void:

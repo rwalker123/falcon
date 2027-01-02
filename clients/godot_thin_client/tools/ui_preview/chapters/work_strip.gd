@@ -880,12 +880,13 @@ func _part_built_press_path() -> void:
 				h._assert_hud("press path (undeclared): the job offers the farm as a Build",
 					rung != null and rung.text == JobVocab.BUILD)
 				if rung != null:
-					await _press_on(view, rung)
+					# A plant rung asks for its crop first; `Sim picks` is a pick.
+					await Job.pick_crop(view, RungLadder.CROP_SIM_PICKS)
+					await h._settle()
+					rung = Job.improve_button(view, SourceForecast.IMPROVEMENT_CULTIVATE)
+					if rung != null:
+						await _press_on(view, rung)
 					await h._save(FARM_FRAME_NAME)
-					# A plant rung asks for its crop next; `Sim picks` declares without choosing.
-					var picks := Job.plant_row(view, JobVocab.S_CROP, HudWorkVocab.RUNG_CROP_SIM_PICKS_LABEL)
-					if not picks.is_empty():
-						await _press_on(view, picks["button"])
 				h._assert_hud("press path (undeclared): ONE build order for the farm and no unqueue (%s / %s)" % [improvements.size(), unqueues.size()],
 					improvements.size() == 1 and unqueues.is_empty()
 					and String(improvements[0].get("improvement", "")) == SourceForecast.IMPROVEMENT_CULTIVATE)

@@ -326,10 +326,12 @@ func _press_verb(word: String) -> void:
 	await h._settle()
 
 
+## The road's next rung: the big view's `Improve` on a road built, the panel's `Build` on a trail.
 func _press_build() -> void:
-	var section: Control = h._hud._jobs.view.section(Job.S_IMPROVE)
-	var button := null if section == null else JobReadout.button(section, Job.BUILD)
-	h._assert_hud("the big view draws `Build`", button != null)
+	var button := JobReadout.improve_button(h._hud._jobs.view, "pave")
+	if button == null:
+		button = JobReadout.improve_button(h._hud._jobs.view, "grade")
+	h._assert_hud("the road's next rung has its press", button != null)
 	if button != null:
 		button.pressed.emit()
 	await h._settle()

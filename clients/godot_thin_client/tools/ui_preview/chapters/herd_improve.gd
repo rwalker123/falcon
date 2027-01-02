@@ -232,15 +232,13 @@ func run(harness) -> void:
 	var pastoral_row := JobReadout.improve_row(job,
 		_rung_name(SourceForecast.IMPROVEMENT_TAME, tamed_herd))
 	job = h._job_herd(tamed_herd)
-	h._assert_hud("a finished Tame renders the DONE state",
-		(pastoral_row.ends_with(JobVocab.DONE_WORD) or pastoral_row.ends_with(
-			" %s" % JobVocab.NOW_WORD))
+	h._assert_hud("a finished Tame is no longer a stop: the ladder starts above what stands",
+		pastoral_row == ""
 			and JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME) == null)
-	h._assert_hud("…and carries NO upkeep clause on its row",
-		pastoral_row != "" and not pastoral_row.contains(UPKEEP_NEEDLE))
+	h._assert_hud("…and the ladder says NO upkeep clause for it", not pastoral_row.contains(UPKEEP_NEEDLE))
 	var corral_press := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_CORRAL)
 	h._assert_hud("…with the next rung, Corral, OFFERED beneath it",
-		corral_press != null and corral_press.text == JobVocab.BUILD)
+		corral_press != null and corral_press.text == JobVocab.IMPROVE_GO)
 
 	# State 442-corral-done — the OTHER half of the pair, and **the two frames now MATCH.** The penned
 	# 🐄 label used to end `· N.NN fodder/turn upkeep` while the pastoral ◎ one did not, and that
@@ -258,13 +256,11 @@ func run(harness) -> void:
 	await h._save("improvement_done_penned")
 	var penned_row := JobReadout.improve_row(job,
 		_rung_name(SourceForecast.IMPROVEMENT_CORRAL, HerdFx.domesticated_herd_fixture()))
-	# The state is a word of its own in the row; a warning about the herd may stand after it.
-	h._assert_hud("a finished Corral renders the DONE state",
-		((" %s " % penned_row).contains(" %s " % JobVocab.DONE_WORD)
-			or (" %s " % penned_row).contains(" %s " % JobVocab.NOW_WORD))
+	h._assert_hud("a finished Corral is no longer a stop",
+		penned_row == ""
 			and JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_CORRAL) == null)
-	h._assert_hud("…and carries NO upkeep clause either — a pen bills the larder for nothing",
-		penned_row != "" and not penned_row.contains(UPKEEP_NEEDLE))
+	h._assert_hud("…and the ladder says NO upkeep clause for it either — a pen bills the larder for nothing",
+		not penned_row.contains(UPKEEP_NEEDLE))
 
 	# ---- THE BUILDING HERD: THE TAKE THE BUILD DOES **NOT** MOVE ---------------------------------
 	# **THE DIP IS RETIRED, AND THIS PAIR IS THE CLAIM THAT REPLACED IT**

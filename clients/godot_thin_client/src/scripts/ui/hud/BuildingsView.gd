@@ -27,6 +27,7 @@ var _fit: Dictionary = {}
 var _room := 0.0
 var _content: Control = null
 var _modal_menu_open := false
+var _crop_page := 0
 
 
 func _init() -> void:
@@ -39,6 +40,7 @@ func _init() -> void:
 ## A panel opened afresh keeps nothing of the last one.
 func forget() -> void:
 	_model = {}
+	_crop_page = 0
 
 
 func place(rect: Rect2, fit: Dictionary, room: float) -> void:
@@ -247,11 +249,25 @@ func _draw_detail(box: Rect2) -> void:
 	stack.tooltip_text = String(detail.get("tooltip", ""))
 	stack.mouse_filter = Control.MOUSE_FILTER_PASS
 	_content.add_child(stack)
-	var tall := clampf(box.size.y - J.DETAIL_REST, J.DETAIL_ART_LEAST, J.DETAIL_ART)
+	var rung: Dictionary = _model.get("rung", {})
+	var spun := not rung.is_empty() and not bool(detail.get("link", false))
+	# With crops to choose under it, the picture stands beside the spinner to leave them the height.
+	var crowded := spun and not (_model.get("crops", []) as Array).is_empty()
+	var tall := J.DETAIL_SMALL_ART if crowded \
+		else clampf(box.size.y - J.DETAIL_REST, J.DETAIL_ART_LEAST, J.DETAIL_ART)
 	var big := FormParts.picture(String(detail["art"]), tall)
 	big.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	stack.add_child(big)
-	if bool(detail.get("link", false)):
+	if crowded:
+		var head := FormParts.line(J.ROW_GAP)
+		head.add_child(big)
+		_draw_rung(head, rung)
+		stack.add_child(head)
+	else:
+		stack.add_child(big)
+	if spun:
+		if not crowded:
+			_draw_rung(stack, rung)
+	elif bool(detail.get("link", false)):
 		var name_link := LookStyle.link(String(detail["name"]), func() -> void: job_opened.emit(),
 			LookStyle.HEADING_SIZE)
 		name_link.name = "Name"
@@ -283,6 +299,7 @@ func _draw_detail(box: Rect2) -> void:
 		label.name = "Note"
 		_wrap(label, box.size.x)
 		stack.add_child(label)
+	_draw_crops(stack, box.size.x)
 	var keepers: Dictionary = detail.get("keepers", {})
 	if not keepers.is_empty():
 		var row := _beside(HudObjectVocab.STORE_CREW[0], J.DETAIL_PERSON_ART)
@@ -294,7 +311,9 @@ func _draw_detail(box: Rect2) -> void:
 			words.add_child(FormParts.words(String(keepers["short"])))
 		row.add_child(words)
 		stack.add_child(row)
-	_draw_next(stack, detail.get("next", {}), box.size.x)
+	var next: Dictionary = detail.get("next", {})
+	if not next.is_empty():
+		_draw_next(stack, next, rung, box.size.x)
 
 
 func _draw_materials(stack: Control, materials: Array) -> void:
@@ -313,21 +332,92 @@ func _draw_materials(stack: Control, materials: Array) -> void:
 	stack.add_child(row)
 
 
-func _draw_next(stack: Control, next: Dictionary, wide: float) -> void:
-	if next.is_empty():
-		return
+## The standing building's next rung: its picture, the spinner and what it costs.
+func _draw_next(stack: Control, next: Dictionary, rung: Dictionary, wide: float) -> void:
 	var row := _beside(String(next["art"]), J.DETAIL_SMALL_ART)
 	row.name = "Next"
 	row.tooltip_text = String(next.get("tooltip", ""))
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	var words := FormParts.stack(0.0)
-	words.add_child(FormParts.words(J.NEXT_WORD))
-	words.add_child(FormParts.words(String(next["name"]), LookStyle.Tone.INK, LookStyle.NAME_SIZE))
+	_draw_rung(words, rung)
 	var cost := FormParts.words(String(next["cost"]))
 	_wrap(cost, wide - J.DETAIL_SMALL_ART * 2.0)
 	words.add_child(cost)
 	row.add_child(words)
 	stack.add_child(row)
+
+
+func _draw_rung(stack: Control, rung: Dictionary) -> void:
+	var spinner := RungSpinner.new()
+	spinner.show_card(rung)
+	spinner.reported.connect(_press)
+	spinner.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	stack.add_child(spinner)
+
+
+## The plants a stop can commit, each its picture and one number, a page of them at a time.
+func _draw_crops(stack: Control, wide: float) -> void:
+	var crops: Array = _model.get("crops", [])
+	if crops.is_empty():
+		return
+	var pages := ceili(float(crops.size()) / J.CROPS_A_PAGE)
+	_crop_page = clampi(_crop_page, 0, pages - 1)
+	var row := FormParts.line(J.ROW_GAP * 2)
+	row.name = "Crops"
+	var cell := floorf((wide - J.ROW_GAP * 2 * (J.CROPS_A_PAGE - 1)) / J.CROPS_A_PAGE)
+	for crop: Dictionary in crops.slice(_crop_page * J.CROPS_A_PAGE, (_crop_page + 1) * J.CROPS_A_PAGE):
+		row.add_child(_crop_cell(crop, cell))
+	stack.add_child(row)
+	if pages < 2:
+		return
+	var previous := LookStyle.link(LookStyle.PREV_GLYPH, _turn_crops.bind(-1, pages), LookStyle.SIDE_SIZE)
+	var next := LookStyle.link(LookStyle.NEXT_GLYPH, _turn_crops.bind(1, pages), LookStyle.SIDE_SIZE)
+	previous.disabled = _crop_page == 0
+	next.disabled = _crop_page == pages - 1
+	for button: Button in [previous, next]:
+		button.custom_minimum_size = Vector2.ONE * LookStyle.HIT_HEIGHT
+		button.focus_mode = Control.FOCUS_NONE
+	var pager := FormParts.pager(previous, _crop_page, pages, next)
+	pager.name = "CropPages"
+	stack.add_child(pager)
+
+
+func _turn_crops(direction: int, pages: int) -> void:
+	_crop_page = clampi(_crop_page + direction, 0, pages - 1)
+	_draw_model.call_deferred()
+
+
+func _crop_cell(crop: Dictionary, wide: float) -> Button:
+	var button := Button.new()
+	for style in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+		button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
+	button.name = "Crop_%s" % String(crop["species"]).validate_node_name()
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.disabled = not bool(crop["enabled"])
+	button.tooltip_text = HudFormat.join_tooltip_lines([String(crop["name"]), String(crop["gives"]),
+		String(crop["price"])] as Array[String])
+	var stack := FormParts.stack(0.0)
+	stack.size = Vector2(wide, J.CROP_CELL_HEIGHT)
+	var picture := FormParts.picture(HudObjectVocab.plant(String(crop["species"])), J.CROP_ART)
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picture.modulate.a = 1.0 if bool(crop["enabled"]) else J.REFUSED_ALPHA
+	picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stack.add_child(picture)
+	var figure := FormParts.words(String(crop["one"]) if String(crop["one"]) != "" else String(crop["name"]),
+		LookStyle.Tone.INK if bool(crop["enabled"]) else LookStyle.Tone.QUIET, LookStyle.NOTE_SIZE)
+	figure.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stack.add_child(figure)
+	var line := ColorRect.new()
+	line.color = LookStyle.GOLD if String(crop["species"]) == String(_model.get("crop", J.NO_CROP_CHOSEN)) else Color.TRANSPARENT
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.custom_minimum_size = Vector2(wide, J.CHOSEN_LINE)
+	stack.add_child(line)
+	button.add_child(stack)
+	button.custom_minimum_size = Vector2(wide, J.CROP_CELL_HEIGHT)
+	var action := JobModel.action(J.OP_CROP, {"species": crop["species"]})
+	button.set_meta(ACTION_META, action)
+	button.pressed.connect(_press.bind(action))
+	return button
 
 
 func _draw_go(right: float, foot: float) -> void:
@@ -361,7 +451,7 @@ func _draw_go(right: float, foot: float) -> void:
 			link.set_meta(ACTION_META, fold["action"])
 			_content.add_child(link)
 			link.position = Vector2(part.position.x, foot - LookStyle.HIT_HEIGHT)
-		end = part.position.x - J.ROW_GAP * 2
+		end = part.position.x - J.FOOT_WHY_GAP
 	var said := String(go.get("said", ""))
 	if said == "":
 		return

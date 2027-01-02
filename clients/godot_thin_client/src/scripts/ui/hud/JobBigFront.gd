@@ -60,6 +60,9 @@ static func front(model: Dictionary, gathered: Dictionary, type: String) -> Dict
 		if ON_PAGE_ONE.has(kind) or (kind == J.S_CROP and picked):
 			continue
 		var copy := data.duplicate()
+		# A wild source has no ladder here: what can be built on it is on the buildings panel.
+		if kind == J.S_IMPROVE and bool(data.get("wild", false)):
+			continue
 		if kind == J.S_IMPROVE:
 			copy["rows"] = _warned(_pictured(data["rows"], facts, type), losses)
 		elif kind == J.S_TURNS:

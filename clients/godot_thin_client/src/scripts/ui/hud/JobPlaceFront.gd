@@ -157,7 +157,7 @@ static func _is_rung(row: Dictionary) -> bool:
 ## A standing store's ladder, while it has a rung besides the one pictured on page one.
 static func _add_ladder(grid: Array, sections: Dictionary, side: int) -> void:
 	var ladder: Dictionary = sections.get(J.S_IMPROVE, {})
-	if ladder.is_empty():
+	if ladder.is_empty() or bool(ladder.get("wild", false)):
 		return
 	var rows: Array = (ladder["rows"] as Array).filter(_is_rung)
 	if rows.all(func(row: Dictionary) -> bool: return bool(row.get("current", false))):
@@ -196,7 +196,7 @@ static func _road(model: Dictionary, gathered: Dictionary) -> Dictionary:
 		crew["warn"] = String(hands.get("note", ""))
 		crew["danger"] = hands.get("note_tone", LookStyle.Tone.INK) == LookStyle.Tone.DANGER
 		out["crew"] = crew
-	if not rows.is_empty():
+	if not rows.is_empty() and not bool(ladder.get("wild", false)):
 		(out["right"] as Array).append(ladder.merged({"rows": rows}, true))
 	if sections.has(J.S_WHO):
 		(out["right"] as Array).append(sections[J.S_WHO])
