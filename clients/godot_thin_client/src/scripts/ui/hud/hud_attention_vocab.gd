@@ -14,6 +14,8 @@ const ATTENTION_KIND_STARVING := "starving"
 const ATTENTION_KIND_LOSING_POPULATION := "losing_population"
 
 const ATTENTION_KIND_IDLE_WORKERS := "idle_workers"
+const IDLE_HANDS_LABEL_FORMAT := "%d hands free"
+const IDLE_HAND_LABEL_ONE := "1 hand free"
 
 const ATTENTION_KIND_AWAITING_ORDERS := "awaiting_orders"
 
@@ -189,7 +191,7 @@ const ATTENTION_GATHERING_LABEL := "A gathering"
 ## they went, and a second phrasing of one event is how two surfaces come to describe it differently.
 const ATTENTION_HANDOFF_DETAIL_CARRIED := "they are on its keeping now — the source's own sheet moves them"
 
-const ATTENTION_HANDOFF_DETAIL_FREED := "they are idle — the band's work board has them"
+const ATTENTION_HANDOFF_DETAIL_FREED := "they are idle — the band's list has them"
 
 ## **NON-LOCATING**, like the fork row: the event names its source in words but carries no
 ## coordinates, and parsing a tile out of a sentence to place a jump is a guess. The row reads
@@ -240,9 +242,9 @@ const ATTENTION_LEADER_CHIEF_LABEL_FORMAT := "%s has a chief"
 
 const ATTENTION_LEADER_COUNCIL_LABEL_FORMAT := "%s has an elders' council"
 
-const ATTENTION_LEADER_CHIEF_DETAIL_FORMAT := "Chief %s — see the Band tab"
+const ATTENTION_LEADER_CHIEF_DETAIL_FORMAT := "Chief %s — see the Band page"
 
-const ATTENTION_LEADER_COUNCIL_DETAIL_FORMAT := "%s speaks for them — Band tab"
+const ATTENTION_LEADER_COUNCIL_DETAIL_FORMAT := "%s speaks for them — Band page"
 
 ## The event kind this producer ingests, and the tokens its detail carries (`kind=chief name=Ash`;
 ## the council's kind token is `elder_council`). The name is everything after `name=` -- it may hold
@@ -275,11 +277,8 @@ const ATTENTION_HERD_THINNING_DETAIL_FORMAT := "down to %d%% — ease the hunt"
 
 const ATTENTION_HERD_COLLAPSING_DETAIL_FORMAT := "down to %d%% — dying out even if left alone"
 
-const ATTENTION_HERD_THINNING_MAX_ROWS := ATTENTION_AWAITING_MAX_ROWS
 
-const ATTENTION_HERD_THINNING_OVERFLOW_LABEL_FORMAT := "+%d more herds thinning"
 
-const ATTENTION_HERD_THINNING_OVERFLOW_DETAIL := "Jump to the next one"
 
 
 ## **THE OPENING LOADOUT IS STILL UNSPENT** (issue #629) — the turn-one outfitting window is open and
@@ -344,15 +343,12 @@ const ATTENTION_SEVERITY_WARN := "warn"
 # jump. The popover is positioned ABOVE the orb (`TurnOrb._position_popover`), so an unbounded list
 # would climb off the top of the screen and take the `Advance ▸` footer with it — hence a cap, past
 # which the remainder folds into a single overflow row that jumps to the first party beyond it.
-const ATTENTION_AWAITING_MAX_ROWS := 3
 
 # The under-kept-rung producer caps for THE SAME REASON and therefore at the same number — a mid-game
 # empire can hold a dozen improved patches, and the popover climbing off the top of the screen would
 # take the `Advance ▸` footer with it. A downward alias rather than a second literal 3: two constants
 # holding one number for one reason is how they drift apart.
-const ATTENTION_UNDER_KEPT_MAX_ROWS := ATTENTION_AWAITING_MAX_ROWS
 
-const ATTENTION_UNDER_KEPT_OVERFLOW_LABEL_FORMAT := "+%d more under-kept"
 
 ## **A STORE FALLING IN** with something of its own inside, which one of our bands in reach can still save. One row per store, soonest
 ## lost first, capped like the under-kept rows (the same off-screen-popover reason).
@@ -361,7 +357,6 @@ const ATTENTION_KIND_STORE_FALLING := "store_falling"
 ## or under this is raised on the orb.
 const STORE_FALLING_MAX_LIFE_LEFT := 0.5
 const STORE_LIFE_LEFT_KEY := "store_life_left"
-const STORE_FALLING_MAX_ROWS := ATTENTION_AWAITING_MAX_ROWS
 ## `Storage pit falling in`.
 const STORE_FALLING_LABEL_FORMAT := "%s falling in"
 ## `200 food inside · lost in 11 turns`. The countdown's lowest value is 1: the store is lost when the coming turn resolves.
@@ -372,14 +367,9 @@ const STORE_FALLING_LOST_FORMAT := "lost in %d turns"
 const STORE_FALLING_MANY_FORMAT := "%d goods inside"
 const STORE_FALLING_GOOD_FORMAT := "%d %s"
 const STORE_FALLING_GOODS_SEPARATOR := ", "
-const STORE_FALLING_OVERFLOW_LABEL_FORMAT := "+%d more falling in"
-const STORE_FALLING_OVERFLOW_DETAIL := "Jump to the next one"
 
-const ATTENTION_UNDER_KEPT_OVERFLOW_DETAIL := "Jump to the next one going feral"
 
-const ATTENTION_AWAITING_OVERFLOW_LABEL_FORMAT := "+%d more awaiting orders"
 
-const ATTENTION_AWAITING_OVERFLOW_DETAIL := "Jump to the next parked party"
 
 # The row's context line: "<mission> · <objective>" (the objective is the party's own
 # tile). Mission words come from HudExpeditionVocab.EXPEDITION_MISSION_LABELS, the demand
@@ -532,3 +522,24 @@ static func is_answered_camp_kind(kind: String) -> bool:
 
 static func answered_camp_surface(kind: String) -> String:
     return kind.trim_prefix(ATTENTION_KIND_ANSWERED_CAMP_PREFIX)
+
+## A row's herd, which holds its identity while it walks.
+const ATTENTION_HERD_ID := "herd_id"
+## What one band adds to a need that folds several.
+const ATTENTION_MEMBER := "member"
+const ATTENTION_KIND_LOW_MORALE := "low_morale"
+const LOW_MORALE_LABEL_FORMAT := "%s low on morale"
+const LOW_MORALE_DETAIL_FORMAT := "%d%% output"
+## A proposal block's short name, its food gain, what it folds with, and the band's free and working hands.
+const PROPOSAL_PHRASE_KEY := "phrase"
+const PROPOSAL_GAIN_KEY := "food_saved"
+const PROPOSAL_LIKE_KEY := "like"
+const PROPOSAL_FREE_KEY := "free"
+const PROPOSAL_HANDS_KEY := "hands"
+
+
+## Proposals alike in what they do and how far, whatever their sentence.
+static func like_of(proposal: Dictionary) -> String:
+    var verb := String(proposal.get("verb", ""))
+    var rung := String(proposal.get("rung", ""))
+    return "" if verb == "" and rung == "" else "%s:%s" % [verb, rung]

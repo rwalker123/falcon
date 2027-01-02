@@ -6,6 +6,7 @@ extends RefCounted
 ## close and its dropping on the next turn, plus the camp battle's new verdict wording for both sides of a `camp_taken` and
 ## the dock staying collapsed when a battle starts.
 
+const EventLog := preload("res://tools/ui_preview/event_log.gd")
 const EXPECTED_CHECKPOINTS := 50
 
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
@@ -242,19 +243,15 @@ func _dock_words(escape: Dictionary) -> void:
 	h.add_child(dock)
 	await h.get_tree().process_frame
 	dock.reset()
-	dock.set_expanded(true)
 	dock.ingest_events([escape, _row_at(TURN + 20, HudWarnVocab.KIND_SOURCE_HOLD_ENDED, OUR_PEOPLE,
 		"Soldiers of Faction 2 left tile (18, 12)", "status=left reason=recalled unit=6 source=tile:18,12 faction=2 against=0")])
 	await h._settle()
-	var texts: Array[String] = []
-	for label in dock.find_children("*", "Label", true, false):
-		if (label as Label).is_visible_in_tree():
-			texts.append((label as Label).text)
+	var texts := EventLog.words(dock)
 	h._assert_hud("dock: the army that got away reads '%s'" % "Snowreach war party fell back. No fight.",
 		texts.has("Snowreach war party fell back. No fight."))
 	h._assert_hud("dock: soldiers leaving a site are named by people, with no raw token beside it (%s)" % [texts],
-		texts.has("Soldiers of %s left tile (18, 12)" % RIVAL_NAME) and not texts.has("Left · Recalled"))
-	h._assert_hud("dock: that line links to the place", dock.find_children("PlaceLink", "Button", true, false).size() == 1)
+		texts.has("Soldiers of %s left the hex" % RIVAL_NAME) and not texts.has("Left · Recalled"))
+	h._assert_hud("dock: that line links to the place", EventLog.links(dock, EventLinks.PLACE).size() == 1)
 	dock.queue_free()
 	await h._settle()
 
@@ -264,11 +261,10 @@ func _dock_stays_collapsed() -> void:
 	h.add_child(dock)
 	await h.get_tree().process_frame
 	dock.reset()
-	dock.set_expanded(false)
 	dock.ingest_events([{"tick": TURN, "kind": "battle_started", "faction": 0, "label": "Marching forces meet in the open",
 		"detail": "battle=11 field=33,9 units=5,900", "seq": 9100}])
 	await h._settle()
-	h._assert_hud("battle started: the dock stays collapsed and records the row", not dock.is_expanded() and dock._events.size() == 1)
+	h._assert_hud("battle started: nothing opens and the row is recorded", not h._hud.is_listing_open() and dock._events.size() == 1)
 	dock.queue_free()
 	await h._settle()
 

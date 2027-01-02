@@ -10,6 +10,7 @@ extends RefCounted
 
 const EXPECTED_CHECKPOINTS := 196
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const FixtureHerd := preload("res://tools/ui_preview/fixtures_herd.gd")
@@ -182,7 +183,7 @@ func _orb() -> TurnOrb:
 
 
 func _ask_rows() -> Array:
-	return _orb()._entries.filter(func(e: Variant) -> bool:
+	return Probe.rows(h._hud).filter(func(e: Variant) -> bool:
 		return e is Dictionary and String(e.get("kind", "")) == HudAskVocab.ATTENTION_KIND)
 
 
@@ -327,7 +328,7 @@ func _every_kind() -> void:
 	_press(FIRST_ID + 4, "accept")
 	h._assert_hud("offer: Accept opens the answer sheet and puts the card aside",
 		not _stage().is_open(HudStageVocab.ask_surface(FIRST_ID + 4)))
-	h._assert_hud("offer: the row still holds the turn", h._hud.asks().holds(FIRST_ID + 4) and _orb().has_blocking_entry())
+	h._assert_hud("offer: the row still holds the turn", h._hud.asks().holds(FIRST_ID + 4) and Probe.blocks(h._hud))
 	_push([])
 	await h._settle()
 
@@ -340,16 +341,16 @@ func _hold_and_rows() -> void:
 	var rows := _ask_rows()
 	h._assert_hud("hold: one row per ask (%d)" % rows.size(), rows.size() == 1)
 	h._assert_hud("hold: with turns to go the row warns and does not block",
-		String(rows[0]["severity"]) == HudAttentionVocab.ATTENTION_SEVERITY_WARN and not _orb().has_blocking_entry())
+		String(rows[0]["severity"]) == HudAttentionVocab.ATTENTION_SEVERITY_WARN and not Probe.blocks(h._hud))
 	_push([_ask(FIRST_ID, "demand", {"turns_left": LAST_TURN})])
 	await h._settle()
 	rows = _ask_rows()
 	h._assert_hud("hold: on its last turn the row is critical and blocking",
 		String(rows[0]["severity"]) == HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL and bool(rows[0].get("blocking", false)))
-	h._assert_hud("hold: End Turn is held (the orb's advance is blocked: '%s')" % _orb()._advance_block_label(),
-		_orb().has_blocking_entry() and _orb()._advance_block_label() != "")
+	h._assert_hud("hold: End Turn is held (the orb reads '%s')" % h._hud.turn_orb.word(),
+		Probe.blocks(h._hud) and h._hud.turn_orb.word() == "Answer")
 	h._assert_hud("hold: the generic dealing row is gone, so there is exactly one row for the ask",
-		_orb()._entries.filter(func(e: Variant) -> bool:
+		Probe.rows(h._hud).filter(func(e: Variant) -> bool:
 			return String(e.get("kind", "")) == HudDealingsVocab.ATTENTION_KIND_DEALING).is_empty())
 	var two := [_ask(FIRST_ID, "demand"), _ask(FIRST_ID + 1, "peace", {"goods_sent": _empty_goods()})]
 	_push(two)
@@ -366,15 +367,12 @@ func _hold_and_rows() -> void:
 	_push(many)
 	await h._settle()
 	var capped := _ask_rows()
-	h._assert_hud("overflow: %d rows, the last standing for the rest (%d)" % [HudAskVocab.ATTENTION_MAX_ROWS + 1, capped.size()],
-		capped.size() == HudAskVocab.ATTENTION_MAX_ROWS + 1)
-	var overflow := capped.filter(func(e: Dictionary) -> bool:
-		return String(e["label"]) == HudAskVocab.ATTENTION_OVERFLOW_LABEL_FORMAT % 2)
-	h._assert_hud("overflow: it blocks because an ask it stands for does, and says how many",
-		overflow.size() == 1 and bool(overflow[0].get("blocking", false)))
+	h._assert_hud("many: one row each, none folded away (%d)" % capped.size(), capped.size() == many.size())
+	h._assert_hud("many: the one on its last turn blocks, alone",
+		capped.filter(func(e: Dictionary) -> bool: return bool(e.get("blocking", false))).size() == 1)
 	_push([])
 	await h._settle()
-	h._assert_hud("hold: with every ask answered nothing holds the turn", not _orb().has_blocking_entry() and _ask_rows().is_empty())
+	h._assert_hud("hold: with every ask answered nothing holds the turn", not Probe.blocks(h._hud) and _ask_rows().is_empty())
 
 
 # ---- put aside, brought back, with the Peoples tab open ------------------------------------------------------------------------
@@ -388,7 +386,7 @@ func _put_aside_and_back(panel: BandCityPanel) -> void:
 	_card(id).closed.emit()
 	await h._settle()
 	h._assert_hud("aside: the card is off the stage", not _stage().is_open(HudStageVocab.ask_surface(id)))
-	h._assert_hud("aside: its row still holds the turn", _orb().has_blocking_entry() and _ask_rows().size() == 1)
+	h._assert_hud("aside: its row still holds the turn", Probe.blocks(h._hud) and _ask_rows().size() == 1)
 	_push([dealing])
 	await h._settle()
 	h._assert_hud("aside: a later frame does not reopen it", not _stage().is_open(HudStageVocab.ask_surface(id)))
@@ -434,7 +432,7 @@ func _own_bands_stay_quiet() -> void:
 	await h._settle()
 	h._assert_hud("own bands: no card for an offer between our bands", not h._hud.asks().holds(FIRST_ID + 4) and _stage().is_empty())
 	h._assert_hud("own bands: the quiet Trade row stays and holds nothing",
-		not _orb().has_blocking_entry() and _orb()._entries.any(func(e: Variant) -> bool:
+		not Probe.blocks(h._hud) and Probe.rows(h._hud).any(func(e: Variant) -> bool:
 			return String(e.get("kind", "")) == HudDealingsVocab.ATTENTION_KIND_DEALING))
 	_push([])
 	await h._settle()
@@ -616,7 +614,7 @@ func _reply_words() -> void:
 
 
 func _answered_has_replies() -> bool:
-	return _orb()._answered.any(func(e: Variant) -> bool: return String(e.get("label", "")) == HudStageVocab.TITLE_REPLIES)
+	return Probe.answered(h._hud).any(func(e: Variant) -> bool: return String(e.get("label", "")) == HudStageVocab.TITLE_REPLIES)
 
 
 func _reply_timing() -> void:

@@ -3,6 +3,7 @@ extends RefCounted
 ## **ONE `Build` ON THE HEX, AND THE BUILDINGS PANEL**: the row's one item and its bundle, the panel's two
 ## sides, every press's command line against the one the job's own view sends, and the hex row's width.
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const Job_readouts := preload("res://tools/ui_preview/job_readouts.gd")
 const Fx := preload("res://tools/ui_preview/chapters/logistics_fetch.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
@@ -51,7 +52,7 @@ func run(harness) -> void:
 	await h._settle()
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._ensure_canvas()
-	h._hud.turn_orb._close_popover()
+	Probe.close(h._hud)
 	var on_focus := func(x: int, y: int) -> void: h._show_tile(_tile(x, y))
 	h._hud.alert_focus_requested.connect(on_focus)
 	_connect_commands()

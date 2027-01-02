@@ -85,7 +85,7 @@ func _init() -> void:
 	_band = ColorRect.new()
 	_band.name = "PaintingShade"
 	_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_band.material = _shade_material()
+	_band.material = shade_material()
 	add_child(_band)
 	_blocker = Control.new()
 	_blocker.name = "Blocker"
@@ -113,7 +113,7 @@ func _init() -> void:
 	_content.add_child(_close)
 
 
-static func _shade_material() -> ShaderMaterial:
+static func shade_material() -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = BAND_SHADER
 	var material := ShaderMaterial.new()
@@ -126,7 +126,7 @@ static func _shade_material() -> ShaderMaterial:
 	return material
 
 
-static func _fade_material(box: Vector2) -> ShaderMaterial:
+static func fade_material(box: Vector2) -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = FADE_SHADER
 	var material := ShaderMaterial.new()
@@ -379,7 +379,7 @@ func _frame_painting(picture: TextureRect, focus_y: float) -> void:
 	picture.size = V.PAINTING_SIZE * maxf(_art.size.x / V.PAINTING_SIZE.x, 1.0)
 	picture.position = Vector2(0.0, _art.size.y * 0.5 - picture.size.y * focus_y)
 	if picture.material == null:
-		picture.material = _fade_material(_art.size)
+		picture.material = fade_material(_art.size)
 	var material := picture.material as ShaderMaterial
 	# The fade is the box's, so it is read in the box's frame.
 	material.set_shader_parameter("pane_size", _art.size)

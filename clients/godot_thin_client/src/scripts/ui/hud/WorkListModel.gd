@@ -606,7 +606,7 @@ static func _aim(action: Action, bands: Array[Reads.Band], options: Options) -> 
 		action.bands.append(band.entity)
 
 
-static func _art_of(kind_id: String, places: Array[Reads.Place]) -> String:
+static func art_of(kind_id: String, places: Array[Reads.Place]) -> String:
 	match kind_id:
 		Reads.KIND_FARMS:
 			return HudObjectVocab.rung("plant", "farm")
@@ -636,7 +636,7 @@ static func _work_row(kind: Reads.Kind, bands: Array[Reads.Band], options: Optio
 	var works := Reads.work_count(kind.places)
 	var out := _new_row(kind.id, Section.WORK, _press_for(works, options), options)
 	out.name = kind_name(kind.id, options)
-	out.art = _art_of(kind.id, kind.places)
+	out.art = art_of(kind.id, kind.places)
 	out.quiet = _places_text(works)
 	out.figure = HudArmyVocab.grouped(kind.hands)
 	out.action.kind_id = kind.id
@@ -727,7 +727,7 @@ static func _order_row(sum: Reads.OrderSum, places: Array[Reads.Place], bands: A
 	var out := _new_row("order:" + sum.kind, Section.ORDERS,
 		Press.BANDS if options.group else Press.ORDER, options)
 	out.name = HudOrdersVocab.order_name(sum.kind)
-	out.art = _art_of(sum.kind, places) if sum.kind != HudOrdersVocab.KIND_FOOD else HudObjectVocab.GOODS_FOOD
+	out.art = art_of(sum.kind, places) if sum.kind != HudOrdersVocab.KIND_FOOD else HudObjectVocab.GOODS_FOOD
 	out.action.order_kind = sum.kind
 	out.action.places = places
 	_aim(out.action, bands, options)
@@ -894,7 +894,7 @@ static func _building_row(kind: Reads.Kind, bands: Array[Reads.Band], options: O
 	var works := Reads.work_count(kind.places)
 	var out := _new_row(kind.id, Section.BUILD, _press_for(works, options), options)
 	out.name = kind_name(kind.id, options)
-	out.art = _art_of(kind.id, kind.places)
+	out.art = art_of(kind.id, kind.places)
 	var only := kind.places[0]
 	out.quiet = V.OF_FORMAT % [figure_text(floorf(only.stored)), figure_text(only.capacity)] \
 		if works == 1 and only.capacity > 0.0 else _places_text(works)
@@ -918,7 +918,7 @@ static func _offer_row(id: String, places: Array[Reads.Place], bands: Array[Read
 	var out := _new_row(id + OFFER_ROW_SUFFIX if held else id, Section.BUILD,
 		Press.BANDS if options.group else Press.BUILD_OFFER, options)
 	out.name = kind_name(id, options)
-	out.art = _art_of(id, places)
+	out.art = art_of(id, places)
 	out.dim = true
 	out.quiet = V.NOT_BUILT_IN % counted(places.size(), options.group_noun) if options.group else V.NOT_BUILT
 	out.action.kind_id = id
@@ -946,7 +946,7 @@ static func _roads_row(kind: Reads.Kind, bands: Array[Reads.Band], options: Opti
 		press = Press.BANDS if count == 0 else _press_for(count, options)
 	var out := _new_row(Reads.KIND_ROADS, Section.BUILD, press, options)
 	out.name = kind_name(Reads.KIND_ROADS, options)
-	out.art = _art_of(Reads.KIND_ROADS, kind.places)
+	out.art = art_of(Reads.KIND_ROADS, kind.places)
 	if count == 0:
 		out.quiet = V.ROADS_UNSEEN
 	else:

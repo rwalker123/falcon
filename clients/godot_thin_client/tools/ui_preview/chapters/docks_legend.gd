@@ -8,9 +8,15 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 5
+const EXPECTED_CHECKPOINTS := 4
 
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
+
+const NeedsVocab := preload("res://src/scripts/ui/hud/hud_needs_vocab.gd")
+## A clock far past any pause.
+const FAR_LATER_MSEC := 1 << 40
+
 var h
 
 # Slice 1 reserved-dock probe: left-edge reservation width used to verify the HUD insets.
@@ -118,17 +124,20 @@ func run(harness) -> void:
 	NarrativeForkPanel.save_voice_register(FORK_REGISTER_MYTHIC)
 	var fork_advance_hits := [0]
 	var fork_advance_cb := func() -> void: fork_advance_hits[0] += 1
-	h._hud.turn_orb.advance_requested.connect(fork_advance_cb)
-	h._hud.turn_orb._on_face_pressed()
+	var needs := Probe.controller(h._hud)
+	needs.advance_requested.connect(fork_advance_cb)
+	# Past the pause that follows a change of word.
+	var was_now: Callable = needs.turn.now
+	needs.turn.now = func() -> int: return FAR_LATER_MSEC
+	h._hud.turn_orb.face_button().pressed.emit()
 	await h._settle()
-	var fork_footer: Button = h._turn_orb_advance_button()
-	h._assert_turn_orb("blocking fork: face click does not advance",
-		fork_advance_hits[0] == 0 and h._hud.turn_orb._popover_open)
-	h._assert_turn_orb("blocking fork: Advance is disabled",
-		fork_footer != null and fork_footer.disabled)
+	h._assert_turn_orb("blocking fork: a press on the orb does not advance, and it reads `Answer`",
+		fork_advance_hits[0] == 0 and h._hud.turn_orb.word() == NeedsVocab.WORD_ANSWER)
 	await h._save("turn_orb_fork_blocks")
-	h._hud.turn_orb.advance_requested.disconnect(fork_advance_cb)
-	h._hud.turn_orb.toggle_popover()
+	needs.turn.now = was_now
+	needs.advance_requested.disconnect(fork_advance_cb)
+	Probe.close(h._hud)
+	h._hud.close_listing()
 
 	# Leaves the dock cleared for the Telling chapter that follows.
 	# `clear_selection()` deliberately KEEPS the tile card (deselecting an occupant should not

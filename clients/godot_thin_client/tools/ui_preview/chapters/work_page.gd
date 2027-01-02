@@ -9,6 +9,7 @@ extends RefCounted
 ## The checkpoints this chapter owes the walk, as a floor.
 const EXPECTED_CHECKPOINTS := 53
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const WorkListCh := preload("res://tools/ui_preview/chapters/work_list.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -498,7 +499,7 @@ func _road_item() -> void:
 	_hex_roads = []
 
 
-## A `Needs you` row on the faction page opens that band at the place it names.
+## A need about ground let go opens its band at the place it names.
 func _needs_you() -> void:
 	var patches: Array = h._hud._band_labor.forage_patch_lookup().values().duplicate(true)
 	var slipping: Array = patches.duplicate(true)
@@ -510,7 +511,7 @@ func _needs_you() -> void:
 	var band: Dictionary = _world._band("Saltmarch", 1)
 	await _push(band)
 	h._hud._jobs.close()
-	var pressed: bool = await _press_need("Saltmarch")
+	var pressed: bool = await _press_need(HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_RUNG)
 	h._assert_hud("work page: a `Needs you` press opens the band at the place it names (%s)"
 			% h._hud._jobs.subject_key(),
 		pressed and h._hud._jobs.subject_key().begins_with("patch:%d,%d" % [WorkListCh.FARM.x, WorkListCh.FARM.y])
@@ -529,27 +530,19 @@ func _needs_you_herd() -> void:
 	var band: Dictionary = _world._band("Saltmarch", 1)
 	await _push(band)
 	h._hud._jobs.close()
-	await _press_need("Saltmarch")
+	await _press_need(HudAttentionVocab.ATTENTION_KIND_STARVING_PEN)
 	h._assert_hud("work page: a `Needs you` row about a herd opens that herd (%s)" % h._hud._jobs.subject_key(),
 		h._hud._jobs.subject_key().begins_with("herd:%s" % PEN_ID))
 	h._hud._band_labor.set_world_herds(herds)
 
 
-## Press the first `Needs you` row of the faction page that names `band_name`.
-func _press_need(band_name: String) -> bool:
-	h._hud._bandpanel.render_faction()
-	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
-	await h._settle()
+## Open the first need of `kind`, as its link in `Needs you` does.
+func _press_need(kind: String) -> bool:
 	var pressed := false
-	for node: Node in _panel.find_children("*", "Control", true, false):
-		if pressed or not node.has_meta(HudFactionWorkVocab.NEEDS_ROW_META) \
-				or not (node as Control).tooltip_text.contains(band_name):
-			continue
-		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
-		click.pressed = true
-		(node as Control).gui_input.emit(click)
-		pressed = true
+	for entry: Dictionary in Probe.entries(h._hud):
+		if not pressed and entry["need"] != null and entry["need"].kind == kind:
+			(entry["button"] as Button).pressed.emit()
+			pressed = true
 	await h._settle()
 	await h._settle()
 	return pressed

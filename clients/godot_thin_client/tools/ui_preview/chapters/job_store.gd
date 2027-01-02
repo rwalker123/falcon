@@ -10,6 +10,7 @@ extends RefCounted
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
 const EXPECTED_CHECKPOINTS := 108
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const Fx := preload("res://tools/ui_preview/chapters/logistics_fetch.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
@@ -42,7 +43,7 @@ func run(harness) -> void:
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._ensure_canvas()
 	# An orb popover left up would take the first press.
-	h._hud.turn_orb._close_popover()
+	Probe.close(h._hud)
 	_set_catalog(false)
 	var weights: Array = [{"id": "hide", "carry_weight": Fx.HIDE_WEIGHT}]
 	for good in _fx._twenty_goods():

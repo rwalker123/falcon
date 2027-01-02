@@ -11,6 +11,9 @@ const P = HudComposeVocab.BARE_FORECAST_PREFIX
 const FP = HudComposeVocab.FORAGE_FORECAST_PREFIX
 const HudJobVocabRef = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
+## Something else was picked on the map.
+signal picked_changed
+
 var view: LandPanel = null
 ## Set once both exist; a job draws through this panel.
 var jobs: JobController = null
@@ -49,6 +52,8 @@ var refresh_count := 0
 var place_count := 0
 var _queued := false
 var _facts: Dictionary = {}
+## What is picked, so a new pick is announced once.
+var _picked: Array = []
 ## The work groups the map last read (`LandPanel.work_groups_given`).
 var _work: Dictionary = {}
 
@@ -251,6 +256,12 @@ func refresh() -> void:
 			[V.LAYOUT_JOB, V.LAYOUT_CREW].has(String(_facts.get(V.LAYOUT, ""))),
 			String(_facts.get(V.LAYOUT, "")) == V.LAYOUT_CREW)
 		var tile := _selection.tile_info()
+		var picked := [tile.get("x", -1), tile.get("y", -1), _selection.subject(),
+			_selection.unit().get("entity", -1), _selection.herd().get("id", ""),
+			ArmyTree.occupant_key(_selection.army()), _selection.battle().get("id", 0)]
+		if picked != _picked:
+			_picked = picked
+			picked_changed.emit()
 		var sender := _bandpanel.verb_band()
 		if _drawer.reading:
 			_card_look.set_heading(String(_facts.get("heading", "")),
@@ -273,7 +284,7 @@ func _place() -> void:
 	# A width asked for in the middle of a refresh is laid out by that refresh.
 	if view == null or _sizing:
 		return
-	var shown := not _selection.tile_info().is_empty() and _layout.panel_drawn()
+	var shown := not _selection.tile_info().is_empty() and _layout.panel_drawn() and not _layout.need_open()
 	view.visible = shown
 	_sync_card()
 	if not shown:
@@ -294,7 +305,7 @@ func _place() -> void:
 ## The card stands in the layout's `sheet` rect, only while it is asked for.
 func _sync_card() -> void:
 	var form := (_drawer.reading or _drawer.verb_form_shown()) and not _selection.tile_info().is_empty()
-	var shown := form and _layout.panel_allowed()
+	var shown := form and _layout.panel_allowed() and not _layout.listing_open()
 	_tile_panel.visible = shown
 	_dock.visible = shown
 	_layout.set_card_shown(shown, form)

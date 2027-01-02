@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 124
+const EXPECTED_CHECKPOINTS := 125
 
 ## **THE BANDS' NAMES, ONE PER PRODUCER.** The sim sends every cohort a name (issue #615) and every
 ## attention row is composed from it, so a fixture without one renders `HudFormat`'s `Band #<id>` tell
@@ -29,6 +29,8 @@ const KnowledgeFx := preload("res://tools/ui_preview/fixtures_knowledge.gd")
 ## rung off its own flags through this, and re-stamps after any mutation of them.
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
 ## Shared node lookups, for the popover-row walk this chapter and `starting_loadout` both read.
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
+const NeedsVocab := preload("res://src/scripts/ui/hud/hud_needs_vocab.gd")
 const NodeQuery := preload("res://tools/ui_preview/node_query.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
@@ -139,12 +141,6 @@ const KNOWLEDGE_LEARNED_ROWS := 4
 # hand-typed copy of one of its outputs.
 const KNOWLEDGE_LEARNED_FORMAT_TOKEN := "%s"
 
-# The affordance a non-locating row that a panel branch answers must wear. It is `TurnOrb`'s own
-# literal — the orb composes it inline — so this is the one string here that is a transcription, and
-# it is the whole assertion: a knowledge kind missing from `ATTENTION_KINDS_WITH_A_PANEL` renders a
-# BLANK here, and a kind missing from `TurnOrbController`'s branch renders this and does nothing.
-const OPEN_AFFORDANCE := "Open ▸"
-
 ## GUARD: the orb's KNOWLEDGE half is producing nothing at all right now. Asked of the PRODUCER,
 ## not of the rendered rows, because it has to be answerable with the popover shut — which is the
 ## state most of this chapter's band claims are made in.
@@ -187,11 +183,9 @@ func _set_forage_patches(patches: Array) -> void:
 			ForageFx.floorify(p)
 	h._hud.update_forage_patches(patches)
 
-## The rendered reason rows of the open popover. **The walk itself lives in `node_query.gd`** — the
-## `starting_loadout` chapter reads the same rows for its own orb states, and a helper two chapters
-## need is a shared static rather than a copy in each.
+## The producers' rows, each with the need read from it.
 func _orb_rows() -> Array:
-	return NodeQuery.turn_orb_popover_rows(h._hud.turn_orb)
+	return Probe.entries(h._hud)
 
 ## The rendered row whose label is EXACTLY `label`, or `null`. Rows are found by the words the player
 ## reads, so a producer that fired with different text is a miss rather than a silent match.
@@ -213,74 +207,13 @@ func _contains_digit(text: String) -> bool:
 			return true
 	return false
 
-## A 4-digit turn — the widest the face has to hold, and the case a fixed font size would clip.
-const TURN_ORB_FOUR_DIGIT_TURN := 1200
-
-## The slice the frozen clock is stepped by when driving the orb's resolve animation. It IS the orb's
-## own per-frame clamp, and taking it from there is load-bearing rather than tidy: the orb caps how
-## much of the animation ONE call may advance, so a harness stepping in bigger slices would silently
-## advance less than it asked for and capture the wrong phase.
+## The slice the frozen clock is stepped by: the orb's own per-frame clamp.
 const TURN_ORB_ANIM_STEP_SEC := TurnOrb.RESOLVE_MAX_STEP_SEC
-
-## Enough steps for the WORST path — the fail-open timeout, then a full scatter and re-form — plus a
-## margin, so the cap only trips on an animation that genuinely cannot terminate.
-const TURN_ORB_RESOLVE_MAX_STEPS := int((TurnOrb.RESOLVE_TIMEOUT_SEC + TurnOrb.RESOLVE_SCATTER_SEC \
-	+ TurnOrb.RESOLVE_REFORM_SEC) / TURN_ORB_ANIM_STEP_SEC) * 2
-
-## Where in a revolution `turn_orb_resolving` is captured: far enough past the scatter that the digits
-## are unmistakably OFF their resting places and the sweep arc is unmistakably rotated.
+## Enough steps for a full scatter and re-form, with a margin.
+const TURN_ORB_RESOLVE_MAX_STEPS := int((TurnOrb.RESOLVE_SCATTER_SEC + TurnOrb.RESOLVE_REFORM_SEC)
+	/ TURN_ORB_ANIM_STEP_SEC) * 2
+## Where in a revolution the resolving frame is captured.
 const TURN_ORB_ORBIT_CAPTURE_FRACTION := 0.15
-
-## GUARD: the turn number on the orb face must BE the turn, be sized inside the declared band, and fit
-## the face's usable chord. Measured against the button's own font, exactly as `_turn_font_size` does —
-## the alternative (eyeballing turn 1200) is how a clipped number ships.
-func _assert_turn_face_fits(expected_turn: int) -> void:
-	var orb = h._hud.turn_orb
-	var face: Button = orb._face
-	var text := face.text
-	var size := face.get_theme_font_size("font_size")
-	var font := face.get_theme_font("font")
-	var budget: float = TurnOrb.FACE_DIAMETER * TurnOrb.TURN_TEXT_WIDTH_FRACTION
-	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, size).x
-	var ok := text == str(expected_turn) \
-		and size >= TurnOrb.TURN_FONT_SIZE_MIN and size <= TurnOrb.TURN_FONT_SIZE_MAX \
-		and width <= budget + 1.0
-	h._assert_turn_orb("turn %d on the face reads '%s' at %dpx, %.0f of %.0f wide" % [
-		expected_turn, text, size, width, budget], ok)
-
-## GUARD: the curved `TURN` word inside the face must not wrap around the circle, must not cross the
-## face's edge, and must draw exactly when there IS a number for it to label. Drawn pixels cannot be
-## asserted, so assert the ARITHMETIC — via the SAME `turn_word_metrics()` the draw reads, so this
-## cannot pass while the renderer computes something else.
-func _assert_turn_word_clears() -> void:
-	var orb = h._hud.turn_orb
-	var metrics: Dictionary = orb.turn_word_metrics()
-	var arc_angle: float = metrics["arc_angle"]
-	var outer_reach: float = float(metrics["radius"]) + float(metrics["glyph_height"])
-	var face_radius: float = TurnOrb.FACE_DIAMETER * 0.5
-	h._assert_turn_orb("curved '%s' spans %.0f° (ceiling %.0f°)" % [
-			TurnOrb.TURN_WORD, rad_to_deg(arc_angle), rad_to_deg(TurnOrb.TURN_WORD_MAX_ARC_ANGLE)],
-		arc_angle > 0.0 and arc_angle < TurnOrb.TURN_WORD_MAX_ARC_ANGLE)
-	h._assert_turn_orb("curved '%s' reaches %.1f of the face's %.1f radius" % [
-			TurnOrb.TURN_WORD, outer_reach, face_radius], outer_reach <= face_radius)
-	# THE VISIBILITY RULE CHANGED, so these two state the new one. Hovering used to swap the number out
-	# for the advance glyph and take the word with it; the number now NEVER leaves the face (the hint
-	# glyph carries the affordance instead), so hover must not hide the word...
-	var was_hovered: bool = orb._face_hovered
-	orb._set_face_hovered(true)
-	var shown_on_hover = orb._show_turn_word()
-	orb._set_face_hovered(was_hovered)
-	h._assert_turn_orb("curved '%s' stays while the face is hovered" % TurnOrb.TURN_WORD, shown_on_hover)
-	# ...and the ONE case where there is no number to label is the resolve animation, which scatters it
-	# onto the orbit ring. Driven through the REAL gate (a face click), then settled back.
-	var restore_turn: int = orb._turn
-	orb._on_face_pressed()
-	var hidden_while_scattered = not orb._show_turn_word()
-	h._assert_turn_orb("curved '%s' hides while the number is scattered" % TurnOrb.TURN_WORD,
-		hidden_while_scattered)
-	await _settle_turn_orb_resolve(restore_turn + 1)
-	h._hud.update_overlay(restore_turn, {})
-	await h._settle()
 
 ## Advance the orb's resolve animation by `seconds` of frozen-clock time, in slices the orb will
 ## actually honour. One big call would be clamped to `RESOLVE_MAX_STEP_SEC` and quietly under-advance.
@@ -288,7 +221,7 @@ func _step_turn_orb_anim(seconds: float) -> void:
 	var remaining: float = seconds
 	while remaining > 0.0:
 		var slice: float = minf(remaining, TURN_ORB_ANIM_STEP_SEC)
-		h._hud.turn_orb._advance_resolve_animation(slice)
+		h._hud.turn_orb.advance_animation(slice)
 		remaining -= slice
 
 ## Drive the turn orb out of its resolving gate the way a server answer does — a `set_turn` with a
@@ -306,7 +239,7 @@ func _settle_turn_orb_resolve(answer_turn: int) -> void:
 		if not orb.is_resolving():
 			await h._settle()
 			return
-		orb._advance_resolve_animation(TURN_ORB_ANIM_STEP_SEC)
+		orb.advance_animation(TURN_ORB_ANIM_STEP_SEC)
 		await h.get_tree().process_frame
 	# Through the harness's sink, not a bare `push_error`: the run's exit status is derived from the
 	# failure tally, so a FAIL printed around it would be a red run reporting success.
@@ -633,9 +566,9 @@ func _decline_events() -> Array:
 			"detail": "killed=1 wounded=0 band=%d species=Red Deer" % (DECLINE_HUNT_ENTITY + DECLINE_ID_OFFSET)},
 	]
 
-## The `losing population` row of this band on the orb the player has (`TurnOrb._entries`), or `{}`.
+## The `losing population` row of this band on the orb the player has (the rows handed over), or `{}`.
 func _decline_row_for(entity: int) -> Dictionary:
-	for item_variant in h._hud.turn_orb._entries:
+	for item_variant in Probe.rows(h._hud):
 		var item: Dictionary = item_variant
 		if String(item.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_LOSING_POPULATION \
 				and int(item.get("owner", -1)) == entity:
@@ -647,7 +580,7 @@ func _decline_detail_for(entity: int) -> String:
 
 func _decline_starving_rows_for(entity: int) -> int:
 	var count := 0
-	for item_variant in h._hud.turn_orb._entries:
+	for item_variant in Probe.rows(h._hud):
 		var item: Dictionary = item_variant
 		if String(item.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_STARVING and int(item.get("owner", -1)) == entity:
 			count += 1
@@ -679,144 +612,7 @@ func run(harness) -> void:
 	await h._settle()
 	_assert_knowledge_half_silent("the band states run with the knowledge producer silent")
 
-	# State 6 — turn orb, ALL-CLEAR: a player band with zero idle workers → empty
-	# attention registry → the orb calm-pulses (dashed cyan arc), the caption reads
-	# "Turn 42 · ▸ all clear", and no badge shows.
-	h._hud.clear_selection()
-	h._hud.update_overlay(42, {})
-	h._hud.update_band_alerts([
-		{"faction": 0, "entity": 501, "size": 40, "turns_of_food": 999.0, "activity": "forage",
-			"current_x": 30, "current_y": 20, "idle_workers": 0},
-	])
-	await h._settle()
-	await h._save("turn_orb_clear")
-
-	# State 6a-fit — THE TURN NUMBER IS ON THE FACE, and its type size is MEASURED, not tabled
-	# (`TurnOrb._turn_font_size`: step down from `TURN_FONT_SIZE_MAX` until the string fits
-	# `FACE_DIAMETER * TURN_TEXT_WIDTH_FRACTION`, floored at `TURN_FONT_SIZE_MIN`). Walk 1 → 47 → 999 →
-	# 1200 and assert, for each, that the rendered string is the number, that the chosen size is inside
-	# the declared band, and — the point of the fit — that it actually FITS the usable chord. A 4-digit
-	# turn is the case that would otherwise overflow the circle; `turn_orb_turn_4digit` is its frame.
-	for probe_turn in [1, 47, 999, TURN_ORB_FOUR_DIGIT_TURN]:
-		h._hud.update_overlay(probe_turn, {})
-		await h._settle()
-		_assert_turn_face_fits(probe_turn)
-	# The curved `TURN` word above the number rides the same face. Its geometry is number-independent, so
-	# one arithmetic check covers every probe; the 4-digit frame saved above is where the CLEARANCE between
-	# the word and the widest number is judged by eye, at true size.
-	await _assert_turn_word_clears()
-	await h._save("turn_orb_turn_4digit")
-	# Back to the state the following orb states describe.
-	h._hud.update_overlay(42, {})
-	await h._settle()
-
-	# State 6b — turn orb, EMPTY registry, orb-face CLICK: advancing must always be possible
-	# from the orb, so with nothing to triage the click ADVANCES the turn directly and opens NO
-	# popover (the old bug opened a tall blank box whose Advance affordance was pushed off-screen,
-	# trapping the player). Assert the emitted advance signal (the harness can't run a real turn)
-	# and that no popover opened. THE CLICK NOW ALSO RAISES THE RESOLVING GATE, so the saved frame
-	# shows the gate at t=0: a dimmed face, the number just beginning to break apart, and the ring's
-	# rotating sweep arc where the calm pulse was.
-	var advance_hits := [0]
-	var advance_cb := func() -> void: advance_hits[0] += 1
-	h._hud.turn_orb.advance_requested.connect(advance_cb)
-	h._hud.turn_orb._on_face_pressed()
-	await h._settle()
-	h._assert_turn_orb("empty click advances", advance_hits[0] == 1 and not h._hud.turn_orb._popover_open)
-	# THE BUG THE GATE EXISTS FOR, and the one thing a PNG can never show: mashing the face used to
-	# queue N advances while the server was still resolving turn 1. A second press must emit NOTHING.
-	h._hud.turn_orb._on_face_pressed()
-	await h._settle()
-	h._assert_turn_orb("a second click while resolving emits no advance",
-		advance_hits[0] == 1 and h._hud.turn_orb.is_resolving())
-	# The footer is the SECOND way to advance, so it wears the second block reason: `_advance_block_label`
-	# returns "Resolving…" here where a fork would make it "Answer first to advance". Opened
-	# programmatically (the face click is gated) and closed again, so the frame below is orb-only.
-	h._hud.turn_orb.open_popover()
-	await h._settle()
-	var resolving_footer: Button = h._turn_orb_advance_button()
-	h._assert_turn_orb("the popover's Advance wears the resolving reason and is disabled",
-		resolving_footer != null and resolving_footer.disabled
-		and resolving_footer.text == TurnOrb.ADVANCE_RESOLVING_LABEL)
-	h._hud.turn_orb.toggle_popover()
-	await h._settle()
-	await h._save("turn_orb_clear_click_advances")
-
-	# State 6b-resolving — THE IN-PROGRESS FRAME, mid-orbit on the very gate State 6b just raised:
-	# the old number has broken apart into evenly-spaced glyphs riding a ring inside the face, the
-	# ring itself carries a rotating sweep arc in the accent (NOT the calm pulse, which would say
-	# "nothing needs you" mid-turn), the face is dimmed and the `TURN` word is gone with the number.
-	# The clock is frozen, so the phase is STEPPED to a chosen point rather than raced.
-	_step_turn_orb_anim(TurnOrb.RESOLVE_SCATTER_SEC
-		+ TurnOrb.RESOLVE_ORBIT_PERIOD * TURN_ORB_ORBIT_CAPTURE_FRACTION)
-	await h._settle()
-	await h._save("turn_orb_resolving")
-
-	# Answer the turn the way the server does and let the re-form finish, so the gate is DOWN for the
-	# states below (6c clicks the face again and expects the popover) — then restore turn 42.
-	await _settle_turn_orb_resolve(43)
-	h._assert_turn_orb("the gate lifts once the re-formed number lands",
-		not h._hud.turn_orb.is_resolving() and h._hud.turn_orb._face.text == "43")
-	h._hud.update_overlay(42, {})
-	await h._settle()
-
-	# State 6c — turn orb, NON-EMPTY registry: the click opens the reasons popover, and the
-	# popover's `Advance ▸` footer button emits advance_requested (unchanged behavior). Seed one
-	# attention entry, open via the face click, then fire the footer button and assert the emit.
-	advance_hits[0] = 0
-	h._hud.update_band_alerts([
-		{"faction": 0, "entity": 511, "size": 40, "turns_of_food": 999.0, "activity": "forage",
-			"current_x": 30, "current_y": 20, "working_age": 5, "idle_workers": 5},
-	])
-	h._hud.turn_orb._on_face_pressed()
-	await h._settle()
-	var opened = h._hud.turn_orb._popover_open
-	var footer_btn: Button = h._turn_orb_advance_button()
-	var had_footer := footer_btn != null
-	if had_footer:
-		footer_btn.pressed.emit()   # frees the popover (advance closes it)
-	await h._settle()
-	h._assert_turn_orb("non-empty popover + footer advances",
-		opened and had_footer and advance_hits[0] == 1 and not h._hud.turn_orb._popover_open)
-	# The footer is the OTHER advance emitter, so it raises the same gate — lower it before anything
-	# below renders the orb, and put the turn back where the following states describe it.
-	await _settle_turn_orb_resolve(43)
-	h._hud.update_overlay(42, {})
-	await h._settle()
-	h._hud.turn_orb.advance_requested.disconnect(advance_cb)
-
-	# State 6d — THE HOVER HINT, both halves of it. The turn NUMBER never leaves the face, so the
-	# affordance is a small glyph BELOW it that appears on hover and names what the click will do —
-	# and the two clicks are different, so the two glyphs are different. Here the registry is still
-	# State 6c's (one idle-workers row), so hovering must show the up-caret `▴`: the reasons popover
-	# opens ABOVE the orb, and promising `‣‣` would promise an advance this click does not perform.
-	h._hud.turn_orb._set_face_hovered(true)
-	await h._settle()
-	h._assert_turn_orb("hovering a non-empty orb hints review, not advance",
-		h._hud.turn_orb._hint_glyph == TurnOrb.HINT_GLYPH_REVIEW and h._hud.turn_orb._face.text == "42")
-	await h._save("turn_orb_hint_review")
-
-	# ...and with an EMPTY registry the same hover shows `‣‣`, because THAT click does advance. The
-	# number stays on the face in both frames — that is the whole change.
-	h._hud.update_band_alerts([
-		{"faction": 0, "entity": 501, "size": 40, "turns_of_food": 999.0, "activity": "forage",
-			"current_x": 30, "current_y": 20, "idle_workers": 0},
-	])
-	await h._settle()
-	h._assert_turn_orb("hovering an all-clear orb hints advance",
-		h._hud.turn_orb._hint_glyph == TurnOrb.HINT_GLYPH_ADVANCE and h._hud.turn_orb._face.text == "42")
-	await h._save("turn_orb_hint_advance")
-
-	# ...and the same hover at the WIDEST number, which is the tight case for the stack: the face is
-	# 74px and now carries the curved `TURN`, a number and this hint. Turn 1200 steps the number down
-	# to 23px, so it is the frame where the hint has the MOST room below it; `turn_orb_hint_advance`
-	# above (turn 42, a 30px number) is the least. Both clearances are judged here, at true size.
-	h._hud.update_overlay(TURN_ORB_FOUR_DIGIT_TURN, {})
-	await h._settle()
-	await h._save("turn_orb_hint_4digit")
-	h._hud.update_overlay(42, {})
-	h._hud.turn_orb._set_face_hovered(false)
-	await h._settle()
+	await _orb_words()
 
 	# State 7 — turn orb, ALL THREE ATTENTION KINDS (the folded-in Alerts panel): a first
 	# snapshot seeds prior band sizes so "losing population" has a baseline, then the live
@@ -860,7 +656,7 @@ func run(harness) -> void:
 			"size": 60, "turns_of_food": 999.0, "activity": "forage",
 			"current_x": 12, "current_y": 9, "working_age": 4, "idle_workers": 4},
 	])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("turn_orb_attention")
 
@@ -871,7 +667,7 @@ func run(harness) -> void:
 	# objective tile; the 4th trips the ATTENTION_AWAITING_MAX_ROWS cap → an aggregate "+1 more awaiting
 	# orders" row). A non-awaiting (outbound) expedition proves only `awaiting` produces a row. The
 	# popover must still fit above the orb with its `Advance ▸` footer on-screen.
-	h._hud.turn_orb.set_attention([])   # drop State 7's registry so this frame is only these rows
+	Probe.set_rows(h._hud, [])   # drop State 7's registry so this frame is only these rows
 	h._hud.update_band_alerts([
 		{"faction": 0, "entity": 701, "band_id": 4701, "name": ORB_AWAITING_HOME_BAND_NAME,
 			"size": 60, "turns_of_food": 999.0, "activity": "forage",
@@ -892,7 +688,7 @@ func run(harness) -> void:
 			"expedition_mission": "scout", "expedition_phase": "outbound", "home_band_entity": 701,
 			"current_x": 33, "current_y": 30},
 	])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("turn_orb_awaiting_orders")
 
@@ -901,7 +697,7 @@ func run(harness) -> void:
 	# rows here ON PURPOSE, and they are NOT the same alert twice: the empty larder is one cause with
 	# two different losses — the PEOPLE are starving (critical, jumps to the band) and the HERD is
 	# starving (warn, jumps to the herd, where the fed fraction + feed cost are). Only one shouts.
-	h._hud.turn_orb.set_attention([])
+	Probe.set_rows(h._hud, [])
 	h._set_world_herds([HerdFx.starving_pen_herd_fixture()])
 	h._hud.update_band_alerts([
 		{"faction": 0, "entity": 801, "band_id": 4801, "name": ORB_PEN_KEEPER_BAND_NAME,
@@ -916,7 +712,7 @@ func run(harness) -> void:
 					"target_x": 66, "target_y": 10, "actual_yield": 0.84, "sustainable_yield": 0.84},
 			]},
 	])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("turn_orb_starving_pen")
 	# **THIS PRODUCER WAS DEAD, AND THE FRAME COULD NOT SAY SO** (issue #442). It found its pens by
@@ -929,7 +725,7 @@ func run(harness) -> void:
 		_orb_row_with(pen_rows, HudAttentionVocab.ATTENTION_PEN_LABEL_FORMAT % RED_DEER_LABEL) != null)
 	h._set_world_herds(HerdFx.world_herds_fixture())   # restore the shared world-herd list
 
-	h._hud.turn_orb.toggle_popover()   # close, so later states render without it
+	Probe.close(h._hud)   # close, so later states render without it
 
 	# State 7d — turn orb, THE UNDER-KEPT producers, both webs (issue #442; the TEST corrected against
 	# `docs/plan_standing_upkeep.md` §2.5). A source whose keeping the band's pool did not cover is a
@@ -953,8 +749,8 @@ func run(harness) -> void:
 	# — "is anybody foraging this patch" on the plant web, the hunt party against `upkeepWorkersNeeded`
 	# on the animal one — so the covered patch and the covered herd both alarmed while the short
 	# harvested patch stayed silent. Restore either test and one half of each pair fails.
-	h._hud.turn_orb.toggle_popover()
-	h._hud.turn_orb.set_attention([])
+	Probe.close(h._hud)
+	Probe.set_rows(h._hud, [])
 	_set_forage_patches(_neglect_patches_fixture())
 	h._set_world_herds([_under_kept_herd_fixture(), _kept_herd_fixture()])
 	h._hud.update_band_alerts([
@@ -977,7 +773,7 @@ func run(harness) -> void:
 					"target_x": 69, "target_y": 15, "actual_yield": 0.55, "sustainable_yield": 0.55},
 			]},
 	])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("turn_orb_under_kept")
 	var neglect_rows := _orb_rows()
@@ -1074,10 +870,10 @@ func run(harness) -> void:
 	var soon_at := neglect_rows.find(lapsing_soon)
 	h._assert_hud("…and the biting-now row sorts above the one still counting down",
 		now_at >= 0 and soon_at >= 0 and now_at < soon_at)
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	_set_forage_patches([])              # restore: no patches for the states below
 	h._set_world_herds(HerdFx.world_herds_fixture())   # restore the shared world-herd list
-	h._hud.turn_orb.set_attention([])
+	Probe.set_rows(h._hud, [])
 
 	await _assert_knowledge_producers(inherited_tracks)
 
@@ -1097,10 +893,10 @@ func run(harness) -> void:
 	# purpose, so the only thing that can raise `starving` is the SHORTFALL — the arm that was missing.
 	# The fed twin beside it (same band, no shortfall) must raise nothing, or the claim is about the
 	# band rather than the shortfall.
-	h._hud.turn_orb.set_attention([])
+	Probe.set_rows(h._hud, [])
 	h._hud.update_band_alerts([_hand_to_mouth_band(HAND_TO_MOUTH_ENTITY, HAND_TO_MOUTH_SHORTFALL),
 		_hand_to_mouth_band(HAND_TO_MOUTH_FED_ENTITY, 0.0)])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("turn_orb_hand_to_mouth")
 	var hungry_rows := _orb_rows()
@@ -1113,8 +909,8 @@ func run(harness) -> void:
 	h._assert_hud("a band that came short of its meal raises `starving`, naming the shortfall (%s)" % short_detail,
 		hungry != null and String(hungry.get("detail", "")) == short_detail)
 	h._assert_hud("…while its fed twin on the same runway raises nothing", not fed_starving)
-	h._hud.turn_orb.toggle_popover()
-	h._hud.turn_orb.set_attention([])
+	Probe.close(h._hud)
+	Probe.set_rows(h._hud, [])
 
 # ---- LEADER EMERGED (#859) ---------------------------------------------------------------------
 # A band gained a chief or an elders' council: the sim's `leader_emerged` command event, held for the
@@ -1167,14 +963,12 @@ func _leader_emerged_frame() -> void:
 		_leader_event(LEADER_TURN, 702, LEADER_CHIEF_BAND_ID, "chief", LEADER_CHIEF_NAME),
 		_leader_event(LEADER_TURN, 703, LEADER_COUNCIL_BAND_ID, "elder_council", LEADER_COUNCIL_NAME),
 	]
-	h._hud.turn_orb.set_attention([])
+	Probe.set_rows(h._hud, [])
 	h._hud.update_band_alerts(bands)
 	h._hud.ingest_command_events(ring)
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("turn_orb_leader_emerged")
-	h._assert_hud("star symbol — a leader-emerged row wears the `star` art",
-		preload("res://tools/ui_preview/node_query.gd").has_symbol_art(h._hud.popover_layer(), SymbolSprites.KEY_STAR))
 	var rows := _orb_rows()
 	for row in rows:
 		print("ui_preview: orb row  %s | %s" % [String(row["label"]), String(row["detail"])])
@@ -1182,12 +976,12 @@ func _leader_emerged_frame() -> void:
 	var council_label := HudAttentionVocab.ATTENTION_LEADER_COUNCIL_LABEL_FORMAT % LEADER_COUNCIL_BAND_NAME
 	var chief_row: Variant = _orb_row_with(rows, chief_label)
 	var council_row: Variant = _orb_row_with(rows, council_label)
-	h._assert_hud("a new chief raises `%s | Chief %s — see the Band tab`" % [chief_label, LEADER_CHIEF_NAME],
-		chief_row != null and String(chief_row["detail"]) == "Chief %s — see the Band tab" % LEADER_CHIEF_NAME)
-	h._assert_hud("a new council raises `%s | %s speaks for them — Band tab`"
+	h._assert_hud("a new chief raises `%s | Chief %s — see the Band page`" % [chief_label, LEADER_CHIEF_NAME],
+		chief_row != null and String(chief_row["detail"]) == "Chief %s — see the Band page" % LEADER_CHIEF_NAME)
+	h._assert_hud("a new council raises `%s | %s speaks for them — Band page`"
 		% [council_label, LEADER_COUNCIL_NAME],
 		council_row != null and String(council_row["detail"])
-			== "%s speaks for them — Band tab" % LEADER_COUNCIL_NAME)
+			== "%s speaks for them — Band page" % LEADER_COUNCIL_NAME)
 	h._assert_hud("a full ring's OLD-tick leader raises no row (%d rows, want %d)"
 		% [rows.size(), LEADER_ROWS_EXPECTED], rows.size() == LEADER_ROWS_EXPECTED)
 	# A full-ring RE-ingest (resync) and an old-tick-only ring add nothing.
@@ -1197,8 +991,8 @@ func _leader_emerged_frame() -> void:
 	var after_reingest := _leader_rows_in(bands).size()
 	h._assert_hud("…and a full-ring re-ingest adds no row (%d, want %d)"
 		% [after_reingest, LEADER_ROWS_EXPECTED], after_reingest == LEADER_ROWS_EXPECTED)
-	h._hud.turn_orb.toggle_popover()
-	h._hud.turn_orb.set_attention([])
+	Probe.close(h._hud)
+	Probe.set_rows(h._hud, [])
 	# RESTORE: advancing the turn drops the window, so no leader row leaks into later states.
 	h._hud._band_labor.set_turn(prior_turn)
 	h._hud.ingest_command_events([])
@@ -1262,7 +1056,7 @@ func _herd_thinning_frame() -> void:
 	# Straight to the HUD, NOT through `h._set_world_herds`: its `floorify` re-seeds the biomass of any
 	# herd standing below the harvest-floor peak, which is exactly the band these herds are staged in.
 	h._hud.update_herds(herds)
-	h._hud.turn_orb.set_attention([])
+	Probe.set_rows(h._hud, [])
 	var bands := [
 		_thinning_band(941, "Stonereach", [
 			_thinning_hunt(THINNING_DEER_ID, deer_tile), _thinning_hunt(THINNING_BOAR_ID, boar_tile),
@@ -1273,7 +1067,7 @@ func _herd_thinning_frame() -> void:
 			_thinning_hunt(THINNING_OX_ID, ox_tile, "corral")]),
 	]
 	h._hud.update_band_alerts(bands)
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("turn_orb_herd_thinning")
 	var rows := _orb_rows()
@@ -1303,8 +1097,8 @@ func _herd_thinning_frame() -> void:
 		and _orb_row_with(rows, HudAttentionVocab.ATTENTION_HERD_THINNING_LABEL_FORMAT % "Elk") == null
 		and _orb_row_with(rows, HudAttentionVocab.ATTENTION_HERD_THINNING_LABEL_FORMAT % "Moose") == null
 		and _orb_row_with(rows, HudAttentionVocab.ATTENTION_HERD_THINNING_LABEL_FORMAT % "Ox") == null)
-	h._hud.turn_orb.toggle_popover()
-	h._hud.turn_orb.set_attention([])
+	Probe.close(h._hud)
+	Probe.set_rows(h._hud, [])
 	h._set_world_herds(HerdFx.world_herds_fixture())   # restore the shared world-herd list
 
 ## The hand-to-mouth pair for the orb: one band short `shortfall` food this turn, one fed. Their
@@ -1370,7 +1164,7 @@ func _assert_gathering_row() -> void:
 	var prior_turn: int = h._hud._band_labor.current_turn()
 	# The opening frame: turn 1, event at tick 0.
 	_gathering_frame(GATHERING_OPENING_TURN, GATHERING_SEQ)
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	var opening_row: Variant = _orb_row_with(_orb_rows(), GATHERING_LABEL)
 	h._assert_hud("the opening frame's gathering is on the orb that same frame",
@@ -1382,11 +1176,11 @@ func _assert_gathering_row() -> void:
 	var row: Variant = _orb_row_with(_orb_rows(), GATHERING_LABEL)
 	h._assert_hud("a gathering raises an orb row naming the sim's own sentence, the frame it arrives",
 		row != null and String((row as Dictionary)["detail"]) == GATHERING_DETAIL)
-	h._assert_hud("the gathering row locates the band MET, not the player's own: Jump, tile %s"
-		% str(_gathering_target()),
-		row != null and String((row as Dictionary)["jump"]).contains("Jump")
-		and _gathering_target() == GATHERING_MET_TILE)
-	h._hud.turn_orb.toggle_popover()
+	h._assert_hud("the gathering row locates the band MET, not the player's own: tile %s"
+		% str(_gathering_target()), _gathering_target() == GATHERING_MET_TILE)
+	h._assert_hud("…and it is news, so All events tells it and it is no need",
+		row != null and (row as Dictionary)["need"] == null)
+	Probe.close(h._hud)
 	# A met band out of sight resolves through the connections section's remembered position.
 	h._hud.update_connections([{"subject_band_id": GATHERING_REMEMBERED_BAND,
 		"last_seen_x": GATHERING_REMEMBERED_TILE.x, "last_seen_y": GATHERING_REMEMBERED_TILE.y}])
@@ -1430,10 +1224,10 @@ func _assert_knowledge_producers(inherited_tracks: Dictionary) -> void:
 	# against that roster's idle workers. It moved `hunt_crew_herders` and `hunt_picker_ascending` into
 	# judging a crew stepper against a band this chapter had swapped underneath them.
 	#
-	# Clearing the CACHE also leaves the chapter tidier than it found it: `TurnOrb.set_attention([])`
+	# Clearing the CACHE also leaves the chapter tidier than it found it: `Probe.set_rows` with nothing
 	# only empties the NODE, so the under-kept block's four rows stayed in `_band_attention` and any
 	# later `_push_attention` would resurrect them.
-	h._hud.turn_orb.set_attention([])
+	Probe.set_rows(h._hud, [])
 	h._hud._turnorb.set_band_attention([])
 	# **THE TURN IS SHARED WALK STATE TOO.** This block drives turns of its own, and the chapters after
 	# it render whatever the walk is left on — `docks_legend`'s `reserved_dock` puts the orb FACE in a
@@ -1442,7 +1236,7 @@ func _assert_knowledge_producers(inherited_tracks: Dictionary) -> void:
 	# be handed on is the turn the chapter WOULD have ended on, not the one it started with.
 	var handed_on_turn: int = h._hud._band_labor.current_turn()
 	await _teach(KNOWLEDGE_TURN_LEARNED, KNOWLEDGE_TRACKS_TAUGHT)
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("turn_orb_knowledge")
 	var rows := _orb_rows()
@@ -1468,17 +1262,8 @@ func _assert_knowledge_producers(inherited_tracks: Dictionary) -> void:
 			% (HudAttentionVocab.ATTENTION_KNOWLEDGE_LEARNED_LABEL_FORMAT % String(
 				KnowledgeFx.label_for(KnowledgeFx.KNOWLEDGE_CULTIVATION))),
 		all_named)
-	# **THE ROW WEARS `Open ▸`, AND THAT IS A CLAIM ABOUT TWO LISTS AT ONCE** — the kind must be in
-	# `HudAttentionVocab.ATTENTION_KINDS_WITH_A_PANEL` (or the affordance is blank) and it must have a
-	# branch in `TurnOrbController._on_turn_orb_panel_requested` (or the affordance is a lie). Where the
-	# press LANDS is the panel's own state and is asserted in `chapters/knowledge_panel.gd`.
-	var every_row_opens := true
-	for row in rows:
-		if String(row["jump"]) != OPEN_AFFORDANCE:
-			every_row_opens = false
-	h._assert_hud("…and every knowledge row is non-locating, wearing `%s` rather than a jump"
-			% OPEN_AFFORDANCE,
-		every_row_opens)
+	h._assert_hud("…and a finished discovery is news, so no row of it is a need",
+		learned.all(func(row: Dictionary) -> bool: return row["need"] == null))
 	# **AND THE ORB SAYS NOTHING ABOUT THE UNSPENT BACKLOG — the retired second producer.** §5 asked for
 	# an aggregate `"N discoveries unspent"` row; it was built and cut, because a STANDING row never goes
 	# away and the orb never returns to its calm all-clear pulse. Asserted as an EXACT ROW COUNT over a
@@ -1498,7 +1283,7 @@ func _assert_knowledge_producers(inherited_tracks: Dictionary) -> void:
 	# of the claim above rather than a repeat of it: the orb goes ALL-CLEAR on a faction with a full
 	# backlog, which is the whole reason the backlog row was cut.
 	await _teach(KNOWLEDGE_TURN_NEXT, KNOWLEDGE_TRACKS_TAUGHT)
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	var next_rows := _orb_rows()
 	h._assert_hud("knowledge — the next turn teaches nothing, so no discovery is announced (got %d)"
@@ -1516,22 +1301,22 @@ func _assert_knowledge_producers(inherited_tracks: Dictionary) -> void:
 	# baseline and report whatever the inherited tracks hold that the taught four did not — a
 	# `Foddering learned` row landing on some later chapter's frame. The second push rolls the inherited
 	# set against itself and so reports nothing, whatever it happens to contain.
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	await _teach(handed_on_turn - 1, inherited_tracks)
 	await _teach(handed_on_turn, inherited_tracks)
 	_assert_knowledge_half_silent("the chapter hands on with the knowledge producer silent again")
-	h._hud.turn_orb.set_attention([])
+	Probe.set_rows(h._hud, [])
 
 	# State 7z — **A BAND THAT SHRANK RAISES THE ROW ONLY FOR A REAL CAUSE** (playtest 016: one elder died of old age and
 	# "Foxhollow losing population" fired with no reason). The events ride the frame AFTER the populations, as the shipped
 	# path does, so the reason is read off the orb the player has once both have landed.
 	var decline_turn_before: int = h._hud._band_labor.current_turn()
-	h._hud.turn_orb.set_attention([])
+	Probe.set_rows(h._hud, [])
 	h._hud.update_overlay(DECLINE_TURN, {})
 	h._hud.update_band_alerts(_decline_baseline_fixture())
 	h._hud.update_band_alerts(_decline_live_fixture())
 	h._hud.ingest_command_events(_decline_events())
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("turn_orb_decline_lethal_cold")
 	for quiet in [DECLINE_AGE_ENTITY, DECLINE_SCOUT_ENTITY, DECLINE_ENVOY_ENTITY, DECLINE_PARTY_ENTITY, DECLINE_MORALE_ENTITY]:
@@ -1559,8 +1344,8 @@ func _assert_knowledge_producers(inherited_tracks: Dictionary) -> void:
 		var row := _decline_row_for(entity)
 		no_empty_detail = no_empty_detail and (row.is_empty() or String(row.get("detail", "")) != "")
 	h._assert_hud("no losing-population row has an empty detail", no_empty_detail)
-	h._hud.turn_orb.toggle_popover()   # the orb's only close seam; leaves the walk as it found it
-	h._hud.turn_orb.set_attention([])
+	Probe.close(h._hud)   # the orb's only close seam; leaves the walk as it found it
+	Probe.set_rows(h._hud, [])
 	h._hud._band_labor.set_turn(decline_turn_before)
 	h._hud._attention.ingest_command_events([], decline_turn_before)
 	await _assert_gathering_row()
@@ -1598,9 +1383,14 @@ func _proposal_band(escalation: int, text: String, raises: Array, with_proposal:
 	return band
 
 ## Every button inside the open popover whose face is `face`.
+## A new turn, so a band answered last turn takes an answer again.
+func _new_turn() -> void:
+	h._hud.update_overlay(h._hud.turn_orb.turn_number() + 1, {})
+
+
 func _proposal_buttons(face: String) -> Array:
 	var found: Array = []
-	var stack: Array = [h._hud.turn_orb._popover]
+	var stack: Array = [Probe.view(h._hud)]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
 		if node is Button and (node as Button).text == face:
@@ -1611,26 +1401,30 @@ func _proposal_buttons(face: String) -> Array:
 func _chief_proposal_states() -> void:
 	for frame in PROPOSAL_FRAMES:
 		h._hud.update_band_alerts([_proposal_band(int(frame[1]), String(frame[2]), frame[3], true)])
-		h._hud.turn_orb.open_popover()
+		Probe.open(h._hud)
 		await h._settle()
 		h._assert_turn_orb("%s — the entry carries the sim's sentence as published" % String(frame[0]),
-			NodeQuery.has_label_containing(h._hud.turn_orb._popover, String(frame[2])))
+			NodeQuery.has_label_containing(Probe.view(h._hud), String(frame[2])))
 		h._assert_turn_orb("%s — Approve and Not now are on the entry" % String(frame[0]),
 			_proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).size() == 1
 				and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 1)
 		await h._save(String(frame[0]))
-		h._hud.turn_orb.toggle_popover()
+		Probe.close(h._hud)
 	# The two buttons send the sim's verbs, with the build key on Not now alone.
 	var lines: Array = []
 	var record := func(p: Dictionary) -> void:
 		lines.append(String(MAIN_SCRIPT.format_chief_proposal(p).get("line", "")))
 	h._hud.chief_proposal_requested.connect(record)
 	h._hud.update_band_alerts([_proposal_band(0, PROPOSAL_TEXT_NOTICE, [], true)])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	(_proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL)[0] as Button).pressed.emit()
 	await h._settle()
-	h._hud.turn_orb.open_popover()
+	h._assert_turn_orb("one approval a band a turn: the approved offer keeps neither button",
+		_proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).is_empty()
+			and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).is_empty())
+	# The next turn takes an answer again.
+	h._hud.update_overlay(h._hud.turn_orb.turn_number() + 1, {})
 	await h._settle()
 	(_proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL)[0] as Button).pressed.emit()
 	h._hud.chief_proposal_requested.disconnect(record)
@@ -1640,13 +1434,13 @@ func _chief_proposal_states() -> void:
 			"defer_proposal 0 %d %s" % [PROPOSAL_BAND_ID, PROPOSAL_BUILD_KEY]])
 	# No proposal: the entry is exactly the old one, with neither button.
 	h._hud.update_band_alerts([_proposal_band(0, "", [], false)])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	h._assert_turn_orb("no proposal — the idle entry carries no Approve / Not now",
 		_proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).is_empty()
 			and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).is_empty())
-	h._hud.turn_orb.toggle_popover()
-	h._hud.turn_orb.set_attention([])
+	Probe.close(h._hud)
+	Probe.set_rows(h._hud, [])
 	await _food_falling_state()
 	await _low_yield_state()
 
@@ -1656,21 +1450,22 @@ const FALLING_TEXT := "Food falling · Orrin proposes: dig a storage pit (0.4 fo
 const FALLING_NO_IDLE_HANDS := 0
 
 func _food_falling_state() -> void:
+	_new_turn()
 	var band := _proposal_band(0, FALLING_TEXT, [], true)
 	band["idle_workers"] = FALLING_NO_IDLE_HANDS
 	band["chief_proposals"][0]["trigger"] = HudAttentionVocab.PROPOSAL_TRIGGER_FOOD_FALLING
 	h._hud.update_band_alerts([band])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	h._assert_turn_orb("food falling — its own entry names the band and carries the sim's sentence",
-		NodeQuery.has_label_containing(h._hud.turn_orb._popover, "food falling")
-			and NodeQuery.has_label_containing(h._hud.turn_orb._popover, FALLING_TEXT))
+		NodeQuery.has_label_containing(Probe.view(h._hud), "food falling")
+			and NodeQuery.has_label_containing(Probe.view(h._hud), FALLING_TEXT))
 	h._assert_turn_orb("food falling — Approve and Not now are on the entry",
 		_proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).size() == 1
 			and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 1)
 	await h._save("chief_proposal_food_falling")
-	h._hud.turn_orb.toggle_popover()
-	h._hud.turn_orb.set_attention([])
+	Probe.close(h._hud)
+	Probe.set_rows(h._hud, [])
 
 
 # ---- THE LOW-YIELD PROPOSAL: NEW GROUND, NO IDLE HANDS, SO ITS OWN ENTRY ---------------------------
@@ -1692,6 +1487,7 @@ func _proposal_rows(band: Dictionary) -> Array:
 	return rows
 
 func _low_yield_state() -> void:
+	_new_turn()
 	var band := _low_yield_band(FALLING_NO_IDLE_HANDS)
 	var rows := _proposal_rows(band)
 	var row: Dictionary = rows[0] if rows.size() == 1 else {}
@@ -1703,11 +1499,11 @@ func _low_yield_state() -> void:
 		String(row.get("label", "")) == HudAttentionVocab.ATTENTION_LOW_YIELD_LABEL_FORMAT % HudFormat.band_name(band)
 			and String(row.get("detail", "")) == HudAttentionVocab.ATTENTION_LOW_YIELD_DETAIL)
 	h._hud.update_band_alerts([band])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	h._assert_turn_orb("low yield — the popover names the band and carries the sim's sentence",
-		NodeQuery.has_label_containing(h._hud.turn_orb._popover, "hands wasted")
-			and NodeQuery.has_label_containing(h._hud.turn_orb._popover, LOW_YIELD_TEXT))
+		NodeQuery.has_label_containing(Probe.view(h._hud), "hands wasted")
+			and NodeQuery.has_label_containing(Probe.view(h._hud), LOW_YIELD_TEXT))
 	h._assert_turn_orb("low yield — Approve and Not now are on the entry",
 		_proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).size() == 1
 			and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 1)
@@ -1722,8 +1518,8 @@ func _low_yield_state() -> void:
 	h._assert_turn_orb("low yield — Approve sends `approve_proposal 0 %d` (got %s)"
 			% [PROPOSAL_BAND_ID, str(lines)],
 		lines == ["approve_proposal 0 %d" % PROPOSAL_BAND_ID])
-	h._hud.turn_orb.toggle_popover()
-	h._hud.turn_orb.set_attention([])
+	Probe.close(h._hud)
+	Probe.set_rows(h._hud, [])
 	# With idle hands the idle row carries the proposal and no low_yield row is built.
 	var idle_rows := _proposal_rows(_low_yield_band(PROPOSAL_IDLE_HANDS))
 	h._assert_turn_orb("low yield with idle hands — only the idle row carries the proposal",
@@ -1745,6 +1541,7 @@ func _spoiling_band(idle: int) -> Dictionary:
 	return band
 
 func _spoiling_state() -> void:
+	_new_turn()
 	var band := _spoiling_band(FALLING_NO_IDLE_HANDS)
 	var rows := _proposal_rows(band)
 	var row: Dictionary = rows[0] if rows.size() == 1 else {}
@@ -1756,17 +1553,17 @@ func _spoiling_state() -> void:
 		String(row.get("label", "")) == HudAttentionVocab.ATTENTION_SPOILING_LABEL_FORMAT % HudFormat.band_name(band)
 			and String(row.get("detail", "")) == HudAttentionVocab.ATTENTION_SPOILING_DETAIL)
 	h._hud.update_band_alerts([band])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	h._assert_turn_orb("spoiling — the popover names the band and carries the sim's sentence",
-		NodeQuery.has_label_containing(h._hud.turn_orb._popover, "food spoiling")
-			and NodeQuery.has_label_containing(h._hud.turn_orb._popover, SPOILING_TEXT))
+		NodeQuery.has_label_containing(Probe.view(h._hud), "food spoiling")
+			and NodeQuery.has_label_containing(Probe.view(h._hud), SPOILING_TEXT))
 	h._assert_turn_orb("spoiling — Approve and Not now are on the entry",
 		_proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).size() == 1
 			and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 1)
 	await h._save("chief_proposal_spoiling")
-	h._hud.turn_orb.toggle_popover()
-	h._hud.turn_orb.set_attention([])
+	Probe.close(h._hud)
+	Probe.set_rows(h._hud, [])
 	var idle_rows := _proposal_rows(_spoiling_band(PROPOSAL_IDLE_HANDS))
 	h._assert_turn_orb("spoiling with idle hands — only the idle row carries the proposal",
 		idle_rows.size() == 1
@@ -1777,6 +1574,9 @@ func _spoiling_state() -> void:
 const LAND_BUILD_KEY := "land_shortfall"
 const LAND_FEEDABLE := 18
 const LAND_MOUTHS := 30
+## Part of each need's title: the warning's and the build offer's.
+const LAND_TITLE_PART := "land is short"
+const LAND_OFFER_PART := "hands free"
 const LAND_HEADLINE := "Our land can't feed us all — it feeds about 18 of our 30."
 
 ## A band with a build offer first and the land warning behind it, as the wire publishes them.
@@ -1789,40 +1589,245 @@ func _land_band(with_offer: bool) -> Dictionary:
 	return band
 
 func _land_shortfall_state() -> void:
+	_new_turn()
 	var band := _land_band(true)
 	h._hud.update_band_alerts([band])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
-	var pop = h._hud.turn_orb._popover
-	h._assert_turn_orb("land warning — headline and suggestion are on the orb",
-		NodeQuery.has_label_containing(pop, LAND_HEADLINE)
-			and NodeQuery.has_label_containing(pop, HudAttentionVocab.LAND_ADVICE_SUGGESTION))
-	h._assert_turn_orb("land warning — the build offer beside it keeps its sentence and its Approve",
-		NodeQuery.has_label_containing(pop, PROPOSAL_TEXT_IDLE)
-			and _proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).size() == 1)
-	h._assert_turn_orb("land warning — two Not now buttons (offer + advice), only ONE Approve",
-		_proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 2)
-	await h._save("chief_land_warning")
 	var lines: Array = []
 	var record := func(p: Dictionary) -> void:
 		lines.append(String(MAIN_SCRIPT.format_chief_proposal(p).get("line", "")))
 	h._hud.chief_proposal_requested.connect(record)
-	for not_now in _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL):
-		(not_now as Button).pressed.emit()
+	Probe.choose(h._hud, LAND_TITLE_PART)
+	await h._settle()
+	var pop = Probe.view(h._hud)
+	h._assert_turn_orb("land warning — headline and suggestion are in the view, Not now and no Approve",
+		NodeQuery.has_label_containing(pop, LAND_HEADLINE)
+			and NodeQuery.has_label_containing(pop, HudAttentionVocab.LAND_ADVICE_SUGGESTION)
+			and _proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).is_empty()
+			and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 1)
+	await h._save("chief_land_warning")
+	(_proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL)[0] as Button).pressed.emit()
+	_new_turn()
+	Probe.choose(h._hud, LAND_OFFER_PART)
+	await h._settle()
+	h._assert_turn_orb("land warning — the build offer beside it keeps its sentence and its Approve",
+		NodeQuery.has_label_containing(pop, PROPOSAL_TEXT_IDLE)
+			and _proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).size() == 1
+			and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 1)
+	(_proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL)[0] as Button).pressed.emit()
 	h._hud.chief_proposal_requested.disconnect(record)
 	h._assert_turn_orb("land warning — one Not now sends `defer_proposal 0 %d land_shortfall`, the other the offer's key (got %s)"
 		% [PROPOSAL_BAND_ID, str(lines)],
-		lines.has("defer_proposal 0 %d %s" % [PROPOSAL_BAND_ID, LAND_BUILD_KEY])
-			and lines.has("defer_proposal 0 %d %s" % [PROPOSAL_BAND_ID, PROPOSAL_BUILD_KEY]))
-	h._hud.turn_orb.toggle_popover()
-	h._hud.turn_orb.set_attention([])
+		lines == ["defer_proposal 0 %d %s" % [PROPOSAL_BAND_ID, LAND_BUILD_KEY],
+			"defer_proposal 0 %d %s" % [PROPOSAL_BAND_ID, PROPOSAL_BUILD_KEY]])
+	Probe.close(h._hud)
+	Probe.set_rows(h._hud, [])
 	# Warning alone (no offer): its own entry, nothing to approve.
+	_new_turn()
 	h._hud.update_band_alerts([_land_band(false)])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	h._assert_turn_orb("land warning alone — no Approve anywhere",
 		_proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).is_empty()
 			and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 1)
 	await h._save("chief_land_warning_alone")
-	h._hud.turn_orb.toggle_popover()
-	h._hud.turn_orb.set_attention([])
+	Probe.close(h._hud)
+	Probe.set_rows(h._hud, [])
+
+# ---- the orb's one word: what a press does ------------------------------------------------------------
+
+const ORB_TURN := 40
+## Longer than the pause after a change, and than the wait for a turn never answered.
+const ORB_PAUSED_MSEC := 600
+const ORB_NEVER_ANSWERED_SEC := 9.0
+const ORB_FIGHT_BAND := 7
+const ORB_FIGHT_WORDS := "Ending the turn starts a fight"
+
+var _clock := [0]
+var _advances := [0]
+var _asked: Array = []
+
+
+func _orb_word() -> String:
+	return h._hud.turn_orb.word()
+
+
+func _orb_press() -> void:
+	h._hud.turn_orb.face_button().pressed.emit()
+
+
+func _pass_pause() -> void:
+	_clock[0] += ORB_PAUSED_MSEC
+
+
+func _need_row(kind: String, label: String, extra: Dictionary = {}) -> Dictionary:
+	var row := {"kind": kind, "label": label, "detail": "", "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+		"x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING}
+	row.merge(extra, true)
+	return row
+
+
+func _question_row() -> Dictionary:
+	return _need_row(HudAttentionVocab.ATTENTION_KIND_DECISION, "A question at the fire",
+		{"blocking": true, HudAttentionVocab.ATTENTION_PANEL_SUBJECT: 3})
+
+
+func _danger_row() -> Dictionary:
+	return _need_row(HudAttentionVocab.ATTENTION_KIND_STARVING, "Ashfell starving",
+		{"severity": HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL, "x": 3, "y": 4, "owner": 12})
+
+
+func _orb_turn(turn: int) -> void:
+	h._hud.update_overlay(turn, {})
+	await _settle_turn_orb_resolve(turn)
+
+
+## The turn in flight is answered and the number has landed.
+func _answer_turn(turn: int) -> void:
+	await _settle_turn_orb_resolve(turn)
+	_pass_pause()
+
+
+func _orb_words() -> void:
+	var needs := Probe.controller(h._hud)
+	var was_now: Callable = needs.turn.now
+	var was_seated: Callable = needs.turn.others_seated
+	_clock[0] = Time.get_ticks_msec()
+	needs.turn.now = func() -> int: return _clock[0]
+	needs.turn.others_seated = func() -> bool: return false
+	var advance := func() -> void: _advances[0] += 1
+	needs.advance_requested.connect(advance)
+	var card := func(band_id: int) -> void: _asked.append(band_id)
+	needs.battle_card_requested.connect(card)
+	h._hud.clear_selection()
+	h._hud.update_overlay(ORB_TURN, {})
+	Probe.set_rows(h._hud, [])
+	_pass_pause()
+	await h._settle()
+	var orb = h._hud.turn_orb
+	h._assert_turn_orb("nothing waiting: `End turn`, lit, no line and no arrows",
+		_orb_word() == NeedsVocab.WORD_END and orb.glow() == TurnOrb.Glow.LIT
+		and not orb.line_button().visible and orb.turn_number() == ORB_TURN)
+	await h._save("turn_orb_end")
+
+	_orb_press()
+	await h._settle()
+	h._assert_turn_orb("one press ends the turn", _advances[0] == 1)
+	h._assert_turn_orb("…and it reads `Waiting`, its embers cold",
+		_orb_word() == NeedsVocab.WORD_WAITING and orb.glow() == TurnOrb.Glow.COLD and orb.is_resolving())
+	_pass_pause()
+	_orb_press()
+	h._assert_turn_orb("a second press while waiting sends nothing", _advances[0] == 1)
+	_step_turn_orb_anim(TurnOrb.RESOLVE_SCATTER_SEC
+		+ TurnOrb.RESOLVE_ORBIT_PERIOD * TURN_ORB_ORBIT_CAPTURE_FRACTION)
+	await h._settle()
+	await h._save("turn_orb_resolving")
+	await _answer_turn(ORB_TURN + 1)
+	h._assert_turn_orb("the next turn brings `End turn` back",
+		_orb_word() == NeedsVocab.WORD_END and not orb.is_resolving() and orb.turn_number() == ORB_TURN + 1)
+
+	# A question arrives between two presses.
+	Probe.set_rows(h._hud, [_question_row()])
+	_orb_press()
+	h._assert_turn_orb("a question that arrives under the pointer reads `Answer`, and that press does nothing",
+		_orb_word() == NeedsVocab.WORD_ANSWER and _advances[0] == 1)
+	_pass_pause()
+	var opened: Array = []
+	var open := func(kind: String, subject: int) -> void: opened.append([kind, subject])
+	needs.panel_requested.connect(open)
+	_orb_press()
+	await h._settle()
+	h._assert_turn_orb("`Answer` opens the question and ends nothing (%s)" % str(opened),
+		opened == [[HudAttentionVocab.ATTENTION_KIND_DECISION, 3]] and _advances[0] == 1)
+	Probe.open(h._hud)
+	Probe.close(h._hud)
+	_pass_pause()
+	h._assert_turn_orb("shutting every view leaves the question blocking", _orb_word() == NeedsVocab.WORD_ANSWER)
+	await h._save("turn_orb_answer")
+	needs.panel_requested.disconnect(open)
+	Probe.set_rows(h._hud, [])
+	_orb_press()
+	h._assert_turn_orb("answered: the press that follows at once does not end the turn",
+		_orb_word() == NeedsVocab.WORD_END and _advances[0] == 1)
+
+	# Danger: new, looked at, still there, gone and back.
+	_pass_pause()
+	Probe.set_rows(h._hud, [_danger_row()])
+	_pass_pause()
+	h._assert_turn_orb("a new danger reads `Look`, red, and is named beside the orb in red",
+		_orb_word() == NeedsVocab.WORD_LOOK and orb.glow() == TurnOrb.Glow.DANGER
+		and orb.line_button().visible and orb.line_button().text == "Ashfell starving"
+		and orb.line_button().get_theme_color("font_color") == LookStyle.DANGER)
+	await h._save("turn_orb_look")
+	_orb_press()
+	await h._settle()
+	h._assert_turn_orb("`Look` shows it in the bottom panel and ends nothing",
+		needs.is_panel_open() and _advances[0] == 1)
+	h._assert_turn_orb("…and the word is `End turn` again", _orb_word() == NeedsVocab.WORD_END)
+	_orb_press()
+	h._assert_turn_orb("…whose press is ignored for half a second", _advances[0] == 1)
+	needs.close_panel()
+	Probe.set_rows(h._hud, [_danger_row()])
+	await _orb_turn(ORB_TURN + 2)
+	h._assert_turn_orb("the same trouble next turn is not new", _orb_word() == NeedsVocab.WORD_END)
+	Probe.set_rows(h._hud, [])
+	Probe.set_rows(h._hud, [_danger_row()])
+	h._assert_turn_orb("gone and back is new", _orb_word() == NeedsVocab.WORD_LOOK)
+	Probe.set_rows(h._hud, [])
+
+	# The opening kit, once a turn.
+	var kit := _need_row(HudAttentionVocab.ATTENTION_KIND_OPENING_LOADOUT, "Choose what they carry")
+	Probe.set_rows(h._hud, [kit])
+	_pass_pause()
+	h._assert_turn_orb("an open kit window reads `Outfit`", _orb_word() == NeedsVocab.WORD_OUTFIT)
+	_orb_press()
+	await h._settle()
+	h._assert_turn_orb("…which opens it once: then `End turn`",
+		_orb_word() == NeedsVocab.WORD_END and _advances[0] == 1)
+	await _orb_turn(ORB_TURN + 3)
+	h._assert_turn_orb("…and a new turn reads `Outfit` again", _orb_word() == NeedsVocab.WORD_OUTFIT)
+	Probe.close(h._hud)
+	h._hud.close_listing()
+	Probe.set_rows(h._hud, [])
+
+	# A battle at this camp: its card once, then the turn.
+	needs.set_fight(ORB_FIGHT_BAND, ORB_FIGHT_WORDS)
+	_pass_pause()
+	h._assert_turn_orb("a battle reads `Fight`, red, with its words over the orb",
+		_orb_word() == NeedsVocab.WORD_FIGHT and orb.line_button().text == ORB_FIGHT_WORDS
+		and orb.glow() == TurnOrb.Glow.DANGER)
+	await h._save("turn_orb_fight")
+	_orb_press()
+	h._assert_turn_orb("the first press shows the card of that battle and ends nothing",
+		_asked == [ORB_FIGHT_BAND] and _advances[0] == 1)
+	_orb_press()
+	h._assert_turn_orb("…a double press still ends nothing", _advances[0] == 1)
+	_pass_pause()
+	_orb_press()
+	h._assert_turn_orb("…and the next press ends the turn", _advances[0] == 2)
+	needs.set_fight(Probe.controller(h._hud).Turn.NO_BAND, "")
+
+	# A turn never answered: alone the orb takes presses again, with others seated it waits.
+	needs.turn.wait(ORB_NEVER_ANSWERED_SEC)
+	_step_turn_orb_anim(TurnOrb.RESOLVE_REFORM_SEC * 2.0)
+	_pass_pause()
+	h._assert_turn_orb("alone, a turn never answered frees the orb after eight seconds",
+		_orb_word() == NeedsVocab.WORD_END and not orb.is_resolving())
+	needs.turn.others_seated = func() -> bool: return true
+	_orb_press()
+	needs.turn.wait(ORB_NEVER_ANSWERED_SEC)
+	await h._settle()
+	_pass_pause()
+	_orb_press()
+	h._assert_turn_orb("with others seated it says `Waiting for the others` and sends no second order",
+		_advances[0] == 3 and _orb_word() == NeedsVocab.WORD_WAITING
+		and orb.line_button().text == NeedsVocab.WAITING_FOR_OTHERS)
+	await h._save("turn_orb_waiting_others")
+	await _answer_turn(ORB_TURN + 4)
+	needs.advance_requested.disconnect(advance)
+	needs.battle_card_requested.disconnect(card)
+	needs.turn.now = was_now
+	needs.turn.others_seated = was_seated
+	h._hud.update_overlay(42, {})
+	await h._settle()

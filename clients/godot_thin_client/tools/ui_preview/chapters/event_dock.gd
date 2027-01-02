@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 181
+const EXPECTED_CHECKPOINTS := 183
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
@@ -17,6 +17,7 @@ const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
 var h
 
+const EventLog := preload("res://tools/ui_preview/event_log.gd")
 ## Injected for the `event_dock_*` block at the end of the run and freed again. Like the band panel
 ## it is its OWN CanvasLayer (not part of `HudLayer.tscn`), so it exists only for the states that
 ## judge it and cannot leak a reserved strip into the other 200-odd frames.
@@ -82,14 +83,14 @@ func _write_event_prefs_with_channels(channels: Array) -> void:
 	cfg.set_value("events", "channels", channels)
 	cfg.save(EventDockPanel.config_path())
 
-## `rendered` reads the label the dock would DRAW (`_row_label`, i.e. after the band substitution)
+## `rendered` reads the label the dock would DRAW (`EventWords.row_label`, i.e. after the band substitution)
 ## rather than the raw one it stored. The band-label assertions have to ask the rendered one — the
 ## substitution is deliberately a render-time resolution, so a raw read would pass on a dock that
 ## never re-labels anything.
 func _preview_event_label_count(dock: EventDockPanel, label: String, rendered: bool = false) -> int:
 	var count := 0
 	for event in dock._events:
-		var found: String = dock._row_label(event) if rendered else String(event["label"])
+		var found: String = dock.words.row_label(event) if rendered else String(event["label"])
 		if found == label:
 			count += 1
 	return count
@@ -100,7 +101,7 @@ func _preview_event_label_count(dock: EventDockPanel, label: String, rendered: b
 ## row is not visible".
 func _preview_visible_label_count(dock: EventDockPanel, label: String) -> int:
 	var count := 0
-	for event in dock._visible_events():
+	for event in dock.visible_events():
 		if String(event["label"]) == label:
 			count += 1
 	return count
@@ -118,36 +119,24 @@ func _preview_event_rung(dock: EventDockPanel, label: String) -> String:
 			return String(event["rung"])
 	return EVENT_DOCK_RUNG_ABSENT
 
-## Every `Work tab` link the dock has DRAWN, across the bar and the expanded log. A BUTTON walk rather
-## than `_preview_dock_labels`' Label one, deliberately: what is under test is that the row offers a
-## PRESS, and a `Label` reading `Work tab` would satisfy any text search while doing nothing at all.
-func _preview_dock_work_links(dock: EventDockPanel) -> Array[Button]:
-	var found: Array[Button] = []
-	var stack: Array[Node] = [dock._rows, dock._log_body]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		if node == null:
-			continue
-		for child in node.get_children():
-			stack.append(child)
-		if node is Button and (node as Button).text == HudEventVocab.WORK_TAB_LINK_TEXT:
-			found.append(node as Button)
-	return found
+## Every `Work tab` link All events offers for what the dock holds.
+func _preview_dock_work_links(dock: EventDockPanel) -> Array:
+	return EventLog.links(dock, EventLinks.WORK)
 
-## The ink one drawn row's message wears, read off the render: the rung's whole mark on screen.
+## The ink a row's message wears: the map's own row where it is one of those, else its line in All events.
 func _preview_dock_row_ink(dock: EventDockPanel, label: String) -> Color:
 	var line := _preview_dock_row_line(dock, label)
 	if line == null:
-		return EVENT_DOCK_INK_ABSENT
+		return EventLog.ink_of(dock, label, EVENT_DOCK_INK_ABSENT)
 	return (line.get_node("EventMessage") as Label).get_theme_color("font_color")
 
 ## What it answers for a row the dock has not DRAWN, so a missing row fails its claim.
 const EVENT_DOCK_INK_ABSENT := Color(0.0, 0.0, 0.0, 0.0)
 
-## The `HBoxContainer` of the drawn row whose label column reads `label`, or `null`. Shared by the two
+## The `HBoxContainer` of the map's row whose label column reads `label`, or `null`. Shared by the two
 ## readers above so they cannot come to disagree about which row they are describing.
 func _preview_dock_row_line(dock: EventDockPanel, label: String) -> HBoxContainer:
-	var stack: Array[Node] = [dock._rows, dock._log_body]
+	var stack: Array[Node] = [dock._rows]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
 		if node == null:
@@ -268,13 +257,10 @@ func _event_dock_slip_fixture() -> Array:
 
 ## Every `Label` text on the drawn row whose label column reads `label` (bar or expanded log).
 func _row_drawn_texts(dock: EventDockPanel, label: String) -> Array[String]:
+	var row := EventLog.row_of(dock, label)
 	var texts: Array[String] = []
-	var line := _preview_dock_row_line(dock, label)
-	if line == null:
-		return texts
-	for child in line.get_children():
-		if child is Label:
-			texts.append((child as Label).text)
+	if row != null:
+		texts.append_array([row.text, row.detail])
 	return texts
 
 ## **A RUNG SLIPPING IS ROUTINE, ITS LOSS IS ALERT** (state `event_dock_rung_slipping`). Read at the
@@ -286,7 +272,6 @@ const BATTLE_FOCUS_ROUND_LABEL := "Round 1 — the camp holds"
 ## A battle starting changes NOTHING about the dock: the rows are recorded (Alert for the start, Notable for a round) and the
 ## dock stays collapsed on the player's own floor and channels.
 func _battle_focus_states(event_dock: EventDockPanel) -> void:
-	event_dock.set_expanded(false)
 	event_dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	for channel_variant in HudEventVocab.CHANNEL_ORDER:
 		event_dock.set_channel_enabled(String(channel_variant), true)
@@ -300,7 +285,7 @@ func _battle_focus_states(event_dock: EventDockPanel) -> void:
 	])
 	await h._settle()
 	await h._save("event_dock_battle_focus")
-	h._assert_hud("battle rows: a battle starting does not expand the dock", not event_dock.is_expanded())
+	h._assert_hud("battle rows: a battle starting opens nothing", not h._hud.is_listing_open())
 	h._assert_hud("battle rows: the world row stays visible beside the battle's rows",
 		_preview_visible_label_count(event_dock, BATTLE_FOCUS_WORLD_LABEL) == 1)
 	h._assert_hud("battle rows: started is Alert, a round is Notable",
@@ -312,45 +297,47 @@ func _rung_slip_states(event_dock: EventDockPanel) -> void:
 	event_dock.set_detail_level(HudEventVocab.RUNG_ROUTINE)
 	event_dock.reset()
 	event_dock.ingest_events(_event_dock_slip_fixture())
-	event_dock.set_expanded(true)
-	await h._settle()
+	await EventLog.open(h, event_dock)
 	await h._save("event_dock_rung_slipping")
+	await EventLog.close(h)
 	h._assert_hud("a rung SLIPPING is Routine, not Alert (got %s)"
 			% _preview_event_rung(event_dock, SLIP_LABEL),
 		_preview_event_rung(event_dock, SLIP_LABEL) == HudEventVocab.RUNG_ROUTINE)
 	h._assert_hud("…and its row reads in the quiet ink of a receipt",
 		_preview_dock_row_ink(event_dock, SLIP_LABEL) == LookStyle.QUIET)
 	var links := _preview_dock_link_bands(event_dock)
-	h._assert_hud("…a slip naming its band offers the Work tab for THAT band, and the shipped slip, naming none, offers nothing (link bands %s)"
+	h._assert_hud("…a slip naming its band offers the `Work` link for THAT band, and the shipped slip, naming none, offers nothing (link bands %s)"
 			% str(links),
 		links.size() == 1 and int(links[0]) == SLIP_BANDED_BAND)
 	# **THE DETAIL COLUMN SAYS ONLY THE STATUS** — the label carries the place and the percent.
-	var slip_phrase := EventDockPanel.detail_phrase(SLIP_DETAIL)
+	var slip_phrase := EventWords.detail_phrase(SLIP_DETAIL)
 	h._assert_hud("…and the slip's detail column carries no raw token (\"%s\", want \"%s\")"
 			% [slip_phrase, SLIP_PHRASE],
-		slip_phrase == SLIP_PHRASE and _row_drawn_texts(event_dock, SLIP_LABEL).has(SLIP_PHRASE)
+		slip_phrase == SLIP_PHRASE and _row_drawn_texts(event_dock, SLIP_LABEL).size() == 2
+			# The headline says it, so nothing is said again under it.
+			and _row_drawn_texts(event_dock, SLIP_LABEL)[1] == ""
 			and not _row_drawn_texts(event_dock, SLIP_LABEL).any(
 				func(text: String) -> bool: return text.contains("Progress") or text.contains("X ")))
-	var lost_phrase := EventDockPanel.detail_phrase(SLIP_LOST_DETAIL)
+	var lost_phrase := EventWords.detail_phrase(SLIP_LOST_DETAIL)
 	h._assert_hud("…nor does the loss's (\"%s\", want \"%s\")" % [lost_phrase, SLIP_LOST_PHRASE],
 		lost_phrase == SLIP_LOST_PHRASE)
-	h._assert_hud("the TRIM keeps its tile in the detail — the hiding is scoped to the decay pair (\"%s\")"
-			% EventDockPanel.detail_phrase(SHED_TRIMMED_LINKLESS_DETAIL),
-		EventDockPanel.detail_phrase(SHED_TRIMMED_LINKLESS_DETAIL).contains("60"))
+	h._assert_hud("the TRIM keeps its count in the detail, and names no coordinates (\"%s\")"
+			% EventWords.detail_phrase(SHED_TRIMMED_LINKLESS_DETAIL),
+		EventWords.detail_phrase(SHED_TRIMMED_LINKLESS_DETAIL).contains("Hands 3")
+			and not EventWords.detail_phrase(SHED_TRIMMED_LINKLESS_DETAIL).contains("60"))
 	# **`cause=culture` ON `band_broke_away` IS SAID BY THE LABEL** ("grew too far from our ways"), so
 	# the column drops it (issue #702) — while `cause=` stays real content on a death.
 	h._assert_hud("a culture break-away's detail renders no raw `cause` token (\"%s\")"
-			% EventDockPanel.detail_phrase(CULTURE_BREAKAWAY_DETAIL),
-		EventDockPanel.detail_phrase(CULTURE_BREAKAWAY_DETAIL) == "")
+			% EventWords.detail_phrase(CULTURE_BREAKAWAY_DETAIL),
+		EventWords.detail_phrase(CULTURE_BREAKAWAY_DETAIL) == "")
 	h._assert_hud("…and `cause=cold` on a death still renders (\"%s\")"
-			% EventDockPanel.detail_phrase(DEATH_CAUSE_DETAIL),
-		EventDockPanel.detail_phrase(DEATH_CAUSE_DETAIL).contains("cold"))
+			% EventWords.detail_phrase(DEATH_CAUSE_DETAIL),
+		EventWords.detail_phrase(DEATH_CAUSE_DETAIL).contains("cold"))
 	h._assert_hud("the LOSS beside it stays Alert (got %s)"
 			% _preview_event_rung(event_dock, SLIP_LOST_LABEL),
 		_preview_event_rung(event_dock, SLIP_LOST_LABEL) == HudEventVocab.RUNG_ALERT)
 	h._assert_hud("…in the danger ink",
 		_preview_dock_row_ink(event_dock, SLIP_LOST_LABEL) == LookStyle.DANGER)
-	event_dock.set_expanded(false)
 	event_dock.set_detail_level(prior_detail)
 	event_dock.reset()
 
@@ -493,7 +480,7 @@ func _event_dock_death_fixture() -> Array:
 func _preview_dock_link_bands(dock: EventDockPanel) -> Array[int]:
 	var bands: Array[int] = []
 	for event in dock._events:
-		var band_id := dock._work_tab_link_band(event)
+		var band_id := EventWords.work_tab_link_band(event)
 		if band_id != HudConst.NO_BAND_ID:
 			bands.append(band_id)
 	return bands
@@ -695,6 +682,11 @@ const FOUNDING_REFUSAL_LABEL := "Band founded failed"
 
 const FOUNDING_REFUSAL_DETAIL := "Windhollow cannot split — a new band starts with 4 workers and this one would have 2. the home band would keep 3 workers, below its floor of 5."
 
+## What the player reads of the two: no coordinates, and never `workers`.
+const FOUNDING_SHOWN := "Ashfoot split off a new band of 6 hands"
+
+const FOUNDING_REFUSAL_SHOWN := "Windhollow cannot split — a new band starts with 4 hands and this one would have 2. the home band would keep 3 hands, below its floor of 5."
+
 func _event_dock_founding_fixture() -> Array:
 	return [
 		{"tick": 71, "kind": "band_founded", "faction": 0,
@@ -815,8 +807,8 @@ func _warn_token_assertions(dock: EventDockPanel) -> void:
 	]
 	for case in cases:
 		var event := {"label": case[1], "detail": case[2], "kind": case[3]}
-		var label: String = dock._row_label(event)
-		var phrase := EventDockPanel.detail_phrase(case[2], case[3])
+		var label: String = dock.words.row_label(event)
+		var phrase := EventWords.detail_phrase(case[2], case[3])
 		h._assert_hud("%s: the row names the people and no \"Faction N\" remains (\"%s\")" % [case[0], label],
 			not label.contains("Faction 1") and (label.contains(OTHER_PEOPLE_NAME) or String(case[0]) == "we left"))
 		h._assert_hud("%s: the detail prints no raw people id or by-token (\"%s\")" % [case[0], phrase],
@@ -824,27 +816,27 @@ func _warn_token_assertions(dock: EventDockPanel) -> void:
 			and not phrase.contains("Faction") and not phrase.contains(" 1") and phrase != "1")
 
 ## THE PEOPLE JOIN, PNG-less — the claims a frame cannot make. The row label is asked directly of the
-## dock's own `_row_label`, over rows the fixtures above do not stage:
+## dock's own `EventWords.row_label`, over rows the fixtures above do not stage:
 ##   • the viewer's OWN people reads its own name through the same resolver (no shipped label names
 ##     the viewer's people today — a synthetic row, marked as one);
 ##   • the join is bounded at a digit, so `Faction 1` never rewrites the head of `Faction 12`;
 ##   • an id with no row in the table keeps the resolver's fallback, which is the sim's own spelling;
 ##   • a row whose token names a people its label does not spell is untouched.
 func _people_join_assertions(dock: EventDockPanel) -> void:
-	var own := dock._row_label({"label": "2 from Faction 0 joined Band 4",
+	var own := dock.words.row_label({"label": "2 from Faction 0 joined Band 4",
 		"detail": "band=4 count=2 direction=in from=0"})
 	h._assert_hud("the viewer's own people reads its own name (\"%s\")" % own,
 		own == "2 from " + OWN_PEOPLE_NAME + " joined Band 4")
-	var twelve := dock._row_label({"label": "2 from Faction 12 joined Band 4",
+	var twelve := dock.words.row_label({"label": "2 from Faction 12 joined Band 4",
 		"detail": "band=4 count=2 direction=in from=12"})
 	h._assert_hud("a two-digit id resolves to its own name (\"%s\")" % twelve,
 		twelve == "2 from " + TWELFTH_PEOPLE_NAME + " joined Band 4")
-	var wrong_id := dock._row_label({"label": "2 from Faction 12 joined Band 4",
+	var wrong_id := dock.words.row_label({"label": "2 from Faction 12 joined Band 4",
 		"detail": "band=4 count=2 direction=in from=1"})
 	h._assert_hud("the join is bounded at a digit — `Faction 1` does not rewrite `Faction 12` (\"%s\")" % wrong_id,
 		wrong_id == "2 from Faction 12 joined Band 4")
 	var unnamed_label := "2 from Faction %d joined Band 4" % UNNAMED_FACTION_ID
-	var unnamed := dock._row_label({"label": unnamed_label,
+	var unnamed := dock.words.row_label({"label": unnamed_label,
 		"detail": "band=4 count=2 direction=in from=%d" % UNNAMED_FACTION_ID})
 	h._assert_hud("an id with no name row keeps the resolver's fallback (\"%s\")" % unnamed,
 		unnamed == unnamed_label
@@ -945,17 +937,11 @@ func _canvas_to_window(canvas_point: Vector2) -> Vector2:
 ## The shared pointer-input layer.
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 
+## Every string on the map's rows, and every one All events can draw.
 func _preview_dock_labels(dock: EventDockPanel) -> Array[String]:
-	var found: Array[String] = []
-	var stack: Array[Node] = [dock._rows, dock._log_body]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		if node == null:
-			continue
-		for child in node.get_children():
-			stack.append(child)
-		if node is Label:
-			found.append((node as Label).text)
+	var found := EventLog.words(dock)
+	for label in dock._rows.find_children("*", "Label", true, false):
+		found.append((label as Label).text)
 	return found
 
 ## ---- THE LONG DETAIL — the phrase that used to set the row's minimum width -------------------
@@ -1048,6 +1034,29 @@ func _first_work_link(dock: EventDockPanel) -> Button:
 		if link != null:
 			return link
 	return null
+
+## Press every `Work tab` link of every line, through the view, and answer the narrowest. A press shuts
+## the view, so each is opened for afresh.
+func _press_work_links(dock: EventDockPanel) -> float:
+	var thinnest := INF
+	for line in EventLog.lines(dock):
+		var at := 0
+		var count := 1
+		while at < count:
+			await EventLog.open(h, dock)
+			var view: EventLogView = h._hud._eventlog.view
+			view.picked.emit(line.key)
+			await h._settle()
+			var links := view.content().find_children("*", "Button", true, false).filter(
+				func(node: Node) -> bool: return String(node.name).contains("WorkTabLink"))
+			count = links.size()
+			if at < count:
+				var link := links[at] as Button
+				thinnest = minf(thinnest, link.size.x)
+				link.pressed.emit()
+			at += 1
+			await EventLog.close(h)
+	return thinnest
 
 func run(harness) -> void:
 	h = harness
@@ -1255,9 +1264,8 @@ func run(harness) -> void:
 	# event_dock_rows — THE SHIPPED DEFAULT: 2 rows, the `notable` floor. Opened and
 	# closed first, which is what a player does and what marks the alerts read, so this frame shows
 	# the plain newest-first bar rather than the pinned one (that is its own state below).
-	event_dock.set_expanded(true)
-	event_dock.set_expanded(false)
-	await h._settle()
+	await EventLog.open(h, event_dock)
+	await EventLog.close(h)
 	await h._save("event_dock_rows")
 	# **THE DEMOGRAPHIC RUNGS SPLIT ON HEAD-COUNT**, and both directions were reported live, so both
 	# are pinned. A rung table is one dict entry away from either regression at any time.
@@ -1286,7 +1294,6 @@ func run(harness) -> void:
 	# being vacuous: the walk must have seen labels at all, and the pool must actually CONTAIN a raw
 	# `=` for one to have been able to leak.
 	event_dock.set_detail_level(HudEventVocab.RUNG_ROUTINE)
-	event_dock.set_expanded(true)
 	await h._settle()
 	var raw_tokens := 0
 	for event in event_dock._events:
@@ -1333,7 +1340,7 @@ func run(harness) -> void:
 		if _has_padded_decimal(label) and padded == "":
 			padded = label
 	for event in event_dock._events:
-		var phrase := EventDockPanel.detail_phrase(String(event["detail"]))
+		var phrase := EventWords.detail_phrase(String(event["detail"]))
 		if _has_padded_decimal(phrase) and padded == "":
 			padded = phrase
 	h._assert_hud("no detail renders with a trailing-zero decimal, on screen or in the pool — worst offender %s"
@@ -1343,24 +1350,24 @@ func run(harness) -> void:
 	# an `int()`. A casualty count reading `2` when the sim said `1.5` is a lie the player cannot
 	# detect, so a genuinely fractional value has to survive intact.
 	h._assert_hud("a fractional wire number survives UN-ROUNDED (`fled=1.750` -> `%s`)"
-			% EventDockPanel.detail_phrase("fled=1.750"),
-		EventDockPanel.detail_phrase("fled=1.750") == "Fled 1.75")
+			% EventWords.detail_phrase("fled=1.750"),
+		EventWords.detail_phrase("fled=1.750") == "Fled 1.75")
 	h._assert_hud("…while a whole one loses its padding (`fled=2.000` -> `%s`)"
-			% EventDockPanel.detail_phrase("fled=2.000"),
-		EventDockPanel.detail_phrase("fled=2.000") == "Fled 2")
+			% EventWords.detail_phrase("fled=2.000"),
+		EventWords.detail_phrase("fled=2.000") == "Fled 2")
 	# A bare integer must not be touched — `rstrip("0")` on `100` would answer `1`, which the trim
 	# avoids only by returning early when there is no decimal point at all.
 	h._assert_hud("…and a whole number with trailing zeros is left ALONE (`warriors=100` -> `%s`)"
-			% EventDockPanel.detail_phrase("warriors=100"),
-		EventDockPanel.detail_phrase("warriors=100") == "Warriors 100")
+			% EventWords.detail_phrase("warriors=100"),
+		EventWords.detail_phrase("warriors=100") == "Warriors 100")
 	h._assert_hud("the LABEL's own casualty count is not repeated beside it (`killed=3.000 wounded=1.000` -> `%s`)"
-			% EventDockPanel.detail_phrase("killed=3.000 wounded=1.000"),
-		EventDockPanel.detail_phrase("killed=3.000 wounded=1.000") == "1 wounded")
+			% EventWords.detail_phrase("killed=3.000 wounded=1.000"),
+		EventWords.detail_phrase("killed=3.000 wounded=1.000") == "1 wounded")
 	# PEOPLE ARE COUNTED WHOLE: a fractional wounded count floors (never rounds up) and hides below one.
 	h._assert_hud("wounded people are whole: 1.750 -> `1 wounded`, 0.572 hidden, 2.000 -> `2 wounded`",
-		EventDockPanel.detail_phrase("wounded=1.750") == "1 wounded"
-		and EventDockPanel.detail_phrase("wounded=0.572") == ""
-		and EventDockPanel.detail_phrase("wounded=2.000") == "2 wounded")
+		EventWords.detail_phrase("wounded=1.750") == "1 wounded"
+		and EventWords.detail_phrase("wounded=0.572") == ""
+		and EventWords.detail_phrase("wounded=2.000") == "2 wounded")
 
 	# AN UNKNOWN KEY AND AN UNKNOWN VALUE STILL RENDER AS ENGLISH. The sim adds kinds and tokens with
 	# no schema change, so a token with no table row is the COMMON case over time — the generic
@@ -1368,26 +1375,24 @@ func run(harness) -> void:
 	# anyone remembering to add a row. Asserted on `detail_phrase` directly: a rendered row would also
 	# pass while silently dropping the fragment, which is the other way to get this wrong.
 	h._assert_hud("unknown VALUE renders as English (`quarry_state=half_eaten` -> `%s`)"
-			% EventDockPanel.detail_phrase("quarry_state=half_eaten"),
-		EventDockPanel.detail_phrase("quarry_state=half_eaten") == "Half eaten")
+			% EventWords.detail_phrase("quarry_state=half_eaten"),
+		EventWords.detail_phrase("quarry_state=half_eaten") == "Half eaten")
 	h._assert_hud("unknown NUMERIC key keeps its key (`spoiled_units=7` -> `%s`)"
-			% EventDockPanel.detail_phrase("spoiled_units=7"),
-		EventDockPanel.detail_phrase("spoiled_units=7") == "Spoiled units 7")
-	h._assert_hud("the reported row renders as prose (`category=settle_site at (64,36)` -> `%s`)"
-			% EventDockPanel.detail_phrase("category=settle_site at (64,36)"),
-		EventDockPanel.detail_phrase("category=settle_site at (64,36)") == "Settle site · (64, 36)")
+			% EventWords.detail_phrase("spoiled_units=7"),
+		EventWords.detail_phrase("spoiled_units=7") == "Spoiled units 7")
+	h._assert_hud("the reported row renders as prose, naming no coordinates (`%s`)"
+			% EventWords.detail_phrase("category=settle_site at (64,36)"),
+		EventWords.detail_phrase("category=settle_site at (64,36)") == "Settle site")
 	h._assert_hud("a value containing a SPACE survives the token walk (`species=Grey Wolf`)",
-		EventDockPanel.detail_phrase("killed=2.000 species=Grey Wolf").ends_with("Grey Wolf"))
+		EventWords.detail_phrase("killed=2.000 species=Grey Wolf").ends_with("Grey Wolf"))
 	h._assert_hud("keys the LABEL already carries are dropped (`band=3 count=4 direction=out` -> `%s`)"
-			% EventDockPanel.detail_phrase("band=3 count=4 direction=out"),
-		EventDockPanel.detail_phrase("band=3 count=4 direction=out") == "departed")
-	event_dock.set_expanded(false)
+			% EventWords.detail_phrase("band=3 count=4 direction=out"),
+		EventWords.detail_phrase("band=3 count=4 direction=out") == "departed")
 	event_dock.set_detail_level(HudEventVocab.RUNG_NOTABLE)
 	await h._settle()
 
 	await _pointer_states(event_dock)
 
-	event_dock.set_expanded(false)
 	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
 	event_dock.set_detail_level(HudEventVocab.RUNG_ALERT)
 	event_dock.reset()
@@ -1396,15 +1401,15 @@ func run(harness) -> void:
 	await h._save("event_dock_band_founded")
 	var founding_text := " ".join(_preview_dock_labels(event_dock))
 	h._assert_hud("a split reaches the ALERTS-ONLY floor — both the deed and its refusal",
-		founding_text.contains(FOUNDING_LABEL) and founding_text.contains(FOUNDING_REFUSAL_LABEL))
+		founding_text.contains(FOUNDING_SHOWN) and founding_text.contains(FOUNDING_REFUSAL_LABEL))
 	h._assert_hud("the refusal's prose detail is shown as ONE sentence, not as middot-joined words — got \"%s\""
-			% EventDockPanel.detail_phrase(FOUNDING_REFUSAL_DETAIL),
-		EventDockPanel.detail_phrase(FOUNDING_REFUSAL_DETAIL) == FOUNDING_REFUSAL_DETAIL)
+			% EventWords.detail_phrase(FOUNDING_REFUSAL_DETAIL),
+		EventWords.detail_phrase(FOUNDING_REFUSAL_DETAIL) == FOUNDING_REFUSAL_SHOWN)
 	# …and the token walk is UNTOUCHED by that branch, which is the half a prose-only claim cannot
 	# make: a detail that IS the machine contract must still be rendered from it. Every token of a
 	# split's detail is numeric — `status=split` aside — so none of them has to be last, and the walk
 	# has to reach ALL of them.
-	var founded_phrase := EventDockPanel.detail_phrase(FOUNDING_DETAIL)
+	var founded_phrase := EventWords.detail_phrase(FOUNDING_DETAIL)
 	h._assert_hud("a split's token detail is still rendered as prose — got \"%s\"" % founded_phrase,
 		not founded_phrase.contains("=") and founded_phrase.contains(
 			HudEventVocab.DETAIL_PHRASE_SEPARATOR))
@@ -1418,14 +1423,8 @@ func run(harness) -> void:
 	# **RENDERED AT THE DEFAULT FLOOR, and the floor is the whole point.** A frame taken at
 	# `Everything` would show the plain receipt too and prove nothing; here the rows that must be
 	# heard are the rows that are drawn, and the receipt beside them is filtered out. Every floor
-	# claim below reads `_visible_events()` rather than the drawn bar, so it is about the FLOOR and
+	# claim below reads `visible_events()` rather than the drawn bar, so it is about the FLOOR and
 	# not about which surface happens to be open.
-	#
-	# ⛔ **AND THE LOG IS OPEN, because the bar caps at `RECENT_COUNT_MAX` (4) and this fixture stages
-	# SIX status rows.** All three rungs have to be in ONE render — that is the whole claim the glyph
-	# assertions make — and collapsed, the two oldest are pushed off the bar, which silently turned
-	# `trimmed` and the linked hunt row into rows nobody could sample. Expanded, `_render_bar` draws a
-	# single title line and `_log_body` draws every visible event, so there is no double-count either.
 	#
 	# **THE RUNGS ARE ASSERTED, NOT INFERRED FROM THE PICTURE.** A row drawn at the wrong importance
 	# is invisible to a default player and looks perfectly fine in a frame that renders everything, so
@@ -1434,9 +1433,10 @@ func run(harness) -> void:
 	event_dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	event_dock.reset()
 	event_dock.ingest_events(_event_dock_shed_fixture())
-	event_dock.set_expanded(true)
 	await h._settle()
+	await EventLog.open(h, event_dock)
 	await h._save("event_dock_crew_cut")
+	await EventLog.close(h)
 	h._assert_hud("a crew merely CUT is Notable — the player asked for six and got three, which is no receipt (got %s)"
 			% _preview_event_rung(event_dock, SHED_TRIMMED_LINKLESS_LABEL),
 		_preview_event_rung(event_dock, SHED_TRIMMED_LINKLESS_LABEL) == HudEventVocab.RUNG_NOTABLE)
@@ -1492,19 +1492,15 @@ func run(harness) -> void:
 		work_links.size() == SHED_LINK_BANDS.size())
 	var linkless_event := {"detail": SHED_TRIMMED_LINKLESS_DETAIL}
 	h._assert_hud("…and the row that names no band offers none, rather than jumping somewhere plausible",
-		event_dock._work_tab_link_band(linkless_event) == HudConst.NO_BAND_ID)
-	var thinnest_link := 0.0
-	for link in work_links:
-		thinnest_link = link.size.x if thinnest_link == 0.0 else minf(thinnest_link, link.size.x)
-	h._assert_hud("…and each is DRAWN wide enough to read and to hit (thinnest %.0f px)"
-			% thinnest_link, thinnest_link >= WORK_LINK_MIN_DRAWN_WIDTH)
+		EventWords.work_tab_link_band(linkless_event) == HudConst.NO_BAND_ID)
 	var asked_bands: Array[int] = []
 	var link_sink := func(band_id: int) -> void: asked_bands.append(band_id)
 	event_dock.band_work_tab_requested.connect(link_sink)
-	for link in work_links:
-		link.pressed.emit()
+	var thinnest_link := await _press_work_links(event_dock)
 	event_dock.band_work_tab_requested.disconnect(link_sink)
-	h._assert_hud("pressing each link asks once — %d presses, %d asks"
+	h._assert_hud("…and each is DRAWN wide enough to read and to hit (thinnest %.0f px)"
+			% thinnest_link, thinnest_link >= WORK_LINK_MIN_DRAWN_WIDTH)
+	h._assert_hud("pressing each link asks once — %d links, %d asks"
 			% [work_links.size(), asked_bands.size()],
 		asked_bands.size() == work_links.size())
 	asked_bands.sort()
@@ -1523,9 +1519,10 @@ func run(harness) -> void:
 	event_dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	event_dock.reset()
 	event_dock.ingest_events(_event_dock_material_fixture())
-	event_dock.set_expanded(true)
 	await h._settle()
+	await EventLog.open(h, event_dock)
 	await h._save("event_dock_material")
+	await EventLog.close(h)
 	# **THE SEAM IS THE RUNG, and `severity=` is how the sim states which one was crossed.** The
 	# thresholds are `equipment.json`'s own `warn_fraction` / `danger_fraction`, resolved sim-side —
 	# ⛔ nothing here invents a number, which is why the fixture carries the WORD and not a fraction.
@@ -1545,7 +1542,7 @@ func run(harness) -> void:
 		String(HudEventVocab.RUNG_BY_KIND[KIT_LIFE_KIND]) == HudEventVocab.RUNG_NOTABLE)
 	# **A GOOD RUNNING OUT IS AN ALERT, AND IT REACHES THE BAND.** The sim's label names the material
 	# and not the band, and `band` is in `DETAIL_KEY_HIDDEN` on the premise that the label already said
-	# it — so without the `Work tab` link this row would name no band at all, and the discovery path
+	# it — so without the `Work` link this row would name no band at all, and the discovery path
 	# the faction `Gear` row owned would simply have been deleted.
 	h._assert_hud("a material the standing bills outrun is an Alert (got %s)"
 			% _preview_event_rung(event_dock, MATERIAL_SHORT_LABEL),
@@ -1568,9 +1565,10 @@ func run(harness) -> void:
 	event_dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	event_dock.reset()
 	event_dock.ingest_events(_event_dock_death_fixture())
-	event_dock.set_expanded(true)
 	await h._settle()
+	await EventLog.open(h, event_dock)
 	await h._save("event_dock_death_brackets")
+	await EventLog.close(h)
 	# **THE ELDER HALF IS THE CONTROL.** Without it a promotion of the whole kind passes every other
 	# claim here, and the reason the kind was Notable in the first place would have been thrown away
 	# silently.
@@ -1598,7 +1596,7 @@ func run(harness) -> void:
 	# Asked of `detail_phrase` itself, which is the static renderer the row is built from: the vocabulary
 	# entry is the whole mechanism, and a check on the raw detail string would pass on a client that had
 	# no entry at all.
-	var died_heat_phrase := EventDockPanel.detail_phrase(DIED_HEAT_DETAIL)
+	var died_heat_phrase := EventWords.detail_phrase(DIED_HEAT_DETAIL)
 	h._assert_hud("a death on hot ground says `heat`, lower-case mid-sentence (\"%s\")" % died_heat_phrase,
 		died_heat_phrase.contains(DIED_HEAT_CAUSE_PHRASE) \
 			and not died_heat_phrase.contains(DIED_HEAT_CAUSE_MISCASED))
@@ -1622,7 +1620,6 @@ func run(harness) -> void:
 	# **RENDERED AT THE ALERTS-ONLY FLOOR**, the founding block's own idiom: a frame taken at the
 	# default floor would show a row that `notable` admits anyway and prove nothing about the rung.
 	# The DEFAULT floor is then asked PNG-less below, which is where the reported defect lives.
-	event_dock.set_expanded(false)
 	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
 	event_dock.set_detail_level(HudEventVocab.RUNG_ALERT)
 	# The peoples' NAMES, staged the way `Main` ingests the wire's `faction_names` — and reset at the end
@@ -1640,7 +1637,7 @@ func run(harness) -> void:
 		_preview_event_rung(event_dock, HANDOVER_GAINED_SIM_LABEL) == HudEventVocab.RUNG_ALERT)
 	h._assert_hud("…so it reaches the ALERTS-ONLY floor, which is what the frame above shows",
 		_preview_visible_label_count(event_dock, HANDOVER_GAINED_SIM_LABEL) == 1)
-	# **THE REPORTED DEFECT, IN ITS OWN TERMS.** `_visible_events()` rather than the drawn bar, so the
+	# **THE REPORTED DEFECT, IN ITS OWN TERMS.** `visible_events()` rather than the drawn bar, so the
 	# claim is about the FLOOR and not about which surface happens to be open.
 	event_dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	await h._settle()
@@ -1653,13 +1650,13 @@ func run(harness) -> void:
 		_preview_event_label_count(event_dock, HANDOVER_GAINED_LABEL, true) == 1)
 	# **NO RAW FACTION ID REACHES THE BAR.** `from=`/`to=` are ids with no client name to join to, and
 	# the label already names both peoples, so the detail column says nothing at all.
-	var handover_phrase := EventDockPanel.detail_phrase(HANDOVER_GAINED_DETAIL)
+	var handover_phrase := EventWords.detail_phrase(HANDOVER_GAINED_DETAIL)
 	h._assert_hud("a handover's detail column is EMPTY — its label carries every token (\"%s\")"
 			% handover_phrase,
 		handover_phrase == HANDOVER_DETAIL_PHRASE)
 	# …and the walk still RUNS, which an empty phrase alone cannot say.
 	h._assert_hud("…while an unrelated token on the same line is still rendered as prose",
-		EventDockPanel.detail_phrase(HANDOVER_DETAIL_WITH_EXTRA).contains(HANDOVER_EXTRA_PHRASE))
+		EventWords.detail_phrase(HANDOVER_DETAIL_WITH_EXTRA).contains(HANDOVER_EXTRA_PHRASE))
 	# **THE LOSING HALF, staged as the OTHER SEAT sees it** — same handover, same kind, and the band is
 	# gone from this viewer's roster, so there is no name to join. The sim's own `Band 4` standing is
 	# the correct degradation (`_swap_band_label` refuses an absent name), not a missed substitution.
@@ -1691,7 +1688,7 @@ func run(harness) -> void:
 		_preview_visible_label_count(event_dock, DEFECTION_LOST_LABEL) == 1)
 	# **THE LOST LINE NAMES NO PLACE.** No `band=`, no coordinate, so nothing to jump to and nothing
 	# in the detail column — `side` and `expedition` are both machine tokens.
-	var lost_phrase := EventDockPanel.detail_phrase(DEFECTION_LOST_DETAIL)
+	var lost_phrase := EventWords.detail_phrase(DEFECTION_LOST_DETAIL)
 	h._assert_hud("the lost defection line's detail column is EMPTY (\"%s\")" % lost_phrase,
 		lost_phrase == "")
 	h._assert_hud("…and it offers no jump anywhere (link bands %s)"
@@ -1701,7 +1698,7 @@ func run(harness) -> void:
 	# map's faction marks carry, joined on `to=` exactly as `band=` is.
 	h._assert_hud("a cross-people leave reads with the roster's band name (\"%s\")" % MIGRATED_OUT_LABEL,
 		_preview_event_label_count(event_dock, MIGRATED_OUT_LABEL, true) == 1)
-	var out_phrase := EventDockPanel.detail_phrase(MIGRATED_OUT_DETAIL)
+	var out_phrase := EventWords.detail_phrase(MIGRATED_OUT_DETAIL)
 	h._assert_hud("…and its `to=` faction id never reaches the bar (\"%s\")" % out_phrase,
 		not out_phrase.contains("To") and not out_phrase.contains("1"))
 	event_dock.reset()
@@ -1714,8 +1711,8 @@ func run(harness) -> void:
 	h._assert_hud("…and says the roster's own name for the band the party joined",
 		_preview_event_label_count(event_dock, DEFECTION_GAINED_LABEL, true) == 1)
 	h._assert_hud("the gained line's detail column is EMPTY — no raw `from=` id (\"%s\")"
-			% EventDockPanel.detail_phrase(DEFECTION_GAINED_DETAIL),
-		EventDockPanel.detail_phrase(DEFECTION_GAINED_DETAIL) == "")
+			% EventWords.detail_phrase(DEFECTION_GAINED_DETAIL),
+		EventWords.detail_phrase(DEFECTION_GAINED_DETAIL) == "")
 	h._assert_hud("a cross-people arrival reads with the roster's band name (\"%s\")" % MIGRATED_IN_LABEL,
 		_preview_event_label_count(event_dock, MIGRATED_IN_LABEL, true) == 1)
 	event_dock.set_band_labels({})
@@ -1738,7 +1735,6 @@ func run(harness) -> void:
 ## ---- AN UNREAD RAID KEEPS THE LEADING SLOT ----------------------------------------------------
 ## An alert too old for the rows stands first until the log has been opened.
 func _pinned_states(event_dock: EventDockPanel) -> void:
-	event_dock.set_expanded(false)
 	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
 	event_dock.set_detail_level(HudEventVocab.RUNG_NOTABLE)
 	event_dock.reset()
@@ -1749,15 +1745,13 @@ func _pinned_states(event_dock: EventDockPanel) -> void:
 	var newest: String = _event_dock_pin_fixture().back()["label"]
 	h._assert_hud("pinned alert: the unread raid holds the LEADING slot (%s)" % _leading_message(event_dock),
 		_leading_message(event_dock) == alert)
-	event_dock.set_expanded(true)
-	event_dock.set_expanded(false)
-	await h._settle()
-	h._assert_hud("…and once the log has been opened the newest leads again (%s)" % _leading_message(event_dock),
+	await EventLog.open(h, event_dock)
+	await EventLog.close(h)
+	h._assert_hud("…and once All events has been opened the newest leads again (%s)" % _leading_message(event_dock),
 		_leading_message(event_dock) == newest)
 
 ## ---- WHAT A ROW ON THE BAR SAYS -----------------------------------------------------------------
 func _bar_words(event_dock: EventDockPanel) -> void:
-	event_dock.set_expanded(false)
 	event_dock.set_recent_count(BAR_ROWS)
 	event_dock.set_detail_level(HudEventVocab.RUNG_ROUTINE)
 	event_dock.reset()
@@ -1810,6 +1804,14 @@ func _bar_words(event_dock: EventDockPanel) -> void:
 		h._assert_hud("%s is not folded away" % case[0], event_dock._folded(pool).size() == 2)
 	var same: Array[Dictionary] = [base, base.duplicate()]
 	h._assert_hud("two that say the same are one line", event_dock._folded(same).size() == 1)
+	for kind: String in HudEventVocab.ONE_LINE_KINDS:
+		var first: Dictionary = base.duplicate()
+		first["kind"] = kind
+		var second: Dictionary = first.duplicate()
+		second["detail"] = "band=2"
+		var pair: Array[Dictionary] = [first, second]
+		h._assert_hud("two bands short of the same good are one line (%s)" % kind,
+			event_dock._folded(pair).size() == 1)
 
 
 func _bar_labels(event_dock: EventDockPanel) -> Array:
@@ -1876,29 +1878,23 @@ func _placement_states(event_dock: EventDockPanel, layout: ScreenLayoutControlle
 	h._assert_hud("…and so does the left column",
 		h._hud.left_dock_region.get_theme_constant("margin_top") >= int(events_foot))
 
-	var pool := event_dock._visible_events().size()
+	var pool := event_dock.visible_events().size()
 	h._assert_hud("the link reads `%s`, with the count of what it holds beyond the rows (\"%s\")"
 			% [HudEventVocab.ALL_EVENTS_TEXT, event_dock._more_count.text],
 		event_dock._more_button.text == HudEventVocab.ALL_EVENTS_TEXT
 			and event_dock._more_count.text == HudEventVocab.MORE_FORMAT % (pool - shipped))
+	h._hud.set_event_dock(event_dock)
 	event_dock._more_button.pressed.emit()
 	await h._settle()
 	await h._save("event_dock_log")
-	var backing := event_dock._panel.get_theme_stylebox("panel") as StyleBoxFlat
-	h._assert_hud("pressing it opens the log on solid brown, with no pane behind",
-		event_dock.is_expanded() and backing != null and backing.bg_color == LookStyle.BROWN
-			and is_equal_approx(backing.bg_color.a, 1.0) and not _events_pane(layout))
-	h._assert_hud("…the rows give way to one title line, not a reprint of the newest turn",
-		event_dock._rows.get_child_count() == 1 and event_dock._more_button.text == HudEventVocab.CLOSE_TEXT)
-	var cap: float = event_dock._viewport_size().y * EventDockPanel.MAX_STRIP_HEIGHT_FRACTION
-	h._assert_hud("…drawn inside the cap (%.0f of %.0f) and floating: the layout does not move"
-			% [event_dock._root.size.y, cap],
-		event_dock._root.size.y <= cap + CO_EDGE_RECT_EPSILON
-			and is_equal_approx(layout.events_height(), _block_height(shipped)))
+	h._assert_hud("pressing it opens All events, and the map's rows give way",
+		h._hud.is_listing_open() and h._hud._eventlog.view.is_visible_in_tree()
+			and not event_dock._root.is_visible_in_tree())
 	h._assert_hud("…its controls and rows at %d or above" % LookStyle.NOTE_SIZE,
-		_smallest_type(event_dock._root) >= LookStyle.NOTE_SIZE)
-	event_dock._more_button.pressed.emit()
-	await h._settle()
+		_smallest_type(h._hud._eventlog.view.content()) >= LookStyle.NOTE_SIZE)
+	await EventLog.close(h)
+	h._assert_hud("…and closing it brings the rows back, the layout unmoved",
+		event_dock._root.is_visible_in_tree() and is_equal_approx(layout.events_height(), _block_height(shipped)))
 
 	# A small screen shows one row whatever the preference.
 	var full := layout.rect(ScreenLayout.EVENTS)
@@ -1941,7 +1937,6 @@ func _placement_states(event_dock: EventDockPanel, layout: ScreenLayoutControlle
 
 ## ---- WHAT TAKES THE MOUSE ----------------------------------------------------------------------
 func _pointer_states(event_dock: EventDockPanel) -> void:
-	event_dock.set_expanded(false)
 	await h._settle()
 	h._assert_hud("precondition: open canvas DOES reach _unhandled_input, so this probe can see a miss",
 		await _preview_press_reaches_map(h.MOUSE_PARK_POSITION))
@@ -1952,36 +1947,33 @@ func _pointer_states(event_dock: EventDockPanel) -> void:
 	h._assert_hud("…and one on the link is the link's",
 		not await _preview_press_reaches_map(
 			_canvas_to_window(event_dock._more_button.get_global_rect().get_center())))
-	event_dock.set_expanded(false)
 	await h._settle()
 	row_rect = (event_dock._rows.get_child(0) as Control).get_global_rect()
 	var bare := Vector2(event_dock._root.get_global_rect().position.x + ScreenLayout.text_inset(false) * 0.5,
 		row_rect.get_center().y)
 	h._assert_hud("…while the rest of the strip lets the map have the press",
 		await _preview_press_reaches_map(_canvas_to_window(bare)))
-	event_dock.set_expanded(true)
-	await h._settle()
+	await EventLog.open(h, event_dock)
 	var leaked_at := Vector2(-1.0, -1.0)
-	for point in _preview_rect_probe_points(event_dock._root.get_global_rect()):
+	for point in _preview_rect_probe_points(h._hud._eventlog.view.get_global_rect()):
 		if await _preview_press_reaches_map(_canvas_to_window(point)):
 			leaked_at = point
 			break
-	h._assert_hud("the open log takes every press inside it (%s)"
+	h._assert_hud("All events takes every press inside it (%s)"
 			% ("all consumed" if leaked_at.x < 0.0 else "leaked at %s" % leaked_at), leaked_at.x < 0.0)
+	await EventLog.close(h)
 
 	# The modal layer (the Supply sheet's and the leader sheets') still covers the events.
 	var modal_layer: CanvasLayer = h._hud.compose_host()
 	h._assert_hud("the modal layer is drawn above the events (modal %d, events %d)"
 			% [modal_layer.layer if modal_layer != null else -1, event_dock.layer],
 		modal_layer != null and modal_layer.layer > event_dock.layer)
-	event_dock.set_expanded(false)
-	await h._settle()
 
 ## ---- A ROW WITH MORE TO SAY THAN IT HAS ROOM FOR ----------------------------------------------
 ## Every drawn row ends inside the events rect, and its links are drawn whole.
 func _assert_rows_within(event_dock: EventDockPanel, what: String) -> void:
 	var right := event_dock._root.get_global_rect().end.x + CO_EDGE_RECT_EPSILON
-	var holder: Control = event_dock._log_body if event_dock.is_expanded() else event_dock._rows
+	var holder: Control = event_dock._rows
 	var rows := holder.find_children("*", "PanelContainer", true, false)
 	var past := 0
 	var cut_links := 0
@@ -1995,7 +1987,6 @@ func _assert_rows_within(event_dock: EventDockPanel, what: String) -> void:
 		% [what, rows.size(), past, cut_links], rows.size() > 0 and past == 0 and cut_links == 0)
 
 func _long_row_states(event_dock: EventDockPanel) -> void:
-	event_dock.set_expanded(false)
 	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
 	event_dock.set_detail_level(HudEventVocab.RUNG_ROUTINE)
 	event_dock.reset()
@@ -2003,18 +1994,24 @@ func _long_row_states(event_dock: EventDockPanel) -> void:
 	await h._settle()
 	await h._save("event_dock_long_detail")
 	_assert_rows_within(event_dock, "long rows")
-	h._assert_hud("…one of them carries the `Work tab` link (%d)" % _work_link_row_count(event_dock),
+	h._assert_hud("…one of them carries the `Work` link (%d)" % _work_link_row_count(event_dock),
 		_work_link_row_count(event_dock) == 1)
 	var short_row := _preview_dock_row_line(event_dock, SHORT_DETAIL_LABEL)
 	if short_row != null:
 		h._assert_hud("a headline that is a sentence has no tail on the bar, and the hover holds it",
 			short_row.get_node_or_null("EventDetail") == null
-				and (short_row.get_parent() as Control).tooltip_text.contains(event_dock.detail_phrase(SHORT_DETAIL, "died")))
-	event_dock.set_expanded(true)
-	await h._settle()
+				and (short_row.get_parent() as Control).tooltip_text.contains(EventWords.detail_phrase(SHORT_DETAIL, "died")))
+	await EventLog.open(h, event_dock)
 	await h._save("event_dock_long_detail_log")
-	_assert_rows_within(event_dock, "long rows in the log")
-	event_dock.set_expanded(false)
+	var view: Control = h._hud._eventlog.view
+	var room := view.get_global_rect().grow(CO_EDGE_RECT_EPSILON)
+	var past: Array[String] = []
+	for node: Node in h._hud._eventlog.view.content().find_children("*", "Control", true, false):
+		if (node is Label or node is Button) and (node as Control).is_visible_in_tree() \
+				and not room.encloses((node as Control).get_global_rect()):
+			past.append(String(node.name))
+	h._assert_hud("long rows in All events: nothing past the view (%s)" % str(past), past.is_empty())
+	await EventLog.close(h)
 	var full := event_dock._rect()
 	event_dock.set_layout(Rect2(full.position, Vector2(NARROW_PROBE_WIDTH, full.size.y)), false)
 	await h._settle()

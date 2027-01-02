@@ -216,9 +216,6 @@ const ATTENTION_LABEL_MANY_FORMAT := "%d peoples are waiting for your answer"
 const ATTENTION_DETAIL_FORMAT := "%s · %s"
 ## One row per receiving band, capped like the awaiting-orders rows (a popover taller than the screen
 ## puts its own `Advance` footer off it).
-const ATTENTION_MAX_ROWS := 3
-const ATTENTION_OVERFLOW_LABEL_FORMAT := "%d more are waiting for your answer"
-const ATTENTION_OVERFLOW_DETAIL := "Open the Trade tab"
 
 # ---- COMMAND RECEIPTS ---------------------------------------------------------------------------------------
 const ANSWER_MESSAGE_ACCEPT := "You said yes."

@@ -14,6 +14,7 @@ extends RefCounted
 ## The command it ends in is asserted by EQUALITY through the real `Main.format_station_expedition`.
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
+const EventLog := preload("res://tools/ui_preview/event_log.gd")
 const EXPECTED_CHECKPOINTS := 50
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -395,15 +396,15 @@ func _event_dock_states() -> void:
 		{"tick": TURN, "kind": "expedition_recalled", "faction": 0, "label": recalled_label,
 			"detail": "status=returning reason=recalled host=%d expedition=7" % host_id, "seq": 706},
 	])
-	dock.set_expanded(true)
-	await h._settle()
+	await EventLog.open(h, dock)
 	await h._save("station_event_dock")
+	await EventLog.close(h)
 	for label in [launch_label, arrived_label, turned_away_label, gone_label, home_gone_label, not_found_label, dest_not_found_label]:
 		var swapped := String(label).replace(sim_host, STATIONED_NAME)
 		h._assert_hud("station dock: `%s` names the host by the roster's name" % swapped,
 			_label_count(dock, swapped) == 1)
 	for event in dock._events:
-		var phrase := EventDockPanel.detail_phrase(String(event["detail"]))
+		var phrase := EventWords.detail_phrase(String(event["detail"]))
 		h._assert_hud("station dock: no raw host id in the detail (\"%s\")" % phrase,
 			not phrase.contains(str(host_id)))
 	h._assert_hud("station dock: a post ended by the world is NOTABLE (visible at the default floor)",
@@ -441,7 +442,7 @@ func _remembered_hover_state() -> void:
 func _label_count(dock: EventDockPanel, rendered_label: String) -> int:
 	var count := 0
 	for event in dock._events:
-		if dock._row_label(event) == rendered_label:
+		if dock.words.row_label(event) == rendered_label:
 			count += 1
 	return count
 

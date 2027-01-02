@@ -20,38 +20,6 @@ static func section_head(title: String, count: int, collapsed: bool, on_fold: Ca
 		FlowColumns.keep_with_next(head)
 	return head
 
-## **NEEDS YOU**: `rows` is `[{severity, label, band_name, plain_name, entity, tail, jumpable}]`, one per attention entry. `[]` when none.
-static func build_needs_blocks(rows: Array, collapsed: bool, on_fold: Callable, on_pick: Callable) -> Array[Control]:
-	var out: Array[Control] = []
-	if rows.is_empty():
-		return out
-	out.append(section_head(HudFactionWorkVocab.NEEDS_HEAD, rows.size(), collapsed, on_fold, HudStyle.WARN,
-		HudFactionWorkVocab.NEEDS_META))
-	if collapsed:
-		return out
-	for i in range(rows.size()):
-		var data: Dictionary = rows[i]
-		# An entry no band can be resolved for (a land alert on a patch nobody works) has nowhere to jump to: plain text.
-		var jumpable := bool(data["jumpable"])
-		var row := _clickable_row(HudFactionWorkVocab.NEEDS_ROW_META, i,
-			HudFactionWorkVocab.NEEDS_ROW_TIP_FORMAT % String(data["band_name"]), func() -> void: on_pick.call(data)) \
-			if jumpable else _plain_row(HudFactionWorkVocab.NEEDS_ROW_META, i)
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", HudFactionWorkVocab.ROW_SEPARATION)
-		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		line.add_child(_text(String(data["label"]),
-			HudFactionWorkVocab.ROW_FONT_SIZE, FactionRollup.severity_color(String(data["severity"])), true))
-		var names_band: bool = String(data["label"]).contains(String(data["band_name"])) \
-			or String(data["label"]).contains(String(data["plain_name"]))
-		if jumpable:
-			line.add_child(_text(HudFactionWorkVocab.BAND_JUMP_BARE if names_band
-				else HudFactionWorkVocab.BAND_JUMP_FORMAT % String(data["band_name"]),
-				HudFactionWorkVocab.ROW_FONT_SIZE, HudStyle.READY, false))
-		row.add_child(line)
-		out.append(row)
-	return out
-
-
 static func _text(text: String, size: int, ink: Color, expand: bool) -> Label:
 	var label := Label.new()
 	label.text = text

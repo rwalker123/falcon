@@ -9,6 +9,8 @@ extends RefCounted
 ## HUD and hands the reference band back. Fixtures are shaped as the native decoder writes them.
 
 ## The checkpoints this chapter owes the walk: assertions plus frames saved, as a FLOOR.
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
+const EventLog := preload("res://tools/ui_preview/event_log.gd")
 const EXPECTED_CHECKPOINTS := 512
 
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
@@ -1036,7 +1038,7 @@ func _entry_points(panel: BandCityPanel, band: Dictionary) -> void:
 	h._hud._turnorb.open_attention_list()
 	await h._settle()
 	await h._save("warn_orb_demand")
-	h._hud._turnorb._turn_orb._close_popover()
+	Probe.close(h._hud)
 	h._hud.warn_places().close()
 	h._hud.update_dealings([offer])
 	orb = h._hud.asks().attention_rows()
@@ -2329,9 +2331,13 @@ func _feed_states() -> void:
 		{"tick": TURN, "kind": "source_scattered", "faction": 0, "label": "Brackfolk soldiers sent your hunters home", "detail": herd_scattered, "seq": 9103},
 		{"tick": TURN, "kind": "source_scattered", "faction": 0, "label": "Brackfolk soldiers sent hunters off a herd", "detail": gone_herd, "seq": 9104},
 	])
-	dock.set_expanded(true)
-	await h._settle()
+	await EventLog.open(h, dock)
 	await h._save("warn_feed_scattered")
+	await EventLog.close(h)
+	# All four on the map, so each row's link is drawn.
+	var lines_before := dock.recent_count()
+	dock.set_recent_count(EventDockPanel.RECENT_COUNT_MAX)
+	await h._settle()
 	var rung_of := func(seq: int) -> String:
 		for event in dock._events:
 			if int(event.get("seq", 0)) == seq:
@@ -2349,6 +2355,7 @@ func _feed_states() -> void:
 		(button as Button).pressed.emit()
 	h._assert_hud("feed: Go there centres the tile, and a herd in view where it stands (got %s)" % str(focused),
 		focused.has(Vector2i(SOURCE_X, SOURCE_Y)) and focused.has(Vector2i(SOURCE_X, SOURCE_Y + 1)))
+	dock.set_recent_count(lines_before)
 	dock.queue_free()
 	await h.get_tree().process_frame
 	h._hud.alert_focus_requested.disconnect(jump)

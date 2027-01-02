@@ -407,7 +407,7 @@ func _short_row(band: Dictionary, short: Array) -> Dictionary:
 	if not others.is_empty():
 		detail += HudStoresVocab.ORB_SUB_MORE_FORMAT % others.size()
 	return _row(HudStoresVocab.KIND_SHORT, _severity(worst), title, detail, {
-		"goods": _goods(others), "actions": actions})
+		"goods": _goods(others), "actions": actions}, int(band.get("band_id", -1)))
 
 ## **THE HEADLINE GOOD**, the one the buttons act on: hungry food always; else the most urgent short good that has an action (it
 ## can be made, or a neighbour can give it); else the most urgent as `short_less` orders them.
@@ -482,7 +482,7 @@ func _ask_row(band: Dictionary) -> Dictionary:
 		var amount := mini(int(first.get("want", 0)), int(source["give"]))
 		actions.append(_action(HudStoresVocab.ORB_GIVE_FORMAT % String(source["name"]), "primary", "", ACTION_GIVE,
 			{"band_id": id, "good": good, "giver_id": int(source["id"]), "amount": amount}))
-	return _row(HudStoresVocab.KIND_ASK, _severity(first), title, detail, {"goods": _goods(asks.slice(1)), "actions": actions})
+	return _row(HudStoresVocab.KIND_ASK, _severity(first), title, detail, {"goods": _goods(asks.slice(1)), "actions": actions}, id)
 
 ## The closest leaderless band in reach of `asker` that can give the ask: `{id, name, give}` or `{}`.
 func give_source(asker: Dictionary, ask: Dictionary) -> Dictionary:
@@ -511,8 +511,10 @@ func _action(label: String, variant: String, tip: String, action: String, payloa
 	full["action"] = action
 	return {"label": label, "variant": variant, "tip": tip, "payload": full}
 
-func _row(kind: String, severity: String, title: String, detail: String, supply: Dictionary) -> Dictionary:
+func _row(kind: String, severity: String, title: String, detail: String, supply: Dictionary,
+		band_id: int) -> Dictionary:
 	return {"kind": kind, "severity": severity, "label": title, "detail": detail,
+		HudAttentionVocab.ATTENTION_PANEL_SUBJECT: band_id,
 		"x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING,
 		HudStoresVocab.ORB_SUPPLY_KEY: supply}
 

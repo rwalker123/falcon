@@ -6,6 +6,8 @@ extends RefCounted
 ## leaders; and the sheets at 3840x1050. Rows are shaped as the native decoder shapes them. Appended LAST so no
 ## earlier frame moves.
 
+const NeedV = preload("res://src/scripts/ui/hud/hud_needs_vocab.gd")
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
@@ -619,10 +621,6 @@ func _away_from_camp() -> void:
 		h._assert_hud("footer %s: and back again" % mode, _footer_reads(sheet).contains(pooled))
 		sheet.close()
 
-	h._assert_hud("orb: a leader grown old or dead of old age wears the leader star",
-		TurnOrb.KIND_ICON.get(V.ORB_OLD_KIND, "") == TurnOrb.KIND_ICON[V.ORB_RISEN_KIND]
-		and TurnOrb.KIND_ICON.get(V.ORB_DIED_KIND, "") == TurnOrb.KIND_ICON[V.ORB_RISEN_KIND])
-
 	_oob().close()
 	_oob().map_view_controller().close()
 	h._hud.forecast_query().set_sender(Callable())
@@ -756,12 +754,11 @@ func _life_orb(leaders: Array, roster: Array) -> void:
 			"leader=43 name=Fen cause=sudden post=pool"),
 	])
 	await _settle_twice()
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await _settle_twice()
 	var old := _orb_button("Sela has grown old")
 	var died := _orb_button("Old Orrin has died")
-	h._assert_hud("orb: the leader grown old, their post and Choose…", old != null
-		and _texts(old).contains("Chief of Stillmere") and _texts(old).contains(V.CHOOSE_BUTTON))
+	h._assert_hud("orb: a leader grown old is news, no need", old == null)
 	h._assert_hud("orb: the dead chief, who leads now and Replace…", died != null
 		and _texts(died).contains("Orrin leads Netherford band now") and _texts(died).contains(V.REPLACE_BUTTON))
 	var sudden := _orb_button("Ness has died")
@@ -771,13 +768,6 @@ func _life_orb(leaders: Array, roster: Array) -> void:
 		_orb_button("Ivo has grown old") == null and _orb_button("Una has died") == null
 		and _orb_button("Dov has died") == null and _orb_button("Fen has died") == null)
 	await h._save("leaders_old_orb")
-	old.pressed.emit()
-	await _settle_twice()
-	h._assert_hud("orb: Choose… opens the picker on that post", _sheet().is_open()
-		and _texts(_sheet()).contains("Who leads Stillmere band?"))
-	_sheet().close()
-	h._hud.turn_orb.open_popover()
-	await _settle_twice()
 	_orb_button("Old Orrin has died").pressed.emit()
 	await _settle_twice()
 	h._assert_hud("orb: Replace… opens the picker on that band",
@@ -786,11 +776,11 @@ func _life_orb(leaders: Array, roster: Array) -> void:
 	h._hud.update_overlay(LATE_TURN + 1, {})
 	h._hud.ingest_command_events([])
 	await _settle_twice()
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await _settle_twice()
 	h._assert_hud("orb: neither row is said the turn after",
 		_orb_button("Sela has grown old") == null and _orb_button("Old Orrin has died") == null)
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	h._hud.update_overlay(LATE_TURN, {})
 
 func _life_dock(leaders: Array, roster: Array) -> void:
@@ -1585,7 +1575,7 @@ func _cap_name() -> void:
 	h._assert_hud("a 24-character name keeps the list at its width (%d)" % int(card.size.x),
 		card.size.x <= ScreenLayout.LIST_SOLID_WIDTH + 0.5
 		and card.grow(0.5).encloses(_panel._header._rename_link.get_global_rect())
-		and _panel._header._name_link.tooltip_text.begins_with(CAP_NAME + " tribe"))
+		and _panel._header._name_link.tooltip_text.contains(CAP_NAME + " tribe"))
 	await h._save("leaders_header_cap_name")
 
 ## All plus the five kinds, each drawn whole inside `root`'s chip row.
@@ -1713,12 +1703,13 @@ func _risen_event(id: int, name: String, place: String, band_id: int, seq: int,
 		"label": "%s, %s, has risen in %s" % [name, kind, place],
 		"detail": "leader=%d name=%s band=%d" % [id, name, band_id], "band": band_id}
 
+## A stand-in button for the need saying `label`, carrying its words; pressing it opens the need. `null`
+## where nothing needs it, news included.
 func _orb_button(label: String) -> Button:
-	var popover: Node = h._hud.turn_orb._popover
-	if popover == null:
-		return null
-	for button in popover.find_children("*", "Button", true, false):
-		if _texts(button).contains(label):
+	for entry: Dictionary in Probe.entries(h._hud):
+		if entry["need"] != null and String(entry["label"]).contains(label):
+			var button: Button = entry["button"]
+			button.text = "%s\n%s\n%s" % [entry["label"], entry["detail"], entry["jump"]]
 			return button
 	return null
 
@@ -1728,28 +1719,19 @@ func _orb() -> void:
 	h._hud.update_overlay(TURN, {})
 	h._hud.ingest_command_events([_risen_event(8, "Corin", LONG_NAME, BARE, 901)])
 	await _settle_twice()
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await _settle_twice()
 	var needed := _orb_button("Reedwater tribe needs a leader")
 	var risen := _orb_button("Corin, Civic Leader")
 	h._assert_hud("the orb asks for the tribe's leader", needed != null
 		and _texts(needed).contains("Orrin takes over in 3 turns") and _texts(needed).contains("Choose…"))
-	h._assert_hud("...and announces the leader who rose", risen != null
-		and _texts(risen).contains("joined the pool") and _texts(risen).contains("See"))
+	h._assert_hud("...and the leader who rose is news, no need", risen == null)
 	await h._save("leaders_orb")
 	needed.pressed.emit()
 	await _settle_twice()
 	h._assert_hud("Choose… opens the tribe's picker", _sheet().is_open()
 		and _texts(_sheet()).contains("Who leads Reedwater tribe?"))
 	_sheet().close()
-	h._hud.turn_orb.open_popover()
-	await _settle_twice()
-	_orb_button("Corin, Civic Leader").pressed.emit()
-	await _settle_twice()
-	h._assert_hud("See opens the Leaders tab on them", _controller().highlighted_row() != null
-		and int(_controller().highlighted_row().get_meta(V.TAB_ROW_META)) == 8)
-	await h._save("leaders_orb_see")
-
 func _events() -> void:
 	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
 	h.add_child(dock)
@@ -2351,13 +2333,14 @@ func _city_frames() -> void:
 	var before := _orders.size()
 	_sheet_apply().pressed.emit()
 	h._assert_hud("fill: one assign_leader per pair", _orders.size() - before == placed)
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await _settle_twice()
 	h._assert_hud("orb: the lost leader is listed with Choose",
 		_orb_button(V.ORB_LOST_FORMAT % _unit_name(companies[1])) != null)
 	await h._save("leaders_army_orb")
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	await _lost_row_turns(units, world[1], companies[1])
+	await _unfilled_and_exposed_needs(units, world[1], companies)
 	_controller().open_picker(LeaderRules.unit_key(companies[1]))
 	await _settle_twice()
 	await h._save("leaders_army_picker_company")
@@ -2381,6 +2364,58 @@ func _lost_row_turns(units: Array, leaders: Array, company: int) -> void:
 	h._assert_hud("orb: it is back once a Military Leader is free", _needs_row(label))
 	h._hud.update_overlay(TURN + 3, {})
 	h._assert_hud("orb: and stays while one is", _needs_row(label))
+
+## A headquarters nobody was ever posted to and one the enemy stands near: each a need that says so, and its
+## link goes to the unit's post or to the move order.
+func _unfilled_and_exposed_needs(units: Array, leaders: Array, companies: Array) -> void:
+	var list: Array = units.duplicate(true)
+	var by_id := ArmyTree.index(list)
+	var bare: Dictionary = by_id[companies[0]]
+	bare.merge({"leader_id": V.NO_LEADER, "lost_leader": false, "has_headquarters": true,
+		"kind": HudArmyVocab.KIND_GUARD, "status": "home"}, true)
+	var near: Dictionary = by_id[companies[1]]
+	near.merge({"leader_id": int((leaders[0] as Dictionary)["id"]), "lost_leader": false, "hq_exposed": true,
+		"hq_enemy_distance": 2}, true)
+	await _publish_army(list, leaders)
+	Probe.open(h._hud)
+	await _settle_twice()
+	var controller := _controller()
+	var asked: Array = []
+	var unit_asked := func(id: int) -> void: asked.append(["unit", id])
+	var move_asked := func(id: int) -> void: asked.append(["move", id])
+	controller.unit_requested.connect(unit_asked)
+	controller.move_requested.connect(move_asked)
+	var none := _orb_button(V.ORB_EMPTY_FORMAT % _unit_name(companies[0]))
+	h._assert_hud("needs: a headquarters nobody was posted to waits, `When you like`",
+		none != null and _group_of(V.ORB_EMPTY_FORMAT % _unit_name(companies[0])) == NeedV.Group.WHEN_YOU_LIKE)
+	if none != null:
+		none.pressed.emit()
+		await _settle_twice()
+	h._assert_hud("…and its link opens that unit (%s)" % str(asked), asked.has(["unit", companies[0]]))
+	_sheet().close()
+	Probe.open(h._hud)
+	await _settle_twice()
+	var exposed_title := V.headquarters_name(_unit_name(companies[1]))
+	var exposed := _orb_button(exposed_title)
+	h._assert_hud("needs: a headquarters with the enemy near stands `In danger`",
+		exposed != null and _group_of(exposed_title) == NeedV.Group.DANGER)
+	asked.clear()
+	if exposed != null:
+		exposed.pressed.emit()
+		await _settle_twice()
+	h._assert_hud("…and its link starts the move (%s)" % str(asked), asked == [["move", companies[1]]])
+	controller.unit_requested.disconnect(unit_asked)
+	controller.move_requested.disconnect(move_asked)
+	h._hud._targeting.cancel_active_targeting()
+	h._hud.order_of_battle().close()
+	Probe.close(h._hud)
+	await _publish_army(units, leaders)
+
+func _group_of(title: String) -> int:
+	for entry: Dictionary in Probe.entries(h._hud):
+		if entry["need"] != null and String(entry["label"]).contains(title):
+			return entry["need"].group
+	return -1
 
 func _needs_row(label: String) -> bool:
 	return _controller().needed_rows().any(func(row: Dictionary) -> bool: return String(row["label"]) == label)

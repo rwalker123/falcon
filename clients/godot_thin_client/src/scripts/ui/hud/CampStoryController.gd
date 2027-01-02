@@ -93,6 +93,7 @@ var _battlefield_provider := Callable()
 
 var _threat_card: CampThreatCard = null
 var _caption := ""
+var _caption_band := HudConst.NO_BAND_ID
 
 func setup(host: Node, band_labor: HudBandLaborState, stage: StageController) -> void:
 	_host = host
@@ -882,10 +883,17 @@ func _emit_answers() -> void:
 func end_turn_caption() -> String:
 	return _caption
 
+## The band of the camp the caption speaks of.
+func caption_band() -> int:
+	return _caption_band
+
+
 func _sync_caption(gates: Dictionary) -> void:
 	var text := ""
+	_caption_band = HudConst.NO_BAND_ID
 	if not gates.is_empty():
 		text = HudCampStoryVocab.END_TURN_BATTLE_FORMAT % HudFormat.band_name(gates["band"])
+		_caption_band = int((gates["band"] as Dictionary).get("band_id", HudConst.NO_BAND_ID))
 	if text != _caption:
 		_caption = text
 		end_turn_caption_changed.emit(text)

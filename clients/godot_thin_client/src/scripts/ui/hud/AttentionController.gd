@@ -570,7 +570,8 @@ func _idle_workers_row(entry: Dictionary) -> Dictionary:
         "kind": HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS,
         "owner": int(entry.get("entity", -1)),
         "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-        "label": "%d idle worker%s" % [idle_workers, "" if idle_workers == 1 else "s"],
+        "label": HudAttentionVocab.IDLE_HAND_LABEL_ONE if idle_workers == 1 \
+			else HudAttentionVocab.IDLE_HANDS_LABEL_FORMAT % idle_workers,
         "detail": HudFormat.band_name(entry),
         "x": int(entry.get("current_x", -1)), "y": int(entry.get("current_y", -1)),
     }
@@ -623,6 +624,11 @@ func _proposal_block_of(entry: Dictionary) -> Dictionary:
     if proposal.is_empty():
         return {}
     return {
+        HudAttentionVocab.PROPOSAL_PHRASE_KEY: String(proposal.get(HudAttentionVocab.PROPOSAL_PHRASE_KEY, "")),
+        HudAttentionVocab.PROPOSAL_GAIN_KEY: float(proposal.get(HudAttentionVocab.PROPOSAL_GAIN_KEY, 0.0)),
+        HudAttentionVocab.PROPOSAL_LIKE_KEY: HudAttentionVocab.like_of(proposal),
+        HudAttentionVocab.PROPOSAL_FREE_KEY: _band_labor.people_idle(entry),
+        HudAttentionVocab.PROPOSAL_HANDS_KEY: int(entry.get("working_age", 0)),
         HudAttentionVocab.PROPOSAL_TEXT_KEY: String(proposal.get(HudAttentionVocab.PROPOSAL_TEXT_KEY, "")),
         HudAttentionVocab.PROPOSAL_BUILD_KEY: String(proposal.get(HudAttentionVocab.PROPOSAL_BUILD_KEY, "")),
         HudAttentionVocab.PROPOSAL_ESCALATION_KEY: int(proposal.get(HudAttentionVocab.PROPOSAL_ESCALATION_KEY, 0)),
@@ -665,6 +671,7 @@ func tribe_proposal_attention(player_bands: Array) -> Array:
             "x": tile_x, "y": tile_y,
             HudAttentionVocab.ATTENTION_PROPOSAL: {
                 HudAttentionVocab.PROPOSAL_TEXT_KEY: String((proposal as Dictionary)[HudTribeVocab.PROPOSAL_TEXT]),
+                HudAttentionVocab.PROPOSAL_PHRASE_KEY: String((proposal as Dictionary)[HudTribeVocab.PROPOSAL_TITLE]),
                 HudAttentionVocab.PROPOSAL_BUILD_KEY: String((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_KEY, "")),
                 HudAttentionVocab.PROPOSAL_ESCALATION_KEY: 0,
                 HudAttentionVocab.PROPOSAL_TRIGGER_KEY: "",
@@ -713,6 +720,25 @@ func city_join_attention(player_bands: Array) -> Array:
 ## The row a FALLING-FOOD proposal rides, `{}` unless the band's published proposal was raised by falling
 ## food. The server prefers the idle wording when hands are idle, and the idle row (which then carries
 ## the proposal) wins here too, so one proposal is never offered on two rows.
+## Producer: a band under the low-morale line. `member` is what folds several into one need.
+func _low_morale_row(entry: Dictionary) -> Dictionary:
+    var morale := float(entry.get("morale", 1.0))
+    if morale >= BandFoodStatus.critical_morale():
+        return {}
+    var output := roundi(float(entry.get("output_multiplier", SourceForecast.OUTPUT_FULL))
+        * HudConst.PROGRESS_PERCENT_SCALE)
+    var left := int(entry.get("last_emigrated", 0))
+    return {
+        "kind": HudAttentionVocab.ATTENTION_KIND_LOW_MORALE,
+        "owner": int(entry.get("entity", OWNER_NONE)),
+        "severity": HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL,
+        "label": HudAttentionVocab.LOW_MORALE_LABEL_FORMAT % HudFormat.band_name(entry),
+        "detail": HudAttentionVocab.LOW_MORALE_DETAIL_FORMAT % output,
+        "x": int(entry.get("current_x", -1)), "y": int(entry.get("current_y", -1)),
+        HudAttentionVocab.ATTENTION_MEMBER: {"entity": int(entry.get("entity", OWNER_NONE)),
+            "name": HudFormat.band_name(entry), "ward": TribeRoster.is_ward(entry), "output": output, "left": left},
+    }
+
 func _food_falling_row(entry: Dictionary) -> Dictionary:
     if not _idle_workers_row(entry).is_empty():
         return {}
@@ -882,6 +908,9 @@ func build_band_attention(player_bands: Array, player_expeditions: Array) -> Arr
                     var spoiling_row := _spoiling_row(entry)
                     if not spoiling_row.is_empty():
                         attention.append(spoiling_row)
+        var morale_row := _low_morale_row(entry)
+        if not morale_row.is_empty():
+            attention.append(morale_row)
         var land_row := _land_shortfall_row(entry)
         if not land_row.is_empty():
             attention.append(land_row)
@@ -971,16 +1000,6 @@ func build_dealing_attention() -> Array:
     for i in order.size():
         var band_id: int = order[i]
         var rows: Array = per_band[band_id]
-        if i >= HudDealingsVocab.ATTENTION_MAX_ROWS:
-            items.append({
-                "kind": HudDealingsVocab.ATTENTION_KIND_DEALING,
-                "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-                "label": HudDealingsVocab.ATTENTION_OVERFLOW_LABEL_FORMAT % (order.size() - i),
-                "detail": HudDealingsVocab.ATTENTION_OVERFLOW_DETAIL,
-                HudAttentionVocab.ATTENTION_PANEL_SUBJECT: band_id,
-                "x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING,
-            })
-            break
         var first: Dictionary = rows[0]
         var people := FactionMark.faction_name(int(first.get("sender_faction", HudConst.NO_FACTION_ID)))
         var band_name := _band_labor.band_label_for_id(band_id)
@@ -1059,9 +1078,7 @@ func _expedition_objective(exp: Dictionary) -> String:
 
 ## Turn-orb attention items for every expedition parked in `awaiting` (Producer 4). ONE ROW PER
 ## PARTY — each is its own decision with its own place to go (unlike idle workers, which are
-## genuinely one aggregate per band) — capped at HudAttentionVocab.ATTENTION_AWAITING_MAX_ROWS, with the remainder
-## folded into a single overflow row that jumps to the first party beyond the cap (so even the
-## aggregate row is actionable rather than a dead "Open ▸" stub).
+## genuinely one aggregate per band).
 func _awaiting_orders_attention(expeditions: Array) -> Array:
     var awaiting: Array = []
     for exp_variant in expeditions:
@@ -1081,16 +1098,6 @@ func _awaiting_orders_attention(expeditions: Array) -> Array:
         var exp: Dictionary = awaiting[i]
         var x := int(exp.get("current_x", -1))
         var y := int(exp.get("current_y", -1))
-        if i >= HudAttentionVocab.ATTENTION_AWAITING_MAX_ROWS:
-            # Overflow: one aggregate row for the rest, locating to this (the first uncapped) party.
-            items.append({
-                "kind": HudAttentionVocab.ATTENTION_KIND_AWAITING_ORDERS,
-                "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-                "label": HudAttentionVocab.ATTENTION_AWAITING_OVERFLOW_LABEL_FORMAT % (awaiting.size() - i),
-                "detail": HudAttentionVocab.ATTENTION_AWAITING_OVERFLOW_DETAIL,
-                "x": x, "y": y,
-            })
-            break
         items.append({
             "kind": HudAttentionVocab.ATTENTION_KIND_AWAITING_ORDERS,
             "owner": int(exp.get("entity", -1)),
@@ -1157,7 +1164,7 @@ func _starving_pen_attention(band: Dictionary) -> Array:
         var fed := PenStatus.fed_fraction(herd)
         items.append({
             "kind": HudAttentionVocab.ATTENTION_KIND_STARVING_PEN,
-            "herd_id": herd_id,
+            HudAttentionVocab.ATTENTION_HERD_ID: herd_id,
             "owner": int(band.get("entity", -1)),
             "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
             "label": HudAttentionVocab.ATTENTION_PEN_LABEL_FORMAT % _herd_label_for_id(herd_id),
@@ -1225,7 +1232,7 @@ static func _neglect_clause(src: Dictionary, prefix: String,
 ## and alarming on every one of them would bury the rows that are about a real loss.
 ##
 ## Ownership is the patch's OWN `owner` field, so this scan cannot alarm on a rival's ground. Sorted
-## most-urgent-first and capped like the awaiting-orders rows, for the same off-screen-popover reason.
+## most-urgent-first.
 ##
 ## **IT TAKES NO ROSTER ANY MORE, and that is the shortfall test's doing.** It used to be handed THIS
 ## snapshot's `player_bands` because it folded crews over them and the producers run BEFORE
@@ -1269,16 +1276,6 @@ func _under_kept_rung_attention() -> Array:
     var items: Array = []
     for i in candidates.size():
         var c: Dictionary = candidates[i]
-        if i >= HudAttentionVocab.ATTENTION_UNDER_KEPT_MAX_ROWS:
-            items.append({
-                "kind": HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_RUNG,
-                "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-                "label": HudAttentionVocab.ATTENTION_UNDER_KEPT_OVERFLOW_LABEL_FORMAT % (
-                    candidates.size() - i),
-                "detail": HudAttentionVocab.ATTENTION_UNDER_KEPT_OVERFLOW_DETAIL,
-                "x": int(c["x"]), "y": int(c["y"]),
-            })
-            break
         items.append({
             "kind": HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_RUNG,
             "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
@@ -1297,7 +1294,7 @@ var good_namer: Callable = Callable()
 ## **A STORE FALLING IN GETS A ROW** (#1077): an improvement of our own people that is a store, holds something of its own (goods merely
 ## sheltered under its roof do not count), is falling in THIS turn (`turns_until_lost` >= 0, a queued repair nobody works included), has
 ## `store_life_left` (the sim's share of its whole life, over every rung) at or under `STORE_FALLING_MAX_LIFE_LEFT`, and that one of our
-## bands can still save (some band lists it in `open_stores`, or its owner is in reach: `store_in_reach`). Whoever owns it or nobody. One row per store, soonest lost first, capped with an overflow row.
+## bands can still save (some band lists it in `open_stores`, or its owner is in reach: `store_in_reach`). Whoever owns it or nobody. One row per store, soonest lost first.
 func _falling_store_attention(player_bands: Array) -> Array:
     var reachable := {}
     for band in player_bands:
@@ -1333,15 +1330,6 @@ func _falling_store_attention(player_bands: Array) -> Array:
     var items: Array = []
     for i in candidates.size():
         var c: Dictionary = candidates[i]
-        if i >= HudAttentionVocab.STORE_FALLING_MAX_ROWS:
-            items.append({
-                "kind": HudAttentionVocab.ATTENTION_KIND_STORE_FALLING,
-                "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-                "label": HudAttentionVocab.STORE_FALLING_OVERFLOW_LABEL_FORMAT % (candidates.size() - i),
-                "detail": HudAttentionVocab.STORE_FALLING_OVERFLOW_DETAIL,
-                "x": int(c["x"]), "y": int(c["y"]),
-            })
-            break
         var inside := _inside_words(c["improvement"], c["goods"])
         var item := {
             "kind": HudAttentionVocab.ATTENTION_KIND_STORE_FALLING,
@@ -1409,7 +1397,7 @@ func _under_kept_herd_attention(band: Dictionary) -> Array:
             continue
         items.append({
             "kind": HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_HERD,
-            "herd_id": herd_id,
+            HudAttentionVocab.ATTENTION_HERD_ID: herd_id,
             "owner": int(band.get("entity", -1)),
             "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
             "label": HudAttentionVocab.ATTENTION_UNDER_KEPT_HERD_LABEL_FORMAT % _herd_label_for_id(herd_id),
@@ -1447,7 +1435,7 @@ func _thinning_phase_of(herd: Dictionary) -> String:
 ## Turn-orb items for the herds the player's bands hunt that have dropped into the `stressed` or
 ## `collapsing` band (Producer 10). Found through the bands' own Hunt assignments (`_hunted_herds_of`)
 ## over THIS snapshot's roster, de-duplicated across bands. Warn for both phases; sorted collapsing
-## first then by remaining percentage ascending; capped with an overflow row. A herd with no
+## first then by remaining percentage ascending. A herd with no
 ## carrying capacity has no percentage to quote and raises nothing.
 func _herd_thinning_attention(player_bands: Array) -> Array:
     var found: Dictionary = {}
@@ -1483,20 +1471,10 @@ func _herd_thinning_attention(player_bands: Array) -> Array:
         var herd: Dictionary = c["herd"]
         var x := int(herd.get("x", -1))
         var y := int(herd.get("y", -1))
-        if i >= HudAttentionVocab.ATTENTION_HERD_THINNING_MAX_ROWS:
-            items.append({
-                "kind": HudAttentionVocab.ATTENTION_KIND_HERD_THINNING,
-                "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-                "label": HudAttentionVocab.ATTENTION_HERD_THINNING_OVERFLOW_LABEL_FORMAT
-                    % (candidates.size() - i),
-                "detail": HudAttentionVocab.ATTENTION_HERD_THINNING_OVERFLOW_DETAIL,
-                "x": x, "y": y,
-            })
-            break
         var collapsing: bool = c["phase"] == SourceForecast.ECOLOGY_PHASE_COLLAPSING
         items.append({
             "kind": HudAttentionVocab.ATTENTION_KIND_HERD_THINNING,
-            "herd_id": String(c["herd_id"]),
+            HudAttentionVocab.ATTENTION_HERD_ID: String(c["herd_id"]),
             "owner": int(c["owner"]),
             "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
             "label": (HudAttentionVocab.ATTENTION_HERD_COLLAPSING_LABEL_FORMAT if collapsing

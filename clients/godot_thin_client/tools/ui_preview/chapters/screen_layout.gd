@@ -8,6 +8,7 @@ extends RefCounted
 
 const EXPECTED_CHECKPOINTS := 30
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const MAP_VIEW_SCRIPT := preload("res://src/scripts/MapView.gd")
@@ -98,16 +99,16 @@ func _corner(layout: ScreenLayoutController, scale: float, small: bool) -> void:
 	for i in REASON_COUNT:
 		reasons.append({"kind": "layout_probe_%d" % i, "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
 			"icon": "!", "label": "Reason %d" % i, "detail": "A band wants a decision"})
-	h._hud.turn_orb.set_attention(reasons)
-	h._hud.turn_orb.open_popover()
+	Probe.set_rows(h._hud, reasons)
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("layout_panel_open_%s" % ("small" if small else "full"))
-	var popover: Rect2 = h._hud.turn_orb._popover.get_global_rect()
+	var popover: Rect2 = Probe.view(h._hud).get_global_rect()
 	h._assert_hud("%s: the orb's popover stays on screen and off the orb (%s)" % [tag, popover],
 		h.get_viewport().get_visible_rect().encloses(popover)
 			and not popover.intersects(h._hud.turn_orb.orb_rect()))
-	h._hud.turn_orb._close_popover()
-	h._hud.turn_orb.set_attention([])
+	Probe.close(h._hud)
+	Probe.set_rows(h._hud, [])
 
 ## The map takes the clear rect: a focused hex stands in its middle, and a player's selection of a hex
 ## under the panel brings the whole hex into it, while one already in view moves nothing.

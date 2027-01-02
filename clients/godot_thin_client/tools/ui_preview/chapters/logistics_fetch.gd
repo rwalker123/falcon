@@ -10,6 +10,7 @@ extends RefCounted
 ## is the material catalogue's `carry_weight`, the world's item weight, or a unit of food. Every command line below is read off a REAL
 ## press (`InputProbe`) through `Main.format_supply_command`, the same builder the live client sends through.
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
@@ -697,32 +698,13 @@ const TRIBE_KEY := "storage:goods_stores:storehouse@33,9"
 
 func _popover_buttons(face: String) -> Array:
 	var found: Array = []
-	var stack: Array = [h._hud.turn_orb._popover]
+	var stack: Array = [Probe.view(h._hud)]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
 		if node is Button and (node as Button).text == face:
 			found.append(node)
 		stack.append_array(node.get_children())
 	return found
-
-## The entry (row and proposal block) holding the label `text`: the nearest ancestor that also holds an Approve button.
-func _entry_of(root: Node, text: String) -> Node:
-	var found := _label_with(root, text)
-	var node: Node = found
-	while node != null and node != root:
-		if not _buttons_named(node, "Approve").is_empty():
-			return node
-		node = node.get_parent()
-	return root
-
-func _label_with(root: Node, text: String) -> Label:
-	if root is Label and (root as Label).text == text:
-		return root as Label
-	for child in root.get_children():
-		var hit := _label_with(child, text)
-		if hit != null:
-			return hit
-	return null
 
 func _buttons_named(root: Node, face: String, out: Array = []) -> Array:
 	if root is Button and (root as Button).text == face:
@@ -741,23 +723,17 @@ func _offers() -> void:
 	# The orb's popover needs the whole bottom-right corner: the band panel steps out of the frame for these two states.
 	_panel().visible = false
 	h._hud.update_band_alerts([band])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	for _wait in range(8):
 		await h._settle()
-	var popover: Node = h._hud.turn_orb._popover
-	var text := _texts(_entry_of(popover, "Chief proposes a storehouse"))
+	Probe.choose(h._hud, "wearing out")
+	await h._settle()
+	var popover: Node = Probe.view(h._hud).find_child("Detail", true, false)
+	var text := _texts(popover)
 	h._assert_hud("a chief's storehouse offer names the build and the goods (%s)" % text,
 		text.contains("Ashfell goods wearing out") and text.contains("Chief proposes a storehouse") and text.contains(CHIEF_TEXT))
 	h._assert_hud("…and no word of it is about food", not text.to_lower().contains("food") and not text.to_lower().contains("spoil")
 		and not text.to_lower().contains("storage"))
-	var wears_mark := false
-	var stack: Array = [popover]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		if node is TextureRect and (node as TextureRect).texture == HudSprites.for_mark("storehouse") and HudSprites.for_mark("storehouse") != null:
-			wears_mark = true
-		stack.append_array(node.get_children())
-	h._assert_hud("…and the row wears the storehouse mark", wears_mark)
 	await h._save("offer_storehouse_chief")
 	var sent: Array = []
 	var record := func(p: Dictionary) -> void: sent.append(String(MAIN_SCRIPT.format_chief_proposal(p).get("line", "")))
@@ -766,15 +742,17 @@ func _offers() -> void:
 	await h._settle()
 	h._hud.chief_proposal_requested.disconnect(record)
 	h._assert_hud("a REAL press on Approve sends `approve_proposal 0 %d` (%s)" % [ASHFELL, str(sent)], sent == ["approve_proposal 0 %d" % ASHFELL])
-	h._hud.turn_orb.close_popover() if h._hud.turn_orb.has_method("close_popover") else h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	# THE TRIBE LEADER'S.
 	var member := _ashfell([], true, true)
 	member["tribe_proposal"] = {"key": TRIBE_KEY, "kind": "storage", "title": "Storehouse", "purpose": TRIBE_PURPOSE, "text": TRIBE_TEXT, "tile_x": CAMP_X, "tile_y": CAMP_Y, "for_band": ASHFELL}
 	h._hud.update_band_alerts([member])
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	for _wait in range(8):
 		await h._settle()
-	var tribe_text := _texts(_entry_of(h._hud.turn_orb._popover, "Storehouse · " + TRIBE_NAME))
+	Probe.choose(h._hud, "Storehouse · " + TRIBE_NAME)
+	await h._settle()
+	var tribe_text := _texts(Probe.view(h._hud).find_child("Detail", true, false))
 	h._assert_hud("a tribe's storehouse offer is `Storehouse · <tribe>`, the purpose as its detail and the sim's sentence unprefixed (%s)" % tribe_text,
 		tribe_text.contains("Storehouse · " + TRIBE_NAME) and tribe_text.contains(TRIBE_PURPOSE) and tribe_text.contains(TRIBE_TEXT)
 		and not tribe_text.contains("proposes") and not tribe_text.contains(TRIBE_NAME + " —")
@@ -785,7 +763,7 @@ func _offers() -> void:
 	for _wait in range(4):
 		await h._settle()
 	h._assert_hud("a staffing press keeps the tribe leader's storehouse offer on the orb",
-		_texts(_entry_of(h._hud.turn_orb._popover, "Storehouse · " + TRIBE_NAME)).contains(TRIBE_TEXT))
+		_texts(Probe.view(h._hud).find_child("Detail", true, false)).contains(TRIBE_TEXT))
 	var tribe_sent: Array = []
 	var tribe_record := func(p: Dictionary) -> void: tribe_sent.append(String(MAIN_SCRIPT.format_chief_proposal(p).get("line", "")))
 	h._hud.chief_proposal_requested.connect(tribe_record)
@@ -794,7 +772,7 @@ func _offers() -> void:
 	h._hud.chief_proposal_requested.disconnect(tribe_record)
 	h._assert_hud("…a REAL press on Approve answers as a tribe proposal (%s)" % str(tribe_sent),
 		tribe_sent == ["tribe_proposal 0 %d approve %s" % [ASHFELL, TRIBE_KEY]])
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	_stage([], [])
 
 ## The four kinds of the tribe's offer, as the orb row reads them: label `<title> · <tribe>`, the purpose as its detail and the
@@ -832,11 +810,11 @@ func _tribe_offer_wording() -> void:
 	council["open_asks"] = [{"good": "hide", "want": 3, "urgency": 1, "runout": -1.0, "snoozed_until": -1}]
 	h._hud.update_band_alerts([member, council])
 	h._hud._supply.refresh([member, council], 1)
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	for _wait in range(8):
 		await h._settle()
 	await h._save("orb_tribe_offer_and_elders_ask")
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	_stage([], [])
 
 # ---- 5b. A STORE FALLING IN GETS A ROW ON THE ORB -------------------------------------------------------------------
@@ -908,14 +886,14 @@ func _falling_store_rows() -> void:
 	# The orb list, with both rows.
 	h._hud.update_band_alerts([band])
 	h._hud._supply.refresh([band], 1)
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	for _wait in range(8):
 		await h._settle()
-	var popover_text := _texts(h._hud.turn_orb._popover)
+	var popover_text := _texts(Probe.view(h._hud))
 	h._assert_hud("the orb list shows both falling stores (%s)" % popover_text,
 		popover_text.contains("Storehouse falling in") and popover_text.contains("Storage pit falling in"))
 	await h._save("orb_stores_falling_in")
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	_stage([], [])
 
 # ---- 6. THE TILE CARD'S STORE LINE --------------------------------------------------------------------------------------

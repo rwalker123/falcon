@@ -69,14 +69,13 @@ func _dock_row() -> void:
 	for channel in HudEventVocab.CHANNEL_ORDER:
 		dock.set_channel_enabled(String(channel), true)
 	dock.reset()
-	dock.set_expanded(true)
 	dock.set_sighted_armies(_sighted())
 	dock.ingest_events([_row()])
 	await h._settle()
 	var attacks: Array = []
 	dock.army_attack_requested.connect(func(e: int, u: int, b: int) -> void: attacks.append([e, u, b]))
 	var event: Dictionary = dock._events[0] if not dock._events.is_empty() else {}
-	var label: String = dock._row_label(event) if not event.is_empty() else "(no row)"
+	var label: String = dock.words.row_label(event) if not event.is_empty() else "(no row)"
 	h._assert_hud("sighting: the row reads in on-screen words (got '%s')" % label,
 		label == "2nd Squad sights the Riverfolk Spears (12 warriors), 3 hexes east")
 	h._assert_hud("sighting: the row is Notable", String(event.get("rung", "")) == HudEventVocab.RUNG_NOTABLE)

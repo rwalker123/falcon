@@ -10,8 +10,9 @@ extends RefCounted
 ## `city_failing_turns`, `city_short_of`, `ward_focus`, `city_join_*`). Commands are asserted through the real
 ## emitters and `Main.format_tribe_command` / `format_chief_proposal`.
 
-const EXPECTED_CHECKPOINTS := 40
+const EXPECTED_CHECKPOINTS := 38
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const NodeQuery := preload("res://tools/ui_preview/node_query.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -130,13 +131,37 @@ func _count_text() -> String:
 
 func _orb_buttons(face: String) -> Array:
 	var found: Array = []
-	var stack: Array = [h._hud.turn_orb._popover]
+	var stack: Array = [Probe.view(h._hud)]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
 		if node is Button and (node as Button).text == face:
 			found.append(node)
 		stack.append_array(node.get_children())
 	return found
+
+## Each ward's focus warning in All wards (its hover), `""` for none, in `roster`'s order.
+func _focus_warnings(roster: Array, shot: String = "") -> Array:
+	h._hud.update_band_alerts(roster)
+	h._hud._bandpanel.render_city(CITY_ID)
+	await h._settle()
+	h._hud._wards.open()
+	await h._settle()
+	var out: Array = []
+	for band: Dictionary in roster.filter(func(one: Dictionary) -> bool: return TribeRoster.is_ward(one)):
+		var view: WardsView = h._hud._wards.view
+		view.picked.emit(int(band["entity"]))
+		await h._settle()
+		var line: Node = null
+		for child: Node in view.content().get_children():
+			if child.has_meta(WardsView.LINE_META) and int(child.get_meta(WardsView.LINE_META)) == int(band["entity"]):
+				line = child
+		var warn := line.find_child("FocusNobody", true, false) as Label if line != null else null
+		out.append(warn.tooltip_text if warn != null else "")
+	if shot != "":
+		await h._save(shot)
+	h._hud.close_listing()
+	await h._settle()
+	return out
 
 func run(harness) -> void:
 	h = harness
@@ -169,16 +194,11 @@ func run(harness) -> void:
 		_panel()._header._parent_link.text == HudTribeVocab.PAGE_CITY % "3 wards" and _collect_meta(_panel(), HudTribeVocab.CITY_PAGE_META).size() == 1
 			and _collect_meta(_panel(), HudTribeVocab.TRIBE_PAGE_META).is_empty())
 	var wards_text := _labels_text(_panel())
-	h._assert_hud("the Wards list names each ward as `<name> ward`, each with a focus selector",
-		wards_text.to_lower().contains("wards") and wards_text.contains("Greyfen ward") and wards_text.contains("Pinewold ward")
-			and _collect_meta(_panel(), HudTribeVocab.NAME_LINK_META).size() == 3
-			and _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_PICKER_META).size() == 3)
+	h._assert_hud("the city page holds no Wards list and no focus control: they are All wards'",
+		_collect_meta(_panel(), HudTribeVocab.NAME_LINK_META).is_empty()
+			and _panel().find_children("*", "OptionButton", true, false).is_empty())
 	h._assert_hud("a healthy city draws no failing line",
 		_collect_meta(_panel(), HudTribeVocab.CITY_FAILING_META).is_empty())
-	var pickers := _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_PICKER_META)
-	h._assert_hud("Greyfen's selector reads Crafts, the others None (%s)" % [(pickers[1] as OptionButton).text],
-		(pickers[1] as OptionButton).text == "Crafts" and (pickers[0] as OptionButton).text == "None"
-			and (pickers[1] as OptionButton).item_count == 5)
 	h._assert_hud("the city page's People legend counts wards, and no `tribe` word is on it",
 		wards_text.contains("3 wards") and not wards_text.contains("3 bands") and not wards_text.contains("tribe"))
 	var labels: Array = []
@@ -210,40 +230,21 @@ func run(harness) -> void:
 	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	bandpanel.rerender()
 	await h._settle()
-	pickers = _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_PICKER_META)
 
-	# ---- a focus nobody carries out -------------------------------------------------------------------
-	h._assert_hud("a ward on None or Crafts carries no mark",
-		_collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_NOBODY_META).is_empty())
+	# ---- a focus nobody carries out, said in All wards ------------------------------------------------
 	var unmanned := _roster()
 	unmanned[0].merge({"ward_focus": FOCUS_LEARNING, "idle_workers": 0}, true)
 	unmanned[1].merge({"ward_focus": FOCUS_LEARNING, "idle_workers": 6}, true)
 	unmanned[2].merge({"ward_focus": FOCUS_BELIEF, "idle_workers": 0}, true)
-	h._hud.update_band_alerts(unmanned)
-	bandpanel.render_city(CITY_ID)
-	panel.set_active_tab(BandCityPanel.ZONE_WORK)
-	await h._settle()
-	var tips: Array = []
-	for mark in _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_NOBODY_META):
-		tips.append((mark as Control).tooltip_text)
-	h._assert_hud("Learning and Belief wear the mark with no idle workers, and Learning with 6 idle does not (%s)" % str(tips),
-		tips == [HudTribeVocab.WARD_FOCUS_NOBODY_TIPS[FOCUS_LEARNING], HudTribeVocab.WARD_FOCUS_NOBODY_TIPS[FOCUS_BELIEF]])
-	await h._save("city_focus_nobody")
+	h._assert_hud("a ward on None or Crafts carries no warning",
+		(await _focus_warnings(_roster())) == ["", "", ""])
+	var tips: Array = await _focus_warnings(unmanned, "city_focus_nobody")
+	h._assert_hud("Learning and Belief warn with no idle hands, and Learning with 6 idle does not (%s)" % str(tips),
+		tips == [HudTribeVocab.WARD_FOCUS_NOBODY_TIPS[FOCUS_LEARNING], "",
+			HudTribeVocab.WARD_FOCUS_NOBODY_TIPS[FOCUS_BELIEF]])
 	h._hud.update_band_alerts(_roster())
 	bandpanel.render_city(CITY_ID)
-	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	await h._settle()
-	pickers = _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_PICKER_META)
-
-	# ---- the focus selector sends city_focus ----------------------------------------------------------
-	var lines: Array = []
-	var record := func(p: Dictionary) -> void: lines.append(String(MAIN_SCRIPT.format_tribe_command(p).get("line", "")))
-	h._hud.tribe_command_requested.connect(record)
-	(pickers[2] as OptionButton).item_selected.emit(4)
-	(pickers[0] as OptionButton).item_selected.emit(1)
-	h._hud.tribe_command_requested.disconnect(record)
-	h._assert_hud("picking Belief on Saltmarch and Food on Pinewold sends `city_focus 0 13 belief` and `city_focus 0 11 food` (%s)"
-			% str(lines), lines == ["city_focus 0 13 belief", "city_focus 0 11 food"])
 
 	# ---- FAILING --------------------------------------------------------------------------------------
 	h._hud.update_band_alerts(_roster(true))
@@ -347,12 +348,14 @@ func run(harness) -> void:
 	var orb_record := func(p: Dictionary) -> void: orb_lines.append(String(MAIN_SCRIPT.format_chief_proposal(p).get("line", "")))
 	h._hud.chief_proposal_requested.connect(orb_record)
 	h._hud.update_band_alerts(roster)
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
+	await h._settle()
+	Probe.choose(h._hud, "can join")
 	await h._settle()
 	h._assert_hud("the orb carries one `Greyfen can join` style row for Ashfell",
-		NodeQuery.has_label_containing(h._hud.turn_orb._popover, "Ashfell can join Reedwater"))
+		NodeQuery.has_label_containing(Probe.view(h._hud), "Ashfell can join Reedwater"))
 	h._assert_hud("…with the clock line and exactly one button, Join now, and no Not now",
-		NodeQuery.has_label_containing(h._hud.turn_orb._popover, "joins in 4 turns unless it moves")
+		NodeQuery.has_label_containing(Probe.view(h._hud), "joins in 4 turns unless it moves")
 			and _orb_buttons("Join now").size() == 1 and _orb_buttons("Not now").is_empty())
 	await h._save("city_orb_join_offer")
 	(_orb_buttons("Join now")[0] as Button).pressed.emit()

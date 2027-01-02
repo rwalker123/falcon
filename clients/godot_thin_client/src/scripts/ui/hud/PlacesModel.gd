@@ -85,7 +85,7 @@ static func art_of(place: Reads.Place) -> String:
 	# A farm wears its crop and a pen its animal, where there is a picture of it.
 	if own != "" and HudObjectVocab.has_file(own):
 		return own
-	return Model._art_of(place.kind_id, alone)
+	return Model.art_of(place.kind_id, alone)
 
 
 ## `+26 wood`, `""` where nothing comes in.

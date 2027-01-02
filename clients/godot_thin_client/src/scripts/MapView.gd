@@ -8,6 +8,8 @@ const TerrainDefinitions := preload("res://assets/terrain/TerrainDefinitions.gd"
 const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
 
 signal hex_selected(col: int, row: int, terrain_id: int)
+## A left press on a hex of the map, whatever it then selects.
+signal hex_pressed
 ## A left click landed on a hex while the places view is on: the "Shared sites" screen picks the place there, or clears its pick.
 signal place_pick_requested(col: int, row: int)
 signal tile_selected(info: Dictionary)
@@ -3074,7 +3076,21 @@ func _draw_lethal_contour(logical_x: int, y: int, center: Vector2, radius: float
 		draw_line(corners[edge], corners[edge + 1],
 			TEMPERATURE_CONTOUR_COLOR, TEMPERATURE_CONTOUR_WIDTH)
 
+## The hex a line in a listing is being pointed at stands on.
+var _lit_tile := HudWardsVocab.LIT_NONE
+
+func set_lit_tile(tile: Vector2i) -> void:
+	if tile == _lit_tile:
+		return
+	_lit_tile = tile
+	queue_redraw()
+
+func lit_tile() -> Vector2i:
+	return _lit_tile
+
 func _draw_tile_selection_highlight(radius: float, origin: Vector2) -> void:
+	if _lit_tile.x >= 0 and _lit_tile.y >= 0:
+		_outline_hex_wrapped(_lit_tile.x, _lit_tile.y, radius, origin, LookStyle.GOLD, SELECTED_HEX_OUTLINE_WIDTH)
 	if selected_tile.x >= 0 and selected_tile.y >= 0:
 		_outline_hex_wrapped(selected_tile.x, selected_tile.y, radius, origin, SELECTED_HEX_OUTLINE_COLOR, SELECTED_HEX_OUTLINE_WIDTH)
 	if _hovered_tile.x >= 0 and _hovered_tile.y >= 0 and _hovered_tile != selected_tile:
@@ -6606,6 +6622,7 @@ func handle_hex_click(col: int, row: int, button_index: int) -> void:
 
 	if col < 0 or col >= grid_width or row < 0 or row >= grid_height:
 		return
+	hex_pressed.emit()
 	if places_view_active():
 		place_pick_requested.emit(col, row)
 

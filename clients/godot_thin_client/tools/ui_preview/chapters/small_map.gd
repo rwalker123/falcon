@@ -2,9 +2,10 @@ extends RefCounted
 ## THE SMALL MAP AND THE MAP VIEW on the HUD (issue #1239): the corner stays put as land is found, and
 ## the view takes the screen but for the turn orb and gives it back.
 
-const EXPECTED_CHECKPOINTS := 37
+const EXPECTED_CHECKPOINTS := 39
 
 const InspectorScene := preload("res://src/ui/InspectorLayer.tscn")
+const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const EventBar := preload("res://tools/ui_preview/event_bar.gd")
@@ -27,6 +28,7 @@ const PIXEL := 1.0
 const LEADER_ID := 7
 ## The menu is `Main`'s overlay, which this harness has none of.
 const PAUSE := "the pause menu"
+const SWEEP_STEP := 6.0
 
 var h
 var _view: Node2D = null
@@ -79,6 +81,23 @@ func run(harness) -> void:
 			_view.close_map_view()
 			await h._settle()
 		h._assert_hud("%s: no button or wheel on the small map reaches the map (%s)" % [tag, taken], taken.is_empty())
+		_view.overlay_choice().pick("terrain_tags")
+		await h._settle()
+		await h._settle()
+		var gaps: Array[Vector2] = []
+		var box := small.get_global_rect()
+		for row: float in [0.0, SmallMapView.STRIP_TOP, SmallMapView.MAP_TOP]:
+			var x := box.position.x + PIXEL
+			while x < box.end.x:
+				var at := Vector2(x, box.position.y + row + SmallMapView.ROW_HEIGHT * 0.5)
+				if row != SmallMapView.MAP_TOP and await _reaches_map(at, MOUSE_BUTTON_LEFT):
+					gaps.append(at)
+				x += SWEEP_STEP
+			_view.close_map_view()
+			await h._settle()
+		h._assert_hud("%s: nor between its buttons and words (%s)" % [tag, str(gaps.slice(0, 4))], gaps.is_empty())
+		_view.overlay_choice().pick(OverlayChannels.NO_OVERLAY_KEY)
+		await h._settle()
 		_view.close_map_view()
 		await h._settle()
 		var panel: MapViewPanel = _view._minimap.panel
@@ -134,13 +153,14 @@ func run(harness) -> void:
 ## A press and release moved out of any control's way shows up in the harness's unhandled input.
 func _reaches_map(at: Vector2, button: MouseButton) -> bool:
 	h._unhandled_press_seen = false
+	var window_point := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(), at)
 	for pressed: bool in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.button_index = button
 		event.pressed = pressed
-		event.position = at
-		event.global_position = at
-		h.get_viewport().push_input(event, true)
+		event.position = window_point
+		event.global_position = window_point
+		h.get_viewport().push_input(event)
 	await h.get_tree().process_frame
 	return h._unhandled_press_seen
 
@@ -286,7 +306,6 @@ func _nothing_stays_drawn() -> void:
 		jobs.close()
 		hud.release_selection()
 	await _steps_aside("a job and its build panel", clean, open_job, close_job)
-	await _steps_aside("the event list", clean, bar.set_expanded.bind(true), bar.set_expanded.bind(false))
 	var pick_unit := func() -> void:
 		hud.update_army(ArmyFx.tribe_ten())
 		army.show(int((ArmyFx.tribe_ten()[1] as Dictionary)["id"]))

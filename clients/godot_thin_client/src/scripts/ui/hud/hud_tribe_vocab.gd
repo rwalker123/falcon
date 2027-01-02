@@ -289,8 +289,6 @@ const CITY_FAILING_ONE_TURN := "Failing: short of %s · 1 turn left"
 const CITY_FAILING_TOOLTIP := "The wards together miss what a city needs.\nMeet it again before the turns run out, or the city falls."
 const CITY_PAGE_META := "city_page"
 const CITY_FAILING_META := "city_failing_line"
-const WARD_FOCUS_PICKER_META := "ward_focus_picker"
-const WARD_FOCUS_NOBODY_META := "ward_focus_nobody"
 
 # Titles (§6): a ward's leader is an Alderman or a Ward council; the seat ward's is the Mayor or City assembly.
 const ALDERMAN_FORMAT := "Alderman %s"

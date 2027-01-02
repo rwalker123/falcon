@@ -85,6 +85,13 @@ const STORE_BRANCHES: Array[String] = ["goods_stores", "food_stores"]
 ## The buildings panel, on the hex with a store: what stands there, and what may be built.
 const BUILDINGS := "buildings"
 const BUILD := "build"
+## The two listings over the list: every ward or band, and every event.
+const ALL_WARDS := "all_wards"
+const ALL_EVENTS := "all_events"
+## What needs the player: the orb alone, one need in the bottom panel, and the big view.
+const ORB := "orb"
+const NEED_PANEL := "need_panel"
+const NEEDS_VIEW := "needs_view"
 ## The work list: each page of a band, the people's and a city's pages, and the map's left edge dragged clear.
 const LIST := "list"
 ## The small map and the map view, as they are and under each of `MAP_OVERLAYS`.
@@ -121,6 +128,8 @@ const KINDS: Array[String] = [
 	ROAD_JOB, ROAD_JOB_BIG, BUILDINGS, BUILD,
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY, "about_army",
+	ALL_WARDS, ALL_EVENTS,
+	ORB, NEED_PANEL, NEEDS_VIEW,
 	LIST, MAP,
 ]
 ## The danger set: states a new game does not hold. Each picture is the live map with canned facts fed to
@@ -309,6 +318,9 @@ func _find_selections() -> Dictionary:
 	for job: String in STORE_JOB_ON:
 		if found.has(STORE_JOB_ON[job]):
 			found[job] = found[STORE_JOB_ON[job]]
+	for listing: String in [ALL_WARDS, ALL_EVENTS, ORB, NEED_PANEL, NEEDS_VIEW]:
+		if found.has("own_band"):
+			found[listing] = found["own_band"]
 	for job: String in [BUILDINGS, BUILD]:
 		if found.has("store"):
 			found[job] = found["store"]
@@ -441,6 +453,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 			subject = LAND
 		elif kind == BUILDINGS or kind == BUILD:
 			subject = "store"
+		if [ALL_WARDS, ALL_EVENTS, ORB, NEED_PANEL, NEEDS_VIEW].has(kind):
+			subject = "own_band"
 		_select(tile, String(OCCUPANT_OF.get(subject, LAND)), subject)
 	await _settle()
 	_clear_the_screen()
@@ -450,7 +464,15 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		_map.call("glide_selection_into_view")
 		await _settle()
 	var hud: HudLayer = _main.get("hud")
-	if kind == SPLIT_FORM:
+	if kind == ALL_WARDS:
+		(hud.get("_wards") as WardsController).open()
+	elif kind == ALL_EVENTS:
+		(hud.get("_eventlog") as EventLogController).open()
+	elif kind == NEED_PANEL:
+		(hud.get("_needs") as NeedsController).show_panel()
+	elif kind == NEEDS_VIEW:
+		(hud.get("_needs") as NeedsController).open_view()
+	elif kind == SPLIT_FORM:
 		_press_verb(hud, HudComposeVocab.VERB_SPLIT)
 	elif kind == ABOUT_LAND or CARD_OF.has(kind):
 		(hud.get("_jobs") as JobController).open_about()
@@ -675,6 +697,7 @@ func _shoot_map(pixels: Vector2i, home: Vector2i) -> void:
 
 func _clear_the_screen() -> void:
 	var hud: HudLayer = _main.get("hud")
+	hud.close_listing()
 	hud.stage().reset()
 	(hud.get("_telling") as TellingPanel).visible = false
 

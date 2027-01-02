@@ -12,6 +12,7 @@ extends RefCounted
 ## raises, and `Main.format_tribe_command` / `format_tribe_scout` / `format_chief_proposal` spelling it.
 
 const BUILD_WORD := "Build"
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
 const HudJobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const EXPECTED_CHECKPOINTS := 73
@@ -825,19 +826,22 @@ func run(harness) -> void:
 	var orb_record := func(p: Dictionary) -> void: orb_lines.append(String(MAIN_SCRIPT.format_chief_proposal(p).get("line", "")))
 	h._hud.chief_proposal_requested.connect(orb_record)
 	h._hud.update_band_alerts(roster)
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	var proposal_label := "%s · %s" % [PROPOSAL_TITLE, TRIBE_NAME]
+	Probe.choose(h._hud, proposal_label)
+	await h._settle()
 	h._assert_hud("the orb carries ONE row for the tribe's proposal: `Monument · <tribe>`, its purpose and the sim's sentence",
-		NodeQuery.has_label_containing(h._hud.turn_orb._popover, proposal_label)
-			and _orb_texts(proposal_label) == 1 and NodeQuery.has_label_containing(h._hud.turn_orb._popover, PROPOSAL_PURPOSE)
-			and NodeQuery.has_label_containing(h._hud.turn_orb._popover, PROPOSAL_TEXT))
+		NodeQuery.has_label_containing(Probe.view(h._hud), proposal_label)
+			and _orb_texts(proposal_label) >= 1 and NodeQuery.has_label_containing(Probe.view(h._hud), PROPOSAL_PURPOSE)
+			and NodeQuery.has_label_containing(Probe.view(h._hud), PROPOSAL_TEXT))
 	h._assert_hud("…with Approve and Not now",
 		_orb_buttons("Approve").size() == 1 and _orb_buttons("Not now").size() == 1)
 	await h._save("tribe_orb_proposal")
 	(_orb_buttons("Approve")[0] as Button).pressed.emit()
 	await h._settle()
-	h._hud.turn_orb.open_popover()
+	# The next turn takes an answer again.
+	h._hud.update_overlay(h._hud.turn_orb.turn_number() + 1, {})
 	await h._settle()
 	(_orb_buttons("Not now")[0] as Button).pressed.emit()
 	h._hud.chief_proposal_requested.disconnect(orb_record)
@@ -1073,7 +1077,7 @@ func _rung_button(rung_key: String, root: Node) -> Button:
 
 func _orb_buttons(face: String) -> Array:
 	var found: Array = []
-	var stack: Array = [h._hud.turn_orb._popover]
+	var stack: Array = [Probe.view(h._hud)]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
 		if node is Button and (node as Button).text == face:
@@ -1083,7 +1087,7 @@ func _orb_buttons(face: String) -> Array:
 
 func _orb_texts(needle: String) -> int:
 	var count := 0
-	var stack: Array = [h._hud.turn_orb._popover]
+	var stack: Array = [Probe.view(h._hud)]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
 		if node is Label and (node as Label).text == needle:

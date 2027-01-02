@@ -493,7 +493,7 @@ const IMPROVEMENT_DEAL_DEPLETED_NOTE := "⚠ Too depleted to pen — it would ea
 # The link's own words, and the `[url]` meta `DrawerComposeController` emits and its `meta_clicked`
 # handler parses. A distinct string from the tab's own label so the two cannot be confused by a reader
 # — this is the SENTENCE's word for the tab, and it happens to match.
-const WORK_TAB_LINK_TEXT := "Work tab"
+const WORK_TAB_LINK_TEXT := "Work"
 
 
 # RETIRED — **`BUILD_SLIDING_NOTE`**, `⚠ No builders — this rung is sliding back. Set the builders

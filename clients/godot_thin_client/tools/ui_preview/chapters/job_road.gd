@@ -9,6 +9,7 @@ extends RefCounted
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
 const EXPECTED_CHECKPOINTS := 42
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const LandReadouts := preload("res://tools/ui_preview/chapters/land_readouts.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
@@ -43,7 +44,7 @@ func run(harness) -> void:
 			child.queue_free()
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._ensure_canvas()
-	h._hud.turn_orb._close_popover()
+	Probe.close(h._hud)
 	var held_builders := CrewFx.staffed
 	h._hud.update_route_rungs(_land._route_rung_catalog())
 	h._hud.update_intensification([{"faction": 0, "knowledges": {

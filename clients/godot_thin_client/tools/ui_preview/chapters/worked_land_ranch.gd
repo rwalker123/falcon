@@ -250,7 +250,7 @@ func _pen_states() -> void:
 	h._assert_hud("a lesson the catalog states no effect for gets no note of its own",
 		KnowledgeRoster.catalog_lesson_note("paving", catalog) == "")
 	# The Corral-channel feed line a pen reaching a tier writes.
-	var phrase := EventDockPanel.detail_phrase(
+	var phrase := EventWords.detail_phrase(
 		"status=tier action=extend_pen tier=ranch herd=game_deer_07 radius=2")
 	h._assert_hud("the tier feed line reads as its tier and rings (got `%s`)" % phrase,
 		phrase == "Ranch · Radius 2")

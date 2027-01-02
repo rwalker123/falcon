@@ -113,7 +113,7 @@ const ROWS_NAME := "ConnectionsRosterRows"
 const STATION_LINK := "Station people"
 const STATION_LINK_DONE := "Stationed"
 const STATION_LINK_TOOLTIP := "Post some of your people with them. Their news keeps the tie strong."
-const STATION_LINK_DONE_TOOLTIP := "Your people are already posted with them. Recall them from the Parties tab."
+const STATION_LINK_DONE_TOOLTIP := "Your people are already posted with them. Recall them from the Parties page."
 const STATION_LINK_NO_FREE_REASON := "No free workers — take someone off a work row to station them."
 
 ## The hover line added to a stationed row: how many are posted, and how stale their news is.

@@ -432,7 +432,7 @@ const RUNG_BLOCKED_FORMAT := "%s Blocked %d%%"
 # prerequisite without naming the lever tells a player the door is locked and not where the key is.
 #
 const BUILD_BLOCKED_REASONS := {
-    "knowledge": "Your people have not learned how to do this yet — the Know tab shows how far along they are.",
+    "knowledge": "Your people have not learned how to do this yet — Knowledge shows how far along they are.",
     "no_crop": "No crop has been chosen for this patch — pick one when you declare the job.",
     "species_ceiling": "This kind of animal will not go any further, however much your people learn.",
     "rung_below": "It has to be tamed before it can be penned.",

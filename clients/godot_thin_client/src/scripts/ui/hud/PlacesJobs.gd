@@ -233,7 +233,7 @@ func _bands_panel(kind_id: String, options: Model.Options, painting: Dictionary)
 				continue
 			figure = str(read.road_hands)
 			total += read.road_hands
-			art = Model._art_of(kind_id, [])
+			art = Model.art_of(kind_id, [])
 		elif kind_id != "":
 			# A building nobody here holds yet: the bands that can raise it.
 			var offered := PlacesModel.of_kind(read.offered, kind_id)
@@ -297,7 +297,7 @@ func _promise(read: Reads.Band, figure: String, options: Model.Options) -> Strin
 ## An order's picture, the one its row in the list wears.
 static func _order_art(kind: String) -> String:
 	var none: Array[Reads.Place] = []
-	return HudObjectVocab.GOODS_FOOD if kind == HudOrdersVocab.KIND_FOOD else Model._art_of(kind, none)
+	return HudObjectVocab.GOODS_FOOD if kind == HudOrdersVocab.KIND_FOOD else Model.art_of(kind, none)
 
 
 func _rule_figure(read: Reads.Band) -> String:

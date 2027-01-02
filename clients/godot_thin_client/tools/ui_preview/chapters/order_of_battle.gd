@@ -21,6 +21,8 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const TAB_HOST_POSITION := Vector2(40.0, 40.0)
 const TAB_HOST_PADDING := 12
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
+
 var h
 var sent: Array = []
 
@@ -384,11 +386,8 @@ func _swipes(chart: ArmyChart) -> void:
 	var before: bool = ClientSettings.swipe_zooms
 	var viewport := chart.get_viewport()
 	var at := InputProbe.canvas_to_window(viewport, h.get_window(), chart.get_global_rect().get_center())
-	# An earlier chapter leaves the orb's list open, and its full-screen catcher would take the gesture.
-	var orb = h._hud.turn_orb
-	var list_was_open: bool = orb._popover_open
-	if list_was_open:
-		orb.toggle_popover()
+	# `Needs you` left open by an earlier chapter would take the gesture.
+	Probe.close(h._hud)
 	await h._settle()
 	InputProbe.hover(viewport, at)   # a gesture goes to the hovered control
 	h._assert_hud("oob view: the pointer is over the chart", viewport.gui_get_hovered_control() == chart)
@@ -404,8 +403,6 @@ func _swipes(chart: ArmyChart) -> void:
 			", with Option," if row[1] else "", "zooms in" if row[2] else "pans"], ok)
 	ClientSettings.swipe_zooms = before
 	chart.fit()
-	if list_was_open:
-		orb.open_popover()
 
 const HOME_BAND_NAME := "Rushford"
 

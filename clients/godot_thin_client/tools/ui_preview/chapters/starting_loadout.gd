@@ -46,6 +46,7 @@ extends RefCounted
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
 const EXPECTED_CHECKPOINTS := 211
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 ## The walk's shared band fixtures — `with_band_id` is what stamps a cohort's durable id and its name,
 ## and every fixture cohort in every chapter goes through it.
@@ -347,7 +348,7 @@ const READY_RIVAL_KEYS := ["SIGNAL", "WARN", "DANGER", "HEALTHY"]
 ## The affordance a non-locating row that opens a panel wears. Asserted rather than assumed, because
 ## the failure it catches is a row that WEARS it and does nothing — and this row is the only
 ## guaranteed way back to a dismissed card.
-const ORB_OPEN_AFFORDANCE := "Open ▸"
+const ORB_OPEN_AFFORDANCE := "Open"
 
 ## **THE ORB ROW'S DETAIL, SPELLED OUT RATHER THAN COMPOSED THROUGH `HudLoadoutVocab`.** The remainder
 ## must be named whatever the PICKER names it — the card's one meter says `carry` — and the orb read
@@ -827,7 +828,7 @@ func _closing_the_card_sends_nothing() -> void:
 ## would leave it there and pass every wording claim on this screen.
 func _every_row_names_its_band_and_opens_it() -> void:
 	await _open_orb_popover()
-	var rendered := Q.turn_orb_popover_rows(h._hud.turn_orb)
+	var rendered := Probe.entries(h._hud)
 	var home_row := _popover_row_for(rendered, _band_name(HOME_BAND_ENTITY))
 	var take_row := _popover_row_for(rendered, _band_name(SPLINTER_BAND_ENTITY))
 	h._assert_hud("loadout — each open window's row LEADS with its own band (%d rows drawn)"
@@ -1849,9 +1850,9 @@ func _orb_states() -> void:
 	await h._settle()
 	# The precondition without which every accent claim below is about somebody else's row.
 	h._assert_hud("loadout — the loadout row is the orb's ONLY entry for these two frames (%d)"
-			% h._hud.turn_orb._entries.size(),
-		h._hud.turn_orb._entries.size() == 1)
-	_assert_orb_state("unspent", HudAttentionVocab.ATTENTION_SEVERITY_WARN, HudStyle.WARN)
+			% Probe.rows(h._hud).size(),
+		Probe.rows(h._hud).size() == 1)
+	_assert_orb_state("unspent", HudAttentionVocab.ATTENTION_SEVERITY_WARN)
 	await _open_orb_popover()
 	_assert_orb_row_reads("unspent", HudLoadoutVocab.ATTENTION_LABEL_UNSPENT,
 		ORB_DETAIL_ONE_CARRY)
@@ -1864,7 +1865,7 @@ func _orb_states() -> void:
 	h._assert_hud("loadout — the last unit really is spent (%.1f carry left)"
 			% _controller().carry_left(),
 		is_zero_approx(_controller().carry_left()))
-	_assert_orb_state("complete", HudAttentionVocab.ATTENTION_SEVERITY_READY, HudStyle.READY)
+	_assert_orb_state("complete", HudAttentionVocab.ATTENTION_SEVERITY_READY)
 	await _open_orb_popover()
 	_assert_orb_row_reads("complete", HudLoadoutVocab.ATTENTION_LABEL_READY,
 		ORB_DETAIL_EVERYTHING_PICKED)
@@ -1874,12 +1875,8 @@ func _orb_states() -> void:
 	h._hud._turnorb._pending_forks = held_forks
 	h._hud._turnorb.set_band_attention(held_bands)
 
-## One arm of the pair: the registry's own row, the ORB'S PAINTED ACCENT, and the rendered row's words
-## and affordance.
-##
-## **The accent is the claim a severity const cannot make.** A row can carry `ready` and paint nothing
-## — that is exactly what a rank of 0 would have done — so `_accent_color` is read off the orb itself.
-func _assert_orb_state(arm: String, severity: String, want: Color) -> void:
+## One arm of the pair: the registry's own row, its severity, and that the orb does not show it as danger.
+func _assert_orb_state(arm: String, severity: String) -> void:
 	var rows: Array = _controller().attention_rows()
 	var row: Dictionary = rows[0] if not rows.is_empty() else {}
 	h._assert_hud("loadout/%s — the orb carries exactly ONE loadout row, whether or not anything is left"
@@ -1889,13 +1886,12 @@ func _assert_orb_state(arm: String, severity: String, want: Color) -> void:
 	h._assert_hud("loadout/%s — it is `%s` and still not blocking (got `%s`)"
 			% [arm, severity, row.get("severity", "")],
 		String(row.get("severity", "")) == severity and not bool(row.get("blocking", false)))
-	h._assert_hud("loadout/%s — the orb's face is painted the row's own ink (%s vs %s)"
-			% [arm, h._hud.turn_orb._accent_color, want],
-		h._hud.turn_orb._accent_color == want)
+	h._assert_hud("loadout/%s — an open kit window is never shown as danger" % arm,
+		h._hud.turn_orb.glow() == TurnOrb.Glow.LIT)
 
 ## …and the RENDERED row, which is what says the way back to a dismissed card is really on screen.
 func _assert_orb_row_reads(arm: String, label: String, detail: String) -> void:
-	var rendered := Q.turn_orb_popover_rows(h._hud.turn_orb)
+	var rendered := Probe.entries(h._hud)
 	var found := {}
 	for row_variant in rendered:
 		var row: Dictionary = row_variant
@@ -1919,12 +1915,11 @@ func _assert_orb_row_reads(arm: String, label: String, detail: String) -> void:
 		String(found.get("jump", "")) == ORB_OPEN_AFFORDANCE)
 
 func _open_orb_popover() -> void:
-	h._hud.turn_orb._open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 
 func _close_orb_popover() -> void:
-	if h._hud.turn_orb._popover_open:
-		h._hud.turn_orb._close_popover()
+	Probe.close(h._hud)
 
 ## **THE READY INK IS ASSERTED IN ALL FOUR PALETTES, as DATA rather than through the one the harness
 ## is pinned to.** The token has to be authored per theme — three of the four put a blue or a cyan on
@@ -2439,7 +2434,7 @@ func _kits_short_for_assigned_work() -> void:
 	_controller().open_band(_band_id(HOME_BAND_ENTITY))
 	await h._settle()
 	await _open_orb_popover()
-	var drawn := _kit_short_popover_row(Q.turn_orb_popover_rows(h._hud.turn_orb))
+	var drawn := _kit_short_popover_row(Probe.entries(h._hud))
 	h._assert_hud("loadout/kit short — the row is drawn in the popover wearing `%s` (`%s`)"
 			% [ORB_OPEN_AFFORDANCE, drawn.get("jump", "")],
 		not drawn.is_empty() and String(drawn.get("jump", "")) == ORB_OPEN_AFFORDANCE)

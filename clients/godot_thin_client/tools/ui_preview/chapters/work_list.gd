@@ -7,7 +7,7 @@ extends RefCounted
 ## so no other frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 76
+const EXPECTED_CHECKPOINTS := 77
 
 const Reads := preload("res://src/scripts/ui/hud/WorkListReads.gd")
 const Trouble := preload("res://src/scripts/ui/hud/WorkTrouble.gd")
@@ -706,6 +706,12 @@ func _check_steadiness() -> void:
 	var before := _placed(view)
 	view.show_model(_model([band], false, V.BANDS, opening), ROOM_FULL)
 	_check("the same snapshot twice changes nothing", _placed(view) == before)
+	# The window narrows under an open list.
+	view.show_model(_model([band], false, V.BANDS, opening), ROOM_SMALL)
+	await h._settle()
+	_check("a narrower room takes the list with it (%s)" % str(view.size), view.size.x == ROOM_SMALL.x)
+	view.show_model(_model([band], false, V.BANDS, opening), ROOM_FULL)
+	await h._settle()
 	var next := band.duplicate(true)
 	# The food row loses its place in the ranking, a stone order is handed back, and hands move.
 	next["band_orders"].reverse()

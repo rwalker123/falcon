@@ -12,9 +12,9 @@ class_name BandCityPanel
 
 ## The player walked the subjects (`-1` back, `+1` on).
 signal cycle_requested(delta: int)
-## The subject's name or its free hands were pressed: go to it on the map.
-signal subject_activated
 signal hands_activated
+## The name at the list's head was pressed.
+signal listing_requested
 signal breadcrumb_activated
 signal rename_submitted(new_name: String)
 signal production_requested
@@ -213,9 +213,8 @@ func set_hands(total: int, free: int) -> void:
 	_header.set_hands(total, free)
 
 
-## The aggregate pages are on no hex, so their name and hands lead nowhere.
-func set_subject_jumpable(jumpable: bool) -> void:
-	_header.set_jumpable(jumpable)
+func set_listing_of_wards(wards: bool) -> void:
+	_header.set_listing_of_wards(wards)
 
 
 # ---- the pages ---------------------------------------------------------------
@@ -484,8 +483,8 @@ func _build() -> void:
 	column.add_child(_names)
 	_header = ListHeader.new()
 	_header.cycled.connect(func(delta: int) -> void: cycle_requested.emit(delta))
-	_header.subject_pressed.connect(func() -> void: subject_activated.emit())
 	_header.hands_pressed.connect(func() -> void: hands_activated.emit())
+	_header.listing_pressed.connect(func() -> void: listing_requested.emit())
 	_header.parent_pressed.connect(func() -> void: breadcrumb_activated.emit())
 	_header.name_entered.connect(func(new_name: String) -> void: rename_submitted.emit(new_name))
 	column.add_child(_header)

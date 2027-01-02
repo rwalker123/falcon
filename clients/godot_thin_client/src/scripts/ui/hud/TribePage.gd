@@ -66,8 +66,6 @@ var army_units: Array = []
 ## the side dock's zone). The box grids take their column count from it.
 var military_zone_width: float = 0.0
 var work_zone_width: float = 0.0
-## `Callable(band, token: String)` — set a ward's focus.
-var on_focus: Callable = Callable()
 ## **FACTION MODE**: the page is the faction's Work zone (`BandPanelController.render_faction`), `members` is EVERY player band
 ## and the Work zone is the Bands list alone, headed `WORK`. Each band's crew split reads the works of its OWN tribe
 ## (`works_of`), folds key on `HudTribeVocab.FACTION_FOLD_KEY_PREFIX`, and a box carries the orb's flag in the band's worst
@@ -248,11 +246,6 @@ func build_band_zone() -> VBoxContainer:
 	if people != null:
 		col.add_child(people)
 	col.add_child(_build_scout_block())
-	# A ward's name, which opens it, and its focus.
-	if city_mode:
-		for band: Dictionary in members:
-			col.add_child(_name_link(band, INF))
-			col.add_child(_build_focus_row(band))
 	# The shared works: where they are, who sends hands, and their Open and Stop.
 	for block in _build_works_blocks():
 		col.add_child(block)
@@ -852,36 +845,6 @@ func _build_militia_alert(band: Dictionary, short: int) -> Button:
 
 # ---- the work zone -----------------------------------------------------------------------------------
 
-
-## A ward's focus selector: `Focus  [None v]`, one of the five tokens `city_focus` takes, then the amber mark while the
-## focus needs idle workers and the ward has none.
-func _build_focus_row(band: Dictionary) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-	var key := Label.new()
-	key.text = HudTribeVocab.WARD_FOCUS_HEAD
-	key.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
-	key.add_theme_color_override("font_color", HudStyle.INK_DIM)
-	row.add_child(key)
-	var current := int(band.get(HudTribeVocab.KEY_WARD_FOCUS, HudTribeVocab.WARD_FOCUS_NONE))
-	var entries: Array = []
-	var selected := HudWidgets.NO_ENTRY_SELECTED
-	for i in range(HudTribeVocab.WARD_FOCUSES.size()):
-		var focus: Dictionary = HudTribeVocab.WARD_FOCUSES[i]
-		if int(focus["focus"]) == current:
-			selected = i
-		var token := String(focus["token"])
-		entries.append({"label": String(focus["label"]), "on_pick": func() -> void: on_focus.call(band, token)})
-	var face := String(HudTribeVocab.WARD_FOCUSES[selected]["label"]) if selected >= 0 else ""
-	var picker := HudWidgets.build_option_picker(entries, selected, face, HudTribeVocab.WARD_FOCUS_TOOLTIP)
-	picker.set_meta(HudTribeVocab.WARD_FOCUS_PICKER_META, current)
-	row.add_child(picker)
-	if HudTribeVocab.WARD_FOCUS_NOBODY_TIPS.has(current) and labor.effective_idle(band) <= 0:
-		var tip := String(HudTribeVocab.WARD_FOCUS_NOBODY_TIPS[current])
-		var mark := HudWidgets.build_warn_flag(HudStyle.WARN, tip, HudTribeVocab.SUB_LINE_FONT_SIZE)
-		mark.set_meta(HudTribeVocab.WARD_FOCUS_NOBODY_META, tip)
-		row.add_child(mark)
-	return row
 
 ## A band's name as the line draws it: a name past `BAND_NAME_MAX_CHARS` is cut and ends in an ellipsis. The name is a
 ## button that shrinks to its text, so an unclipped long name is the line's - and the whole Work zone's - minimum

@@ -7,6 +7,8 @@ extends RefCounted
 ## Inputs coalesce into one pass a frame.
 
 signal layout_changed
+## Something asked for the big view, naming itself (`&""` for a job or a form).
+signal big_claimed(holder: StringName)
 ## The detail card has just opened, which may cover the selected hex.
 signal card_opened
 signal card_closed
@@ -54,7 +56,11 @@ var _card_shown := false
 ## The player's own open state of the card, which a stage screen hiding it does not change.
 var _card_asked := false
 var _panel_open := false
+## The panel shows what needs the player, over whatever is selected.
+var _need_open := false
 var _big_open := false
+## Who holds it: a listing view names itself, the views of what is picked do not.
+var _big_holder: StringName = &""
 var _list_open := false
 ## The px the big view's content asks for, 0 for all the room; its foot stays where it is.
 var _big_height := 0.0
@@ -130,6 +136,17 @@ func set_panel_open(open: bool) -> void:
 	_panel_open = open
 	request()
 
+func set_need_open(open: bool) -> void:
+	if open == _need_open:
+		return
+	_need_open = open
+	apply_now()
+
+
+func need_open() -> bool:
+	return _need_open
+
+
 ## Whether the panel's subject has columns: without any it is only its heading strip. A `job`'s pictures
 ## take a taller text block.
 func set_panel_width(want: float) -> void:
@@ -150,11 +167,14 @@ func set_panel_columns(columns: bool, job: bool = false, band: bool = false) -> 
 ## The detail card stands at the left of the room.
 ## `shown` is whether it is drawn, `asked` whether the player has it open: `card_opened` / `card_closed`
 ## speak of the second alone.
-## The big view of one job: the panel, the card and the events give way to it. Opening one closes the
-## map view, even where another was already waiting behind it.
-func set_big_open(open: bool) -> void:
+## The big view: the panel, the card and the events give way to it. Opening one closes the map view, even
+## where another was already waiting behind it. `holder` names a listing of everything; a job's names none.
+func set_big_open(open: bool, holder: StringName = &"") -> void:
 	if open and _map_view_open:
 		map_view_close_wanted.emit()
+	if open:
+		big_claimed.emit(holder)
+		_big_holder = holder
 	if open == _big_open:
 		return
 	_big_open = open
@@ -164,6 +184,16 @@ func set_big_open(open: bool) -> void:
 ## Open and in sight: a stage screen or the map view parks it.
 func big_open() -> bool:
 	return _big_open and not _stage_showing and not _map_view_open
+
+
+## A listing of everything is up: the card of what is picked has no place over it.
+func listing_open() -> bool:
+	return big_open() and _big_holder != &""
+
+
+## Whether anything holds the big view, drawn or stood aside for the stage.
+func big_asked() -> bool:
+	return _big_open
 
 
 ## The most the big view may take, whatever it asks for.
@@ -217,6 +247,10 @@ func set_aiming(aiming: bool) -> void:
 	LookStyle.set_link_enabled(_map_link, not aiming, HudMapViewVocab.AIMING_REASON)
 
 
+func stage_showing() -> bool:
+	return _stage_showing
+
+
 func set_stage_showing(showing: bool) -> void:
 	if showing == _stage_showing:
 		return
@@ -232,7 +266,7 @@ func panel_allowed() -> bool:
 
 ## The panel is up: asked for, and no stage screen over it.
 func panel_shown() -> bool:
-	return _panel_open and panel_allowed()
+	return (_panel_open or _need_open) and panel_allowed()
 
 ## The panel is drawn: up, and not given up to a card that needs the whole room.
 func panel_drawn() -> bool:
@@ -360,9 +394,10 @@ func apply_now() -> void:
 		turn = _turn.get_combined_minimum_size()
 	var rects := ScreenLayout.compose(canvas, insets, _events_height, nav, turn,
 		_corner.get_theme_constant("separation"), _map_word_size(),
-		panel_shown(), _card_shown and not _map_view_open, _panel_columns,
+		panel_shown(), _card_shown and not _map_view_open, _panel_columns or _need_open,
 		GlassLayer.EVENTS_FOOT if _events_glass else 0.0,
-		big_open(), _panel_job, _panel_band, _panel_want, _list_open or _map_view_open)
+		big_open(), _panel_job and not _need_open, _panel_band and not _need_open,
+		0.0 if _need_open else _panel_want, _list_open or _map_view_open)
 	_big_room = rects[ScreenLayout.BIG]
 	if _big_height > 0.0 and _big_room.size.y > _big_height:
 		rects[ScreenLayout.BIG] = Rect2(_big_room.position.x, _big_room.end.y - _big_height,

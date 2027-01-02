@@ -530,6 +530,8 @@ func _ready() -> void:
             map_view.connect("army_selected", Callable(self, "_on_map_army_selected"))
         if map_view.has_signal("battle_selected") and not map_view.is_connected("battle_selected", Callable(self, "_on_map_battle_selected")):
             map_view.connect("battle_selected", Callable(self, "_on_map_battle_selected"))
+        if hud != null and not map_view.is_connected("hex_pressed", Callable(hud, "close_views")):
+            map_view.connect("hex_pressed", Callable(hud, "close_views"))
         if map_view.has_signal("land_selected") and not map_view.is_connected("land_selected", Callable(self, "_on_map_land_selected")):
             map_view.connect("land_selected", Callable(self, "_on_map_land_selected"))
         if map_view.has_signal("selection_cleared") and not map_view.is_connected("selection_cleared", Callable(self, "_on_map_selection_cleared")):
@@ -3815,6 +3817,8 @@ const ESC_KNOWLEDGE_DETAIL := "knowledge_detail"
 ## order of battle's INNER steps (a rename, a chooser, the muster list, a send mode); the view itself leaves by Back.
 const ESC_STAGE_BACK := "stage_back"
 const ESC_DETAIL_CARD := "detail_card"
+## All wards or All events, which stand over the list as a job's big view does.
+const ESC_LISTING := "listing"
 const ESC_JOB_BIG := "job_big"
 const ESC_JOB := "job"
 const ESC_LAND_PANEL := "land_panel"
@@ -3826,7 +3830,8 @@ static func escape_claimant(pause_open: bool, targeting: bool,
         stage_open: bool = false, order_of_battle_open: bool = false,
         supply_sheet_open: bool = false, leader_sheet_open: bool = false,
         detail_card_open: bool = false, land_panel_open: bool = false,
-        job_big_open: bool = false, job_open: bool = false, map_view_open: bool = false) -> String:
+        job_big_open: bool = false, job_open: bool = false, map_view_open: bool = false,
+        listing_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if supply_sheet_open:
@@ -3847,6 +3852,8 @@ static func escape_claimant(pause_open: bool, targeting: bool,
     if stage_open:
         return ESC_STAGE_BACK
     # One job steps back one thing at a time: its big view, then the job, then the hex.
+    if listing_open:
+        return ESC_LISTING
     if job_big_open:
         return ESC_JOB_BIG
     if job_open:
@@ -3878,7 +3885,8 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_land_panel_open") and bool(hud.call("is_land_panel_open")),
             hud != null and hud.has_method("is_job_big_open") and bool(hud.call("is_job_big_open")),
             hud != null and hud.has_method("is_job_open") and bool(hud.call("is_job_open")),
-            map_view != null and map_view.has_method("map_view_open") and bool(map_view.call("map_view_open")))
+            map_view != null and map_view.has_method("map_view_open") and bool(map_view.call("map_view_open")),
+            hud != null and hud.has_method("is_listing_open") and bool(hud.call("is_listing_open")))
         match claimant:
             ESC_RESUME:
                 # A nested menu surface (the Manuals reader) closes first; the menu itself only
@@ -3900,6 +3908,9 @@ func _unhandled_input(event: InputEvent) -> void:
                 return
             ESC_VERB_FORM:
                 hud.call("close_verb_form")
+                get_viewport().set_input_as_handled()
+            ESC_LISTING:
+                hud.call("close_listing")
                 get_viewport().set_input_as_handled()
             ESC_ORDER_OF_BATTLE:
                 hud.call("close_order_of_battle")
@@ -3974,6 +3985,8 @@ static func wire_work_groups(hud_node: Node, map: Node) -> void:
         panel.work_kind_pinned.connect(Callable(map, "pin_work_kind"))
     if hud_node.has_signal("work_places_lit"):
         hud_node.connect("work_places_lit", Callable(map, "light_places"))
+    if hud_node.has_signal("ward_lit") and not hud_node.is_connected("ward_lit", Callable(map, "set_lit_tile")):
+        hud_node.connect("ward_lit", Callable(map, "set_lit_tile"))
 
 ## Hand a new screen layout to the two surfaces outside the HUD's layer: the map (what it centres in,
 ## what covers it) and the events. A `static` so a harness wires the same.
@@ -4102,8 +4115,6 @@ func _connect_band_city_panel() -> void:
         hud.call("set_band_city_panel", band_city_panel)
     if band_city_panel.has_signal("cycle_requested") and hud != null and hud.has_method("cycle_panel_band") and not band_city_panel.is_connected("cycle_requested", Callable(hud, "cycle_panel_band")):
         band_city_panel.connect("cycle_requested", Callable(hud, "cycle_panel_band"))
-    if band_city_panel.has_signal("subject_activated") and hud != null and hud.has_method("focus_panel_band") and not band_city_panel.is_connected("subject_activated", Callable(hud, "focus_panel_band")):
-        band_city_panel.connect("subject_activated", Callable(hud, "focus_panel_band"))
 
 ## Wire the event dock's CONTENT inlets — the HUD's own System notes, the HUD's band roster, the
 ## Inspector's console chatter — and the screen layout between it, the map and the HUD. The dock
@@ -4131,6 +4142,9 @@ func _connect_event_dock() -> void:
     if inspector != null and inspector.has_signal("system_event") and not inspector.is_connected(
             "system_event", Callable(self, "_on_inspector_system_event")):
         inspector.connect("system_event", Callable(self, "_on_inspector_system_event"))
+    # All events reads what the dock holds.
+    if hud != null and hud.has_method("set_event_dock"):
+        hud.call("set_event_dock", event_dock)
     # How far down the events draw, which the layout keeps clear; and the layout back to the dock.
     if event_dock.has_signal("height_changed") and not event_dock.is_connected(
             "height_changed", Callable(self, "_on_event_dock_height_changed")):

@@ -58,8 +58,9 @@ func show_model(model: WorkListModel, room: Vector2) -> void:
 	if signature == _shown:
 		return
 	_shown = signature
-	size = room
+	# The minimum first: a size under the old one is refused.
 	custom_minimum_size = room
+	size = room
 	_layout()
 
 

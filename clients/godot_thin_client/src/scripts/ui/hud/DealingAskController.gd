@@ -187,17 +187,12 @@ func _forget(id: int) -> void:
 	_asked.erase(id)
 
 
-## One orb row per ask, the oldest first, capped at `ATTENTION_MAX_ROWS` with an overflow row; `critical` and `blocking` on
-## the ask's last turn, `warn` with turns to go. The overflow row blocks when any ask it stands for does.
+## One row per ask, the oldest first; `critical` and `blocking` on the ask's last turn, `warn` with turns to go.
 func attention_rows() -> Array:
 	var rows: Array = []
 	var ids: Array = _dealings.keys()
 	ids.sort()
-	for index in ids.size():
-		var id: int = ids[index]
-		if index >= HudAskVocab.ATTENTION_MAX_ROWS:
-			rows.append(_overflow_row(ids.slice(index)))
-			break
+	for id: int in ids:
 		rows.append(_row(_dealings[id]))
 	return rows
 
@@ -210,17 +205,6 @@ func _row(dealing: Dictionary) -> Dictionary:
 	row["label"] = HudAskVocab.sentence(dealing)
 	row["detail"] = String(place.get("name", band_name)) if not place.is_empty() else band_name
 	row[HudAttentionVocab.ATTENTION_PANEL_SUBJECT] = int(dealing.get(DEALING_ID_KEY, 0))
-	return row
-
-
-func _overflow_row(rest: Array) -> Dictionary:
-	var blocking := false
-	for id in rest:
-		blocking = blocking or HudAskVocab.is_last_turn(_dealings[id])
-	var row := _row_shell(blocking)
-	row["label"] = HudAskVocab.ATTENTION_OVERFLOW_LABEL_FORMAT % rest.size()
-	row["detail"] = HudAskVocab.ATTENTION_OVERFLOW_DETAIL
-	row[HudAttentionVocab.ATTENTION_PANEL_SUBJECT] = int(rest[0])
 	return row
 
 

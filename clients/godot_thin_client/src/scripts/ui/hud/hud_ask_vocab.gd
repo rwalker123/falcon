@@ -50,9 +50,6 @@ const REFUSE_TIP_DEMAND := "Stay. It does not make you enemies."
 # ---- the turn orb's rows -----------------------------------------------------------------------------------------
 ## The orb's `Open ▸` on this kind brings that ask's card forward (`TurnOrbController`).
 const ATTENTION_KIND := "ask_answer"
-const ATTENTION_OVERFLOW_LABEL_FORMAT := "%d more want your answer"
-const ATTENTION_OVERFLOW_DETAIL := "Open the first"
-const ATTENTION_MAX_ROWS := 3
 
 # ---- the card ----------------------------------------------------------------------------------------------------
 const PANEL_NAME := "DealingAsk"

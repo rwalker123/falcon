@@ -60,6 +60,7 @@ const BAND_PANEL_SCENE := preload("res://src/ui/BandCityPanel.tscn")
 const MAP_VIEW_SCRIPT := preload("res://src/scripts/MapView.gd")
 ## `Main`'s command-text builders are pure statics precisely so they can be reached without standing
 ## up the app scene — the `escape_claimant` precedent.
+const NEED := preload("res://src/scripts/ui/hud/Need.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 ## The world's kit roster, shared with both preview harnesses — one roster, one set of ids, so the
 ## `kit <id>` token this guard emits is the token those frames are read against.
@@ -820,15 +821,18 @@ func _drive_assign_labor_kits() -> void:
 ## **`band_order` - THE CHIEF'S ORDERS** (#860). `BandOrdersController` is the one emitter behind every
 ## button on the Work tab and the sheets, so it is driven through its own sends and each payload is run
 ## through `Main.format_band_order`: the text must be the grammar `sim_runtime::command_text` parses.
-## The chief's proposal verbs, off the same orb signal the HUD relays: Approve names the band alone, Not now
+## The chief's proposal verbs, off the signal the HUD relays them on: Approve names the band alone, Not now
 ## names the build key too (a tile build's key carries its tile).
 func _drive_chief_proposal() -> void:
-	var orb: TurnOrb = _hud._turnorb._turn_orb
-	orb.proposal_action_requested.connect(func(p: Dictionary) -> void:
+	_hud.chief_proposal_requested.connect(func(p: Dictionary) -> void:
 		_record("%s_proposal" % String(p.get("action", "")), p, MAIN_SCRIPT.format_chief_proposal(p)))
+	var offer := NEED.Offer.new()
+	offer.band_id = BAND_ID
+	offer.faction = HudConst.PLAYER_FACTION_ID
+	offer.build_key = "food_stores:storage_pit@9,4"
 	for action in ["approve", "defer"]:
-		orb._on_proposal_pressed(action, {"band_id": BAND_ID, "faction": HudConst.PLAYER_FACTION_ID,
-			"build_key": "food_stores:storage_pit@9,4"})
+		# The button an offer's `Approve` / `Not now` presses.
+		_hud._needs._on_offer(offer, action)
 
 ## **`tribe_scout <faction> <band> <range>`** — a tribe member's scout stepper (#862), sent in place of
 ## the `assign_labor ... scout` the sim refuses for a band in a tribe. Driven through the panel's own

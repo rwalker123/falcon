@@ -10,8 +10,9 @@ extends RefCounted
 ## `Main.escape_claimant`, the stage's step in the chain.
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 69
+const EXPECTED_CHECKPOINTS := 64
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
@@ -78,11 +79,11 @@ func _question_waits(stage: StageController, orb: TurnOrbController) -> void:
 	var badge := stage.strip().find_child("StageBadge", true, false) as Button
 	h._assert_hud("stage: the strip's badge counts it (%s)" % [badge.text if badge != null else "none"],
 		badge != null and badge.text == HudStageVocab.WAITING_FORMAT % 1)
-	h._assert_hud("stage: the waiting question still blocks End Turn", orb._turn_orb.has_blocking_entry())
-	h._hud.turn_orb.open_popover()
+	h._assert_hud("stage: the waiting question still blocks End Turn", Probe.blocks(h._hud))
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("stage_question_waits")
-	h._hud.turn_orb._close_popover()
+	Probe.close(h._hud)
 	await h._settle()
 
 func _back(stage: StageController) -> void:
@@ -112,7 +113,7 @@ func _answered_row(stage: StageController, orb: TurnOrbController) -> void:
 	h._assert_hud("stage: an answered question leaves the stage", not stage.is_open(HudStageVocab.ID_FORK))
 	h._assert_hud("stage: an empty stage hides its strip", stage.is_empty() and not stage.strip().visible)
 	h._assert_hud("stage: the orb holds one answered row, not counted, not blocking",
-		h._hud.turn_orb._answered.size() == 1 and not orb._turn_orb.has_blocking_entry())
+		Probe.answered(h._hud).size() == 1 and not Probe.blocks(h._hud))
 	# The server keeps the fork pending with its answer: the next frame says the same thing.
 	var forks: Array = DocksLegend.new()._pending_forks_fixture()
 	for fork in forks[0]["forks"]:
@@ -120,12 +121,12 @@ func _answered_row(stage: StageController, orb: TurnOrbController) -> void:
 	h._hud.update_pending_forks(forks)
 	await h._settle()
 	h._assert_hud("stage: a fork carrying answered_choice is an answered row, never auto-opened",
-		h._hud.turn_orb._answered.size() == 1 and not stage.is_open(HudStageVocab.ID_FORK)
-		and not orb._turn_orb.has_blocking_entry())
-	h._hud.turn_orb.open_popover()
+		Probe.answered(h._hud).size() == 1 and not stage.is_open(HudStageVocab.ID_FORK)
+		and not Probe.blocks(h._hud))
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("stage_answered_row")
-	h._hud.turn_orb._close_popover()
+	Probe.close(h._hud)
 	await h._settle()
 
 ## Change: the same card on the stage, the answer on record outlined; picking another sends AnswerFork again.
@@ -164,8 +165,7 @@ func _escape(stage: StageController) -> void:
 	await h._settle()
 	h._assert_hud("esc: the step closed the screen", not h._hud.is_stage_open())
 
-## The HUD's draw order, back to front: stage, docked chrome, popover layer. With the Order of battle on the stage, the orb's
-## popover is in the top layer and takes a click at a point the card also covers; a docked panel overlapping the
+## The HUD's draw order, back to front: stage, docked chrome, popover layer. With the Order of battle on the stage, a docked panel overlapping the
 ## stage region wins picking over the card.
 func _orb_popover_over_card(stage: StageController) -> void:
 	stage.reset()
@@ -179,28 +179,8 @@ func _orb_popover_over_card(stage: StageController) -> void:
 		stage.root().get_index() < h._hud.layout_root.get_index())
 	h._assert_hud("stage/order: the popover layer is the HUD's last child",
 		layer.get_index() == h._hud.get_child_count() - 1)
-	h._hud.turn_orb.open_popover()
-	await h._settle()
-	var popover: Control = h._hud.turn_orb._popover
-	h._assert_hud("stage/orb popover: it lives in the popover layer, above the stage card",
-		popover != null and layer.is_ancestor_of(popover) and layer.get_index() > stage.root().get_index())
-	# Slide the popover onto the card, so the click target is a point both cover.
-	var card_rect := card.get_global_rect()
-	popover.global_position = card_rect.get_center() - popover.size * 0.5
-	await h._settle()
-	var button := _first_button(popover)
-	h._assert_hud("stage/orb popover: it has a button to press", button != null)
-	var centre := button.get_global_rect().get_center()
-	h._assert_hud("stage/orb popover: the button is over the card", card_rect.has_point(centre))
 	var viewport: Viewport = h.get_viewport()
-	InputProbe.hover(viewport, InputProbe.canvas_to_window(viewport, h.get_window(), centre))
-	await h.get_tree().process_frame
-	h._assert_hud("stage/orb popover: a pointer over the button picks the button, not the card (%s)"
-			% [viewport.gui_get_hovered_control()],
-		viewport.gui_get_hovered_control() == button)
-	await h._save("stage_orb_popover_over_card")
-	h._hud.turn_orb.toggle_popover()
-	await h._settle()
+	var card_rect := card.get_global_rect()
 	# A list an earlier chapter left behind is no longer the HUD's, and would stand over the card.
 	for child in h.get_children():
 		if child is BandCityPanel and child != h._hud._bandpanel._panel:

@@ -15,6 +15,8 @@ extends RefCounted
 ## and be spelled into a line the server's parser refuses.
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
+const EventLog := preload("res://tools/ui_preview/event_log.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
 ## The presses that put the ask at two units.
 const ASK_STEPS := 2
@@ -1045,35 +1047,29 @@ func _faction_page_states(panel: BandCityPanel) -> void:
 	await h._settle()
 
 
+## More asks than the turn orb once listed.
+const MANY_ASKS := 4
+
 # ---- (f) THE TURN ORB ----------------------------------------------------------------------------
 
 func _orb_states() -> void:
-	var entries: Array = h._hud.turn_orb._entries
+	var entries: Array = Probe.rows(h._hud)
 	var ask_rows: Array = entries.filter(func(e: Dictionary) -> bool:
 		return String(e.get("kind", "")) == HudAskVocab.ATTENTION_KIND)
 	var ask_count: int = h._hud.asks().ask_ids().size()
-	h._assert_hud("orb: each item another people asks is one blocking-or-warning row, capped with an overflow row (%d asks, %d rows)"
-		% [ask_count, ask_rows.size()], ask_count > HudAskVocab.ATTENTION_MAX_ROWS
-		and ask_rows.size() == HudAskVocab.ATTENTION_MAX_ROWS + 1)
-	var overflow_label: String = HudAskVocab.ATTENTION_OVERFLOW_LABEL_FORMAT % (ask_count - HudAskVocab.ATTENTION_MAX_ROWS)
-	var overflow_ok := false
-	for row in ask_rows:
-		if String(row.get("label", "")) == overflow_label and int(row.get("x", 0)) < 0 \
-				and h._hud.asks().holds(int(row.get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, 0))):
-			overflow_ok = true
-	h._assert_hud("orb: the overflow row says how many more, non-locating, carrying an ask as its panel subject", overflow_ok)
+	h._assert_hud("orb: each item another people asks is its own row, none folded away (%d asks, %d rows)"
+		% [ask_count, ask_rows.size()], ask_count >= MANY_ASKS and ask_rows.size() == ask_count)
 	h._assert_hud("orb: the generic waiting row is gone, the asks have their own",
 		entries.filter(func(e: Dictionary) -> bool:
 			return String(e.get("kind", "")) == HudDealingsVocab.ATTENTION_KIND_DEALING).is_empty())
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("dealings_orb")
-	var popover_rows := Q.turn_orb_popover_rows(h._hud.turn_orb)
-	var shown := popover_rows.filter(func(r: Dictionary) -> bool:
-		return String(r.get("label", "")).contains("want your answer"))
-	h._assert_hud("orb: the popover shows the overflow row with an `Open` affordance (%d)" % shown.size(),
-		shown.size() == 1 and not String(shown[0].get("jump", "")).is_empty())
-	h._hud.turn_orb.toggle_popover()
+	var shown := Probe.entries(h._hud).filter(func(r: Dictionary) -> bool:
+		return r["need"] != null and (r["need"] as RefCounted).kind == HudAskVocab.ATTENTION_KIND)
+	h._assert_hud("orb: every one is a need with an `Open` link (%d)" % shown.size(),
+		shown.size() == ask_count and shown.all(func(r: Dictionary) -> bool: return String(r["jump"]) != ""))
+	Probe.close(h._hud)
 	# Pressing a row brings that ask's card forward; the Trade tab keeps its own list.
 	var first_ask: int = int(ask_rows[0].get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, 0))
 	h._hud._turnorb._on_turn_orb_panel_requested(HudAskVocab.ATTENTION_KIND, first_ask)
@@ -1083,7 +1079,7 @@ func _orb_states() -> void:
 	# Answered, the row goes.
 	h._hud.update_dealings([])
 	await h._settle()
-	var after: Array = h._hud.turn_orb._entries.filter(func(e: Dictionary) -> bool:
+	var after: Array = Probe.rows(h._hud).filter(func(e: Dictionary) -> bool:
 		return String(e.get("kind", "")) == HudAskVocab.ATTENTION_KIND)
 	h._assert_hud("orb: once nothing waits the row is gone", after.is_empty())
 	h._assert_hud("dealings: an empty list says so", _text_of(h._hud._bandpanel._panel).contains(HudDealingsVocab.EMPTY))
@@ -1159,9 +1155,9 @@ func _feed_states() -> void:
 		{"tick": TURN, "kind": "treaty", "faction": 0, "label": breach_by_us,
 			"detail": "status=ended reason=ended with=%d breaker=0" % BRACK_FACTION, "seq": 812},
 	])
-	dock.set_expanded(true)
-	await h._settle()
+	await EventLog.open(h, dock)
 	await h._save("dealings_event_dock")
+	await EventLog.close(h)
 	h._assert_hud("feed: an offer addressed to you is NOTABLE (visible at the default floor)",
 		_rung(dock, offered) == HudEventVocab.RUNG_NOTABLE and _rung(dock, treaty_offered) == HudEventVocab.RUNG_NOTABLE)
 	h._assert_hud("feed: a treaty broken against you is NOTABLE",
@@ -1177,17 +1173,17 @@ func _feed_states() -> void:
 		h._assert_hud("feed: `%s` is a routine line" % String(label).left(48),
 			_rung(dock, label) == HudEventVocab.RUNG_ROUTINE)
 	h._assert_hud("feed: `declined` and the reply's phrases read in English, not as a raw token",
-		EventDockPanel.detail_phrase("status=declined dealing=17 kind=reply destination=1").contains("turned down")
-			and EventDockPanel.detail_phrase("status=failed dealing=17 kind=reply reason=receiver_short").contains(
+		EventWords.detail_phrase("status=declined dealing=17 kind=reply destination=1").contains("turned down")
+			and EventWords.detail_phrase("status=failed dealing=17 kind=reply reason=receiver_short").contains(
 				"they no longer held the return")
-			and EventDockPanel.detail_phrase("status=accepted dealing=17 kind=reply").contains("accepted")
-			and EventDockPanel.detail_phrase("status=withdrawn dealing=17 kind=reply").contains("withdrawn"))
+			and EventWords.detail_phrase("status=accepted dealing=17 kind=reply").contains("accepted")
+			and EventWords.detail_phrase("status=withdrawn dealing=17 kind=reply").contains("withdrawn"))
 	h._assert_hud("feed: the sender band is named by the tie's remembered name, not `band N`",
 		_label_count(dock, offered.replace(sim_brack, BRACK_NAME)) == 1)
 	h._assert_hud("feed: …and the treaty's people by their published name",
 		_label_count(dock, "%s ended its treaty with you" % BRACK_PEOPLE) == 1)
 	for event in dock._events:
-		var phrase := EventDockPanel.detail_phrase(String(event["detail"]))
+		var phrase := EventWords.detail_phrase(String(event["detail"]))
 		h._assert_hud("feed: no raw id or token in the detail (\"%s\")" % phrase,
 			not phrase.contains("dealing") and not phrase.contains("sender") and not phrase.contains("=")
 			and not phrase.contains(str(brack_id)))
@@ -1469,7 +1465,7 @@ func _rung(dock: EventDockPanel, sim_label: String) -> String:
 func _label_count(dock: EventDockPanel, rendered_label: String) -> int:
 	var count := 0
 	for event in dock._events:
-		if dock._row_label(event) == rendered_label:
+		if dock.words.row_label(event) == rendered_label:
 			count += 1
 	return count
 

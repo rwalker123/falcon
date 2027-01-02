@@ -6,13 +6,13 @@ extends VBoxContainer
 ## holds.
 
 signal cycled(delta: int)
-signal subject_pressed
 ## The free hands: where can they go?
 signal hands_pressed
+## The name: every page opens its listing.
+signal listing_pressed
 signal parent_pressed
 signal name_entered(new_name: String)
 
-const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
 
 const NAME_SIZE := 28
 const LINE_SEPARATION := 2
@@ -20,12 +20,12 @@ const ROW_SEPARATION := 6
 const PREV_STEP := -1
 const NEXT_STEP := 1
 const ARROW_WIDTH := 28.0
-const FIELD_PADDING := 6
 const RENAME_WORD := "Rename"
 const RENAME_TIP := "Give it a new name"
 const PREV_TIP := "Previous"
 const NEXT_TIP := "Next"
-const JUMP_TIP := "Jump to this band on the map"
+const ALL_WARDS_TIP := "All wards"
+const ALL_BANDS_TIP := "All bands"
 const COUNT_FORMAT := "%d of %d"
 const HANDS_FREE_FORMAT := "%s hands free"
 const HANDS_NONE_FORMAT := "%s hands, none free"
@@ -41,7 +41,7 @@ var _rename_link: LookStyle.LookLink = null
 var _rename_field: LineEdit = null
 var _rename_name := ""
 var _rename_key := ""
-var _jumpable := true
+var _wards := false
 var _detail := ""
 ## The words' width. Read off the list, never off this line: a line measured by its own width could only grow.
 var _room := 0.0
@@ -93,9 +93,7 @@ func _build_subject_row() -> void:
 	_name_link.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_name_link.clip_text = true
 	_name_link.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_name_link.pressed.connect(func() -> void:
-		if _jumpable:
-			subject_pressed.emit())
+	_name_link.pressed.connect(func() -> void: listing_pressed.emit())
 	_subject_row.add_child(_name_link)
 	_next = _arrow(LookStyle.NEXT_GLYPH, NEXT_TIP, NEXT_STEP)
 	_next.name = "NextLink"
@@ -144,22 +142,20 @@ func set_subject(subject_name: String, detail: String, rename_name: String = "",
 	_fit_name()
 
 
-## Whether the name and the hands lead to the band's place on the map.
-func set_jumpable(jumpable: bool) -> void:
-	_jumpable = jumpable
+## What the name's press opens is a city's wards (`true`) or a list of bands.
+func set_listing_of_wards(wards: bool) -> void:
+	_wards = wards
 	_dress_name()
 
 
 func _dress_name() -> void:
-	var lines := PackedStringArray()
-	if _jumpable:
-		lines.append(JUMP_TIP)
+	var lines := PackedStringArray([ALL_WARDS_TIP if _wards else ALL_BANDS_TIP])
 	if _name_link.text != "":
 		lines.append(_name_link.text)
 	if _detail != "":
 		lines.append(_detail)
 	_name_link.tooltip_text = "\n".join(lines)
-	_dress_link(_name_link, _jumpable)
+	_name_link.queue_redraw()
 
 
 func _dress_link(link: LookStyle.LookLink, pressable: bool) -> void:
@@ -228,22 +224,10 @@ func _fit_name() -> void:
 func open_rename() -> void:
 	if _rename_field != null or _rename_name == "":
 		return
-	var field := LineEdit.new()
-	field.name = "RenameField"
-	field.text = _rename_name
-	field.max_length = HudTribeVocab.RENAME_MAX_LENGTH
+	var field := RenameField.new(_rename_name)
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	field.add_theme_font_override("font", LookStyle.text_font())
-	field.add_theme_font_size_override("font_size", LookStyle.SIDE_SIZE)
-	field.add_theme_color_override("font_color", LookStyle.INK)
-	var box := StyleBoxFlat.new()
-	box.bg_color = LookStyle.SELECTED_WASH
-	box.content_margin_left = FIELD_PADDING
-	box.content_margin_right = FIELD_PADDING
-	for state in ["normal", "focus", "read_only"]:
-		field.add_theme_stylebox_override(state, box)
-	field.text_submitted.connect(_submit_rename)
-	field.gui_input.connect(_on_field_input)
+	field.entered.connect(func(new_name: String) -> void: name_entered.emit(new_name))
+	field.left.connect(close_rename)
 	_rename_field = field
 	_name_link.visible = false
 	_rename_link.visible = false
@@ -251,20 +235,6 @@ func open_rename() -> void:
 	_subject_row.move_child(field, _name_link.get_index())
 	field.grab_focus()
 	field.select_all()
-
-
-func _on_field_input(event: InputEvent) -> void:
-	if KeyboardArbiter.is_escape_key(event):
-		_rename_field.accept_event()
-		close_rename()
-
-
-func _submit_rename(text: String) -> void:
-	var new_name := text.strip_edges()
-	var changed := new_name != "" and new_name != _rename_name
-	close_rename()
-	if changed:
-		name_entered.emit(new_name)
 
 
 ## Take the field down. Focus is let go first: a focused LineEdit freed in place keeps the keyboard.

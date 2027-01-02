@@ -33,6 +33,7 @@ const RUNG_ORDER: Array[String] = [RUNG_ALERT, RUNG_NOTABLE, RUNG_ROUTINE]
 const DEFAULT_RUNG := RUNG_ROUTINE
 
 ## An army event's `hex=x,y` token, and the `side=` of an overrun headquarters the reader took.
+const SPECIES_TOKEN := "species="
 const HEX_TOKEN := "hex="
 const OVERRUN_SIDE_ATTACKER := "attacker"
 
@@ -55,7 +56,7 @@ const KIND_BATTLE_STARTED := "battle_started"
 const KIND_BATTLE_ROUND := "battle_round"
 const KIND_BATTLE_GROUP_BROKE := "battle_group_broke"
 const KIND_BATTLE_ENDED := "battle_ended"
-## The kinds whose detail is the engine's own numbers; rendered by `EventDockPanel.battle_detail_phrase`.
+## The kinds whose detail is the engine's own numbers; rendered by `EventWords.battle_detail_phrase`.
 const BATTLE_KINDS := [KIND_BATTLE_STARTED, KIND_BATTLE_ROUND, KIND_BATTLE_GROUP_BROKE, KIND_BATTLE_ENDED]
 ## One side's losses on a battle row: "6 of yours dead, 1 wounded" (dead first; a side with no losses says nothing).
 const BATTLE_YOURS_DEAD_FORMAT := "%d of yours dead"
@@ -307,6 +308,7 @@ const RUNG_BY_KIND := {
 	# **WARN OFF A SOURCE** (#844): these two are Notable receipts, and an Alert only when the line is bad news for the
 	# viewer (a crew of OURS scattered, hostility someone else opened): `HudWarnVocab.is_bad_news`, read by the dock's
 	# `_resolve_rung`. A scatter WE did to them is not bad news. A hold ending, a raze and a take are Notable.
+	HudAttentionVocab.ATTENTION_KIND_KNOWLEDGE_LEARNED: RUNG_NOTABLE,
 	HudWarnVocab.KIND_HOSTILITY: RUNG_NOTABLE,
 	HudWarnVocab.KIND_SOURCE_SCATTERED: RUNG_NOTABLE,
 	HudWarnVocab.KIND_SOURCE_HOLD_ENDED: RUNG_NOTABLE,
@@ -385,7 +387,7 @@ const RUNG_BY_KIND := {
 	# `kind` (hidden below) and `name` add nothing as raw tokens.
 	"leader_emerged": RUNG_NOTABLE,
 	# **A LEADER JOINING THE POOL OR TAKING A POST** (#956): who speaks for whom changed, nothing is lost.
-	# Their `leader=` details are ids and repeats of the label, so `EventDockPanel.detail_phrase` shows none.
+	# Their `leader=` details are ids and repeats of the label, so `EventWords.detail_phrase` shows none.
 	HudLeaderVocab.EVENT_ROSE: RUNG_NOTABLE,
 	HudLeaderVocab.EVENT_POSTED: RUNG_NOTABLE,
 	# A leader grown old: there is still time to choose who follows.
@@ -470,6 +472,16 @@ const RUNG_BY_KIND := {
 	"scout": RUNG_ROUTINE,
 	"cancel_order": RUNG_ROUTINE,
 	"expedition_sent": RUNG_ROUTINE,
+	"follow_herd": RUNG_ROUTINE,
+	"campaign_founded": RUNG_ROUTINE,
+	"road": RUNG_ROUTINE,
+	"extraction": RUNG_ROUTINE,
+	"craft": RUNG_ROUTINE,
+	"hunt_report": RUNG_ROUTINE,
+	"expedition_recalled": RUNG_ROUTINE,
+	# A herd left under-kept is a loss coming, with time to act.
+	"herd_under_herded": RUNG_NOTABLE,
+	"starting_loadout": RUNG_ROUTINE,
 }
 
 # ---- kind → channel --------------------------------------------------------
@@ -680,10 +692,15 @@ const DETAIL_STATUS_WORK_LINK := {
 	"status=bench_short": true,
 }
 
+## Notices about a good, said by every band short of it. The event lines say one such line a turn; All events
+## keeps a row per band.
+const ONE_LINE_KINDS: Array[String] = ["bench_material_short", "material_shortfall"]
+
 ## The link's own words. Deliberately the same string as `HudComposeVocab.WORK_TAB_LINK_TEXT` and
 ## deliberately a SEPARATE const: the compose sheet's copy is a word inside a sentence, this one is a
 ## control at the end of a row.
-const WORK_TAB_LINK_TEXT := "Work tab"
+const WORK_TAB_LINK_TEXT := "Work"
+const KNOWLEDGE_LINK_TEXT := "Knowledge"
 
 # ---- the detail floor ------------------------------------------------------
 ## A floor admits its own rung and everything LOUDER. Three settings, no more: the preference is a
@@ -694,7 +711,7 @@ const DETAIL_FLOOR := {
 	RUNG_ROUTINE: [RUNG_ALERT, RUNG_NOTABLE, RUNG_ROUTINE],
 }
 const DETAIL_FLOOR_LABELS := {
-	RUNG_ALERT: "Alerts only",
+	RUNG_ALERT: "Trouble",
 	RUNG_NOTABLE: "Notable",
 	RUNG_ROUTINE: "Everything",
 }
@@ -768,13 +785,15 @@ const BAND_ID_TOKEN_LABELS := {
 ## identifier on a player-facing surface. The tokens exist for the client to PARSE (the `band=` join,
 ## the `status=` alert promotion); what the player sees is rendered from them.
 ##
-## `EventDockPanel.detail_phrase` walks these three tables in order; the tables live here because
+## `EventWords.detail_phrase` walks these three tables in order; the tables live here because
 ## they are vocabulary, the walk lives there beside the other detail parsing.
 
 ## Keys the LABEL already carries, dropped rather than said twice: `band` is substituted INTO the
 ## label, `count` is why the label reads "Two children…" / "Four left…", and an `expedition` entity
 ## id was never for reading.
 const DETAIL_KEY_HIDDEN := {
+	# Coordinates mean nothing to a player, and `acting=1` is said by its line ("takes over in 5 turns").
+	"x": true, "y": true, "at": true, "acting": true,
 	# The warn-off lines (#844) say the unit, the place and the people in their LABEL; these are the join keys.
 	"unit": true,
 	"source": true,
@@ -794,7 +813,7 @@ const DETAIL_KEY_HIDDEN := {
 	# different notations. `wounded` deliberately stays: it is the half the label never carries.
 	"killed": true,
 	# A battle in the open names the units in it by id (`units=5,900`): ids are join keys, and the label
-	# already says "marching forces". Its `field=<x>,<y>` is the hex, which `DETAIL_FIELD_FORMAT` words.
+	# already says "marching forces". Its `field=<x>,<y>` is the hex, which `DETAIL_FIELD_WORDS` words.
 	"units": true,
 	# **`band_changed_hands`' THREE REMAINING TOKENS, and all three are said by its label.** The sim
 	# writes `band=3 from=0 to=1 side=lost` beside *"Band 3 left us for People 1"* / *"Band 3 joined
@@ -933,14 +952,13 @@ const DETAIL_VALUE_LABELS := {
 const DETAIL_PHRASE_SEPARATOR := " · "
 ## A coordinate arrives from the sim as `(64,36)` and is re-spaced to `(64, 36)`. Ray asked for the
 ## hex coordinates to stay; only their typography changes.
-const DETAIL_COORDINATE_FORMAT := "(%d, %d)"
-## A battle in the open carries no band: `field=<x>,<y>` is where, and reads "In the open (x, y)", never a camp.
+## A battle in the open carries no band: `field=<x>,<y>` is where, and reads "In the open", never a camp.
 const DETAIL_FIELD_KEY := "field"
-const DETAIL_FIELD_FORMAT := "In the open %s"
+const DETAIL_FIELD_WORDS := "In the open"
 ## `Warriors 3` — a NUMERIC value is meaningless without its key, where an enumerated one is
 ## meaningless with it (`Category Settle site`). That split is what makes the generic fallback
 ## readable for tokens no table names. The number itself goes through
-## `EventDockPanel._trimmed_number` first, so the wire's `{:.3}` never reaches the row as `3.000`.
+## `EventWords._trimmed_number` first, so the wire's `{:.3}` never reaches the row as `3.000`.
 const DETAIL_NUMERIC_FORMAT := "%s %s"
 
 # ---- row words -------------------------------------------------------------
@@ -958,22 +976,12 @@ const SETTLE_SITE_LABEL := "Good place to settle: %s"
 ## A client-side note has no sim turn behind it, so it wears the turn the client last saw — and
 ## before the first snapshot there is none. That case prints this instead of a fabricated `T0`.
 const TURN_STAMP_UNKNOWN := "T—"
-## The open log's title when the floor admits nothing.
+## What All events says when the floor admits nothing.
 const EMPTY_TEXT := "Nothing to report."
-## The one line the rows become while the log is open: keeping the recent rows would print the log's
-## own newest turn a second time, directly beneath them.
-const EXPANDED_TITLE_FORMAT := "All events — turns %d–%d"
 const LOG_TURN_HEAD_FORMAT := "Turn %d"
-const LOG_RETENTION_FORMAT := "showing %d of %d retained turns · the sim keeps %d"
-const EARLIER_TURNS_TEXT := "Earlier turns"
-const EARLIER_TURNS_EXHAUSTED_TEXT := "No earlier turns"
-const CHANNELS_LABEL := "Channels"
-const DETAIL_LABEL := "Detail"
-const ROWS_LABEL := "Rows"
 ## The link that opens the log, the one that shuts it, and the quiet count of events it holds beyond
 ## the rows.
 const ALL_EVENTS_TEXT := "All events"
-const CLOSE_TEXT := "Close"
 const MORE_FORMAT := "%d more"
 
 ## One side's losses as a battle row words them, `""` when the side lost nobody: "6 of yours dead, 1 wounded" (dead and
@@ -982,3 +990,23 @@ static func battle_side_phrase(dead_format: String, wounded_format: String, dead
 	if dead > 0:
 		return (dead_format % dead) + ((BATTLE_WOUNDED_TAIL_FORMAT % wounded) if wounded > 0 else "")
 	return wounded_format % wounded if wounded > 0 else ""
+
+# ---- the sim's sentences in the player's words ---------------------------------------------------------
+## `[pattern, replacement]`, in order: coordinates go (a semicolon that followed one becomes a comma), and the
+## words the game does not say.
+const PLAIN_WORDS := [
+	["^\\(\\d+, ?\\d+\\)", "That hex"],
+	["reached \\(\\d+, ?\\d+\\)", "arrived"],
+	["\\btile \\(\\d+, ?\\d+\\)", "the hex"],
+	[" (?:(?:at|from|->) )?\\(\\d+, ?\\d+\\);", ","],
+	[" (?:(?:at|from|->) )?\\(\\d+, ?\\d+\\)", ""],
+	["\\bworkers\\b", "hands"],
+	["\\bWorkers\\b", "Hands"],
+	["\\bworker\\b", "hand"],
+	["\\btile\\b", "hex"],
+]
+const COORDINATES_PATTERN := "\\(\\d+, ?\\d+\\)"
+## The working-age dead are people, not hands (`bracket=working`).
+const BRACKET_WORKING := "working"
+const KIND_PEOPLE_DIED := "died"
+const PLAIN_DEATH_WORDS := [["\\bworkers\\b", "people"], ["\\bworker\\b", "person"]]

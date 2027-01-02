@@ -7,6 +7,7 @@ extends RefCounted
 ## and the Stores tab on a side dock (narrow), for a chiefless and a leader band; the Supply sheet; the orb with a chief's ask.
 ## Appended LAST so no earlier frame moves.
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
 const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
@@ -217,17 +218,17 @@ func run(harness) -> void:
 
 	# ---- THE ORB ------------------------------------------------------------------------------------------------
 	h._hud._supply.refresh(roster, TURN)
-	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
-	h._hud.turn_orb.open_popover()
+	Probe.set_rows(h._hud, h._hud._supply.attention_rows())
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("supply_orb")
-	var popover: Node = h._hud.turn_orb._popover
+	var popover: Node = Probe.view(h._hud)
 	h._assert_hud("the orb names Ashfell's hunger", NodeQuery.has_label_containing(popover, "Ashfell goes hungry next turn"))
 	h._assert_hud("…and the chief's ask", NodeQuery.has_label_containing(popover, "Mara asks for 9 food"))
 	h._assert_hud("…with Give from the closest band that can give", _texts(popover).contains("Give from Thornhollow") or _texts(popover).contains("Give from Mooreside"))
 	h._assert_hud("…and no standing-answer box (the orb closes up under its rows)",
 		not _texts(popover).contains("Answer chiefs") and _find_all_meta(popover, "supply_answer_box").is_empty())
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	await h._settle()
 
 	# ---- THE ORB'S SHORT ROW: Craft > and Supply > by what can actually be done (#1075 follow-up) ------------------
@@ -312,11 +313,11 @@ func _short_row_cases() -> void:
 	h._assert_hud("both: Craft ghost then Supply primary (got %s)" % str(_labels(both)),
 		_labels(both) == [HudStoresVocab.ORB_CRAFT_BUTTON, HudStoresVocab.ORB_SUPPLY_BUTTON]
 		and String(both[0]["variant"]) == "ghost" and String(both[1]["variant"]) == "primary")
-	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
-	h._hud.turn_orb.open_popover()
+	Probe.set_rows(h._hud, h._hud._supply.attention_rows())
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("supply_orb_craft_and_supply")
-	var popover: Node = h._hud.turn_orb._popover
+	var popover: Node = Probe.view(h._hud)
 	h._assert_hud("the orb draws both buttons side by side", _texts(popover).contains("Craft ›") and _texts(popover).contains("Supply ›"))
 	var neither_roster := _spear_band(false, false)
 	var neither := _short_actions(neither_roster)
@@ -355,7 +356,7 @@ func _short_row_cases() -> void:
 	h._hud._supply.on_orb_action(both[0]["payload"])
 	h._assert_hud("Craft emits craft_requested with that band",
 		got.size() == 1 and int((got[0] as Dictionary).get("band_id", -1)) == TARNSIDE)
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	await h._settle()
 
 ## **EVERY ONE OF THE FIVE LOGISTICS VERBS, SENT.** `Main.format_supply_command` returned a line with no `message` for a release
@@ -495,11 +496,11 @@ func _queued_cases() -> void:
 	h._assert_hud("...and its severity is not critical now food is covered", String(ashfell_row.get("severity", "")) != HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL)
 	h._assert_hud("a chief's ask the queue covers has no row, a part-covered one asks for the rest (%d row: `%s`)" % [asks, ask_text],
 		asks == 1 and ask_text.contains("asks for 6 food"))
-	h._hud.turn_orb.set_attention(rows)
-	h._hud.turn_orb.open_popover()
+	Probe.set_rows(h._hud, rows)
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("supply_orb_queued")
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	await h._settle()
 	# ---- the sheet, reopened after a move --------------------------------------------------------------------------
 	h._hud._supply.open_sheet(ashfell, SupplyController.MODE_SUPPLY, "stone")
@@ -756,13 +757,16 @@ func _clean_up_cases() -> void:
 			extra = row["supply"]["goods"]
 	h._assert_hud("art: the orb is handed textures and names for its extra goods, not colours (%d)" % extra.size(),
 		extra.size() == 2 and extra[0]["texture"] is Texture2D and String(extra[0]["tip"]) != "" and not (extra[0] is Color))
-	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
-	h._hud.turn_orb.open_popover()
+	Probe.set_rows(h._hud, h._hud._supply.attention_rows())
+	Probe.open(h._hud)
+	await h._settle()
+	Probe.choose(h._hud, "goes hungry")
+	Probe.choose(h._hud, "runs out")
 	await h._settle()
 	await h._save("supply_orb_good_marks")
 	h._assert_hud("art: …and its marks carry the good's name as their hover",
-		_hover_tips(h._hud.turn_orb._popover).has("Stone") and _hover_tips(h._hud.turn_orb._popover).has("Baskets"))
-	h._hud.turn_orb.toggle_popover()
+		_hover_tips(Probe.view(h._hud)).has("Stone") and _hover_tips(Probe.view(h._hud)).has("Baskets"))
+	Probe.close(h._hud)
 	await h._settle()
 	# ---- the frames ------------------------------------------------------------------------------------------------------------------
 	var crowded := _crowded_band(names)
@@ -1569,22 +1573,22 @@ func _good_row_out() -> Dictionary:
 
 func _headline_frames(quiet: Array) -> void:
 	h._hud._supply.refresh(_headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, true, true, true, true), TURN)
-	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
-	h._hud.turn_orb.open_popover()
+	Probe.set_rows(h._hud, h._hud._supply.attention_rows())
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("orb_headline_spears")
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	var long_names := _headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, false, true, true, false)
 	h._hud._supply.set_item_names({"spears": "Digging sticks", "baskets": "Winnowing baskets"})
 	h._hud._supply.set_item_count_names({
 		"spears": {HudStoresVocab.COUNT_NAME_ONE: "digging stick", HudStoresVocab.COUNT_NAME_MANY: "digging sticks"},
 		"baskets": {HudStoresVocab.COUNT_NAME_ONE: "winnowing basket", HudStoresVocab.COUNT_NAME_MANY: "winnowing baskets"}})
 	h._hud._supply.refresh(long_names, TURN)
-	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
-	h._hud.turn_orb.open_popover()
+	Probe.set_rows(h._hud, h._hud._supply.attention_rows())
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("orb_headline_named_button")
-	var popover: Control = h._hud.turn_orb._popover
+	var popover: Control = Probe.view(h._hud)
 	var clipped := false
 	for button in _find_all_meta(popover, "supply_action"):
 		var b := button as Button
@@ -1592,7 +1596,7 @@ func _headline_frames(quiet: Array) -> void:
 			clipped = true
 	h._assert_hud("headline: the widest named buttons fit the popover without clipping", not clipped
 		and _texts(popover).contains("Craft winnowing baskets ›"))
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	h._hud._supply.set_item_names({"spears": "Spears", "baskets": "Baskets", "fodder": "Fodder"})
 	var panel: BandCityPanel = _panel()
 	h._hud._supply.refresh(quiet, TURN)
@@ -1622,9 +1626,9 @@ func _ordered_frames() -> void:
 		HudStoresVocab.status_with_making(view._row) == "short 2 · 2 ordered" and view.fits())
 	var blocked := _trap_band([_trap_order(2, 0, "danger", "Short 3.0 fibre")], 0, true)
 	h._hud._supply.refresh([blocked], TURN)
-	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
-	h._hud.turn_orb.open_popover()
+	Probe.set_rows(h._hud, h._hud._supply.attention_rows())
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("orb_order_blocked")
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	await h._settle()

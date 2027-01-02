@@ -463,7 +463,7 @@ var _drawercompose: DrawerComposeController = null
 # (filter / sort / page / open strips / party compose), the cycler + snapshot refresh, and the
 # map-focus routing the panel's own rows use. HudLayer keeps the drawer dispatch and the legacy flat
 # `%AllocationPanel` host that call in; the three methods Main reaches by name
-# (`set_band_city_panel` / `cycle_panel_band` / `focus_panel_band`) stay here as thin delegators below.
+# (`set_band_city_panel` / `cycle_panel_band`) stay here as thin delegators below.
 var _bandpanel: BandPanelController = null
 ## The list the panel controller renders into, kept so its layout is let go of with it.
 var _list: BandCityPanel = null
@@ -483,8 +483,14 @@ var _bandorders: BandOrdersController = null
 var _drawer: SubjectDrawerController = null
 ## The bottom panel over the map, and the detail card's open state.
 var _landpanel: LandPanelController = null
+var _needs: NeedsController = null
 var _jobs: JobController = null
 var _worklist: WorkListController = null
+## The two big views that are lists: All wards and All events.
+var _wards: WardsController = null
+var _eventlog: EventLogController = null
+## The hex a ward line being pointed at stands on, for the map to light (`HudWardsVocab.LIT_NONE` for none).
+signal ward_lit(tile: Vector2i)
 var _warn_off: WarnOffController = null
 var _warn_places: WarnPlacesController = null
 # The BAND/EXPEDITION ATTENTION PRODUCERS + orb jump-routing (HUD decomposition). Owns the OTHER half
@@ -647,6 +653,8 @@ func stage_back() -> void:
 func set_modal_menu_open(open: bool) -> void:
     if _jobs == null:
         return
+    _wards.view.set_modal_menu_open(open)
+    _eventlog.view.set_modal_menu_open(open)
     _jobs.view.set_modal_menu_open(open)
     _jobs.buildings.view.set_modal_menu_open(open)
     _jobs.forms.view.set_modal_menu_open(open)
@@ -724,7 +732,6 @@ func _ready() -> void:
     _popover_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _popover_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(_popover_layer)
-    turn_orb.popover_host_provider = popover_layer
     # The stage's region follows the two rects it is the intersection of; a dock moving, the event bar and a window
     # resize all reach it through one of them (and through `_refit_floating_cards` for the writers that set them).
     floating_room.resized.connect(_stage.refit_room)
@@ -1009,7 +1016,8 @@ func _ready() -> void:
     # The battlefield marks are the battle controller's held battles (one list for the mark, the orb row and the panel).
     _camp_story.set_battlefield_provider(func() -> Array: return _battles.battle_marks())
     _battles.battle_marks_changed.connect(func(_marks: Array) -> void: _camp_story.republish_map())
-    _camp_story.end_turn_caption_changed.connect(func(text: String) -> void: _turnorb.set_battle_caption(text))
+    _camp_story.end_turn_caption_changed.connect(func(text: String) -> void:
+        _turnorb.set_battle_caption(text, _camp_story.caption_band()))
     # Changing a camp answer cancels the order it sent (mediated here: the controllers never hold each other): the
     # recon party is recalled on the Band panel's own recall command, the move is cancelled by `cancel_order ... travel`,
     # and the armed move pick comes down.
@@ -1223,6 +1231,28 @@ func _ready() -> void:
     _worklist.pointed.connect(func(kind_id: String) -> void: _landpanel.view.work_kind_looked.emit(kind_id))
     _worklist.places_lit.connect(func(tiles: Array) -> void: work_places_lit.emit(tiles))
     _bandpanel.work_wanted.connect(_worklist.open_wanted)
+    _wards = WardsController.new()
+    _wards.setup({"hud": self, "layout": _layout, "bandpanel": _bandpanel, "labor": _band_labor,
+        "turn": func() -> int: return turn_orb.turn_number(),
+        "worklist": _worklist, "clear": _clear_for_listing})
+    _wards.lit.connect(func(tile: Vector2i) -> void: ward_lit.emit(tile))
+    _eventlog = EventLogController.new()
+    _eventlog.setup({"hud": self, "layout": _layout, "labor": _band_labor, "clear": _clear_for_listing,
+        "learned": _open_new_knowledge})
+    _eventlog.place_wanted.connect(func(x: int, y: int) -> void: alert_focus_requested.emit(x, y))
+    # WHAT NEEDS THE PLAYER: beside the orb, in the bottom panel and in `Needs you`.
+    _needs = NeedsController.new()
+    _needs.setup({"host": self, "orb": turn_orb, "layout": _layout, "bandpanel": _bandpanel, "labor": _band_labor,
+        "promised": _promised_people, "clear": _clear_for_listing})
+    _turnorb.set_needs_controller(_needs)
+    # Picking anything else shuts a listing: after the orb's own handlers, and on any jump.
+    turn_orb.pressed.connect(_close_listing_views)
+    turn_orb.line_pressed.connect(_close_listing_views)
+    turn_orb.step_pressed.connect(_close_listing_views)
+    turn_orb.stepped.connect(func(_direction: int) -> void: _close_listing_views())
+    alert_focus_requested.connect(func(_x: int, _y: int) -> void: close_views())
+    _bandpanel.band_jumped.connect(close_views)
+    _landpanel.picked_changed.connect(_needs.close_panel)
     _jobs.places = PlacesJobs.new()
     _jobs.places.setup(_jobs, _bandpanel, _band_labor, _topbar, _worklist)
     _drawercompose.deposit_job_requested.connect(_jobs.open)
@@ -1950,11 +1980,13 @@ func order_of_battle_has_escape_step() -> bool:
 
 ## A feed row's `Show` on an army event: the unit in the order of battle.
 func show_army_unit(unit_id: int) -> void:
+    close_views()
     _order_of_battle.open_view(unit_id)
 
 ## The event dock's `Show` on a leader's old-age or death line: the place they lead or led, else a pool leader's row on
 ## the Leaders tab. `post` is the line's `post=` token.
 func show_leader_place(post: String, place_id: int, leader_id: int) -> void:
+    close_views()
     match post:
         HudLeaderVocab.EVENT_POST_BAND:
             _bandpanel.focus_band_id(place_id)
@@ -2075,7 +2107,9 @@ func _refresh_knowledge_readouts() -> void:
 func _push_knowledge_attention(roster: Array) -> void:
     if _turnorb == null:
         return
-    _turnorb.set_knowledge_attention(AttentionController.knowledge_attention(roster))
+    var learned := AttentionController.knowledge_attention(roster)
+    _turnorb.set_knowledge_attention(learned)
+    _eventlog.announce(learned, turn_orb.turn_number())
 
 ## Push the launcher's PIP — how many discoveries the faction has earned and nothing is using.
 ##
@@ -2543,6 +2577,10 @@ func blocks_map_view() -> bool:
 func _on_map_view_changed(open: bool) -> void:
     _telling.visible = not open
     _order_of_battle.map_view_controller().set_aside(open)
+    # The map view and the big views close each other (`set_big_open` is the other direction).
+    if open:
+        _close_listing_views()
+        _needs.close_view()
     if open:
         _stage_parked_for_map = _stage.showing_id() != "" and not _stage.is_suspended()
         if _stage_parked_for_map:
@@ -2658,6 +2696,9 @@ func _recompute_insets() -> void:
 ## module resets ITSELF; nothing but delegation belongs here.
 func reset_world_state() -> void:
     _topbar.reset_world_state()
+    _needs.reset()
+    _wards.reset_world_state()
+    _eventlog.reset_world_state()
     _leaders.reset_world_state()
     # The dealings, goodwill and treaties belong to ONE world: their ids and band handles restart in the
     # next, and a held "awaits your answer" row would name a band that no longer exists.
@@ -2988,7 +3029,7 @@ func _hide_drawer_blocks() -> void:
 # The panel itself (its handle, the three zone builders, the zone state, the cycler + snapshot
 # refresh) lives in `BandPanelController`. These three methods are reached BY NAME from
 # `Main._wire_band_city_panel` — `has_method` probes, and the latter two are then bound to
-# `BandCityPanel`'s `cycle_requested` / `subject_activated` signals as `Callable(hud, "…")`. A failed
+# `BandCityPanel`'s `cycle_requested` signals as `Callable(hud, "…")`. A failed
 # probe fails SILENTLY, so they must keep resolving on the HUD node itself.
 
 ## Injected by Main: the list over the map, which a player band's detail renders into.
@@ -3009,14 +3050,50 @@ func set_band_city_panel(panel: BandCityPanel) -> void:
         panel.bind_layout(_layout)
     if _worklist != null:
         _worklist.bind(panel)
+    if _wards != null:
+        _wards.bind(panel)
+
+func _open_new_knowledge() -> void:
+    close_views()
+    _knowledge.open_on_filter(HudKnowledgeVocab.FILTER_NEW)
+
+func _close_listing_views() -> void:
+    _wards.close()
+    _eventlog.close()
+
+## The player picked something else: a hex, a band, a place jumped to.
+func close_views() -> void:
+    _close_listing_views()
+    _needs.close_view()
+
+## Put away a job or a verb's form before a listing takes the big view.
+func _clear_for_listing() -> void:
+    _jobs.close()
+    _bandpanel.close_verb_form()
+
+## Injected by `Main`: All events reads what this holds.
+func set_event_dock(dock: EventDockPanel) -> void:
+    _eventlog.bind(dock)
+
+func is_listing_open() -> bool:
+    return _wards != null and (_wards.is_open() or _eventlog.is_open()
+        or _needs.is_view_open() or _needs.is_panel_open())
+
+func close_listing() -> void:
+    _wards.close()
+    _eventlog.close()
+    _needs.close_view()
+    _needs.close_panel()
+
+## The people we promised the place an approval would work, `""` for none.
+func _promised_people(payload: Dictionary, band: Dictionary) -> String:
+    var source := PromiseGate.proposal_source(payload, band)
+    var people := -1 if source.is_empty() else promised_to(source)
+    return "" if people < 0 else FactionMark.faction_name(people)
 
 ## Walk to the next/prev player band (the panel cycler's ◀/▶).
 func cycle_panel_band(delta: int) -> void:
     _bandpanel.cycle_band(delta)
-
-## Jump to the panel band on the map (the panel header's "jump to my band" affordance).
-func focus_panel_band() -> void:
-    _bandpanel.focus_band()
 
 ## The `entity` an unresolvable band resolves to, named beside its only reader rather than written as
 ## a bare `-1`: it is the whole of `show_band_work_tab`'s unknown-band case, and it has to sit below
@@ -3046,6 +3123,7 @@ func show_source_place(token: String) -> void:
 ## the tab switch — the half that is always right — still happens. A pressed link doing nothing at all
 ## is the failure that rule exists to prevent.
 func show_band_work_tab(band_id: int) -> void:
+    close_views()
     var band := _band_labor.player_band_by_band_id(band_id)
     _bandpanel.show_work_tab(int(band.get("entity", NO_BAND_ENTITY)))
 

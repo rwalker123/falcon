@@ -6,6 +6,8 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended LAST in `CHAPTERS` so no earlier frame moves. It
 ## closes the detail card the walk otherwise keeps open.
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
+const EventLog := preload("res://tools/ui_preview/event_log.gd")
 const TUNDRA_ID := 20
 const PERIGLACIAL_ID := 21
 const SNOWFIELD_ID := 23
@@ -1194,9 +1196,9 @@ func _words_take_the_mouse() -> void:
 		h._assert_hud("the detail card takes all three (%s)" % [reached], reached.is_empty())
 	h._hud.close_detail_card()
 	var orb: Control = h._hud.turn_orb
-	var on_orb: Array = await _any_reaches_map(orb.get_global_rect().get_center())
+	var on_orb: Array = await _any_reaches_map(h._hud.turn_orb.orb_rect().get_center())
 	h._assert_hud("the orb takes all three (%s)" % [on_orb], on_orb.is_empty())
-	h._hud.turn_orb._close_popover()
+	Probe.close(h._hud)
 	await h._settle()
 
 func _no_focus() -> void:
@@ -1516,18 +1518,17 @@ func _event_words() -> void:
 	dock.set_current_turn(46)
 	var site := dock._events.back() as Dictionary
 	var born := dock._events.front() as Dictionary
-	h._assert_hud("a site found reads as a place to settle (%s)" % dock._row_label(site),
-		dock._row_label(site) == "Good place to settle: Verdant Basin")
+	h._assert_hud("a site found reads as a place to settle (%s)" % dock.words.row_label(site),
+		dock.words.row_label(site) == "Good place to settle: Verdant Basin")
 	h._assert_hud("this turn's events carry no turn, older ones say theirs (%s, %s)"
 			% [dock._turn_stamp(46), dock._turn_stamp(45)],
 		dock._turn_stamp(46) == "" and dock._turn_stamp(45) == "turn 45")
-	var bar_row := dock._make_event_row(born, ScreenLayout.CARD_TEXT_WIDTH, true)
-	var log_row := dock._make_event_row(born, ScreenLayout.CARD_TEXT_WIDTH)
-	h._assert_hud("a sentence keeps its tail for the hover and the log",
+	var bar_row := dock._make_event_row(born, ScreenLayout.CARD_TEXT_WIDTH)
+	var log_row := EventLog.row_of(dock, String(born["label"]))
+	h._assert_hud("a sentence keeps its tail for the hover and All events",
 		bar_row.find_child("EventDetail", true, false) == null
-		and log_row.find_child("EventDetail", true, false) != null and bar_row.tooltip_text.contains("Aurochs"))
+		and log_row != null and log_row.detail != "" and bar_row.tooltip_text.contains("Aurochs"))
 	bar_row.free()
-	log_row.free()
 	dock.queue_free()
 	await h._settle()
 
@@ -1859,7 +1860,7 @@ func _assert_apart(what: String, dock: EventDockPanel, band_panel: BandCityPanel
 	var layout: ScreenLayoutController = h._hud.screen_layout()
 	var events_shown := dock._root.visible
 	var rects := {"events": dock._root.get_global_rect() if events_shown else Rect2(), "panel": layout.panel_solid_rect(),
-		"card": _card_drawn_rect(), "orb": h._hud.turn_orb.get_global_rect()}
+		"card": _card_drawn_rect()}
 	if h._hud.nav_backing.is_visible_in_tree():
 		rects["small map"] = h._hud.nav_backing.get_global_rect()
 	if h._hud._build_label.visible:
@@ -1878,6 +1879,15 @@ func _assert_apart(what: String, dock: EventDockPanel, band_panel: BandCityPanel
 			if a.has_area() and b.has_area() and a.grow(-PIXEL).intersects(b.grow(-PIXEL)):
 				crossed.append("%s on %s" % [names[i], names[j]])
 	h._assert_hud("%s: nothing stands on anything else %s" % [what, crossed], crossed.is_empty())
+	# The ring may stand over the panel's fading end, never over its words or the other corner pieces.
+	var ring: Rect2 = h._hud.turn_orb.orb_rect().grow(-PIXEL)
+	var words: Rect2 = layout.rect(ScreenLayout.PANEL_TEXT) if layout.panel_drawn() else Rect2()
+	var under: Array = []
+	for name: String in rects:
+		var other: Rect2 = words if name == "panel" else rects[name]
+		if other.has_area() and ring.intersects(other):
+			under.append(name)
+	h._assert_hud("%s: the orb's ring stands on no words and no other piece %s" % [what, under], under.is_empty())
 	var reading := _card_drawn_rect()
 	# Its readable height: the layout's, less the fade at its foot (none where it takes the whole room) and
 	# the gap the dock column keeps over it.
@@ -1888,7 +1898,7 @@ func _assert_apart(what: String, dock: EventDockPanel, band_panel: BandCityPanel
 			minf(ScreenLayout.CARD_MIN_HEIGHT, room.size.y) - lost) - PIXEL)
 	h._assert_hud("%s: the panel is drawn unless the card takes the whole room" % what,
 		_panel().visible == layout.panel_drawn())
-	var orb: Rect2 = rects["orb"]
+	var orb: Rect2 = h._hud.turn_orb.get_global_rect()
 	h._assert_hud("%s: the orb's glass counts as hiding the map" % what,
 		layout.covered_rects().any(func(cover: Rect2) -> bool: return cover.encloses(orb)))
 	if layout.panel_drawn():

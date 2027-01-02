@@ -453,11 +453,6 @@ const CANVAS_STABLE_MAX_FRAMES := 600
 ## in a real window). That driver opens no window and offers only the `dummy` rendering driver, so
 ## every window geometry this harness pins is a stub: see `_is_headless`.
 const HEADLESS_DISPLAY_DRIVER := "headless"
-## Phase to seed the turn orb's calm breath at, as a fraction of `TurnOrb.PULSE_PERIOD`. The breath is
-## `0.5 - 0.5 * cos(t)`, which is ZERO — its faintest, smallest instant — at phase 0, so freezing the
-## clock there would render the pulse at the bottom of its range. A quarter period puts `cos` at 0,
-## i.e. the breath's MIDPOINT, which is what an unfrozen frame averaged.
-const TURN_ORB_PULSE_MIDPOINT_FRACTION := 0.25
 
 ## The run's exit status. **A clean run exits 0 and a run with any `FAIL` in it exits non-zero**, so
 ## the status and the output agree — stdout used to be the only signal this harness gave, and a red
@@ -813,12 +808,6 @@ func _ready() -> void:
 	# Hold the canvas until the WM stops fighting it — before the first state, so no LATER settle has
 	# to spend a frame on it. See `_stabilize_canvas`.
 	await _stabilize_canvas()
-
-	# Seed the turn orb's calm breath at its MIDPOINT. `_pulse_time` only ever advances by `delta`,
-	# which is 0 with the clock frozen, so whatever is set here is the phase every frame renders at —
-	# and phase 0 is the breath's trough (alpha 0.30 / radius 44 of a 0.30..0.85 / 44..47 range), i.e.
-	# a deterministic frame whose subject has faded to its faintest. Set once; nothing resets it.
-	_hud.turn_orb._pulse_time = TurnOrb.PULSE_PERIOD * TURN_ORB_PULSE_MIDPOINT_FRACTION
 
 	# Seed the top bar so the HUD reflow reads against real content.
 	_hud.update_sedentarization([{"faction": 0,
@@ -4633,7 +4622,7 @@ func _crew_patches() -> Array:
 
 ## The orb's idle count, read off the registry the orb was handed (`0` when it carries no row).
 func _orb_idle_count() -> int:
-	for item_variant in _hud.turn_orb._entries:
+	for item_variant in _hud._needs._rows:
 		var item: Dictionary = item_variant
 		if String(item.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS:
 			return int(String(item.get("label", "0")).split(" ")[0])
@@ -5185,16 +5174,11 @@ func _assert_faction_page() -> void:
 	_assert_band_panel("faction page: no `1 of N` where the steps are of different kinds",
 		_panel._header._count.text == "")
 
-	# THE JUMP AFFORDANCE IS OFF, asserted BEHAVIOURALLY. Reading `mouse_filter` back would only say
-	# what the setter was handed; driving the REAL handler with a REAL press says what a click does.
-	var jumps := [0]
-	var on_jump := func(): jumps[0] += 1
-	_panel.subject_activated.connect(on_jump)
+	# THE NAME LISTS, asserted BEHAVIOURALLY: the real handler with a real press.
 	_panel._header._name_link.pressed.emit()
-	_panel.subject_activated.disconnect(on_jump)
-	_assert_band_panel("faction page: a press on the header emits no jump", jumps[0] == 0)
-	_assert_band_panel("faction page: the header's jump tooltip is gone with the jump",
-		not _panel._header._name_link.tooltip_text.contains(ListHeader.JUMP_TIP))
+	_assert_band_panel("faction page: a press on the header opens All bands", _hud.is_listing_open())
+	_hud.close_listing()
+	await _settle()
 
 	# **THE WHOLE TAB STRIP, BY EQUALITY** — the subject declares its own zone keys AND its own labels
 	# (`BandCityPanel.set_zone_layout`), so what is asserted is the layout it declared and not a single

@@ -11,8 +11,8 @@ extends RefCounted
 ## Built on the LegendController / FactionReadouts / TurnOrbController / SelectionCardController /
 ## DrawerComposeController idiom: `HudLayer` holds one as `_bandpanel`, hands it the shared `RefCounted`
 ## state models BY REFERENCE (the SAME `HudBandLaborState` / `ComposeState` instances), keeps thin
-## delegators for the three methods reached BY NAME (`set_band_city_panel` / `cycle_panel_band` /
-## `focus_panel_band` — `Main._wire_band_city_panel` probes all three with `has_method`, and a failed
+## delegators for the two methods reached BY NAME (`set_band_city_panel` / `cycle_panel_band`,
+## `Main._wire_band_city_panel` probes both with `has_method`, and a failed
 ## probe fails SILENTLY), and RELAYS this controller's own five signals onto the `HudLayer` signals
 ## `Main` connects to. The controller never emits a `HudLayer` signal directly.
 ##
@@ -313,7 +313,6 @@ var _keeping_subject := false
 var _tribe_former_members: Array[int] = []
 ## Open band lines on the tribe page: `"<tribe_id>:<band_id>" -> true` (`BandOrdersController._open_folds`' shape).
 var _tribe_open_folds: Dictionary = {}
-var _faction_needs_collapsed: bool = false
 var _faction_highlight_key: String = ""
 ## A jump asked for its target to be brought into view once the page it re-renders has laid out.
 var _faction_reveal_pending: bool = false
@@ -612,13 +611,6 @@ func _faction_army_zone_column() -> Control:
 func _faction_band_zone_column() -> VBoxContainer:
     var col := FactionRollup.build_band_zone(_band_labor, _disclosures, _faction_settling(),
         _faction_mobility(), _faction_discoveries(), _faction_policy(), _emit_hospitality)
-    var attention := _attention.build_band_attention(
-        _band_labor.player_bands(), _band_labor.player_expeditions())
-    for block in FactionWorkView.build_needs_blocks(_faction_needs_rows(attention), _faction_needs_collapsed,
-            func() -> void:
-                _faction_needs_collapsed = not _faction_needs_collapsed
-                _on_faction_fold_changed(), _faction_pick):
-        col.add_child(block)
     return col
 
 # ---- Typed adapters over the two injected HudLayer helpers -------------------------------------
@@ -766,6 +758,14 @@ func morale_causes(band: Dictionary) -> Array:
 
 func confirm_unassign_all(band: Dictionary, count: int) -> void:
     _on_work_unassign_all_pressed(band, count)
+
+func send_ward_focus(band: Dictionary, token: String) -> void:
+    _emit_tribe_command({HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_CITY_FOCUS, "focus": token}, [band])
+
+## `tribe_rename` for the people or city `members` are.
+func send_rename(members: Array, new_name: String) -> void:
+    _emit_tribe_command({HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_RENAME,
+        HudTribeVocab.RENAME_KEY: new_name}, members)
 
 func send_upkeep_mode(band: Dictionary, mode: String) -> void:
     _emit_upkeep_mode(band, mode)
@@ -6464,7 +6464,7 @@ func render_band(unit: Dictionary) -> void:
     _push_band_cycler(_band_labor.panel_band(), index)
     _push_breadcrumb(_band_labor.panel_band())
     # A band has a place on the map, so its name and hands lead there.
-    _panel.set_subject_jumpable(true)
+    _panel.set_listing_of_wards(TribeRoster.is_ward(_band_labor.panel_band()))
     # `set_zones` above already flipped the panel to band-present; just make sure it is shown.
     _panel.set_shown(true)
 
@@ -6526,7 +6526,7 @@ func render_faction() -> void:
     _panel.set_cycler(FACTION_CYCLER_INDEX, 0)
     _push_page_kind(HudTribeVocab.PAGE_YOURS, _band_labor.player_bands())
     # A faction has no place on the map.
-    _panel.set_subject_jumpable(false)
+    _panel.set_listing_of_wards(false)
     _panel.set_shown(true)
 
 
@@ -6541,53 +6541,6 @@ func _faction_subtitle() -> String:
 func _on_faction_fold_changed() -> void:
     _faction_highlight_key = ""
     rerender()
-
-
-## One NEEDS YOU row per attention entry - the orb's own array, read and not re-derived. The source tail is the entry's herd or
-## patch where it names one (`""` otherwise), so a jump can light the row it is about.
-func _faction_needs_rows(attention: Array) -> Array:
-    var rows: Array = []
-    for entry_variant in attention:
-        if not (entry_variant is Dictionary):
-            continue
-        var entry: Dictionary = entry_variant
-        var entity := int(entry.get("owner", AttentionController.OWNER_NONE))
-        var band := _band_labor.player_band_by_entity(entity)
-        var tail := ""
-        if String(entry.get("herd_id", "")) != "":
-            tail = "%s:%s" % [SourceForecast.LABOR_KIND_HUNT, String(entry["herd_id"])]
-        elif String(entry.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_RUNG:
-            tail = "%s:%d,%d" % [SourceForecast.LABOR_KIND_FORAGE, int(entry.get("x", -1)), int(entry.get("y", -1))]
-            # A patch belongs to the faction, so its entry carries no owner: the band that works it stands in for the jump.
-            if band.is_empty():
-                band = _band_working_patch(int(entry.get("x", -1)), int(entry.get("y", -1)))
-                entity = int(band.get("entity", entity))
-        rows.append({"severity": String(entry.get("severity", "")), "label": String(entry.get("label", "")),
-            "band_name": TribeRoster.band_label(band) if not band.is_empty() else HudFactionWorkVocab.LAND_BAND_LABEL,
-            "plain_name": HudFormat.band_name(band) if not band.is_empty() else HudFactionWorkVocab.LAND_BAND_LABEL,
-            "entity": entity, "tail": tail, "jumpable": not band.is_empty()})
-    return rows
-
-## The first player band, in roster order, with a forage assignment on the patch at (x, y); `{}` when nobody works it.
-func _band_working_patch(x: int, y: int) -> Dictionary:
-    for band_variant in _band_labor.player_bands():
-        for assignment_variant in HudBandLaborState.labor_assignments_of(band_variant):
-            var assignment: Dictionary = assignment_variant
-            if String(assignment.get("kind", "")) == SourceForecast.LABOR_KIND_FORAGE \
-                    and int(assignment.get("target_x", -1)) == x and int(assignment.get("target_y", -1)) == y:
-                return band_variant
-    return {}
-
-
-## A NEEDS YOU or BUILDING NOW row was pressed: open that band's fold in the By band list, light the source's row (when the
-## entry names one that is on the board) and ask the page to bring it into view.
-## A NEEDS YOU row was pressed: that band's page, and the place the entry names.
-func _faction_pick(data: Dictionary) -> void:
-    var band := _band_labor.player_band_by_entity(int(data.get("entity", -1)))
-    if band.is_empty():
-        return
-    var tail := String(data.get("tail", ""))
-    show_work_tab(int(band.get("entity", -1)), "" if tail == "" else WANT_PLACE + tail)
 
 
 ## After the page is up: bring a jump's target into view - its highlighted row, else the band's own box.
@@ -6695,8 +6648,6 @@ func _group_work_page(members: Array, group_id: int, is_city: bool) -> TribePage
         HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_STOP,
         "branch": String(work.get(HudTribeVocab.WORK_BRANCH, "")),
         "x": int(work.get(HudTribeVocab.WORK_X, -1)), "y": int(work.get(HudTribeVocab.WORK_Y, -1))}, members)
-    page.on_focus = func(band: Dictionary, token: String) -> void: _emit_tribe_command({
-        HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_CITY_FOCUS, "focus": token}, [band])
     if _leaders != null:
         page.leader_blocks = func() -> Array[Control]:
             return _leaders.government_blocks(TribeRoster.tribe_id_of(members[0]))
@@ -6773,7 +6724,7 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
     _push_hands(members)
     _panel.set_cycler(_cycler_index(), 0)
     _push_page_kind(HudTribeVocab.PAGE_CITY if is_city else HudTribeVocab.PAGE_TRIBE, members)
-    _panel.set_subject_jumpable(false)
+    _panel.set_listing_of_wards(is_city)
     _panel.set_tab_badge(BandCityPanel.ZONE_BAND, "")
     # The camps' `short of weapons` alert is behind the Military page, so its name says how many.
     _panel.set_tab_badge(BandCityPanel.ZONE_ARMY, _counted(HOVER_SHORT_CAMPS, page.camps_short_of_weapons()))
@@ -7157,10 +7108,13 @@ func _toggle_faction_row(owner: int) -> void:
 ## Make a band the panel's subject, by entity — the faction page's drill-down rows route here, so a
 ## popover row reaches a band the same way the cycler does (recenter, pin, render), rather than by a
 ## second path that could drift from it. Unknown entity ⇒ no-op.
+signal band_jumped
+
 func jump_to_band_entity(entity: int) -> void:
     var band := _band_labor.player_band_by_entity(entity)
     if band.is_empty():
         return
+    band_jumped.emit()
     _select_band_on_map(band)
 
 
@@ -7288,8 +7242,7 @@ func _on_rename_submitted(new_name: String) -> void:
         else TribeRoster.members(_band_labor.player_bands(), _tribe_page_id)
     if members.is_empty():
         return
-    _emit_tribe_command({HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_RENAME,
-        HudTribeVocab.RENAME_KEY: new_name}, members)
+    send_rename(members, new_name)
 
 ## The breadcrumb's `‹ Reedwater tribe`: render the tribe the panel's band belongs to.
 func _on_breadcrumb_activated() -> void:
@@ -7302,23 +7255,11 @@ func _on_breadcrumb_activated() -> void:
         return
     render_tribe(TribeRoster.tribe_id_of(band))
 
-## Jump to the panel band on the map (the header title is a "jump to my band" affordance): recenter
-## + select its hex and move the ring, WITHOUT changing which band the panel shows (it's already
-## `_band_labor.panel_band()`). No-op when there is no panel band.
-##
-## Silent on the faction page. The panel already refuses the click there (`set_subject_jumpable`), so
-## this is the second half of one rule rather than the only guard — but `focus_panel_band` is reached
-## BY NAME through `Main`'s `has_method` probe, so the verb must be safe to call in every state.
 func focus_band_id(band_id: int) -> void:
     for band_variant in _band_labor.player_bands():
         if int((band_variant as Dictionary).get("band_id", HudConst.NO_BAND_ID)) == band_id:
             _select_band_on_map(band_variant)
             return
-
-func focus_band() -> void:
-    if _is_aggregate_page():
-        return
-    _select_band_on_map(_band_labor.panel_band())
 
 ## Select a band's hex on the map — recenter + select the hex (rebuilding its roster) via
 ## `alert_focus_requested` (→ MapView.focus_and_select_tile) then pin the exact band so the map ring,

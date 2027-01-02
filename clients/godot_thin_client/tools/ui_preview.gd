@@ -53,6 +53,8 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/hunt.gd",
 	"res://tools/ui_preview/chapters/tile_panel.gd",
 	"res://tools/ui_preview/chapters/turn_orb.gd",
+	"res://tools/ui_preview/chapters/needs_panel.gd",
+	"res://tools/ui_preview/chapters/needs_view.gd",
 	"res://tools/ui_preview/chapters/docks_legend.gd",
 	"res://tools/ui_preview/chapters/telling.gd",
 	"res://tools/ui_preview/chapters/compose_rungs.gd",
@@ -79,6 +81,9 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/band_orders.gd",
 	"res://tools/ui_preview/chapters/tribe_panel.gd",
 	"res://tools/ui_preview/chapters/city_panel.gd",
+	"res://tools/ui_preview/chapters/all_wards.gd",
+	"res://tools/ui_preview/chapters/all_events.gd",
+	"res://tools/ui_preview/chapters/view_rules.gd",
 	"res://tools/ui_preview/chapters/settlement_progress.gd",
 	"res://tools/ui_preview/chapters/symbol_fonts.gd",
 	"res://tools/ui_preview/chapters/battles.gd",
@@ -273,11 +278,6 @@ const HEADLESS_DISPLAY_DRIVER := "headless"
 # One manual step longer than any tween in the client, so `_settle`'s flush always reaches the end
 # state (and fires the finished-callback) in a single `custom_step`.
 const TWEEN_FLUSH_SECONDS := 3600.0
-# Phase to seed the turn orb's calm breath at, as a fraction of `TurnOrb.PULSE_PERIOD`. The breath is
-# `0.5 - 0.5 * cos(t)`, which is ZERO — its faintest, smallest instant — at phase 0, so freezing the
-# clock there would render the pulse at the bottom of its range in all ~180 frames. A quarter period
-# puts `cos` at 0, i.e. the breath's MIDPOINT, which is what an unfrozen frame averaged.
-const TURN_ORB_PULSE_MIDPOINT_FRACTION := 0.25
 # Park the OS cursor over empty canvas before rendering. The HUD drops its hovered-hex record (and
 # with it the targeting banner's hunt forecast) whenever the pointer sits over an interactive HUD
 # control — see Hud._suppress_tooltip_over_ui. Wherever the cursor happened to be when the harness
@@ -516,6 +516,8 @@ func _ready() -> void:
 	# THE THIRD prefs file, same two reasons: the event dock persists its edge, row count, detail
 	# floor and channels, and the `event_dock_*` states walk all four.
 	EventDockPanel.config_path_override = PREVIEW_EVENT_PREFS_PATH
+	# All wards saves its sort; its scratch file is the dock's own.
+	WardsController.config_path_override = PREVIEW_EVENT_PREFS_PATH
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PREVIEW_EVENT_PREFS_PATH))
 	# PIN THE INTERFACE SCALE, the fourth determinism source and the same one `map_preview` records
 	# for the speed sliders: `ClientSettings` is an autoload that has already read the developer's real
@@ -543,12 +545,6 @@ func _ready() -> void:
 	# to spend a frame on it. See `_stabilize_canvas`.
 	await _stabilize_canvas()
 	Input.warp_mouse(MOUSE_PARK_POSITION)
-
-	# Seed the turn orb's calm breath at its MIDPOINT. `_pulse_time` only ever advances by `delta`,
-	# which is 0 with the clock frozen, so whatever is set here is the phase every frame renders at —
-	# and phase 0 is the breath's trough (alpha 0.30 / radius 44 of a 0.30..0.85 / 44..47 range), i.e.
-	# a deterministic frame whose subject has faded to its faintest. Set once; nothing resets it.
-	_hud.turn_orb._pulse_time = TurnOrb.PULSE_PERIOD * TURN_ORB_PULSE_MIDPOINT_FRACTION
 
 	# The walk reads the detail card's rows and doors, so it is opened here; it stays open from hex to hex.
 	LandPanel.cross_fade = false
@@ -838,21 +834,6 @@ func _walk_job_figures() -> void:
 			_job_figures_unwritten["%s says `%s`" % [kind, line]] = true
 	for miss: String in JOB_READOUTS.unwritten(jobs.model(), jobs.view):
 		_job_figures_unwritten["%s %s" % [kind, miss]] = true
-
-## Walk the open reasons popover to its `Advance ▸` footer button (last body row's child).
-func _turn_orb_advance_button() -> Button:
-	var pop := _hud.turn_orb._popover
-	if pop == null or pop.get_child_count() == 0:
-		return null
-	var body := pop.get_child(0)
-	if body.get_child_count() == 0:
-		return null
-	var footer := body.get_child(body.get_child_count() - 1)
-	if footer.get_child_count() == 0:
-		return null
-	var btn := footer.get_child(0)
-	return btn as Button
-
 
 ## Open the patch's JOB with its big view. Answers that view.
 func _job_patch(tile_info: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET) -> BigView:

@@ -4,6 +4,7 @@ extends RefCounted
 ## view: every spin pressed to both ends and back, and every rect compared with the one before the press.
 ## The jobs are stood up by the chapters that own them.
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const Hunt := preload("res://tools/ui_preview/chapters/job_hunt.gd")
 const Gather := preload("res://tools/ui_preview/chapters/job_gather.gd")
 const Store := preload("res://tools/ui_preview/chapters/job_store.gd")
@@ -57,7 +58,7 @@ func run(harness) -> void:
 			child.queue_free()
 	await h.get_tree().process_frame
 	# A dock an earlier chapter stood up reserves no room here.
-	h._hud.turn_orb._close_popover()
+	Probe.close(h._hud)
 	for canvas: Vector2i in CANVASES:
 		h._canvas_size = canvas
 		await h._ensure_canvas()
