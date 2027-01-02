@@ -1503,7 +1503,7 @@ const DEPOSIT_TAKE_PENDING := "Costing what this crew cuts…"
 const DEPOSIT_TAKE_UNKNOWN_DEPOSIT := "This ground holds none of that material any more."
 
 ## **ON A FAR WORKING, WHAT THE CREW CUTS AT THE WORKING** — the crew curve's take, stated beneath the
-## headline that `DrawerComposeController._with_home_rate` has turned into the rate ARRIVING HOME.
+## headline that `JobReads.with_home_rate` has turned into the rate ARRIVING HOME.
 ## Args: `[magnitude, material]`.
 const DEPOSIT_TAKE_AT_SOURCE_FORMAT := "Cut at the working: %s %s a turn"
 ## The line's handle, so a harness reads it by identity rather than by face.

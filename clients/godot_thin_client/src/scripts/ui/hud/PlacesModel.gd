@@ -67,7 +67,7 @@ static func warning_of(place: Reads.Place, options: Model.Options) -> String:
 		return ""
 	var alone: Array[Reads.Place] = [place]
 	var said := Model.warning_text(worst.kind, alone, options)
-	return said.trim_prefix("1 ") if Model._counts_places(worst.kind) else said
+	return said.trim_prefix("1 ") if Model.counts_places(worst.kind) else said
 
 
 static func is_danger(place: Reads.Place) -> bool:

@@ -3074,6 +3074,9 @@ static func site_crew(workers: int, builders: int) -> int:
 
 ## `1 harvesting · 4 building`; a part that is 0 is omitted and a site with nobody on it says `""`.
 static func site_crew_words(workers: int, builders: int, crew_noun: String) -> String:
+    return CREW_BAR_CLAUSE_SEPARATOR.join(PackedStringArray(site_crew_clauses(workers, builders, crew_noun)))
+
+static func site_crew_clauses(workers: int, builders: int, crew_noun: String) -> Array[String]:
     var parts: Array[String] = []
     if workers > 0:
         var noun := crew_noun.strip_edges().to_lower()
@@ -3081,7 +3084,7 @@ static func site_crew_words(workers: int, builders: int, crew_noun: String) -> S
             SITE_CREW_VERBS.get(noun, noun if noun != "" else SITE_CREW_VERB_FALLBACK)])
     if builders > 0:
         parts.append(CREW_BAR_BUILDERS_FORMAT % builders)
-    return CREW_BAR_CLAUSE_SEPARATOR.join(PackedStringArray(parts))
+    return parts
 
 ## **THE BAR'S SENTENCE** — `3 keep it up · 2 with baskets · 1 bare-handed — 2 hold it at the floor,
 ## 1 more draw it down to it`. A zero clause is dropped; an empty crew is `CREW_BAR_NOBODY`. The hold

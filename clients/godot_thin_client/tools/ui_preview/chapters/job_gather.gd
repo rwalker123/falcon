@@ -186,7 +186,7 @@ func _stand(band: Dictionary, tile: Dictionary, others: Array = []) -> void:
 
 
 func _open(tile: Dictionary) -> void:
-	h._hud._drawercompose.open_patch_job(tile)
+	h._hud._drawercompose.orders.open_patch_job(tile)
 	await h._settle()
 
 

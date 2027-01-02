@@ -256,7 +256,7 @@ A press on a works row outside its buttons ONLY goes to the hex (centre and sele
 faction pages all do it). The row's hover is `Go to this tile.`
 (`HudTribeVocab.WORK_ROW_TIP`). **`Open` is the only thing that opens**: a store work wears `Open`
 (`on_open_page`), any other non-road work wears `Open` too (`on_open_work`, meta `tribe_work_open_sheet`), and both
-reach the store's job (`DrawerComposeController.open_tribe_tile_job`) with the tribe pinned (`_tile_tribe_pin`), so a
+reach the store's job (`JobOrders.open_tribe_tile_job`) with the tribe pinned (`_tile_tribe_pin`), so a
 first build is for the tribe and not the member band that crews the work. A road has neither button. The row's labels
 ignore the mouse, so the press reaches the row; Open and Stop stop their own press.
 

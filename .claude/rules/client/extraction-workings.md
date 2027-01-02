@@ -6,6 +6,7 @@ paths:
   - "clients/godot_thin_client/native/src/dict/deposits.rs"
   - "clients/godot_thin_client/tools/ui_preview/chapters/workings.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/DrawerComposeController.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/{JobReads,JobReadsDeposit,JobReadsTile,JobOrders}.gd"
   - "clients/godot_thin_client/src/scripts/Main.gd"
   - "clients/godot_thin_client/src/scripts/MapView.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/hud_tile_vocab.gd"
@@ -39,8 +40,8 @@ walked-away working that does have one states the idle line and the countdown.
 | Script | Purpose |
 |--------|---------|
 | `ui/hud/hud_deposit_vocab.gd` (`HudDepositVocab`) | The WORKINGS vocabulary leaf — one reader per field on a `deposits` row, one reader per field on a deposit-kind `ladder_rungs` CATALOG row (`catalog_*`) plus the branch-filtered walks over it (`branch_ladder` / `ladder_next_entry` / `ladder_rung_teaching`), the keeping verdict (`owes_keeping` / `is_short` / `is_at_risk`, the bool-before-the-number rule), and the composers the surfaces state a working with: `deposit_lines` (the land's lines, which carry no crew text), `deposit_row_value` (the list's row's value), `deposit_card_tooltip` (the panel column's hover), `deposit_verdict` / `runway_aside` / `deal_value` (the job). §7's fork lives inside it, once (`renews` → `supply_clause`/`runway_clause`/`deposit_verdict`/the DIAL). It also owns the ESCAPEMENT layer (issue #650): `rung_floor_fraction_of` / `per_worker_biomass_of` / `regrowth_samples_of`, the ONE `max` composition (`composed_floor`), the forecast-shaped view of a working (`forecast_source`) and the room above the dial (`room_next_turn`), plus the three-state take/runway readers (`assigned_cutters` / `assigned_take` / `stated_take` / `stated_runway`) and the standing rung's lesson (`standing_lesson` / `standing_lesson_known`), and the crewless words (`DEPOSIT_IDLE_WORD` — which `GATE_SHORT_NO_CREW` reads — `is_idle`, `DEPOSIT_IDLE_TIP`). A vocab module with static funcs, the `hud_route_vocab.gd` shape: it reads `SourceForecast` / `DetailFormat` / `HudFormat` / `HudComposeVocab` / `HudSelectionVocab` / `HudLoadoutVocab` / `HudWorkVocab` / `HudConst` / `RungGates` / `HudStyle` inside functions only, never in a `const`, so it adds no load cycle |
-| `ui/hud/DrawerComposeController.gd` → `_is_past_apron` / `_work_party_view` / `_with_home_rate` | **A FAR WORKING POSTS A WORK PARTY**, through the forage and hunt jobs' own functions — see "⛔ A FAR WORKING IS AN ORDINARY FAR SOURCE" below |
-| `ui/hud/DrawerComposeController.gd` → the deposit job's facts and sends | `deposit_door_open`, `deposit_standing_facts`, `open_door`, `deposit_facts`, `deposit_yield`, `deposit_start` / `deposit_stop` / `deposit_release` / `deposit_claim` and the `deposit_set_*` calls. The floor half is `_deposit_chart_model` (the ONE place the two floors are composed and the teaching note re-priced at the dial's own value), `_deposit_floor_takes` (the presets' hover metric) and `_deposit_yield_model` (the take off the crew curve, the `now → after` pair and the `renews` gate on the yields note); the crew curve is asked through `_deposit_crew_take_ask` / `_deposit_crew_take_view` / `_drag_deposit_crew_take`. `Start` sends `assign_labor <f> <b> extract <x> <y> <material> [floor] <n>` through the shared `_emit_assign_labor` |
+| `ui/hud/JobReads.gd` → `is_past_apron` / `work_party_view` / `with_home_rate` | **A FAR WORKING POSTS A WORK PARTY**, through the forage and hunt jobs' own functions — see "⛔ A FAR WORKING IS AN ORDINARY FAR SOURCE" below |
+| `ui/hud/JobReadsDeposit.gd` / `JobOrders.gd` → the deposit job's facts and sends | `deposit_door_open`, `deposit_standing_facts`, `open_door`, `deposit_facts`, `deposit_yield`, `deposit_start` / `deposit_stop` / `deposit_release` / `deposit_claim` and the `deposit_set_*` calls. The floor half is `_deposit_chart_model` (the ONE place the two floors are composed and the teaching note re-priced at the dial's own value), `_deposit_floor_takes` (the presets' hover metric) and `_deposit_yield_model` (the take off the crew curve, the `now → after` pair and the `renews` gate on the yields note); the crew curve is asked through `_deposit_crew_take_ask` / `_deposit_crew_take_view` / `_drag_deposit_crew_take`. `Start` sends `assign_labor <f> <b> extract <x> <y> <material> [floor] <n>` through the shared `_emit_assign_labor` |
 | `ui/hud/JobModel.gd` → `deposit` / `ui/hud/JobController.gd` | The working's job: title, quiet words, verbs, columns and big-view sections (chart or stock left, next turns, crew, notes, Improve, kit, party, who), and the presses |
 | `ui/hud/SubjectDrawerController.gd` → `_tile_terrain_lines`' deposit loop + `_cutters_on_working` | Where the ROWS are appended — with the rivers, **above the Discovered early return**, and the one place the catalog join is resolved and threaded in. The ROAD block is composed on that same fog-safe side and appended LAST on both branches (`roads.md`); the deposits are emitted where they are composed. `_cutters_on_working` is the SECOND join, and it is the deposit twin of `SelectionCardController.forage_hands`: the hex's cutters on one material summed across **every player band**, pending-aware, which is what makes the crew clause band-independent |
 | `ui/hud/RungLadder.gd` → `deposit_track` / `_deposit_pile` / `_deposit_tooltip` / `deposit_building_verb` (a locked row's `🔒` and hover: `labor-ui.md` → "EVERY LADDER CARD'S RUNGS ARE BUTTONS") | The deposit branches' TRACK — `route_track`'s sibling, emitting the same `ROW_*` shape into the SAME `build_track` renderer |
@@ -108,7 +109,7 @@ therefore carries both halves:
   must not enter its key.
 - `extract_assignment_of` / `workers_for_extract` / `effective_extract_workers` /
   `source_crew_pool_extract` all match on the pair, or the Stone job opens on the Wood crew's count.
-- **The compose SUBJECT KEY is `x,y:material`** (`DrawerComposeController.DEPOSIT_SUBJECT_KEY_FORMAT`),
+- **The compose SUBJECT KEY is `x,y:material`** (`JobReadsDeposit.DEPOSIT_SUBJECT_KEY_FORMAT`),
   so `ComposeState`'s `_deposit_key` cannot let one hex's two jobs overwrite each other's crew.
 - The roster's row meta and the row's declaring mark are both `"<x>,<y>:<material>"`, so a harness can
   say *this working* rather than *a working on this hex*.
@@ -194,7 +195,7 @@ folded into the road network's, which is where it sat while it was invisible.
 ## ⛔ THE ROW'S STANDING SUMMARY IS IN THE WORKING'S OWN ACCOUNT, NEVER IN FOOD
 
 The standing summary on the working's row hover (its text line, notes and tooltip; the crew count and `⚠` ride the row's trailing workers mark) is the shared standing summary
-(`DrawerComposeController._standing_summary_model` → `SourceForecast.source_yield_readout`), the same
+(`JobReads.standing_summary_model` → `SourceForecast.source_yield_readout`), the same
 one a patch and a herd render. **A working pays no food**, so its zero belongs to its MATERIAL:
 `♻ 2 foresters · +0.00 wood`, never `· +0.00 /turn`. The mechanism is one rule shared with the
 plant and animal webs — `labor-ui.md` → "a WORKED ROW's zero account is decided by its KIND" — and it
@@ -481,7 +482,7 @@ dial position, on the one ground where the composition is not a no-op. **Every F
 `1.0`**, so the `max` is the identity on the branch that most obviously has the dial and load-bearing
 on the renewing extraction ground beside it; `_scatter_working` in the harness is that fixture.
 
-`DrawerComposeController._deposit_chart_model` composes it once per render and once per live drag, and
+`JobReadsDeposit._deposit_chart_model` composes it once per render and once per live drag, and
 feeds the result to `floor_chart_model` — which is what hands it to `project_stock`, to both crew
 targets, to the verdict and to `HudDepositVocab.room_next_turn`.
 
@@ -873,7 +874,7 @@ re-derives it. On the food webs the ceiling is the sim's `workers_needed` where 
 `workers_needed`**: on an `extract` row that field is the take inverted and clamped into
 `[1, crew]`, so it can never exceed the crew standing there and an overstaffed reading on it could
 never fire. The standing summary on the working's row hover quotes the same number in its
-overstaff note (`DrawerComposeController._overstaff_note_ceiling`). `labor-ui.md` → "The cap note and
+overstaff note (`JobReads._overstaff_note_ceiling`). `labor-ui.md` → "The cap note and
 the waste hazard are two questions of one ceiling" holds the predicate's own rules.
 
 ⛔ **`hazard_clause` RANKS THE TWO, IT DOES NOT JOIN THEM.** Its signature is
@@ -1007,7 +1008,7 @@ cost and gate is read off its rows.
 
 | surface | what it does |
 |---|---|
-| the land's rows and the panel's columns (`DrawerComposeController.tile_branch_models`, read by `SubjectDrawerController._append_tile_branch_rows` and `LandPanelController`) | one row per OFFERED tile branch, and **the column opens the store's job** (`land-panel.md` → "A store's job"). A branch whose site term is belief is stated by the `Sacred site` row; any other branch gets a row keyed by its catalog display name (`Food stores`) valued by the rung the tile stands at (`No store` / `Storage pit`, `HudTileVocab.standing_rung_name`); both carry the hex's crew. A branch is offered when its first buildable rung's unlock lesson is known **or** the tile already holds an improvement or crew of it (`HudTileVocab.is_offered`), so a fresh hex carries neither. The column opens where a band can staff it and the tile meets the site term (`_tile_build_available`); a tile failing the site term keeps the row as a **plain readout** whose hover carries the reason (`HudTileVocab.refusal_hover`: `No dead are buried here` / `Too few dead are buried here`, then the long sentence, worded by the TERM `min_belief`, never by the branch). A tile that is no own band's sacred site has no `Sacred site` row at all |
+| the land's rows and the panel's columns (`JobReadsTile.tile_branch_models`, read by `SubjectDrawerController._append_tile_branch_rows` and `LandPanelController`) | one row per OFFERED tile branch, and **the column opens the store's job** (`land-panel.md` → "A store's job"). A branch whose site term is belief is stated by the `Sacred site` row; any other branch gets a row keyed by its catalog display name (`Food stores`) valued by the rung the tile stands at (`No store` / `Storage pit`, `HudTileVocab.standing_rung_name`); both carry the hex's crew. A branch is offered when its first buildable rung's unlock lesson is known **or** the tile already holds an improvement or crew of it (`HudTileVocab.is_offered`), so a fresh hex carries neither. The column opens where a band can staff it and the tile meets the site term (`_tile_build_available`); a tile failing the site term keeps the row as a **plain readout** whose hover carries the reason (`HudTileVocab.refusal_hover`: `No dead are buried here` / `Too few dead are buried here`, then the long sentence, worded by the TERM `min_belief`, never by the branch). A tile that is no own band's sacred site has no `Sacred site` row at all |
 | the store's job (`open_tile_job`, `JobModelStore`) | `Build` on bare ground, or what stands; no crew count, since the game sends the workers. Commands and rules: `land-panel.md` → "A store's job" |
 | the tile ladder (`RungLadder.tile_track`, gated by `RungGates.tile_gates`, sent by `RungCardController.declare_tile`), offered in the store's job | Gates in `HudTileVocab.GATE_ROW_PRIORITY` order: the **site** (`min_belief` against `tile_info.belief`), the **crew** (`No crew works this tile. Adding one starts the build…`, met by a band HOLDING a tile row on the hex, confirmed or pending, at any Max: `HudBandLaborState.tile_rows_held`; a tile row's `workers` is the sim's STAFFED count, 0 until a build is declared, so gating on it would deadlock the press), the **lesson** (named from the knowledge roster), the **rung beneath**. **The stone pile is an amber stall aside beside the cost, never a refusal**. A press emits `build <verb> <f> <x> <y>` through `Main.format_improvement`, with no `pending_entity` |
 | the work list (`WorkListReads.building_kind`) | a row per store or monument kind the bands hold or are raising, with its stored weight on a single one and its build offers beside it; **the tile row IS the order**: a crew row on a bare tile declares the branch's first rung itself (`dig` / `raise`) |

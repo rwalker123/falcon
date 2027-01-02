@@ -729,7 +729,7 @@ func _open_job(hud: HudLayer, big: bool) -> void:
 func _open_herd_job(hud: HudLayer, big: bool) -> void:
 	var jobs := hud.get("_jobs") as JobController
 	var selection := hud.get("_selection") as HudSelectionState
-	(hud.get("_drawercompose") as DrawerComposeController).open_herd_job(String(selection.herd().get("id", "")))
+	(hud.get("_drawercompose") as DrawerComposeController).orders.open_herd_job(String(selection.herd().get("id", "")))
 	await _settle()
 	if not jobs.is_open():
 		_fail("the herd on this hex has no job")
@@ -753,7 +753,7 @@ func _open_kind_job(hud: HudLayer, order_kind: String, big: bool) -> void:
 func _open_patch_job(hud: HudLayer, big: bool) -> void:
 	var jobs := hud.get("_jobs") as JobController
 	var selection := hud.get("_selection") as HudSelectionState
-	(hud.get("_drawercompose") as DrawerComposeController).open_patch_job(selection.tile_info())
+	(hud.get("_drawercompose") as DrawerComposeController).orders.open_patch_job(selection.tile_info())
 	await _settle()
 	if not jobs.is_open():
 		_fail("the plants on this hex have no job")
@@ -770,11 +770,11 @@ func _open_store_job(hud: HudLayer, big: bool) -> void:
 	var branches := STORE_BRANCHES.duplicate()
 	# What stands on the hex comes first.
 	for branch: String in STORE_BRANCHES:
-		if compose.has_store_page(int(info.get("x", -1)), int(info.get("y", -1)), branch):
+		if compose.tile.has_store_page(int(info.get("x", -1)), int(info.get("y", -1)), branch):
 			branches.erase(branch)
 			branches.push_front(branch)
 	for branch: String in branches:
-		compose.open_tile_job(selection.tile_info(), branch)
+		compose.orders.open_tile_job(selection.tile_info(), branch)
 		await _settle()
 		if jobs.is_open():
 			break
@@ -796,7 +796,7 @@ func _open_buildings(hud: HudLayer, side: String) -> void:
 func _open_road_job(hud: HudLayer, big: bool) -> void:
 	var jobs := hud.get("_jobs") as JobController
 	var selection := hud.get("_selection") as HudSelectionState
-	(hud.get("_drawercompose") as DrawerComposeController).open_road_job(selection.tile_info(), 0)
+	(hud.get("_drawercompose") as DrawerComposeController).orders.open_road_job(selection.tile_info(), 0)
 	await _settle()
 	if not jobs.is_open():
 		_fail("the road on this hex has no job")

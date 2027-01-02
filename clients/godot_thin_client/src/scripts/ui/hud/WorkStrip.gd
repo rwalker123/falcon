@@ -1,27 +1,15 @@
 class_name WorkStrip
 extends RefCounted
 
-## **THE WORK STRIP — ONE CONTROL FOR A SOURCE'S RUNG, WARNINGS AND CREW** (issue #877,
-## `docs/plan_labor_at_scale.md` → "Builds join the site's crew"). Built once and mounted by every Work-tab
-## row with a crew (forage, hunt, extract, tile, band improvement) AND by the job of the same
-## source, so a row and its job can never disagree.
+## **A source's rung, warnings and crew, read off its row**: `model_from_row` is the one model, from the row
+## vocabulary `BandPanelController` fills, that a job reads (`JobController`); `build_chip` and `fill_layer`
+## draw the button that fills as a build goes.
 ##
-## Left to right: the standing rung's mark (a ring button on a penned herd), the ladder slot, the floor
-## glyph, `⚠`, `ⓘ`, then a column of the crew number over the crew bar. A part the source does not have
-## renders nothing (a tile row has no ladder and no floor).
-##
-## - **THE LADDER SLOT** is `⌃` + the next rung's verb glyph while a rung is on offer ("Take it to…"),
-##   and the SAME button becomes a chip whose background fills to the build's progress while one is in
-##   flight (face: verb glyph + percent). A stalled build is that chip with the "no spare hands"
-##   hover; there is no separate warning label for it. Pressing it opens the rung card.
-## - **`⚠` IS ONE MARK** with one producer, the sim's flags: it shows when any of the row's hazards fires
-##   (overdraw, a rung at risk, a short kit, a pen underfed, keeping short) and its hover is their
-##   existing sentences, one per line. Nothing here derives a warning.
-## - **THE CREW** is the sim's four-way split (keepers, builders, hands with a kit, bare hands). The
-##   number is the sum, the bar is `CrewSplitMarks`.
-##
-## **ONE MODEL, ONE BUILDER.** Every caller builds its model through `model_from_row` and draws it with
-## `build`; the producers of the row dictionary (`BandPanelController`) fill one vocabulary.
+## - **THE LADDER SLOT** is `⌃` + the next rung's verb glyph while a rung is on offer, and the same button
+##   fills to the build's progress while one is in flight (face: verb glyph + percent). A stalled build is
+##   that chip with the "no spare hands" hover. Pressing it opens the rung card.
+## - **`⚠` IS ONE MARK** with one producer, the sim's flags; nothing here derives a warning.
+## - **THE CREW** is the sim's four-way split (keepers, builders, hands with a kit, bare hands).
 
 ## ---- the strip model's keys ---------------------------------------------------------------------
 const M_RUNG_MARK := "rung_mark"
@@ -156,109 +144,7 @@ static func model_from_row(row: Dictionary) -> Dictionary:
         M_ROW: row,
     }
 
-## **DRAW THE STRIP.** `handlers` carries `on_ladder: Callable(anchor: Control)` and
-## `on_ring: Callable(anchor: Control)`, each called with the control that was pressed so the rung card
-## anchors under it.
-static func build(model: Dictionary, handlers: Dictionary) -> HBoxContainer:
-    var strip := HBoxContainer.new()
-    strip.add_theme_constant_override("separation", HudWorkVocab.WORK_STRIP_SEPARATION)
-    strip.mouse_filter = Control.MOUSE_FILTER_PASS
-    strip.set_meta(HudWorkVocab.WORK_STRIP_META, model)
-    var marks := HBoxContainer.new()
-    marks.add_theme_constant_override("separation", HudWorkVocab.WORK_STRIP_MARKS_SEPARATION)
-    marks.mouse_filter = Control.MOUSE_FILTER_PASS
-    marks.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-    strip.add_child(marks)
-    _add_rung_mark(marks, model, handlers)
-    _add_ladder(marks, model, handlers)
-    var floor_glyph := String(model.get(M_FLOOR_GLYPH, ""))
-    if floor_glyph != "":
-        var floor_label := _mark_label(floor_glyph, HudStyle.INK_DIM, String(model.get(M_FLOOR_TIP, "")))
-        floor_label.set_meta(HudWorkVocab.WORK_STRIP_FLOOR_META, floor_glyph)
-        floor_label.set_meta(HudWorkVocab.WORK_ROW_MARKS_META, floor_glyph)
-        marks.add_child(floor_label)
-    var warn_lines: Array = model.get(M_WARN_LINES, [])
-    if not warn_lines.is_empty():
-        var warn_tip := HudWorkVocab.WORK_STRIP_WARN_SEPARATOR.join(PackedStringArray(warn_lines))
-        var warn: Control = SymbolSprites.warn_rect(HudWorkVocab.WORK_ROW_FONT_SIZE, HudStyle.WARN)
-        if warn != null:
-            # The art in the glyph's place; PASS so the tooltip shows and the press still reaches the row.
-            warn.mouse_filter = Control.MOUSE_FILTER_PASS
-            warn.tooltip_text = warn_tip
-        else:
-            warn = _mark_label(HudSelectionVocab.RUNG_HAZARD_GLYPH, HudStyle.WARN, warn_tip)
-        warn.set_meta(HudWorkVocab.WORK_STRIP_WARN_META, warn_lines)
-        marks.add_child(warn)
-    var info_tip := String(model.get(M_INFO_TIP, ""))
-    if info_tip != "":
-        var info := _mark_label(HudWorkVocab.SITE_KEEPING_TOOLS_MARK, HudStyle.INK_DIM, info_tip)
-        info.set_meta(HudWorkVocab.WORK_STRIP_INFO_META, info_tip)
-        marks.add_child(info)
-    strip.add_child(_build_crew_column(model))
-    return strip
-
-
-static func _mark_label(text: String, ink: Color, tip: String) -> Label:
-    var label := Label.new()
-    label.text = text
-    label.add_theme_color_override("font_color", ink)
-    label.add_theme_font_size_override("font_size", HudWorkVocab.WORK_ROW_FONT_SIZE)
-    # PASS: a Label needs a non-IGNORE filter for its tooltip to show, and PASS still lets the press
-    # reach the row under it (`HudWidgets.set_label_tooltip` sets STOP, which would punch a hole).
-    label.mouse_filter = Control.MOUSE_FILTER_PASS if tip != "" else Control.MOUSE_FILTER_IGNORE
-    label.tooltip_text = tip
-    return label
-
-## The standing rung's mark; on a penned herd a ghost button that opens the ring card.
-static func _add_rung_mark(marks: HBoxContainer, model: Dictionary, handlers: Dictionary) -> void:
-    var glyph := String(model.get(M_RUNG_MARK, ""))
-    var ring := bool(model.get(M_RING_OFFERED, false))
-    if glyph == "" and not ring:
-        # No mark to draw, so no column to spend: the run itself carries the (blank) rung stamp, which is
-        # how a board finds a row whether or not it stands on a rung mark.
-        marks.set_meta(HudWorkVocab.WORK_ROW_RUNG_META, "")
-        return
-    var mark: Control
-    if ring:
-        var ring_btn := Button.new()
-        var ring_art := HudSprites.for_mark(String(model.get(M_RUNG_ART, "")))
-        if ring_art != null:
-            # Art OR glyph, never both: the verb's art is the button's icon (capped to the face font so a
-            # 256px source cannot size the row), and the text is the chevron alone.
-            ring_btn.icon = ring_art
-            ring_btn.expand_icon = true
-            ring_btn.add_theme_constant_override("icon_max_width", HudWorkVocab.WORK_ROW_FONT_SIZE)
-            ring_btn.text = HudWorkVocab.WORK_ROW_RING_CHEVRON
-        else:
-            ring_btn.text = HudWorkVocab.WORK_ROW_RING_FORMAT % glyph
-        ring_btn.focus_mode = Control.FOCUS_NONE
-        ring_btn.tooltip_text = HudWorkVocab.WORK_ROW_RING_TOOLTIP
-        HudStyle.apply_button(ring_btn, "ghost")
-        HudWidgets.compact(ring_btn, HudWorkVocab.WORK_ROW_FONT_SIZE, HudWorkVocab.WORK_PAGER_PADDING_V)
-        ring_btn.add_theme_color_override("font_color", HudStyle.SIGNAL)
-        var on_ring: Callable = handlers.get("on_ring", Callable())
-        if on_ring.is_valid():
-            ring_btn.pressed.connect(func() -> void: on_ring.call(ring_btn))
-        ring_btn.mouse_filter = Control.MOUSE_FILTER_STOP
-        mark = ring_btn
-    else:
-        var rung_art := HudSprites.for_mark(String(model.get(M_RUNG_ART, "")))
-        if rung_art != null:
-            # A standing rung with bundled art: a TextureRect in the same slot, the hover on it (PASS so the
-            # tooltip shows and the press still reaches the row).
-            mark = HudWidgets.build_marker_icon(rung_art, "", HudWorkVocab.WORK_ROW_RUNG_WIDTH,
-                HudWorkVocab.WORK_ROW_FONT_SIZE)
-            mark.mouse_filter = Control.MOUSE_FILTER_PASS
-            mark.tooltip_text = String(model.get(M_RUNG_TIP, ""))
-        else:
-            mark = _mark_label(glyph, HudStyle.SIGNAL, String(model.get(M_RUNG_TIP, "")))
-    # A glyph sets its own height off the font; art needs the box kept square or it collapses to zero height.
-    mark.custom_minimum_size = Vector2(HudWorkVocab.WORK_ROW_RUNG_WIDTH,
-        HudWorkVocab.WORK_ROW_RUNG_WIDTH if mark is TextureRect else 0.0)
-    mark.set_meta(HudWorkVocab.WORK_ROW_RUNG_META, glyph)
-    mark.set_meta(HudWorkVocab.WORK_ROW_RING_META, ring)
-    marks.add_child(mark)
-
+## `handlers` carries `on_ladder: Callable(anchor: Control)`.
 ## The ladder slot: the `⌃` offer, or the chip filling to the build's progress. Both open the rung card.
 static func _add_ladder(marks: HBoxContainer, model: Dictionary, handlers: Dictionary) -> void:
     var kind := String(model.get(M_LADDER_KIND, LADDER_NONE))
@@ -378,57 +264,3 @@ static func fill_layer(progress: float, fill: Color = HudStyle.SIGNAL_DEEP) -> C
     layer.add_child(bar)
     layer.set_meta(HudWorkVocab.WORK_STRIP_FILL_META, amount)
     return layer
-
-## The crew column: the number over the bar. A need row keeps its need-count label in the number slot.
-static func _build_crew_column(model: Dictionary) -> VBoxContainer:
-    var column := VBoxContainer.new()
-    column.add_theme_constant_override("separation", 0)
-    column.mouse_filter = Control.MOUSE_FILTER_PASS
-    column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-    column.set_meta(HudWorkVocab.WORK_STRIP_CREW_META, int(model.get(M_CREW, 0)))
-    var need_row := bool(model.get(M_NEED_ROW, false))
-    var number: Control
-    if need_row:
-        var crew := int(model.get(M_NEED_CREW, 0))
-        var label := Label.new()
-        label.text = HudWorkVocab.need_count_text(crew)
-        label.add_theme_font_size_override("font_size", HudWorkVocab.WORK_STEPPER_FONT_SIZE)
-        label.add_theme_color_override("font_color", HudStyle.WARN if crew > 0 else HudStyle.INK_DIM)
-        label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-        label.set_meta(HudWorkVocab.WORK_ROW_NEED_COUNT_META, label.text)
-        number = label
-    else:
-        number = _crew_number(int(model.get(M_CREW, 0)), int(model.get(M_LENT, 0)))
-    number.size_flags_horizontal = Control.SIZE_SHRINK_END
-    column.add_child(number)
-    if not need_row:
-        var bar := CrewSplitMarks.build(int(model.get(M_KEEPERS, 0)), int(model.get(M_KITTED, 0)),
-            int(model.get(M_BARE, 0)), String(model.get(M_KIT_NAMES, "")), int(model.get(M_HOLD, 0)),
-            false, int(model.get(M_BUILDERS, 0)))
-        bar.custom_minimum_size.x = maxf(bar.custom_minimum_size.x, HudWorkVocab.WORK_STRIP_CREW_WIDTH)
-        bar.size_flags_horizontal = Control.SIZE_SHRINK_END
-        column.add_child(bar)
-    return column
-
-## The crew number, right-aligned over the bar. A DONOR row shows its standing count struck through
-## beside what is left after the loan.
-static func _crew_number(crew: int, lent: int) -> Control:
-    if lent <= 0:
-        var value := HudWidgets.build_crew_number(crew)
-        value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-        return value
-    var rich := RichTextLabel.new()
-    rich.bbcode_enabled = true
-    rich.fit_content = true
-    rich.scroll_active = false
-    rich.autowrap_mode = TextServer.AUTOWRAP_OFF
-    rich.custom_minimum_size = Vector2(HudWorkVocab.WORK_ROW_LENT_VALUE_WIDTH, 0.0)
-    rich.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    rich.add_theme_font_size_override("normal_font_size", HudWorkVocab.WORK_STEPPER_FONT_SIZE)
-    rich.add_theme_color_override("default_color", HudStyle.INK)
-    rich.text = "[right][color=#%s][s]%d[/s][/color] → %d[/right]" % [
-        HudStyle.INK_DIM.to_html(false), crew, crew - lent]
-    rich.set_meta(HudWorkVocab.WORK_ROW_LENT_COUNT_META,
-        HudWorkVocab.WORK_ROW_LENT_COUNT_FORMAT % [crew, crew - lent])
-    return rich

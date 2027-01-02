@@ -1436,11 +1436,11 @@ func run(harness) -> void:
 	# settling short and having a different held rate are finally possible at once. The
 	# `ungated != gated` line is what proves this crew WOULD have been shown a second number; the line
 	# after it proves it was not; and `reach_crew` above them proves it is the settling crew we mean.
-	var rows_key = h._hud._drawercompose.YIELD_MODEL_ROWS
+	var rows_key = h._hud._drawercompose.reads.YIELD_MODEL_ROWS
 	var settles_crew := 1
-	var gated: Dictionary = h._hud._drawercompose._forage_yield_model(h._hud._band_labor.player_band(),
+	var gated: Dictionary = h._hud._drawercompose.forage.forage_yield_model(h._hud._band_labor.player_band(),
 		hay_meadow, FLOOR_CHART_HELD_FLOOR, settles_crew, SourceForecast.IMPROVEMENT_NONE, false)
-	var ungated: Dictionary = h._hud._drawercompose._forage_yield_model(h._hud._band_labor.player_band(),
+	var ungated: Dictionary = h._hud._drawercompose.forage.forage_yield_model(h._hud._band_labor.player_band(),
 		hay_meadow, FLOOR_CHART_HELD_FLOOR, settles_crew, SourceForecast.IMPROVEMENT_NONE, true)
 	h._assert_hud("this crew genuinely settles SHORT of the floor it is being priced against",
 		settles_crew < SourceForecast.reach_crew(hay_meadow, SourceForecast.SOURCE_KIND_FORAGE,
@@ -1763,7 +1763,7 @@ func run(harness) -> void:
 	h._assert_hud("…and the take names the fodder",
 		Job.take_words(_view()).contains(JobModel.account_word(SourceForecast.YIELD_ACCOUNT_FODDER)))
 	h._assert_hud("…and an uncommitted patch quotes what tending it would pay",
-		h._hud._drawercompose._crop_payoff_terms(wild_hay,
+		h._hud._drawercompose.forage.crop_payoff_terms(wild_hay,
 			SourceForecast.flora_basket_entries(wild_hay.get("patch_composition", [])), "",
 			h._hud._band_labor.player_band(), SourceForecast.IMPROVEMENT_CULTIVATE)
 			.contains(_paid_hay_term()))
@@ -1809,12 +1809,12 @@ func run(harness) -> void:
 	# the fodder ceiling comparison is unchanged by the lock — on a hay-only patch it is the only
 	# drawdown signal there is. Asked of the two fixtures at one floor and one crew.
 	h._assert_hud("the overdraw verdict is the same locked and unlocked — the take is the take",
-		h._hud._drawercompose._forage_yield_model(h._hud._band_labor.player_band(), wild_hay,
+		h._hud._drawercompose.forage.forage_yield_model(h._hud._band_labor.player_band(), wild_hay,
 			SourceForecast.FLOOR_MIN, HAY_OVERDRAW_FORAGERS).get(
-				h._hud._drawercompose.YIELD_MODEL_OVERDRAW)
-			== h._hud._drawercompose._forage_yield_model(h._hud._band_labor.player_band(),
+				h._hud._drawercompose.reads.YIELD_MODEL_OVERDRAW)
+			== h._hud._drawercompose.forage.forage_yield_model(h._hud._band_labor.player_band(),
 				committed_hay, SourceForecast.FLOOR_MIN, HAY_OVERDRAW_FORAGERS).get(
-					h._hud._drawercompose.YIELD_MODEL_OVERDRAW))
+					h._hud._drawercompose.reads.YIELD_MODEL_OVERDRAW))
 
 	# Put the faction's knowledge back where this chapter's earlier blocks left it, so the states after
 	# this one render the ladder they were written against.
@@ -2001,7 +2001,7 @@ func run(harness) -> void:
 	# perfectly ordinary control. Read off the compose model the COMMIT sends rather than off the
 	# arithmetic above it, because `clamp_forage_max` sits between the two and is where the drop
 	# happened. **It is an assertion rather than a runtime clamp on purpose** — see
-	# `DrawerComposeController._forecast_worker_cap`, which records the floor that was tried here and
+	# `JobReads.forecast_worker_cap`, which records the floor that was tried here and
 	# the legitimate cap-fall it broke.
 	h._assert_hud("the job states at least the %d tenders already staffed (states %d)"
 		% [FIELD_TENDERS, Job.hands(_view())],
@@ -2285,7 +2285,7 @@ func run(harness) -> void:
 	# `t + KEPT_CURVE_KEEP_HANDS` — composed here from the chart's own take targets, never through the
 	# conversion under test.
 	var take_model := SourceForecast.floor_chart_model(
-		h._hud._drawercompose._forage_priced_patch(kept_priced, h._hud._band_labor.player_band()),
+		h._hud._drawercompose.forage.forage_priced_patch(kept_priced, h._hud._band_labor.player_band()),
 		SourceForecast.SOURCE_KIND_FORAGE, HudComposeVocab.FORAGE_FORECAST_PREFIX,
 		SourceForecast.FLOOR_FOOD_PEAK, KEPT_CURVE_CREW, false)
 	var keep_whole := int(ceilf(KEPT_CURVE_KEEP_HANDS))
@@ -2296,7 +2296,7 @@ func run(harness) -> void:
 				% [pill[0], take_target, keep_whole, shown],
 			take_target > 0 and shown == take_target + keep_whole)
 	var take_useful := SourceForecast.max_useful_workers(SourceForecast.forecast_inputs(
-		h._hud._drawercompose._forage_priced_patch(kept_priced, h._hud._band_labor.player_band()),
+		h._hud._drawercompose.forage.forage_priced_patch(kept_priced, h._hud._band_labor.player_band()),
 		SourceForecast.SOURCE_KIND_FORAGE, HudComposeVocab.FORAGE_FORECAST_PREFIX,
 		SourceForecast.FLOOR_FOOD_PEAK))
 	h._hud._compose.set_forage_max(0)

@@ -131,7 +131,7 @@ static func _hands_column(f: Dictionary) -> Dictionary:
 ## The picked band or tribe, and the way to the big view's `Who` where there is a choice.
 static func who_column(f: Dictionary, title: String, id: String) -> Dictionary:
 	var parts := {"figure": String(f["who_name"])}
-	if _has_choice(f):
+	if has_choice(f):
 		var open := JobModel.action(J.OP_BIG, {"section": J.SECTION_WHO})
 		parts["links"] = [{"text": J.CHANGE, "action": open}]
 		parts["name_action"] = open
@@ -140,15 +140,15 @@ static func who_column(f: Dictionary, title: String, id: String) -> Dictionary:
 
 ## The id of the who columns a big view must write out: none where its `Who` section lists them.
 static func _who_ids(f: Dictionary) -> Array:
-	return [] if _has_choice(f) and bool(f.get("picker", true)) else ["who", "keeper"]
+	return [] if has_choice(f) and bool(f.get("picker", true)) else ["who", "keeper"]
 
 
-static func _has_choice(f: Dictionary) -> bool:
+static func has_choice(f: Dictionary) -> bool:
 	return (f["who"] as Array).size() > 1
 
 
 static func who_section(f: Dictionary, side: int) -> Dictionary:
-	if not _has_choice(f):
+	if not has_choice(f):
 		return {}
 	var rows: Array = []
 	for row: Dictionary in f["who"]:
@@ -382,7 +382,7 @@ static func _first_build(gathered: Dictionary) -> Dictionary:
 			HudStorageVocab.NO_BUILD_FRACTION, [], false))})
 		verbs = []
 	var columns: Array = [JobModel.column("needs", J.NEEDS, needs), who_column(f, J.KEPT_BY, "keeper")]
-	sections = JobModel.written_columns(columns, [] if _has_choice(f) else ["keeper"]) + sections
+	sections = JobModel.written_columns(columns, [] if has_choice(f) else ["keeper"]) + sections
 	return {
 		"title": J.NEW_PLACE % String(f["name"]).to_lower(),
 		"quiet": quiet,

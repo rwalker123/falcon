@@ -679,10 +679,10 @@ func _drive_far_herd_assign_labor() -> void:
 	herd["tile_info"] = {"x": FAR_HERD_X, "y": FAR_HERD_Y, "visibility_state": "active"}
 	_hud.show_herd_selection(herd)
 	await _settle()
-	_hud._drawercompose.open_herd_job(String(herd["id"]))
+	_hud._drawercompose.orders.open_herd_job(String(herd["id"]))
 	await _settle()
 	_hud._compose.set_hunt_kit_id(BandFx.KIT_ID_NONE)
-	_hud._drawercompose.open_herd_job(String(herd["id"]))
+	_hud._drawercompose.orders.open_herd_job(String(herd["id"]))
 	_hud._jobs.open_big()
 	await _settle()
 	if not JobReadout.press(_hud._jobs.view, JobVocab.START):
@@ -1010,7 +1010,7 @@ func _drive_work_priority() -> void:
 			{"x": -1, "y": -1, "herd_id": NEAR_HERD_ID},
 			{"kind": HudConst.LABOR_KIND_EXTRACT, "x": TARGET_X, "y": TARGET_Y, "herd_id": "",
 				"material": DEPOSIT_MATERIAL}]:
-		_hud._drawercompose._emit_work_priority(band, String(model.get("kind", "")), int(model["x"]), int(model["y"]),
+		_hud._drawercompose.orders.emit_work_priority(band, String(model.get("kind", "")), int(model["x"]), int(model["y"]),
 			String(model["herd_id"]), String(model.get("material", "")), HudWorkVocab.WORK_PRIORITY_HIGH)
 		await _settle()
 	if not MAIN_SCRIPT.format_work_priority({
@@ -1021,7 +1021,7 @@ func _drive_work_priority() -> void:
 
 ## **`stop_labor` - A STAFFED ROW'S END** (#871), in the three forms a live control can name: the patch, the
 ## herd and the working. It is emitted by the compose sheet's `Stop working here`
-## (`DrawerComposeController._emit_stop_labor`, reached through the HUD's `_drawercompose`, relayed on
+## (`JobOrders.emit_stop_labor`, reached through the HUD's `_drawercompose`, relayed on
 ## `HudLayer.stop_labor_requested`). The tile-branch, camp-stores and roadwork forms were the retired work
 ## inspector's, so no control names them any more.
 func _drive_stop_labor() -> void:
@@ -1031,7 +1031,7 @@ func _drive_stop_labor() -> void:
 			{"kind": SourceForecast.LABOR_KIND_HUNT, "x": -1, "y": -1, "herd_id": NEAR_HERD_ID},
 			{"kind": HudConst.LABOR_KIND_EXTRACT, "x": TARGET_X, "y": TARGET_Y, "herd_id": "",
 				"material": DEPOSIT_MATERIAL}]:
-		_hud._drawercompose._emit_stop_labor(band, String(model["kind"]), int(model["x"]),
+		_hud._drawercompose.orders.emit_stop_labor(band, String(model["kind"]), int(model["x"]),
 			int(model["y"]), String(model["herd_id"]), String(model.get("material", "")))
 		await _settle()
 
@@ -1502,7 +1502,7 @@ func _drive_abandon_working() -> void:
 ## for a road.
 
 func _drive_road_abandon() -> void:
-	_hud._drawercompose.road_stop({"keeper": _hud._band_labor.panel_band(),
+	_hud._drawercompose.orders.road_stop({"keeper": _hud._band_labor.panel_band(),
 		"tile_info": {"x": TARGET_X, "y": TARGET_Y}})
 	await _settle()
 

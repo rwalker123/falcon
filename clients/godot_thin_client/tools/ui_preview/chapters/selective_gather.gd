@@ -455,7 +455,7 @@ func _assert_curve_states_the_whole_deal() -> void:
 		% [CURVE_DEAL_MATERIAL, CURVE_DEAL_MATERIAL_ID]
 	# PRECONDITION: the crop quote would say none of it, or the claims cannot tell the two apart.
 	var band: Dictionary = h._hud._band_labor.player_band()
-	var quote: String = h._hud._drawercompose._crop_payoff_terms(tile,
+	var quote: String = h._hud._drawercompose.forage.crop_payoff_terms(tile,
 		SourceForecast.flora_basket_entries(tile.get("patch_composition", [])),
 		h._hud._compose.forage_species(), band, SourceForecast.IMPROVEMENT_SOW)
 	h._assert_hud("raising patch — precondition: the crop quote carries none of the curve's terms (%s)"

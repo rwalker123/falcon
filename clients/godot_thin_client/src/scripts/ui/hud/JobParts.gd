@@ -195,7 +195,7 @@ static func _add_head(quiet: Array, herd: Dictionary) -> void:
 ## Where the `Building` part stands, neither the heading nor the keeper's words say it again.
 static func _say_building_once(quiet: Array, parts: Array, heading: Array) -> void:
 	if not parts.any(func(part: Dictionary) -> bool:
-			return String(part[PART]) == NEXT and String(part["label"]).begins_with(J.NEXT_BUILDING)):
+			return String(part[PART]) == NEXT and bool(part.get("building", false))):
 		return
 	for entry: Dictionary in quiet:
 		if not entry.has("building"):
@@ -239,7 +239,7 @@ static func _run_by(verbs: Array, facts: Dictionary, band: Dictionary, type: Str
 				release = verb
 			J.OP_START:
 				starts = true
-	var led := type == TYPE_KIND and JobModelKind._led(facts)
+	var led := type == TYPE_KIND and JobModelKind.is_led(facts)
 	if claim.is_empty() and release.is_empty() and not led:
 		return {}
 	var leader := HudOrdersVocab.who(band)
@@ -319,7 +319,7 @@ static func _source(parts: Array, model: Dictionary, gathered: Dictionary, type:
 		# A started job whose builders are out with nobody hunting. An unstarted one reads as its own
 		# work, and what is being built shows as the `Building` part alone.
 		var builders_only := working and type == TYPE_HERD \
-			and String(hands.get("tail", "")) == V.CREW_BUILDING
+			and StringName(hands.get("state", V.STATE_NONE)) == V.STATE_BUILDING
 		if type == TYPE_HERD:
 			# Builders with nobody hunting are drawn as herders.
 			arts = HudObjectVocab.HERD_CREW if JobModelHunt.hands_name(facts) == J.HERDERS \
@@ -331,7 +331,7 @@ static func _source(parts: Array, model: Dictionary, gathered: Dictionary, type:
 		var row: Dictionary = (gathered.get("strip", {}) as Dictionary).get(WorkStrip.M_ROW, {})
 		var crew := _crew(String(hands.get("figure", "")), working, row, arts,
 			_land_column(gathered, type, land), hands)
-		if new_farm and String(crew["figure"]) == "":
+		if new_farm and int(crew["hands"]) == V.NO_HANDS:
 			crew["side"] = J.HANDS_LATER
 			crew["lit"] = 0
 		# Builders with nobody hunting are not at work on the herd, and say so.
@@ -339,7 +339,7 @@ static func _source(parts: Array, model: Dictionary, gathered: Dictionary, type:
 			crew["side"] = String(hands["tail"])
 		if need:
 			crew["side"] = String(hands.get("side", ""))
-			if String(crew["figure"]) == "":
+			if int(crew["hands"]) == V.NO_HANDS:
 				crew["count"] = 1
 				crew["lit"] = 0
 		parts.append(crew)
@@ -379,6 +379,7 @@ static func _crew(figure: String, working: bool, row: Dictionary, arts: Array, l
 	var out := {PART: CREW, "id": CREW, "arts": arts.slice(shown - 1, shown) if shown == 1 else arts.slice(0, shown),
 		"all": arts,
 		"count": shown, "lit": mini(count, shown), "figure": figure,
+		"hands": int(hands.get("hands", V.NO_HANDS)),
 		"side": J.AT_WORK if working else J.WILL_GO, "warn": "", "danger": false,
 		"action": JobModel.action(J.OP_BIG, {"section": J.S_CREW}), "link": false,
 		"tooltip": String(hands.get("tooltip", ""))}
@@ -389,6 +390,7 @@ static func _crew(figure: String, working: bool, row: Dictionary, arts: Array, l
 	if short > 0 and int(row.get("max_workers", 0)) > 0:
 		var wanted := count + short
 		out["figure"] = J.OF_WANTED % [count, wanted]
+		out["hands"] = count
 		out["side"] = J.CAME
 		out["link"] = true
 		var drawn := clampi(wanted, 1, arts.size())
@@ -396,8 +398,7 @@ static func _crew(figure: String, working: bool, row: Dictionary, arts: Array, l
 		out["count"] = drawn
 		out["lit"] = clampi(drawn - mini(short, drawn), 0, drawn)
 	var alert := String(land.get("alert", ""))
-	var kit_tail := V.SHORT.get_slice("%s", 1)
-	if alert != "" and kit_tail != "" and alert.ends_with(kit_tail):
+	if alert != "" and StringName(land.get("alert_kind", V.ALERT_OTHER)) == V.ALERT_KIT:
 		out["side_plain"] = out["side"]
 		out["side"] = "%s, %s" % [out["side"], alert]
 		out["link"] = true
@@ -430,22 +431,22 @@ static func _yield(gathered: Dictionary, type: String) -> Dictionary:
 	var account := ""
 	match type:
 		TYPE_PATCH:
-			if not JobModelGather._has_answer(gathered):
+			if not JobModelGather.has_answer(gathered):
 				return _awaited(HudObjectVocab.FOOD_ACCOUNT)
-			goods = JobModelGather._goods(gathered)
-			none = JobModelGather._no_goods_words(gathered)
+			goods = JobModelGather.goods_of(gathered)
+			none = JobModelGather.no_goods_words(gathered)
 		TYPE_HERD:
-			if not JobModelHunt._has_answer(gathered):
+			if not JobModelHunt.has_answer(gathered):
 				return _awaited("meat")
-			goods = JobModelHunt._goods(gathered)
-			none = JobModelHunt._no_goods_words(gathered)
+			goods = JobModelHunt.goods_of(gathered)
+			none = JobModelHunt.no_goods_words(gathered)
 		TYPE_DEPOSIT:
 			account = String(facts["material"])
-			var take := JobModel._take_of(gathered["take"], account, facts["party_view"])
+			var take := JobModel.take_of(gathered["take"], account, facts["party_view"])
 			var value := float(take["value"])
 			if value < 0.0:
 				return _awaited(account)
-			goods = [[account, value]] if value > 0.0 else []
+			goods = [JobModel.good(account, value)] if value > 0.0 else []
 			none = String(take["text"])
 	# `rest` is what the crew brings besides the good shown.
 	var out := {PART: YIELD, "id": YIELD, "art": "", "figure": "", "side": "", "grey": false, "tooltip": "",
@@ -462,21 +463,16 @@ static func _yield(gathered: Dictionary, type: String) -> Dictionary:
 		# That nothing comes home is never dropped from the row.
 		out[HELD] = true
 		return out
-	var main: Array = goods[0]
-	for good: Array in goods:
-		if String(good[0]) == HudObjectVocab.FOOD_ACCOUNT:
-			main = good
-	var name := String(main[0])
-	out["rest"] = goods.filter(func(good: Array) -> bool: return good != main)
-	var art_account := "meat" if type == TYPE_HERD and name == HudObjectVocab.FOOD_ACCOUNT else name
+	var main: Dictionary = goods[0]
+	for one: Dictionary in goods:
+		if String(one["id"]) == HudObjectVocab.FOOD_ACCOUNT:
+			main = one
+	var id := String(main["id"])
+	out["rest"] = goods.filter(func(one: Dictionary) -> bool: return one != main)
+	var art_account := "meat" if type == TYPE_HERD and id == HudObjectVocab.FOOD_ACCOUNT else id
 	out["art"] = HudObjectVocab.goods(art_account)
-	var words := JobModel.good_words(main)
-	var word := JobModel.account_word(name)
-	if words.ends_with(" %s" % word):
-		out["figure"] = words.trim_suffix(" %s" % word)
-		out["side"] = "%s %s" % [word, J.A_TURN]
-	else:
-		out["side"] = "%s %s" % [words, J.A_TURN]
+	out["figure"] = JobModel.good_figure(main)
+	out["side"] = "%s %s" % [main["name"], J.A_TURN]
 	out["tooltip"] = "%s %s" % [JobModel.goods_words(goods), J.A_TURN]
 	return out
 
@@ -580,9 +576,10 @@ static func _next_of(model: Dictionary, gathered: Dictionary, type: String) -> D
 		var turns := building_turns(row, model)
 		label = J.NEXT_BUILDING if turns == "" else "%s, %s" % [J.NEXT_BUILDING, turns]
 	var worn := _wearing_in(row)
+	var building := bool(row.get("building", false)) and not worn
 	if worn:
 		label = "%s, %s" % [J.NEXT_LABEL, String(_column(model, "improve").get("side", ""))]
-	return {PART: NEXT, "id": NEXT, "art": art, "label": label, "name": String(row["name"]),
+	return {PART: NEXT, "id": NEXT, "art": art, "label": label, "name": String(row["name"]), "building": building,
 		# What is being built is the one thing the player waits for.
 		HELD: bool(row.get("building", false)),
 		"action": JobModel.action(J.OP_BIG, {"section": J.S_IMPROVE}),

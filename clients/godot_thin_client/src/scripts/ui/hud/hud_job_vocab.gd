@@ -174,10 +174,11 @@ const NEXT_SUM := "+%s %s"
 const NEXT_SUM_CUT_THERE := "+%s %s cut there"
 const NEXT_AXIS := "next"
 const GROWS := "grows %s %s a turn at best"
-const TAKE := "+%s %s"
 const TAKE_FIGURE := "+%s"
+const TAKE := TAKE_FIGURE + " %s"
 ## A good too small for two decimals, a crew that brings nothing, and the end of a rate.
-const HERD_UNDER := "under 0.01 %s"
+const UNDER_FIGURE := "under 0.01"
+const HERD_UNDER := UNDER_FIGURE + " %s"
 const NOTHING_YET := "nothing yet"
 const A_TURN := "a turn"
 const PER_TURN := "/turn"
@@ -366,7 +367,6 @@ const ALSO_BRINGS := "Also brings in %s a turn."
 const GOOD_PLUS := "%s +%.1f"
 const AND := " and "
 const PEN_KEY := "The filled part is what each herd's range covers; the rest is fodder."
-const KIND_HANDS_WIDTH := 300.0
 ## Room past the goal's mark on its bar.
 const BAR_HEADROOM := 1.15
 const KIND_RUNG_WIDTH := 100.0
@@ -436,17 +436,6 @@ const WHO_CELL_WIDTH := 104.0
 const ITEM_WIDTH := 144.0
 const ITEM_BAR_HEIGHT := 7.0
 const DOT := 7.0
-## Panel column widths, as the boards space them.
-const PANEL_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority": 196.0, "improve": 196.0, "crop": 196.0,
-	"keep": 260.0, "places": 150.0,
-	"holds": 268.0, "needs": 300.0, "keeper": 228.0, "who": 228.0, "condition": 228.0}
-## Wide enough for `Wild Tubers` between its arrows.
-const NEW_FARM_CROP_WIDTH := 240.0
-const NEW_FARM_CROP_MIN_WIDTH := 224.0
-## A herd's rung names are long, and their cost stands beside them.
-const HERD_IMPROVE_WIDTH := 290.0
-## …and what a column's own controls need, below which the next column goes to the next page.
-const PANEL_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0, "kit": 176.0, "crop": 176.0, "keep": 208.0, "needs": 208.0}
 
 # ---- the big view of the picked thing ----------------------------------------
 const ABOUT_SUBJECT := "about"

@@ -45,15 +45,11 @@ static func art_top(narrow: bool) -> float:
 	return V.THING_ART_TOP_NARROW if narrow else V.THING_ART_TOP
 
 
-static func _wide_of(text: String, font: Font, size_px: int) -> float:
-	return ceilf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).x) if text != "" else 0.0
-
-
 ## The caption's words as `[name, figure, side]`, the short name where the long one does not fit.
 static func caption_of(item: Dictionary) -> Array:
 	var name_words := String(item.get("name", ""))
 	var short := String(item.get("short", ""))
-	if short != "" and _wide_of(name_words, LookStyle.text_font(), V.THING_CAPTION_SIZE) > V.THING_NAME_MOST:
+	if short != "" and LookStyle.text_width(name_words, LookStyle.text_font(), V.THING_CAPTION_SIZE) > V.THING_NAME_MOST:
 		name_words = short
 	return [name_words, String(item.get("figure", "")), String(item.get("side", ""))]
 
@@ -88,7 +84,7 @@ static func _caption_width(name_words: String, item: Dictionary) -> float:
 	var size_px := caption_size(item)
 	for part: Array in [[name_words, LookStyle.text_font()], [String(item.get("figure", "")),
 			LookStyle.strong_font()], [String(item.get("side", "")), LookStyle.text_font()]]:
-		var wide := _wide_of(part[0], part[1], size_px)
+		var wide := LookStyle.text_width(part[0], part[1], size_px)
 		# The name alone gives way; a figure is never cut.
 		if shown == 0 and part[0] == name_words:
 			wide = minf(wide, V.THING_NAME_MOST)
@@ -105,7 +101,7 @@ static func slot_width(item: Dictionary, narrow: bool, tall: float = 0.0) -> flo
 	var art := art_width(item, tall if tall > 0.0 else art_height(narrow))
 	var warn := 0.0
 	for key: String in ["warn", "under", "where"]:
-		warn = maxf(warn, _wide_of(String(item.get(key, "")), LookStyle.text_font(), V.THING_WARN_SIZE))
+		warn = maxf(warn, LookStyle.text_width(String(item.get(key, "")), LookStyle.text_font(), V.THING_WARN_SIZE))
 	return maxf(maxf(art, _caption_width(words[0], item)), maxf(warn, V.THING_MIN_WIDTH))
 
 
@@ -316,7 +312,7 @@ class Thing:
 		# A name too long for its line is whole on the hover.
 		var whole := String(data.get("name", ""))
 		tooltip_text = String(data.get("tooltip", ""))
-		if ThingsRow._wide_of(whole, LookStyle.text_font(), V.THING_CAPTION_SIZE) > V.THING_NAME_MOST:
+		if LookStyle.text_width(whole, LookStyle.text_font(), V.THING_CAPTION_SIZE) > V.THING_NAME_MOST:
 			tooltip_text = HudFormat.join_tooltip_lines([whole, tooltip_text] as Array[String])
 		_show_art(data, box, art_tall, shrunk)
 		var words := ThingsRow.caption_of(data)
@@ -331,7 +327,7 @@ class Thing:
 			label.visible = words[index] != ""
 			var wide: float = label.get_minimum_size().x if label.visible else 0.0
 			if label == _name and label.visible:
-				wide = minf(ThingsRow._wide_of(label.text, LookStyle.text_font(), ThingsRow.caption_size(data)),
+				wide = minf(LookStyle.text_width(label.text, LookStyle.text_font(), ThingsRow.caption_size(data)),
 					V.THING_NAME_MOST)
 			widths.append(wide)
 			if label.visible:

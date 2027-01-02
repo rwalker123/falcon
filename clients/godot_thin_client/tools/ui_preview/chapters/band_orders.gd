@@ -203,7 +203,7 @@ func _open_order(band: Dictionary, kind: String) -> void:
 ## The same job after a snapshot.
 func _refresh_order(band: Dictionary) -> void:
 	_push(band)
-	h._hud._drawercompose.note_job_data()
+	h._hud._drawercompose.orders.note_job_data()
 	await h._settle()
 
 func _quiet_words() -> Array:
@@ -258,7 +258,7 @@ func _open_deposit(working: Dictionary) -> void:
 	tile["y"] = working["tile_y"]
 	h._show_tile(tile)
 	await h._settle()
-	h._hud._jobs.open(h._hud._drawercompose.deposit_subject_key(working))
+	h._hud._jobs.open(h._hud._drawercompose.deposit.deposit_subject_key(working))
 	await h._settle()
 
 func _job_verbs() -> Array:

@@ -144,7 +144,7 @@ func _off_site_states() -> void:
 		not DetailFormat.tile_is_workable(needs))
 	h._assert_hud("…so no forage block and no compose sheet are offered on it",
 		Readout.detail_row_index(lines, HudFloraVocab.FORAGING_KEY) < 0
-			and not h._hud._drawercompose._forage_compose_available(needs))
+			and not h._hud._drawercompose.forage.forage_compose_available(needs))
 	h._assert_hud("…and the card names the lesson it still needs: `%s`" % LESSON_LINE,
 		_row_value(lines, HudFloraVocab.SITE_LESSON_ROW) == LESSON_LINE)
 	h._assert_hud("…and its hover names the lesson and the rung from the roster and catalog: `%s`" % LESSON_TIP,
@@ -164,7 +164,7 @@ func _off_site_states() -> void:
 	h._assert_hud("the SAME ground, admitted by the server, IS workable",
 		DetailFormat.tile_is_workable(admitted) and not DetailFormat.tile_is_gathering_site(admitted))
 	h._assert_hud("…its job opens",
-		h._hud._drawercompose._forage_compose_available(admitted) and h._hud.is_job_open())
+		h._hud._drawercompose.forage.forage_compose_available(admitted) and h._hud.is_job_open())
 	var view: BigView = h._hud._jobs.view
 	var start := Job.button(view, JobVocab.START)
 	h._assert_hud("…and the verb is a live `%s`" % JobVocab.START, start != null and not start.disabled)

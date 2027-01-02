@@ -338,7 +338,7 @@ func _card(band: Dictionary, rows: Array, x: int, y: int) -> void:
 ## The job on the improvement at (x, y, branch), opened the way the card's line does.
 func _job_at(x: int, y: int, branch: String) -> void:
 	h._hud._jobs.close()
-	h._hud._drawercompose.open_tile_job(h._hud._selection.tile_info(), branch)
+	h._hud._drawercompose.orders.open_tile_job(h._hud._selection.tile_info(), branch)
 	await h._settle()
 	await h._settle()
 
@@ -555,7 +555,7 @@ func _shared_work_row_click(band: Dictionary) -> void:
 	h._assert_hud("the row's hover says `Go to this hex.`", store_row.tooltip_text == "Go to this hex.")
 	focused.clear()
 	# An open store job stays as it is when a row is pressed.
-	h._hud._drawercompose.open_tribe_tile_job(TRIBE_ID, HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	h._hud._drawercompose.orders.open_tribe_tile_job(TRIBE_ID, HOUSE_X, HOUSE_Y, GOODS_BRANCH)
 	await h._settle()
 	InputProbe.hover(h.get_viewport(), edge)
 	InputProbe.press_left(h.get_viewport(), edge)

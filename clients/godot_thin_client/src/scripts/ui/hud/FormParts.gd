@@ -43,7 +43,7 @@ static func words(text: String, tone: LookStyle.Tone = LookStyle.Tone.QUIET,
 static func glyph(mark: String, node_name: String, enabled: bool, reason: String = "") -> Button:
 	var button := Button.new()
 	button.text = mark
-	LookStyle._dress_button(button, LookStyle.text_font(), LookStyle.STEPPER_GLYPH_SIZE)
+	LookStyle.dress_button(button, LookStyle.text_font(), LookStyle.STEPPER_GLYPH_SIZE)
 	button.custom_minimum_size = LookStyle.STEPPER_HIT
 	button.disabled = not enabled
 	button.tooltip_text = reason

@@ -28,7 +28,7 @@ func setup(dcc: DrawerComposeController, rung: RungCardController, topbar: Facti
 func choices(keep: String) -> Array:
 	var out: Array = []
 	var tile := _selection.tile_info()
-	var band := _dcc.assign_band()
+	var band := _dcc.reads.assign_band()
 	if tile.is_empty() or band.is_empty() or _topbar == null:
 		return out
 	var x := int(tile.get("x", -1))
@@ -36,13 +36,13 @@ func choices(keep: String) -> Array:
 	var knowledge := _topbar.faction_tracks(HudConst.PLAYER_FACTION_ID)
 	var labels := _topbar.knowledge_labels()
 	# Ground nothing grows on offers no farm.
-	if DetailFormat.patch_capacity(tile) > 0.0 and _dcc.forage_door_open(tile):
+	if DetailFormat.patch_capacity(tile) > 0.0 and _dcc.forage.forage_door_open(tile):
 		var track := RungLadder.track(SourceForecast.LABOR_KIND_FORAGE, tile,
 			HudComposeVocab.FORAGE_FORECAST_PREFIX, "", knowledge, band, labels)
-		_add(out, keep, _dcc.patch_subject(tile), JobModel.ladder_rows(track, tile,
+		_add(out, keep, _dcc.forage.patch_subject(tile), JobModel.ladder_rows(track, tile,
 			HudComposeVocab.FORAGE_FORECAST_PREFIX, {}), "", DetailFormat.offsite_crop_verb(tile))
 	var herds: Array = _selection.roster_herds().filter(func(herd: Dictionary) -> bool:
-		return _dcc.herd_compose_available(herd))
+		return _dcc.hunt.herd_compose_available(herd))
 	for herd: Dictionary in herds:
 		var seen := _labor.find_world_herd(String(herd.get("id", "")))
 		var source: Dictionary = herd if seen.is_empty() else herd.merged(seen, true)
@@ -53,17 +53,17 @@ func choices(keep: String) -> Array:
 			HudComposeVocab.BARE_FORECAST_PREFIX, {}), animal if herds.size() > 1 else "", "", animal)
 	var deposits := _rung.deposit_ladder()
 	for working: Dictionary in Array(tile.get("deposits", [])):
-		if not _dcc.deposit_door_open(working):
+		if not _dcc.deposit.deposit_door_open(working):
 			continue
 		var track := RungLadder.deposit_track(working, deposits, knowledge, labels, HudTileVocab.CREW_DEFAULT,
 			false, band)
-		_add(out, keep, _dcc.deposit_subject_key(working), JobModel.deposit_rows(track))
+		_add(out, keep, _dcc.deposit.deposit_subject_key(working), JobModel.deposit_rows(track))
 	var index := 0
 	for road: Variant in Array(tile.get("roads", [])):
 		if road is Dictionary:
-			var track := _dcc.road_track(road, band)
+			var track := _dcc.road.road_track(road, band)
 			if not track.is_empty():
-				_add(out, keep, _dcc.road_subject(x, y, index), JobModelRoad.ladder_rows(track,
+				_add(out, keep, _dcc.road.road_subject(x, y, index), JobModelRoad.ladder_rows(track,
 					_rung.max_builders_by_rung(), 0, ""))
 		index += 1
 	return out

@@ -25,7 +25,7 @@ static func deposit(gathered: Dictionary) -> Dictionary:
 	var band: Dictionary = f["band"]
 	var facts_only: bool = f["row_is_chiefs"]
 	var chart: Dictionary = f["chart"]
-	var take := _take_of(gathered["take"], material, f["party_view"])
+	var take := take_of(gathered["take"], material, f["party_view"])
 	var kit := _kit(gathered)
 	var columns := [
 		_hands_column(gathered, take, facts_only),
@@ -70,23 +70,23 @@ static func number(value: float) -> String:
 
 ## The take a turn as `{text, value, note}`; `note` says why there is none.
 ## Past the band's reach the figure is what reaches home; nothing is said until that is answered.
-static func _take_of(take: Dictionary, material: String, party_view: Dictionary) -> Dictionary:
+static func take_of(take: Dictionary, material: String, party_view: Dictionary) -> Dictionary:
 	var home: Dictionary = take["home"]
 	if not party_view.is_empty() and String(party_view.get("state", "")) != ForecastQuery.STATE_READY:
 		return {"text": "", "value": -1.0, "note": "", "overdraw": false}
-	for row_variant in home.get(DrawerComposeController.YIELD_MODEL_ROWS, []):
+	for row_variant in home.get(JobReads.YIELD_MODEL_ROWS, []):
 		var row: Dictionary = row_variant
 		if String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == material:
 			var value := float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0))
 			var text := J.TAKE % [SourceForecast.format_magnitude(value), material]
-			if bool(home.get(DrawerComposeController.YIELD_MODEL_HOME_RATE, false)):
+			if bool(home.get(JobReads.YIELD_MODEL_HOME_RATE, false)):
 				if value <= 0.0:
 					text = J.NONE_HOME
 				elif SourceForecast.format_magnitude(value) == SourceForecast.format_magnitude(0.0):
 					text = J.UNDER_TAKE % material
 			return {"text": text, "value": value,
-				"note": "", "overdraw": bool(home.get(DrawerComposeController.YIELD_MODEL_OVERDRAW, false))}
-	var notes: Array = home.get(DrawerComposeController.YIELD_MODEL_NOTES, [])
+				"note": "", "overdraw": bool(home.get(JobReads.YIELD_MODEL_OVERDRAW, false))}
+	var notes: Array = home.get(JobReads.YIELD_MODEL_NOTES, [])
 	return {"text": "", "value": -1.0, "note": "" if notes.is_empty() else String(notes[0]),
 		"overdraw": false}
 
@@ -99,50 +99,60 @@ static func account_word(account: String) -> String:
 	return HudLoadoutVocab.material_label(account).to_lower()
 
 
-## A work row's published rates as `[account, value]`.
+## One good a crew brings: `{id, name, amount}`.
+static func good(id: String, amount: float) -> Dictionary:
+	return {"id": id, "name": account_word(id), "amount": amount}
+
+
+## A work row's published rates as goods.
 static func row_goods(work: Dictionary) -> Array:
-	var out: Array = [[SourceForecast.YIELD_ACCOUNT_FOOD, float(work.get("rate", 0.0))],
-		[SourceForecast.YIELD_ACCOUNT_FODDER, float(work.get("fodder_rate", 0.0))]]
+	var out: Array = [good(SourceForecast.YIELD_ACCOUNT_FOOD, float(work.get("rate", 0.0))),
+		good(SourceForecast.YIELD_ACCOUNT_FODDER, float(work.get("fodder_rate", 0.0)))]
 	for material: Dictionary in work.get("material_rows", []):
-		out.append([String(material.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, "")),
-			float(material.get(SourceForecast.MATERIAL_PAYOFF_AMOUNT_KEY, 0.0))])
+		out.append(good(String(material.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, "")),
+			float(material.get(SourceForecast.MATERIAL_PAYOFF_AMOUNT_KEY, 0.0))))
 	return out
 
 
-## A forecast's yield rows as `[account, value]`.
+## A forecast's yield rows as goods.
 static func model_goods(rows: Array) -> Array:
-	return rows.map(func(row: Dictionary) -> Array:
-		return [String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")),
-			float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0))])
+	return rows.map(func(row: Dictionary) -> Dictionary:
+		return good(String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")),
+			float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0))))
 
 
 static func bringing(goods: Array) -> Array:
-	return goods.filter(func(good: Array) -> bool: return float(good[1]) > 0.0)
+	return goods.filter(func(one: Dictionary) -> bool: return float(one["amount"]) > 0.0)
 
 
-static func good_words(good: Array) -> String:
-	var value := float(good[1])
+## How much of a good, without its name.
+static func good_figure(one: Dictionary) -> String:
+	var value := float(one["amount"])
 	if SourceForecast.format_magnitude(value) == SourceForecast.format_magnitude(0.0):
-		return J.HERD_UNDER % account_word(String(good[0]))
-	return J.TAKE % [SourceForecast.format_magnitude(value), account_word(String(good[0]))]
+		return J.UNDER_FIGURE
+	return J.TAKE_FIGURE % SourceForecast.format_magnitude(value)
+
+
+static func good_words(one: Dictionary) -> String:
+	return "%s %s" % [good_figure(one), one["name"]]
 
 
 static func main_good_words(goods: Array) -> String:
-	for good: Array in goods:
-		if String(good[0]) == SourceForecast.YIELD_ACCOUNT_FOOD:
-			return good_words(good)
+	for one: Dictionary in goods:
+		if String(one["id"]) == SourceForecast.YIELD_ACCOUNT_FOOD:
+			return good_words(one)
 	return good_words(goods[0])
 
 
 static func goods_words(goods: Array) -> String:
-	return ", ".join(PackedStringArray(goods.map(func(good: Array) -> String: return good_words(good))))
+	return ", ".join(PackedStringArray(goods.map(func(one: Dictionary) -> String: return good_words(one))))
 
 
 ## The forecast's caravan brings no food home.
 static func forecast_none_home(home: Dictionary) -> bool:
-	if not bool(home.get(DrawerComposeController.YIELD_MODEL_HOME_RATE, false)):
+	if not bool(home.get(JobReads.YIELD_MODEL_HOME_RATE, false)):
 		return false
-	for row: Dictionary in home.get(DrawerComposeController.YIELD_MODEL_ROWS, []):
+	for row: Dictionary in home.get(JobReads.YIELD_MODEL_ROWS, []):
 		if String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == SourceForecast.YIELD_ACCOUNT_FOOD:
 			return float(row.get(SourceForecast.YIELD_ROW_VALUE, 0.0)) <= 0.0
 	return false
@@ -276,7 +286,7 @@ static func ladder_column(rows: Array) -> Dictionary:
 		if String(parts["side"]).begins_with(J.ESTIMATE_GLYPH):
 			parts["side_short"] = String(parts["side"]).trim_prefix(J.ESTIMATE_GLYPH)
 		var out := column("improve", J.IMPROVE, parts)
-		out["width"] = J.HERD_IMPROVE_WIDTH
+		out[V.FORM] = V.FORM_LADDER
 		return out
 	return column("improve", J.IMPROVE, {"side": J.NO_NEXT})
 
@@ -299,7 +309,7 @@ static func is_rung_loss(text: String) -> bool:
 ## False once the forecast says a working's crew brings none of its material home.
 static func deposit_arrives(gathered: Dictionary) -> bool:
 	var f: Dictionary = gathered["facts"]
-	return _take_of(gathered["take"], String(f.get("material", "")), f.get("party_view", {}))["value"] != 0.0
+	return take_of(gathered["take"], String(f.get("material", "")), f.get("party_view", {}))["value"] != 0.0
 
 
 # ---- who goes -----------------------------------------------------------------
@@ -404,8 +414,7 @@ static func _stand_sentence(f: Dictionary, chiefs: bool) -> String:
 
 static func column(id: String, name: String, parts: Dictionary) -> Dictionary:
 	parts["align_foot"] = true
-	parts["width"] = J.PANEL_WIDTHS.get(id, 0.0)
-	parts["min_width"] = J.PANEL_MIN_WIDTHS.get(id, 0.0)
+	parts[V.FORM] = id
 	return LandPanelModel.column(id, name, parts)
 
 
@@ -434,7 +443,7 @@ static func _hands_column(gathered: Dictionary, take: Dictionary, facts_only: bo
 	if String(take["note"]) != "":
 		tips.append(String(take["note"]))
 	var count := site_count(f, gathered["strip"])
-	var parts := {"count": count, "figure": str(count), "side": String(take["text"]),
+	var parts := {"count": count, "hands": count, "figure": str(count), "side": String(take["text"]),
 		"tooltip": HudFormat.join_tooltip_lines(tips)}
 	if not facts_only:
 		parts["stepper"] = max_stepper(f)
@@ -561,7 +570,7 @@ static func written_columns(columns: Array, ids: Array) -> Array:
 		said["tooltip"] = ""
 		said["links"] = []
 		said["name_action"] = {}
-		var section := JobModelAbout._column(said)
+		var section := JobModelAbout.section_of(said)
 		section[J.SIDE] = 0
 		out.append(section)
 	return out
@@ -740,10 +749,12 @@ static func _sections(gathered: Dictionary, take: Dictionary, kit: Dictionary, f
 		out.append({J.KIND: J.S_TURNS, J.SIDE: 0,
 			"title": J.NEXT_ONE if takes.size() == 1 else J.NEXT_TITLE % takes.size(),
 			"sum": (J.NEXT_SUM_CUT_THERE if bool((gathered["take"]["home"] as Dictionary).get(
-				DrawerComposeController.YIELD_MODEL_HOME_RATE, false)) else J.NEXT_SUM)
+				JobReads.YIELD_MODEL_HOME_RATE, false)) else J.NEXT_SUM)
 				% [number(total), material], "values": takes})
 	var crew: Dictionary = {J.KIND: J.S_CREW, J.SIDE: 0, "figure": str(site_count(f, gathered["strip"])),
+		"hands": site_count(f, gathered["strip"]),
 		"take": String(take["text"]), "words": String(gathered["crew_words"]),
+		"clauses": gathered["crew_clauses"],
 		"priority": [] if facts_only else priority_choices(f["priority"]),
 		"priority_word": String(HudWorkVocab.WORK_PRIORITY_FACES.get(f["priority"], "")),
 		"stepper": {} if facts_only else max_stepper(f)}
@@ -966,14 +977,14 @@ static func _notes(gathered: Dictionary, take: Dictionary, facts_only: bool) -> 
 	if bool(take["overdraw"]):
 		lines.append(line(LandPanelModel.sentence_case(HudComposeVocab.LOCAL_EXTRACT_OVERDRAW_NOTE), true,
 			String(HudDepositVocab.deposit_verdict(deposit, f["ladder"], f["working_row"])["text"])))
-	for row_variant in gathered["take"]["model"].get(DrawerComposeController.YIELD_MODEL_ROWS, []):
+	for row_variant in gathered["take"]["model"].get(JobReads.YIELD_MODEL_ROWS, []):
 		var settled: Dictionary = row_variant
 		if settled.has(SourceForecast.YIELD_ROW_AFTER) \
 				and String(settled.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == material:
 			lines.append(settles(float(settled[SourceForecast.YIELD_ROW_AFTER]), material))
 	var home: Dictionary = gathered["take"]["home"]
-	if bool(home.get(DrawerComposeController.YIELD_MODEL_HOME_RATE, false)):
-		for row_variant in gathered["take"]["model"].get(DrawerComposeController.YIELD_MODEL_ROWS, []):
+	if bool(home.get(JobReads.YIELD_MODEL_HOME_RATE, false)):
+		for row_variant in gathered["take"]["model"].get(JobReads.YIELD_MODEL_ROWS, []):
 			var row: Dictionary = row_variant
 			if String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")) == material:
 				lines.append(line(HudDepositVocab.DEPOSIT_TAKE_AT_SOURCE_FORMAT % [

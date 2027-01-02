@@ -832,18 +832,18 @@ func run(harness) -> void:
 		_retired_eating_text().is_empty())
 	# **THE BRANCHES OF THE COPY THE FRAME CANNOT REACH**, driven through the one producer: a reply
 	# with no walk, a one-tile walk with a first load at one turn, and no first load at all.
-	var road_lines := DrawerComposeController.work_party_section_lines({
+	var road_lines := JobReads.work_party_section_lines({
 		"posts_a_party": true, "walk_tiles": 0, "walk_turns": 0,
 		"hunters_on_the_road": 0.2, "rate_home": FAR_PARTY_RATE_HOME, "first_load_turn": 1})
 	h._assert_hud("a reply with no walk states no line — got %s" % str(road_lines),
 		road_lines.is_empty())
-	var one_lines := DrawerComposeController.work_party_section_lines({
+	var one_lines := JobReads.work_party_section_lines({
 		"posts_a_party": true, "walk_tiles": 1, "walk_turns": 1,
 		"hunters_on_the_road": 2.4, "rate_home": FAR_PARTY_RATE_HOME, "first_load_turn": 1})
 	h._assert_hud("…a one-tile walk and a one-turn first load read as English — got %s" % str(one_lines),
 		one_lines == [HudComposeVocab.WORK_PARTY_AWAY_FORMAT % HudComposeVocab.WORK_PARTY_TILES_ONE
 			+ HudComposeVocab.WORK_PARTY_FIRST_LOAD_CLAUSE_FORMAT % HudComposeVocab.WORK_PARTY_TURNS_ONE])
-	var never_lines := DrawerComposeController.work_party_section_lines({
+	var never_lines := JobReads.work_party_section_lines({
 		"posts_a_party": true, "walk_tiles": FAR_PARTY_WALK_TILES, "walk_turns": FAR_PARTY_WALK_TURNS,
 		"hunters_on_the_road": 2.4, "rate_home": 0.0, "first_load_turn": 0})
 	h._assert_hud("…and with no first load the line is the distance alone — got %s" % str(never_lines),
@@ -938,12 +938,12 @@ func run(harness) -> void:
 	# ⛔ **INSIDE THE APRON — AND WHERE THE SIM POSTS NO PARTY — THE HEADLINE IS UNTOUCHED.** The
 	# substitution is the identity on an empty view and on a reply posting no party; driven on the
 	# producer, because a sheet whose headline was rewritten to the same number renders the same frame.
-	var identity_model := {DrawerComposeController.YIELD_MODEL_ROWS: [
+	var identity_model := {JobReads.YIELD_MODEL_ROWS: [
 		{SourceForecast.YIELD_ROW_ACCOUNT: SourceForecast.YIELD_ACCOUNT_FOOD,
 			SourceForecast.YIELD_ROW_VALUE: 0.5, SourceForecast.YIELD_ROW_AFTER: 0.2}]}
 	h._assert_hud("inside the apron the sheet's food headline is left exactly as the source states it",
-		h._hud._drawercompose._with_home_rate(identity_model, {}) == identity_model
-			and h._hud._drawercompose._with_home_rate(identity_model, {
+		h._hud._drawercompose.reads.with_home_rate(identity_model, {}) == identity_model
+			and h._hud._drawercompose.reads.with_home_rate(identity_model, {
 				"state": ForecastQuery.STATE_READY, "answer": {"posts_a_party": false,
 					"rate_home": FAR_PARTY_RATE_HOME}}) == identity_model)
 	h._assert_hud("where the sim answers no party, a far source mounts no section either",
@@ -1249,10 +1249,10 @@ func run(harness) -> void:
 	# chain asserted is the real one (`improvement_forecast` → `payoff_material` → `_payoff_terms`),
 	# and it is asserted as a PAIR with the ascending claim: a payoff appearing on both rungs at one
 	# number would satisfy "quotes something" and still misread the ladder.
-	var tame_face: String = h._hud._drawercompose._improvement_payoff_terms(
+	var tame_face: String = h._hud._drawercompose.reads.improvement_payoff_terms(
 		wolf, SourceForecast.LABOR_KIND_HUNT, HudComposeVocab.BARE_FORECAST_PREFIX,
 		SourceForecast.IMPROVEMENT_TAME, h._hud._band_labor._player_band)
-	var corral_face: String = h._hud._drawercompose._improvement_payoff_terms(
+	var corral_face: String = h._hud._drawercompose.reads.improvement_payoff_terms(
 		wolf, SourceForecast.LABOR_KIND_HUNT, HudComposeVocab.BARE_FORECAST_PREFIX,
 		SourceForecast.IMPROVEMENT_CORRAL, h._hud._band_labor._player_band)
 	h._assert_hud("the wolf's Tame rung quotes the hides it would pay (got \"%s\")" % tame_face,
@@ -2571,7 +2571,7 @@ func _boar_brought_down(workers: int) -> float:
 ## answers in the unit a take is actually taken in; the species' own per-biomass rate is what values
 ## it, and it is one published number rather than a second derivation.
 func _boar_delivered(band: Dictionary, herd: Dictionary, workers: int) -> float:
-	var take: Dictionary = h._hud._drawercompose._hunt_delivered(
+	var take: Dictionary = h._hud._drawercompose.hunt.hunt_delivered(
 		band, herd, SourceForecast.FLOOR_FOOD_PEAK, workers, SourceForecast.IMPROVEMENT_NONE,
 		_crew_curve(herd))
 	if not bool(take.get("available", false)):
@@ -2663,7 +2663,7 @@ func _engagement_quantisation_assertions() -> void:
 	#     WHOLE, so `0.6 fpa` is delivered — the whole of what is killed, with no per-body carry clamp.
 	var cadence := _cadence_herd()
 	var cadence_fpa := CADENCE_BODY_MASS * CADENCE_PROVISIONS_PER_BIOMASS
-	var cadence_take: Dictionary = h._hud._drawercompose._hunt_delivered(
+	var cadence_take: Dictionary = h._hud._drawercompose.hunt.hunt_delivered(
 		band, cadence, SourceForecast.FLOOR_FOOD_PEAK, CADENCE_HUNTERS,
 		SourceForecast.IMPROVEMENT_NONE, _crew_curve(cadence))
 	# The vacuity guard: the fixture must really sit at the coincidence, or the two numbers below are
@@ -2705,8 +2705,8 @@ func _engagement_quantisation_assertions() -> void:
 			% [SEATS_CARRY_BODIES, seats_carry_bodies],
 		is_equal_approx(seats_carry_bodies, SEATS_CARRY_BODIES))
 	h._assert_hud("precondition: the near herd is a CAMP kill and the far one a POSTED kill",
-		not h._hud._drawercompose._hunt_is_posted(band, seats_herd)
-			and h._hud._drawercompose._hunt_is_posted(band, seats_far))
+		not h._hud._drawercompose.hunt.hunt_is_posted(band, seats_herd)
+			and h._hud._drawercompose.hunt.hunt_is_posted(band, seats_far))
 	var seats_posted := _seats_killed(band, seats_far)
 	var seats_posted_sled := _seats_killed(band, seats_far_sled)
 	var seats_camp := _seats_killed(band, seats_herd)
@@ -2723,7 +2723,7 @@ func _engagement_quantisation_assertions() -> void:
 
 ## The animals one crew of `SEATS_HUNTERS` kills off `herd` this turn, through the real producer.
 func _seats_killed(band: Dictionary, herd: Dictionary) -> float:
-	var take: Dictionary = h._hud._drawercompose._hunt_delivered(
+	var take: Dictionary = h._hud._drawercompose.hunt.hunt_delivered(
 		band, herd, SourceForecast.FLOOR_FOOD_PEAK, SEATS_HUNTERS,
 		SourceForecast.IMPROVEMENT_NONE, _crew_curve(herd))
 	return float(take["delivered_biomass"]) / CADENCE_BODY_MASS
@@ -2769,7 +2769,7 @@ const FORAGE_LINEARITY_FULL_CREW := 2
 ## the material's own id, so one reader answers for all three accounts.
 func _model_accounts(model: Dictionary) -> Dictionary:
 	var out := {}
-	for row_variant in model.get(h._hud._drawercompose.YIELD_MODEL_ROWS, []):
+	for row_variant in model.get(h._hud._drawercompose.reads.YIELD_MODEL_ROWS, []):
 		if not (row_variant is Dictionary):
 			continue
 		var row: Dictionary = row_variant
@@ -2791,13 +2791,13 @@ func _material_amounts(rows: Array) -> Dictionary:
 ## Every account this crew brings home off the herd, through the REAL producer — so the claim is about
 ## the sheet's own wiring rather than about a helper called in isolation.
 func _boar_accounts(band: Dictionary, herd: Dictionary, workers: int) -> Dictionary:
-	return _model_accounts(h._hud._drawercompose._hunt_yield_model(
+	return _model_accounts(h._hud._drawercompose.hunt.hunt_yield_model(
 		band, herd, SourceForecast.FLOOR_FOOD_PEAK, workers, SourceForecast.IMPROVEMENT_NONE, false,
 		_crew_curve(herd)))
 
 ## …and its plant twin.
 func _forage_accounts(band: Dictionary, tile: Dictionary, workers: int) -> Dictionary:
-	return _model_accounts(h._hud._drawercompose._forage_yield_model(
+	return _model_accounts(h._hud._drawercompose.forage.forage_yield_model(
 		band, tile, SourceForecast.FLOOR_FOOD_PEAK, workers))
 
 ## **THE ONE FRAME OF THE REPORTED SHEET** — the engagement-bound Wild Boar at the crew the report
@@ -2830,7 +2830,7 @@ func _material_take_tracks_delivery_assertions() -> void:
 	# `food_per_animal` would put the lean crew's carry below one body and break the equality for a
 	# reason that has nothing to do with materials. So the no-op is asserted rather than assumed.
 	h._hud._compose.reset_hunt_source()
-	var priced: Dictionary = h._hud._drawercompose._hunt_priced_herd(herd, band)
+	var priced: Dictionary = h._hud._drawercompose.hunt.hunt_priced_herd(herd, band)
 	h._assert_hud("the kit prices this fixture as-is, so the crews below are the fixture's own",
 		is_equal_approx(float(priced["per_worker_yield"]), BOAR_PER_WORKER_YIELD)
 			and is_equal_approx(float(priced["stay_fraction"]), BOAR_STAY_FRACTION))
@@ -3022,7 +3022,7 @@ func _wolf_material_take_assertions() -> void:
 ## What the crew actually LANDS off the boar, in biomass — the quantity every account beside it is a
 ## fixed conversion of, read from the same producer the accounts are read from rather than recomposed.
 func _boar_delivered_biomass(band: Dictionary, herd: Dictionary, workers: int) -> float:
-	var take: Dictionary = h._hud._drawercompose._hunt_delivered(
+	var take: Dictionary = h._hud._drawercompose.hunt.hunt_delivered(
 		band, herd, SourceForecast.FLOOR_FOOD_PEAK, workers, SourceForecast.IMPROVEMENT_NONE,
 		_crew_curve(herd))
 	return float(take["delivered_biomass"]) if bool(take.get("available", false)) else -1.0
@@ -3030,7 +3030,7 @@ func _boar_delivered_biomass(band: Dictionary, herd: Dictionary, workers: int) -
 ## Every account this crew brings home off the pack, through the REAL producer — the wolf twin of
 ## `_boar_accounts`, so the two quarries' claims are made about the same seam.
 func _wolf_accounts(band: Dictionary, herd: Dictionary, workers: int) -> Dictionary:
-	return _model_accounts(h._hud._drawercompose._hunt_yield_model(
+	return _model_accounts(h._hud._drawercompose.hunt.hunt_yield_model(
 		band, herd, SourceForecast.FLOOR_FOOD_PEAK, workers, SourceForecast.IMPROVEMENT_NONE, false,
 		_crew_curve(herd)))
 
@@ -3068,7 +3068,7 @@ func _edible_take_is_unchanged_assertions() -> void:
 		# no engagement stage, so the third arm is unbounded and drops out — then
 		# `delivered = killed × one body`, every animal killed landing whole.
 		var killed := minf(ceiling / fpa, maxf(ceilf(collection / fpa
-			* (1.0 - h._hud._drawercompose.ANIMAL_COUNT_EPSILON)), 1.0))
+			* (1.0 - h._hud._drawercompose.hunt.ANIMAL_COUNT_EPSILON)), 1.0))
 		var want := killed * fpa
 		var got := float(_wolf_accounts(band, herd, crew).get(
 			SourceForecast.YIELD_ACCOUNT_FOOD, 0.0))
@@ -3153,18 +3153,18 @@ func _overdraw_is_the_wires_answer() -> void:
 		h._assert_hud("…and so does the map's on-tile yield label (%s)" % str(wire_answer),
 			BandOverlayRenderer.yield_label_overdraw(row) == bool(wire_answer))
 		# (3) THE TAKE'S MODEL — the surface that used to disagree, asked through the real producer.
-		var model: Dictionary = h._hud._drawercompose._hunt_yield_model(worked_band, herd,
+		var model: Dictionary = h._hud._drawercompose.hunt.hunt_yield_model(worked_band, herd,
 			SourceForecast.FLOOR_MIN, OVERDRAW_ROW_CREW, SourceForecast.IMPROVEMENT_NONE, false,
 			_crew_curve(herd, SourceForecast.FLOOR_MIN))
 		h._assert_hud("…and so does the take the herd's job states, which is where the surfaces parted (%s)"
 			% str(wire_answer),
-			bool(model[DrawerComposeController.YIELD_MODEL_OVERDRAW]) == bool(wire_answer))
+			bool(model[JobReads.YIELD_MODEL_OVERDRAW]) == bool(wire_answer))
 		# (4) THE AGREEMENT ITSELF — the pairing IS the claim, so it is asserted rather than left to
 		#     three separate readings that happen to coincide.
 		h._assert_hud("…and all three surfaces say the SAME thing about this one source",
 			bool(readout["warn"]) == BandOverlayRenderer.yield_label_overdraw(row)
 				and bool(readout["warn"])
-					== bool(model[DrawerComposeController.YIELD_MODEL_OVERDRAW]))
+					== bool(model[JobReads.YIELD_MODEL_OVERDRAW]))
 	h._hud._band_labor._player_band = prior_band
 	h._hud._band_labor._player_bands = prior_bands
 
@@ -4127,7 +4127,7 @@ func _subone_take_assertions() -> void:
 			% [SUBONE_HUNTERS, take, int(floorf(take))],
 		take > 0.0 and take < 1.0 and floorf(take) == 0.0)
 	# …and the two client-side arms are NOT what is binding, so the number on screen is the fight's.
-	var priced: Dictionary = h._hud._drawercompose._hunt_priced_herd(herd, band)
+	var priced: Dictionary = h._hud._drawercompose.hunt.hunt_priced_herd(herd, band)
 	var carry := SourceForecast.per_worker_biomass(priced, "")
 	var room_animals := SourceForecast.escapement_room(herd, "", floor_value) / SUBONE_BODY_MASS
 	h._assert_hud(("precondition: neither the room (%.2f animals) nor the carry (%.2f bodies) binds"
@@ -4227,8 +4227,8 @@ func _subone_take_assertions() -> void:
 	#     `13 of 37 useful` about a herd whose fourteenth hunter was still buying take. The fightless
 	#     `take_workers` quotient is asserted to be a DIFFERENT number, or this claim is satisfied by a
 	#     staging in which the two models happen to agree.
-	var forecast: Dictionary = h._hud._drawercompose._hunt_forecast(herd, band, floor_value, rows)
-	var fightless: Dictionary = h._hud._drawercompose._hunt_forecast(herd, band, floor_value)
+	var forecast: Dictionary = h._hud._drawercompose.hunt.hunt_forecast(herd, band, floor_value, rows)
+	var fightless: Dictionary = h._hud._drawercompose.hunt.hunt_forecast(herd, band, floor_value)
 	var plateau := SourceForecast.crew_take_plateau(rows)
 	h._assert_hud("the worker cap is the curve's plateau (%d), not the fightless take crew (%d)"
 			% [plateau, SourceForecast.max_useful_workers(fightless)],
@@ -4516,7 +4516,7 @@ func _crew_take_follows_the_drag_assertions() -> void:
 	#     number on screen is the curve. This is what makes the block blind-proof: with the room arm
 	#     binding, a sheet still quoting the committed floor's rows would print the right answer for
 	#     the wrong reason and every claim below would pass against the defect.
-	var priced: Dictionary = h._hud._drawercompose._hunt_priced_herd(herd, band)
+	var priced: Dictionary = h._hud._drawercompose.hunt.hunt_priced_herd(herd, band)
 	var carry := SourceForecast.per_worker_biomass(priced, "")
 	var room_animals := SourceForecast.escapement_room(herd, "", DRAG_LIVE_FLOOR) / DRAG_BODY_MASS
 	h._assert_hud(("precondition: at %d%% neither the room (%.2f animals) nor the carry (%.2f bodies)"

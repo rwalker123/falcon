@@ -920,7 +920,7 @@ func _assert_battle_stops(m: Node2D, seen: Array) -> void:
 	battles.close_battle_panel(ids[0])
 	await h._settle()
 	# The name on the panel opens the battle too.
-	(h._hud._landpanel as LandPanelController)._on_action(_battle_name(ids[1]).get("action", {}), null)
+	(h._hud._landpanel as LandPanelController).on_action(_battle_name(ids[1]).get("action", {}), null)
 	await h._settle()
 	h._assert_hud("battle stops: pressing a battle's name opens that battle's panel",
 		h._hud.stage().is_showing(HudStageVocab.battle_surface(ids[1])))

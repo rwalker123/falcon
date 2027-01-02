@@ -1,9 +1,9 @@
 class_name WorkTrouble
 extends RefCounted
 
-## **The one thing shown big on the Work page**: eight rules in order, the first that holds for any of the
+## **The one thing shown big on the Work page**: nine rules in order, the first that holds for any of the
 ## page's bands, over one band or a whole group. Every line it draws is one the client already draws; the
-## `MANY_IDLE_SHARE` of rule 7 is the one figure set here.
+## `MANY_IDLE_SHARE` of `HANDS_FREE` is the one figure set here.
 
 const Reads := preload("res://src/scripts/ui/hud/WorkListReads.gd")
 

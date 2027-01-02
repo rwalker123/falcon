@@ -108,7 +108,7 @@ func _open() -> void:
 
 func _heading_press() -> void:
 	var controller := h._hud._landpanel as LandPanelController
-	controller._on_action(controller.facts().get("heading_action", {}), null)
+	controller.on_action(controller.facts().get("heading_action", {}), null)
 
 
 # ---- reading it ----------------------------------------------------------------
@@ -502,7 +502,7 @@ func _ways_out(band: Dictionary) -> void:
 	h._assert_hud("Esc's first step closes it, the ground still picked",
 		not h._hud._jobs.is_open() and not h._hud._selection.tile_info().is_empty())
 	var controller := h._hud._landpanel as LandPanelController
-	controller._on_action({HudLandPanelVocab.ACTION: HudLandPanelVocab.ACT_MORE}, null)
+	controller.on_action({HudLandPanelVocab.ACTION: HudLandPanelVocab.ACT_MORE}, null)
 	await h._settle()
 	await h._settle()
 	h._assert_hud("`N more` opens it at what is here", h._hud._jobs.is_about()

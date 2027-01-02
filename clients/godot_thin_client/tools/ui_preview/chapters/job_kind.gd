@@ -300,7 +300,7 @@ func _goals() -> void:
 	await _nudge(1)
 	_lines_are(["band_goal 0 %d wood 32" % bid], "…a second + steps from the held one")
 	h._hud.update_band_alerts([_band()])
-	h._hud._drawercompose.note_job_data()
+	h._hud._drawercompose.orders.note_job_data()
 	await h._settle()
 	h._assert_hud("a snapshot drops the held figure", _col("keep").get("figure") == "30")
 	_lines = []
@@ -359,7 +359,7 @@ func _picks() -> void:
 		_jobs().is_open() and int(tile.get("x", -1)) == _workings.WORKING_TILE_X
 		and int(tile.get("y", -1)) == _workings.WORKING_TILE_Y)
 	h._hud.update_band_alerts([_band()])
-	h._hud._drawercompose.note_job_data()
+	h._hud._drawercompose.orders.note_job_data()
 	h._show_tile(_tile(_workings.WORKING_TILE_X, _workings.WORKING_TILE_Y))
 	await h._settle()
 	h._assert_hud("a map refresh leaves the job open", _jobs().is_open() and _model().get("title") == "Wood")
@@ -377,7 +377,7 @@ func _picks() -> void:
 	var gone := _band()
 	gone["band_orders"] = []
 	h._hud.update_band_alerts([gone])
-	h._hud._drawercompose.note_job_data()
+	h._hud._drawercompose.orders.note_job_data()
 	await h._settle()
 	h._assert_hud("an order that is gone closes the job", not _jobs().is_open())
 	await _open(gone, "wood")
@@ -625,7 +625,7 @@ func _open_dig(band: Dictionary, working: Dictionary) -> void:
 	h._hud.update_deposits([working])
 	h._show_tile(_workings._workings_tile([working]))
 	await h._settle()
-	h._hud._jobs.open(h._hud._drawercompose.deposit_subject_key(working))
+	h._hud._jobs.open(h._hud._drawercompose.deposit.deposit_subject_key(working))
 	await h._settle()
 	_lines = []
 

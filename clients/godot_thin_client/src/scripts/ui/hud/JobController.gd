@@ -190,7 +190,7 @@ func open_offer(band_entity: int, kind_id: String) -> void:
 func open_road_at(x: int, y: int) -> void:
 	_bandpanel.focus_labor_source(x, y)
 	close()
-	_dcc.open_road_job(_selection.tile_info(), 0)
+	_dcc.orders.open_road_job(_selection.tile_info(), 0)
 
 
 ## The camp at `at` is picked where nothing is.
@@ -251,7 +251,7 @@ func host(subject: String) -> void:
 	_hosting_next = true
 	if subject.begins_with(J.TILE_SUBJECT) and subject != _subject:
 		# A tile job composes on the band that works it, which its own opening picks.
-		_dcc.open_tile_job(_selection.tile_info(), subject.get_slice(":", 2))
+		_dcc.orders.open_tile_job(_selection.tile_info(), subject.get_slice(":", 2))
 	elif subject != _subject or not _hosted:
 		# Not `open`: the hex stays what is picked, whatever the job is on.
 		if subject != _subject:
@@ -301,7 +301,7 @@ func _is_kind() -> bool:
 ## band's camp is picked first.
 ## Every hand the band has on an order's good, the leader's and the player's own.
 func hands_on(band_entity: int, kind: String) -> int:
-	var facts := _dcc.kind_facts(J.KIND_SUBJECT + "%d:%s" % [band_entity, kind])
+	var facts := _dcc.reads.kind_facts(J.KIND_SUBJECT + "%d:%s" % [band_entity, kind])
 	if facts.is_empty():
 		return 0
 	var sum := 0
@@ -312,7 +312,7 @@ func hands_on(band_entity: int, kind: String) -> int:
 
 func open_kind(band_entity: int, kind: String) -> void:
 	var subject := J.KIND_SUBJECT + "%d:%s" % [band_entity, kind]
-	var facts := _dcc.kind_facts(subject)
+	var facts := _dcc.reads.kind_facts(subject)
 	if facts.is_empty():
 		return
 	if _selection.tile_info().is_empty():
@@ -324,9 +324,9 @@ func open_kind(band_entity: int, kind: String) -> void:
 
 ## `‹ ›` may have composed another of the hex's jobs on the way here.
 func _forget_composed() -> void:
-	_dcc.herd_forget()
-	_dcc.patch_forget()
-	_dcc.deposit_forget()
+	_dcc.orders.herd_forget()
+	_dcc.orders.patch_forget()
+	_dcc.orders.deposit_forget()
 
 
 ## The job's facts as last read; a harness reads them.
@@ -433,7 +433,7 @@ func _about_action(action: Dictionary, source: Control) -> void:
 		return
 	if LEAVES_ABOUT.has(action.get(V.ACTION, "")):
 		close()
-	_panel._on_action(action, source)
+	_panel.on_action(action, source)
 	# Another thing on the hex: the view stays, and is that thing's.
 	if action.get(V.ACTION, "") == V.ACT_SELECT:
 		if is_about():
@@ -584,7 +584,7 @@ func panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
 		return _tile_panel_facts(land)
 	if _is_road():
 		return _road_panel_facts(land)
-	var facts := _dcc.deposit_facts(_subject, _dragging)
+	var facts := _dcc.deposit.deposit_facts(_subject, _dragging)
 	if facts.is_empty():
 		close()
 		return {}
@@ -606,7 +606,7 @@ func _work_panel_facts(land: Dictionary) -> Dictionary:
 
 
 func _herd_panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
-	var facts := _dcc.herd_facts(_herd_id(), _dragging)
+	var facts := _dcc.hunt.herd_facts(_herd_id(), _dragging)
 	if facts.is_empty():
 		close()
 		return {}
@@ -621,7 +621,7 @@ func _herd_panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
 
 
 func _patch_panel_facts(land: Dictionary) -> Dictionary:
-	var facts := _dcc.patch_facts(_subject, _dragging)
+	var facts := _dcc.forage.patch_facts(_subject, _dragging)
 	if facts.is_empty():
 		close()
 		return {}
@@ -638,7 +638,7 @@ func _patch_panel_facts(land: Dictionary) -> Dictionary:
 
 
 func _tile_panel_facts(land: Dictionary) -> Dictionary:
-	var facts := _dcc.tile_facts(_subject)
+	var facts := _dcc.tile.tile_facts(_subject)
 	if facts.is_empty():
 		if _hosted:
 			buildings.lost.call_deferred()
@@ -688,7 +688,7 @@ func _gather_tile(facts: Dictionary, land: Dictionary) -> Dictionary:
 
 
 func _road_panel_facts(land: Dictionary) -> Dictionary:
-	var facts := _dcc.road_facts(_subject)
+	var facts := _dcc.road.road_facts(_subject)
 	if facts.is_empty():
 		close()
 		return {}
@@ -707,7 +707,7 @@ func _road_panel_facts(land: Dictionary) -> Dictionary:
 
 
 func _kind_panel_facts(land: Dictionary) -> Dictionary:
-	var facts := _dcc.kind_facts(_subject)
+	var facts := _dcc.reads.kind_facts(_subject)
 	if facts.is_empty():
 		close()
 		return {}
@@ -763,7 +763,7 @@ func _place_of(row: Dictionary, kind: String, band: Dictionary) -> Dictionary:
 	match source:
 		SourceForecast.LABOR_KIND_HUNT:
 			herd = _labor.find_world_herd(model["herd_id"])
-			name = _dcc.herd_name(model["herd_id"])
+			name = _dcc.reads.herd_name(model["herd_id"])
 			if not herd.is_empty():
 				rung = _standing_rung(RungLadder.track(source, herd, HudComposeVocab.BARE_FORECAST_PREFIX,
 					"", knowledge, band, labels), herd)
@@ -779,7 +779,7 @@ func _place_of(row: Dictionary, kind: String, band: Dictionary) -> Dictionary:
 			if name == "":
 				name = _orders.ground_name(x, y)
 			if name == "":
-				name = BandOrdersSheets.source_name(row, _dcc.herd_name)
+				name = BandOrdersSheets.source_name(row, _dcc.reads.herd_name)
 			if not patch.is_empty():
 				rung = _standing_rung(RungLadder.track(source, patch, HudComposeVocab.BARE_FORECAST_PREFIX,
 					"", knowledge, band, labels), patch)
@@ -787,12 +787,12 @@ func _place_of(row: Dictionary, kind: String, band: Dictionary) -> Dictionary:
 			var material := String(model["material"])
 			name = _orders.ground_name(x, y)
 			if name == "":
-				name = BandOrdersSheets.material_source_name(row, material, _dcc.herd_name)
+				name = BandOrdersSheets.material_source_name(row, material, _dcc.reads.herd_name)
 			var deposit := _labor.find_deposit(x, y, material)
 			if not deposit.is_empty():
 				rung = HudDepositVocab.ground_name(_rung.deposit_ladder(), HudDepositVocab.rung_of(deposit))
 		_:
-			name = BandOrdersSheets.source_name(row, _dcc.herd_name)
+			name = BandOrdersSheets.source_name(row, _dcc.reads.herd_name)
 			model = {}
 	var at := Vector2i(int(herd.get("x", x)), int(herd.get("y", y)))
 	var camp := SourceForecast.band_tile(band)
@@ -885,10 +885,10 @@ func _step_keys(land: Dictionary) -> Array:
 	var keys: Array = []
 	var tile := _selection.tile_info()
 	# Ground that can only be farmed has no plants to step to: `Build` is its one door.
-	if _dcc.forage_door_open(tile) and not _panel.farm_only(tile):
-		keys.append(_dcc.patch_subject(tile))
+	if _dcc.forage.forage_door_open(tile) and not _panel.farm_only(tile):
+		keys.append(_dcc.forage.patch_subject(tile))
 	for herd: Dictionary in _selection.roster_herds():
-		if _dcc.herd_compose_available(herd):
+		if _dcc.hunt.herd_compose_available(herd):
 			keys.append(J.HERD_SUBJECT + String(herd.get("id", "")))
 	var columns: Array = (land.get("columns", []) as Array).duplicate()
 	var order: Array = range(columns.size())
@@ -899,7 +899,7 @@ func _step_keys(land: Dictionary) -> Array:
 	for index: int in order:
 		var open_action: Dictionary = (columns[index] as Dictionary).get("name_action", {})
 		if String(open_action.get(V.ACTION, "")) == V.ACT_ROAD:
-			keys.append(_dcc.road_subject(int(tile.get("x", -1)), int(tile.get("y", -1)), int(open_action["index"])))
+			keys.append(_dcc.road.road_subject(int(tile.get("x", -1)), int(tile.get("y", -1)), int(open_action["index"])))
 			continue
 		if String(open_action.get(V.ACTION, "")) != V.ACT_DOOR:
 			continue
@@ -909,7 +909,7 @@ func _step_keys(land: Dictionary) -> Array:
 		if String(parts[0]) == HudDisclosureVocab.DOOR_KIND_DEPOSIT:
 			keys.append(String(parts[1]))
 		elif String(parts[0]) == HudDisclosureVocab.DOOR_KIND_TILE:
-			keys.append(_dcc.tile_job_subject(int(tile.get("x", -1)), int(tile.get("y", -1)), String(parts[1])))
+			keys.append(_dcc.tile.tile_job_subject(int(tile.get("x", -1)), int(tile.get("y", -1)), String(parts[1])))
 	if not keys.has(_subject):
 		keys.append(_subject)
 	return keys
@@ -930,11 +930,11 @@ func _gather(facts: Dictionary, land: Dictionary) -> Dictionary:
 	var source := _bandpanel.source_strip_row(band, HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "",
 		material, deposit)
 	var strip := {}
-	var crew_words := ""
+	var crew_clauses: Array[String] = []
 	if not source.is_empty():
 		var row: Dictionary = source["row"]
 		strip = WorkStrip.model_from_row(row)
-		crew_words = HudWorkVocab.site_crew_words(int(row.get("workers", 0)),
+		crew_clauses = HudWorkVocab.site_crew_clauses(int(row.get("workers", 0)),
 			int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0)), facts["crew_label"])
 	var knowledge: Dictionary = _topbar.faction_tracks(HudConst.PLAYER_FACTION_ID) if _topbar != null else {}
 	var labels: Dictionary = _topbar.knowledge_labels() if _topbar != null else {}
@@ -950,10 +950,11 @@ func _gather(facts: Dictionary, land: Dictionary) -> Dictionary:
 	var deal := HudDepositVocab.deal_value(facts["next_entry"], deposit, reply,
 		HudDepositVocab.curve_row(reply, facts["staffed_crew"]) if bool(facts["curve_ready"]) else {})
 	return _with_reason({
-		"facts": facts, "take": _dcc.deposit_yield(facts), "strip": strip, "crew_words": crew_words,
-		"track": track, "deal": deal, "preview": _dcc.staffing_line(facts),
-		"bands": _dcc.deposit_bands(tile), "items": _item_names,
-		"floor_takes": _dcc.deposit_floor_hovers(facts),
+		"facts": facts, "take": _dcc.deposit.deposit_yield(facts), "strip": strip, "crew_words": HudWorkVocab.CREW_BAR_CLAUSE_SEPARATOR.join(crew_clauses),
+		"crew_clauses": crew_clauses,
+		"track": track, "deal": deal, "preview": _dcc.reads.staffing_line(facts),
+		"bands": _dcc.deposit.deposit_bands(tile), "items": _item_names,
+		"floor_takes": _dcc.deposit.deposit_floor_hovers(facts),
 		"ground": land.get("heading", ""), "painting": land.get("painting", {}),
 	})
 
@@ -985,14 +986,14 @@ func _gather_herd(facts: Dictionary, panel: Dictionary) -> Dictionary:
 	var source := _bandpanel.source_strip_row(band, SourceForecast.LABOR_KIND_HUNT, tile.x, tile.y,
 		facts["herd_id"], "", herd)
 	var strip := {}
-	var crew_words := ""
+	var crew_clauses: Array[String] = []
 	var ring := {}
 	var row: Dictionary = source.get("row", {})
 	if not source.is_empty():
 		if bool(row.get("need_row", false)):
 			row["need_from"] = _bandpanel.muster_from_line(band)
 		strip = WorkStrip.model_from_row(row)
-		crew_words = HudWorkVocab.site_crew_words(int(row.get("workers", 0)),
+		crew_clauses = HudWorkVocab.site_crew_clauses(int(row.get("workers", 0)),
 			int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0)), facts["crew_label"])
 		var extending := bool(row.get("ring_in_flight", false))
 		if extending or bool(row.get("ring_offered", false)):
@@ -1003,12 +1004,13 @@ func _gather_herd(facts: Dictionary, panel: Dictionary) -> Dictionary:
 	var knowledge: Dictionary = _topbar.faction_tracks(HudConst.PLAYER_FACTION_ID) if _topbar != null else {}
 	var labels: Dictionary = _topbar.knowledge_labels() if _topbar != null else {}
 	return _with_reason({
-		"facts": facts, "take": _dcc.herd_yield(facts), "strip": strip, "crew_words": crew_words,
+		"facts": facts, "take": _dcc.hunt.herd_yield(facts), "strip": strip, "crew_words": HudWorkVocab.CREW_BAR_CLAUSE_SEPARATOR.join(crew_clauses),
+		"crew_clauses": crew_clauses,
 		"track": RungLadder.track(SourceForecast.LABOR_KIND_HUNT, herd, HudComposeVocab.BARE_FORECAST_PREFIX,
 			String(row.get("improvement", "")), knowledge, band, labels),
-		"ring": ring, "builders": _rung.max_builders_by_rung(), "preview": _dcc.staffing_line(facts),
-		"care": _panel.herd_care_lines(herd), "bands": _dcc.deposit_bands(tile), "items": _item_names,
-		"floor_takes": _dcc.herd_floor_hovers(facts), "dragging": _dragging, "panel": panel, "painting": panel.get("painting", {}),
+		"ring": ring, "builders": _rung.max_builders_by_rung(), "preview": _dcc.reads.staffing_line(facts),
+		"care": _panel.herd_care_lines(herd), "bands": _dcc.deposit.deposit_bands(tile), "items": _item_names,
+		"floor_takes": _dcc.hunt.herd_floor_hovers(facts), "dragging": _dragging, "panel": panel, "painting": panel.get("painting", {}),
 	})
 
 
@@ -1020,10 +1022,10 @@ func _gather_patch(facts: Dictionary, land: Dictionary) -> Dictionary:
 	var source := _bandpanel.source_strip_row(band, SourceForecast.LABOR_KIND_FORAGE, x, y, "", "", tile_info)
 	var row: Dictionary = source.get("row", {})
 	var strip := {}
-	var crew_words := ""
+	var crew_clauses: Array[String] = []
 	if not source.is_empty():
 		strip = WorkStrip.model_from_row(row)
-		crew_words = HudWorkVocab.site_crew_words(int(row.get("workers", 0)),
+		crew_clauses = HudWorkVocab.site_crew_clauses(int(row.get("workers", 0)),
 			int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0)), facts["crew_label"])
 	var knowledge: Dictionary = _topbar.faction_tracks(HudConst.PLAYER_FACTION_ID) if _topbar != null else {}
 	var labels: Dictionary = _topbar.knowledge_labels() if _topbar != null else {}
@@ -1032,12 +1034,13 @@ func _gather_patch(facts: Dictionary, land: Dictionary) -> Dictionary:
 		if String(candidate.get("id", "")) == J.LAND_FORAGE:
 			column = candidate
 	return _with_reason({
-		"facts": facts, "take": _dcc.patch_yield(facts), "strip": strip, "crew_words": crew_words,
+		"facts": facts, "take": _dcc.forage.patch_yield(facts), "strip": strip, "crew_words": HudWorkVocab.CREW_BAR_CLAUSE_SEPARATOR.join(crew_clauses),
+		"crew_clauses": crew_clauses,
 		"track": RungLadder.track(SourceForecast.LABOR_KIND_FORAGE, tile_info,
 			HudComposeVocab.FORAGE_FORECAST_PREFIX, String(row.get("improvement", "")), knowledge, band, labels),
-		"builders": _rung.max_builders_by_rung(), "preview": _dcc.staffing_line(facts),
-		"bands": _dcc.deposit_bands(Vector2i(x, y)), "items": _item_names,
-		"floor_takes": _dcc.patch_floor_hovers(facts), "dragging": _dragging,
+		"builders": _rung.max_builders_by_rung(), "preview": _dcc.reads.staffing_line(facts),
+		"bands": _dcc.deposit.deposit_bands(Vector2i(x, y)), "items": _item_names,
+		"floor_takes": _dcc.forage.patch_floor_hovers(facts), "dragging": _dragging,
 		"name": column.get("name", land.get("heading", "")), "ground": land.get("heading", ""),
 		"column": column, "declaring": _declaring, "painting": land.get("painting", {}),
 	})
@@ -1201,34 +1204,34 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 			_dragging = not bool(action.get("committed", true))
 			var value := float(action.get("value", 0.0))
 			if _dragging:
-				_dcc.deposit_drag_floor(value)
+				_dcc.orders.deposit_drag_floor(value)
 			else:
-				_dcc.deposit_set_floor(facts, value)
+				_dcc.orders.deposit_set_floor(facts, value)
 		J.OP_PRIORITY:
-			_dcc.deposit_set_priority(facts, String(action["level"]))
+			_dcc.orders.deposit_set_priority(facts, String(action["level"]))
 		J.OP_MAX:
 			var held := _max_of(action, facts)
 			var wanted := clampi(held + int(action.get("direction", 0)) * HudConst.WORKER_STEP,
 				int(action["floor"]), int(action["upper"]))
 			if wanted == held:
 				return
-			_dcc.deposit_set_max(facts, wanted)
+			_dcc.orders.deposit_set_max(facts, wanted)
 		J.OP_KIT:
-			_dcc.deposit_set_kit(facts, String(action["id"]))
+			_dcc.orders.deposit_set_kit(facts, String(action["id"]))
 		J.OP_KIT_STEP:
-			_dcc.deposit_set_kit(facts, _kit_stepped(action, facts))
+			_dcc.orders.deposit_set_kit(facts, _kit_stepped(action, facts))
 		J.OP_BAND:
-			_dcc.deposit_set_band(int(action["entity"]))
+			_dcc.orders.deposit_set_band(int(action["entity"]))
 		J.OP_START:
-			_dcc.deposit_start(facts)
+			_dcc.orders.deposit_start(facts)
 		J.OP_STOP:
-			_dcc.deposit_stop(facts)
+			_dcc.orders.deposit_stop(facts)
 		J.OP_RELEASE:
-			_dcc.deposit_release(facts)
+			_dcc.orders.deposit_release(facts)
 		J.OP_CLAIM:
-			_dcc.deposit_claim(facts, bool(action.get("whole", false)))
+			_dcc.orders.deposit_claim(facts, bool(action.get("whole", false)))
 		J.OP_ORDER:
-			_dcc.deposit_open_order(facts)
+			_dcc.orders.deposit_open_order(facts)
 			return
 		J.OP_BUILD:
 			_rung.declare_deposit(facts["band"], facts["deposit"], String(action["verb"]))
@@ -1251,12 +1254,12 @@ func _work_first(facts: Dictionary, action: Dictionary) -> Dictionary:
 		return facts
 	if _is_patch():
 		if action.has("species") and String(action["species"]) != RungLadder.CROP_SIM_PICKS:
-			_dcc.patch_set_crop(facts, String(action["species"]))
-		_dcc.patch_start(self.facts())
+			_dcc.orders.patch_set_crop(facts, String(action["species"]))
+		_dcc.orders.patch_start(self.facts())
 	elif _is_herd():
-		_dcc.herd_start(facts)
+		_dcc.orders.herd_start(facts)
 	elif not (_is_tile() or _is_road() or _is_kind()):
-		_dcc.deposit_start(facts)
+		_dcc.orders.deposit_start(facts)
 	else:
 		return facts
 	_panel.refresh()
@@ -1307,38 +1310,38 @@ func _herd_action(action: Dictionary, facts: Dictionary) -> void:
 			_dragging = not bool(action.get("committed", true))
 			var value := float(action.get("value", 0.0))
 			if _dragging:
-				_dcc.herd_drag_floor(value)
+				_dcc.orders.herd_drag_floor(value)
 			else:
-				_dcc.herd_set_floor(facts, value)
+				_dcc.orders.herd_set_floor(facts, value)
 		J.OP_PRIORITY:
-			_dcc.herd_set_priority(facts, String(action["level"]))
+			_dcc.orders.herd_set_priority(facts, String(action["level"]))
 		J.OP_MAX:
 			var held := _max_of(action, facts)
 			var wanted := clampi(held + int(action.get("direction", 0)) * HudConst.WORKER_STEP,
 				int(action["floor"]), int(action["upper"]))
 			if wanted == held:
 				return
-			_dcc.herd_set_max(facts, wanted)
+			_dcc.orders.herd_set_max(facts, wanted)
 		J.OP_KIT:
-			_dcc.herd_set_kit(facts, String(action["id"]))
+			_dcc.orders.herd_set_kit(facts, String(action["id"]))
 		J.OP_KIT_STEP:
-			_dcc.herd_set_kit(facts, _kit_stepped(action, facts))
+			_dcc.orders.herd_set_kit(facts, _kit_stepped(action, facts))
 		J.OP_BAND:
-			_dcc.herd_set_band(int(action["entity"]))
+			_dcc.orders.herd_set_band(int(action["entity"]))
 		J.OP_MOVE_CAMP:
-			_dcc.herd_set_move_camp(facts, bool(action["on"]))
+			_dcc.orders.herd_set_move_camp(facts, bool(action["on"]))
 		J.OP_LEAVE_KILL:
-			_dcc.herd_set_leave_kill(facts, bool(action["on"]))
+			_dcc.orders.herd_set_leave_kill(facts, bool(action["on"]))
 		J.OP_START:
-			_dcc.herd_start(facts)
+			_dcc.orders.herd_start(facts)
 		J.OP_STOP:
-			_dcc.herd_stop(facts)
+			_dcc.orders.herd_stop(facts)
 		J.OP_RELEASE:
-			_dcc.herd_release(facts)
+			_dcc.orders.herd_release(facts)
 		J.OP_CLAIM:
-			_dcc.herd_claim(facts)
+			_dcc.orders.herd_claim(facts)
 		J.OP_ORDER:
-			_dcc.herd_open_order(facts)
+			_dcc.orders.herd_open_order(facts)
 			return
 		J.OP_BUILD:
 			_rung.declare_source(band, row, String(action["verb"]))
@@ -1360,48 +1363,48 @@ func _patch_action(action: Dictionary, facts: Dictionary) -> void:
 			_dragging = not bool(action.get("committed", true))
 			var value := float(action.get("value", 0.0))
 			if _dragging:
-				_dcc.patch_drag_floor(value)
+				_dcc.orders.patch_drag_floor(value)
 			else:
-				_dcc.patch_set_floor(facts, value)
+				_dcc.orders.patch_set_floor(facts, value)
 		J.OP_PRIORITY:
-			_dcc.patch_set_priority(facts, String(action["level"]))
+			_dcc.orders.patch_set_priority(facts, String(action["level"]))
 		J.OP_MAX:
 			var held := _max_of(action, facts)
 			var wanted := clampi(held + int(action.get("direction", 0)) * HudConst.WORKER_STEP,
 				int(action["floor"]), int(action["upper"]))
 			if wanted == held:
 				return
-			_dcc.patch_set_max(facts, wanted)
+			_dcc.orders.patch_set_max(facts, wanted)
 		J.OP_KIT:
-			_dcc.patch_set_kit(facts, String(action["id"]))
+			_dcc.orders.patch_set_kit(facts, String(action["id"]))
 		J.OP_KIT_STEP:
-			_dcc.patch_set_kit(facts, _kit_stepped(action, facts))
+			_dcc.orders.patch_set_kit(facts, _kit_stepped(action, facts))
 		J.OP_BAND:
-			_dcc.patch_set_band(int(action["entity"]))
+			_dcc.orders.patch_set_band(int(action["entity"]))
 		J.OP_TAKE:
-			_dcc.patch_toggle_take(facts, String(action["species"]))
+			_dcc.orders.patch_toggle_take(facts, String(action["species"]))
 		J.OP_CROP:
-			_dcc.patch_set_crop(facts, String(action["species"]))
+			_dcc.orders.patch_set_crop(facts, String(action["species"]))
 		J.OP_FARM:
 			# Off the gathering sites the crew's own order names the crop and places the farm.
-			_dcc.patch_set_crop(facts, String(action["species"]))
+			_dcc.orders.patch_set_crop(facts, String(action["species"]))
 			_panel.refresh()
-			_dcc.patch_start(self.facts())
+			_dcc.orders.patch_start(self.facts())
 		J.OP_CROP_DECLARE:
 			var species := String(action["species"])
 			_declaring = ""
-			_dcc.patch_note_declared(String(action["verb"]), species)
+			_dcc.orders.patch_note_declared(String(action["verb"]), species)
 			_rung.declare_crop(band, row, String(action["verb"]), species)
 		J.OP_START:
-			_dcc.patch_start(facts)
+			_dcc.orders.patch_start(facts)
 		J.OP_STOP:
-			_dcc.patch_stop(facts)
+			_dcc.orders.patch_stop(facts)
 		J.OP_RELEASE:
-			_dcc.patch_release(facts)
+			_dcc.orders.patch_release(facts)
 		J.OP_CLAIM:
-			_dcc.patch_claim(facts)
+			_dcc.orders.patch_claim(facts)
 		J.OP_ORDER:
-			_dcc.patch_open_order(facts)
+			_dcc.orders.patch_open_order(facts)
 			return
 		J.OP_BUILD:
 			var verb := String(action["verb"])
@@ -1424,15 +1427,15 @@ func _tile_action(action: Dictionary, facts: Dictionary) -> void:
 	var y: int = facts["y"]
 	match String(action.get(J.OP, "")):
 		J.OP_FETCH:
-			_dcc.tile_fetch(facts)
+			_dcc.orders.tile_fetch(facts)
 			return
 		J.OP_STOP:
-			_dcc.tile_stop(facts)
+			_dcc.orders.tile_stop(facts)
 		J.OP_KEEP_UP:
-			_dcc.tile_keep_up(facts)
+			_dcc.orders.tile_keep_up(facts)
 		J.OP_FIRST_BUILD:
 			var sent := {"bands": _labor.current_player_bands(), "tribe": not (facts["tribe"] as Dictionary).is_empty()}
-			if _dcc.tile_first_build(facts):
+			if _dcc.orders.tile_first_build(facts):
 				_sent = sent
 		J.OP_BUILD when not bool(facts["standing"]) and String(action["verb"]) == String(facts["verb"]):
 			# The first rung on bare ground is the heading's `Build`, crew line and all.
@@ -1446,9 +1449,9 @@ func _tile_action(action: Dictionary, facts: Dictionary) -> void:
 		J.OP_CANCEL:
 			_rung.cancel_tile(facts["band"], x, y, branch, facts["tribe"])
 		J.OP_BAND:
-			_dcc.tile_set_band(facts, int(action["entity"]))
+			_dcc.orders.tile_set_band(facts, int(action["entity"]))
 		J.OP_TRIBE:
-			_dcc.tile_set_tribe(facts, int(action["tribe_id"]))
+			_dcc.orders.tile_set_tribe(facts, int(action["tribe_id"]))
 		J.OP_STORE_GOAL:
 			_send_store_goal(action, facts)
 		_:
@@ -1460,19 +1463,19 @@ func _road_action(action: Dictionary, facts: Dictionary) -> void:
 	match String(action.get(J.OP, "")):
 		J.OP_BUILD:
 			var verb := String(action["verb"])
-			if verb != String(_sent.get("verb", "")) and _dcc.road_build(facts, verb):
+			if verb != String(_sent.get("verb", "")) and _dcc.orders.road_build(facts, verb):
 				_sent["road"] = facts["road"]
 				_sent["verb"] = verb
 		J.OP_STOP:
-			_dcc.road_stop(facts)
+			_dcc.orders.road_stop(facts)
 			_sent["road"] = facts["road"]
 			_sent["stop"] = true
 		J.OP_CANCEL:
 			places.stop_road(facts["keeper"], facts["tile_info"])
 		J.OP_BAND:
-			_dcc.road_set_band(int(action["entity"]))
+			_dcc.orders.road_set_band(int(action["entity"]))
 		J.OP_TRIBE:
-			_dcc.road_set_tribe(int(action["tribe_id"]))
+			_dcc.orders.road_set_tribe(int(action["tribe_id"]))
 		_:
 			return
 	_panel.refresh()

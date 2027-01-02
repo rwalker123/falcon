@@ -42,6 +42,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/GlassLayer.gd` | The panes under the surfaces (`assets/overlay/glass*.gdshader*`) |
 | `ui/hud/hud_painting_vocab.gd` | Which painting each selection wears |
 | `ui/hud/LandPanelModel.gd` | What the panel says, as a plain Dictionary; column order |
+| `ui/hud/LandPanelPaging.gd` | What one page of that holds, measured for the view: columns or things by px, the hex heading's width |
 | `ui/hud/LandPanel.gd` | The view: painting, names, verbs, the things or job row (or columns), the pager, ✕ |
 | `ui/hud/LandPanelController.gd` | Gathers the selection's facts, answers presses, owns when the left card shows |
 | `ui/hud/JobModelAbout.gd` | The big view of what is picked: every column written out, the card's lines as `name value` rows, plants, units, what is on the hex |
@@ -352,7 +353,7 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
 
 - **Subject `herd:<id>`**, held by the herd's own selection: it follows the herd from hex to hex and closes
   when another thing is picked or the herd is gone. `‹ ›` steps the hex's herds, then its workings.
-- **It reads and sends through the coordinator**: `DrawerComposeController.herd_facts` and `herd_*` share
+- **It reads and sends through the coordinator**: `JobReadsHunt.herd_facts` and `herd_*` share
   `_hunt_reading`, so a command line is the sheet's own. `JobModelHunt` holds the words.
 - **Columns** (the big view's): Hands or Herders, Take, Kit, Priority (none on a follow hunt), Feed (a pen),
   Improve. `Move camp` is a switch in the heading, gold under it when on.
@@ -384,7 +385,7 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
   and from a Stores row below its goal. A band with no leader has no orders, so no job.
 - **Opening keeps what is picked**; with nothing picked the band's camp is picked. No `‹ ›`. It closes when
   another thing is picked, or the band or the order is gone.
-- **Columns:** Hands, Keep in store, Priority, Places. `JobModelKind` holds the words; `DrawerComposeController.kind_facts`
+- **Columns:** Hands, Keep in store, Priority, Places. `JobModelKind` holds the words; `JobReads.kind_facts`
   gathers.
 - **Keep in store is the Stores goal**: the same `send_goal`, good, step and floor. A pressed figure is held
   until a snapshot replaces the row. With no Stores row there is no `− +`.

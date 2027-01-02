@@ -164,7 +164,7 @@ static func _label(content: String, font: Font, size: int, tone: Tone) -> Label:
 static func link(word: String, on_press: Callable = Callable(), size: int = LINK_SIZE) -> LookLink:
 	var button := LookLink.new()
 	button.text = word
-	_dress_button(button, text_font(), maxi(size, MIN_FONT_SIZE))
+	dress_button(button, text_font(), maxi(size, MIN_FONT_SIZE))
 	button.custom_minimum_size.y = HIT_HEIGHT
 	if on_press.is_valid():
 		button.pressed.connect(on_press)
@@ -181,7 +181,7 @@ static func set_link_enabled(button: Button, enabled: bool, reason: String = "")
 static func close_button(on_press: Callable = Callable()) -> Button:
 	var button := Button.new()
 	button.text = CLOSE_GLYPH
-	_dress_button(button, text_font(), CLOSE_SIZE)
+	dress_button(button, text_font(), CLOSE_SIZE)
 	button.custom_minimum_size = CLOSE_HIT
 	if on_press.is_valid():
 		button.pressed.connect(on_press)
@@ -267,8 +267,13 @@ static func theme() -> Theme:
 	return _theme
 
 
+## The width `text` takes on one line; nothing for no text.
+static func text_width(text: String, font: Font, size_px: int) -> float:
+	return ceilf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).x) if text != "" else 0.0
+
+
 ## A button with no box: the word, its ink, and an outline when the keyboard is on it.
-static func _dress_button(button: Button, font: Font, size: int) -> void:
+static func dress_button(button: Button, font: Font, size: int) -> void:
 	button.add_theme_font_override("font", font)
 	button.add_theme_font_size_override("font_size", size)
 	for name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
@@ -362,7 +367,7 @@ class LookStepper:
 	func _side(glyph: String) -> Button:
 		var button := Button.new()
 		button.text = glyph
-		LookStyle._dress_button(button, LookStyle.text_font(), STEPPER_GLYPH_SIZE)
+		LookStyle.dress_button(button, LookStyle.text_font(), STEPPER_GLYPH_SIZE)
 		button.custom_minimum_size = STEPPER_HIT
 		add_child(button)
 		return button
@@ -448,7 +453,7 @@ class LookPick:
 	func _arrow(glyph: String, direction: int) -> Button:
 		var button := Button.new()
 		button.text = glyph
-		LookStyle._dress_button(button, LookStyle.text_font(), STEPPER_GLYPH_SIZE)
+		LookStyle.dress_button(button, LookStyle.text_font(), STEPPER_GLYPH_SIZE)
 		button.custom_minimum_size = Vector2(STEPPER_HIT.x * 0.6, STEPPER_HIT.y)
 		button.pressed.connect(func() -> void: stepped.emit(direction))
 		add_child(button)

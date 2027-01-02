@@ -723,7 +723,7 @@ const STAY_FRACTION_NONE_BREAKS_OFF := SourceForecast.STAY_FRACTION_NONE_BREAKS_
 ## its own arbitrary number rather than a claim about anyone's carry).
 ##
 ## **CALL IT ONCE PER SOURCE.** With a reference the substitution does not overwrite, this is no longer
-## idempotent: a second pass multiplies by the ratio again. `DrawerComposeController._kit_priced_source`
+## idempotent: a second pass multiplies by the ratio again. `JobReads.kit_priced_source`
 ## is the one seam, and each forecast/rates producer prices at its own top rather than passing a priced
 ## dict into another producer that prices too.
 ##

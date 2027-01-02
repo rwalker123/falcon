@@ -179,7 +179,7 @@ func _stand(band: Dictionary, herd: Dictionary) -> void:
 
 
 func _open(herd: Dictionary) -> void:
-	h._hud._drawercompose.open_herd_job(String(herd["id"]))
+	h._hud._drawercompose.orders.open_herd_job(String(herd["id"]))
 	await h._settle()
 
 
@@ -1029,17 +1029,17 @@ func _numbers() -> void:
 ## The words the job composes, at the rates the pictures do not reach.
 func _job_words() -> void:
 	var limit := func(animals: float, kind: String) -> String:
-		return JobModelHunt._limit_words({DrawerComposeController.LIMIT_KIND: kind,
-			DrawerComposeController.LIMIT_ANIMALS: animals, DrawerComposeController.LIMIT_QUARRY: "Snow Hare",
-			DrawerComposeController.LIMIT_NOUN: "hunters", DrawerComposeController.LIMIT_SPREAD: "",
+		return JobModelHunt._limit_words({JobReadsHunt.LIMIT_KIND: kind,
+			JobReadsHunt.LIMIT_ANIMALS: animals, JobReadsHunt.LIMIT_QUARRY: "Snow Hare",
+			JobReadsHunt.LIMIT_NOUN: "hunters", JobReadsHunt.LIMIT_SPREAD: "",
 			"text": "x"})
 	h._assert_hud("a rate that prints as nothing says how long one takes",
-		limit.call(0.005, DrawerComposeController.LIMIT_BY_CREW)
+		limit.call(0.005, JobReadsHunt.LIMIT_BY_CREW)
 		== "These hunters bring down about one Snow Hare every 200 turns.")
-	h._assert_hud("…or nothing at all", limit.call(0.0, DrawerComposeController.LIMIT_BY_CREW) == ""
-		and limit.call(0.0, DrawerComposeController.LIMIT_BY_ROOM) == "")
+	h._assert_hud("…or nothing at all", limit.call(0.0, JobReadsHunt.LIMIT_BY_CREW) == ""
+		and limit.call(0.0, JobReadsHunt.LIMIT_BY_ROOM) == "")
 	h._assert_hud("…and a printable one is `about … a turn`",
-		limit.call(0.75, DrawerComposeController.LIMIT_BY_CREW)
+		limit.call(0.75, JobReadsHunt.LIMIT_BY_CREW)
 		== "These hunters bring down about 0.75 Snow Hare a turn.")
 	var row := {"has_yield": true, "rate": 0.0, "material_rows": [{"material_id": "hide", "amount": 0.03}]}
 	var gathered := {"facts": {"is_working": true, "needs_hunt": false, "past_apron": false,

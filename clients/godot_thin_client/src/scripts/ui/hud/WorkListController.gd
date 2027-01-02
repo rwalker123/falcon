@@ -52,7 +52,7 @@ func _make_view() -> void:
 	view.asked.connect(_on_asked)
 	view.pointed.connect(func(action: WorkListModel.Action) -> void:
 		# A row with places rings them alone; one without lights its kind.
-		var own := [] if action == null else _tiles_of(action.places)
+		var own := [] if action == null else tiles_of(action.places)
 		_pointed_places = own
 		_light()
 		pointed.emit("" if action == null or not own.is_empty() else map_kind(action.kind_id)))
@@ -286,7 +286,7 @@ var _pointed_places: Array = []
 var _open_places: Array = []
 
 
-static func _tiles_of(places: Array) -> Array:
+static func tiles_of(places: Array) -> Array:
 	var out: Array = []
 	for place: Reads.Place in places:
 		var tile := Vector2i(place.x, place.y)

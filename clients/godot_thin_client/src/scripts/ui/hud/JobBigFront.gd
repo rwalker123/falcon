@@ -21,7 +21,7 @@ static func front(model: Dictionary, gathered: Dictionary, type: String) -> Dict
 		"priority_word": String(section_crew.get("priority_word", "")),
 		"crew_title": String(section_crew.get("title", J.HANDS)),
 		# One pair a line: `3 harvesting`, then `3 building`.
-		"crew_words": "\n".join(String(section_crew.get("words", "")).split(J.ABOUT_JOIN_DOT, false)),
+		"crew_words": "\n".join(PackedStringArray(section_crew.get("clauses", []))),
 		"kit": _kit(sections.get(J.S_KIT, {})), "chart": sections.get(J.S_CHART, {}),
 		"right": [], "below": [], "settles": "", "reason": gathered.get("reason", {}),
 		"reason_room": bool(gathered.get("reason_room", false))}
@@ -30,7 +30,7 @@ static func front(model: Dictionary, gathered: Dictionary, type: String) -> Dict
 	var workers := int(row.get("workers", 0))
 	var builders := int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0))
 	if String(section_crew.get("words", "")) == String(gathered.get("crew_words", "")) \
-			and (workers <= 0 or builders <= 0) and str(workers + builders) == String(section_crew.get("figure", "")):
+			and (workers <= 0 or builders <= 0) and workers + builders == int(section_crew.get("hands", HudLandPanelVocab.NO_HANDS)):
 		out["crew_words"] = ""
 	# A shortage of gear is said once, by the kit.
 	var gear_said := not (out["kit"] as Dictionary).is_empty() and String(out["kit"]["short"]) != ""

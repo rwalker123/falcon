@@ -143,7 +143,7 @@ const SOW_REFUSAL_TOO_POOR := "too_poor"
 # relaxes the requirement, so the answer is a different tile, not a later turn.
 #
 # LATENT BUT NOT DEAD: today the compose sheet never opens on such ground
-# (`DrawerComposeController._forage_compose_available` gates on the same `tile_is_gathering_site`
+# (`JobReadsForage.forage_compose_available` gates on the same `tile_is_gathering_site`
 # test), so this reason is unreachable through the sheet — while being the verdict the sim ships for
 # the large majority of patch tiles. It becomes reachable the moment rung 4 (Farm) drops
 # `requires_gathering_site` and the compose block returns on the ground that rung unlocks. Deleting

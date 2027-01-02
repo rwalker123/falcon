@@ -159,7 +159,7 @@ func _places_panel(read: Reads.Band, kind_id: String, options: Model.Options,
 	for index in places.size():
 		var place: Reads.Place = places[index]
 		_walk.append(WorkListController.place_model(place))
-		_list.show_places(WorkListController._tiles_of(places))
+		_list.show_places(WorkListController.tiles_of(places))
 		var alone: Array[Reads.Place] = [place]
 		var bands: Array[Reads.Band] = [read]
 		var item := PlacesModel.item("place_%d" % index, Model.called_name(place, options), str(place.hands),
@@ -191,7 +191,7 @@ func _free_panel(read: Reads.Band, food_only: bool, options: Model.Options, pain
 		item["where"] = Model.where_text(place)
 		item["under"] = Model.item_name(place.material, options) if place.material != "" else P.GIVES_FOOD
 		items.append(item)
-	_list.show_places(WorkListController._tiles_of(places))
+	_list.show_places(WorkListController.tiles_of(places))
 	var count := P.FREE_COUNT_ONE if places.size() == 1 else P.FREE_COUNT_MANY % HudArmyVocab.grouped(places.size())
 	var said := PlacesModel.quiet([read.name, count])
 	return PlacesModel.panel(P.FREE_TITLE, said, items, [], painting, true)
@@ -225,7 +225,7 @@ func _bands_panel(kind_id: String, options: Model.Options, painting: Dictionary)
 			art = _order_art(_order_kind)
 			var alone: Array[Reads.Band] = [read]
 			var said := Model.order_note(Reads.orders_of(alone)[_order_kind],
-				Model._order_places(Reads.kinds_of(alone, false), _order_kind), options)
+				Model.order_places(Reads.kinds_of(alone, false), _order_kind), options)
 			warn = said["text"]
 			danger = said["tone"] == LookStyle.Tone.DANGER
 		elif kind_id == Reads.KIND_ROADS:
@@ -354,7 +354,7 @@ func _works_panel(list: String, options: Model.Options, painting: Dictionary) ->
 	var shown: Array = []
 	for band: Reads.Band in bands:
 		shown.append_array(PlacesModel.of_kind(band.places, list))
-	_list.show_places(WorkListController._tiles_of(shown))
+	_list.show_places(WorkListController.tiles_of(shown))
 	var said := PlacesModel.quiet([PlacesModel.hands_text(said_hands) if said_hands > 0 else ""])
 	return PlacesModel.panel(heading, said, items, [], painting, true)
 
@@ -387,7 +387,7 @@ func _crew_panel(key: String, options: Model.Options, painting: Dictionary) -> D
 		items.append(item)
 	if items.is_empty():
 		return {}
-	_list.show_places(WorkListController._tiles_of(_places_of_work(key)))
+	_list.show_places(WorkListController.tiles_of(_places_of_work(key)))
 	var said := PlacesModel.quiet([Model.counted(items.size(), options.group_noun),
 		PlacesModel.hands_text(total)])
 	return PlacesModel.panel(heading, said, items, [], painting, false)
@@ -446,7 +446,7 @@ func _build_item(work: Array, bands: Array[Reads.Band], options: Model.Options) 
 func _order_item(band: Reads.Band, order: Reads.Order, options: Model.Options) -> Dictionary:
 	var alone: Array[Reads.Band] = [band]
 	var sum: Reads.OrderSum = Reads.orders_of(alone)[order.kind]
-	var said := Model.order_note(sum, Model._order_places(Reads.kinds_of(alone, false), order.kind), options)
+	var said := Model.order_note(sum, Model.order_places(Reads.kinds_of(alone, false), order.kind), options)
 	var item := PlacesModel.item("order_%d_%s" % [band.entity, order.kind],
 		P.NAME_AT_BAND % [HudOrdersVocab.order_name(order.kind), band.name], str(order.hands),
 		_order_art(order.kind),

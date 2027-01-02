@@ -487,7 +487,7 @@ static func warnings_hover(places: Array[Reads.Place], bands: Array[Reads.Band],
 				continue
 			var alone: Array[Reads.Place] = [_only(place, warning)]
 			said.append(warning_text(warning.kind, alone, options).trim_prefix("1 ") \
-				if _counts_places(warning.kind) else warning_text(warning.kind, alone, options))
+				if counts_places(warning.kind) else warning_text(warning.kind, alone, options))
 		var called := place_name(place, options)
 		if options.group:
 			for band: Reads.Band in bands:
@@ -497,7 +497,7 @@ static func warnings_hover(places: Array[Reads.Place], bands: Array[Reads.Band],
 	return "\n".join(lines)
 
 
-static func _counts_places(kind: int) -> bool:
+static func counts_places(kind: int) -> bool:
 	return kind == Reads.Warn.LOST or kind == Reads.Warn.STARVING_PEN or kind == Reads.Warn.UNDER_KEPT \
 		or kind == Reads.Warn.OVERDRAW
 
@@ -690,12 +690,12 @@ static func _add_orders(rows: Array[Item], orders: Dictionary, all: Dictionary, 
 		return a < b if left == right else left < right)
 	for kind: String in kinds:
 		var sum: Reads.OrderSum = orders[kind]
-		hands += _hands_of(_order_places(all, kind))
+		hands += _hands_of(order_places(all, kind))
 		rows.append(_order_row(sum, _row_places(all, kind), bands, options, trouble))
 	head.side = V.GROUP_HANDS_ONE if hands == 1 else V.GROUP_HANDS % HudArmyVocab.grouped(hands)
 
 
-static func _order_places(all: Dictionary, order_kind: String) -> Array[Reads.Place]:
+static func order_places(all: Dictionary, order_kind: String) -> Array[Reads.Place]:
 	var out: Array[Reads.Place] = []
 	for id: String in all:
 		for place: Reads.Place in (all[id] as Reads.Kind).places:
@@ -707,7 +707,7 @@ static func _order_places(all: Dictionary, order_kind: String) -> Array[Reads.Pl
 ## The places an order's row counts: the leader's, and for a good the row is named for (wood, stone,
 ## fodder) the player's own too, so one good is one row. Food's kinds keep their own rows.
 static func _row_places(all: Dictionary, order_kind: String) -> Array[Reads.Place]:
-	var out := _order_places(all, order_kind)
+	var out := order_places(all, order_kind)
 	if all.has(order_kind):
 		for place: Reads.Place in (all[order_kind] as Reads.Kind).places:
 			if not place.chief:

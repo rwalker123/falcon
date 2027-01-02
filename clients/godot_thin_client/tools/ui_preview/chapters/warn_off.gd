@@ -636,7 +636,7 @@ func _name_marks(band: Dictionary) -> void:
 	await h._settle()
 	h._assert_hud("name: a herd standing there puts the name on its line", _is_link(THEIRS))
 	await h._save("warn_name_herd")
-	(h._hud._landpanel as LandPanelController)._on_action(_mark(THEIRS).get("action", {}), null)
+	(h._hud._landpanel as LandPanelController).on_action(_mark(THEIRS).get("action", {}), null)
 	await h._settle()
 	h._assert_hud("name: pressing it opens the screen on that people and place",
 		h._hud.warn_places().is_showing() and h._hud.warn_places().people() == THEIRS

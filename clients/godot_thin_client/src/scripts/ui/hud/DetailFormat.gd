@@ -1752,7 +1752,7 @@ static func _split_kv(line: String) -> Array:
 ##
 ## **Gated on the module KEY, never its label** — a tile with no site still ships the label `"None"`,
 ## which would read as a site called "None". The test every forage readout and
-## `DrawerComposeController._forage_compose_available` share; it lives here so they cannot drift, which is
+## `JobReadsForage.forage_compose_available` share; it lives here so they cannot drift, which is
 ## exactly how issue #464 happened — a full stand rendered on ground declared unworkable elsewhere.
 ##
 ## **The wire only ever carries the curated sites** (`foodModules` ← `FoodSiteRegistry`), so presence

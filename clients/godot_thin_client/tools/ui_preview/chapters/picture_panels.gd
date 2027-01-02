@@ -132,7 +132,7 @@ func _show() -> void:
 	if String(view.model().get(HudLandPanelVocab.LAYOUT, "")) != HudLandPanelVocab.LAYOUT_THINGS:
 		for entry: Dictionary in view.model().get("names", []):
 			if String(entry.get("kind", "")) == "land":
-				h._hud._landpanel._on_action(entry["action"], view)
+				h._hud._landpanel.on_action(entry["action"], view)
 		await h._settle()
 
 
@@ -146,7 +146,7 @@ func _two_bands_near() -> void:
 	var view: LandPanel = h._hud._landpanel.view
 	var words: Array = view._heading_row.get_children().map(func(node: Node) -> String: return (node as Button).text)
 	var whose := HudLandPanelVocab.IDLE_OF % [HudLandPanelVocab.IDLE_MANY,
-		HudFormat.band_name(h._hud._drawercompose.job_seed_band())]
+		HudFormat.band_name(h._hud._drawercompose.reads.job_seed_band())]
 	h._assert_hud("two bands near: the idle hands name their band %s" % [words], words.has(whose))
 
 
@@ -166,10 +166,10 @@ func _crowded(tag: String) -> void:
 	h._assert_hud("%s: the heading says the %d idle hands" % [tag, HANDS], view._heading_row.get_children().any(
 		func(node: Node) -> bool: return (node as Button).text == str(HANDS)))
 	var tile: Dictionary = h._hud._selection.tile_info()
-	var near: int = h._hud._drawercompose.bands_near(int(tile.get("x", -1)), int(tile.get("y", -1)))
+	var near: int = h._hud._drawercompose.reads.bands_near(int(tile.get("x", -1)), int(tile.get("y", -1)))
 	var words: Array = view._heading_row.get_children().map(func(node: Node) -> String: return (node as Button).text)
 	var whose := HudLandPanelVocab.IDLE_OF % [HudLandPanelVocab.IDLE_MANY,
-		HudFormat.band_name(h._hud._drawercompose.job_seed_band())]
+		HudFormat.band_name(h._hud._drawercompose.reads.job_seed_band())]
 	h._assert_hud("%s: the idle hands name their band only where another is near (%d near: %s)" % [tag, near, words],
 		words.has(whose) == (near > 1) and words.has(HudLandPanelVocab.IDLE_MANY) == (near < 2))
 	h._assert_hud("%s: the hex has its things, all of them on the pages (%d)" % [tag, total],

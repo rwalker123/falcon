@@ -112,6 +112,8 @@ const HANDS := "hands"
 const SIDE_JOIN := ", "
 ## A rate at one decimal, as the panel states every rate.
 const RATE := "%+.1f"
+## The least rate `RATE` shows as other than nothing.
+const RATE_LEAST := 0.05
 const RATE_FOOD := "%s food"
 ## What a higher rung pays a turn with the source held steady; a job's "with these hands" figure is the
 ## crew's own take.
@@ -158,6 +160,28 @@ const NAME_ROAD := "Road"
 const NAME_SACRED := "Sacred ground"
 const MORE := "%d more"
 const WIDTH_MIN_SCALE := 0.78
+
+## A job column's `FORM` says which column it is; the widths are the view's. No form takes an even share.
+const FORM := "form"
+const FORM_LADDER := "ladder"
+const FORM_KIND_HANDS := "kind_hands"
+const FORM_NEW_CROP := "new_crop"
+## Panel column widths, as the boards space them. A herd's rung names are long, with their cost beside them
+## (`FORM_LADDER`), and the new crop's is wide enough for `Wild Tubers` between its arrows.
+const COLUMN_WIDTHS := {"hands": 228.0, "stand": 268.0, "kit": 196.0, "priority": 196.0, "improve": 196.0,
+	"crop": 196.0, "keep": 260.0, "places": 150.0, "holds": 268.0, "needs": 300.0, "keeper": 228.0, "who": 228.0,
+	"condition": 228.0, FORM_LADDER: 290.0, FORM_KIND_HANDS: 300.0, FORM_NEW_CROP: 240.0}
+## …and what a column's own controls need, below which the next column goes to the next page.
+const COLUMN_MIN_WIDTHS := {"hands": 208.0, "stand": 208.0, "kit": 176.0, "crop": 176.0, "keep": 208.0,
+	"needs": 208.0, FORM_KIND_HANDS: 208.0, FORM_NEW_CROP: 224.0}
+
+
+static func column_width(column: Dictionary) -> float:
+	return COLUMN_WIDTHS.get(String(column.get(FORM, "")), 0.0)
+
+
+static func column_min_width(column: Dictionary) -> float:
+	return COLUMN_MIN_WIDTHS.get(String(column.get(FORM, "")), 0.0)
 const PAGE_OF := "%d of %d"
 const LOWER_WHY := "No lower"
 const RAISE_WHY := "Every working hand"
@@ -226,6 +250,13 @@ const NOTHING_TO_EAT := "nothing to eat"
 ## A hunt by need: the hands out next turn, or that none are yet.
 ## Said beside a herd's hands when none of them hunt or herd.
 const CREW_BUILDING := "building"
+## A column's data beside its words: hands where it states no count, what its hands are doing, and what
+## its alert is about.
+const NO_HANDS := -1
+const STATE_NONE := &""
+const STATE_BUILDING := &"building"
+const ALERT_OTHER := &""
+const ALERT_KIT := &"kit"
 const NEED_OUT := "out"
 const NEED_WAITING := "hunts when needed"
 const NEEDS_KEEPERS := "needs %d"

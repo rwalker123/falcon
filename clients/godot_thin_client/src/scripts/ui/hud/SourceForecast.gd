@@ -2673,7 +2673,7 @@ static func crew_take_plateau(per_crew: Array) -> int:
 
 ## > #### ⛔ A CURVE STILL RISING AT ITS LAST ROW HAS NOT ANSWERED — IT HAS RUN OUT OF DOMAIN
 ##
-## The question is asked for crews `1..the band's own pool` (`DrawerComposeController._crew_take_view`),
+## The question is asked for crews `1..the band's own pool` (`JobReadsHunt.crew_take_view`),
 ## because that is every crew the stepper beside it can reach. But two readings on this sheet are about
 ## crews the band CANNOT field: the retired *"26 of 47 useful — free up idle workers to send more"* named the
 ## demand-side ceiling as the thing to work toward, and the *clear it now* pill on a Wild Fowl herd
@@ -3297,13 +3297,13 @@ static func herd_axis_rates(herd: Dictionary, floor: float) -> Dictionary:
         # `min(room, crew carry, what stays) ÷ one body`, and every one of those is a BIOMASS — so
         # stating them in food is a conversion the quantiser does not need and that an inedible quarry
         # cannot make. `body_mass` is the quantum, `carry` the crew's throughput, and the two rooms the
-        # numerators; `DrawerComposeController._hunt_delivered` is their one consumer.
+        # numerators; `JobReadsHunt.hunt_delivered` is their one consumer.
         "body_mass": body_quantum(herd, ""),
         "carry": per_worker_biomass(herd, ""),
         "hold_room": float(forecast["hold_room_biomass"]),
         "next_room": float(forecast["next_room_biomass"]),
         # **THE ENGAGEMENT PAIR, so the delivered take can bound itself on the party's REACH.** The
-        # quantised take (`DrawerComposeController._hunt_delivered`) composes its own
+        # quantised take (`JobReadsHunt.hunt_delivered`) composes its own
         # `collection` rather than calling `expected_yield_account`, so the third arm has to reach it
         # here or the sheet's headline stays carry-bound while the worker cap beside it is not. It
         # bounds the whole-animal COUNT with `animals_engaged`, which is why the pair travels raw and
@@ -3595,7 +3595,7 @@ static func forecast_inputs(src: Dictionary, kind: String, prefix: String, floor
         "reach_crew": reach_crew(src, kind, prefix, floor, per_crew),
         # **THE CURVE ITSELF, so the worker cap is a search of the same rows the pills were.** It rides
         # the forecast rather than reaching `max_useful_workers` as a second argument because the cap
-        # has TWO twins (`source_worker_cap_state` and `DrawerComposeController._forecast_worker_cap`)
+        # has TWO twins (`source_worker_cap_state` and `JobReads.forecast_worker_cap`)
         # and they must keep dividing through one function — a parameter only one of them knew to pass
         # is how they would come apart.
         "per_crew": per_crew,
@@ -4882,7 +4882,7 @@ static func pays_any_account(forecast: Dictionary) -> bool:
 ## *clear it now* target, which is floored on that number, would have named a count the `+` refused.
 ##
 ## Folding it in HERE rather than at the call sites is what keeps the two cap twins
-## (`source_worker_cap_state` and `DrawerComposeController._forecast_worker_cap`) unable to disagree:
+## (`source_worker_cap_state` and `JobReads.forecast_worker_cap`) unable to disagree:
 ## both divide through this one function, so neither can be given the floor without the other. It is
 ## also what makes the chart's *hold it after* target reachable by the stepper beside it — a clickable
 ## target the `+` refuses to reach is a panel arguing with itself.
@@ -5131,7 +5131,7 @@ static func max_useful_workers(forecast: Dictionary) -> int:
         # for the same herd. The sim now publishes the plateau of its OWN curve on every assigned
         # hunt row, and this is where the board picks it up — the same slot the curve's plateau
         # occupies, so both twins (`source_worker_cap_state` and
-        # `DrawerComposeController._forecast_worker_cap`) inherit it without either being told.
+        # `JobReads.forecast_worker_cap`) inherit it without either being told.
         var published := published_useful_crew(forecast)
         if published == PUBLISHED_NO_USEFUL_CREW:
             # **NO CREW IS USEFUL HERE, and no floor may raise that.** The sim has said this party

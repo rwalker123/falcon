@@ -443,17 +443,17 @@ func run(harness) -> void:
 	kit_patch["patch_upkeep_demand"] = SourceForecast.NO_UPKEEP_DEMAND
 	var forage_kit_before: String = h._hud._compose.forage_kit_id()
 	h._hud._compose.set_forage_kit_id(BandFx.KIT_ID_GATHERING)
-	var basketed: Dictionary = h._hud._drawercompose._forage_priced_patch(kit_patch, kit_band)
-	var basketed_take: Dictionary = h._hud._drawercompose._forage_yield_model(kit_band, kit_patch,
+	var basketed: Dictionary = h._hud._drawercompose.forage.forage_priced_patch(kit_patch, kit_band)
+	var basketed_take: Dictionary = h._hud._drawercompose.forage.forage_yield_model(kit_band, kit_patch,
 		SourceForecast.FLOOR_FOOD_PEAK, KIT_LIVENESS_FORAGERS)
 	var basketed_cap := SourceForecast.max_useful_workers(
-		h._hud._drawercompose._forage_forecast(kit_patch, kit_band, SourceForecast.FLOOR_FOOD_PEAK))
+		h._hud._drawercompose.forage.forage_forecast(kit_patch, kit_band, SourceForecast.FLOOR_FOOD_PEAK))
 	h._hud._compose.set_forage_kit_id(BandFx.KIT_ID_NONE)
-	var bare: Dictionary = h._hud._drawercompose._forage_priced_patch(kit_patch, kit_band)
-	var bare_take: Dictionary = h._hud._drawercompose._forage_yield_model(kit_band, kit_patch,
+	var bare: Dictionary = h._hud._drawercompose.forage.forage_priced_patch(kit_patch, kit_band)
+	var bare_take: Dictionary = h._hud._drawercompose.forage.forage_yield_model(kit_band, kit_patch,
 		SourceForecast.FLOOR_FOOD_PEAK, KIT_LIVENESS_FORAGERS)
 	var bare_cap := SourceForecast.max_useful_workers(
-		h._hud._drawercompose._forage_forecast(kit_patch, kit_band, SourceForecast.FLOOR_FOOD_PEAK))
+		h._hud._drawercompose.forage.forage_forecast(kit_patch, kit_band, SourceForecast.FLOOR_FOOD_PEAK))
 	h._hud._compose.set_forage_kit_id(forage_kit_before)
 	# **THE SUBSTITUTION ITSELF**, by the ratio the ROSTER states — the basket's tier over the bare
 	# hand's. Asserted as a ratio rather than as two magnitudes so a re-tuned `equipment.json` moves the
@@ -472,10 +472,10 @@ func run(harness) -> void:
 	# The pair is the claim: the first death moved neither, the second moved neither, and a fix that
 	# repriced the forecast while leaving the take on the raw patch would satisfy only the second.
 	h._assert_hud("…so the PER TURN take moves with the kit (%s against %s)"
-			% [String(bare_take.get(h._hud._drawercompose.YIELD_MODEL_TEXT, "")),
-				String(basketed_take.get(h._hud._drawercompose.YIELD_MODEL_TEXT, ""))],
-		String(bare_take.get(h._hud._drawercompose.YIELD_MODEL_TEXT, ""))
-			!= String(basketed_take.get(h._hud._drawercompose.YIELD_MODEL_TEXT, "")))
+			% [String(bare_take.get(h._hud._drawercompose.reads.YIELD_MODEL_TEXT, "")),
+				String(basketed_take.get(h._hud._drawercompose.reads.YIELD_MODEL_TEXT, ""))],
+		String(bare_take.get(h._hud._drawercompose.reads.YIELD_MODEL_TEXT, ""))
+			!= String(basketed_take.get(h._hud._drawercompose.reads.YIELD_MODEL_TEXT, "")))
 	h._assert_hud("…and so does the crew the sheet asks for (%d against %d)"
 		% [bare_cap, basketed_cap], bare_cap != basketed_cap)
 	# **THE HUNT TWIN, on the same seam** — one `_kit_priced_source`, so a spelling that dies on one web
@@ -486,9 +486,9 @@ func run(harness) -> void:
 	var kit_herd: Dictionary = HerdFx.herd_fixture()
 	var hunt_kit_before: String = h._hud._compose.hunt_kit_id()
 	h._hud._compose.set_hunt_kit_id(BandFx.KIT_ID_BIG_GAME)
-	var sledded: Dictionary = h._hud._drawercompose._hunt_priced_herd(kit_herd, kit_band)
+	var sledded: Dictionary = h._hud._drawercompose.hunt.hunt_priced_herd(kit_herd, kit_band)
 	h._hud._compose.set_hunt_kit_id(BandFx.KIT_ID_NONE)
-	var sledless: Dictionary = h._hud._drawercompose._hunt_priced_herd(kit_herd, kit_band)
+	var sledless: Dictionary = h._hud._drawercompose.hunt.hunt_priced_herd(kit_herd, kit_band)
 	h._hud._compose.set_hunt_kit_id(hunt_kit_before)
 	var sledded_carry := float(sledded.get(SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
 	var sledless_carry := float(sledless.get(SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
@@ -526,7 +526,7 @@ func run(harness) -> void:
 ## ⛔ **THE RETREAT'S COVERAGE WEIGHTING, DRIVEN THROUGH THE REAL SEAM.** `band_panel_preview` calls
 ## `KitRoster.party_stay_fraction` with numbers, which cannot see a feed break — and this seam has died
 ## silently before (labor-ui.md → "THE REPRICING NEEDS A LIVENESS GUARD"). So this goes through
-## `DrawerComposeController._hunt_priced_herd` at the offer roster: a quiet kit (`dispersion 0`) on a
+## `JobReadsHunt.hunt_priced_herd` at the offer roster: a quiet kit (`dispersion 0`) on a
 ## quarry that retreats, a band holding FEWER of its units than the composed crew, against the fully
 ## armed twin and the bare reading. Asserted by RATIO against those two readings, never as a magnitude:
 ## `(short − bare) × crew == (full − bare) × armed`.
@@ -567,7 +567,7 @@ func _weighted_stay_reading(quarry: Dictionary, armed: int) -> float:
 		KitRoster.KIT_HUNT_SATURATING_CREW_KEY: armed,
 		KitRoster.KIT_FORAGE_CARRY_KEY: BandFx.KIT_FORAGE_CARRY_BARE,
 	}]
-	var priced: Dictionary = h._hud._drawercompose._hunt_priced_herd(quarry, band)
+	var priced: Dictionary = h._hud._drawercompose.hunt.hunt_priced_herd(quarry, band)
 	return float(priced.get(SourceForecast.FORECAST_STAY_FRACTION_KEY, -1.0))
 
 ## The quarry's wire stay (a warren keeps one animal in four), and the crew / armed counts of the
@@ -1205,9 +1205,9 @@ func _assert_a_closed_gate_quotes_zero(deer: Dictionary) -> void:
 	h._hud._compose.set_hunt_kit_id(BandFx.KIT_ID_BIG_GAME)
 	var speared := BandFx.with_equipped_kit(BandFx.hunt_preview_local_band())
 	var dry := BandFx.with_bare_hands(BandFx.hunt_preview_local_band())
-	var speared_rate := float(h._hud._drawercompose._hunt_priced_herd(deer, speared).get(
+	var speared_rate := float(h._hud._drawercompose.hunt.hunt_priced_herd(deer, speared).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
-	var dry_rate := float(h._hud._drawercompose._hunt_priced_herd(deer, dry).get(
+	var dry_rate := float(h._hud._drawercompose.hunt.hunt_priced_herd(deer, dry).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
 	h._hud._compose.set_hunt_kit_id(kit_before)
 	h._assert_hud("precondition: a speared party is quoted a real take on the Red Deer (%s)"
@@ -1442,7 +1442,7 @@ func _assert_the_greying_follows_the_animal() -> void:
 ## one would mean re-adding the source parameter issue #543 deleted — which is the very change the
 ## claim was about. **If `tier_hint` ever takes a source again, this block is where the wild/penned
 ## equality has to be rebuilt**, and until then the arc's live pen claim is the PRICING one:
-## `_assert_a_pen_prices_on_the_hunters_carry` below drives `DrawerComposeController._hunt_priced_herd`,
+## `_assert_a_pen_prices_on_the_hunters_carry` below drives `JobReadsHunt.hunt_priced_herd`,
 ## which does take the herd, over `_corral_twin`'s pair.
 ##
 ## **DRIVEN OVER A LOCALLY-BUILT ROSTER, and it has to be**: the entry it stages is the SYNTHETIC
@@ -1556,7 +1556,7 @@ func _assert_the_appended_axes_read_the_band() -> void:
 ## in strictly under it at the pen exactly as it does in the wild. Equality without that pair would
 ## pass on a seam returning `src` untouched.
 ##
-## **DRIVEN THROUGH `DrawerComposeController._hunt_priced_herd`, the real seam**, for the reason the
+## **DRIVEN THROUGH `JobReadsHunt.hunt_priced_herd`, the real seam**, for the reason the
 ## kit-liveness block above records: the two deaths this feature has had were both in the FEED, and a
 ## direct `KitRoster` call exercises the arithmetic without ever reaching it. The roster is installed
 ## and restored around the block, so no frame after it renders a picker this block put there.
@@ -1571,20 +1571,20 @@ func _assert_a_pen_prices_on_the_hunters_carry() -> void:
 	var published := float(pen.get(SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
 	var kit_before: String = h._hud._compose.hunt_kit_id()
 	h._hud._compose.set_hunt_kit_id(BandFx.KIT_ID_BIG_GAME)
-	var sled_in_the_wild := float(h._hud._drawercompose._hunt_priced_herd(wild, band).get(
+	var sled_in_the_wild := float(h._hud._drawercompose.hunt.hunt_priced_herd(wild, band).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
-	var sled_at_the_pen := float(h._hud._drawercompose._hunt_priced_herd(pen, band).get(
+	var sled_at_the_pen := float(h._hud._drawercompose.hunt.hunt_priced_herd(pen, band).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
 	h._hud._compose.set_hunt_kit_id(HANDLING_KIT_ID)
-	var handling_at_the_pen := float(h._hud._drawercompose._hunt_priced_herd(pen, band).get(
+	var handling_at_the_pen := float(h._hud._drawercompose.hunt.hunt_priced_herd(pen, band).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
 	# **THE BARE-HANDED PARTY IS THE CONTRAST.** The roster's own `none` hauls `KIT_HUNT_CARRY_BARE`
 	# against the reference's equipped tier, so it must come in strictly under — at the pen and in the
 	# wild alike. Without it, "the fence moves nothing" passes on a seam that has stopped repricing.
 	h._hud._compose.set_hunt_kit_id(BandFx.KIT_ID_NONE)
-	var bare_in_the_wild := float(h._hud._drawercompose._hunt_priced_herd(wild, band).get(
+	var bare_in_the_wild := float(h._hud._drawercompose.hunt.hunt_priced_herd(wild, band).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
-	var bare_at_the_pen := float(h._hud._drawercompose._hunt_priced_herd(pen, band).get(
+	var bare_at_the_pen := float(h._hud._drawercompose.hunt.hunt_priced_herd(pen, band).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
 	h._hud._compose.set_hunt_kit_id(kit_before)
 	h._hud.update_kit_roster(kits_before, BandFx.KIT_DEFAULT_HUNT, BandFx.KIT_DEFAULT_FORAGE,

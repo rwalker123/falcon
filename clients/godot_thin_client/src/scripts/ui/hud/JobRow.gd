@@ -367,14 +367,10 @@ static func _make(kind: String) -> Part:
 	return Go.new()
 
 
-static func _wide(text: String, font: Font, size_px: int) -> float:
-	return ceilf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).x) if text != "" else 0.0
-
-
 ## A flat button that keeps the keyboard only when the keyboard put it there.
 static func plain_button() -> Button:
 	var button := Button.new()
-	LookStyle._dress_button(button, LookStyle.text_font(), LookStyle.SIDE_SIZE)
+	LookStyle.dress_button(button, LookStyle.text_font(), LookStyle.SIDE_SIZE)
 	button.set_meta(KEYS_META, true)
 	var by_mouse := [false]
 	button.gui_input.connect(func(event: InputEvent) -> void:
@@ -401,7 +397,7 @@ class Part:
 	## The px kept for `piece`: at least `wanted`, and what any of `words` would take.
 	func _held(piece: String, wanted: float, words: Array = [], font: Font = null, size_px: int = 0) -> float:
 		for said_word: Variant in words:
-			wanted = maxf(wanted, JobRow._wide(String(said_word), font, size_px))
+			wanted = maxf(wanted, LookStyle.text_width(String(said_word), font, size_px))
 		return slots.most("%s/%s" % [id, piece], wanted)
 
 	## Every word this part shows.
@@ -668,7 +664,7 @@ class Spin:
 		var steps := not (prev.is_empty() and next.is_empty())
 		var value := String(data["value"])
 		# Room for the widest value, so the arrows stay under the mouse.
-		var wide := _held("value", JobRow._wide(value, LookStyle.strong_font(), J.SPIN_VALUE_SIZE),
+		var wide := _held("value", LookStyle.text_width(value, LookStyle.strong_font(), J.SPIN_VALUE_SIZE),
 			data.get("widest", []), LookStyle.strong_font(), J.SPIN_VALUE_SIZE) + V.PICK_AIR
 		var hit := LookStyle.STEPPER_HIT
 		var inline := line_top >= 0.0
@@ -677,16 +673,16 @@ class Spin:
 		var size_px := J.SPIN_VALUE_SIZE
 		if cap > 0.0:
 			# What is left for the name once the label and both arrows have theirs.
-			var room := cap - (2.0 * hit.x if steps else 0.0) - (JobRow._wide(String(data["label"]),
+			var room := cap - (2.0 * hit.x if steps else 0.0) - (LookStyle.text_width(String(data["label"]),
 				LookStyle.text_font(), J.PART_LABEL_SIZE) + J.PART_BESIDE_GAP if inline else 0.0)
 			# A name is said whole: smaller before it is ever cut.
 			if wide > room:
 				size_px = LookStyle.NAME_SIZE
 				wide = 0.0
 				for word: Variant in [value] + (data.get("widest", []) as Array):
-					wide = maxf(wide, JobRow._wide(String(word), LookStyle.strong_font(), size_px) + V.PICK_AIR)
+					wide = maxf(wide, LookStyle.text_width(String(word), LookStyle.strong_font(), size_px) + V.PICK_AIR)
 			wide = minf(wide, maxf(room, J.NAME_LEAST_WIDTH))
-			while value.length() > 1 and JobRow._wide(value, LookStyle.strong_font(), size_px) > wide:
+			while value.length() > 1 and LookStyle.text_width(value, LookStyle.strong_font(), size_px) > wide:
 				value = value.trim_suffix(J.TRIMMED).left(-1).strip_edges(false) + J.TRIMMED
 			if value != full:
 				data = data.merged({"tooltip": full}, true)
@@ -698,7 +694,7 @@ class Spin:
 			_title.position.y = (hit.y - _title.get_minimum_size().y) * 0.5
 			lead = title + J.PART_BESIDE_GAP
 		# The `‹` glyph's own left edge stands under the label's, its press reaching a little further.
-		var inset := maxf((hit.x - JobRow._wide(String(glyphs[0]), LookStyle.text_font(),
+		var inset := maxf((hit.x - LookStyle.text_width(String(glyphs[0]), LookStyle.text_font(),
 			LookStyle.STEPPER_GLYPH_SIZE)) * 0.5, 0.0)
 		var index := 0
 		for arrow: Button in [lower, raise]:
@@ -910,7 +906,7 @@ class Go:
 		button.tooltip_text = String(data.get("reason", "")) if not enabled else tooltip_text
 		button.accessibility_name = button.text
 		var wide := _held("button", maxf(J.GO_MIN_WIDTH_SMALL if small else J.GO_MIN_WIDTH,
-			JobRow._wide(button.text, LookStyle.heading_font(), size_px) + J.GO_PAD * 2.0))
+			LookStyle.text_width(button.text, LookStyle.heading_font(), size_px) + J.GO_PAD * 2.0))
 		var tall := J.GO_HEIGHT_SMALL if small else J.GO_HEIGHT
 		var reason := "" if enabled else String(data.get("reason", ""))
 		why.visible = reason != ""

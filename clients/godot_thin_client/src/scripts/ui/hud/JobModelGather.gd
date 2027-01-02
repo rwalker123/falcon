@@ -8,6 +8,7 @@ extends RefCounted
 ## `column` (the land panel's column for it) and `declaring` (the rung a crop is being picked for, or `""`).
 
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 const PREFIX := HudComposeVocab.FORAGE_FORECAST_PREFIX
 
 
@@ -59,6 +60,10 @@ static func _crew_count(gathered: Dictionary) -> int:
 	return 0 if is_new_farm(f) else JobModel.site_count(f, gathered["strip"])
 
 
+static func _crew_hands(gathered: Dictionary) -> int:
+	return V.NO_HANDS if is_new_farm(gathered["facts"]) else _crew_count(gathered)
+
+
 static func _crew_figure(gathered: Dictionary) -> String:
 	return "" if is_new_farm(gathered["facts"]) else str(_crew_count(gathered))
 
@@ -76,7 +81,7 @@ static func _states_the_row(gathered: Dictionary) -> bool:
 		and bool(_work_row(gathered).get("has_yield", false))
 
 
-static func _has_answer(gathered: Dictionary) -> bool:
+static func has_answer(gathered: Dictionary) -> bool:
 	if _states_the_row(gathered):
 		return true
 	var f: Dictionary = gathered["facts"]
@@ -84,24 +89,24 @@ static func _has_answer(gathered: Dictionary) -> bool:
 	if not party.is_empty() and String(party.get("state", "")) != ForecastQuery.STATE_READY:
 		return false
 	var home: Dictionary = gathered["take"]["home"]
-	if (home.get(DrawerComposeController.YIELD_MODEL_ROWS, []) as Array).is_empty():
+	if (home.get(JobReads.YIELD_MODEL_ROWS, []) as Array).is_empty():
 		# A curve still in flight states a note and no rows.
-		return (home.get(DrawerComposeController.YIELD_MODEL_NOTES, []) as Array).is_empty() \
+		return (home.get(JobReads.YIELD_MODEL_NOTES, []) as Array).is_empty() \
 			and bool((f["chart"] as Dictionary).get("known", false))
 	return true
 
 
-static func _goods(gathered: Dictionary) -> Array:
+static func goods_of(gathered: Dictionary) -> Array:
 	var all: Array = []
 	var home: Dictionary = gathered["take"]["home"]
 	if _states_the_row(gathered):
 		all = JobModel.row_goods(_work_row(gathered))
 	elif not JobModel.forecast_none_home(home):
-		all = JobModel.model_goods(home.get(DrawerComposeController.YIELD_MODEL_ROWS, []))
+		all = JobModel.model_goods(home.get(JobReads.YIELD_MODEL_ROWS, []))
 	return JobModel.bringing(all)
 
 
-static func _no_goods_words(gathered: Dictionary) -> String:
+static func no_goods_words(gathered: Dictionary) -> String:
 	var away: bool = bool(gathered["facts"]["past_apron"]) if _states_the_row(gathered) \
 		else JobModel.forecast_none_home(gathered["take"]["home"])
 	return J.NONE_HOME if away else J.NOTHING_YET
@@ -109,23 +114,23 @@ static func _no_goods_words(gathered: Dictionary) -> String:
 
 ## False once the forecast says the crew brings nothing home.
 static func _arrives(gathered: Dictionary) -> bool:
-	return not (_has_answer(gathered) and _goods(gathered).is_empty())
+	return not (has_answer(gathered) and goods_of(gathered).is_empty())
 
 
 static func take_text(gathered: Dictionary) -> String:
 	if is_new_farm(gathered["facts"]):
 		return J.HANDS_LATER
-	if not _has_answer(gathered):
+	if not has_answer(gathered):
 		return ""
-	var goods := _goods(gathered)
-	return _no_goods_words(gathered) if goods.is_empty() else JobModel.main_good_words(goods)
+	var goods := goods_of(gathered)
+	return no_goods_words(gathered) if goods.is_empty() else JobModel.main_good_words(goods)
 
 
 static func goods_text(gathered: Dictionary) -> String:
-	if is_new_farm(gathered["facts"]) or not _has_answer(gathered):
+	if is_new_farm(gathered["facts"]) or not has_answer(gathered):
 		return ""
-	var goods := _goods(gathered)
-	return _no_goods_words(gathered) if goods.is_empty() else JobModel.goods_words(goods)
+	var goods := goods_of(gathered)
+	return no_goods_words(gathered) if goods.is_empty() else JobModel.goods_words(goods)
 
 
 static func _deal_words(f: Dictionary) -> String:
@@ -201,7 +206,7 @@ static func _weights(entry: Dictionary) -> Dictionary:
 static func carry_rows(gathered: Dictionary, facts_only: bool) -> Array:
 	var f: Dictionary = gathered["facts"]
 	var named := _named(f)
-	var goods := _goods(gathered) if _has_answer(gathered) else []
+	var goods := goods_of(gathered) if has_answer(gathered) else []
 	var sums := {}
 	var on_count := 0
 	for entry: Dictionary in named:
@@ -219,10 +224,11 @@ static func carry_rows(gathered: Dictionary, facts_only: bool) -> Array:
 		var gives := weights.values().any(func(value: float) -> bool: return value > 0.0)
 		var part: Array = []
 		if on:
-			for good: Array in goods:
-				var sum := float(sums.get(good[0], 0.0))
-				if sum > 0.0 and float(weights.get(good[0], 0.0)) > 0.0:
-					part.append([good[0], float(good[1]) * float(weights[good[0]]) / sum])
+			for one: Dictionary in goods:
+				var id := String(one["id"])
+				var sum := float(sums.get(id, 0.0))
+				if sum > 0.0 and float(weights.get(id, 0.0)) > 0.0:
+					part.append(JobModel.good(id, float(one["amount"]) * float(weights[id]) / sum))
 		var words := J.PLANT_NOTHING if not gives else J.PLANT_OFF if not on \
 			else J.NOTHING_YET if part.is_empty() else "%s %s" % [JobModel.goods_words(part), J.A_TURN]
 		var last: bool = on and on_count <= 1
@@ -264,12 +270,12 @@ static func crop_rows(gathered: Dictionary, facts_only: bool) -> Array:
 		if can:
 			if first == "":
 				first = String(entry.get("display_name", species))
-			goods = [[SourceForecast.YIELD_ACCOUNT_FOOD, float(entry_quote.get(RungQuotes.KEY_FOOD_PAYOFF, 0.0))],
-				[SourceForecast.YIELD_ACCOUNT_FODDER, float(entry_quote.get(RungQuotes.KEY_FODDER_PAYOFF, 0.0))]]
+			goods = [JobModel.good(SourceForecast.YIELD_ACCOUNT_FOOD, float(entry_quote.get(RungQuotes.KEY_FOOD_PAYOFF, 0.0))),
+				JobModel.good(SourceForecast.YIELD_ACCOUNT_FODDER, float(entry_quote.get(RungQuotes.KEY_FODDER_PAYOFF, 0.0)))]
 			for row: Dictionary in SourceForecast.material_payoff_rows(
 					entry_quote.get(RungQuotes.KEY_MATERIAL_PAYOFF, [])):
-				goods.append([String(row.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, "")),
-					float(row.get(SourceForecast.MATERIAL_PAYOFF_AMOUNT_KEY, 0.0))])
+				goods.append(JobModel.good(String(row.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, "")),
+					float(row.get(SourceForecast.MATERIAL_PAYOFF_AMOUNT_KEY, 0.0))))
 			goods = JobModel.bringing(goods)
 			if sown:
 				price = (HudFloraVocab.FLORA_CROP_WORK_CLAUSE_FORMAT % DetailFormat.format_work_units(
@@ -330,8 +336,7 @@ static func _crop_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
 		if String(row["species"]) == species:
 			parts["side"] = String(row["takes"])
 	var column := JobModel.column("crop", J.CROP, parts)
-	column["width"] = J.NEW_FARM_CROP_WIDTH
-	column["min_width"] = J.NEW_FARM_CROP_MIN_WIDTH
+	column[V.FORM] = V.FORM_NEW_CROP
 	return column
 
 
@@ -410,7 +415,7 @@ static func _hands_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
 	lines.append(String(gathered["crew_words"]))
 	var danger := _losing_line(gathered)
 	lines.append(danger)
-	var parts := {"count": _crew_count(gathered), "figure": _crew_figure(gathered), "side": take_text(gathered),
+	var parts := {"count": _crew_count(gathered), "hands": _crew_hands(gathered), "figure": _crew_figure(gathered), "side": take_text(gathered),
 		"tooltip": HudFormat.join_tooltip_lines(lines)}
 	if not facts_only:
 		parts["stepper"] = JobModel.stepper(f["max"], 0, int((f["band"] as Dictionary).get("working_age", 0)))
@@ -485,7 +490,7 @@ static func _turns_section(gathered: Dictionary) -> Dictionary:
 		words = "%s %s" % [words, J.A_TURN]
 	if not JobModel.takes_something(takes):
 		var new_posting := not _states_the_row(gathered) and bool((gathered["take"]["home"] as Dictionary).get(
-			DrawerComposeController.YIELD_MODEL_HOME_RATE, false))
+			JobReads.YIELD_MODEL_HOME_RATE, false))
 		return {} if words == "" else {J.KIND: J.S_TURNS, J.SIDE: 0,
 			"title": J.ONCE_RUNNING if new_posting else J.NEXT_ONE, "sum": "", "values": [], "words": words}
 	var total := 0.0
@@ -521,7 +526,8 @@ static func _sections(gathered: Dictionary, rows: Array, kit: Dictionary, facts_
 	if not turns.is_empty():
 		out.append(turns)
 	out.append({J.KIND: J.S_CREW, J.SIDE: 0, "title": J.HANDS, "figure": _crew_figure(gathered),
-		"take": take_text(gathered), "words": String(gathered["crew_words"]),
+		"hands": _crew_hands(gathered), "take": take_text(gathered), "words": String(gathered["crew_words"]),
+		"clauses": gathered["crew_clauses"],
 		"priority": [] if facts_only else JobModel.priority_choices(f["priority"]),
 		"priority_word": String(HudWorkVocab.WORK_PRIORITY_FACES.get(f["priority"], "")),
 		"stepper": {} if facts_only else JobModel.stepper(f["max"], 0,
@@ -573,7 +579,7 @@ static func _party_lines(gathered: Dictionary) -> Array:
 	var distance := JobModel.distance_of(gathered, f["band"])
 	if distance > 0:
 		out.append(JobModel.line(JobModel.far_words(distance, answer, _arrives(gathered))))
-	var rot := String((gathered["take"]["home"] as Dictionary).get(DrawerComposeController.YIELD_MODEL_ROT, ""))
+	var rot := String((gathered["take"]["home"] as Dictionary).get(JobReads.YIELD_MODEL_ROT, ""))
 	if rot != "":
 		out.append(JobModel.line(rot, true))
 	return out
@@ -626,19 +632,19 @@ static func _notes(gathered: Dictionary) -> Array:
 	var strip: Dictionary = gathered["strip"]
 	var chart: Dictionary = f["chart"]
 	var lines: Array = []
-	for note in home.get(DrawerComposeController.YIELD_MODEL_NOTES, []):
+	for note in home.get(JobReads.YIELD_MODEL_NOTES, []):
 		lines.append(JobModel.line(String(note)))
-	var overdraw := bool(model.get(DrawerComposeController.YIELD_MODEL_OVERDRAW, false))
+	var overdraw := bool(model.get(JobReads.YIELD_MODEL_OVERDRAW, false))
 	if overdraw:
 		var over := JobModel.line(HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH)
 		over["tone"] = LookStyle.Tone.INK
 		lines.append(over)
-	for row: Dictionary in model.get(DrawerComposeController.YIELD_MODEL_ROWS, []):
+	for row: Dictionary in model.get(JobReads.YIELD_MODEL_ROWS, []):
 		if row.has(SourceForecast.YIELD_ROW_AFTER):
 			lines.append(JobModel.settles(float(row[SourceForecast.YIELD_ROW_AFTER]),
 				JobModel.account_word(String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, "")))))
 	# The party section carries the rot of a far job.
-	var rot := String(home.get(DrawerComposeController.YIELD_MODEL_ROT, ""))
+	var rot := String(home.get(JobReads.YIELD_MODEL_ROT, ""))
 	if rot != "" and _party_lines(gathered).is_empty():
 		lines.append(JobModel.line(rot, true))
 	var teaching: Dictionary = chart.get("teaching_note", {})

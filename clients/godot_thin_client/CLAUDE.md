@@ -143,7 +143,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | Rule file | Covers | Loads when you touch |
 |---|---|---|
 | `hud-modules.md` | `Hud.gd` + every `ui/hud/` module and vocabulary leaf | `Hud.gd`, `ui/hud/**` |
-| `labor-ui.md` | Labor allocation, what a job reads and sends, source forecasts, arrivals | `DrawerComposeController.gd`, `ComposeState.gd`, `SourceForecast.gd` |
+| `labor-ui.md` | Labor allocation, what a job reads and sends, source forecasts, arrivals | `JobReads*.gd`, `JobOrders.gd`, `ComposeState.gd`, `SourceForecast.gd` |
 | `selection-card.md` | What is picked on a hex, the lines the big view reads, the left card's verb form | `SelectionCardController.gd`, `SubjectDrawerController.gd` |
 | `band-readouts.md` | Demographics, food, morale, wellbeing, habitability, climate | `BandDetailLines.gd`, `FactionReadouts.gd`, `BandFoodStatus.gd` |
 | `herd-readouts.md` | Fog gate, herd ecology, husbandry, corral, the pen | `PenStatus.gd`, `FaunaPanel.gd` |

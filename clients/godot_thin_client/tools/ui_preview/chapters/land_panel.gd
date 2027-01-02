@@ -153,12 +153,12 @@ func _model() -> Dictionary:
 ## What the big view about the picked ground writes, every line and hover of it.
 func _about_text() -> String:
 	var heading: Dictionary = _model().get("heading_action", {})
-	_controller()._on_action(heading, _panel())
+	_controller().on_action(heading, _panel())
 	await h._settle()
 	var jobs: JobController = h._hud._jobs
 	var all: Array[String] = JobReadouts.lines(jobs.view)
 	all.append_array(JobReadouts.tooltips(jobs.view))
-	_controller()._on_action(heading, _panel())
+	_controller().on_action(heading, _panel())
 	await h._settle()
 	return "\n".join(PackedStringArray(all)).to_lower()
 
@@ -177,7 +177,7 @@ func _columns() -> Array:
 		return _model().get("columns", [])
 	var written := _controller().facts().duplicate()
 	written.erase(HudLandPanelVocab.LAYOUT)
-	return LandPanelModel.build(written, (written.get("columns", []) as Array).size()).get("columns", [])
+	return LandPanelModel.build(written).get("columns", [])
 
 ## The thing on the panel made from column `id`, `null` where none stands.
 func _thing(id: String) -> ThingsRow.Thing:
@@ -594,11 +594,10 @@ func _assert_rows_pulled(what: String) -> void:
 ## The two subjects whose own screens open on a press, read off the facts alone.
 func _own_army_and_battle() -> void:
 	var own := LandPanelModel.build(_controller()._army_facts({"side": HudArmyVocab.SIDE_OWN,
-		"name": "City Guard", "warriors": PARTY_PEOPLE, "count": LOST_TURNS}), HudLandPanelVocab.MAX_COLUMNS)
+		"name": "City Guard", "warriors": PARTY_PEOPLE, "count": LOST_TURNS}))
 	h._assert_hud("my army: its name, soldiers and units",
 		String(own.get("heading", "")) == "City Guard" and (own.get("columns", []) as Array).size() == 2)
-	var battle := LandPanelModel.build(_controller()._battle_facts({"id": 1, "title": "Battle at the ford"}),
-		HudLandPanelVocab.MAX_COLUMNS)
+	var battle := LandPanelModel.build(_controller()._battle_facts({"id": 1, "title": "Battle at the ford"}))
 	var verbs: Array = battle.get("verbs", [])
 	h._assert_hud("a battle: its title and the way into it",
 		String(battle.get("heading", "")) == "Battle at the ford" and verbs.size() == 1
@@ -607,8 +606,7 @@ func _own_army_and_battle() -> void:
 func _danger_first() -> void:
 	var calm := LandPanelModel.job_column({"id": "calm", "name": "Calm", "crew": PARTY_PEOPLE})
 	var lost := LandPanelModel.job_column({"id": "lost", "name": "Lost", "crew": 0, "lost": LOST_TURNS})
-	var built := LandPanelModel.build({"kind": HudLandPanelVocab.KIND_LAND, "columns": [calm, lost]},
-		HudLandPanelVocab.MAX_COLUMNS)
+	var built := LandPanelModel.build({"kind": HudLandPanelVocab.KIND_LAND, "columns": [calm, lost]})
 	var first: Dictionary = (built.get("columns", []) as Array)[0]
 	h._assert_hud("a job in danger stands first and says when it is lost (%s)" % _line_of(first),
 		String(first["id"]) == "lost" and first["tail_tone"] == LookStyle.Tone.DANGER
@@ -708,7 +706,7 @@ func _closing() -> void:
 	await _show(BaseFx.food_tile_fixture())
 	var left: float = h._hud.left_column_width()
 	var heading: Dictionary = _model().get("heading_action", {})
-	_controller()._on_action(heading, _panel())
+	_controller().on_action(heading, _panel())
 	await h._settle()
 	var jobs: JobController = h._hud._jobs
 	h._assert_hud("the heading opens the big view of what is picked, not the card",
@@ -721,7 +719,7 @@ func _closing() -> void:
 	h._assert_hud("Esc takes the card first", _claim(true, true) == MAIN_SCRIPT.ESC_DETAIL_CARD)
 	h._assert_hud("…then the panel", _claim(false, true) == MAIN_SCRIPT.ESC_LAND_PANEL)
 	h._assert_hud("…and only then opens the pause menu", _claim(false, false) == MAIN_SCRIPT.ESC_PAUSE)
-	_controller()._on_action(heading, _panel())
+	_controller().on_action(heading, _panel())
 	await h._settle()
 	h._assert_hud("the heading again closes it and leaves the panel",
 		not jobs.is_about() and not jobs.view.visible and h._hud.is_land_panel_open())
@@ -1969,7 +1967,7 @@ func _type_and_rows() -> void:
 	h._assert_hud("the names, the quiet words and the verbs stand on one baseline (%s)" % [words], spread <= PIXEL)
 	# A figure and its words are a column's grammar: one is drawn as it stands.
 	_panel().show_model(LandPanelModel.build({"columns": [LandPanelModel.column("provisions", "Provisions",
-		{"figure": "24", "side": "4 turns"})]}, HudLandPanelVocab.MAX_COLUMNS))
+		{"figure": "24", "side": "4 turns"})]}))
 	await h._settle()
 	var provisions := _panel().column_control("provisions")
 	var gap: float = provisions._side.global_position.x - provisions._figure.get_global_rect().end.x
@@ -2003,7 +2001,7 @@ func _type_and_rows() -> void:
 			["plain", HudLandPanelVocab.RANK_PLAIN], ["open", HudLandPanelVocab.RANK_BUILDABLE]]:
 		kinds.append(LandPanelModel.column(entry[0], entry[0], {"rank": entry[1]}))
 	var order: Array = []
-	for column: Dictionary in LandPanelModel.build({"columns": kinds}, kinds.size())["columns"]:
+	for column: Dictionary in LandPanelModel.build({"columns": kinds})["columns"]:
 		order.append(column["id"])
 	h._assert_hud("danger, warning, worked, open, plain, unbuilt (%s)" % [order],
 		order == ["lost", "warned", "worked", "open", "plain", "unbuilt"])

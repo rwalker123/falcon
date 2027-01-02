@@ -264,17 +264,17 @@ func _assert_all_keepers_deal_note() -> void:
 			SourceForecast.NEXT_RUNG_KEEP_HANDS_KEY: float(ALL_KEEP_CREW)},
 	]
 	var compose: Object = h._hud._drawercompose
-	var held: Dictionary = compose._next_rung_keeping_note(curve, curve[0], ALL_KEEP_CREW, take_key)
+	var held: Dictionary = compose.reads.next_rung_keeping_note(curve, curve[0], ALL_KEEP_CREW, take_key)
 	var want := HudComposeVocab.DEAL_ALL_KEEP_FORMAT % [ALL_KEEP_CREW, ALL_KEEP_GATHER_CREW]
 	h._assert_hud("deal note: crew %d with next_rung_take 0 and keep %d reads `%s` (got %s)"
 		% [ALL_KEEP_CREW, ALL_KEEP_CREW, want, str(held)], String(held.get("text", "")) == want)
 	h._assert_hud("deal note: that text is `all 2 keep it; 3 needed to gather`",
 		String(held.get("text", "")).contains("all 2 keep it; 3 needed to gather"))
 	h._assert_hud("deal note: crew %d, which gathers, carries no clause" % ALL_KEEP_GATHER_CREW,
-		compose._next_rung_keeping_note(curve, curve[1], ALL_KEEP_GATHER_CREW, take_key).is_empty())
+		compose.reads.next_rung_keeping_note(curve, curve[1], ALL_KEEP_GATHER_CREW, take_key).is_empty())
 	var none_curve: Array = [curve[0]]
 	h._assert_hud("deal note: a curve where nobody gathers states only `all N keep it`",
-		String(compose._next_rung_keeping_note(none_curve, curve[0], ALL_KEEP_CREW, take_key).get(
+		String(compose.reads.next_rung_keeping_note(none_curve, curve[0], ALL_KEEP_CREW, take_key).get(
 			"text", "")) == HudComposeVocab.DEAL_ALL_KEEP_NONE_FORMAT % ALL_KEEP_CREW)
 	var block := HudWidgets.build_improvement_deal("once tended", "0.00 food", want, "tip")
 	var note: Node = Q.find_meta_node(block, HudWidgets.IMPROVEMENT_DEAL_NOTE_META)

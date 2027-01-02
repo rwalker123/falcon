@@ -128,7 +128,7 @@ func can_fetch(band: Dictionary, x: int, y: int, branch: String) -> bool:
 # ---- A tile store of ours --------------------------------------------------------------------
 
 ## `Callable(x, y, branch) -> Dictionary`: what stands on a tile improvement of ours
-## (`DrawerComposeController.tile_standing_facts`), `{}` for a tile with nothing of ours.
+## (`JobReadsTile.tile_standing_facts`), `{}` for a tile with nothing of ours.
 var page_reader: Callable = Callable()
 
 ## What a store's job reads about the improvement at (x, y, branch): the reader's facts plus `{led,

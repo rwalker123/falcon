@@ -10850,7 +10850,7 @@ func _assert_stop_labor_drops_pending_assign() -> void:
 	var stops: Array = []
 	var stop_sink := func(payload: Dictionary) -> void: stops.append(payload)
 	_hud.stop_labor_requested.connect(stop_sink)
-	_hud._drawercompose._emit_stop_labor(band, SourceForecast.LABOR_KIND_FORAGE,
+	_hud._drawercompose.orders.emit_stop_labor(band, SourceForecast.LABOR_KIND_FORAGE,
 		STOP_FIXTURE_TILE.x, STOP_FIXTURE_TILE.y, "")
 	_hud.stop_labor_requested.disconnect(stop_sink)
 	_assert_band_panel("a stop_labor_requested payload is relayed carrying pending_entity",
@@ -10879,7 +10879,7 @@ func _assert_stop_labor_drops_pending_assign() -> void:
 	var tile_stops: Array = []
 	var tile_stop_sink := func(payload: Dictionary) -> void: tile_stops.append(payload)
 	_hud.stop_labor_requested.connect(tile_stop_sink)
-	_hud._drawercompose._emit_tile_stop(band, STOP_FIXTURE_TILE.x, STOP_FIXTURE_TILE.y, tile_branch)
+	_hud._drawercompose.orders.emit_tile_stop(band, STOP_FIXTURE_TILE.x, STOP_FIXTURE_TILE.y, tile_branch)
 	_hud.stop_labor_requested.disconnect(tile_stop_sink)
 	_assert_band_panel("a tile stop carries kind tile and pending_entity",
 		tile_stops.size() == 1 and String((tile_stops[0] as Dictionary).get("kind", "")) == HudConst.LABOR_KIND_TILE

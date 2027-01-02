@@ -22,7 +22,7 @@ static func about(data: Dictionary) -> Dictionary:
 		said_text += "\n" + String(quiet["text"])
 	var arts: Dictionary = data.get("arts", {})
 	for column: Dictionary in panel.get("columns", []):
-		var section := _column(column)
+		var section := section_of(column)
 		said_text += "\n" + _section_text(section)
 		var thing: Dictionary = column.get("thing", {})
 		section["art"] = String(thing.get("art", arts.get(String(column["id"]), "")))
@@ -71,7 +71,7 @@ static func row(name: String, value: String, tooltip: String = "", action: Dicti
 
 
 ## One panel column written out: nothing in it needs a hover.
-static func _column(column: Dictionary) -> Dictionary:
+static func section_of(column: Dictionary) -> Dictionary:
 	var figure := String(column.get("figure", ""))
 	var pips: Dictionary = column.get("pips", {})
 	if not pips.is_empty():

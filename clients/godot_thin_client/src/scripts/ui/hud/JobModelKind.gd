@@ -7,6 +7,7 @@ extends RefCounted
 ## `has_leader`.
 
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const LandVocab = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 
 
 ## The step the sums of a falling store are said to, so that they add up as read.
@@ -25,21 +26,21 @@ static func kind(gathered: Dictionary) -> Dictionary:
 	})
 
 
-static func _led(f: Dictionary) -> bool:
+static func is_led(f: Dictionary) -> bool:
 	return HudOrdersVocab.is_chief_owned(f["order"])
 
 
 static func _quiet(f: Dictionary) -> Array:
 	var band: Dictionary = f["band"]
 	return [{"text": HudFormat.band_name(band)},
-		{"text": J.LEADER_SENDS % JobModel.leader_says(band, "sends") if _led(f) else J.YOU_SEND,
+		{"text": J.LEADER_SENDS % JobModel.leader_says(band, "sends") if is_led(f) else J.YOU_SEND,
 		"sends": true}]
 
 
 static func _verbs(f: Dictionary) -> Array:
 	var band: Dictionary = f["band"]
 	var kind_id := String(f["kind"])
-	if not _led(f):
+	if not is_led(f):
 		return [{"word": J.LET_LEADER % HudOrdersVocab.who_lower(band), "tooltip": offer_words(band, kind_id),
 			"action": JobModel.action(J.OP_CLAIM)}]
 	# Only a material's order is released whole; food and fodder are released a place at a time.
@@ -66,7 +67,7 @@ static func offer_words(band: Dictionary, kind_id: String) -> String:
 ## The Work tab's own state of a led order, judged against the Stores goal as the tab does.
 ## `{text, tip, warn, full}`, `{}` for an order the player runs; `full` marks the refill's eta.
 static func state(f: Dictionary) -> Dictionary:
-	if not _led(f):
+	if not is_led(f):
 		return {}
 	var goaled := HudOrdersVocab.with_goal(f["band"], f["order"])
 	var said := HudOrdersVocab.state_of(goaled, f["item_names"])
@@ -93,7 +94,7 @@ static func state(f: Dictionary) -> Dictionary:
 
 static func _out_of_reach(f: Dictionary) -> bool:
 	var order: Dictionary = f["order"]
-	return _led(f) and String(order.get(HudOrdersVocab.LIMIT_KEY, HudOrdersVocab.LIMIT_NONE)) == HudOrdersVocab.LIMIT_HANDS \
+	return is_led(f) and String(order.get(HudOrdersVocab.LIMIT_KEY, HudOrdersVocab.LIMIT_NONE)) == HudOrdersVocab.LIMIT_HANDS \
 		and HudOrdersVocab.hands_out_of_reach(
 			HudOrdersVocab.hold_short(order) + HudOrdersVocab.refill_short(order),
 			int((f["band"] as Dictionary).get("working_age", 0)))
@@ -111,7 +112,7 @@ static func hands(gathered: Dictionary) -> int:
 
 ## The hands on the places the leader runs.
 static func led_hands(gathered: Dictionary) -> int:
-	if not _led(gathered["facts"]):
+	if not is_led(gathered["facts"]):
 		return 0
 	var sum := 0
 	for place: Dictionary in gathered["places"]:
@@ -135,7 +136,7 @@ static func _hands_column(gathered: Dictionary) -> Dictionary:
 		parts["wrap_note"] = true
 		parts["tooltip"] = said["tip"]
 	var out := JobModel.column("hands", J.HANDS, parts)
-	out["width"] = J.KIND_HANDS_WIDTH
+	out[LandVocab.FORM] = LandVocab.FORM_KIND_HANDS
 	return out
 
 
@@ -267,7 +268,7 @@ static func place_rows(gathered: Dictionary) -> Array:
 		out.append({"name": place["name"], "action": place["open"], "rung": place["rung"],
 			"hands": str(int(row.get("workers", 0))), "left": left,
 			"take": _source_take(HudOrdersVocab.product_of(row, kind_id)),
-			"aside": _place_aside(place, _led(f))})
+			"aside": _place_aside(place, is_led(f))})
 	return out
 
 
@@ -314,7 +315,7 @@ static func _sends_words(gathered: Dictionary) -> String:
 	var f: Dictionary = gathered["facts"]
 	var kind_id := String(f["kind"])
 	var crew := led_hands(gathered)
-	if not _led(f) or crew != hands(gathered):
+	if not is_led(f) or crew != hands(gathered):
 		return ""
 	var verb := HudOrdersVocab.who_verb(f["band"], "sends")
 	if HudOrdersVocab.is_turns_kind(kind_id):
@@ -329,7 +330,7 @@ static func sentences(gathered: Dictionary) -> Array:
 	var band: Dictionary = f["band"]
 	var order: Dictionary = f["order"]
 	var kind_id := String(f["kind"])
-	var led := _led(f)
+	var led := is_led(f)
 	var turns_kind := HudOrdersVocab.is_turns_kind(kind_id)
 	var draw := float(order.get("draw", 0.0))
 	var take := float(order.get("take", 0.0))
@@ -421,10 +422,10 @@ static func sentences(gathered: Dictionary) -> Array:
 		for place: Dictionary in gathered["places"]:
 			hide += HudOrdersVocab.product_of(place["row"], J.HIDE)
 			bone += HudOrdersVocab.product_of(place["row"], J.BONE)
-		var goods: Array = JobModel.bringing([[J.HIDE, hide], [J.BONE, bone]])
+		var goods: Array = JobModel.bringing([JobModel.good(J.HIDE, hide), JobModel.good(J.BONE, bone)])
 		if not goods.is_empty():
 			lines.append(JobModel.line(J.ALSO_BRINGS % J.AND.join(PackedStringArray(goods.map(
-				func(good: Array) -> String: return J.GOOD_PLUS % [good[0], float(good[1])])))))
+				func(one: Dictionary) -> String: return J.GOOD_PLUS % [one["id"], float(one["amount"])])))))
 	# A `falls` line has already said what is left after eating.
 	if turns_kind and not says_falls and not is_zero_approx(short_of):
 		lines.append(JobModel.line(HudOrdersVocab.AFTER_EATING_FORMAT % ("%+.2f" % short_of)))

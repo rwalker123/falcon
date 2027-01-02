@@ -401,7 +401,7 @@ func run(harness) -> void:
 	# outside any url. No sim state produces it (belief never decays and the site term is checked when a crew is
 	# put on), so the claim forces ONLY the model's crew on the REAL refused model and drives the real producer.
 	var refused: Dictionary = {}
-	for model in h._hud._drawercompose.tile_branch_models(h._hud._selection.tile_info()):
+	for model in h._hud._drawercompose.tile.tile_branch_models(h._hud._selection.tile_info()):
 		if String(model["branch"]) == BELIEF_BRANCH:
 			refused = model.duplicate()
 	var refused_ctx := DetailFormat.Context.new()

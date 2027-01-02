@@ -3204,7 +3204,7 @@ func _work_row_animal_loads(row: Dictionary, band: Dictionary, herd: Dictionary)
     if pack <= 0.0 or body <= 0.0:
         return HudWorkVocab.ROT_LOADS_UNKNOWN
     # A whole number of packs must not round up on the wire's float.
-    return ceili(body / pack * (1.0 - DrawerComposeController.ANIMAL_COUNT_EPSILON))
+    return ceili(body / pack * (1.0 - JobReadsHunt.ANIMAL_COUNT_EPSILON))
 
 ## One `⚠` line per short kit item the band cannot make now, in the sim's own words.
 func _add_cant_make_warns(warn_lines: Array, band: Dictionary, toe: Array) -> void:

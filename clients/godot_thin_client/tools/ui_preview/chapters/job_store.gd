@@ -158,7 +158,7 @@ func _publish(bands: Array, rows: Array, turn: int = 1) -> void:
 
 
 func _open(branch: String = Fx.GOODS_BRANCH) -> void:
-	h._hud._drawercompose.open_tile_job(h._hud._selection.tile_info(), branch)
+	h._hud._drawercompose.orders.open_tile_job(h._hud._selection.tile_info(), branch)
 	await h._settle()
 
 
@@ -554,7 +554,7 @@ func _monument_and_foreign() -> void:
 	h._assert_hud("another people's store is not read as standing: only a first build is offered (%s)" % str(_model().get("title", "")),
 		String(_model().get("title", "")) == "New storehouse" and _section(Job.S_GOODS).is_empty())
 	_set_catalog(true)
-	h._hud._drawercompose._page_who_band = ComposeState.NO_BAND_ENTITY
+	h._hud._drawercompose.tile.page_who_band = ComposeState.NO_BAND_ENTITY
 	var monument := {"tile_x": Fx.HOUSE_X, "tile_y": Fx.HOUSE_Y, "branch": Fx.BELIEF_BRANCH, "current_rung": "belief:monument",
 		"is_queued": false, "store_capacity": 0.0, "has_owner_tribe": false, "owner_tribe": 0, "open_to_people": false,
 		"turns_until_lost": -1, "own_people": true}
@@ -675,7 +675,7 @@ func _full_list() -> void:
 		{"good": "pitch", "value": 2}, {"good": target, "value": 1}]}))
 	_publish([band, _fx._neighbour()], [with_goal], 2)
 	_jobs().open_big()
-	h._hud._drawercompose.note_job_data()
+	h._hud._drawercompose.orders.note_job_data()
 	await h._settle()
 	await h._settle()
 	h._assert_hud("a snapshot does not re-sort the open list", _goods() == goods and _good_row(target)["face"] == "1")
@@ -694,10 +694,10 @@ func _full_list() -> void:
 
 func _first_builds() -> void:
 	var tribe: Dictionary = _fx._ashfell([], true, true)
-	h._hud._drawercompose._compose.reset_tile_source()
+	h._hud._compose.reset_tile_source()
 	await _stand([tribe, _fx._neighbour()], [])
 	# The tribe page's way in pins the tribe.
-	h._hud._drawercompose.open_tribe_tile_job(Fx.TRIBE_ID, Fx.HOUSE_X, Fx.HOUSE_Y, Fx.GOODS_BRANCH)
+	h._hud._drawercompose.orders.open_tribe_tile_job(Fx.TRIBE_ID, Fx.HOUSE_X, Fx.HOUSE_Y, Fx.GOODS_BRANCH)
 	await h._settle()
 	await h._save("new_store")
 	h._assert_hud("a bare hex opens `New storehouse` with `Build` (%s / %s)" % [_model().get("title", ""), str(_verbs())],
@@ -722,7 +722,7 @@ func _first_builds() -> void:
 	h._assert_hud("…and the job says building, with no second Build (%s / %s)" % [str(_quiet()), str(_verbs())],
 		_verbs().is_empty() and _quiet().size() == 2 and String(_quiet()[1]).begins_with("building"))
 	# A band: the no-limit crew line, then the explicit build.
-	h._hud._drawercompose._compose.reset_tile_source()
+	h._hud._compose.reset_tile_source()
 	await _stand([_fx._ashfell([]), _fx._neighbour()], [])
 	await _open()
 	var priced := String(_col("needs").get("figure", ""))
@@ -738,13 +738,13 @@ func _first_builds() -> void:
 	h._assert_hud("…and shows building (%s)" % str(_quiet()), _verbs().is_empty() and String(_quiet().back()).begins_with("building"))
 	# A snapshot with the store going up turns it into the standing job.
 	_publish([_own_crew(_fx._ashfell([])), _fx._neighbour()], [_raising()], 2)
-	h._hud._drawercompose.note_job_data()
+	h._hud._drawercompose.orders.note_job_data()
 	await h._settle()
 	await h._settle()
 	h._assert_hud("…and the next snapshot shows what is being built (%s)" % str(_model().get("title", "")),
 		String(_model().get("title", "")) == "Storehouse" and _quiet().has("building, 40%"))
 	# The ladder's own `Build` on bare ground is the same press.
-	h._hud._drawercompose._compose.reset_tile_source()
+	h._hud._compose.reset_tile_source()
 	await _stand([_fx._ashfell([]), _fx._neighbour()], [])
 	await _open_big()
 	# One rung and nothing else to build: the foot's `Build` is its press.
@@ -755,7 +755,7 @@ func _first_builds() -> void:
 	_lines_are(["assign_labor 0 %d tile %s %d %d 0" % [Fx.ASHFELL, Fx.GOODS_BRANCH, Fx.HOUSE_X, Fx.HOUSE_Y],
 		"build stow 0 %d %d" % [Fx.HOUSE_X, Fx.HOUSE_Y]], "…and it sends what the heading's Build sends")
 	# Another band picked on Who.
-	h._hud._drawercompose._compose.reset_tile_source()
+	h._hud._compose.reset_tile_source()
 	await _stand([_fx._ashfell([]), _fx._neighbour()], [])
 	await _open()
 	_pick_who("Thornhollow")
@@ -766,7 +766,7 @@ func _first_builds() -> void:
 	_lines_are(["assign_labor 0 %d tile %s %d %d 0" % [Fx.THORNHOLLOW, Fx.GOODS_BRANCH, Fx.HOUSE_X, Fx.HOUSE_Y],
 		"build stow 0 %d %d" % [Fx.HOUSE_X, Fx.HOUSE_Y]], "…and Build sends for it")
 	# Nobody old enough: dim, with the reason.
-	h._hud._drawercompose._compose.reset_tile_source()
+	h._hud._compose.reset_tile_source()
 	var young: Dictionary = _fx._ashfell([])
 	young["working_age"] = 0
 	young["idle_workers"] = 0
@@ -786,7 +786,7 @@ func _first_builds() -> void:
 # ---- the doors and the ways back ----------------------------------------------
 
 func _doors_and_ways_back() -> void:
-	h._hud._drawercompose._compose.reset_tile_source()
+	h._hud._compose.reset_tile_source()
 	var band: Dictionary = _fx._ashfell(_fx._refs())
 	await _stand([band, _fx._neighbour()], [])
 	h._hud.tile_detail.meta_clicked.emit(HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_TILE, Fx.FOOD_BRANCH))
@@ -825,7 +825,7 @@ func _doors_and_ways_back() -> void:
 	await _stand([band, _fx._neighbour()], [_fx._house()])
 	await _open()
 	_publish([band, _fx._neighbour()], [], 3)
-	h._hud._drawercompose.note_job_data()
+	h._hud._drawercompose.orders.note_job_data()
 	await h._settle()
 	await h._settle()
 	h._assert_hud("a store that is gone no longer reads as standing (%s)" % str(_model().get("title", "")),

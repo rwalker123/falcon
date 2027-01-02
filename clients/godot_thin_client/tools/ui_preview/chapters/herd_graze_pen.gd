@@ -779,7 +779,7 @@ func run(harness) -> void:
 	var pen_improve: Array = (h._hud._jobs.model()["columns"] as Array).filter(
 		func(column: Dictionary) -> bool: return String(column["id"]) == "improve")
 	h._assert_hud("a pen's Improve takes the narrow width, so it stays on the first page",
-		pen_improve.size() == 1 and float(pen_improve[0]["width"]) == float(JobVocab.PANEL_WIDTHS["improve"]))
+		pen_improve.size() == 1 and HudLandPanelVocab.column_width(pen_improve[0]) == float(HudLandPanelVocab.COLUMN_WIDTHS["improve"]))
 	var pen_view: BigView = h._hud._jobs.view
 	h._hud._jobs.open_big()
 	await h._settle()

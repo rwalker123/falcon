@@ -281,19 +281,6 @@ static func add_range_stepper(row: HBoxContainer, key: String, value_tiles: int,
         "stepped": func(amount: float) -> void: on_change.call(value_tiles + int(amount))})
     return value
 
-## **A STAFFED ROW'S CREW NUMBER** — the read-only stand-in for the stepper the row used to carry: the
-## sim's crew, in the stepper's value column so every row's number lines up. Faint at zero.
-static func build_crew_number(workers: int) -> Label:
-    var value := Label.new()
-    value.text = str(workers)
-    value.custom_minimum_size = Vector2(HudWorkVocab.CREW_NUMBER_WIDTH, 0)
-    value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    value.add_theme_color_override("font_color", HudStyle.INK if workers > 0 else HudStyle.INK_FAINT)
-    value.add_theme_font_size_override("font_size", HudWorkVocab.WORK_STEPPER_FONT_SIZE)
-    value.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    value.set_meta(HudWorkVocab.CREW_NUMBER_META, workers)
-    return value
-
 ## The three keys a `metric` may carry. **Named**, because producer and reader are different scripts
 ## and a typo in a `get` here is a silent fallback to the shared width — which is precisely the
 ## overflow the metric exists to prevent, reappearing with nothing to show it.

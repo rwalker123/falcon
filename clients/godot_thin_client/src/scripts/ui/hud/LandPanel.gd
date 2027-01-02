@@ -182,7 +182,7 @@ func forget_layout() -> void:
 func wanted_width(facts: Dictionary) -> float:
 	match String(facts.get(V.LAYOUT, "")):
 		V.LAYOUT_THINGS:
-			return LandPanelModel.things_wanted_width(String(facts.get("heading", "")),
+			return LandPanelPaging.things_wanted_width(String(facts.get("heading", "")),
 				facts.get("panel_quiet", []), facts.get(V.ITEMS, []))
 		V.LAYOUT_JOB:
 			_make_gauge()
@@ -708,7 +708,7 @@ func _set_columns(columns: Array, page: int, pages: int) -> void:
 	var pitch := minf(V.MAX_COLUMN_PITCH, room / maxf(float(columns.size()), 1.0))
 	var total := 0.0
 	for data: Dictionary in columns:
-		total += float(data.get("width", 0.0))
+		total += V.column_width(data)
 	var scale := minf(room / total, 1.0) if total > 0.0 else 0.0
 	var at := _text_left
 	while _columns.size() < columns.size():
@@ -722,8 +722,8 @@ func _set_columns(columns: Array, page: int, pages: int) -> void:
 		column.visible = index < columns.size()
 		if not column.visible:
 			continue
-		var own := float(columns[index].get("width", 0.0))
-		var step := maxf(own * scale, float(columns[index].get("min_width", 0.0))) if own > 0.0 else pitch
+		var own := V.column_width(columns[index])
+		var step := maxf(own * scale, V.column_min_width(columns[index])) if own > 0.0 else pitch
 		column.position = Vector2(at, V.COLUMN_TOP)
 		column.show_column(columns[index], step - V.COLUMN_GAP)
 		at += step

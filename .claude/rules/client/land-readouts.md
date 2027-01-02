@@ -155,7 +155,7 @@ paths:
   the rung card's crop step asks the same question when a rung is declared (`RungLadder.crop_choices` /
   `build_crop_step`).
   - **THE TWO FLAGS ARE SPECIES-GLOBAL** — "can this plant *ever* climb this rung"
-    (`DrawerComposeController._flora_entry_allows`), not "is this a good idea here". A plant that cannot
+    (`JobReadsForage._flora_entry_allows`), not "is this a good idea here". A plant that cannot
     be grown stays **visible and disabled with its reason**: that a tile carries Oak Mast you cannot farm
     is information about the LAND. **A legal-but-marginal crop is NEVER disabled.**
   - `_resolve_crop_selection` re-resolves the pick every render: the player's while it is still legal on
@@ -187,7 +187,7 @@ client's answers to *"can anyone work this ground?"*, and it exists because they
 | Surface | What it does on ground that is not a gathering site |
 |---|---|
 | `LandPanelController` | offers no gathering column |
-| `DrawerComposeController._forage_compose_available` | opens no gathering job |
+| `JobReadsForage.forage_compose_available` | opens no gathering job |
 | `SubjectDrawerController._tile_terrain_lines` | **states no `Foraging` row and no basket** (#464) |
 
 All three ask this one predicate.

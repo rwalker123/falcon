@@ -90,7 +90,7 @@ const STALE_AFTER_MSEC := 400
 ## `HudComposeVocab.FORECAST_FAILED_FORMAT`: every one of these is a CLIENT bug if it ever fires in
 ## normal play, so the token rides one honest failure line rather than earning a sentence for a state
 ## the UI is built to make unreachable. What `invalid_crew` earned instead is the clamp that stops the
-## client asking for it at all (`DrawerComposeController._crew_take_workers`).
+## client asking for it at all (`JobReads.crew_take_workers`).
 ##
 ## `QUERY_ERROR_TRANSPORT` says nothing about the question. A refused connect, the worker's read
 ## timeout, a decode error, a HUD standing up before `Main` has a command client — every one of them

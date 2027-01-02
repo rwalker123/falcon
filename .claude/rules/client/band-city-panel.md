@@ -1815,10 +1815,10 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
   that carries it. The good for food is `provisions`; the player reads `Food`. The sim's refusals return through
   the existing supply text path. `Main.format_supply_command` owns both new lines.
 - **Tile card.** A store that stands or is being built is ONE line keyed by its own name, `Storehouse: 50 / 200 ›` (`40%` while it
-  is built; the worker mark kept, the falling-in `⚠` kept; `DrawerComposeController.store_card_row`, which `tile_branch_models`
+  is built; the worker mark kept, the falling-in `⚠` kept; `JobReadsTile.store_card_row`, which `tile_branch_models`
   folds into the row's key and value), on one line at the card's normal width up to `400 / 400 ⚠`. With no store the row stays under
   the branch's name (`Goods stores: No store`). Pressing it opens the store's job. The owner, what it holds, who may use it, `Fetch` and the goals are on the job, not the card
-  (`SubjectDrawerController._append_tile_branch_rows` writes the `›` from `DrawerComposeController.has_store_page`). Another
+  (`SubjectDrawerController._append_tile_branch_rows` writes the `›` from `JobReadsTile.has_store_page`). Another
   people's store keeps its published line and is not read as standing (`HudStorageVocab.page_kind`: a store branch with no capacity and
   nothing queued is `PAGE_NONE`).
 - **The store's job** holds everything else about a store and the first build on a bare hex:

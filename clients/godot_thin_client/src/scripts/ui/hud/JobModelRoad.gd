@@ -5,6 +5,7 @@ extends RefCounted
 ## shape. `gathered`: `facts` (`road_facts`), `rows` (the ladder's rows), `ground`, `painting`.
 
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const LandVocab = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 
 
 static func road(gathered: Dictionary) -> Dictionary:
@@ -23,7 +24,7 @@ static func road(gathered: Dictionary) -> Dictionary:
 	return JobModel.plain({
 		"title": title_of(f["road"]), "quiet": _quiet(gathered), "verbs": _verbs(f), "columns": columns,
 		"sections": JobModel.written_columns(columns,
-			["hands", "condition"] + ([] if JobModelStore._has_choice(f) else ["keeper"])) + _sections(gathered),
+			["hands", "condition"] + ([] if JobModelStore.has_choice(f) else ["keeper"])) + _sections(gathered),
 	})
 
 
@@ -103,7 +104,7 @@ static func _improve_column(f: Dictionary, rows: Array) -> Dictionary:
 			parts["name_action"] = JobModel.row_action(row)
 		parts["tooltip"] = HudFormat.join_tooltip_lines(tips)
 		var out := JobModel.column("improve", J.IMPROVE, parts)
-		out["width"] = J.HERD_IMPROVE_WIDTH
+		out[LandVocab.FORM] = LandVocab.FORM_LADDER
 		return out
 	return JobModel.column("improve", J.IMPROVE, {"side": J.NO_NEXT})
 

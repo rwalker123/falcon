@@ -117,6 +117,8 @@ static func _walk(value: Variant, can: Dictionary) -> Variant:
 				continue
 			if key == "lines" and table[key] is Array:
 				table[key] = _lines(table[key], can)
+			elif key == "clauses":
+				table[key] = (table[key] as Array).map(func(clause: String) -> String: return line(clause, can))
 			elif table[key] is String:
 				if SAID_KEYS.has(key):
 					table[key] = _text(table[key], can)

@@ -30,12 +30,12 @@ static func herd(gathered: Dictionary) -> Dictionary:
 		var column: Dictionary = feed.duplicate()
 		column["name"] = J.FEED
 		column["align_foot"] = true
-		column["width"] = J.PANEL_WIDTHS.get("priority", 0.0)
+		column[V.FORM] = "priority"
 		columns.append(column)
 	var improve := JobModel.ladder_column(rows)
-	# A pen has a column more than a herd, and its ladder's names are short: narrow keeps it on page one.
+	# A pen has a column more than a herd, and its ladder's names are short: the plain improve column keeps it on page one.
 	if RungQuotes.is_enclosed(f["herd"], PREFIX):
-		improve["width"] = J.PANEL_WIDTHS["improve"]
+		improve[V.FORM] = "improve"
 		# The narrow column has no line for the price under the name and still its press: hover says it.
 		improve["tooltip"] = HudFormat.join_tooltip_lines([String(improve["side"]), String(improve["tooltip"])])
 		improve["side"] = ""
@@ -75,7 +75,7 @@ static func _answered(f: Dictionary) -> bool:
 static func _rows_of(gathered: Dictionary) -> Array:
 	if not _answered(gathered["facts"]):
 		return []
-	return (gathered["take"]["home"] as Dictionary).get(DrawerComposeController.YIELD_MODEL_ROWS, [])
+	return (gathered["take"]["home"] as Dictionary).get(JobReads.YIELD_MODEL_ROWS, [])
 
 
 static func _work_row(gathered: Dictionary) -> Dictionary:
@@ -90,7 +90,7 @@ static func _states_the_row(gathered: Dictionary) -> bool:
 		and bool(_work_row(gathered).get("has_yield", false))
 
 
-static func _has_answer(gathered: Dictionary) -> bool:
+static func has_answer(gathered: Dictionary) -> bool:
 	return _states_the_row(gathered) or _answered(gathered["facts"])
 
 
@@ -100,7 +100,7 @@ static func _forecast_none_home(gathered: Dictionary) -> bool:
 
 
 ## The goods brought, `[account, value]` in order, only those that bring something.
-static func _goods(gathered: Dictionary) -> Array:
+static func goods_of(gathered: Dictionary) -> Array:
 	var all: Array = []
 	if _states_the_row(gathered):
 		all = JobModel.row_goods(_work_row(gathered))
@@ -109,7 +109,7 @@ static func _goods(gathered: Dictionary) -> Array:
 	return JobModel.bringing(all)
 
 
-static func _no_goods_words(gathered: Dictionary) -> String:
+static func no_goods_words(gathered: Dictionary) -> String:
 	var f: Dictionary = gathered["facts"]
 	var away: bool = _states_the_row(gathered) and (bool(f["past_apron"]) or bool(f["leaves_kill"]))
 	return J.NONE_HOME if away or (not _states_the_row(gathered) and _forecast_none_home(gathered)) \
@@ -118,23 +118,23 @@ static func _no_goods_words(gathered: Dictionary) -> String:
 
 ## False once the forecast says the crew brings nothing home.
 static func _arrives(gathered: Dictionary) -> bool:
-	return not (_has_answer(gathered) and _goods(gathered).is_empty())
+	return not (has_answer(gathered) and goods_of(gathered).is_empty())
 
 
 ## The crew's main good: the food, else the first of what it brings.
 static func take_text(gathered: Dictionary) -> String:
-	if not _has_answer(gathered):
+	if not has_answer(gathered):
 		return ""
-	var goods := _goods(gathered)
-	return _no_goods_words(gathered) if goods.is_empty() else JobModel.main_good_words(goods)
+	var goods := goods_of(gathered)
+	return no_goods_words(gathered) if goods.is_empty() else JobModel.main_good_words(goods)
 
 
 ## Every good the crew brings, `+4.2 food, +0.6 hide`.
 static func goods_text(gathered: Dictionary) -> String:
-	if not _has_answer(gathered):
+	if not has_answer(gathered):
 		return ""
-	var goods := _goods(gathered)
-	return _no_goods_words(gathered) if goods.is_empty() else JobModel.goods_words(goods)
+	var goods := goods_of(gathered)
+	return no_goods_words(gathered) if goods.is_empty() else JobModel.goods_words(goods)
 
 
 static func _need_words(gathered: Dictionary) -> String:
@@ -228,17 +228,19 @@ static func _hands_column(gathered: Dictionary, facts_only: bool) -> Dictionary:
 			"muster_crew", 0))
 		if bool(f["is_working"]) and out > 0:
 			parts["count"] = out
+			parts["hands"] = out
 			parts["figure"] = str(out)
 		parts["side"] = _need_words(gathered)
 	else:
 		parts["count"] = JobModel.site_count(f, gathered["strip"])
+		parts["hands"] = parts["count"]
 		parts["figure"] = str(parts["count"])
 		parts["side"] = take_text(gathered)
 		if not facts_only:
 			parts["stepper"] = _max_stepper(f)
 	var panel := _panel_column(gathered, PANEL_WORKERS)
 	# A leader's note says who sends them, which the heading already does.
-	for key in ["tail", "tail_tone"] if facts_only else ["tail", "tail_tone", "note", "note_tone"]:
+	for key in ["tail", "tail_tone", "state"] if facts_only else ["tail", "tail_tone", "state", "note", "note_tone"]:
 		if panel.has(key):
 			parts[key] = panel[key]
 	return JobModel.column("hands", hands_name(f), parts)
@@ -367,7 +369,7 @@ static func _turns_section(gathered: Dictionary) -> Dictionary:
 		words = "%s %s" % [words, J.A_TURN]
 	if not JobModel.takes_something(takes):
 		var new_posting := not _states_the_row(gathered) and bool((gathered["take"]["home"] as Dictionary).get(
-			DrawerComposeController.YIELD_MODEL_HOME_RATE, false))
+			JobReads.YIELD_MODEL_HOME_RATE, false))
 		return {} if words == "" else {J.KIND: J.S_TURNS, J.SIDE: 0,
 			"title": J.ONCE_RUNNING if new_posting else J.NEXT_ONE, "sum": "", "values": [], "words": words}
 	var total := 0.0
@@ -398,9 +400,12 @@ static func _sections(gathered: Dictionary, rows: Array, kit: Dictionary, facts_
 		out.append(turns)
 	out.append({J.KIND: J.S_CREW, J.SIDE: 0, "title": hands_name(f),
 		"figure": "" if need else str(JobModel.site_count(f, gathered["strip"])),
+		"hands": V.NO_HANDS if need else JobModel.site_count(f, gathered["strip"]),
 		"take": _need_words(gathered) if need else take_text(gathered),
 		"words": HudComposeVocab.NEED_BLOCK_HINT_FORMAT % int(f["useful"]) if need \
 			else String(gathered["crew_words"]),
+		"clauses": [HudComposeVocab.NEED_BLOCK_HINT_FORMAT % int(f["useful"])] if need \
+			else gathered["crew_clauses"],
 		"priority": [] if facts_only or need else JobModel.priority_choices(f["priority"]),
 		"priority_word": "" if need else String(HudWorkVocab.WORK_PRIORITY_FACES.get(f["priority"], "")),
 		"stepper": {} if facts_only or need else _max_stepper(f)})
@@ -429,7 +434,7 @@ static func _party_section(gathered: Dictionary, facts_only: bool) -> Dictionary
 	var f: Dictionary = gathered["facts"]
 	var view: Dictionary = f["party_view"]
 	var leave: Dictionary = (gathered["take"]["home"] as Dictionary).get(
-		DrawerComposeController.YIELD_MODEL_LEAVE_KILL, {})
+		JobReads.YIELD_MODEL_LEAVE_KILL, {})
 	var lines: Array = []
 	if not view.is_empty() and not bool(f["leaves_kill"]):
 		var state := String(view.get("state", ""))
@@ -442,15 +447,15 @@ static func _party_section(gathered: Dictionary, facts_only: bool) -> Dictionary
 		elif bool(answer.get("posts_a_party", false)) and JobModel.distance_of(gathered, f["band"]) > 0:
 			lines.append(JobModel.line(JobModel.far_words(JobModel.distance_of(gathered, f["band"]), answer,
 				_arrives(gathered))))
-	if bool(leave.get(DrawerComposeController.LEAVE_KILL_ON, false)):
-		var text := String(leave.get(DrawerComposeController.LEAVE_KILL_LINE, ""))
+	if bool(leave.get(JobReads.LEAVE_KILL_ON, false)):
+		var text := String(leave.get(JobReads.LEAVE_KILL_LINE, ""))
 		if text != "":
 			lines.append(JobModel.line(text))
 	if lines.is_empty() and leave.is_empty():
 		return {}
 	var choices: Array = []
 	if not leave.is_empty():
-		var on := bool(leave.get(DrawerComposeController.LEAVE_KILL_ON, false))
+		var on := bool(leave.get(JobReads.LEAVE_KILL_ON, false))
 		for word_on: Array in [[J.CARRY_HOME, false], [J.LEAVE_IT, true]]:
 			choices.append({"word": word_on[0], "chosen": on == bool(word_on[1]), "enabled": not facts_only,
 				"tooltip": HudComposeVocab.LEAVE_KILL_TOOLTIP if bool(word_on[1]) else "",
@@ -477,13 +482,13 @@ static func _notes(gathered: Dictionary) -> Array:
 	if String(f["gear_short"]) != "":
 		lines.append(JobModel.line(String(f["gear_short"]), true).merged({"gear": true}))
 	if not need:
-		if bool(model.get(DrawerComposeController.YIELD_MODEL_OVERDRAW, false)):
+		if bool(model.get(JobReads.YIELD_MODEL_OVERDRAW, false)):
 			var over := JobModel.line(HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH)
 			over["tone"] = LookStyle.Tone.INK
 			lines.append(over)
 		# A managed herd's stock is not the forecast's to limit.
 		var limit := "" if bool(f["managed"]) \
-			else _limit_words(model.get(DrawerComposeController.YIELD_MODEL_LIMIT, {}))
+			else _limit_words(model.get(JobReads.YIELD_MODEL_LIMIT, {}))
 		if limit != "":
 			lines.append(JobModel.line(limit))
 		for row: Dictionary in _rows_of(gathered):
@@ -491,9 +496,9 @@ static func _notes(gathered: Dictionary) -> Array:
 				var account := String(row.get(SourceForecast.YIELD_ROW_ACCOUNT, ""))
 				lines.append(JobModel.settles(float(row[SourceForecast.YIELD_ROW_AFTER]),
 					JobModel.account_word(account)))
-		for note in home.get(DrawerComposeController.YIELD_MODEL_NOTES, []):
+		for note in home.get(JobReads.YIELD_MODEL_NOTES, []):
 			lines.append(JobModel.line(String(note)))
-		var rot := String(home.get(DrawerComposeController.YIELD_MODEL_ROT, ""))
+		var rot := String(home.get(JobReads.YIELD_MODEL_ROT, ""))
 		if rot != "":
 			lines.append(JobModel.line(rot, true))
 	var teaching: Dictionary = chart.get("teaching_note", {})
@@ -567,18 +572,18 @@ static func _names_another_cause(text: String) -> bool:
 static func _limit_words(limit: Dictionary) -> String:
 	if limit.is_empty():
 		return ""
-	var kind := String(limit.get(DrawerComposeController.LIMIT_KIND, ""))
+	var kind := String(limit.get(JobReadsHunt.LIMIT_KIND, ""))
 	if kind == "":
 		return String(limit["text"])
-	var animals := float(limit[DrawerComposeController.LIMIT_ANIMALS])
-	var quarry := String(limit[DrawerComposeController.LIMIT_QUARRY])
+	var animals := float(limit[JobReadsHunt.LIMIT_ANIMALS])
+	var quarry := String(limit[JobReadsHunt.LIMIT_QUARRY])
 	var tiny := animals < HudComposeVocab.HUNT_ANIMAL_RATE_MIN_SHOWN
 	var face := DetailFormat.animal_rate_face(animals)
-	if kind == DrawerComposeController.LIMIT_BY_CREW:
-		var noun := String(limit[DrawerComposeController.LIMIT_NOUN])
+	if kind == JobReadsHunt.LIMIT_BY_CREW:
+		var noun := String(limit[JobReadsHunt.LIMIT_NOUN])
 		if tiny:
 			return "" if animals <= 0.0 else J.LIMIT_ONE_EVERY % [noun, quarry, roundi(1.0 / animals)]
-		return J.LIMIT_CREW % [noun, face, quarry, String(limit[DrawerComposeController.LIMIT_SPREAD])]
+		return J.LIMIT_CREW % [noun, face, quarry, String(limit[JobReadsHunt.LIMIT_SPREAD])]
 	if tiny:
 		return ""
-	return (J.LIMIT_BREEDS if kind == DrawerComposeController.LIMIT_BY_GROWTH else J.LIMIT_ROOM) % [face, quarry]
+	return (J.LIMIT_BREEDS if kind == JobReadsHunt.LIMIT_BY_GROWTH else J.LIMIT_ROOM) % [face, quarry]

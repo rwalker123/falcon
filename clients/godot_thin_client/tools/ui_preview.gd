@@ -839,10 +839,10 @@ func _walk_job_figures() -> void:
 func _job_patch(tile_info: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET) -> BigView:
 	var priced := ForageFx.floorify(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 	ForecastFx.note_forage_tile(priced)
-	_hud._drawercompose.open_patch_job(priced)
+	_hud._drawercompose.orders.open_patch_job(priced)
 	if count != Spine.COMPOSE_COUNT_UNSET:
 		_hud._compose.set_forage_max(count)
-		_hud._drawercompose.open_patch_job(priced)
+		_hud._drawercompose.orders.open_patch_job(priced)
 	_hud._jobs.open_big()
 	return _hud._jobs.view
 
@@ -860,7 +860,7 @@ func _job_herd(herd: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET,
 	_guard_herd_fields(herd, "job_herd")
 	ForageFx.floorify(herd)
 	var herd_id := String(herd["id"])
-	_hud._drawercompose.open_herd_job(herd_id)
+	_hud._drawercompose.orders.open_herd_job(herd_id)
 	if count != Spine.COMPOSE_COUNT_UNSET or floor != ForageFx.COMPOSE_FLOOR_UNSET or improvement != "":
 		if count != Spine.COMPOSE_COUNT_UNSET:
 			_hud._compose.set_hunt_max(count)
@@ -868,7 +868,7 @@ func _job_herd(herd: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET,
 			_hud._compose.set_hunt_floor(floor)
 		if improvement != "":
 			_hud._compose.set_hunt_improvement(improvement)
-		_hud._drawercompose.open_herd_job(herd_id)
+		_hud._drawercompose.orders.open_herd_job(herd_id)
 	_hud._jobs.open_big()
 	return _hud._jobs.view
 

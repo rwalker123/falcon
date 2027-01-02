@@ -774,7 +774,7 @@ func run(harness) -> void:
 	h._hud.show_unit_selection(roster[1])
 	await h._settle()
 	h._show_tile(tile_info)
-	h._hud._drawercompose._compose.begin_tile_source("", -1)
+	h._hud._compose.begin_tile_source("", -1)
 	await _open_store_job(tile_info)
 	h._assert_hud("opened from a member's own panel the job defaults to that band (%s / %s / %s)" % [_job_who(), h._hud._jobs.subject_key(), str(h._hud._jobs.model().get("sections", []))],
 		_job_who() == "Greyfen")
@@ -980,7 +980,7 @@ func _road_build_button() -> Button:
 
 ## The store's job over the picked hex, its big view up.
 func _open_store_job(tile_info: Dictionary) -> void:
-	h._hud._drawercompose.open_tile_job(tile_info, TileBranches.STORES_BRANCH)
+	h._hud._drawercompose.orders.open_tile_job(tile_info, TileBranches.STORES_BRANCH)
 	await h._settle()
 	h._hud._jobs.open_big()
 	await h._settle()

@@ -1,6 +1,7 @@
 ---
 paths:
-  - "clients/godot_thin_client/src/scripts/ui/hud/{ComposeState,DrawerComposeController}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/{ComposeState,DrawerComposeController,JobSide,JobOrders}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/JobReads*.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/{HudBandLaborState,SourceForecast,FoodOutlookChart}.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/{hud_compose_vocab,hud_work_vocab}.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/RungGates.gd"
@@ -344,7 +345,7 @@ read the Max stepper and the sim's crew instead. Specifically, these are retired
   `_standing_row_cap`, `_composed_standing_row`): no control clamps a crew any more;
 - **the two crew-target pills** (`HudWidgets.build_crew_targets`): the crew that clears or holds the floor
   is what the sim staffs. The chart model still carries `crew_to_clear` / `crew_to_hold`
-  (`DrawerComposeController.chart_crew_target` reads them for the harness), because the verdict's reaching
+  (`JobReads.chart_crew_target` reads them for the harness), because the verdict's reaching
   crew and the forecast crew come from the same arithmetic;
 - **the floor-click autofill** (`arm_*_autofill` / `consume_*_autofill`): picking a floor moves no crew;
 - **the zero-crew submits**: a no-op button and `Unassign` at a composed zero. A source the band works
@@ -380,7 +381,7 @@ The tile card's other per-source counts use the same pair, each kind's builders 
 reads them: a herd's roster row (`SelectionCardController._herd_site_crew`, builders off the herd's
 `builders_staffed`, hover `3 hunting · 2 building`), a deposit working's door row
 (`SubjectDrawerController`, builders off the deposit's `builders_staffed`), and a tile improvement's door row
-(`DrawerComposeController.tile_branch_models`: `crew` is `site_crew`, `crew_words` the split in
+(`JobReadsTile.tile_branch_models`: `crew` is `site_crew`, `crew_words` the split in
 `TILE_CREW_NOUN`). A band improvement (a storage rack) and a road are not tile-card per-source counts and
 keep their own readouts.
 
@@ -406,7 +407,7 @@ keep their own readouts.
 - **A hunt's binding limit is a sentence** (`yields_at(...)[YIELD_MODEL_LIMIT]`, in `JobModelHunt`): the
   smallest of the take's limits, which the chart does not draw.
 
-**A press re-resolves its subject.** A send looks the herd up again (`DrawerComposeController._live_herd`,
+**A press re-resolves its subject.** A send looks the herd up again (`JobReadsHunt.live_herd`,
 and `_live_tile_info` for a hex): the dictionary a job was built from is a snapshot's copy, and an
 unchanged panel is patched in place rather than rebuilt.
 
@@ -425,7 +426,11 @@ wire rows, read with `BARE_FORECAST_PREFIX`; `tile_info`'s copy of the same fiel
 |--------|---------|
 | `ui/hud/HudBandLaborState.gd` | `RefCounted` state model (HUD decomposition Phase 0) — "the digested per-snapshot player world + optimistic overlay": `player_band`/`player_bands`/`panel_band`/`player_expeditions`, `world_herds`, grid scalars, `current_turn`, the `prev_band_sizes` losing-population diff, the `forage_patch_lookup`/`food_module_by_tile` lookups, and the `pending_labor` optimistic overlay. Ingest mutators (`set_turn`/`set_grid(width, height, wrap)`/`set_world_herds`/`set_panel_band`/`ingest_snapshot_bands`/`set_food_modules`/`set_forage_patches`) + the pending API (`record_pending_assign`/`record_pending_move`/`reconcile_pending`/`pending_assigns_for`/`pending_key`) + the moved-on derived readers `effective_worker_map`/`effective_idle`/`effective_forage_workers`/`effective_hunt_workers` (pure functions of `pending_labor` + a band) + the statics `as_schedule` and **`labor_assignments_of(band)`** (the public band-dict `labor_assignments` reader — `DetailFormat` + `AttentionController` reach it as `HudBandLaborState.labor_assignments_of`; it merged HudLayer's `_labor_assignments_of` static into the byte-identical private copy that already lived here, and its four internal callers now call it unqualified. The MapView-side `BandOverlayRenderer._labor_assignments_of_marker` deliberately stays a LOCAL copy — a renderer must not depend on the HUD's band-labor model). Also owns the **thin band-labor readers** every consumer reaches through `_band_labor.` — the roster pair `current_player_bands`/`player_band_by_entity`, the per-source lookups `forage_assignment_of`/`hunt_assignment_of` and their `workers_for_forage`/`workers_for_hunt`/`policy_for_hunt`/`policy_for_forage`/**`source_crew_pool_forage`/`source_crew_pool_hunt`** (the ONE pool both of a compose sheet's steppers draw on — it replaced the four per-activity `assignable_*` ceilings, which were each right about ONE command and wrong side by side on a sheet that edits both)/**`unstaffed_build_forage`/`unstaffed_build_hunt`** (a rung this faction has DECLARED and put nobody on, read off the CONFIRMED wire row alone — see `selection-card.md` → "A build DECLARED with nobody on it is a fourth state") — plus the DERIVED READS over its own tables that the `BandPanelController` shared-layer pass brought home: `find_world_herd` (8 call sites file-wide — herds MIGRATE, so this list, never an assignment's launch-time target, is the authority on where a hunted herd is), `food_module_icon` (+ its `FOOD_SITE_KIND_GAME_TRAIL` key), `effective_role_workers`/`workers_for_role` (the band-wide-role twins of `effective_forage_workers`/`workers_for_hunt`), and **`band_parties`/`band_party_workers`** — the pair that KILLED the band↔parties straddle, since the WORKFORCE header's `· N away` clause and the parties zone's row set now read one filter over `player_expeditions()` rather than the band zone calling into the parties zone. **`band_party_workers` feeds a HEADER CLAUSE, not a bar segment** — the sim removes a party's members from the parent cohort on launch, so its sum sits OUTSIDE the `working_age` the WORKFORCE segments partition (`band-city-panel.md` → "PARTIES ARE A HEADER CLAUSE"). Plus the canonical policy-rung consts `HUNT_POLICY_OPTIONS`/`FORAGE_POLICY_OPTIONS`/`DEFAULT_HUNT_POLICY` (the last aliases `SourceForecast`'s; `HudLayer` re-exports all three via `const X = HudBandLaborState.X`). Emits `changed(reason)`, consumed by nothing yet | **#871: `STAFFED_KINDS` / `STAFFED_KEYS` / `is_staffed_row`, the Max readers `effective_*_max`, and `has_*_row`** (see "STAFFED WORK ROWS" in `band-city-panel.md`).
 | `ui/hud/ComposeState.gd` | `RefCounted` state model: what the player is dialing but has not sent — the `forage_*`, `hunt_*`, `deposit_*` and `tile_*` groups (source key, Max, Priority, floor, crop and take species, kit, band and the band it was seeded from) and the pending band verb (`open_verb` / `clear_verb`, `targeting.md`). Mutators are named for the transition (`begin_*_source` + `seed_*`, `set_*`, `reset_*_source`, `clamp_*_max`, `resolve_forage_species`, `adopt_row`). Pure data, shared by reference with `BandPanelController` and `DrawerComposeController`; no `changed` signal. |
-| `ui/hud/DrawerComposeController.gd` | `RefCounted` controller: what a job reads (`herd_facts` / `patch_facts` / `deposit_facts` / `tile_facts` / `kind_facts`, the take curves, forecasts, gates and crop layer under them) and what its presses send (`herd_*` / `patch_*` / `deposit_*` / `tile_*` / `road_*`, the live re-senders `_send_*_assignment`, `_emit_work_priority`, `_emit_stop_labor`). Its signals are relayed by HudLayer. Injected callables: `_resolve_assign_band`, `_herd_label_for_id`, `_emit_assign_labor`, each through a typed adapter. |
+| `ui/hud/DrawerComposeController.gd` | Wiring only: builds the reads and `JobOrders` below, links them and hands them the late-set services. Callers go through its `reads` / `hunt` / `forage` / `deposit` / `road` / `tile` / `orders` |
+| `ui/hud/JobSide.gd` | The base of those: the injected services |
+| `ui/hud/JobReads.gd` | What every source's job reads alike: the bands to pick from, kit rows, crew curves, the chart's drag |
+| `ui/hud/JobReads{Hunt,Forage,Deposit,Road,Tile}.gd` | What one source's job reads: its facts, yields, floor hovers, standing facts, forecasts, gates and doors. No signals |
+| `ui/hud/JobOrders.gd` | What a job's presses send: every set, start, stop, claim, release, re-send and emit, and the signals `HudLayer` relays |
 | `ui/hud/RungGates.gd` | **All-`static`, stateless** shared RUNG-GATE layer — the one answer to "may this source climb its next rung, and if not, why not?". Extracted from `DrawerComposeController` (issue #412) when the compose sheet stopped being the only surface asking: the Band panel's WORK board marks a source that can climb, and the MAP marks it on the source's own marker — and a renderer must not depend on the HUD's compose controller. Shared-layers-BEFORE-controllers, the same measurement that produced `SourceForecast` and `HudWidgets`. Holds `forage_gates` / `hunt_gates` / `sow_site_refusal_reason` (moved VERBATIM, so the compose sheet's greying is unchanged), **`forage_gates_from_patch`** (the BARE-keyed twin for a raw wire patch — the RAW wire patch carries its keys BARE while the `tile_info` cross-ref `patch_`-prefixes every one of them, and this adapter is the ONE place that mapping is written down. **The prefixing is UNIFORM now (#442)** — `is_cultivated`/`cultivation_progress` were the last unprefixed strays on the cross-ref and are stamped `patch_`-prefixed like their siblings, so there is no longer a mixed convention to remember; reading a `tile_info` key without the prefix silently answers nothing (`hud_compose_vocab.gd` → `BARE_FORECAST_PREFIX` carries the long form)), and **`next_rung_ready`** — the READY test all three surfaces mark from — plus **`knowledge_gate_unmet`** (with its `RUNG_KNOWLEDGE_TRACKS` map: is THIS rung blocked on knowledge specifically? — the same `track < KNOWLEDGE_COMPLETE` test the gate builders make, asked on its own so the compose sheet can suppress that reason **structurally instead of by matching its words**; one caller, for the reason the "A KNOWLEDGE gate renders NO improvement control" section gives). **`leg_in_progress` is `rung_in_progress`'s sibling** — the same `{policy, glyph, progress}` RE-POINTED at the first published leg still owing work, for a declared build that names a DESTINATION and climbs every rung on the way (`band-city-panel.md` → "THE ROW'S PERCENTAGE IS THE LEG IN FLIGHT'S"). It takes the OTHER answer as a parameter rather than resolving the verb a second time (`SourceForecast.build_is_stalled`'s discipline), so the caller keeps the declared rung the entry's PRICE is quoted at; the Work board and the map badge both call it and a source with no legs falls straight through. **STATELESS IS THE INVARIANT**: the one impurity, faction knowledge, is threaded in as a `knowledge` PARAMETER (`FactionReadouts.faction_tracks(faction)`, the whole `{track: progress}` row `faction_knowledge` reads one key out of), never reached for. `next_rung_ready` requires all three of OFFERED (husbandry ceiling / `can_cultivate`-`can_sow` + willing ground), UNGATED (the gate functions answer nothing), and NOT-ALREADY-RUNNING (a patch mid-Cultivate is progress, not an opportunity), **highest rung first**. **That ordering is load-bearing on the PLANT web only** and its assertion needed care: `is_cultivated` retires Cultivate, so on a TENDED patch the two rungs are mutually exclusive and an ordering test there passes with the branches swapped (measured). `Sow` needs no prior patch, so a WILD patch on sowable ground is the one shape that clears both gates at once. On the animal web the rungs are always mutually exclusive — Tame retires at a full meter, Corral requires one — so ordering is genuinely not load-bearing there. `FactionReadouts.faction_knowledge` deliberately does NOT call `RungGates.track`: dependency DIRECTION outranks the one-definition rule for a `float(d.get(k, 0.0))` |
 | `ui/hud/RungLadder.gd` | **All-`static`, stateless** shared LADDER-TRACK layer (`docs/plan_standing_upkeep.md` §2.8) — the one answer to *"what does this source's branch hold, where does it stand on it, and how far may the player send it?"*. `RungGates` answers *may this source climb its NEXT rung*, which is the right question for a MARK; a declared build names a **destination** now and lays every rung between where the source stands and there, so the picker has to state the WHOLE branch and `next_rung_ready` structurally cannot. `track(kind, source, prefix, improvement, knowledge, band)` walks `SourceForecast.rung_branch_for_kind` bottom rung first and puts every rung in exactly one of six states — `banked` (already paid for, and it contributes NO figure: a previous improvement is a RECEIPT, NOT A DISCOUNT) · `standing` · `path` · `target` · `locked` · `open` — beside its own owing and its own chained date; `has_track` is the *is there anything to offer* test a caller asks before floating a card, and `build_track(rows, on_pick)` renders it, a **`Button` where the rung may be picked and a `Label` where it may not** (the improvement control's own shape-is-the-statement rule — a greyed button on a locked rung offers an act the sim refuses). ⛔ **IT RE-DERIVES NEITHER THE WORK NOR THE TURNS**: a leg's owing and its chained date are `SourceForecast.build_legs`' rows, read where the queued entry publishes them, and a rung NO entry covers has no leg — its owing is the per-rung `workCost − workDone` pair the wire publishes for exactly that pre-commit question (the same two numbers `forage::plant_build_legs` subtracts), and it states **no date at all**, a chain being computed against a crew this client cannot see. **STATELESS IS THE INVARIANT** — faction knowledge is a `knowledge` PARAMETER and the press handler a `Callable`, `RungGates`'s own treatment. Its two OUTRIGHT bars (`HudFloraVocab.GATE_REASON_SPECIES_NEVER_TAMED` / `_PENNED` / `GATE_REASON_CROP_CANNOT_CLIMB_FORMAT`) are the one place a rung `RungGates` WITHHOLDS is rendered instead: a mark promises the verb is available, a track says what the branch holds, and a rung silently missing from it reads as a shorter ladder. A rung barred from BELOW takes the blocking rung's own reason (`GATE_REASON_PATH_BLOCKED_FORMAT`), because a climb lays every leg and offering a destination whose path is refused is a job that queues and then blocks. **It owns the card's SECOND PAGE too** (§4.15) — `rung_commits_a_crop` (the plant/animal fork: `tame` and `corral` name no species and stay one click), `crop_choices` (one row per legally sowable plant, each stating what ITS OWN Sow would cost and what THIS rung would then pay it, with `Sim picks` last naming the plant it would resolve to) and `build_crop_step`. ⛔ **EVERY FIGURE ON A CROP ROW IS QUOTED AS PUBLISHED and none is derived from another**: the per-crop price is `FloraShareInfo.sowWorkCost` (carried onto the basket entry by `SourceForecast.flora_basket_entries` with its own presence key) while the patch's own Field-row price is `fieldWorkCost`, and a committed patch's published `share` is its REWEIGHTED one where the price is struck on the tile's basket — so the client re-derives neither the price from the share nor either price from the other. **An ABSENT `sowWorkCost` renders NO ROW**, that being the wire's "this plant cannot climb to a Field here" (the tile-specific legality the species-global `can_sow` ceiling cannot express, and the same predicate `default_species_for_rung` filters on) — which is also what keeps `Sim picks` naming the plant the sim would really settle on. The Field row states its price and **no reason**: the per-crop figures are the cause, made visible |
 | `ui/hud/RungQuotes.gd` | **All-`static`, stateless** reader of a patch's and a herd's generic `rung_quotes` (issue #175) -- one quote per rung above its branch root, in climb order -- and the stamp that joins each quote to the `ladder_rungs` catalog. See "RUNG QUOTES" below. |
@@ -541,7 +546,7 @@ composition.
 > with a dead-season patch that must still cap at `MAX_USEFUL_BARREN`.
 >
 > **A RUNTIME FLOOR ON THE COMMITTED CREW WAS TRIED HERE AND REVERTED**, and the reason is recorded
-> at `DrawerComposeController._forecast_worker_cap`: unticking a species chip narrows the stand the
+> at `JobReads.forecast_worker_cap`: unticking a species chip narrows the stand the
 > cap divides, so the useful crew genuinely falls, and a floored cap cannot follow the very edit the
 > player just made (`forage_take_chip_priced` catches it). The cap being RIGHT is what closes the
 > defect; the assertion is what keeps it right.
@@ -1242,7 +1247,7 @@ stepper's crew.
   `— all N keep it; M needed to gather` (`DEAL_ALL_KEEP_FORMAT`; M = the smallest curve crew whose
   take is a component, else `DEAL_ALL_KEEP_NONE_FORMAT` `— all N keep it`). Covers the forage curve (`next_rung_take`) and its hunt twin
   (`next_rung_animals_likely`); deposit curves publish no next-rung keeping and are left alone.
-  `DrawerComposeController._next_rung_keeping_note` builds it; `forage_crop.gd`'s
+  `JobReads.next_rung_keeping_note` builds it; `forage_crop.gd`'s
   `_assert_all_keepers_deal_note` pins it.
 - **While the curve is pending, refused, or has no row for the crew, the deal row is absent**, never
   a crew-blind fallback (`_curve_next_rung_row` answers `{}`). A crew of zero has no row, so a kept,
@@ -1412,7 +1417,7 @@ cap read *no workers are useful here* beside a positive *hold it after* the step
 reach. Telling a player to drop a crew they need next turn is the same arithmetically-defensible,
 practically-false answer the verdict line exists to remove. It is folded in **inside
 `max_useful_workers`**, not at the call sites, which is what keeps the two cap twins
-(`source_worker_cap_state`, `DrawerComposeController._forecast_worker_cap`) unable to gate
+(`source_worker_cap_state`, `JobReads.forecast_worker_cap`) unable to gate
 differently — the failure this file already records once, when a floor reached only the compose side.
 **A CORRALLED HERD is excluded (`hold_crew` answers 0), and a FIELD no longer is** — see "A Field is a
 stand like any other" above. `FORECAST_MANAGED_FLAG_KEYS` keys on `SOURCE_KIND_HERD` alone, the plant
@@ -1467,7 +1472,7 @@ crew* wherever it is computed.
 > The client's closed form answers a food row only where the wire is silent. The board row's note
 > (`source_yield_readout`), its `⚠ overstaffed` clause, the map's work overlay
 > (`BandOverlayRenderer.food_overstaffed_text` and its extract arm), the drawer's standing summary
-> (`DrawerComposeController._overstaff_note_ceiling`) and the Groundwork row all read it.
+> (`JobReads._overstaff_note_ceiling`) and the Groundwork row all read it.
 >
 > ⛔ **`workers_needed` IS THE `+`'s CEILING ON FORAGE ALONE.** On a hunt row and a working it is the
 > take the crew RAN, inverted — on a working clamped into `[1, crew]` — so it can never exceed the
@@ -1737,7 +1742,7 @@ Reported from play as two surfaces disagreeing about ONE source: the tile card's
 *"Sustainable +0.63/turn — overdrawing"* while the sheet three inches away read *"This crew can't draw
 it that low. It settles at 92%."*
 
-- **`DrawerComposeController._source_overdraws` is the client's whole part**, and it reads the
+- **`JobReads.source_overdraws` is the client's whole part**, and it reads the
   FACTION's standing row (`_standing_assignment`) — the same scan the drawer's standing summary makes
   — so a source worked by another of your bands answers with the crew that is actually on it rather
   than with the one the picker happens to name.
@@ -2004,7 +2009,7 @@ the composition (`JobController._forget_composed`).
 
 `KitRoster.repriced_source` hands the ordinary forecast a COPY of the wire's own terms with two
 substitutions, so every consumer downstream — the take, the waste, the crew targets, the chart —
-picks the kit up without knowing it exists. `DrawerComposeController._kit_priced_source` is the only
+picks the kit up without knowing it exists. `JobReads.kit_priced_source` is the only
 caller, and `_hunt_priced_herd` / `_forage_priced_patch` are the only two doors onto it.
 
 **THE PER-WORKER SUBSTITUTION IS TWO LOOPS, BECAUSE ONE ACCOUNT IS A VECTOR.**
@@ -2506,7 +2511,7 @@ a rule. Carry is a fact about the people and their gear; the fence does not ente
 - **Pinned on the seam that carries it** (`ui_preview`, `compose_rungs` →
   `_assert_a_pen_prices_on_the_hunters_carry`, the inverted
   `_assert_a_pen_prices_on_the_keepers_carry`): the same kit prices a herd and its corralled twin at
-  the **same** number through `DrawerComposeController._hunt_priced_herd`, and a **bare-handed** party
+  the **same** number through `JobReadsHunt.hunt_priced_herd`, and a **bare-handed** party
   comes in strictly under the reference at both — the liveness half, without which "the fence moves
   nothing" passes on a seam that has stopped repricing at all.
 
@@ -3041,7 +3046,7 @@ gatherers carry**, and what it costs is the hands standing on it. Deleted, not d
   quotient is honest now. **`workers_needed` fell 12 → 3 on the reference patch**, and that is the
   same retirement seen from the wire.
 - **`herd_crew_floor` and `useful_floor` went with them, on BOTH cap twins**
-  (`SourceForecast.source_worker_cap_state`, `DrawerComposeController._forecast_worker_cap`). They
+  (`SourceForecast.source_worker_cap_state`, `JobReads.forecast_worker_cap`). They
   raised the TAKE cap to a managed herd's `herdersNeeded`, because one crew both hunted the animals
   and held them — a cap sized on the take alone went dead below the count the sim asked for while the
   same row rendered the under-herded ⚠. **Those keepers are the MAINTAIN allocation now**, with their
@@ -4466,7 +4471,7 @@ A pen draws fodder without any, and a tamed herd draws it too, under the pen's r
 `herd-readouts.md`). So the compose sheet states the fodder account wherever the patch yields it:
 
 - **The fodder row is a live number on a wild meadow, a hay commitment and a grain commitment alike.**
-  `DrawerComposeController._forage_model_rows` composes the model's rows and joined sentence off
+  `JobReadsForage._forage_model_rows` composes the model's rows and joined sentence off
   `actual_fodder` with no refusal, and carries no lock reason.
 - **The floor presets quote the fodder ceiling** (`_forage_floor_takes`) and the `ONCE TENDED` deal line
   quotes the fodder a rung would pay (`_crop_payoff_terms`), both unconditionally.
@@ -4627,7 +4632,7 @@ be unticked, and an empty selection means the whole basket.
 `biomass`, `carrying_capacity` and the regrowth curve each scaled by `Σ share`, the three per-biomass
 accounts substituted, and `per_worker_yield` / `per_worker_material` re-composed off the throughput
 (the wire's are that throughput at the BASKET's rates, so they are multiplied out again rather than
-nudged). `DrawerComposeController._forage_take_source` is its one caller, and everything below it on
+nudged). `JobReadsForage.forage_take_source` is its one caller, and everything below it on
 the sheet that answers about the TAKE reads that dict through the code it already read the whole
 patch through:
 
@@ -5043,7 +5048,7 @@ of them is the attack item of any hunt kit, `clubs` belonging to the warrior kit
 hunt weapon named that way would print into the sentence exactly as the wire spells it, and
 `kit_item_label` is where a display form for it already lives.
 
-**The gate is `DrawerComposeController._forecast_worker_cap`'s alone, and every conjunct earns its
+**The gate is `JobReads.forecast_worker_cap`'s alone, and every conjunct earns its
 place** — `cap == armed_crew and armed_crew > CREW_TAKE_NO_ARMED_CREW and assignable > cap and
 weapon_item_id != ""`:
 
@@ -5244,7 +5249,7 @@ The committed row prints `netRateHome`, so past the apron `_with_home_rate` subs
 
 ### Leave the kill — the box on a far hunt at Everything
 
-`DrawerComposeController._leave_kill_offered` is the one predicate: the floor is Everything
+`JobReadsHunt._leave_kill_offered` is the one predicate: the floor is Everything
 (`SourceForecast.is_strip_floor`), the herd is past the picked band's apron and the move-camp box is not
 ticked. The box, the order and the readout all ask it, and a reply of `posts_a_party: false` also
 withholds the box. It sits under the numbers section's title; ticked, the box and ONE line take the
@@ -5293,7 +5298,7 @@ Kit row and the readout.
   - **A curve whose crew term is `0` asks nothing and reads an answered, EMPTY curve** (`STATE_READY`, no
     rows), on the hunt sheet as on the deposit and forage ones. It used to read `PENDING` forever, which
     sat the "Costing what this crew brings down..." line on a sheet that never put the question.
-  - **THE PREVIEW LINE** (`DrawerComposeController.staffing_line`,
+  - **THE PREVIEW LINE** (`JobReads.staffing_line`,
     `HudComposeVocab.staffing_preview_line`):
     `If you hunt here: 3 hunters - 2 from Harvest (x, y), 1 idle` (verb `hunt` /
     `gather` / `work`; the crew noun is the sheet's own). Each losing row is named as the list names it

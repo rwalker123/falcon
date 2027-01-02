@@ -14,7 +14,7 @@ const SMALLEST_TEXT := 18
 ## What `crew_target_count` answers when the open sheet drew no chart model at all. It is deliberately not
 ## `-1`: `SourceForecast.NO_CREW_ANSWER` is `-1` and rides the model of a chart that IS drawn - the source
 ## no crew reaches - so the two stay two readings.
-const CREW_TARGET_ABSENT := DrawerComposeController.CHART_TARGET_ABSENT
+const CREW_TARGET_ABSENT := JobReads.CHART_TARGET_ABSENT
 
 ## The chart model's two crew targets, by key. They are no longer pills (the sim staffs the crew from the
 ## floor, #871) but the arithmetic is the sheet's verdict and forecast, and these name it.
@@ -23,7 +23,7 @@ const TARGET_HOLD := "crew_to_hold"
 
 ## One of the open sheet's chart-model crew targets - `drawer` is `h._hud._drawercompose`.
 static func crew_target_count(drawer: DrawerComposeController, key: String) -> int:
-	return drawer.chart_crew_target(key)
+	return drawer.reads.chart_crew_target(key)
 
 ## The needle for the aside's teaching line — a lesson still being earned leads with the verb.
 const TEACHING_LESSON_NEEDLE := "Teaching"
@@ -315,7 +315,7 @@ static func work_party_rot(root: Node) -> Array:
 static func open_about(h) -> void:
 	if not h._hud._jobs.is_about():
 		var panel := h._hud._landpanel as LandPanelController
-		panel._on_action(panel.facts().get("heading_action", {}), null)
+		panel.on_action(panel.facts().get("heading_action", {}), null)
 	await h._settle()
 	await h._settle()
 
@@ -408,7 +408,7 @@ static func panel_column(h, id: String) -> Dictionary:
 	return {}
 
 static func press_panel(h, action: Dictionary) -> void:
-	(h._hud._landpanel as LandPanelController)._on_action(action, null)
+	(h._hud._landpanel as LandPanelController).on_action(action, null)
 
 ## The panel's band verb for `mission`, `{word, enabled, reason, action}`, `{}` where it offers none.
 static func panel_verb(h, mission: String) -> Dictionary:

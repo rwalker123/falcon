@@ -751,7 +751,7 @@ func _unstarted_stores(band: Dictionary) -> void:
 ## The store's job on the tile the card last showed: every line of the panel and the big view, left open
 ## for the caller to close.
 func _job_lines() -> String:
-	h._hud._drawercompose.open_tile_job(h._hud._selection.tile_info(), STORE_BRANCH)
+	h._hud._drawercompose.orders.open_tile_job(h._hud._selection.tile_info(), STORE_BRANCH)
 	await h._settle()
 	var parts: Array[String] = JobReadout.lines(h._hud._landpanel.view)
 	h._hud._jobs.open_big()

@@ -858,9 +858,9 @@ func run(harness) -> void:
 		# stock and would be re-authored every time the fixture moved — the pairing is not.
 		h._assert_hud("…and its `now → after` arrow agrees with its own chart (%s | reached turn %d)"
 				% [_note_text(),
-					int(h._hud._drawercompose._last_chart_model.get("reached_turn", -2))],
+					int(h._hud._drawercompose.reads.last_chart_model.get("reached_turn", -2))],
 			_states_settled()
-				== (int(h._hud._drawercompose._last_chart_model.get("reached_turn",
+				== (int(h._hud._drawercompose.reads.last_chart_model.get("reached_turn",
 					SourceForecast.PROJECTION_REACHED_NONE)) != SourceForecast.PROJECTION_REACHED_NONE))
 		await h._save("workings_floor_%s" % preset)
 	# ⛔ **THE TEACHING LINE IS PRICED AT THE PLAYER'S FLOOR, THROUGH THE SHARED `learn_multiplier`** —
@@ -1640,7 +1640,7 @@ func _crew_curve_states() -> void:
 		_close_job()
 		await h._settle()
 		h._hud.forecast_query().reset()
-		h._hud._jobs.open(h._hud._drawercompose.deposit_subject_key(wood))
+		h._hud._jobs.open(h._hud._drawercompose.deposit.deposit_subject_key(wood))
 		h._assert_hud(("…while the curve is in flight the sheet says it is costing the crew, and "
 				+ "states no take and no deal (%s | %s)")
 				% [_note_text(), _deal()],
@@ -1797,7 +1797,7 @@ func _assert_draw_reads_the_curve(wood: Dictionary, crew: int) -> void:
 		floor_value, bare_take)
 	var curve_reading := "%d/%.3f" % [int(curve_walk["reached_turn"]), float(curve_walk["settled_fraction"])]
 	var bare_reading := "%d/%.3f" % [int(bare_walk["reached_turn"]), float(bare_walk["settled_fraction"])]
-	var drawn: Dictionary = h._hud._drawercompose._last_chart_model
+	var drawn: Dictionary = h._hud._drawercompose.reads.last_chart_model
 	var drawn_reading := "%d/%.3f" % [int(drawn.get("reached_turn", -2)), float(drawn.get("settled_fraction", -1.0))]
 	h._assert_hud("precondition: the curve's %.2f and the bare %.2f draw different walks (%s | %s)"
 			% [curve_take, bare_take, curve_reading, bare_reading], curve_reading != bare_reading)
@@ -1850,7 +1850,7 @@ func _committed_line() -> String:
 
 ## Open `working`'s job over the selected hex, settled.
 func _open_job(working: Dictionary) -> void:
-	h._hud._jobs.open(h._hud._drawercompose.deposit_subject_key(working))
+	h._hud._jobs.open(h._hud._drawercompose.deposit.deposit_subject_key(working))
 	await h._settle()
 
 func _close_job() -> void:
@@ -2715,7 +2715,7 @@ func _forage_summary_text() -> String:
 ## The row key (the material's word) of the first working of `branch` on the card, `""` where the hex
 ## carries none.
 func _working_key(branch: String) -> String:
-	for working in h._hud._drawercompose._tile_workings_of_branch(h._hud._selection.tile_info(), branch):
+	for working in h._hud._drawercompose.deposit.tile_workings_of_branch(h._hud._selection.tile_info(), branch):
 		return HudDepositVocab.material_label(working)
 	return ""
 
@@ -2847,18 +2847,18 @@ func _assert_every_door_opens_its_sheet() -> void:
 	var shown: Dictionary = h._hud._selection.tile_info()
 	var wood_key: String = ""
 	var stone_key: String = ""
-	for working in dc._tile_workings(shown):
+	for working in dc.deposit.tile_workings(shown):
 		if HudDepositVocab.branch_of(working) == HudDepositVocab.BRANCH_FORESTRY:
-			wood_key = dc.deposit_subject_key(working)
+			wood_key = dc.deposit.deposit_subject_key(working)
 		else:
-			stone_key = dc.deposit_subject_key(working)
+			stone_key = dc.deposit.deposit_subject_key(working)
 	# FORAGING -> the forage sheet on this tile
 	h._assert_hud("the Foraging row is a door", DoorQ.is_door(h._hud, HudFloraVocab.FORAGING_KEY))
 	DoorQ.press(h._hud, HudFloraVocab.FORAGING_KEY)
 	await h._settle()
 	h._assert_hud("…and it opens the FORAGE job on this tile (%s)" % h._hud._jobs.subject_key(),
 		h._hud._jobs.is_open()
-			and h._hud._jobs.subject_key() == Job.PATCH_SUBJECT + dc.forage_subject_key(shown))
+			and h._hud._jobs.subject_key() == Job.PATCH_SUBJECT + dc.forage.forage_subject_key(shown))
 	_close_job()
 	await h._settle()
 	# WOOD and STONE -> their own working's sheet (the pair is the claim: one hex, two workings)
@@ -3001,10 +3001,10 @@ func _job_step_limit() -> void:
 ## The words a job makes out of a rate home and a staffing reply.
 func _job_words() -> void:
 	var take := func(value: float, state: String) -> String:
-		var home := {DrawerComposeController.YIELD_MODEL_ROWS: [{SourceForecast.YIELD_ROW_ACCOUNT: "stone",
-			SourceForecast.YIELD_ROW_VALUE: value}], DrawerComposeController.YIELD_MODEL_HOME_RATE: true}
+		var home := {JobReads.YIELD_MODEL_ROWS: [{SourceForecast.YIELD_ROW_ACCOUNT: "stone",
+			SourceForecast.YIELD_ROW_VALUE: value}], JobReads.YIELD_MODEL_HOME_RATE: true}
 		var view := {} if state == "" else {"state": state}
-		return String(JobModel._take_of({"home": home}, "stone", view)["text"])
+		return String(JobModel.take_of({"home": home}, "stone", view)["text"])
 	h._assert_hud("a rate home of nothing says so, a tiny one says under 0.1 (%s / %s)" % [
 			take.call(0.0, ""), take.call(0.001, "")],
 		take.call(0.0, "") == Job.NONE_HOME and take.call(0.001, "") == Job.UNDER_TAKE % "stone")
@@ -3138,13 +3138,13 @@ func _job_states() -> void:
 	var wood_key := jobs.subject_key()
 	h._assert_hud("a hex with two workings steps between them", model.has("heading_step"))
 	if model.has("heading_step"):
-		h._hud._landpanel._on_action(model["heading_step"]["next"], null)
+		h._hud._landpanel.on_action(model["heading_step"]["next"], null)
 		await h._settle()
 		h._assert_hud("…`›` opens the next thing's job (%s)" % _title(),
 			jobs.subject_key() != wood_key and _title() == STONE_MATERIAL_ID.capitalize())
 		await _job_frame("job_stone_new", false)
 		await _job_frame("job_stone_new_big", true)
-		h._hud._landpanel._on_action(model["heading_step"]["prev"], null)
+		h._hud._landpanel.on_action(model["heading_step"]["prev"], null)
 		await h._settle()
 	var wanted := [0]
 	var count := func() -> void: wanted[0] += 1

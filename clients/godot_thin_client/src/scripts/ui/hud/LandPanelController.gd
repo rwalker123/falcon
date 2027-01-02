@@ -82,7 +82,7 @@ func setup(parts: Dictionary) -> void:
 	view = LandPanel.new()
 	_hud.add_child(view)
 	_hud.move_child(view, (parts["layout_root"] as Node).get_index() + 1)
-	view.action_requested.connect(_on_action)
+	view.action_requested.connect(on_action)
 	view.closed.connect(close_panel)
 	view.work_groups_given.connect(_on_work_groups)
 	view.visible = false
@@ -294,7 +294,8 @@ func _place() -> void:
 	var panel := _layout.rect(ScreenLayout.PANEL)
 	view.place(panel, _layout.rect(ScreenLayout.PANEL_TEXT))
 	_layout.glass().set_pane(V.PANE, panel, _layout.panel_fades())
-	var built := LandPanelModel.build(_facts, view.column_limit(_layout.is_small()), _page, view.text_width())
+	var built := LandPanelPaging.paged(LandPanelModel.build(_facts), view.column_limit(_layout.is_small()),
+		_page, view.text_width())
 	built[V.SMALL] = _layout.is_small()
 	built[V.HELD_KEY] = _facts.get(V.HELD_KEY, [])
 	view.show_model(built)
@@ -380,7 +381,7 @@ func _live_herd(selected: Dictionary) -> Dictionary:
 func _herd_block(herd: Dictionary) -> String:
 	if not bool(herd.get("huntable", false)):
 		return V.HERD_NOT_HUNTED
-	if _dcc.job_seed_band().is_empty():
+	if _dcc.reads.job_seed_band().is_empty():
 		return V.HERD_NO_BAND
 	return ""
 
@@ -406,7 +407,7 @@ func _as_herd_thing(facts: Dictionary, names: Array) -> void:
 	var others := _name_items(names.filter(func(entry: Dictionary) -> bool:
 		return not bool(entry.get("lit", false))))
 	var word: String = V.HUNT
-	if _dcc.herd_is_managed(herd):
+	if _dcc.hunt.herd_is_managed(herd):
 		word = V.HERDERS
 	facts["verbs"] = [_verb(reason, {}, false), _verb(word, {}, false, reason)]
 	facts[V.LAYOUT] = V.LAYOUT_THINGS
@@ -517,14 +518,14 @@ func _bundle_buildings(items: Array) -> Array:
 func _idle_words(idle: int) -> String:
 	var words := V.IDLE_ONE if idle == 1 else V.IDLE_MANY
 	var tile := _selection.tile_info()
-	if _dcc.bands_near(int(tile.get("x", -1)), int(tile.get("y", -1))) < 2:
+	if _dcc.reads.bands_near(int(tile.get("x", -1)), int(tile.get("y", -1))) < 2:
 		return words
-	return V.IDLE_OF % [words, HudFormat.band_name(_dcc.job_seed_band())]
+	return V.IDLE_OF % [words, HudFormat.band_name(_dcc.reads.job_seed_band())]
 
 
 ## The idle hands of the band a job on this hex would open with.
 func _idle_hands() -> int:
-	var band := _dcc.job_seed_band()
+	var band := _dcc.reads.job_seed_band()
 	return _band_labor.people_idle(band) if not band.is_empty() else 0
 
 
@@ -585,12 +586,12 @@ func _herd_item(item: Dictionary, selected: Dictionary) -> void:
 	if crew > 0:
 		# Builders with nobody hunting are drawn as herders, and say what they do.
 		var building := _card.herd_site_hunters(herd) <= 0
-		item["art"] = HudObjectVocab.PERSON_HERD if building or _dcc.herd_is_managed(herd) \
+		item["art"] = HudObjectVocab.PERSON_HERD if building or _dcc.hunt.herd_is_managed(herd) \
 			else HudObjectVocab.PERSON_HUNT
 		item["figure"] = HudArmyVocab.grouped(crew)
 		item["side"] = V.BUILDING_WORD if building else V.AT_WORK
 		item["hover"] = V.TIP_CHANGE
-	elif _dcc.herd_compose_available(herd):
+	elif _dcc.hunt.herd_compose_available(herd):
 		item["hover"] = V.TIP_HUNT % species.to_lower()
 
 
@@ -858,7 +859,7 @@ func _job_rows(kind: String, x: int, y: int, herd_id: String, material: String,
 			assignment.get(SourceForecast.ASSIGNMENT_KIT_TOE_KEY, []) as Array, _item_names)
 		if out["kit_short"] == "" and not short.is_empty():
 			out["kit_short"] = HudOrdersVocab.kit_items_text(short)
-		out["wasted"] = out["wasted"] or _dcc.row_overstaffed(assignment, kind)
+		out["wasted"] = out["wasted"] or _dcc.reads.row_overstaffed(assignment, kind)
 		out["overdraws"] = out["overdraws"] or bool(assignment.get("overdraws", false))
 		if bool(assignment.get(HudOrdersVocab.ROW_CHIEF_OWNED_KEY, false)):
 			chief_owned = true
@@ -995,7 +996,7 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 			"figure": seen["figure"], "dim": true}
 		return seen
 	var crew := _card.forage_site_crew(tile)
-	var open := _dcc.forage_door_open(tile)
+	var open := _dcc.forage.forage_door_open(tile)
 	var rows := _job_rows(SourceForecast.LABOR_KIND_FORAGE, x, y, "", "", false)
 	var unstaffed := _band_labor.unstaffed_build_forage(x, y,
 		SourceForecast.build_crew_staffed(tile, FP))
@@ -1012,13 +1013,13 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 		building = V.BUILDING
 	elif note == "" and building == "" and builders > 0:
 		note = V.BUILDERS % builders
-	var facts := _dcc.forage_standing_facts(tile) if open else {}
+	var facts := _dcc.forage.forage_standing_facts(tile) if open else {}
 	var standing := "%s %s" % [_whole(float(tile.get("patch_biomass", 0.0))), V.OF % _whole(capacity)]
 	var tip_lines: Array[String] = [standing, String(facts.get("hover", "")), _card.forage_site_words(tile)]
 	var door := {}
 	if open:
 		door = {V.ACTION: V.ACT_DOOR, "meta": HudDisclosureVocab.door_meta(
-			HudDisclosureVocab.DOOR_KIND_FORAGE, _dcc.forage_subject_key(tile))}
+			HudDisclosureVocab.DOOR_KIND_FORAGE, _dcc.forage.forage_subject_key(tile))}
 	var rung := RungQuotes.held(tile, FP)
 	var made := _with_phase(LandPanelModel.job_column({"id": "forage", "name": name,
 		"thing": V.THING_PATCH if rung.is_empty() else RungQuotes.name_of(rung).to_lower(),
@@ -1120,7 +1121,7 @@ func _deposit_column(working: Dictionary, remembered: bool) -> Dictionary:
 			"figure": seen["figure"], "dim": true}
 		return seen
 	var crew := _drawer.deposit_crew(working)
-	var open := _dcc.deposit_door_open(working)
+	var open := _dcc.deposit.deposit_door_open(working)
 	var rows := _job_rows(HudConst.LABOR_KIND_EXTRACT, tile.x, tile.y, "", material,
 		not HudDepositVocab.renews(working))
 	var stock := HudDepositVocab.stock_of(working)
@@ -1135,14 +1136,14 @@ func _deposit_column(working: Dictionary, remembered: bool) -> Dictionary:
 		note = HudDepositVocab.deposit_payoff_clause(
 			HudDepositVocab.ladder_entry_of(ladder, HudDepositVocab.rung_of(working)),
 			HudDepositVocab.branch_floor_entry(ladder, HudDepositVocab.branch_of(working)))
-	var facts := _dcc.deposit_standing_facts(working) if open else {}
+	var facts := _dcc.deposit.deposit_standing_facts(working) if open else {}
 	var tip_lines: Array[String] = [HudDepositVocab.deposit_stock_clause(working),
 		"" if HudDepositVocab.is_unopened(working) else HudDepositVocab.deposit_card_tooltip(working),
 		String(facts.get("hover", ""))]
 	var door := {}
 	if open:
 		door = {V.ACTION: V.ACT_DOOR, "meta": HudDisclosureVocab.door_meta(
-			HudDisclosureVocab.DOOR_KIND_DEPOSIT, _dcc.deposit_subject_key(working))}
+			HudDisclosureVocab.DOOR_KIND_DEPOSIT, _dcc.deposit.deposit_subject_key(working))}
 	var made := LandPanelModel.job_column({"id": id, "name": name, "crew": crew, "amount": _whole(stock),
 		"thing": LandPanelModel.lower_first(name),
 		"amount_side": amount_side,
@@ -1155,7 +1156,7 @@ func _deposit_column(working: Dictionary, remembered: bool) -> Dictionary:
 	var wood := material == V.MATERIAL_WOOD
 	var art := HudObjectVocab.deposit(material)
 	var raised := _raising(RungLadder.deposit_track(working, ladder, _knowledge(), _labels(),
-		HudTileVocab.CREW_DEFAULT, SourceForecast.build_crew_staffed(working, P) > 0, _dcc.assign_band()))
+		HudTileVocab.CREW_DEFAULT, SourceForecast.build_crew_staffed(working, P) > 0, _dcc.reads.assign_band()))
 	if not raised.is_empty():
 		called = LandPanelModel.sentence_case(String(raised.get(RungLadder.ROW_NAME_KEY, "")))
 		art = HudObjectVocab.rung_of_verb(String(raised.get(RungLadder.ROW_IMPROVEMENT_KEY, "")))
@@ -1210,7 +1211,7 @@ func _sort_buildings(tile: Dictionary) -> Dictionary:
 	var refused: Array = []
 	var x := int(tile.get("x", -1))
 	var y := int(tile.get("y", -1))
-	for model: Dictionary in _dcc.tile_branch_models(tile):
+	for model: Dictionary in _dcc.tile.tile_branch_models(tile):
 		var branch := String(model["branch"])
 		var sacred := String(model["row_key"]) == DetailFormat.SACRED_GROUND_ROW
 		var crew := int(model["crew"])
@@ -1223,7 +1224,7 @@ func _sort_buildings(tile: Dictionary) -> Dictionary:
 		# Nothing built and nobody on it: something to build, where the hex takes one today.
 		if improvement.is_empty() and crew <= 0:
 			var refusal: Dictionary = model["refusal"]
-			var choice := {"id": branch, "subject": DrawerComposeController.tile_job_subject(x, y, branch),
+			var choice := {"id": branch, "subject": JobReadsTile.tile_job_subject(x, y, branch),
 				"art": _choice_art(branch, String(model["verb"])),
 				"name": String(model["build_name"]), "refused": "",
 				"blocker": "", "why": ""}
@@ -1279,8 +1280,8 @@ func _sort_buildings(tile: Dictionary) -> Dictionary:
 			"hover": V.TIP_CHANGE if crew > 0 else V.TIP_LOOK_AFTER % name.to_lower(), "dim": raising}
 		_mark_alert(item, column)
 		column["thing"] = item
-		if not door.is_empty() and _dcc.has_store_page(x, y, branch):
-			standing.append({"id": branch, "subject": DrawerComposeController.tile_job_subject(x, y, branch), "name": name, "art": art, "crew": crew,
+		if not door.is_empty() and _dcc.tile.has_store_page(x, y, branch):
+			standing.append({"id": branch, "subject": JobReadsTile.tile_job_subject(x, y, branch), "name": name, "art": art, "crew": crew,
 				"warn": String(item.get("warn", "")), "danger": bool(item.get("danger", false)),
 				"amount": held_line, "dim": raising,
 				"unbuilt": HudStorageVocab.is_unbuilt(improvement, catalog)})
@@ -1304,7 +1305,7 @@ func _sacred_column(tile: Dictionary) -> Dictionary:
 	var bands := _band_labor.current_player_bands()
 	var door := {}
 	var crew := 0
-	for model: Dictionary in _dcc.tile_branch_models(tile):
+	for model: Dictionary in _dcc.tile.tile_branch_models(tile):
 		if String(model["row_key"]) == DetailFormat.SACRED_GROUND_ROW:
 			crew = int(model["crew"])
 			if bool(model["door"]):
@@ -1450,7 +1451,7 @@ func _on_work_groups(data: Dictionary) -> void:
 ## A group's press opens its job panel where it has one, else holds its light on the map.
 func _press_kind(kind: String) -> void:
 	var band := int(_selection.unit().get("entity", -1))
-	if jobs != null and not _dcc.kind_facts("%s%d:%s" % [HudJobVocabRef.KIND_SUBJECT, band, kind]).is_empty():
+	if jobs != null and not _dcc.reads.kind_facts("%s%d:%s" % [HudJobVocabRef.KIND_SUBJECT, band, kind]).is_empty():
 		jobs.open_kind(band, kind)
 	else:
 		view.work_kind_pinned.emit(kind)
@@ -1697,9 +1698,9 @@ func _herd_facts(selected: Dictionary) -> Dictionary:
 		columns.append(next)
 	var verbs: Array = []
 	# A worked herd is opened by its workers' name, so the heading line does not say it twice.
-	if _dcc.herd_compose_available(herd) and workers.is_empty():
+	if _dcc.hunt.herd_compose_available(herd) and workers.is_empty():
 		var word: String = V.HUNT
-		if _dcc.herd_is_managed(herd):
+		if _dcc.hunt.herd_is_managed(herd):
 			word = V.SEND_HERDERS if starving else V.HERDERS
 		verbs.append(_verb(word,
 			{V.ACTION: V.ACT_HERD, "herd": herd_id}))
@@ -1723,7 +1724,7 @@ func _herd_workers(herd: Dictionary, herd_id: String, crew: int, rows: Dictionar
 	var needed := int(herd.get("herders_needed", 0))
 	# The standing summary: too many hunters, a take past the regrowth, an upkeep good short.
 	var lines: Array[String] = [_card.herd_site_words(herd),
-		String(_dcc.herd_standing_facts(herd_id).get("hover", ""))]
+		String(_dcc.hunt.herd_standing_facts(herd_id).get("hover", ""))]
 	var note := String(rows["chief"])
 	if needed > 0:
 		var needs := V.NEEDS_KEEPERS % needed
@@ -1731,13 +1732,13 @@ func _herd_workers(herd: Dictionary, herd_id: String, crew: int, rows: Dictionar
 		if note == "":
 			note = needs
 	var door := {}
-	if _dcc.herd_compose_available(herd):
+	if _dcc.hunt.herd_compose_available(herd):
 		door = {V.ACTION: V.ACT_HERD, "herd": herd_id}
 	var drift := _drift_words(herd)
 	if drift != "":
 		lines.append(drift)
 	var job := {"id": "workers",
-		"name": HudComposeVocab.HERD_CREW_LABEL if _dcc.herd_is_managed(herd) else HudComposeVocab.HUNT_CREW_LABEL,
+		"name": HudComposeVocab.HERD_CREW_LABEL if _dcc.hunt.herd_is_managed(herd) else HudComposeVocab.HUNT_CREW_LABEL,
 		"crew": crew, "held": held, "kit_short": rows["kit_short"], "note": note, "name_action": door,
 		"warn": _warn_word(herd, P, rows, SourceForecast.SOURCE_KIND_HERD),
 		"stepper": rows["stepper"], "tooltip": HudFormat.join_tooltip_lines(lines),
@@ -1746,12 +1747,14 @@ func _herd_workers(herd: Dictionary, herd_id: String, crew: int, rows: Dictionar
 	# Builders with nobody hunting: the figure is theirs, and says so.
 	if crew > 0 and _card.herd_site_hunters(herd) <= 0:
 		job["stock"] = V.CREW_BUILDING
+		job["state"] = V.STATE_BUILDING
 	if bool(by_need["need"]):
 		# The sheet's own words for a need row: how many are out, or that it hunts when needed.
 		var out := int(by_need["out"])
 		job["has_crew"] = crew + out > 0
 		job["crew"] = crew + out
 		job["stock"] = V.NEED_OUT if out > 0 else V.NEED_WAITING
+		job["state"] = V.STATE_NONE
 	return LandPanelModel.job_column(job)
 
 
@@ -1839,7 +1842,7 @@ func _herd_next(herd: Dictionary) -> Dictionary:
 
 # ---- presses ------------------------------------------------------------------
 
-func _on_action(action: Dictionary, source: Control) -> void:
+func on_action(action: Dictionary, source: Control) -> void:
 	if String(action.get(V.ACTION, "")) == V.ACT_JOB:
 		jobs.on_action(action, source)
 		return
@@ -1858,11 +1861,11 @@ func _on_action(action: Dictionary, source: Control) -> void:
 		V.ACT_BUILDINGS:
 			jobs.open_buildings(String(action["side"]))
 		V.ACT_DOOR:
-			_dcc.open_door(String(action["meta"]))
+			_dcc.orders.open_door(String(action["meta"]))
 		V.ACT_ROAD:
-			_dcc.open_road_job(_selection.tile_info(), int(action["index"]))
+			_dcc.orders.open_road_job(_selection.tile_info(), int(action["index"]))
 		V.ACT_HERD:
-			_dcc.open_herd_job(String(action["herd"]))
+			_dcc.orders.open_herd_job(String(action["herd"]))
 		V.ACT_KIND:
 			_press_kind(String(action["kind"]))
 		V.ACT_VERB:

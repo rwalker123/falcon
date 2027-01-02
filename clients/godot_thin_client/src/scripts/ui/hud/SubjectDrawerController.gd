@@ -192,7 +192,7 @@ func render_subject_drawer(from_selection: bool = false) -> void:
     # (`reapply_selection` → here, every turn), and it must NOT close the sheet — closing would make
     # it unusable under autoplay (§15). A SELECTION change has already closed the sheet by the time it
     # reaches here, so this is a no-op there.
-    _drawercompose.note_job_data()
+    _drawercompose.orders.note_job_data()
     fit_subject_drawer()
 
 ## An army takes no form, so the card draws nothing for it: the bottom panel and the big view say it all.
@@ -240,7 +240,7 @@ func about_lines(ctx: DetailFormat.Context) -> Dictionary:
         HudSelectionState.SUBJECT_HERD:
             lines = _herd_lines(ctx)
             # The heading's `Hunt` already says it can only be hunted.
-            if _drawercompose.herd_compose_available(_selection.herd()):
+            if _drawercompose.hunt.herd_compose_available(_selection.herd()):
                 var hints := [DetailFormat.HUSBANDRY_WILD_HINT, DetailFormat.HUSBANDRY_WILD_PREDATOR_HINT]
                 lines.assign(lines.filter(func(line: String) -> bool: return not hints.has(line)))
         HudSelectionState.SUBJECT_UNIT:
@@ -327,7 +327,7 @@ func _render_land_drawer() -> void:
 ## ⛔ **THE LAND CARD'S DOORS** — the rows that open a sheet (`DetailFormat.Context.door_metas`).
 ##
 ## The producer (`_tile_terrain_lines`) says which lines are doors; this half renders them with the hover
-## and selected washes, answers a click by opening the sheet (`DrawerComposeController.open_door`) and a
+## and selected washes, answers a click by opening the sheet (`JobOrders.open_door`) and a
 ## hover by showing the row's sentence. The lines and context of the last render are held so a hover or a
 ## sheet opening/closing re-renders the MARKUP only -- no line is recomposed.
 func _wire_doors() -> void:
@@ -544,7 +544,7 @@ func _on_door_clicked(meta: Variant) -> void:
     var payload := String(meta)
     if not payload.begins_with(HudDisclosureVocab.DOOR_META_PREFIX):
         return
-    _drawercompose.open_door(payload)
+    _drawercompose.orders.open_door(payload)
 
 func _on_door_hover_started(meta: Variant) -> void:
     var payload := String(meta)
@@ -814,14 +814,14 @@ func _deposit_words(working: Dictionary) -> String:
         HudDepositVocab.crew_noun(HudDepositVocab.branch_of(live)))
 
 ## **THE TILE-SOURCED BRANCHES' ROWS** (belief's monument, food stores' pit, ...). Nothing names a branch:
-## each offered branch (`DrawerComposeController.tile_branch_models`) is stated by the row the catalog
+## each offered branch (`JobReadsTile.tile_branch_models`) is stated by the row the catalog
 ## says (`HudTileVocab.readout_row_key`) -- the `Sacred site` row where the branch's site term is
 ## belief, else a row keyed by the branch's display name and valued by the rung the tile stands at. The
 ## crew rides `Context.door_crews` and is drawn as the workers mark plus its count. The row is the door to the crew sheet where the branch can be worked
 ## here; where the site term refuses it stays a readout and the refusal is its hover.
 func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
         ctx: DetailFormat.Context, segs: Array) -> void:
-    var models := _drawercompose.tile_branch_models(tile_info)
+    var models := _drawercompose.tile.tile_branch_models(tile_info)
     var bands: Array = _band_labor.current_player_bands() if _band_labor != null else []
     var sacred := DetailFormat.sacred_ground_line(tile_info, bands)
     if sacred != "":
@@ -886,7 +886,7 @@ func _own_store_at(tile_info: Dictionary, branch: String) -> Dictionary:
         int(tile_info.get("x", -1)), int(tile_info.get("y", -1)), branch)
     if improvement.is_empty() or HudWorkVocab.stored_line(improvement) == "":
         return {}
-    if not _drawercompose.store_is_ours(improvement):
+    if not _drawercompose.tile.store_is_ours(improvement):
         return {}
     var owner_name := ""
     var shelf_life := HudWorkVocab.STORE_NO_SHELF_LIFE
@@ -1103,15 +1103,15 @@ func _tile_terrain_lines(tile_info: Dictionary,
             # that button's standing summary now rides the row: its `⚠` on the crew clause, every line of it
             # on the row's hover.
             var deposit_start := lines.size()
-            var working_door := _drawercompose.deposit_door_open(working)
-            var working_facts: Dictionary = _drawercompose.deposit_standing_facts(working) \
+            var working_door := _drawercompose.deposit.deposit_door_open(working)
+            var working_facts: Dictionary = _drawercompose.deposit.deposit_standing_facts(working) \
                 if working_door else {}
             var cutters := _cutters_on_working(working)
             var cutting_builders := SourceForecast.build_crew_staffed(working,
                 SourceForecast.BARE_SOURCE_PREFIX)
             if ctx != null and working_door:
                 ctx.door_metas[lines.size()] = HudDisclosureVocab.door_meta(
-                    HudDisclosureVocab.DOOR_KIND_DEPOSIT, _drawercompose.deposit_subject_key(working))
+                    HudDisclosureVocab.DOOR_KIND_DEPOSIT, _drawercompose.deposit.deposit_subject_key(working))
             # The count is the working's whole crew whether or not the row is a door (see the forage row), and the
             # entry is registered even at a crew of nothing so a late `update_deposits` / band roster can fill it.
             var working_words := _deposit_words(working)
@@ -1121,7 +1121,7 @@ func _tile_terrain_lines(tile_info: Dictionary,
                         else HudWorkVocab.site_crew(cutters, cutting_builders),
                     bool(working_facts.get("warn", false)))
                 mark["recount"] = func() -> int: return _deposit_crew(working)
-                mark["word"] = _drawercompose.standing_take_word(HudConst.LABOR_KIND_EXTRACT,
+                mark["word"] = _drawercompose.reads.standing_take_word(HudConst.LABOR_KIND_EXTRACT,
                     HudDepositVocab.tile_of(working).x, HudDepositVocab.tile_of(working).y,
                     HudDepositVocab.material_of(working), working)
                 mark["hover_key"] = HudDepositVocab.material_label(working)
@@ -1217,9 +1217,9 @@ func _tile_terrain_lines(tile_info: Dictionary,
         # **THE FORAGING ROW IS THE DOOR TO THE FORAGE SHEET** where the retired `Assign harvesters ▸`
         # would have shown, carrying that button's second line: the hex's crew (with the `⚠` of an over-take) rides
         # `Context.door_crews` and is drawn as the workers mark plus count; the summary's lines are the hover.
-        var forage_door := _drawercompose.forage_door_open(tile_info)
+        var forage_door := _drawercompose.forage.forage_door_open(tile_info)
         food_door = forage_door
-        var forage_facts: Dictionary = _drawercompose.forage_standing_facts(tile_info) \
+        var forage_facts: Dictionary = _drawercompose.forage.forage_standing_facts(tile_info) \
             if forage_door else {}
         # **THE COUNT IS THE SITE'S WHOLE CREW WHETHER OR NOT THE ROW IS A DOOR**: a band that works the site
         # at all (harvesters on the road, walking home, or none with builders present) has a crew to state,
@@ -1227,14 +1227,14 @@ func _tile_terrain_lines(tile_info: Dictionary,
         var forage_crew := _crew_on_forage(tile_info)
         if ctx != null and forage_door:
             ctx.door_metas[lines.size()] = HudDisclosureVocab.door_meta(
-                HudDisclosureVocab.DOOR_KIND_FORAGE, _drawercompose.forage_subject_key(tile_info))
+                HudDisclosureVocab.DOOR_KIND_FORAGE, _drawercompose.forage.forage_subject_key(tile_info))
         # Registered even at a crew of nothing (a crew-0 entry draws no mark): the entry carries the `recount`
         # that `refresh_land_crew` uses when the bands and patches land under an already-showing card.
         var forage_words := _forage_words(tile_info)
         if ctx != null:
             ctx.door_crews[lines.size()] = {
                 "crew": forage_crew, "warn": bool(forage_facts.get("warn", false)),
-                "word": _drawercompose.standing_take_word(SourceForecast.LABOR_KIND_FORAGE,
+                "word": _drawercompose.reads.standing_take_word(SourceForecast.LABOR_KIND_FORAGE,
                     int(tile_info.get("x", -1)), int(tile_info.get("y", -1)), ""),
                 "recount": func() -> int: return _crew_on_forage(tile_info),
                 "hover_key": HudFloraVocab.FORAGING_KEY, "words": forage_words,
@@ -1549,7 +1549,7 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
     elif not _selection.herd().is_empty():
         lines = _herd_lines(ctx)
     # The panel's `Hunt` already says it can only be hunted.
-    if is_herd and _drawercompose.herd_compose_available(_selection.herd()):
+    if is_herd and _drawercompose.hunt.herd_compose_available(_selection.herd()):
         lines = lines.filter(func(line: String) -> bool:
             return line != DetailFormat.HUSBANDRY_WILD_HINT and line != DetailFormat.HUSBANDRY_WILD_PREDATOR_HINT)
     # The heading line says where this is.

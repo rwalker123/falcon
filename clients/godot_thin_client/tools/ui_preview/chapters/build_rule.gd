@@ -685,7 +685,7 @@ func _tamed_herd_says_it_starts() -> void:
 		"seed_selection": 1.0, "penning": 1.0, "worked_land": 1.0, "woodcraft": 1.0, "quarrying": 1.0}}])
 	var herd := HerdFx.fully_tamed_herd_fixture()
 	await _stand_herd(herd)
-	h._hud._drawercompose.open_herd_job(String(herd["id"]))
+	h._hud._drawercompose.orders.open_herd_job(String(herd["id"]))
 	await h._settle()
 	await h._settle()
 	var row: JobRow = h._hud._landpanel.view.job_row()
@@ -759,7 +759,7 @@ func _rows_never_overlap() -> void:
 					h._hud.update_band_alerts(bands)
 					h._show_herd(herd)
 					await h._settle()
-					h._hud._drawercompose.open_herd_job(String(herd["id"]))
+					h._hud._drawercompose.orders.open_herd_job(String(herd["id"]))
 				"patch", "single":
 					var tile := BaseFx.unbuilt(BaseFx.food_tile_fixture())
 					if what == "single":
@@ -828,7 +828,7 @@ func _step_keys_of(ground: Dictionary) -> Array:
 	h._set_world_herds([herd])
 	h._show_herd(shown)
 	await h._settle()
-	h._hud._drawercompose.open_herd_job(String(herd["id"]))
+	h._hud._drawercompose.orders.open_herd_job(String(herd["id"]))
 	await h._settle()
 	var seen: Array = []
 	for _turn in STEPS_ROUND:

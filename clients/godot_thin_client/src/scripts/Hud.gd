@@ -780,11 +780,11 @@ func _ready() -> void:
         _resolve_assign_band, _herd_label_for_id, _emit_assign_labor)
     # A priority mark / `Stop working here` from a source sheet go straight out (#871): live on the
     # allocation, so no overlay of their own. A stop does drop the source's pending assign first.
-    _drawercompose.work_priority_requested.connect(
+    _drawercompose.orders.work_priority_requested.connect(
         func(payload: Dictionary) -> void: work_priority_requested.emit(payload))
-    _drawercompose.stop_labor_requested.connect(_on_stop_labor_requested)
+    _drawercompose.orders.stop_labor_requested.connect(_on_stop_labor_requested)
     # **A TILE IMPROVEMENT'S FIRST BUILD goes straight out** after its no-limit crew line, like a road's declaration below.
-    _drawercompose.tile_improvement_requested.connect(
+    _drawercompose.orders.tile_improvement_requested.connect(
         func(payload: Dictionary) -> void: improvement_requested.emit(payload))
     # **STOP BUILDING, FROM A SITE'S OWN SHEET** rides the work row chip's relay, so the optimistic half
     # (`record_pending_unqueue`) is written once whichever control ended the build.
@@ -792,13 +792,13 @@ func _ready() -> void:
     # `_on_work_row_improvement_requested` records a pending LABOR ROW before it relays, which is
     # right for a `⌃` on the work board; a road has no work row, so there is nothing to record and
     # nothing a failed send would have to roll back. Same shape as the `extend_pen` relay below.
-    _drawercompose.road_improvement_requested.connect(
+    _drawercompose.orders.road_improvement_requested.connect(
         func(payload: Dictionary) -> void: improvement_requested.emit(payload))
     # **AND THE UNDO BESIDE IT.** `unqueue` withdraws a declaration; once work is banked the verb that
     # releases a keeper is `abandon`, which had no surface at all — so a road handed to the wrong band
     # could not be taken back. Relayed with no optimistic write for the reason above: a road has no
     # labor row to shadow, so a failed send has nothing to roll back.
-    _drawercompose.road_abandon_requested.connect(
+    _drawercompose.orders.road_abandon_requested.connect(
         func(payload: Dictionary) -> void: abandon_requested.emit(payload))
     _targeting = TargetingController.new(
         _band_labor, _drawercompose, self, _resolve_assign_band, _after_pending_change)
@@ -856,8 +856,8 @@ func _ready() -> void:
     _bandorders.stores_requested.connect(func() -> void: _bandpanel.show_stores_tab())
     # A click on a Work-tab row opens that source's job (issue #877): the row has already selected
     # the source, and the compose controller resolves the selection.
-    _bandpanel.source_sheet_requested.connect(_drawercompose.open_source_sheet)
-    _bandpanel.tribe_work_sheet_requested.connect(_drawercompose.open_tribe_tile_job)
+    _bandpanel.source_sheet_requested.connect(_drawercompose.orders.open_source_sheet)
+    _bandpanel.tribe_work_sheet_requested.connect(_drawercompose.orders.open_tribe_tile_job)
     _bandpanel.cancel_order_requested.connect(
         func(band: Dictionary, scope: String) -> void: cancel_order_requested.emit(band, scope))
     _bandpanel.upkeep_mode_requested.connect(
@@ -866,7 +866,7 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: tribe_scout_requested.emit(payload))
     _bandpanel.tribe_command_requested.connect(
         func(payload: Dictionary) -> void: tribe_command_requested.emit(payload))
-    _drawercompose.tribe_command_requested.connect(
+    _drawercompose.orders.tribe_command_requested.connect(
         func(payload: Dictionary) -> void: tribe_command_requested.emit(payload))
     _bandpanel.hospitality_requested.connect(
         func(payload: Dictionary) -> void: hospitality_requested.emit(payload))
@@ -1161,7 +1161,7 @@ func _ready() -> void:
     _drawercompose.set_forecast_query(_forecast_query)
     _leaders.set_query(_forecast_query)
     _forecast_query.answered.connect(func(subject: String) -> void:
-        _drawercompose.note_job_data()
+        _drawercompose.orders.note_job_data()
         _leaders.on_answered(subject))
     _turnorb.focus_requested.connect(_attention.on_turn_orb_focus)
     # The fight's cost on the orb and the Militia card reads ONE rule for "this turn": whether the battle controller still holds
@@ -1192,7 +1192,7 @@ func _ready() -> void:
         func(enemy: int) -> void: _order_of_battle.open_attack(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
     _drawer.set_camp_story(_camp_story)
     _drawercompose.set_supply(_supply)
-    _supply.page_reader = _drawercompose.tile_standing_facts
+    _supply.page_reader = _drawercompose.tile.tile_standing_facts
     _clear_corner_backing()
     _hold_small_map_box()
     _setup_tooltip()
@@ -1255,18 +1255,18 @@ func _ready() -> void:
     _landpanel.picked_changed.connect(_needs.close_panel)
     _jobs.places = PlacesJobs.new()
     _jobs.places.setup(_jobs, _bandpanel, _band_labor, _topbar, _worklist)
-    _drawercompose.deposit_job_requested.connect(_jobs.open)
-    _drawercompose.herd_job_requested.connect(_jobs.open_herd)
-    _drawercompose.patch_job_requested.connect(_jobs.open)
-    _drawercompose.tile_job_requested.connect(_jobs.open)
-    _drawercompose.road_job_requested.connect(_jobs.open)
+    _drawercompose.orders.deposit_job_requested.connect(_jobs.open)
+    _drawercompose.orders.herd_job_requested.connect(_jobs.open_herd)
+    _drawercompose.orders.patch_job_requested.connect(_jobs.open)
+    _drawercompose.orders.tile_job_requested.connect(_jobs.open)
+    _drawercompose.orders.road_job_requested.connect(_jobs.open)
     _bandorders.order_sheet_requested.connect(_jobs.open_kind)
     _jobs.hex_wanted.connect(func() -> void: selection_in_sight_requested.emit())
     # A map pick needs the map the big view covers; the job itself stays in the bottom panel.
     _targeting.targeting_changed.connect(func(info: Dictionary) -> void:
         if not info.is_empty():
             _jobs.close_big())
-    _drawercompose.job_data_changed.connect(_landpanel.request_refresh)
+    _drawercompose.orders.job_data_changed.connect(_landpanel.request_refresh)
     # The selection drawer's Food/Morale labels are click-to-expand breakdown disclosures.
     _disclosures.wire_label(occupant_detail)
     # Re-cap the drawer whenever its content changes SIZE, whoever changed it — a stepper tick, a
@@ -2357,7 +2357,7 @@ func _on_work_row_improvement_requested(payload: Dictionary) -> void:
             bool(payload.get("leave_kill", false)))
         _after_pending_change()
         # …and an open job on that source reads DECLARED on the same frame.
-        _drawercompose.note_job_data()
+        _drawercompose.orders.note_job_data()
     improvement_requested.emit(payload)
 
 # ---- Optimistic pending labor (slice 3b UX) --------------------------------
@@ -2402,7 +2402,7 @@ func _on_queue_row_unqueue_requested(payload: Dictionary) -> void:
             String(payload.get("herd_id", "")), String(payload.get("material", "")))
         _after_pending_change()
         # …and an open job on that source stops reading DECLARED on the same frame.
-        _drawercompose.note_job_data()
+        _drawercompose.orders.note_job_data()
     unqueue_requested.emit(payload)
 
 ## **THE WITHDRAWAL'S ROLLBACK**, for an `unqueue` that never left the client — `drop_pending_assign`'s
@@ -2417,7 +2417,7 @@ func drop_pending_unqueue(payload: Dictionary) -> void:
             int(payload.get("y", -1)), String(payload.get("herd_id", "")),
             String(payload.get("material", "")))):
         _after_pending_change()
-        _drawercompose.note_job_data()
+        _drawercompose.orders.note_job_data()
 
 ## **THE OPTIMISTIC WRITE'S UNDO, FOR A COMMAND THAT NEVER WENT.** `_emit_assign_labor` records the
 ## pending entry BEFORE the send, which is right; nothing rolled it back when the send failed, so a
@@ -2450,7 +2450,7 @@ func drop_pending_assign(payload: Dictionary) -> void:
             kind, int(payload.get("x", -1)),
             int(payload.get("y", -1)), String(payload.get("herd_id", "")), material)):
         _after_pending_change()
-        _drawercompose.withdraw_declaration(String(payload.get("kind", "")),
+        _drawercompose.orders.withdraw_declaration(String(payload.get("kind", "")),
             int(payload.get("x", -1)), int(payload.get("y", -1)),
             String(payload.get("herd_id", "")), String(payload.get("improvement", "")))
 
@@ -2472,7 +2472,7 @@ func _on_stop_labor_requested(payload: Dictionary) -> void:
             _after_pending_change()
     stop_labor_requested.emit(payload)
     # A Stop from the tile card or the tribe's Work tab changes what an open job says.
-    _drawercompose.note_job_data()
+    _drawercompose.orders.note_job_data()
 
 ## The move twin. The move overlay is one slot per band, so the payload's rollback handle is the whole
 ## identity — see `HudBandLaborState.drop_pending_move`.
@@ -3273,7 +3273,7 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # Keep the on-screen allocation panel / assign controls live as the band's staffing
     # changes turn to turn (the coordinator re-renders occupant/tile cards separately, but
     # a herd/tile selection reads _band_labor.player_band(), which only just refreshed here).
-    _drawercompose.note_job_data()
+    _drawercompose.orders.note_job_data()
     if _landpanel != null:
         _landpanel.request_refresh()
 

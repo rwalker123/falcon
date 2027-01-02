@@ -791,7 +791,7 @@ the one working that has no floor at all. **The silence is the established answe
 What a finite working's warning IS remains the
 RUNWAY, which the job and the roster state and a hex-sized pill has never had room for.
 
-**The same fork reaches the job's standing summary** (`DrawerComposeController._standing_summary_model`
+**The same fork reaches the job's standing summary** (`JobReads.standing_summary_model`
 takes the `deposits` row on its `extract` calls), so the Stone row's hover on the land's rows and the working's
 row in the row model cannot answer differently about one working. An `extract` row arriving without a row answers the finite
 reading, which is the safe way round: the failure being forbidden is a quarry claiming `♻`.

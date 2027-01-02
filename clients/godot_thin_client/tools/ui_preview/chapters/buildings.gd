@@ -485,7 +485,7 @@ func _texts(root: Control) -> String:
 ## The lines the job's large view sends for the button carrying `action`, from the same standing hex.
 func _old_path(rows: Array, branch: String, action_of: Callable) -> Array:
 	await _stand(rows, 0, false, Fx.SACRED_BELIEF + 1.0, true)
-	h._hud._drawercompose.open_tile_job(h._hud._selection.tile_info(), branch)
+	h._hud._drawercompose.orders.open_tile_job(h._hud._selection.tile_info(), branch)
 	await h._settle()
 	h._hud._jobs.open_big()
 	await h._settle()
@@ -556,7 +556,7 @@ func _commands() -> void:
 
 func _old_path_build(tribe: bool, action: Dictionary) -> Array:
 	await _stand([], 0, tribe)
-	h._hud._drawercompose.open_tile_job(h._hud._selection.tile_info(), Fx.FOOD_BRANCH)
+	h._hud._drawercompose.orders.open_tile_job(h._hud._selection.tile_info(), Fx.FOOD_BRANCH)
 	await h._settle()
 	await h._settle()
 	if tribe:

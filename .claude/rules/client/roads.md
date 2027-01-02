@@ -8,6 +8,7 @@ paths:
   - "clients/godot_thin_client/src/scripts/ui/hud/RungLadder.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/RungGates.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/{JobController,JobModelRoad}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/{JobReadsRoad,JobReadsTile,JobOrders}.gd"
 ---
 
 # Roads — the client half of the intensification ladder's third branch
@@ -25,7 +26,7 @@ here are its traps, arriving one layer out.
 | `ui/TerrainRenderer.gd` → the `ROAD_*` family + `_pack_road_texel` | Builds the per-hex **`road_map`** splatmap (RGBA8: R connection mask / G rung index / B build fraction / A flags) inside `rebuild_shader_maps`, derived client-side from `MapView.road_tile_lookup` — there is no road mask on the wire and none is wanted, a road row being per-TILE with computable neighbours. Also binds the `road_tex` array and pushes the `roads` config block's uniforms, including `road_at_risk_color` read LIVE off `HudStyle.DANGER` so a theme swap is picked up. `_road_tile_known` is the fog gate, reproducing the retired `AnnotationRenderer._road_tile_known` exactly |
 | `ui/hud/RungLadder.gd` → `route_track` / `build_track`'s `title` (a locked row is a disabled button reading `🔒 Roadbuilding`: `labor-ui.md` → "EVERY LADDER CARD'S RUNGS ARE BUTTONS") | **THE ROUTE BRANCH'S ROW PRODUCER, a SIBLING of `track` and never a widening of it** — `track` takes a labor `kind` and a wire source dict, and a road has neither. It emits `track`'s own `ROW_*` shape so the RENDERER is shared (`build_track` gained one optional heading argument and nothing else), walks `HudRouteVocab.route_ladder`'s ordered catalog, and owns the branch's seventh state, `STATE_UNORDERED` — the rung nobody declares. Its private leaves are `_route_meter_clause` (the meter, on the row DIRECTLY above the standing rung and no other), `_route_pile` / `_route_stall_clause` (the pile and its shortfall, through the SHARED `_build_price_asides`). ⛔ **The STANDING bill is on the row's HOVER (`_route_tooltip`), not on a `hold_asides` leaf** — `route_track` leaves `ROW_HOLD_ASIDES_KEY` empty on every row, deliberately: the plant and animal branches' `_hold_price_asides` reads a prefixed forecast SOURCE dict, and a road is not one |
 | `ui/hud/RungGates.gd` → `route_gates` / `route_gates_for` / `route_row_refusal` | **THE ROUTE ARM of the shared gate layer**, keyed **RUNG KEY** rather than verb (two route rungs declare none, so a verb-keyed table cannot tell `path` from `trail`). Four gates in reading order — the ground, the un-orderable rung, the craft, the keeper — each carrying its own remedy. The craft's NAME is threaded in as a `{knowledge_id: display_name}` parameter off the ladder's knowledge roster, never a table here; its REMEDY is the rung whose `earns_knowledge` names that craft, **looked up through `HudRouteVocab.ladder_rung_teaching` and never inferred from `requires_rung`** |
-| `ui/hud/DrawerComposeController.gd` → the road's job (`open_road_job` / `road_facts` / `road_build` / `road_stop`) | The panel's road column opens the road's job (`land-panel.md` → "A road's job"). It emits `road_improvement_requested`, which `HudLayer` relays onto `improvement_requested`, and `road_abandon_requested`, relayed onto `abandon_requested`, both with **no** optimistic overlay write; a tribe's pick goes out as `tribe_command_requested`. `_default_road_band` / `_default_road_tribe` decide who it opens on |
+| `ui/hud/JobReadsRoad.gd` / `JobOrders.gd` → the road's job (`open_road_job` / `road_facts` / `road_build` / `road_stop`) | The panel's road column opens the road's job (`land-panel.md` → "A road's job"). It emits `road_improvement_requested`, which `HudLayer` relays onto `improvement_requested`, and `road_abandon_requested`, relayed onto `abandon_requested`, both with **no** optimistic overlay write; a tribe's pick goes out as `tribe_command_requested`. `_default_road_band` / `_default_road_tribe` decide who it opens on |
 | `ui/hud/JobModelRoad.gd` / `ui/hud/JobController.gd` | The road's job: title, quiet words, `Stop keeping it`, the Improve column and ladder rows, hands, who, condition and notes |
 | `ui/hud/SourceForecast.gd` → `compass_bearing` + `COMPASS_*` | The 8-point bearing, beside `hex_distance_wrapped` and using the same private wrap-aware column delta. **Taken in DRAWN space** (`sqrt(3)` across a column, `1.5` down a row) — an angle off raw offset coordinates skews every diagonal by up to a whole sector |
 | `native/src/dict/routes.rs` | `routes_to_array` — **one dict per road TILE**, the `connections.rs` shape. The row's identity is `tile_x` / `tile_y`, which replaced the retired `RouteId`; beside them ride `has_keeper` / `keeper_band_id` (read the bool first — `0` is a real `BandId`) and `keeper_remoteness`, the multiple distance put on that road's price, and `build_turns_remaining`, the sim's chained countdown for a QUEUED road (the same five sentinels a patch publishes; `-1`, never `0`, for a rung nobody has ordered), and the **standing** `upkeep_material_demand` / `upkeep_material_supplied` pair — what HOLDING the rung swallows per turn and what the store paid of it, which is not the `build_material_*` pair beside it. There is **no path on the row** — a link knows its two endpoints, so the tiles between them are computable. **`ladder_rungs_to_array` is the file's second producer and answers a different question** — one row per RUNG of the branch, published once per world beside `ladderKnowledge`, carrying no faction and no tile. One field on it is not the rung's: `build_work_per_worker_turn` is the SIM's bare worker output, the same on every row, riding the catalog because the catalog is the set of numbers identical for every road in the world |
@@ -696,7 +697,7 @@ from Band 3's page would be Band 3's job for good.
 >
 > **`RungLadder.route_track` therefore takes `kit_gear_by_rung`, a `{rung_key: gear}` map, not one
 > term for the card.** One answer spent on four rows quotes the paving kit's uplift on the `grade`
-> beneath it — an uplift the sim pays nothing for. `DrawerComposeController._road_kit_gear`
+> beneath it — an uplift the sim pays nothing for. `JobReadsRoad._road_kit_gear`
 > builds the map, one `build_kit_for_branch` + `build_gear` per catalog rung, so a band with no build
 > declared is still quoted the tool the roster will hand it when the press lands.
 >
@@ -1028,7 +1029,7 @@ branch earns) and a dangling *"keep a  carrying traffic"* being worse than a hea
 ### Where the door sits, and what decides that it is there at all
 
 **THE PANEL'S ROAD COLUMN IS THE DOOR.** `LandPanelController` draws a column per road
-(`road:<index>`, the index into `DrawerComposeController._tile_roads`), and pressing it opens that
+(`road:<index>`, the index into `JobReadsRoad.tile_roads`), and pressing it opens that
 road's job (`open_road_job`).
 
 **IT IS SHAPED LIKE A PLAIN ACTION, NOT LIKE FORAGE OR HUNT.** Those jobs take a worker count;
@@ -1060,10 +1061,10 @@ now, the row having no room for either.
 ### The declaration's command has not moved, and the RELEASE gained a builder
 
 `HudLayer.improvement_requested` → `Main.format_improvement`, whose road shape carries the extra band
-token. The relay is `DrawerComposeController.road_improvement_requested` → `HudLayer`.
+token. The relay is `JobOrders.road_improvement_requested` → `HudLayer`.
 
 **THE RELEASE IS `Main.format_abandon`**, beside `format_unqueue` — its sibling in shape and its
-opposite in scope. `DrawerComposeController.road_abandon_requested` → `HudLayer.abandon_requested` →
+opposite in scope. `JobOrders.road_abandon_requested` → `HudLayer.abandon_requested` →
 that builder; the relay is deliberately not folded into `unqueue_requested`, the two commands doing
 different things to different state.
 

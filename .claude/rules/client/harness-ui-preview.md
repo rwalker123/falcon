@@ -155,7 +155,7 @@ the run when `herders_needed_if_managed < herders_needed`, or when a herd carryi
 carry the two EQUAL — the sim's `would_be_herders_needed` is `herd_herders_needed` minus its
 ownership gate, so they diverge only on a not-yet-owned tameable herd
 (`_tame_worker_cap_herd_fixture`: 0 and 10). It exists because `_under_herded_corral_fixture` set
-only `herders_needed` while `DrawerComposeController._forecast_worker_cap` floors the INVESTMENT
+only `herders_needed` while `JobReads.forecast_worker_cap` floors the INVESTMENT
 rungs on `herders_needed_if_managed`: the floor read 0, the cap collapsed to 1, and the frame
 rendered the exact opposite of the cap it documents with NOTHING logged. Managed fixtures now set
 both through `HerdFx.set_managed_herders` (the guard caught two more half-set ones the hour it was
@@ -561,7 +561,7 @@ empty sentence says nothing).
 
 A curveless or finite deposit keeps `deposit_verdict`, asserted at the producer. The arrow and
 curve-draw claims in `chapters/workings.gd` read the chart model's `reached_turn` /
-`settled_fraction` off `DrawerComposeController._last_chart_model`.
+`settled_fraction` off `JobReads.last_chart_model`.
 
 ## Worked-source mark states (issue #412)
 
@@ -2371,7 +2371,7 @@ change the assertion was about. `tier_hint` has no argument a pen can arrive thr
 reading is not expressible; **a future source parameter on it is the signal to rebuild the
 wild/penned equality**, and the assertion's own docstring says so at the point of edit. The fence
 still crosses real code in `_assert_a_pen_prices_on_the_hunters_carry`, which drives
-`DrawerComposeController._hunt_priced_herd` over `_corral_twin`'s pair — that helper survives, with
+`JobReadsHunt.hunt_priced_herd` over `_corral_twin`'s pair — that helper survives, with
 one caller instead of two.
 
 **`compose_rungs`'s `EXPECTED_CHECKPOINTS` moved 90 → 104, RE-MEASURED**: the const was raised to an
