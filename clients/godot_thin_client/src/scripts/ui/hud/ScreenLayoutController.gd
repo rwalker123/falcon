@@ -371,7 +371,10 @@ func _apply_big_pane() -> void:
 		_glass.clear_pane(BIG_PANE)
 		return
 	var fade := float(big_fit()[ScreenLayout.FIT_FADE])
-	_glass.set_pane(BIG_PANE, pane, GlassLayer.side_fades(pane.size, fade), GlassLayer.BIG_OPACITY)
+	# The fade is added above the view, as far as its room goes: a view filling its room ends hard.
+	var head := clampf(pane.position.y - _big_room.position.y, 0.0, GlassLayer.BIG_HEAD)
+	pane = pane.grow_side(SIDE_TOP, head)
+	_glass.set_pane(BIG_PANE, pane, GlassLayer.side_fades(pane.size, fade, head), GlassLayer.BIG_OPACITY)
 
 
 func _apply_events_pane() -> void:

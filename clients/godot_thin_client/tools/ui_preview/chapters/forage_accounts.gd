@@ -1278,7 +1278,7 @@ func run(harness) -> void:
 		Job.steppers(_view().section(JobVocab.S_CREW)) == Readout.COMPOSE_STEPPERS_PER_SHEET
 			and Job.steppers(_view().section(JobVocab.S_IMPROVE)) == 0)
 	h._assert_hud("…and the take crew's row claims no carry penalty beside its label",
-		not Job.section_text(_view(), JobVocab.S_CREW).contains("%"))
+		not Job.crew_text(_view()).contains("%"))
 
 	# State forage_build_crew_decline — **THE PROJECTION'S OTHER HALF, one hand apart.** Seven foragers
 	# out-carry the patch's fastest regrowth, so the same patch at the same floor genuinely falls to

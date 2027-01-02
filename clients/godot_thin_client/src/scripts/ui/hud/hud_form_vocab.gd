@@ -18,8 +18,8 @@ const KIT_READY := "%d of %d ready"
 const WIDEST_COUNT := 999
 
 const STRANGERS_TITLE := "If they meet strangers"
-const STRANGERS_KEEP_WORD := "Keep the pack"
-const STRANGERS_GIVE_WORD := "Give them"
+const STRANGERS_KEEP_WORD := "Do nothing"
+const STRANGERS_GIVE_WORD := "Give them goods"
 const STRANGERS_OFFER_WORD := "Offer a trade"
 
 const AS_TITLE := "As"
@@ -45,9 +45,11 @@ const SPLIT_STAYS := "stay in %s"
 const SPLIT_GOES := "hands go, %d people in all"
 
 ## Why the button is dim, one at a time, in the order they are mended.
-const NEEDS_WHO := "Choose who"
-const NEEDS_GIFT := "Add something to give"
-const NEEDS_ASK := "Ask for something"
+const NEEDS_WHO := "Nobody chosen yet"
+const NEEDS_GIFT := "No goods chosen yet"
+const NEEDS_ASK := "Nothing asked for yet"
+const NO_HANDS := "Nobody is free"
+const TOO_HEAVY := "Too heavy for this party"
 
 const GO_SCOUT := "Choose where"
 const GO_SEND := "Send"

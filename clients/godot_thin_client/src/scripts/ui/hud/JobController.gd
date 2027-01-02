@@ -347,8 +347,8 @@ func close() -> void:
 func open_big(section: String = "") -> void:
 	if not is_open():
 		return
-	# Opened, it starts at what is set.
-	if not _big:
+	# An opening that names no section starts at page one, what is set, whatever stood open before.
+	if section == "" or not _big:
 		view.to_top()
 	_big = true
 	_section = section
@@ -796,13 +796,33 @@ func _gather(facts: Dictionary, land: Dictionary) -> Dictionary:
 	var reply: Dictionary = facts["curve_reply"]
 	var deal := HudDepositVocab.deal_value(facts["next_entry"], deposit, reply,
 		HudDepositVocab.curve_row(reply, facts["staffed_crew"]) if bool(facts["curve_ready"]) else {})
-	return {
+	return _with_reason({
 		"facts": facts, "take": _dcc.deposit_yield(facts), "strip": strip, "crew_words": crew_words,
 		"track": track, "deal": deal, "preview": _dcc.staffing_line(facts),
 		"bands": _dcc.deposit_bands(tile), "items": _item_names,
 		"floor_takes": _dcc.deposit_floor_hovers(facts),
 		"ground": land.get("heading", ""), "painting": land.get("painting", {}),
-	}
+	})
+
+
+## A job not yet worked that nobody would go to says why (`JobReason`), in place of the staffing line and
+## the gear line, so there is one reason and it is true.
+func _with_reason(gathered: Dictionary) -> Dictionary:
+	var facts: Dictionary = gathered["facts"]
+	var view: Dictionary = facts.get("preview_view", {})
+	if bool(facts.get("is_working", false)) \
+			or bool(facts.get("needs_hunt", false)) or bool(facts.get("row_is_chiefs", false)) \
+			or (facts.has("take_tile") and JobModelGather.is_new_farm(facts)):
+		return gathered
+	# The reason's room stands on every job not yet worked, so a press that brings one moves nothing.
+	gathered["reason_room"] = true
+	if String(view.get("state", "")) != ForecastQuery.STATE_READY or int(facts.get("staffed_crew", 0)) > 0:
+		return gathered
+	gathered["reason"] = JobReason.of(gathered, int((view.get("answer", {}) as Dictionary).get("idle_before", 0)))
+	gathered["preview"] = {}
+	if facts.has("gear_short"):
+		facts["gear_short"] = ""
+	return gathered
 
 
 func _gather_herd(facts: Dictionary, panel: Dictionary) -> Dictionary:
@@ -827,14 +847,14 @@ func _gather_herd(facts: Dictionary, panel: Dictionary) -> Dictionary:
 				ring["progress"] = float(row.get("ring_progress", 0.0))
 	var knowledge: Dictionary = _topbar.faction_tracks(HudConst.PLAYER_FACTION_ID) if _topbar != null else {}
 	var labels: Dictionary = _topbar.knowledge_labels() if _topbar != null else {}
-	return {
+	return _with_reason({
 		"facts": facts, "take": _dcc.herd_yield(facts), "strip": strip, "crew_words": crew_words,
 		"track": RungLadder.track(SourceForecast.LABOR_KIND_HUNT, herd, HudComposeVocab.BARE_FORECAST_PREFIX,
 			String(row.get("improvement", "")), knowledge, band, labels),
 		"ring": ring, "builders": _rung.max_builders_by_rung(), "preview": _dcc.staffing_line(facts),
 		"care": _panel.herd_care_lines(herd), "bands": _dcc.deposit_bands(tile), "items": _item_names,
 		"floor_takes": _dcc.herd_floor_hovers(facts), "dragging": _dragging, "panel": panel, "painting": panel.get("painting", {}),
-	}
+	})
 
 
 func _gather_patch(facts: Dictionary, land: Dictionary) -> Dictionary:
@@ -856,7 +876,7 @@ func _gather_patch(facts: Dictionary, land: Dictionary) -> Dictionary:
 	for candidate: Dictionary in land.get("columns", []):
 		if String(candidate.get("id", "")) == J.LAND_FORAGE:
 			column = candidate
-	return {
+	return _with_reason({
 		"facts": facts, "take": _dcc.patch_yield(facts), "strip": strip, "crew_words": crew_words,
 		"track": RungLadder.track(SourceForecast.LABOR_KIND_FORAGE, tile_info,
 			HudComposeVocab.FORAGE_FORECAST_PREFIX, String(row.get("improvement", "")), knowledge, band, labels),
@@ -865,7 +885,7 @@ func _gather_patch(facts: Dictionary, land: Dictionary) -> Dictionary:
 		"floor_takes": _dcc.patch_floor_hovers(facts), "dragging": _dragging,
 		"name": column.get("name", land.get("heading", "")), "ground": land.get("heading", ""),
 		"column": column, "declaring": _declaring, "painting": land.get("painting", {}),
-	}
+	})
 
 
 func _show_refused() -> void:

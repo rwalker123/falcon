@@ -47,7 +47,7 @@ const RULES := [
 	["^No crew works this tile\\..*$", "Nobody works this hex. Adding hands starts the build."],
 	["^The crew will raise a (.+) here\\.$", "These hands will raise a $1 here."],
 	["^Pick a crop to sow - a crew works ground like this only to raise a farm\\.$",
-		"Pick a crop to sow. Ground like this is worked only to raise a farm."],
+		"No crop chosen yet. Ground like this is worked only to raise a farm."],
 	["^Diggers go back to work the turn stone drops below (\\d+)\\.$", "Digging starts again when stone drops below $1."],
 	["^Every row works at Best and never overdraws\\.$", "Every place is worked at Best and never overdrawn."],
 	["^Above (\\d+) turns, every row eases to Gently\\.$", "Above $1 turns, every place eases to Gently."],

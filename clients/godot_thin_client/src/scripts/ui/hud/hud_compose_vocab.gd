@@ -1016,7 +1016,7 @@ const COMPOSE_CARGO_FOOD_CARRY_WEIGHT := 1.0
 
 ## The cargo `−` greyed on an empty row. (The `+` and `All` grey on the ceiling and say which cap —
 ## `TRADE_CARGO_ALL_LOADED_REASON` or `TRADE_PACK_FULL_REASON`.)
-const COMPOSE_CARGO_NONE_PACKED_REASON := "None of this is packed yet."
+const COMPOSE_CARGO_NONE_PACKED_REASON := "None of this is loaded yet."
 
 ## The typed field's hover text — the three keys that act on it, because none of them is visible.
 const COMPOSE_CARGO_FIELD_HINT := "Type an amount and press Enter. Esc puts the last one back."
@@ -1074,7 +1074,7 @@ const TRADE_PACK_BAR_RADIUS := 3
 ## (`COMPOSE_CARGO_AMOUNT_DECIMALS`), i.e. no amount the sheet can name still fits.
 const TRADE_PACK_FULL_EPSILON := 0.05
 ## The `+` and `All` hover when the pack is full — the reason they are greyed and what to do.
-const TRADE_PACK_FULL_REASON := "The pack is full. Add a porter to carry more."
+const TRADE_PACK_FULL_REASON := "Nothing more can be carried. Add a porter to carry more."
 ## …and when the row already carries all the band holds of it.
 const TRADE_CARGO_ALL_LOADED_REASON := "All the band holds of this is loaded."
 
@@ -1093,7 +1093,7 @@ const TRADE_CARGO_CONTROL_SEPARATION := 2
 const TRADE_CARGO_FIELD_WIDTH := 44.0
 ## The `All` link: load as much of the good as the pack holds, best grade first.
 const TRADE_CARGO_ALL_FACE := "All"
-const TRADE_CARGO_ALL_HINT := "Load as much as the pack holds, best grade first."
+const TRADE_CARGO_ALL_HINT := "Load as much as can be carried, best grade first."
 ## The grade disclosure's two hovers.
 const TRADE_GRADES_SHOW_TOOLTIP := "Show the grades, to load them by hand."
 const TRADE_GRADES_HIDE_TOOLTIP := "Hide the grades."
@@ -1367,7 +1367,7 @@ const KIT_EXPEDITION_HAUL_BARE := "carries its kill by hand"
 ## …and the FORAGE web's, which is the half a hunt-only line would have hidden. The bare side is a
 ## real, common state rather than a failure — coverage arms each item independently — so it reads as
 ## a smaller amount and never as a warning.
-const KIT_EXPEDITION_GATHER_EQUIPPED := "gathers by the packload"
+const KIT_EXPEDITION_GATHER_EQUIPPED := "gathers by the load"
 const KIT_EXPEDITION_GATHER_BARE := "gathers by the armful"
 
 ## …and the FOURTH axis, HOW FAR THE PARTY SEES — the only clause on this line that quotes a number,

@@ -1352,8 +1352,8 @@ func _words_and_numbers() -> void:
 	var words_of := links.map(func(link: Dictionary) -> String: return String(link["text"]))
 	h._assert_hud("stores not built are two lines under `Build`, not `0` columns (%s %s)"
 			% [empty_stores.size(), words_of],
-		empty_stores.is_empty() and words_of.size() == HudLandPanelVocab.BUILD_LINKS.size()
-		and HudLandPanelVocab.BUILD_LINKS.values().all(func(word: String) -> bool: return words_of.has(word)))
+		empty_stores.is_empty() and words_of.size() == 2
+		and words_of.has("a storage pit") and words_of.has("a storehouse"))
 	var one_build := _thing(HudLandPanelVocab.BUILD_ID)
 	if one_build != null:
 		one_build.pressed.emit()
@@ -1365,8 +1365,7 @@ func _words_and_numbers() -> void:
 		func(cell: Dictionary) -> String: return String(cell["name"]))
 	h._assert_hud("…which is one thing, `Build`, opening onto each of them %s" % [named],
 		one_build != null and buildings.visible and cells.size() == words_of.size()
-		and named.has(HudLandPanelVocab.BUILD_NAMES["food_stores"])
-		and named.has(HudLandPanelVocab.BUILD_NAMES["goods_stores"]))
+		and named.has("Storage pit") and named.has("Storehouse"))
 	var drawn: Button = cells.back() if not cells.is_empty() else null
 	var branch := String(drawn.get_meta(BuildingsView.CELL_META)) if drawn != null else ""
 	if drawn != null:

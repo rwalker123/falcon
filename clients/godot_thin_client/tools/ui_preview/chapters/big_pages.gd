@@ -255,7 +255,8 @@ func _assert_right_half(view: BigView, what: String, size: Vector2i) -> void:
 		func(part: Control) -> bool: return part.is_visible_in_tree() and part.size.y > 0.0))
 
 
-## Page one's spinners start where their labels do, and `Leave standing` ends where the chart does.
+## Page one's spinners start where their labels do, and `Take` and `Leave standing` share one line
+## beside the chart.
 func _assert_edges(view: BigView, what: String, size: Vector2i) -> void:
 	if not view.model().has("front"):
 		return
@@ -265,16 +266,21 @@ func _assert_edges(view: BigView, what: String, size: Vector2i) -> void:
 		var close_end := (view.get_node("Close") as Control).get_global_rect().end.x
 		h._assert_hud("%s at %d: the chart ends inside the close mark's edge (%.0f, %.0f)" % [what, size.x,
 			chart.get_global_rect().end.x, close_end], chart.get_global_rect().end.x <= close_end + EDGE)
+	var take: Label = null
+	for label: Node in front.find_children("*", "Label", true, false):
+		if (label as Label).text == Job.TAKE_LABEL and (label as Label).is_visible_in_tree():
+			take = label as Label
 	for label: Node in front.find_children("*", "Label", true, false):
 		var words := label as Label
-		if words.text == Job.LEAVE_TITLE and chart.is_visible_in_tree():
-			var box := words.get_parent() as Control
-			var raise_end := (box.get_child(1) as LookStyle.LookStepper).raise_button.get_global_rect().end.x
-			h._assert_hud("%s at %d: Leave standing ends with the chart (%.0f, %.0f, %.0f)" % [what, size.x,
-				words.get_global_rect().end.x, raise_end, chart.get_global_rect().end.x],
-				absf(words.get_global_rect().end.x - chart.get_global_rect().end.x) <= EDGE
-				and absf(raise_end - chart.get_global_rect().end.x) <= EDGE)
-		elif words.text in [Job.TAKE_LABEL, Job.PRIORITY]:
+		if words.text == Job.LEAVE_TITLE and take != null:
+			var stepper := words.get_parent().get_child(1) as LookStyle.LookStepper
+			var raise_end := stepper.raise_button.get_global_rect().end.x
+			var left_of := chart.get_global_rect().position.x if chart.is_visible_in_tree() else INF
+			h._assert_hud("%s at %d: Leave standing stands on Take's line, left of the chart (%.0f, %.0f, %.0f, %.0f)"
+				% [what, size.x, take.global_position.y, words.global_position.y, raise_end, left_of],
+				absf(take.global_position.y - words.global_position.y) <= EDGE and raise_end <= left_of
+				and absf(words.global_position.x - stepper.lower_button.global_position.x) <= EDGE)
+		elif words.text in [Job.TAKE_LABEL, Job.PRIORITY, Job.KIT]:
 			var arrow := words.get_parent().get_child(1).get_child(0) as Control
 			h._assert_hud("%s at %d: %s starts where its spinner does" % [what, size.x, words.text],
 				absf(words.get_global_rect().position.x - arrow.get_global_rect().position.x) <= EDGE)

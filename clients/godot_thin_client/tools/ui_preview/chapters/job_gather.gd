@@ -469,7 +469,7 @@ func _off_site_states_check(legal: bool) -> void:
 	else:
 		h._assert_hud("…with no crop to name Start is dim and says why (%s)" % str(start),
 			not bool(start.get("enabled", true))
-			and String(start.get("reason", "")) == "Pick a crop to sow. Ground like this is worked only to raise a farm.")
+			and String(start.get("reason", "")) == "No crop chosen yet. Ground like this is worked only to raise a farm.")
 
 
 func _off_site_states() -> void:

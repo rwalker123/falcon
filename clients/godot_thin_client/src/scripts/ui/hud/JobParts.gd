@@ -50,6 +50,7 @@ static func apply(model: Dictionary, gathered: Dictionary, type: String, land: D
 			go = {PART: GO, "id": GO, "word": verb["word"], "action": verb["action"],
 				"enabled": bool(verb.get("enabled", true)), "reason": String(verb.get("reason", "")),
 				"tooltip": String(verb.get("tooltip", ""))}
+	_name_who(model, gathered, type, go)
 	model["verbs"] = rest
 	model["panel_verbs"] = rest.filter(func(verb: Dictionary) -> bool:
 		return not _is_go(_op(verb), type))
@@ -76,6 +77,13 @@ static func apply(model: Dictionary, gathered: Dictionary, type: String, land: D
 		parts.insert(at, next)
 	if not go.is_empty():
 		parts.append(go)
+	# The crew's hover says why nobody would go.
+	var why := String((gathered.get("reason", {}) as Dictionary).get("text", ""))
+	if why != "":
+		for index in parts.size():
+			if String(parts[index]["id"]) == CREW:
+				parts[index] = (parts[index] as Dictionary).merged({"tooltip": HudFormat.join_tooltip_lines(
+					[why, String(parts[index].get("tooltip", ""))])}, true)
 	model["parts"] = parts
 	var heading := _quiet(model.get("quiet", []))
 	if type == TYPE_HERD:
@@ -89,6 +97,27 @@ static func apply(model: Dictionary, gathered: Dictionary, type: String, land: D
 		heading.erase(entry)
 		heading.insert(0, entry)
 	model["panel_quiet"] = heading
+
+
+## The band pick is headed by what the bands would do here.
+static func _name_who(model: Dictionary, gathered: Dictionary, type: String, go: Dictionary) -> void:
+	var does := ""
+	match type:
+		TYPE_HERD:
+			does = J.DOES_HUNT
+		TYPE_PATCH:
+			does = J.DOES_GATHER
+		TYPE_DEPOSIT:
+			does = J.DOES_CUT if String((gathered.get("facts", {}) as Dictionary).get("material", "")) == J.WOOD \
+				else J.DOES_DIG
+		TYPE_STORE, TYPE_ROAD:
+			does = J.DOES_BUILD if String(go.get("word", "")) == J.BUILD else J.DOES_KEEP
+		_:
+			return
+	var sections: Array = model.get("sections", [])
+	for index in sections.size():
+		if String(sections[index].get(J.KIND, "")) == J.S_WHO:
+			sections[index] = (sections[index] as Dictionary).merged({"title": J.WHICH_BAND % does}, true)
 
 
 ## The verb the panel's one cream button presses. A store nobody keeps is taken on the same way.

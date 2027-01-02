@@ -1159,10 +1159,10 @@ func _sort_buildings(tile: Dictionary) -> Dictionary:
 			var refusal: Dictionary = model["refusal"]
 			var choice := {"id": branch, "subject": DrawerComposeController.tile_job_subject(x, y, branch),
 				"art": _choice_art(branch, String(model["verb"])),
-				"name": String(V.BUILD_NAMES.get(branch, String(model["build_name"]))), "refused": "",
+				"name": String(model["build_name"]), "refused": "",
 				"blocker": "", "why": ""}
 			if not door.is_empty():
-				links.append({"text": _build_words(branch, String(model["row_key"])), "action": door,
+				links.append({"text": V.a_thing(String(model["build_name"])), "action": door,
 					"branch": branch, "tooltip": String(model.get("crew_words", ""))})
 				choices.append(choice)
 			elif not refusal.is_empty():
@@ -1219,11 +1219,6 @@ func _sort_buildings(tile: Dictionary) -> Dictionary:
 		if not sacred:
 			columns.append(column)
 	return {"columns": columns, "links": links, "standing": standing, "choices": choices + refused}
-
-
-## `a monument`, `a food store`: one thing to build, as the `Build` hover names it.
-static func _build_words(branch: String, row_key: String) -> String:
-	return String(V.BUILD_LINKS.get(branch, V.BUILD_LINKS_MORE.get(branch, row_key.to_lower())))
 
 
 static func _choice_art(branch: String, verb: String) -> String:

@@ -23,7 +23,12 @@ static func front(model: Dictionary, gathered: Dictionary, type: String) -> Dict
 		# One pair a line: `3 harvesting`, then `3 building`.
 		"crew_words": "\n".join(String(section_crew.get("words", "")).split(J.ABOUT_JOIN_DOT, false)),
 		"kit": _kit(sections.get(J.S_KIT, {})), "chart": sections.get(J.S_CHART, {}),
-		"right": [], "below": [], "settles": ""}
+		"right": [], "below": [], "settles": "", "reason": gathered.get("reason", {}),
+		"reason_room": bool(gathered.get("reason_room", false))}
+	# The kit's own red line would say the reason a second time.
+	if String((out["reason"] as Dictionary).get("control", "")) == JobReason.KIT \
+			and not (out["kit"] as Dictionary).is_empty():
+		out["kit"] = (out["kit"] as Dictionary).merged({"short": ""}, true)
 	var lines: Array = []
 	for line: Dictionary in (sections.get(J.S_NOTES, {}) as Dictionary).get("lines", []):
 		if String(out["settles"]) == "" and line.has("settles"):
@@ -64,9 +69,13 @@ static func front(model: Dictionary, gathered: Dictionary, type: String) -> Dict
 				if String(data["title"]) == J.ONCE_RUNNING and String(out["settles"]) == "":
 					out["settles"] = J.ONCE_RUNNING.to_lower()
 				continue
-		# The ladder leads with what is known of the source under it; the rest stands beside them.
-		copy[J.SIDE] = 0 if kind == J.S_IMPROVE or kind == J.S_FACTS else 1
-		grid.append(copy)
+		# The band pick comes first on the left, then the ladder and what is known of the source under it;
+		# the rest stands beside them.
+		copy[J.SIDE] = 0 if kind == J.S_WHO or kind == J.S_IMPROVE or kind == J.S_FACTS else 1
+		if kind == J.S_WHO:
+			grid.push_front(copy)
+		else:
+			grid.append(copy)
 	grid = _without_repeats(grid)
 	# With no curve to draw, the herd's own figures stand where it would.
 	var chart: Dictionary = out["chart"]

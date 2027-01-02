@@ -120,7 +120,6 @@ const UNIT_GOODS := "goods"
 ## The one column of the stores not yet built.
 const BUILD := "Build"
 const BRANCH_FOOD_STORES := "food_stores"
-const BUILD_LINKS := {"food_stores": "a food store", "goods_stores": "a goods store"}
 ## Habitability ratings that are not words for ground by themselves.
 const HABITABILITY_WORDS := {"harsh": "harsh land", "hostile": "hostile land"}
 const AT_WAR := "at war with you"
@@ -339,10 +338,19 @@ const TIP_BUILD_MANY := "Build one of %d things"
 const OR_JOIN := "%s or %s"
 ## More things than this and the `Build` hover counts them instead of naming them.
 const BUILD_NAMED_MOST := 4
-## The branches `BUILD_LINKS` does not name, and every branch's name in the buildings panel.
-const BUILD_LINKS_MORE := {"belief": "a monument", "camp_stores": "a drying rack"}
-const BUILD_NAMES := {"food_stores": "Food store", "goods_stores": "Goods store", "belief": "Monument",
-	"camp_stores": "Drying rack"}
+## A thing to build, as the `Build` hover names it: by the rung's own name.
+const A_THING := "a %s"
+const AN_THING := "an %s"
+const VOWELS := "aeiou"
+## The branches whose first build the land's `Build` row links to.
+const STORE_BRANCHES: Array[String] = ["food_stores", "goods_stores"]
+
+
+## `a storage pit`, `a monument`: one thing to build, by its rung's own name.
+static func a_thing(rung_name: String) -> String:
+	var word := rung_name.to_lower()
+	return (AN_THING if VOWELS.contains(word.left(1)) else A_THING) % word
+
 ## From this many buildings of ours the row shows them as one thing.
 const BUNDLE_FROM := 3
 const BUNDLE_ID := "buildings"

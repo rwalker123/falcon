@@ -3,6 +3,7 @@ extends RefCounted
 ## **ONE `Build` ON THE HEX, AND THE BUILDINGS PANEL**: the row's one item and its bundle, the panel's two
 ## sides, every press's command line against the one the job's own view sends, and the hex row's width.
 
+const Job_readouts := preload("res://tools/ui_preview/job_readouts.gd")
 const Fx := preload("res://tools/ui_preview/chapters/logistics_fetch.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -89,6 +90,12 @@ func _connect_commands() -> void:
 	}
 	for name: String in _taps:
 		h._hud.connect(name, _taps[name])
+
+
+## The rungs' own names, which the grid, the chosen thing and the `Build` hover all say.
+const PIT_NAME := "Storage pit"
+const HOUSE_NAME := "Storehouse"
+const MONUMENT_NAME := "Monument"
 
 
 ## The real stores and a monument, and `made` invented branches more, each a store with one rung to build.
@@ -307,7 +314,7 @@ func _build_side() -> void:
 	h._assert_hud("one `Build` item, its hover naming what can be built (%s)" % [
 			build.item.get("hover") if build != null else ""],
 		build != null and build.item["name"] == V.BUILD
-		and build.item["hover"] == "Build a food store or a goods store")
+		and build.item["hover"] == "Build a storage pit or a storehouse")
 	await _press_thing(V.BUILD_ID)
 	h._assert_hud("…opens the panel on Build, and with nothing standing no side words %s" % [_names()],
 		_view().visible and _view().model().get("side") == J.SIDE_BUILD
@@ -321,11 +328,11 @@ func _build_side() -> void:
 		_view().model().get("side") == J.SIDE_STANDING and _names() == ["Storehouse"])
 	await _press_side(J.SIDE_BUILD)
 	h._assert_hud("…and back %s" % [_names()], _view().model().get("side") == J.SIDE_BUILD
-		and _names() == [V.BUILD_NAMES[Fx.FOOD_BRANCH], V.BUILD_NAMES[Fx.BELIEF_BRANCH]])
+		and _names() == [PIT_NAME, MONUMENT_NAME])
 	await _stand([], 0)
 	await _press_thing(V.BUILD_ID)
 	h._assert_hud("three to build, a monument among them %s" % [_names()], _names() == [
-		V.BUILD_NAMES[Fx.FOOD_BRANCH], V.BUILD_NAMES[Fx.GOODS_BRANCH], V.BUILD_NAMES[Fx.BELIEF_BRANCH]])
+		PIT_NAME, HOUSE_NAME, MONUMENT_NAME])
 	h._assert_hud("the picked one says who builds and has a live Build (%s)" % [_detail().get("who", {}).get("under")],
 		String((_detail().get("who", {}) as Dictionary).get("word", "")) != ""
 		and _go() != null and _go().text == J.BUILD and not _go().disabled)
@@ -547,6 +554,11 @@ func _fits(label: String) -> void:
 		past.is_empty() and crossed.is_empty() and small.is_empty())
 
 
+func _fades(label: String) -> void:
+	var fault := Job_readouts.big_fade_fault(h._hud)
+	h._assert_hud("%s: its top fades into the map %s" % [label, fault], fault == "")
+
+
 func _sizes() -> void:
 	var twelve: Array = [_pit(), _made_row(0, {"turns_until_lost": 4, "store_life_left": 0.3})]
 	for index in range(1, 11):
@@ -557,10 +569,12 @@ func _sizes() -> void:
 		await _stand(twelve, 11)
 		await _press_thing(V.BUNDLE_ID)
 		_fits("%s Standing" % canvas)
+		_fades("%s Standing" % canvas)
 		await h._save("buildings_standing_%dx%d" % [canvas.x, canvas.y])
 		await _stand([], 11)
 		await _press_thing(V.BUILD_ID)
 		_fits("%s Build, fourteen" % canvas)
+		_fades("%s Build, fourteen" % canvas)
 		await h._save("buildings_build_%dx%d" % [canvas.x, canvas.y])
 		await _stand([_house()], 0, true, LOW_BELIEF)
 		await _press_thing(V.BUILD_ID)

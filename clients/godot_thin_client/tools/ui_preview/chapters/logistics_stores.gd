@@ -8,6 +8,7 @@ extends RefCounted
 ## Every command line a press sends is composed through the real `Main` builders elsewhere; this chapter judges words,
 ## colours and what a REAL press arms.
 
+const JobWords := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
@@ -796,8 +797,7 @@ func _unstarted_stores(band: Dictionary) -> void:
 	var goods := HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_TILE, STORE_BRANCH)
 	h._assert_hud("…with a link for each (%s)" % [metas],
 		metas.has(food) and metas.has(goods)
-		and markup.contains(HudLandPanelVocab.BUILD_LINKS[PIT_BRANCH])
-		and markup.contains(HudLandPanelVocab.BUILD_LINKS[STORE_BRANCH]))
+		and markup.contains("a storage pit") and markup.contains("a storehouse"))
 	h._hud.tile_detail.meta_clicked.emit(goods)
 	await h._settle()
 	h._assert_hud("…and the goods link opens the goods store's job (%s)" % h._hud._jobs.subject_key(),
@@ -955,7 +955,8 @@ func _work_rows_and_cards() -> void:
 		and abandoned_job.contains("Hide") and abandoned_job.contains("62 | of 200")
 		and abandoned_job.contains("open to any band in reach") and abandoned_job.contains("falls in, 12 turns left"))
 	h._assert_hud("an abandoned store offers who keeps it beside `Take over`, and no Stop",
-		abandoned_job.contains("Who") and abandoned_job.contains("Take over") and not abandoned_job.contains("Stop"))
+		abandoned_job.contains(JobWords.WHICH_BAND % JobWords.DOES_KEEP)
+			and abandoned_job.contains("Take over") and not abandoned_job.contains("Stop"))
 	await h._save("store_job_abandoned")
 	h._hud._jobs.close()
 	await _card(band, _store_row({"has_store_owner": false, "has_owner_tribe": true, "owner_tribe": TRIBE_ID,

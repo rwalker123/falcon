@@ -69,7 +69,7 @@ static func ladder_rows(track: Array, builders_by_rung: Dictionary, builders: in
 			row["cost"] = price
 			row["gate"] = JobModel.blocker_words(String(step.get(RungLadder.ROW_GATE_KEY, "")), builders > 0)
 			if String(row["gate"]) != "":
-				asides.push_front({"text": row["gate"], "warn": false})
+				asides.push_front({"text": row["gate"], "warn": false, "press": String(row["word"]) == ""})
 		elif state == RungLadder.STATE_UNORDERED:
 			row["cost"] = RungLadder.row_face(step).replace(HudRouteVocab.ROAD_CLAUSE_SEPARATOR, J.CLAUSE_JOIN)
 	return out

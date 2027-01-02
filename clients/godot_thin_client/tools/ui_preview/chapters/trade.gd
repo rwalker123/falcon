@@ -507,7 +507,7 @@ func run(harness) -> void:
 	h._assert_hud("…and the food, first on the list, keeps what still fits",
 		_cargo_field_text(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL) == _typed(small_cap))
 	h._assert_hud("…and the over-cap refusal never appears",
-		not _sheet_text().contains(HudComposeVocab.COMPOSE_CARGO_OVER_CAP_REASON))
+		not _sheet_text().contains(HudFormVocab.TOO_HEAVY))
 	# **A FULL PACK GREYS EVERY `+` AND `All`, SAYING SO** — the food's though the band holds 84 of it.
 	h._assert_hud("a full pack greys the food's `+`, saying the pack is full",
 		_cargo_control_reason(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL, HudWidgets.CARGO_CONTROL_PLUS)

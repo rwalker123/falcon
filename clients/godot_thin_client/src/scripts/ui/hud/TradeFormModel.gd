@@ -52,7 +52,7 @@ static func build(state: Dictionary) -> Dictionary:
 		elif proposing and not bool(state["asks"]):
 			reason = F.NEEDS_ASK
 		elif cap > 0.0 and mass > cap:
-			reason = HudComposeVocab.COMPOSE_CARGO_OVER_CAP_REASON
+			reason = F.TOO_HEAVY
 			over = true
 	go["reason"] = reason
 	go["danger"] = over

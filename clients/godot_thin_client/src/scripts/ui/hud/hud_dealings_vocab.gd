@@ -192,10 +192,10 @@ const TRADE_PROPOSE_NEEDS_ASK := "Ask for something, or send it as a gift."
 const TRADE_PROPOSE_NEEDS_DESTINATION := "Pick a band on the map to trade with."
 
 # ---- THE SCOUT SHEET'S PACK ------------------------------------------------------------------------------
-const SCOUT_STRANGERS_KEEP_HINT := "Your scouts keep the pack."
-const SCOUT_STRANGERS_GIVE_HINT := "Your scouts give the pack to the first people they meet."
-const SCOUT_STRANGERS_OFFER_HINT := "Your scouts offer the pack to the first people they meet, to trade."
-const SCOUT_STRANGERS_NEEDS_PACK := "Load a pack first, so your scouts have something to give."
+const SCOUT_STRANGERS_KEEP_HINT := "They go on their way."
+const SCOUT_STRANGERS_GIVE_HINT := "They give these goods to the first people they meet."
+const SCOUT_STRANGERS_OFFER_HINT := "They offer these goods to the first people they meet, to trade."
+const SCOUT_STRANGERS_NEEDS_PACK := "No goods chosen yet"
 
 # ---- THE FACTION PAGE'S GIFT TOGGLE ------------------------------------------------------------------------
 const ACCEPT_GIFTS_LABEL := "Accept gifts from our own people"

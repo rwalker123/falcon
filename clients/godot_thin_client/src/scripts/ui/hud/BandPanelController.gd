@@ -10365,9 +10365,8 @@ func form_state() -> Dictionary:
     if band.is_empty():
         return {}
     var idle := _band_labor.orderable_hands(band)
-    var verb := HudComposeVocab.verb_for_mission(_compose.verb_mission())
     var state := {"from": HudFormat.band_name(band), "idle": idle, "no_hands": "" if idle > 0
-        else HudComposeVocab.VERB_BLOCKED_NO_IDLE_FORMAT % String(verb.get(HudComposeVocab.VERB_KEY_ACTION, ""))}
+        else HudFormVocab.NO_HANDS}
     match _compose.verb_mission():
         HudComposeVocab.COMPOSE_MISSION_SPLIT:
             var pool := _split_worker_pool(band)

@@ -364,7 +364,7 @@ const RUNG_UNQUEUED_FIX_LINE := "Fix: start it again from ⌃ on its row"
 # `*_value_hex` rule falls it through to `INK_HEX` **because it carries neither needle** — which is
 # the tint rule working as designed rather than by luck.
 #
-const RUNG_QUEUED_FORMAT := "Declared %d%%"
+const RUNG_QUEUED_FORMAT := "%d%% built"
 
 # **AND IT COVERS A CREWLESS `-1` TOO — there is deliberately no *no estimate* twin.** A crew fork was
 # built here for the 99% repair, on the reading that *Stalled* blames builders who do not exist, and

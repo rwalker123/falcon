@@ -87,6 +87,14 @@ static func _standing(out: Dictionary, entry: Dictionary, gathered: Dictionary, 
 			continue
 		detail["next"] = {"art": JobParts.rung_art(row), "name": String(row["name"]),
 			"cost": String(row["cost"]).get_slice("\n", 0), "tooltip": String(row["tooltip"])}
+		# A rung being raised says how far once, here: the line under the store would say it again.
+		var improvement: Dictionary = facts.get("improvement", {})
+		var fraction := float(improvement.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION))
+		if bool(improvement.get("is_queued", false)) and fraction >= 0.0 and not HudWorkVocab.is_falling(improvement) \
+				and not SourceForecast.build_is_repair(improvement, SourceForecast.BARE_SOURCE_PREFIX):
+			detail["next"]["cost"] = HudHexCardVocab.BUILT_FORMAT % HudFormat.progress_percent(fraction)
+			if String(entry["warn"]) == "":
+				detail["note"] = ""
 		# The button only where the rung can be built now.
 		if String(row["word"]) == J.BUILD:
 			out["go"] = {"word": J.IMPROVE_GO, "enabled": true, "action": JobModel.row_action(row)}

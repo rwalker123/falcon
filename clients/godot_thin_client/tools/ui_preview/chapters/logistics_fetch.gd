@@ -959,4 +959,4 @@ func _card_lines() -> void:
 	await _card(tribe_band, [], HOUSE_X, HOUSE_Y)
 	h._assert_hud("with no store the hex offers one under `Build` (%s)" % str(h._hud._drawer._land_lines),
 		h._hud._drawer._land_lines.any(func(line: String) -> bool:
-			return line.begins_with(HudLandPanelVocab.BUILD) and line.contains(HudLandPanelVocab.BUILD_LINKS[GOODS_BRANCH])))
+			return line.begins_with(HudLandPanelVocab.BUILD) and line.contains("a storehouse")))

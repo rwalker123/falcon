@@ -6,6 +6,7 @@ extends RefCounted
 
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
+const Job_readouts := preload("res://tools/ui_preview/job_readouts.gd")
 const EXPECTED_CHECKPOINTS := 179
 
 const TradeCh := preload("res://tools/ui_preview/chapters/trade.gd")
@@ -91,6 +92,7 @@ func run(harness) -> void:
 		h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, 0.0, false)
 	panel.set_dock(SIDE_BOTTOM)
 	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, panel.current_reservation_size(), false)
+	await _strangers_words()
 	await _holds()
 	await _keys()
 	await _picks()
@@ -109,6 +111,33 @@ func run(harness) -> void:
 	await h._settle()
 
 
+## What the scouts do with strangers, in the player's words: no text or hover of the form says `pack`.
+func _strangers_words() -> void:
+	await _open("scout")
+	for choice: Array in [
+			[HudDealingsVocab.STRANGERS_KEEP, "Do nothing", "They go on their way."],
+			[HudDealingsVocab.STRANGERS_GIVE, "Give them goods",
+				"They give these goods to the first people they meet."],
+			[HudDealingsVocab.STRANGERS_OFFER, "Offer a trade",
+				"They offer these goods to the first people they meet, to trade."]]:
+		await Readout.choose(h, "strangers", String(choice[0]))
+		var said := PackedStringArray()
+		for node: Node in _forms().view.find_children("*", "Control", true, false):
+			var control := node as Control
+			if control.is_queued_for_deletion():
+				continue
+			said.append(control.tooltip_text)
+			if control is Label or control is Button:
+				said.append(String(control.get("text")))
+		var words := "\n".join(said)
+		h._assert_hud("scout %s: `%s`, `%s`, and no `pack` (%s)" % [choice[0], choice[1], choice[2],
+			words.replace("\n", " / ")], words.contains(String(choice[1])) and words.contains(String(choice[2]))
+			and not words.to_lower().contains("pack"))
+		if String(choice[0]) != HudDealingsVocab.STRANGERS_KEEP:
+			h._assert_hud("scout %s: no goods yet is said as a fact" % choice[0], words.contains("No goods chosen yet"))
+	await _close()
+
+
 func _forms() -> BandFormController:
 	return h._hud._jobs.forms
 
@@ -121,6 +150,8 @@ func _assert_stands(tag: String) -> void:
 		_forms().is_open() and view.visible and not h._hud.is_detail_card_open())
 	h._assert_hud("%s: the view lies inside the window (%s)" % [tag, view.get_global_rect()],
 		window.grow(1.0).encloses(view.get_global_rect()))
+	var fault := Job_readouts.big_fade_fault(h._hud)
+	h._assert_hud("%s: its top fades into the map %s" % [tag, fault], fault == "")
 	var scrolling := view.find_children("*", "ScrollContainer", true, false)
 	h._assert_hud("%s: no scroll bar" % tag, scrolling.is_empty())
 	var small: Array = []
@@ -317,7 +348,7 @@ func _pick_across_snapshots() -> void:
 	h._assert_hud("pick: nobody idle takes the pick down and brings the form back",
 		_forms().is_open() and not h._hud.is_targeting_active())
 	h._assert_hud("pick: …with its button dim and saying why (%s)" % (go.tooltip_text if go != null else ""),
-		go != null and go.disabled and go.tooltip_text.begins_with("No free hands"))
+		go != null and go.disabled and go.tooltip_text.begins_with(HudFormVocab.NO_HANDS))
 	await _close()
 
 	# Opened with nobody idle at all: the same dim button.
@@ -325,7 +356,7 @@ func _pick_across_snapshots() -> void:
 	await _snapshot(0)
 	go = _forms().view.find_child("Go", true, false) as Button
 	h._assert_hud("trade with nobody idle: the button is dim and says why (%s)" % go.tooltip_text,
-		go.disabled and go.tooltip_text.begins_with("No free hands"))
+		go.disabled and go.tooltip_text.begins_with(HudFormVocab.NO_HANDS))
 	await _close()
 
 	await _open("trade")

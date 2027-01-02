@@ -74,6 +74,16 @@ static func hands(view: BigView) -> int:
 	var text := (figure.get_child(0) as Label).text
 	return int(text) if text.is_valid_int() else NO_HANDS
 
+## The crew section less what is set beside the crew: what stands written of the people themselves.
+static func crew_text(view: BigView) -> String:
+	var section := view.section(J.S_CREW)
+	if section == null:
+		return ""
+	var settings := section.find_child("Settings", false, false)
+	var set_lines: Array = [] if settings == null else lines(settings)
+	var out: Array = Array(lines(section)).filter(func(line: String) -> bool: return not set_lines.has(line))
+	return " ".join(PackedStringArray(out))
+
 ## The visible button of the Improve row for `verb` (`Build` or `Cancel`), `null` where the job offers
 ## no press on that rung.
 static func improve_button(view: BigView, verb: String) -> Button:
@@ -117,7 +127,10 @@ static func max_stepper(view: BigView) -> LookStyle.LookStepper:
 	if section == null:
 		return null
 	for child in section.find_children("*", "HBoxContainer", true, false):
-		if child is LookStyle.LookStepper and (child as CanvasItem).visible:
+		# `Leave standing` is a stepper too; the cap's carries the `Max` action.
+		if child is LookStyle.LookStepper and (child as CanvasItem).visible \
+				and child.get_meta(BigView.ACTION_META, null) is Dictionary \
+				and String((child.get_meta(BigView.ACTION_META) as Dictionary).get(J.OP, "")) == J.OP_MAX:
 			return child as LookStyle.LookStepper
 	return null
 
@@ -143,7 +156,9 @@ static func improve_row(view: BigView, name: String) -> String:
 static func steppers(node: Node) -> int:
 	if node == null or (node is CanvasItem and not (node as CanvasItem).visible):
 		return 0
-	var count := 1 if node is LookStyle.LookStepper else 0
+	# `Leave standing` sets the floor, a number on its control; it is no crew's stepper.
+	var count := 1 if node is LookStyle.LookStepper \
+		and typeof(node.get_meta(BigView.ACTION_META, null)) != TYPE_FLOAT else 0
 	for child in node.get_children():
 		count += steppers(child)
 	return count
@@ -385,7 +400,7 @@ static func press_run_by(view: BigView) -> bool:
 # ---- the take settings, one spinner ----------------------------------------------
 
 static func _take_word(view: BigView) -> Label:
-	var section := view.section(J.S_CHART)
+	var section := view.section(J.S_CREW)
 	var take := null if section == null else section.find_child(J.TAKE_LABEL, true, false)
 	return null if take == null else take.find_child("Word", true, false) as Label
 
@@ -531,3 +546,31 @@ static func _drawn(node: Node, alpha: float, out: Array[String]) -> void:
 		_drawn(child, alpha, out)
 
 const SPLIT_NODE := "Split"
+
+
+## The px a big view's glass fades in above it, `0` where it ends hard at the top of its room.
+static func big_head(hud: Node) -> float:
+	var layout: ScreenLayoutController = hud.screen_layout()
+	var pane: ColorRect = layout.glass()._panes.get(ScreenLayoutController.BIG_PANE)
+	return 0.0 if pane == null else layout.rect(ScreenLayout.BIG).position.y - pane.position.y
+
+
+## `""` where the big view's glass is clear at its top edge and solid from the view's own top down, or
+## stands hard at the top of its room; else what is wrong.
+static func big_fade_fault(hud: Node) -> String:
+	var layout: ScreenLayoutController = hud.screen_layout()
+	var pane: ColorRect = layout.glass()._panes.get(ScreenLayoutController.BIG_PANE)
+	if pane == null or not pane.visible:
+		return "no glass"
+	var view := layout.rect(ScreenLayout.BIG)
+	var top := layout.big_room().position.y
+	var head := view.position.y - pane.position.y
+	var material := pane.material as ShaderMaterial
+	var stops: Vector4 = material.get_shader_parameter("y_stops")
+	var alphas: Vector4 = material.get_shader_parameter("y_alphas")
+	var said := "view %s pane %s room top %d stops %s alphas %s" % [view, pane.get_rect(), int(top), stops, alphas]
+	if pane.position.y < top - 1.0:
+		return "above its room: " + said
+	if head > 0.5:
+		return "" if alphas.x == 0.0 and alphas.y == 1.0 and absf(stops.y * pane.size.y - head) <= 1.0 else said
+	return "" if alphas.x == 1.0 and view.position.y <= top + 1.0 else said

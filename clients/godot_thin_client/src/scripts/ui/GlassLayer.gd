@@ -21,6 +21,8 @@ const PANEL_SOLID_SHARE := 0.88
 const EVENTS_FOOT := 64.0
 ## The big view is all words, so it stands on a deeper brown than the panels.
 const BIG_OPACITY := 0.95
+## The px above a big view over which its glass fades in from the map.
+const BIG_HEAD := 56.0
 
 ## Off: tint only, and nothing reads the screen. Takes effect at a pane's next `set_pane`.
 static var blur_enabled := true
@@ -79,11 +81,12 @@ static func card_fades(pane: Vector2, fade: float, head: float = 0.0) -> Diction
 
 
 ## A pane standing in the bottom right corner: faded on the left and on top.
-## Solid, fading over `fade` px at the right.
-static func side_fades(pane: Vector2, fade: float) -> Dictionary:
+## Solid, fading over `fade` px at the right and fading in over the top `head` px.
+static func side_fades(pane: Vector2, fade: float, head: float = 0.0) -> Dictionary:
 	var right := clampf(1.0 - fade / maxf(pane.x, 1.0), 0.0, 1.0)
+	var solid_at := clampf(head / maxf(pane.y, 1.0), 0.0, 1.0)
 	return fades(_axis(0.0, 1.0, right, 1.0, 1.0, 0.0 if fade > 0.0 else 1.0, 1.0, 0.0 if fade > 0.0 else 1.0),
-		_axis(0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0))
+		_axis(0.0, 0.0 if head > 0.0 else 1.0, solid_at, 1.0, 1.0, 1.0, 1.0, 1.0))
 
 
 static func corner_fades() -> Dictionary:

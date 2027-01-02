@@ -256,8 +256,8 @@ func _press_door(branch: String) -> bool:
 
 ## A store nobody has started is a link on the `Build` row: its door meta, `""` where it has a row of its own.
 func _build_link(branch: String) -> String:
-	if not HudLandPanelVocab.BUILD_LINKS.has(branch) or not String(h._hud.tile_detail.text).contains(
-			"[u]%s[/u]" % HudLandPanelVocab.BUILD_LINKS[branch]):
+	var linked := {"food_stores": "a storage pit", "goods_stores": "a storehouse"}
+	if not linked.has(branch) or not String(h._hud.tile_detail.text).contains("[u]%s[/u]" % linked[branch]):
 		return ""
 	return HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_TILE, branch)
 

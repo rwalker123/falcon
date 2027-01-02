@@ -17,6 +17,7 @@ const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
 const StoryFx := preload("res://tools/ui_preview/chapters/camp_story_fixtures.gd")
 const LandReadouts := preload("res://tools/ui_preview/chapters/land_readouts.gd")
 const LogisticsStores := preload("res://tools/ui_preview/chapters/logistics_stores.gd")
+const Job_readouts := preload("res://tools/ui_preview/job_readouts.gd")
 const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
 const TURN := 40
@@ -262,6 +263,8 @@ func _about(state: String) -> void:
 	h._assert_hud("%s: the big view opens on it" % state, h._hud._jobs.is_about() and _view().visible)
 	Readout.assert_columns_written_out(h, state)
 	Readout.assert_well_formed(h, state)
+	var fault := Job_readouts.big_fade_fault(h._hud)
+	h._assert_hud("%s: its top fades into the map %s" % [state, fault], fault == "")
 	await h._save("about_" + state)
 
 

@@ -231,6 +231,10 @@ func _build_pager() -> void:
 	_pager.visible = false
 	_previous = _page_button(LookStyle.PREV_GLYPH, "page_previous", -1)
 	_page_words = LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET)
+	# Room for any count, so a page turned moves neither arrow.
+	_page_words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_page_words.custom_minimum_size.x = ceilf(LookStyle.text_font().get_string_size(J.PAGE_WIDEST,
+		HORIZONTAL_ALIGNMENT_LEFT, -1.0, LookStyle.SIDE_SIZE).x)
 	_pager.add_child(_page_words)
 	_next = _page_button(LookStyle.NEXT_GLYPH, "page_next", 1)
 	_pager.move_child(_page_words, _previous.get_index() + 1)
@@ -671,7 +675,8 @@ func _layout() -> void:
 		_front.add_theme_constant_override("separation", roundi(gap))
 		_front_pages = maxi(_front_pages, 1)
 		var redrawn := _front.show_front(front,
-			minf((width - gap) * 0.5, J.COLUMN_WIDTH) if two else width, two, _held)
+			minf((width - gap) * 0.5, J.COLUMN_WIDTH) if two else width, two, _held,
+			not two or _room_height < J.SHORT_ROOM)
 		if redrawn and (front["crew_section"] as Dictionary).has(J.RUN_BY_ID):
 			_fill_run_by(_front.left, front["crew_section"])
 		# Page one's sections are written by the same code the later pages use.
@@ -1229,6 +1234,8 @@ func _fill_improve(root: Control, data: Dictionary, width: float) -> void:
 				cost.add_child(_rung_words(LookStyle.NOTE_SIZE))
 			var aside := cost.get_child(i + 1) as Label
 			aside.text = String(asides[i]["text"])
+			# A line said where the press would be is as tall as the press, so neither moves the ladder.
+			aside.custom_minimum_size.y = LookStyle.HIT_HEIGHT if bool(asides[i].get("press", false)) else 0.0
 			aside.add_theme_color_override("font_color",
 				LookStyle.DANGER if bool(asides[i]["warn"]) else LookStyle.QUIET)
 		var button := line.get_child(4) as Button

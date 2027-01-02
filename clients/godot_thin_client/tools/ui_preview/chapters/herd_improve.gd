@@ -328,7 +328,7 @@ func run(harness) -> void:
 	# (4) **AND THE CREW ROW CLAIMS NO CARRY PENALTY.** The retired note read
 	# "— building this rung, each carries 50% as much"; a job that still said so would be describing
 	# arithmetic the sim no longer does.
-	var crew_words := JobReadout.section_text(job, JobVocab.S_CREW)
+	var crew_words := JobReadout.crew_text(job)
 	h._assert_hud("the crew section states no carry penalty",
 		crew_words != "" and not crew_words.contains("%"))
 

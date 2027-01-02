@@ -14,13 +14,12 @@ const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 ## The left and right halves.
 var left: VBoxContainer = null
 var right: VBoxContainer = null
-## Where `BigView` fills the right half's sections: over the chart, and under its settings.
+## Where `BigView` fills the right half's sections: over the chart, and under it.
 var extra: VBoxContainer = null
 var below: VBoxContainer = null
 ## Section kind to the node that says it here.
 var roots: Dictionary = {}
-## Over the chart; the chart is kept across snapshots, so a drag on it lives.
-var _head: VBoxContainer = null
+## The chart is kept across snapshots, so a drag on it lives.
 var _chart_root: VBoxContainer = null
 var _chart_node: JobFloorChart = null
 ## What is drawn, so an unchanged snapshot touches nothing.
@@ -28,6 +27,10 @@ var _drawn: Array = []
 ## The sizes this opening's blocks have been, which none goes back under; and the blocks drawn now.
 var _slots: HeldSlots = null
 var _blocks: Dictionary = {}
+var _compact := false
+var _cap_beside := false
+## Where what is got is drawn.
+var _got: Container = null
 
 
 func _init() -> void:
@@ -44,8 +47,6 @@ func _init() -> void:
 	right.add_child(extra)
 	_chart_root = FormParts.stack(J.ROW_GAP)
 	right.add_child(_chart_root)
-	_head = FormParts.stack(J.ROW_GAP)
-	_chart_root.add_child(_head)
 	_chart_node = JobFloorChart.new()
 	_chart_node.name = "Chart"
 	_chart_node.set_meta(BigView.CHART_META, true)
@@ -57,9 +58,9 @@ func _init() -> void:
 
 
 ## Draw `data` in columns of `column` px, both at once where `two`. Answers false where nothing changed.
-func show_front(data: Dictionary, column: float, two: bool, slots: HeldSlots) -> bool:
+func show_front(data: Dictionary, column: float, two: bool, slots: HeldSlots, compact: bool) -> bool:
 	_slots = slots
-	var wanted := [data.hash(), column, two]
+	var wanted := [data.hash(), column, two, compact]
 	if wanted == _drawn:
 		return false
 	_drawn = wanted
@@ -67,12 +68,28 @@ func show_front(data: Dictionary, column: float, two: bool, slots: HeldSlots) ->
 	var focused := _focus_at()
 	roots.clear()
 	_clear(left)
-	_clear(_head)
 	_clear(extra)
 	_clear(below)
 	left.custom_minimum_size.x = column
 	right.custom_minimum_size.x = column
-	# A store or a road leads with itself, a job with its people.
+	var chart: Dictionary = data["chart"]
+	# In one column, or a short room, page one holds both groups in less height.
+	_compact = compact
+	# Beside the chart only a full-width column has room for the cap on Take's line.
+	_cap_beside = compact and (not two or column >= J.COLUMN_WIDTH)
+	left.add_theme_constant_override("separation", J.ROW_GAP if _compact else int(J.FRONT_GAP))
+	# What is set stands together over what is got. A store or a road leads with itself, a job with its people.
+	_settings(data, chart, column)
+	# Compact, the two stand side by side where the column has the width.
+	_got = left
+	if _compact:
+		var flow := HFlowContainer.new()
+		flow.name = "Got"
+		flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flow.add_theme_constant_override("h_separation", int(J.FRONT_BESIDE))
+		flow.add_theme_constant_override("v_separation", J.ROW_GAP)
+		left.add_child(flow)
+		_got = flow
 	if bool(data.get("good_first", false)):
 		_good(data)
 		_crew(data)
@@ -80,16 +97,13 @@ func show_front(data: Dictionary, column: float, two: bool, slots: HeldSlots) ->
 		_crew(data)
 		_good(data)
 	_held(data)
-	_kit(data)
-	var chart: Dictionary = data["chart"]
 	extra.visible = not (data.get("right", []) as Array).is_empty()
 	below.visible = not (data.get("below", []) as Array).is_empty()
 	_chart_root.visible = not chart.is_empty()
 	if not chart.is_empty():
-		roots[J.S_CHART] = _chart_root
+		# Where the chart is on a later page, opening at Take stays beside Take.
+		roots[J.S_CHART] = _chart_root if two else left
 		_chart(chart, column)
-	if not chart.is_empty():
-		_keep("chart/head", _head)
 	if focused >= 0:
 		var buttons := find_children("*", "Button", true, false)
 		if focused < buttons.size():
@@ -134,7 +148,6 @@ func clear() -> void:
 	_drawn = []
 	roots.clear()
 	_clear(left)
-	_clear(_head)
 	_clear(extra)
 	_clear(below)
 
@@ -179,6 +192,7 @@ func _spin(title: String, word: String, tooltip: String, previous: Dictionary, n
 		box.add_child(FormParts.words(title))
 	var row := FormParts.spinner(_button(LookStyle.PREV_GLYPH, "Previous", previous), word, tooltip,
 		_button(LookStyle.NEXT_GLYPH, "Next", next))
+	row.custom_minimum_size.y = J.SPIN_TALL
 	# Room for the widest word, so the arrows stay under the mouse.
 	var said := row.get_child(1) as Control
 	said.custom_minimum_size.x = _widest(words + [word])
@@ -223,18 +237,19 @@ func _crew(data: Dictionary) -> void:
 	roots[J.S_CREW] = left
 	if crew.is_empty():
 		return
-	left.add_child(root)
+	_got.add_child(root)
 	var arts: Array = crew["arts"]
 	var people := FormParts.line(0.0)
 	var drawn := mini(int(crew["count"]), arts.size())
 	# The crew and the words beside it fit the column: wide people stand shorter.
 	var room := left.custom_minimum_size.x - J.FRONT_CREW_WORDS - J.FRONT_BESIDE
+	var art := J.COMPACT_CREW_ART if _compact else J.FRONT_CREW_ART
 	# Room for the most people the job draws; fewer stand at its right, against the figure.
 	var all: Array = crew.get("all", arts)
 	var wide := 0.0
 	for index in mini(HudObjectVocab.CREW_MOST, all.size()):
-		wide += ObjectPicture.width_for(String(all[index]), J.FRONT_CREW_ART, HudFormVocab.ART_MOST)
-	var tall := J.FRONT_CREW_ART if wide <= room else floorf(J.FRONT_CREW_ART * room / wide)
+		wide += ObjectPicture.width_for(String(all[index]), art, HudFormVocab.ART_MOST)
+	var tall := art if wide <= room else floorf(art * room / wide)
 	for index in drawn:
 		var picture := FormParts.picture(String(arts[index]), tall)
 		picture.missing = index >= int(crew["lit"])
@@ -272,24 +287,6 @@ func _crew(data: Dictionary) -> void:
 			LookStyle.Tone.DANGER if bool(crew.get("danger", false)) else LookStyle.Tone.INK))
 	_keep("crew/side", side)
 	_keep("crew", root)
-	var most: Dictionary = data["most"]
-	if most.is_empty():
-		return
-	side.add_child(FormParts.words(J.FRONT_AT_MOST))
-	var stepper := _stepper([J.ANY_MAX, J.FIGURE_WIDEST])
-	stepper.lower_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	stepper.set_meta(BigView.ACTION_META, most["action"])
-	var value := int(most["value"])
-	stepper.set_value(str(value) if value > 0 else J.ANY_MAX)
-	stepper.set_bounds(bool(most["can_lower"]), bool(most["can_raise"]), V.LOWER_WHY, V.RAISE_WHY)
-	var press := func(direction: int) -> void:
-		var action: Dictionary = (most["action"] as Dictionary).merged({"direction": direction}, true)
-		reported.emit(action, stepper)
-	stepper.lowered.connect(press.bind(-1))
-	stepper.raised.connect(press.bind(1))
-	side.add_child(stepper)
-	_keep("crew/side", side)
-	_keep("crew", root)
 
 
 func _good(data: Dictionary) -> void:
@@ -298,7 +295,7 @@ func _good(data: Dictionary) -> void:
 		return
 	var root := FormParts.line(J.FRONT_BESIDE)
 	root.name = "Good"
-	var picture := FormParts.picture(String(good["art"]), J.FRONT_GOOD_ART)
+	var picture := FormParts.picture(String(good["art"]), J.COMPACT_GOOD_ART if _compact else J.FRONT_GOOD_ART)
 	picture.name = "Picture"
 	picture.missing = bool(good.get("grey", false))
 	root.add_child(picture)
@@ -332,7 +329,7 @@ func _good(data: Dictionary) -> void:
 	root.tooltip_text = String(good.get("tooltip", ""))
 	root.mouse_filter = Control.MOUSE_FILTER_PASS
 	root.add_child(side)
-	left.add_child(root)
+	_got.add_child(root)
 	_keep("good/side", side)
 	_keep("good", root)
 
@@ -363,28 +360,115 @@ func _held(data: Dictionary) -> void:
 	_keep("held", flow)
 
 
-func _kit(data: Dictionary) -> void:
+## Take and what it leaves, then the kit and the priority, then the cap: each a title over its value.
+## A reason nobody would go stands under the control it is about.
+func _settings(data: Dictionary, chart: Dictionary, column: float) -> void:
+	var box := FormParts.stack(J.ROW_GAP)
+	box.name = "Settings"
+	var takes := _take_row(chart)
+	var takers := _kit_row(data)
+	var room := bool(data.get("reason_room", false))
+	# The second column starts at one x in every row, whatever is picked.
+	var first := minf(J.COMPACT_FIRST_WIDTH if _cap_beside else J.SET_FIRST_WIDTH, column)
+	var beside := float(J.ROW_GAP) if _cap_beside else J.FRONT_BESIDE
+	for row: Array in [takes, takers]:
+		if row.size() > 1:
+			first = maxf(first, (row[0] as Control).get_combined_minimum_size().x)
+	for row: Array in [takes, takers]:
+		if row.is_empty():
+			continue
+		var line := FormParts.line(beside)
+		(row[0] as Control).custom_minimum_size.x = first
+		for cell: Control in row:
+			cell.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			line.add_child(cell)
+		box.add_child(line)
+		var about: Array = [JobReason.TAKE] if row == takes else [JobReason.PRIORITY, JobReason.KIT]
+		# Compact, the cap stands on Take's line where there is width for it.
+		if row == takes and _cap_beside:
+			_most(data, line)
+		if room:
+			box.add_child(_reason(data.get("reason", {}), about, column,
+				J.REASON_TALL if row == takes else J.REASON_LINE_TALL))
+	if not _cap_beside or takes.is_empty():
+		_most(data, box)
+	if box.get_child_count() == 0:
+		box.free()
+		return
+	left.add_child(box)
+	_keep("settings", box)
+
+
+func _reason(reason: Dictionary, about: Array, width: float, tall: float) -> Control:
+	var box := FormParts.stack(0.0)
+	box.custom_minimum_size.y = tall
+	if reason.is_empty() or not about.has(reason["control"]):
+		return box
+	box.name = "Reason"
+	var said := FormParts.words(String(reason["text"]), LookStyle.Tone.INK)
+	said.name = "Why"
+	said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	said.custom_minimum_size.x = width
+	box.add_child(said)
+	if String(reason["word"]) != "":
+		var press := LookStyle.link(String(reason["word"]))
+		press.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		press.set_meta(BigView.ACTION_META, reason["action"])
+		press.pressed.connect(func() -> void: reported.emit(reason["action"], press))
+		box.add_child(press)
+	return box
+
+
+func _most(data: Dictionary, into: Container) -> void:
+	var most: Dictionary = data["most"]
+	if most.is_empty():
+		return
+	var cell := FormParts.stack(2.0)
+	cell.add_child(FormParts.words(J.FRONT_AT_MOST))
+	var stepper := _stepper([J.ANY_MAX, J.FIGURE_WIDEST])
+	stepper.custom_minimum_size.y = J.SPIN_TALL
+	stepper.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	stepper.lower_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	stepper.set_meta(BigView.ACTION_META, most["action"])
+	var value := int(most["value"])
+	stepper.set_value(str(value) if value > 0 else J.ANY_MAX)
+	stepper.set_bounds(bool(most["can_lower"]), bool(most["can_raise"]), V.LOWER_WHY, V.RAISE_WHY)
+	var press := func(direction: int) -> void:
+		var action: Dictionary = (most["action"] as Dictionary).merged({"direction": direction}, true)
+		reported.emit(action, stepper)
+	stepper.lowered.connect(press.bind(-1))
+	stepper.raised.connect(press.bind(1))
+	cell.add_child(stepper)
+	into.add_child(cell)
+	_keep("most", cell)
+
+
+## The kit with its picture, and the priority: the cells of one row, `[]` with neither.
+func _kit_row(data: Dictionary) -> Array:
 	var kit: Dictionary = data["kit"]
 	var priority: Array = data["priority"]
-	var row := FormParts.line(J.FRONT_BESIDE)
+	var out: Array = []
 	if not kit.is_empty():
-		var root := FormParts.line(J.FRONT_BESIDE)
+		var root := FormParts.line(J.ROW_GAP if _compact else J.FRONT_BESIDE)
+		var art := J.COMPACT_KIT_ART if _compact else J.FRONT_KIT_ART
 		root.set_meta(KitRoster.KIT_PICKER_META, true)
 		roots[J.S_KIT] = root
 		# The picture's place is kept for a kit with none, so the spin stays under the mouse.
 		var place := Control.new()
 		place.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		place.custom_minimum_size = Vector2.ONE * J.FRONT_KIT_ART
+		place.custom_minimum_size = Vector2.ONE * art
 		if String(kit["lead"]) != "":
-			var lead := FormParts.picture(HudFormVocab.ART_ITEM_PREFIX + String(kit["lead"]), J.FRONT_KIT_ART)
-			place.custom_minimum_size.x = maxf(J.FRONT_KIT_ART, lead.custom_minimum_size.x)
+			var lead := FormParts.picture(HudFormVocab.ART_ITEM_PREFIX + String(kit["lead"]), art)
+			place.custom_minimum_size.x = maxf(art, lead.custom_minimum_size.x)
 			place.add_child(lead)
 		_keep("kit/picture", place)
 		root.add_child(place)
 		var side := FormParts.stack(2.0)
-		side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		side.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		# As wide as its shortfall line, so one appearing moves nothing beside it.
+		side.custom_minimum_size.x = J.FRONT_WARN_WIDTH
 		if String(kit["name"]) != "":
-			side.add_child(_spin("", String(kit["name"]), String(kit["tooltip"]), kit["previous"], kit["next"],
+			side.add_child(_spin(J.KIT, String(kit["name"]), String(kit["tooltip"]), kit["previous"], kit["next"],
 				kit.get("widest", [])))
 		if String(kit["short"]) != "":
 			var short := FormParts.words(String(kit["short"]), LookStyle.Tone.DANGER)
@@ -394,42 +478,44 @@ func _kit(data: Dictionary) -> void:
 			short.set_meta(KitRoster.KIT_HINT_META, true)
 			side.add_child(short)
 		root.add_child(side)
-		row.add_child(root)
 		_keep("kit", root)
+		out.append(root)
 	if not priority.is_empty():
-		row.add_child(_choice_spin(J.PRIORITY, priority, String(data["priority_word"])))
+		out.append(_choice_spin(J.PRIORITY, priority, String(data["priority_word"])))
 	elif String(data["priority_word"]) != "":
-		row.add_child(_spin(J.PRIORITY, String(data["priority_word"]), "", {}, {}))
-	left.add_child(row)
-	_keep("settings", row)
+		out.append(_spin(J.PRIORITY, String(data["priority_word"]), "", {}, {}))
+	return out
+
+
+## Take, with the stepper for what it leaves where the job has one.
+func _take_row(data: Dictionary) -> Array:
+	if data.is_empty():
+		return []
+	var value := float(data["value"])
+	var out: Array = [_choice_spin(J.TAKE_LABEL, data["choices"], J.TAKE_OWN, true)]
+	if not bool(data["stepper"]):
+		return out
+	var leave := FormParts.stack(2.0)
+	leave.add_child(FormParts.words(J.LEAVE_TITLE))
+	var stepper := _stepper([J.LEAVE_PERCENT % 100])
+	stepper.custom_minimum_size.y = J.SPIN_TALL
+	stepper.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	stepper.lower_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	stepper.set_meta(BigView.ACTION_META, value)
+	stepper.set_value(J.LEAVE_PERCENT % SourceForecast.floor_percent(value))
+	stepper.set_bounds(value > SourceForecast.FLOOR_MIN, value < SourceForecast.FLOOR_MAX)
+	var press := func(direction: int) -> void:
+		var next := SourceForecast.clamp_floor(value + direction * SourceForecast.FLOOR_STEP)
+		reported.emit(JobModel.action(J.OP_FLOOR, {"value": next, "committed": true}), stepper)
+	stepper.lowered.connect(press.bind(-1))
+	stepper.raised.connect(press.bind(1))
+	leave.add_child(stepper)
+	out.append(leave)
+	return out
 
 
 func _chart(data: Dictionary, width: float) -> void:
 	var value := float(data["value"])
-	var head := FormParts.line(J.ROW_GAP)
-	var take := _choice_spin(J.TAKE_LABEL, data["choices"], J.TAKE_OWN, true)
-	take.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(take)
-	if bool(data["stepper"]):
-		var leave := FormParts.stack(2.0)
-		# Label and stepper end where the chart under them does.
-		var title := FormParts.words(J.LEAVE_TITLE)
-		title.size_flags_horizontal = Control.SIZE_SHRINK_END
-		leave.add_child(title)
-		var stepper := _stepper([J.LEAVE_PERCENT % 100])
-		stepper.size_flags_horizontal = Control.SIZE_SHRINK_END
-		stepper.raise_button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		stepper.set_meta(BigView.ACTION_META, value)
-		stepper.set_value(J.LEAVE_PERCENT % SourceForecast.floor_percent(value))
-		stepper.set_bounds(value > SourceForecast.FLOOR_MIN, value < SourceForecast.FLOOR_MAX)
-		var press := func(direction: int) -> void:
-			var next := SourceForecast.clamp_floor(value + direction * SourceForecast.FLOOR_STEP)
-			reported.emit(JobModel.action(J.OP_FLOOR, {"value": next, "committed": true}), stepper)
-		stepper.lowered.connect(press.bind(-1))
-		stepper.raised.connect(press.bind(1))
-		leave.add_child(stepper)
-		head.add_child(leave)
-	_head.add_child(head)
 	_chart_node.custom_minimum_size = Vector2(minf(J.CHART_SIZE.x, width), J.CHART_SIZE.y)
 	var enabled := bool(data["enabled"])
 	_chart_node.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_PASS

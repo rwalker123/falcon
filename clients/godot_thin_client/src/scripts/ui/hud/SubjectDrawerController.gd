@@ -844,7 +844,7 @@ func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
             continue
         if _is_unstarted_store(tile_info, model):
             links.append(DetailFormat.door_wrap(HudDisclosureVocab.door_meta(HudDisclosureVocab.DOOR_KIND_TILE,
-                String(model["branch"])), "[u]%s[/u]" % HudLandPanelVocab.BUILD_LINKS[String(model["branch"])]))
+                String(model["branch"])), "[u]%s[/u]" % HudLandPanelVocab.a_thing(String(model["build_name"]))))
             continue
         var branch_start := lines.size()
         var base_line := "%s: %s" % [row_key, String(model["rung_name"])]
@@ -866,7 +866,7 @@ func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
 ## A store branch with nothing built, nobody on it and a sheet to start one from here.
 func _is_unstarted_store(tile_info: Dictionary, model: Dictionary) -> bool:
     var branch := String(model["branch"])
-    return HudLandPanelVocab.BUILD_LINKS.has(branch) and bool(model["door"]) and int(model["crew"]) <= 0 \
+    return HudLandPanelVocab.STORE_BRANCHES.has(branch) and bool(model["door"]) and int(model["crew"]) <= 0 \
         and _own_store_at(tile_info, branch).is_empty() and _band_labor.tile_improvement_at(
             int(tile_info.get("x", -1)), int(tile_info.get("y", -1)), branch).is_empty()
 

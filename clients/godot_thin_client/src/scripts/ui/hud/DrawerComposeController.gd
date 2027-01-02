@@ -2064,7 +2064,7 @@ func _hunt_gear_short_line(reading: Dictionary) -> String:
         _compose.hunt_max())
     if not (SourceForecast.quarry_is_fought(herd, HudComposeVocab.BARE_FORECAST_PREFIX)
             and armed > SourceForecast.CREW_TAKE_NO_ARMED_CREW
-            and weapon != "" and staffed_crew <= armed and wanted > staffed_crew):
+            and weapon != "" and staffed_crew > 0 and staffed_crew == armed and wanted > staffed_crew):
         return ""
     return HudComposeVocab.HUNT_GEAR_SHORT_FORMAT % [staffed_crew, weapon,
         String(herd.get("species", HudComposeVocab.HUNT_GEAR_SHORT_FALLBACK_NOUN)), wanted - staffed_crew]

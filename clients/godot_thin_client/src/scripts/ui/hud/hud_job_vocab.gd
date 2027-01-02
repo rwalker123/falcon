@@ -82,6 +82,20 @@ const PRIORITY := "Priority"
 const IMPROVE := "Improve"
 const PARTY := "The party"
 const WHO := "Who"
+## The band pick's heading, by what the job is.
+const WHICH_BAND := "Which band %s"
+const DOES_HUNT := "hunts"
+const DOES_GATHER := "gathers"
+const DOES_CUT := "cuts"
+const DOES_DIG := "digs"
+const DOES_BUILD := "builds"
+const DOES_KEEP := "keeps it"
+## Why nobody would go.
+const TOO_FEW := "Nobody goes. %s leaves %s standing, and only %s are here."
+const TOO_FEW_ONE := "Nobody goes. %s leaves %s standing, and only %s is here."
+const TAKE_PRESS := "Take %s"
+const NOBODY_ARMED := "Nobody goes. Nobody here has a weapon that can hurt it."
+const NOBODY_WOULD_COME := "Nobody would come."
 const AT_MOST := "at most"
 const EVERYTHING := "Everything"
 const BEST := "Best"
@@ -554,6 +568,22 @@ const FRONT_CREW_ART := 170.0
 const FRONT_GOOD_ART := 104.0
 const FRONT_KIT_ART := 88.0
 const FRONT_FIGURE_FONT := 46
+## The room kept for a reason and its press under the control it is about.
+const REASON_TALL := 76.0
+## A reason with no press is one line.
+const REASON_LINE_TALL := 30.0
+## A room shorter than this (a band dock at the top or bottom takes it) draws page one compact.
+const SHORT_ROOM := 900.0
+## The pictures of what is got, where page one is compact.
+const COMPACT_CREW_ART := 80.0
+const COMPACT_GOOD_ART := 56.0
+const COMPACT_KIT_ART := 64.0
+## Narrow enough that the cap stands on Take's line.
+const COMPACT_FIRST_WIDTH := 330.0
+## The height of every spin's value line, so neighbouring spins share it.
+const SPIN_TALL := 44.0
+## The first column of what is set, which holds the widest kit with its picture.
+const SET_FIRST_WIDTH := 390.0
 ## The foot: the pager, why the button is dim, and the button.
 const FOOT_HEIGHT := 92.0
 const FOOT_GO := Vector2(200, 72)
@@ -569,6 +599,8 @@ const GO_REASON_LEAST := 150.0
 const HELD_SLACK := 60.0
 ## The widest a crew's figure and a yield's may come to, which a slot is measured for.
 const FIGURE_WIDEST := "000"
+## The widest the pager's words read.
+const PAGE_WIDEST := "88 of 88"
 const YIELD_FIGURE_WIDEST := "+00.0"
 
 # ---- the buildings panel ----------------------------------------------------------
