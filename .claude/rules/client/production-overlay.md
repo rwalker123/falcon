@@ -36,9 +36,9 @@ reaches `ProductionController.note_channel`; nothing else opens or closes it.
 - **A launcher never works out of sight.** Pressed while the tab is behind another, it brings it forward; it closes
   only a tab that is SHOWING on the same scope. The menu once hid itself whenever the stage held anything, so ⚒ with
   Outfitting or Knowledge open turned the channel on with nothing to see and the next press turned it off.
-- **Picking Production in the ◐ menu brings a tab that is behind forward too**, through the picker's own
-  `channel_picked`. `note_channel` cannot do it: the picker re-asserts the channel on every snapshot, so the tab would
-  jump in front of whatever the player was reading.
+- **`Production` at the list's foot brings a tab that is behind forward** (`ProductionController.launch`).
+  `note_channel` cannot do it: `OverlayChoice` re-asserts the channel on every snapshot, so the tab would jump
+  in front of whatever the player was reading.
 - **There is no Esc step of its own**: Esc is the stage's Back, which closes the tab when it is the leftmost.
 - The menu is centred in the stage's region (`StageController.region()`, below the strip), like every other surface,
   through `ProductionLayout` (pure rect arithmetic). **Folding the goods never moves it**: the left edge is always the

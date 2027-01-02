@@ -32,6 +32,8 @@ modelled on `site_shots` (`harness-site-shots.md`), and the same points hold: `M
 
 - **`--dock=` docks the Band/City panel on that side** before anything is shot; without it the panel
   is where a new player finds it.
+- **`--only=map`** shoots the small map and the map view. `LOOK_SHOTS_SCENE` swaps the scene the script runs;
+  `scripts/overlay_thumbs.sh` uses it to make the map view's overlay pictures.
 - **The `SubViewport` carries its factor** (`UiScaler.FACTOR_META`), so the canvas and the map's
   counter-scale are what a real window of that size gets.
 - **Selections are found on the map** (the first hex of each kind, row by row) and a kind the world

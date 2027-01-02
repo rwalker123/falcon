@@ -3641,6 +3641,11 @@ the painting reaches the map and one on the text does not, a stage screen hides 
 it back, and Esc closes the detail card before the panel. The prologue turns the painting's
 cross-fade off (`LandPanel.cross_fade`).
 
+## `chapters/small_map.gd`: the small map and the map view
+
+The corner stays put as land is found, the view takes the screen but for the turn orb and gives it back, and
+the small layout's `Map` link stands in the small map's place and reads as the overlay's name with its ✕.
+
 ## `chapters/job_hunt.gd`: the herd job
 
 Appended last. A herd's job state by state (worked, new, far with Leave it, cannot hurt, follow hunt,

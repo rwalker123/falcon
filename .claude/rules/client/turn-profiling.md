@@ -264,10 +264,8 @@ river masks and nothing else — which is why the decoder reports `tiles.rivers`
 `tiles` 6.9 ms, `layers.culture` 2.4 ms. **`markers` is deliberately NOT gated**: `herds` and
 `populations` are named on essentially every turn, so there is nothing to win, and unit markers are
 the most visible thing on screen. **`_invalidate_map_cache()` is deliberately NOT gated either**,
-though the minimap beside it is: `CachedMapRenderer._draw` paints `_tile_color`, which follows the
-ACTIVE OVERLAY channel, so a gate on terrain/fog would freeze the overlay-tinted map. The minimap's
-own image is a full-grid loop over terrain + visibility ONLY — read off `_rebuild_image` rather than
-assumed — so it gates cleanly on those two.
+though the small map is gated: `CachedMapRenderer._draw` paints `_tile_color`, which follows the
+ACTIVE OVERLAY channel, so a gate on terrain/fog would freeze the overlay-tinted map. The small map and map view gate on hashes of their own contents instead (`MinimapController.read`).
 
 ## `display.tiles` incremental, and the erasure trap
 

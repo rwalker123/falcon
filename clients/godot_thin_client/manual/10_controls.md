@@ -12,8 +12,9 @@ Keys do nothing while you are typing in a text field or while the menu is open, 
 | Right or middle drag | Pan |
 | Trackpad | Two-finger swipe to pan, pinch to zoom |
 | Magic Mouse | Swipe to pan, Option + swipe to zoom |
-| Click the minimap | Jump there |
-| C | Fit the map |
+| Click or drag the small map | Go there |
+| M | Open or close the map |
+| C | Fit the view |
 
 To make a swipe zoom, set **Swipe** to Zoom in **Options**. Option + swipe then pans. This covers the order of battle too. On Windows and Linux the key is Alt.
 
@@ -69,14 +70,15 @@ To make a swipe zoom, set **Swipe** to Zoom in **Options**. Option + swipe then 
 1. a Workbench tile pick
 2. the Supply sheet
 3. a leader's sheet
-4. choosing a target for an order
-5. the work inspector
-6. an open knowledge entry
-7. a screen or question on the stage: one step **Back** (see below)
-8. a job's big view, then the job
-9. the large view of a hex, or a form at the left
-10. the panel for a hex
-11. otherwise, opens or closes the menu
+4. the map view
+5. choosing a target for an order
+6. the work inspector
+7. an open knowledge entry
+8. a screen or question on the stage: one step **Back** (see below)
+9. a job's big view, then the job
+10. the large view of a hex, or a form at the left
+11. the panel for a hex
+12. otherwise, opens or closes the menu
 
 ## The stage and Back
 

@@ -100,7 +100,7 @@ the **graze distribution** on an earthlike-shaped fixture map under the `pasture
 alluvial fallback dominant? are glacier/lava/water distinct from merely-poor ground?). It stages a
 **woodland block a live map does not have** (the palette thins forest out), sizes the window to the
 grid's aspect (MapView is **cover-fit**, so a mismatch CROPS exactly the distribution you came to
-see), and **saves the legend as its own frame** (`map_pasture_legend`, the picker's popover — it PRINTED the dict for as long as this harness had no surface to draw it into). Also state
+see), and **saves the key as its own frame** (`map_pasture_legend`, the map view). Also state
 **"forage"** (`map_forage.png`) — the **human-food distribution**, the SAME earthlike fixture
 painted from the human-food table under the `forage` channel, so it compares tile-for-tile with
 `map_pasture` and the two food webs' divergence reads directly (forest/river rich on forage / poor
@@ -115,130 +115,18 @@ that is a boundary rather than a stripe. It publishes per-tile °C on the tiles 
 model rides in the snapshot's `overlays` as the four `survivability_*` scalars, driving the real
 `_ingest_overlay_channels` adoption rather than seeding `TileSurvivability` behind the renderer.
 `map_temperature` is the whole field; `map_temperature_pocket` crops to the ring; `map_temperature_legend`
-opens the picker's popover on it; `map_temperature_farzoom` is the LOD half, on a grid large enough
-that the COVER fit lands under the hatch's detail gate — the hatch is gone and the contour alone is
-still drawing the survival lines.
+is the map view's key on it; `map_temperature_farzoom` is a grid large enough that the cover fit lands under
+the hatch's detail gate, where the hatch stays, scaled with the hex.
 
-**Sixteen assertions ride them, because the frames cannot carry any of it.** Two on the roster (the
-channel is offered on a world with tile temperatures and NOT on one without — the negative asked
-first, since a positive alone passes against a row that is simply always present); three that the
-legend's swatches are what `_tile_color` paints the map's own coldest and warmest tiles and that its
-rows state real degrees (the map-and-legend-share-one-ramp rule); two that its Lethal row follows the
-sim's model, asked by RETUNING `TileSurvivability` and re-reading the row, which a transcribed range
-cannot answer; and three PIXEL probes in a box around the pocket — hatch and contour present close
-in, hatch gone and contour still present far out, with the fit radius asserted against the gate as an
-explicit premise first. The pixel probes are boxed rather than whole-frame because a targeted box
-makes the ABSENCE claim sharper (the hatch is asked for exactly where a lethal hex is being drawn) as
-well as thousands of times cheaper in GDScript. The last six are the LETHAL SWATCH's: that the row
-asks for a hatched swatch rather than a solid block, that its colour, angle and edge are the very
-`MapView` constants the map's own passes draw with (a PNG shows the swatch but cannot say the lines
-were struck from the same constants — a transcribed copy renders identically and drifts later), and
-that the opt-in did not leak, every other row here and on a channel that predates the kind keeping
-the default solid.
-
-Sabotage-verified in four runs, each restored: removing the two draw calls fails the three pixel
-claims; forcing the hatch past its gate, hardcoding the legend's degrees and making
-`has_temperature_data` answer true fails the LOD, retune and negative-roster claims (and three
-PRE-EXISTING roster assertions besides, which is the registry's own guards policing the new row);
-painting the swatches from the forage ramp and formatting the rows as fractions fails the three
-legend-parity claims; and making `has_temperature_data` answer false fails the positive-roster claim
-and cascades through the rest, the channel then being unpaintable. The swatch's six took two more:
-reverting the row to a solid kind with hand-written colour, angle and edge (4 fail), and leaking the
-hatched kind onto a temperature ramp row AND a forage row (2 fail, one per leak guard).
-
-Also the four **ANNOTATION states**, added by the
-`AnnotationRenderer` extraction because that family had **no fixture at all** and so no refactor of
-it could be pixel-checked. **Three remain; there were four.**
-
-`map_trade_overlay` and its whole fixture (`_trade_link` / `_trade_links` / `_snapshot_trade_overlay`
-/ `_tile_entity` / `_entity_tiles` and the `TRADE_*` consts) went with the trade-link overlay itself:
-the sim publishes no link network, so the frame covered a draw that is handed the empty set on every
-live frame (`overlay-channels.md` → "RETIRED", `docs/plan_contact_and_logistics.md`). Issue #232's
-route-network overlay is what earns a frame back here, and it will need its own fixture rather than
-this one restored — the retired one addressed endpoints by tile ENTITY through `tile_lookup`, which
-is why it was the only flat-backdrop state publishing a `tiles` array.
-
-**`map_crisis_annotations`** (all four shapes the draw can produce in one frame: a
-multi-hop path in the `PackedInt32Array` wire form, a multi-hop path in the Array-of-`[col,row]`
-form, a single-tile halo+core marker, and a single-tile marker with an unknown severity — the
-`CRISIS_COLOR` fallback — and no label; the `crisis` channel is selected AFTER the snapshot, because
-`display_snapshot` clears the active overlay every time); **`map_terrain_highlight`** (the Terrain
-tab's highlight tool on the four-band biome map, so the MATCHED band and the three UNMATCHED ones
-are both in frame); and **`map_routes`** (three multi-hop turning order paths covering
-`faction_color`'s ID form, its legacy NAME form and an unknown faction's amber default, plus a
-one-waypoint order the draw must bail on). They run LAST, each clearing its own state afterwards,
-and they switch the canvas back to `DEFAULT_CANVAS_SIZE` (the river states leave the pasture aspect
-pinned).
-
-**THESE FOUR PROVE "UNCHANGED", NOT "CORRECT"** — they were written AFTER the code they cover, so
-they encode current behaviour including any bugs in it. That is exactly the right tool for a
-decomposition safety net and the wrong one to mistake for a correctness test; the same caveat
-applies to any fixture added to protect a refactor rather than to pin a decision.
-
-**It carries the HANG GUARD** (`tools/preview_watchdog.gd`, a `Watchdog` node in `map_preview.tscn`;
-`test-harnesses.md` → `tools/preview_watchdog.gd`). `_settle` is its sign of life and `_finish` disarms
-it. A parse error in `map_preview.gd` is killed at 181 s with `FAIL watchdog` and exit 1, instead of
-idling forever.
-
-**It PINS ITS CANVAS AND WAITS FOR THE WM** — the `blend_probe` treatment (`_pin_canvas` /
-`_ensure_canvas` from `_settle` / the `_capture` geometry guard / `CANVAS_PIN_MAX_FRAMES`), because
-`project.godot` opens MAXIMIZED and macOS applies — and RE-applies — that asynchronously, so the
-bare `get_window().size = …` + two `process_frame`s it used to do in `_ready` was a RACE it mostly
-LOST: measured on a clean run, **33 of 41 saved frames came out at the monitor's 3840×1050 instead
-of the intended 1000×800**, and the four earliest states flipped between the two from run to run.
-`_canvas_size` (not a const) tracks the per-state canvas, so the aspect-matched pasture/forage
-states still switch to `PASTURE_WINDOW_SIZE` via `_set_canvas` — MapView is cover-fit, so a
-mismatched aspect CROPS the very distribution those states exist to show — and, as before, never
-switch back.
-
-**`content_scale_size` / `content_scale_factor` are deliberately NOT pinned here** (blend_probe pins
-both for its 1:1 canvas): `project.godot` stretches `canvas_items` with an `expand` aspect, so
-pinning them would re-project EVERY frame — a mass pixel change, not a race fix. That is also why
-the `_capture` guard measures the **window-sized canvas** rather than copying blend_probe's
-viewport-rect test: with content scaling live the captured image matches the WINDOW (1:1 measured),
-while the viewport's logical rect is the `expand` projection and matches neither (a 1000×800 window
-reports a 1920×1536 rect), so a viewport-rect guard here could never be satisfied.
-
-**It also FREEZES ANIMATION TIME** (`Engine.time_scale = 0.0` in `_ready`), which is what closes the
-last 14: with the canvas pinned, the only remaining run-to-run difference was genuinely ANIMATED
-content — the 11 `map_rivers*` frames (the shader's `TIME × river_flow_speed` channel scroll) plus
-`map_quarry_targeting` / `map_expeditions` (the `delta`-driven targeting and awaiting-expedition
-pulses).
-
-**The frame set is consequently a STRICT BIT-IDENTITY REFERENCE — 72/72 frames byte-identical across
-runs** (verified over consecutive runs, most recently while fixing the herd trail's seam handling —
-which added no states, the count having read a stale 65 since some run before that, as it had read a
-stale 62 before that; note the harness has 54 `_save` CALL SITES and saves 72 frames, because
-several states save inside a loop, so the two numbers are not meant to match), which is the property
-the decomposition passes rely on: a frame that varies cannot be pixel-diffed to prove a refactor
-changed nothing.
-
-**The cost is that every animation renders at a FIXED PHASE** rather than wherever the clock landed,
-so those 14 frames moved once when it landed (a deliberate re-baseline; the other 42 are
-byte-identical with or without it).
-
-**Freezing at phase 0 erases nothing, and that was checked against the draw code before it was
-taken** — both pulses use the `0.5 + 0.5 * sin(t)` idiom, so `t = 0` is the MIDPOINT, not zero
-amplitude (the awaiting ring draws at 1.46× radius / 0.65 alpha, the quarry glow at 0.60× / 0.675),
-and the river's phase is a UV OFFSET whose coverage alpha is a purely geometric `smoothstep`, so
-channel, banks and taper are untouched.
-
-**If a future animated element is added, re-check it the same way**: an amplitude term (`A ·
-sin(t)`) WOULD vanish at phase 0, and a frame that is deterministic because its subject disappeared
-is worse than one that varies.
-
-**A THIRD determinism source was the DEVELOPER'S OWN PREFS FILE**, and it is the
-`band_panel_preview` / `ui_preview` config-isolation bug wearing a different hat: `ClientSettings`
-is an autoload that has already loaded the real `user://client_settings.cfg` by the time `_ready`
-runs. When it was found, `MapView.zoom_step` scaled `ZOOM_BUTTON_STEP` by `zoom_speed_multiplier`,
-so every state reaching its zoom through `zoom_step` (the three
-`map_rivers_join`/`_head_minor`/`_midchain` close-ups and both `map_swim_*panzoom` frames) rendered
-at a DIFFERENT zoom on a machine whose Options slider had been moved: measured at the slider's max
-(3.0), `RIVER_JOIN_ZOOM_STEPS × 0.5 × 3.0` asked for 4.5 and was CLAMPED by `MAX_ZOOM_FACTOR`, so
-those frames silently tracked the cap rather than the 3 steps their const names.
+**Assertions ride them, because the frames cannot carry it:** the roster offers the channel only on a world
+with tile temperatures; the key's colours are what `_tile_color` paints the coldest and warmest tiles and its
+ends state degrees; the `Deadly` key follows the sim's model (asked by retuning `TileSurvivability`) and
+carries the map's own hatch constants; and pixel probes in a box around the pocket find hatch and contour
+close in and far out, with the fit radius asserted against the gate as a premise. The probes are boxed
+because a targeted box those frames silently tracked the cap rather than the 3 steps their const names.
 
 **That mechanism is GONE** — the rail is now a snapped ladder that ignores the slider entirely (see
-`map-renderers.md` → Zoom rail), and no state here currently reaches a scaled input path — so the
+`map-renderers.md`), and no state here currently reaches a scaled input path — so the
 pin is now PRECAUTIONARY rather than load-bearing for those five frames.
 
 **It stays**, by the same "state the condition, never inherit it" rule as the fog line one row
@@ -397,50 +285,29 @@ draws over an art face. Asserted: scout and trade resolve a texture, and station
 resolve their OWN texture rather than the scout's (an envoy wore the scout's art before it had a
 marker branch).
 
-### `map_overlay_picker` — the channel picker OPEN, and the two claims a picture cannot carry
+### "overlay choice" — the roster, and that a chosen channel holds
 
-`docs/plan_knowledge_screen.md` §6. The picker is mounted on the MINIMAP, so its `◐` button rides
-**every frame this harness saves** — which is also why the migration moved all 65 of them, and why
-they were re-read rather than re-baselined. Only this state opens the popover, which is where the
-channel list, the `stub data` marker and the legend are; one fixture carries a live ramp channel, a
-`placeholder` one and terrain-tag data, so all three render together.
+A bare MapView, so the small map takes its floating bottom-right mount and rides **every frame this harness
+saves**. The state asserts the roster's order, what `map_rows` and `developer_rows` each list, that a chosen
+channel survives the next snapshot, that a channel someone else sets stands and is adopted, that the bare
+map's key is the biomes (wearing the terrain art with textures on), and that a world with no tag data is not
+offered `terrain_tags` but keeps the empty key (the empty key is spelled `""`, so the two claims are paired).
+The keys are saved from the map view (`_save_overlay_legend`, which closes it again — the view rides a
+long-lived MapView).
 
-**The popover is IN the capture only because `OverlayPicker` is a `Control` and not a `PopupPanel`.**
-A `PopupPanel` is a Window and renders to its own surface — the shipped popover would have been absent
-from this frame and unjudgeable. That is the reason for the `TurnOrb` catcher shape, recorded here
-because this harness is the thing that would have silently lost.
+- `_ingest_overlay_channels` clears `active_overlay_key` on every frame, so without the choice's re-apply a
+  chosen channel is painted for one turn.
+- Re-asserting on `overlay_legend_changed` would overwrite every other caller, and `map_pasture`,
+  `map_forage` and the rest would render as bare terrain: a plausible picture of a map with no overlay.
+  `overlay-channels.md` → "two signals, two rules".
 
-A block of assertions rides beside it — **count them from a run, not from this line** — and the
-load-bearing ones are the pair no frame can hold: **that a
-chosen channel SURVIVES the next snapshot**, and **that a channel the picker did NOT set stands**:
-
-- `_ingest_overlay_channels` clears `active_overlay_key` on every frame it ingests, so without the
-  picker's re-apply a chosen channel is painted for one turn and reverts, which reads as a click that
-  did nothing rather than as a bug.
-- The mirror of it is the one that shipped: re-asserting on `overlay_legend_changed` — which fires on
-  every channel change, not just an ingest — made the picker overwrite **every other caller**, and
-  `map_pasture`, `map_forage`, `map_hunt_danger`, `map_threat`, `map_crisis_annotations` and the two
-  pasture-selection frames all came out as bare terrain. **Every one of them is a plausible picture of
-  a map with no overlay on it**, and this harness's own assertions were silent, so nothing but a pixel
-  diff against a pre-change render could see it. `overlay-channels.md` → "two signals, two rules" is
-  the fix; the assertion here is what pins it.
-
-The **ROSTER's composition** is the third no-picture claim (four plausible names render identically in
-any order, and the empty key leading / `terrain_tags` trailing are the two placements
-`OverlayChannels` decides). The last one pairs *"a world with no tag data is not offered
-`terrain_tags`"* with *"…and keeps the empty key"* on purpose: **the empty key is spelled `""`, so a
-one-entry roster and a zero-entry one print identically**, and the absence claim alone is satisfied by
-a merge that dropped everything on the floor.
-
-**JUDGE THIS MIGRATION BY A PIXEL DIFF, NEVER BY THE HASH LIST.** The button moves all 65 frames, so
-"which frames changed" answers nothing here — capture the PNGs before the change and diff each pair,
-where a button-sized bounding box is the expected result and a whole-image one is a real regression.
-That is exactly how the stomp above was caught.
+The `map_view*` and `map_small_*` states (`_map_view_states`) cover the small map and the map view: the
+seam cut, mark shapes, every way of closing, the five steps and the keys.
 
 **IT DRIVES REAL POINTER INPUT NOW, AND THE CONVERSION IS THE WHOLE TRICK.** `_click_canvas` presses
 through `Viewport.push_input` so the GUI pass picks the top control exactly as it does for a player —
-which is the only way to test the overlay picker's catcher, a full-screen `STOP` on a layer above its
-own buttons. **`push_input` takes WINDOW coordinates and a control's rect is in CANVAS ones**, and
+which is the
+only way to test a switch or a close button. **`push_input` takes WINDOW coordinates and a control's rect is in CANVAS ones**, and
 this harness pins a canvas the window does not match, so an unconverted press lands somewhere else
 entirely: measured, it missed the bar on every leg and every claim failed with nothing open. The
 conversion is `ui_preview`'s `InputProbe.canvas_to_window` — SHARED rather than copied, for the reason
@@ -449,36 +316,6 @@ preload in the tree. The third is `fixtures_rung.gd`, which this harness's patch
 derive their `current_rung` through — `_patch_rung_key` / `_herd_rung_key` were local to this file
 until the whole client started reading that one field (`test-harnesses.md` → "A fixture's STANDING
 RUNG is DERIVED, never typed").
-
-**THE LEGEND IS ITS OWN FRAME NOW, AND `ui_preview` LOST THREE STATES TO THIS ONE.**
-`map_overlay_legend` is the legend popover open on the channel menu's own selection, and
-`map_pasture_legend` / `map_forage_legend` / `map_temperature_legend` ride the `pasture` / `forage` /
-`temperature` states as `_save_overlay_legend`. Those last two were a `print` of the legend dict here and a hand-TRANSCRIBED
-fixture in `ui_preview`'s `pasture_legend` / `forage_legend`, kept in step by hope; this harness owns
-a real MapView, so it can open the picker on the real builder's rows. `_save_overlay_legend` CLOSES
-the popover again — the picker rides a long-lived MapView, so one left open renders in every later
-frame. (`ui_preview`'s five `terrain_legend_*` sort-control frames went with the `L` card itself and
-have no successor: the sort header was that card's, not the legend's.)
-
-**AND THE CHROME CLAIMS ARE STRUCTURAL, BECAUSE THIS HARNESS HAS NO HUD.** It stands up a bare
-MapView, so the minimap takes its FLOATING bottom-right mount and none of the docked CanvasLayers
-exist — which means the second reported defect, the popover drawing UNDER the Band/City panel,
-renders here as a perfectly correct frame. Two assertions cover it without one:
-
-- The popover's **layer** is compared against `BandCityPanel.LAYER_INDEX` / `EventDockPanel.LAYER_INDEX`
-  / `Main.WORKBENCH_LAYER` / `Main.INSPECTOR_LAYER` / `Main.HUD_LAYER` — **those files' own constants,
-  never a number written twice** — plus `Main.LOADING_OVERLAY_LAYER` from the other side, so raising a
-  dock's layer fails this rather than silently re-burying the popover. `map_preview` therefore
-  `preload`s `Main.gd` for its layer roster alone.
-- The **position** clamp reserves an edge through `MapView.set_reserved_inset`, exactly as `Main` does
-  for the real panel. It reserves the **RIGHT** edge, which is *not* the shipped case: the reported bug
-  was a LEFT dock over an embedded minimap, and with the minimap floating bottom-right here a left-edge
-  claim passes with the clamp deleted. The near edge drives the same `_play_area()` bound from the side
-  a fixture can actually move, and it is **paired with a precondition** asserting the UNRESERVED popover
-  really does reach into the strip — without which the probe passes whenever the two positions coincide.
-
-Both were sabotage-verified: dropping the layer to 101 fails the first naming all five surfaces it is
-under, and short-circuiting `_play_area()` to the raw viewport fails the second at `1907 <= 1425`.
 
 ## `tools/blend_probe.gd` / `.tscn`
 
@@ -616,7 +453,7 @@ art), `G_peaks_only` (the amplified diff = the peak pass's exact footprint), eac
 crops `_peakpeak` (hills↔alpine, big Δelev), `_sameelev` (hills↔plateau, Δ≈0 → must stay a soft
 symmetric cross-fade), `_canyon` (peak↔non-peak — the control), `_lake` (the shoreline — hard BY
 DESIGN), `_iso` + `_iso_alpine` (the mandatory isolated-hex shred checks; both sit on the LEFT of
-the frame because MapView's minimap CanvasLayer is NOT hidden and a bottom-right crop captures IT).
+the frame because MapView's small map CanvasLayer is NOT hidden and a bottom-right crop captures IT).
 
 **It carries the HANG GUARD** (`tools/preview_watchdog.gd`, a `Watchdog` node in `blend_probe.tscn`;
 `test-harnesses.md` → `tools/preview_watchdog.gd`), because it HUNG.
@@ -742,7 +579,7 @@ half and prairie (11, luma 112) in its east** — **both ends of the brightness 
 actually touches, in ONE frame**, because the bank is *darker* than prairie but *brighter* than
 floodplain and a fix tuned against only one of them fails on the other. Plus an **ISOLATED bank hex
 in each field** (the mandatory shred crops — a corridor seam cannot show a torn interior; they sit
-in the TOP rows because a bottom-right crop captures MapView's minimap). `_render_bank_variant`
+in the TOP rows because a bottom-right crop captures MapView's small map). `_render_bank_variant`
 sweeps the profile live via `_set_blend_profile` +
 `TerrainTextureManager.rebuild_layer_blend_map()`:
 
@@ -1167,7 +1004,6 @@ renderer clears its own array at the head of every draw.
 > those PNGs are unreliable. The work-overlay block `_set_canvas`es to `SOURCE_LIST_WINDOW_SIZE` (the
 > project's own base, scale exactly 1.0) and restores `DEFAULT_CANVAS_SIZE` after; `_ensure_canvas` is bounded
 > by `CANVAS_PIN_MAX_FRAMES`, and the block `push_warning`s with the size granted if the WM refuses.
-> `map_overlay_picker` is judged at 0.52× and its claims are measured GAPS, so those frames stand as they are.
 
 | frame | stages | read for |
 |---|---|---|
@@ -1320,21 +1156,21 @@ the unknown-faction tint, and successive ids stay at least `PALETTE_MIN_NEIGHBOU
 wheel apart. It was appended after every earlier state so no existing frame moved; only the
 exchange-network states (below) run after it.
 
-### `map_exchange_network*` / `map_layers_popover` — the `trade_network` layer and its switch (issue #624)
+### `map_exchange_network*` / `map_layers_switches` — the `trade_network` layer and its switch (issue #624)
 
 Three player camps exchanging locally in one network (a giver, a taker, one netting under `EVEN_FLOOR`; one link
 on a road rung, two on open ground, each listed by BOTH ends) plus another people's camp a shipment
 reaches, with the giver selected — and a second shipment cancelled in camp (its whole cargo returned
 the same turn). The same frame is saved again in loam (`map_exchange_network_loam`, by re-applying the
 palette — the map reads `HudStyle` live), the theme where the links first read as rivers, and the
-default is put back before the next frame. Rendered at `SOURCE_LIST_WINDOW_SIZE`, so the popover and the `☰` glyph are captured
+default is put back before the next frame. Rendered at `SOURCE_LIST_WINDOW_SIZE`, so the switches are captured
 at 1:1. **The layer's choices are asserted off `ExchangeNetworkRenderer.collect_marks`**, which names
 bands: each pair ONE line with its rung, the selected camp's two links flagged, ONE arrow giver →
 foreign camp (the cancelled one netted away), rings on the giver (warm) and taker (cool) and NOT on
-the even camp. Then the `MAP LAYERS` popover's glyph, three-button layout, attachment gap and
-checkbox; the uncheck driven through the box into a scratch prefs file (`EXCHANGE_PREFS_PATH`, so the
+the even camp. Then the map view's switches: one
+per `MapToggles.ROWS` row, a real press on `Trade lines` turning the layer off into a scratch prefs file (`EXCHANGE_PREFS_PATH`, so the
 developer's own `client_settings.cfg` is never written) turning the layer off and emptying the marks
-(`map_exchange_network_off`); and the swap/close leg as real presses. The state pins
+(`map_exchange_network_off`). The state pins
 `ClientSettings.map_toggles = {}` first — the autoload read the developer's real prefs. It was
 appended so no existing frame moved; `map_band_ancestors` follows it.
 

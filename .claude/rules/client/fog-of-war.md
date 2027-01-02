@@ -129,7 +129,7 @@ snapshot of `fog_enabled: true` the body early-outs and never executes — which
 `display_snapshot` independently does five of its seven side effects (`rebuild_shader_maps`,
 `_invalidate_map_cache`, `queue_redraw`, `_emit_overlay_legend`, `_minimap.update`, plus
 `_clamp_pan_offset`), and the other one — clearing `active_overlay_key` — is a no-op at boot, since
-that field already initialises to `""` and the overlay picker is only populated *from* a snapshot.
+that field already initialises to `""` and `OverlayChoice` only holds what a player picks from a snapshot's roster. A change of fog clears the overlay steps and shuts the map view.
 
 **Deltas.** `Main._sync_fog_of_war` takes an `is_delta` flag and returns early if a delta omits the
 key. Currently unexercised — the native decoder resolves `fog_enabled` from its own cached `Option`

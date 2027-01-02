@@ -127,7 +127,7 @@ on a popup card.
 **Stating it as a relation is what let a fourth rung be inserted with no digit edited anywhere**:
 `docs/plan_standing_upkeep.md` §4.9 item 12d put the Band panel's work-inspector dialog on its own
 layer between the bar and the sheets. `compose_host()` is the node, created in `HudLayer._ready` (the
-same in-code idiom `EventDockPanel._ready` and `OverlayPicker` use); the Supply sheet and the leader
+same in-code idiom `EventDockPanel._ready` uses); the Supply sheet and the leader
 sheets mount on it.
 
 **WHICH CASE TAKES WHICH:**
@@ -229,7 +229,7 @@ so a scene edit that outgrows a column fails loudly instead of the bar quietly
 overlapping.
 - **`MapView`** applies the totals via three coordinated pieces:
   1. `_get_adjusted_viewport_size()` subtracts `left+right` on x and `top+bottom`
-     on y, so fit, pan-clamp, draw extents, hit-testing and the minimap indicator
+     on y, so fit, pan-clamp, draw extents, hit-testing and the small map's view frame
      all treat the remaining rect as the whole viewport.
   2. The node is translated by the **leading** insets only (`position =
      Vector2(left, top)`; trailing right/bottom just shrink the viewport), so the
@@ -306,7 +306,7 @@ gone** (issue #272): its events are the event dock's now (`event-dock.md`), `R` 
 that instead, and the left column is the left card's again — which is what its
 40%-of-dock `DockScrollFit` cap existed to protect in the first place.
 RIGHT = Victory 20 alone; a right dock with no card showing is hidden, taking no width and no mouse. **The Terrain Types card that held slot 30 is gone**, with `L`
-and `LegendController`: the map's legend rides the minimap picker's own popover now
+and `LegendController`: the map's key stands in the map view and on the small map
 (`overlay-channels.md`). Victory is
 `set_relevant(false)` by default and toggled by `V` (`Hud.toggle_victory`,
 persisting to `user://narrative.cfg` `[hud_panels]` — the

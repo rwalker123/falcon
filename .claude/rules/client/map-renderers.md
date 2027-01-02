@@ -2,7 +2,8 @@
 paths:
   - "clients/godot_thin_client/src/scripts/MapView.gd"
   - "clients/godot_thin_client/src/scripts/CachedMapRenderer.gd"
-  - "clients/godot_thin_client/src/scripts/ui/{MinimapController,MinimapPanel}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/MinimapController.gd"
+  - "clients/godot_thin_client/src/scripts/ui/map_view/*.gd"
   - "clients/godot_thin_client/src/scripts/ui/{BandMarkerRenderer,SecondaryMarkerRenderer,AnnotationRenderer,ExchangeNetworkRenderer}.gd"
   - "clients/godot_thin_client/src/scripts/ui/HexCard.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/{HexCardRows,hud_hex_card_vocab}.gd"
@@ -14,14 +15,19 @@ paths:
      clients/godot_thin_client/CLAUDE.md itself is now the hub, where the routing table lives).
      Regenerate with scripts/split_claude_md.sh -->
 
-# MapView renderers and the 2D minimap
+# MapView renderers, the small map and the map view
 
 ## Key scripts
 
 | Script | Purpose |
 |--------|---------|
-| `MapView.gd` | Terrain rendering, overlays, hex selection (select-then-cycle through a tile's whole SUBJECT ring — bands, armies, herds, then the land — see Select-then-cycle below), navigation (WASD/QE/mouse), tile picking, and the coordinator for the **layered hex-marker system** (see Map markers below). Three cohesive subsystems are composed out into owned renderer helpers, each holding a `_view: MapView` back-ref and driven from MapView's `_ready`/`_draw` (all shared geometry/glyph/pill/fog primitives + the marker source arrays + selection state stay on MapView): the **2D minimap** (`ui/MinimapController.gd`, `_minimap`), the **primary band markers** (`ui/BandMarkerRenderer.gd`, `_band_markers`), and the **secondary markers** (`ui/SecondaryMarkerRenderer.gd`, `_secondary_markers`). A FOURTH helper owns the terrain rasters: the **terrain textures + Approach-B blend shader** (`ui/TerrainRenderer.gd`, `_terrain`), a FIFTH the **selected-band / selected-herd overlays** (`ui/BandOverlayRenderer.gd`, `_band_overlays`), a SIXTH the **map annotations** (`ui/AnnotationRenderer.gd`, `_annotations`) — crisis annotations, the Terrain-tab highlight, order routes and command targeting — and a SEVENTH the **exchange network** (`ui/ExchangeNetworkRenderer.gd`, `_exchange_network`), the `trade_network` map layer. Still on MapView on the terrain side: the CPU base pass `_draw_terrain_direct` (the frame's base loop, which branches between the helper's textured hex and MapView's solid `_tile_color` fill) and the whole `_cache_*` SubViewport (it caches the non-shader base render and 9 of its 11 invalidation sites are non-terrain). Still on MapView: the one `_draw_*` overlay family NOT yet extracted — the tile selection/hover outline (see the Step-4 report for why it was left). MapView keeps thin same-named pass-throughs for the annotation family's two reflectively-reached seams (`set_targeting`, `set_terrain_highlight`) |
-| `ui/MinimapController.gd` | Owns MapView's 2D minimap: the `MinimapPanel` instance, its terrain/FoW image (rebuilt only on grid/data/FoW change), the viewport-indicator overlay and click-to-pan. Holds a `_view: MapView` back-ref; behaviour is identical to the old inlined minimap code |
+| `MapView.gd` | Terrain rendering, overlays, hex selection (select-then-cycle through a tile's whole SUBJECT ring — bands, armies, herds, then the land — see Select-then-cycle below), navigation (WASD/QE/mouse), tile picking, and the coordinator for the **layered hex-marker system** (see Map markers below). Three cohesive subsystems are composed out into owned renderer helpers, each holding a `_view: MapView` back-ref and driven from MapView's `_ready`/`_draw` (all shared geometry/glyph/pill/fog primitives + the marker source arrays + selection state stay on MapView): the **small map and map view** (`ui/MinimapController.gd`, `_minimap`), the **primary band markers** (`ui/BandMarkerRenderer.gd`, `_band_markers`), and the **secondary markers** (`ui/SecondaryMarkerRenderer.gd`, `_secondary_markers`). A FOURTH helper owns the terrain rasters: the **terrain textures + Approach-B blend shader** (`ui/TerrainRenderer.gd`, `_terrain`), a FIFTH the **selected-band / selected-herd overlays** (`ui/BandOverlayRenderer.gd`, `_band_overlays`), a SIXTH the **map annotations** (`ui/AnnotationRenderer.gd`, `_annotations`) — crisis annotations, the Terrain-tab highlight, order routes and command targeting — and a SEVENTH the **exchange network** (`ui/ExchangeNetworkRenderer.gd`, `_exchange_network`), the `trade_network` map layer. Still on MapView on the terrain side: the CPU base pass `_draw_terrain_direct` (the frame's base loop, which branches between the helper's textured hex and MapView's solid `_tile_color` fill) and the whole `_cache_*` SubViewport (it caches the non-shader base render and 9 of its 11 invalidation sites are non-terrain). Still on MapView: the one `_draw_*` overlay family NOT yet extracted — the tile selection/hover outline (see the Step-4 report for why it was left). MapView keeps thin same-named pass-throughs for the annotation family's two reflectively-reached seams (`set_targeting`, `set_terrain_highlight`) |
+| `ui/MinimapController.gd` | Owns MapView's `MapModel`, `SmallMapView`, `MapViewPanel` and `OverlayChoice`: reads the land again when it changes, places the panel, and turns presses into pans |
+| `ui/map_view/KnownLand.gd` | The land the player knows, cut at its widest empty run of columns on a wrapping world |
+| `ui/map_view/MapModel.gd` · `MapMarkShapes.gd` | One mesh of the known land and the marks on it; the mark shapes |
+| `ui/map_view/SmallMapView.gd` | The small map in the corner |
+| `ui/map_view/MapViewCamera.gd` · `MapViewMarks.gd` · `MapViewPanel.gd` | The map view: its camera, what it writes over the land, its panel |
+| `ui/map_view/hud_map_view_vocab.gd` | Their words, and the view's unknown-land colour |
 | `ui/BandMarkerRenderer.gd` | Owns MapView's PRIMARY player-band markers: the offset card-stack of settlement-stage tokens / expedition flag-discs, the faction nameplate banner (+ its reused StyleBoxFlat), the name PILL and its overlap cull, the food-days dot, the travel/task arrow, and the ×N over-cap count pill. `_view: MapView` back-ref; `draw_primary_bands()` called during MapView's `_draw`. `_name_pill_rects` measures a nameplate ONCE and three readers spend that measurement: the cull (`_label_rects`), the draw pass (`_label_grants`), and `name_pill_offset(tile)` — the same FOOTPRINT rect expressed relative to the token centre, which the name-pill probes read (`map-markers.md`). Pixel-identical to the old inlined code (verified via `map_preview` byte-diff) |
 | `ui/SecondaryMarkerRenderer.gd` | Owns MapView's SECONDARY markers (herds / food sites / discovered sites / harvest+scout overlays) + the per-frame edge-slot assignment (`compute_slots`) and `+N` overflow chip. Owns only the per-frame slot maps; all draw commands + shared primitives + marker source arrays stay on MapView via the `_view` back-ref. Pixel-identical to the old inlined code (verified via `map_preview` byte-diff) |
 | `ui/TerrainRenderer.gd` | Owns MapView's TERRAIN raster/shader subsystem: the Approach-B per-pixel biome-blend shader (the whole-map `TerrainBlendQuad` child + its `ShaderMaterial` + the seven per-hex splatmap textures it is fed — id / vis / elev / river-edge / river-channel / navigable-underlying / road), the blend-OFF per-hex texture cache, the blend-class + canopy/peak code maps, and the `T`-key texture toggle (MapView keeps thin `get_terrain_textures_enabled` / `enable_terrain_textures` pass-throughs for the Inspector/HUD; `CachedMapRenderer` reads the cache via `hex_texture_for`). **All nine tuning-const families live here** (`EDGE_BLEND_*` / `WATER_BLEND_*` / `SHORE_*` / `CANOPY_*` / `PEAK_*` / `RIVER_*` / `ROAD_*` / `BASE_DEFAULT_TEXTURE_SCALE`); `EDGE_BLEND_MIN_RADIUS` + `FOW_EXPLORED/VISIBLE_THRESHOLD` are `const X = MapView.Y` aliases, so each has exactly one definition. `_view: MapView` back-ref — every draw command plus the shared geometry/colour/visibility/river primitives stay on MapView. Pixel-identical to the old inlined code, **verified by byte-diff**: an extracted run matched a pre-extraction run on all 286 `map_preview` + `blend_probe` frames (the 4 `map_band_*` frames that vary run-to-run do so identically before and after — the `map_preview` window-maximize race, not this change) |
@@ -406,12 +412,9 @@ Both marks are geometry rules worth keeping:
   answer. An edge at the top or bottom of the world has no neighbour and IS drawn — the region ends
   there.
 
-**The zoom gate is the hatch's alone.** Below `TEMPERATURE_HATCH_MIN_RADIUS` three chords inside a
-hex collapse into a smear that reads as a solid tint — colour carrying lethality again — so the hatch
-drops out and the CONTOUR carries the reading at map scale. Sibling of `ICON_MIN_DETAIL_RADIUS` and
-set a little lower, a chord being cheaper to read than a glyph. `map_preview`'s far-zoom state asserts
-its own premise (that the grid really does fit below the gate) before asserting the suppression, so a
-fixture that stopped being big enough fails loudly instead of quietly proving nothing.
+**The hatch is drawn at every zoom**, its width scaled down below `TEMPERATURE_HATCH_MIN_RADIUS`, which is
+otherwise only a detail gate. The small map is too small for a hatch and paints deadly ground
+`DEADLY_TONE`, keyed `Deadly`.
 
 The pass walks the caller's visible col/row span — the one `_draw` already computed for the terrain —
 so it costs the hexes on screen and not the grid, and wrapped columns arrive as logical columns
@@ -423,7 +426,7 @@ resolves them.
 `DEFERRED_OVERLAY_BUILDERS` is a `{key: builder method}` table and `_realize_deferred_overlay` is the
 one thing that reads it. A channel in it is **not** synthesized during the snapshot ingest the way
 `province` is; it is built the first time each frame that anything asks for it, and the per-turn
-refresh falls out of the overlay picker re-asserting the painted channel on `overlay_channels_ingested`.
+refresh falls out of `OverlayChoice` re-asserting the painted channel on `overlay_channels_ingested`.
 
 Two things to hold to if you touch that function. **The realize call has to stay ahead of the
 `overlay_channels.has(key)` test**, which would otherwise refuse a channel this renderer has simply
@@ -455,7 +458,9 @@ counter-scales by.
 - **Centring uses it**: `focus_on_tile`, `H`/`C`, the cover fit and the zoom pivot. A map that can
   cover the screen still does, and a wrapping map still wraps in X. The reserved insets and the zoom
   floor are untouched.
-- **The pan limits let any edge hex be brought into it**, and the minimap's frame shows it.
+- **The pan limits let any edge hex be brought into it**, and the small map's frame shows it.
+- **`C` on a wrapped world under fog stands the known land in the middle**, not the world's own middle.
+- **While the map view is open the clear rect is held**; the HUD says it again once the view shuts.
 - **A change of rect never moves the map.** The on-screen origin is held, with slack in the pan
   limits where it now lies outside them; a pan, zoom or new world drops the slack.
 - **The layout moves the map only by the glide, and once the player has moved the map only their own next
@@ -478,92 +483,40 @@ counter-scales by.
 - **The corner counts as its solid part** (`_corner_solid_rect`). A cover standing in the clear rect, the
   corner or the painting, is passed by whichever side needs the shorter move.
 
-## Minimap System
+## The small map
 
-The 2D minimap lives in the HUD's corner, **bottom right** above the turn orb, in `NavCluster` (an
-HBox in `Corner`, `HudLayer.tscn`, placed by the screen layout) — a `MinimapContainer` (the map thumbnail with its viewport indicator
-rectangle) with a docked **zoom rail** to its right. `MapView._setup_2d_minimap` finds the
-container via `Hud.get_minimap_container()`, so the container abstracts the move.
+A fixed box in the corner above the turn orb (`SmallMapView`, mounted in the HUD's `get_minimap_container()`;
+on its own layer in the map harnesses). It draws **only known land**, with no frame: `KnownLand` cuts a
+wrapping world at its widest empty run of columns, and everything that shows the world flat (this box, the view
+frame, presses, drags, the map view, the pan limits) reads that one cut. `MapModel` builds one mesh in hex
+radii, and the marks: round for a ward, a diamond for one in danger, a square for another people, a ring on
+what is selected. The shape says which; the colour only helps. A press or drag pans there and counts as the
+player moving the map.
 
-**It always stands in the corner.** Nothing moves it: the list on the left reserves no edge, and the map
-runs under both.
+The strip over it holds `Map` (opens the view), `−` and `+`. With an overlay on, its name and ✕ stand above
+and its key takes `Map`'s place. `MinimapController.read` rebuilds the land and the painted colours only when
+a hash of their contents changes.
 
-### Zoom rail — the on-screen map-zoom control
-The rail (`ZoomRail` VBox) is `＋` (`MagnifierButton`, zoom in) / a live `1.0×` readout /
-`－` (`MagnifierButton`, zoom out) / `▣` fit ("Fit map to view (C)"). It rides the **one**
-map-zoom path: the buttons emit `Hud.map_zoom_step(±1)` / `map_zoom_fit` → `Main` →
-`MapView.zoom_step()` / `fit_to_view()` (thin wrappers over `_apply_zoom`, pivoting on the
-map center), and `MapView.zoom_changed(zoom_factor)` → `Hud.set_zoom_readout` renders the
-readout (so it also reflects the wheel and `Q`/`E`). The old top-right **interface-scale**
-widget (which drove `content_scale_factor` — it scaled the whole canvas uniformly, so map
-icons never crossed the icon-LOD threshold) was **removed**; map zoom is now solely
-`MapView._apply_zoom`. Interface scale returns later via an Options menu. See
-`docs/plan_hud_nav_turn_orb.md`.
+**`−` and `+` are a snapped ladder** (`MapView.zoom_step`): rungs every `ZOOM_BUTTON_STEP` from
+`MIN_ZOOM_FACTOR`, clamped to `MAX_ZOOM_FACTOR`, through the one `_apply_zoom` path. They ignore
+`ClientSettings.zoom_speed_multiplier` (that slider means speed, and belongs to the wheel, pinch and `Q`/`E`),
+and they snap rather than accumulate, so a wheel-left zoom returns to a round figure on one press.
+`map_preview`'s `_assert_zoom_ladder` guards it.
 
-**The rail is a SNAPPED LADDER, and it is the one zoom path the speed slider does not touch.**
-Rungs sit every `ZOOM_BUTTON_STEP` from `MIN_ZOOM_FACTOR`; a click moves to the ADJACENT rung and
-clamps to `[MIN_ZOOM_FACTOR, MAX_ZOOM_FACTOR]`. It still expresses that move as a delta through
-`_apply_zoom`, so "one map-zoom code path" is unchanged — this is the `set_zoom_factor` idiom, not a
-second path. Two decisions:
+## The map view
 
-- **Unscaled by `ClientSettings.zoom_speed_multiplier`.** That slider means *speed*, and speed
-  belongs to the CONTINUOUS inputs — wheel, pinch, `Q`/`E` — which still read it. The rail is a
-  DISCRETE, deliberate step, which is what `ZOOM_BUTTON_STEP`'s own comment says it is for. Scaling
-  it made the ladder unpredictable and its offset depend on where you last were: at the slider's max
-  (3.0) each click became 1.5, so the rail ran 1.0 → 2.5 → 4.0 → 5.5 → 7.0 with **no 6.0 or 6.5**,
-  and from `Main.STARTUP_ZOOM_FACTOR` (2.0) it ran a different ladder again (2.0 → 3.5 → 5.0 → 6.5)
-  — which is why it appeared to behave differently on the huge map. Same precedent as mouse-drag
-  pan, which is deliberately 1:1.
-- **Snapped, not accumulated.** The wheel and pinch use their own step and leave `zoom_factor`
-  off-grid; without snapping the readout could never get back onto the ladder. From 3.27 a `+1` goes
-  to 3.5 and a `-1` to 3.0 — the adjacent rung in the direction of travel — so one click always
-  restores a round readout. `ZOOM_RUNG_EPSILON` (in RUNGS) absorbs the float drift `_apply_zoom`'s
-  pivot math leaves, so a value a hair below a rung still counts as ON it and advances a whole rung
-  instead of degenerating into a near-zero step.
+`M`, or the small map's `Map`, draws the map itself zoomed out to all the known land
+(`MapView.open_map_view`), fitted right of `MapViewPanel`, which stands where the list stands.
 
-`MAX_ZOOM_FACTOR` need not lie on the ladder; the clamp merely makes the topmost click a short one
-(at today's 7.0 it does lie on it, exactly 12 rungs up). At either limit the delta is 0 and
-`_apply_zoom`'s `is_zero_approx` early-out makes the click a clean no-op with no spurious
-`zoom_changed`. **The ladder is guarded behaviourally, not by a picture** — `map_preview`'s
-`_assert_zoom_ladder` (see `harness-map-probes.md`), because every rung renders as a plausible map and
-the harness pins the speed slider anyway, so only an assertion can see a regression here.
-
-The map view displays this minimap showing the full map with a viewport indicator rectangle.
-
-### Component (`ui/MinimapPanel.gd`)
-Reusable minimap UI component handling:
-- CanvasLayer hierarchy setup (layer 102)
-- Aspect ratio sizing from grid dimensions
-- Click-to-pan with drag support
-- Viewport indicator overlay with draw callbacks
-- The **map-overlay picker docked on its TOP BORDER** (`ui/overlay/OverlayPicker.gd`, built by both
-  setup paths; `MinimapController` hands it the MapView). Docked ON the border rather than floated
-  beside the panel, so it costs the nav cluster no width and cannot be mistaken for a zoom control —
-  see `overlay-channels.md` → "The picker is three modules on the MINIMAP's border"
-
-**THE PICKER HANGS OFF `texture_rect`, and neither node above it would have worked.** `panel` is a
-`PanelContainer` and, embedded, its own parent is the HUD's `MinimapContainer` `MarginContainer` —
-both lay a second child out on top of the first, so the button would have covered the map. A
-`TextureRect` is neither a container nor a clipper: its children sit where they are put, and the part
-of the button reaching above its top edge is not cut off, which is what puts the button ON the border
-instead of inside the map. It is added AFTER `viewport_indicator` so it draws over it.
-
-### 2D Minimap (MapView.gd)
-- Renders terrain at 1 pixel per hex as an `ImageTexture`
-- Viewport indicator uses pointy-top hex coordinate math:
-  - Screen corners → axial coords (q,r) → offset coords (col,row) → normalized [0,1]
-- Click-to-pan converts normalized position → hex grid coords → pan_offset
-
-### Configuration
-Minimap sizing parameters live in `heightfield_config.json` (the file also holds fog-of-war appearance tunables; its 3D-relief sections were removed):
-```json
-"minimap": {
-  "base_height": 220,
-  "min_width": 140.0,
-  "max_width": 520.0,
-  "margin": 16.0
-}
-```
+- **It has its own camera** (`MapViewCamera`): one copy of the known land with no seam copies and no pan
+  clamps. The player's zoom and pan are never written, so closing gives back the view they had.
+- **`MapViewMarks`** writes ward names (danger first; a name with no room shows while its hex is pointed at),
+  the other peoples' squares and the selection ring.
+- **Ways out**: `M`, `Esc`, ✕, `+` / `=`, zooming in, or picking a hex, which selects it and centres on it.
+- **It is not offered while a command is aimed.** The view, a stage screen and a big view park or close each
+  other (`ScreenLayoutController`).
+- The panel lists the overlays as rows with a picture (`scripts/overlay_thumbs.sh` makes them), the chosen
+  one's key under it, then the layer switches (`MapToggles`). It pages and never scrolls.
 
 ---
 

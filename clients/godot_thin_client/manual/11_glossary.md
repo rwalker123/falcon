@@ -29,7 +29,7 @@
 | Station people | Post people with another people to keep in touch |
 | Dealing | An offer from another people: Accept, Refuse or Counter |
 | Road rights, Hospitality, Agreed trade | Treaties between peoples |
-| Ready for Improvement | Land and herds your people could improve now |
+| Ready to improve | Land and herds your people could improve now |
 | Soldiers | Full-time fighters a government levies from its bands; they never work |
 | Militia | A band's workers who take up weapons when the camp is attacked |
 | Order of battle | Your army as one tree, in its own panel (B) |

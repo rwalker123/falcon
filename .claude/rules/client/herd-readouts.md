@@ -273,8 +273,7 @@ paths:
   gets a DANGER **ring** (under the glyph) plus a filled DANGER **badge with a hand-drawn "!"** (over
   it). Both are **drawn geometry, never a tint or a font glyph** — a herd marker is a full-color
   **emoji**, so `modulate` merely yields a slightly-darker brown animal (tried, rendered, reverted),
-  and a font ⚠ carries emoji presentation and blobs at marker size (the hazard that forced
-  `MagnifierButton` + the line-art policy icons to hand-draw). map_preview: `map_herd_starving` — a
+  and a font ⚠ carries emoji presentation and blobs at marker size (the hazard that forced the line-art policy icons to hand-draw). map_preview: `map_herd_starving` — a
   starving pen beside a **fed** one, which is the A/B the tint failed and the badge passes.
   **And the turn orb** surfaces it as the `starving_pen` attention producer — see the orb bullet.
 - **The pen is fenced LAND — the pen-economy surface** (Grazing 2d-γ, `docs/plan_grazing_2d.md` §7;

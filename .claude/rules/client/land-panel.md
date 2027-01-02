@@ -120,7 +120,7 @@ and places nothing itself.
   stand on glass (`set_events`), whether the bottom panel is open (`set_panel_open`), whether a stage
   screen is showing (`set_stage_showing`), the canvas and the corner's size.
 - **A stage screen hides the panel** (`panel_allowed()` and `panel_allowed_changed`).
-- **The corner** is the small map with its zoom rail above the turn orb, bottom right. In the small
+- **The corner** is the small map (`map-renderers.md`) above the turn orb, bottom right. In the small
   layout with the panel open the orb stands alone above the panel.
 - **A stage screen keeps off the corner** (`stage_cut`): beside the small map while that leaves
   `HudStageVocab.BESIDE_MAP_MIN_WIDTH`, otherwise above the orb alone, the small map hidden until

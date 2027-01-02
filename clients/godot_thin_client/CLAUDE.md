@@ -159,7 +159,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `panel-framework.md` | Docked `PanelCard`s, `DockScrollFit`, `AutoSizingPanel` | `PanelCard.gd`, `PanelDock.gd` |
 | `terrain-blend-shader.md` | The per-pixel biome-blend shader: blend, shore, canopy, peaks, rivers, roads | `*.gdshader`, `TerrainRenderer.gd` |
 | `terrain-textures.md` | Atlas assets, `terrain_config.json`, loading, the 2D pipeline | `TerrainTextureManager.gd` |
-| `map-renderers.md` | `MapView`'s renderer decomposition and the 2D minimap | `MapView.gd`, `Minimap*.gd`, `*Renderer.gd` |
+| `map-renderers.md` | `MapView`'s renderer decomposition, the small map and the map view | `MapView.gd`, `Minimap*.gd`, `ui/map_view/`, `*Renderer.gd` |
 | `fog-of-war.md` | Fog of war is server-owned: preference → command → snapshot → render | `MapView.gd`, `Main.gd`, `MenuShell.gd`, `ClientSettings.gd` |
 | `interface-scale.md` | The Options interface-scale slider: the UI scales, the map counter-scales to hold still | `ui_scaler.gd`, `ClientSettings.gd`, `MenuShell.gd`, `MapView.gd` |
 | `keyboard-arbiter.md` | Who owns the keyboard: the registry of every gameplay key, the three-owner arbiter, exact matching, and the focus release it depends on | `KeyboardArbiter.gd`, `TextEntryFocus.gd`, `MapView.gd`, `Main.gd`, `MenuShell.gd` |
@@ -218,7 +218,7 @@ the top of this file for the test.
 - Toggle: `I` hides/shows inspector, `V` shows/hides
   Victory. The Victory card ships **hidden** (persisted to `user://narrative.cfg` `[hud_panels]`), so
   by default the right dock is empty, hidden and takes no width. **The right dock's `L` Terrain Types legend is
-  retired** — the map's legend rides the minimap's own picker now
+  retired** — the map's key stands in the map view and on the small map
   (`.claude/rules/client/overlay-channels.md`)
 
 ### Data Flow
@@ -271,7 +271,8 @@ shown build can never go stale.
 | `Q/E` | Zoom |
 | Mouse wheel | Zoom at cursor |
 | Right/middle drag | Pan |
-| `C` | Fit map to view |
+| `M` | Open/close the map view (refused while choosing a target) |
+| `C` | Fit the view (closes the map view) |
 | `H` | Toggle hex grid lines |
 | `F` | Toggle fog of war (server-owned — see `.claude/rules/client/fog-of-war.md`) |
 | `T` | Toggle terrain textures |
@@ -284,7 +285,7 @@ shown build can never go stale.
 | `B` | Open/close the **order of battle** (a panel-stage work screen) (see `.claude/rules/client/hud-modules.md`) |
 | `F1` | Playtest report: freeze frame, mark up, send to the Claude session and chat with it — debug builds only (see `.claude/rules/client/playtest-report.md`) |
 | `Page Up` / `Page Down` | Turn the pages of an open big view |
-| `Esc` | Cancel an armed Workbench tile pick, else close the Supply sheet, else close the leader sheet, else cancel targeting, else close a band verb's form, else put away what is open inside the order of battle (a rename, a chooser, the muster list, a send mode), else close the knowledge screen's open reading, else step Back on the panel stage (the tab to the left; on the leftmost, close a work screen or park a question), else close a job's big view, then the job, else the detail card, else close the hex's panel, else open/close the pause menu (`Main.escape_claimant`) |
+| `Esc` | Cancel an armed Workbench tile pick, else close the Supply sheet, else close the leader sheet, else close the map view, else cancel targeting, else close a band verb's form, else put away what is open inside the order of battle (a rename, a chooser, the muster list, a send mode), else close the knowledge screen's open reading, else step Back on the panel stage (the tab to the left; on the leftmost, close a work screen or park a question), else close a job's big view, then the job, else the detail card, else close the hex's panel, else open/close the pause menu (`Main.escape_claimant`) |
 
 **EVERY KEY ABOVE IS INERT WHILE SOMETHING ELSE OWNS THE KEYBOARD** — while a `LineEdit`/`TextEdit`
 holds focus, or while the pause menu is open. `Esc` is the exception, since it is how the player gets

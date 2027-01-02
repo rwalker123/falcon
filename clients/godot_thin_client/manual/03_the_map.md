@@ -7,10 +7,13 @@
 | W A S D | Pan |
 | Q / E or mouse wheel | Zoom out / in (the wheel zooms at the cursor) |
 | Right or middle mouse drag | Pan |
-| C | Fit the whole map |
-| Click the minimap | Jump there |
+| C | Fit the view |
+| M | Open or close the map |
+| Click or drag the small map | Go there |
 
-The minimap sits in the bottom-right corner, above the turn orb. The zoom rail beside it has **＋** and **－** buttons, the current zoom (for example *1.0×*) and **▣** to fit the map. Pan and zoom speed, and what a swipe does, are set in **Options**.
+The small map sits in the bottom-right corner, above the turn orb. It shows only the land you know: your own people as round marks (a diamond when in danger), other people as squares, and a ring round what you have selected. **−** and **＋** zoom the view; point at one to read the zoom.
+
+**Map** opens all the land you know at once. Click a hex there to go to it. **Esc**, **✕**, **M** or zooming in also close it, and leave your view as it was. It cannot be opened while you are choosing a target. Pan and zoom speed, and what a swipe does, are set in **Options**.
 
 ## What you hear
 
@@ -50,7 +53,7 @@ Click a tile to select what is on it. If more than one thing is there, click the
 
 **Trade shows with it.** If the selected band exchanges goods with the camps beside it, thin gold lines join it to each of them, and small dots in the colour of each good drift along them: toward the band for goods it is taking in, away for goods it is sending out. Any good can move, not only food, so a stone or bone shows as its own colour. Point at **trade** in the band's panel to fade everything else. A trade party sent out by the band is drawn as a dashed gold trail to where it is and on to its destination, with its cargo travelling along it, and its hands take a Trade slice of the ring on the band.
 
-The band's panel at the foot of the map shows its people by the work they do, each kind with its hands (*5 of 8* when it could use more), and the idle ones last. Point at a kind to light up just that work on the map and to read what it brings in; click it to open that work, or to keep it lit. Hold the eye button beside the small map to hide the overlay while you look at the ground.
+The band's panel at the foot of the map shows its people by the work they do, each kind with its hands (*5 of 8* when it could use more), and the idle ones last. Point at a kind to light up just that work on the map and to read what it brings in; click it to open that work, or to keep it lit. To hide these lines and look at the ground, turn off **Work** in the map view.
 
 ## The panel for a hex
 
@@ -101,29 +104,34 @@ Fog can be turned off with **F** or in **Options**, but only when you are alone 
 
 ## Overlays
 
-Choose an overlay from the **◐** menu on the minimap. The button beside it opens the legend.
+Press **Map** on the small map, or **M**, and pick an overlay from the list. Its key appears under its name, and stays on the small map after you close. Press **✕** beside the name there to take it off.
 
 | Overlay | Shows |
 |---|---|
-| Elevation | Height of the land (the default) |
+| The land | The ground itself (the default) |
 | Pasture | How much grazing the land supports |
 | Forage | How much food people can gather |
+| Ready to improve | Land and herds your people could improve right now |
+| Temperature | Heat and cold; hatching marks deadly ground |
+| Moisture | Wet and dry ground |
+| Elevation | Height of the land |
+| Sacred sites | Where your people's belief is rooted |
+| Land features | What marks each piece of ground |
 | Hunt danger | How dangerous hunting is |
 | Threat | Danger from predators |
-| Temperature | Heat and cold; a hatched band marks deadly temperatures |
-| Sacred site | Where your people's belief is rooted |
-| Ready for Improvement | Land and herds your people could improve right now |
-| Terrain Tags | The land's features |
-| Moisture & Rain Shadows | Wet and dry ground, and the dry lee of mountains |
-| Production | Where things are made: each bench outlined on the map, with panels listing your goods and benches (see **Materials and crafting**) |
 
-The **☰** button beside it opens **Map layers**:
+Pasture, forage, temperature, moisture and elevation are painted in five colours. Point at a colour in the key to read its range. Ground you have not explored is left unpainted. The counts of workers are put away while an overlay is on.
 
+**Production** is an overlay too: turn it on at the foot of the band panel (see **Materials and crafting**).
+
+Under the list are switches. A dot marks the ones that are on:
+
+- **Worker counts** shows how many people work each place.
+- **Trade lines** draws which of your camps are in reach of each other and can send goods (see Logistics).
+- **Plant and herd names** names what is drawn.
 - **Living land** draws what each hex holds on the land. Off, everything shows as icons.
 - **Movement** lets the plants sway, the animals graze and people walk.
-- **Worker counts (N)** shows how many people work each place.
-- **Names (N)** names what is drawn.
-- **Trade network** draws which of your camps are in reach of each other and can send goods (see Logistics).
+- **Work** shows the selected band's outlines, trails and marks. Turn it off to look at the ground.
 
 ## Wondrous sites
 

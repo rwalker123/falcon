@@ -913,7 +913,7 @@ as a silty **BANK with a wide channel through it**. The old `HydrologyOverlay` p
       uniform via `RIVER_DEFAULT_NAVIGABLE_BANK_WIDTH`).
     - The bank's base texture (`textures/base/37_navigable_river.png`) is still the **BANK ground**
       (placeholder: a copy of `09_floodplain`; real silty-bank art lands later) and its config `color` (the
-      fallback solid + minimap pixel) is a bank tone. The id-37 entry carries **no `blend_profile`** — its
+      fallback solid + small-map colour) is a bank tone. The id-37 entry carries **no `blend_profile`** — its
       2.6 one retired with the base-layer keying above (see Edge Blending). **The `blend_class` G-channel code stays
       "flat" (from terrain 37)** — since both the valley base and its flat neighbours are flat class, the
       flat↔flat blend fires and the navigable hex body merges seamlessly into the surrounding land with no
@@ -1095,6 +1095,11 @@ as a silty **BANK with a wide channel through it**. The old `HydrologyOverlay` p
   the boundary wrap 4+ sides of the same hexagon, manufacturing a honeycomb that real hydrology (a downhill
   walk on the corner lattice) never produces — the original fixture did exactly that and made the render
   look far worse than it is.
+
+## The map view draws one copy of the world
+
+`col_window` limits the shader to the columns `[x, x + y)` of the known land (`map-renderers.md` → "The map
+view"); `y = 0` draws them all. `fog_color` is `MapView.unknown_fill()`.
 
 ## Water surface
 
