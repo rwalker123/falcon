@@ -278,11 +278,10 @@ static func sheltered_tip(improvement: Dictionary, names: Dictionary) -> String:
 
 ## The goal a `−` or `+` press sends. From Any, `−` keeps the good out (None) and `+` lands one step
 ## above what is held; from a number both step, `−` down to 0.
-static func stepped_goal(goal: int, held: int, direction: int, coarse: bool) -> int:
-	var step := HudStoresVocab.STEP_SHIFT if coarse else 1
-	if direction < 0:
-		return 0 if goal < 0 else maxi(goal - step, 0)
-	return (held if goal < 0 else goal) + step
+static func stepped_goal(goal: int, held: int, amount: int) -> int:
+	if amount < 0:
+		return 0 if goal < 0 else maxi(goal + amount, 0)
+	return (held if goal < 0 else goal) + amount
 
 
 static func _goods_section(gathered: Dictionary) -> Dictionary:

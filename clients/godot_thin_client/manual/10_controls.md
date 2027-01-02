@@ -51,9 +51,7 @@ To make a swipe zoom, set **Swipe** to Zoom in **Options**. Option + swipe then 
 
 | Where | Control | Action |
 |---|---|---|
-| Production and Supply | Click − or + | Change by 1, or by 10 with Shift |
-| A store's goal, once selected | Arrow keys | Move by 1, or by 5 with Shift |
-| The harvest floor, once clicked | Arrow keys | Move by 1%, or by 5% with Shift |
+| Any count | Click or hold − or + (Enter, Space or a game pad button do the same) | Change by 1, or by 10 with Shift; held, it repeats and speeds up, and the order goes when you let go. Arrow keys on a store's goal or the harvest floor also take Shift for 10 |
 | The harvest floor, once clicked | Home / End | Leave nothing standing / leave everything |
 
 ## Order of battle

@@ -3,7 +3,7 @@ extends Control
 
 ## **ONE STORES ROW** (Logistics L1, #1075), drawn in one pass: the good's art, its name, the bar (stock fill, goal line,
 ## hands tick), `have / goal` with a small trend arrow, the moved chip, the status words and a `›`. On a LEADER band the goal is
-## a handle on the bar: drag it, or focus the row and use the arrow keys (Shift x5); the status reads `keep 15 turns · 75 food`
+## a handle on the bar: drag it, or focus the row and use the arrow keys (Shift as on any count); the status reads `keep 15 turns · 75 food`
 ## while it is held and `goal_changed` fires on release. A press anywhere else on the row opens the Supply sheet for the good.
 ## Hovering the bar answers by position: the handle says its goal, a kit's hands tick says what the workers need, anywhere else
 ## the row's sentence. Everything is `HudStoresVocab`'s (words, sizes, bar scale); the row owns no state but the drag.
@@ -411,7 +411,7 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventKey and _leader and _focused and (event as InputEventKey).pressed:
 		_handle_key(event as InputEventKey)
 
-## Keyboard access to the goal handle (a focused leader row only): arrows step, Shift takes the coarse step.
+## Keyboard access to the goal handle (a focused leader row only): arrows step (`StepControl.step_for`).
 func _handle_key(key: InputEventKey) -> void:
 	var delta := 0
 	match key.keycode:
@@ -425,7 +425,8 @@ func _handle_key(key: InputEventKey) -> void:
 			accept_event()
 			return
 	if delta != 0:
-		_held_value = HudStoresVocab.stepped_goal(_row, _current_value(), delta, key.shift_pressed)
+		_held_value = HudStoresVocab.stepped_goal(_row, _current_value(),
+			delta * StepControl.step_for(key.get_modifiers_mask()))
 		_commit()
 		accept_event()
 

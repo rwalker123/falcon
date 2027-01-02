@@ -382,7 +382,8 @@ func _build_scout_block() -> VBoxContainer:
 	var tiles := int(anchor.get(HudTribeVocab.KEY_SCOUTING_RANGE, 0))
 	var stepper := HBoxContainer.new()
 	stepper.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-	HudWidgets.add_range_stepper(stepper, tiles, HudBandLaborState.scouting_range_max(anchor),
+	HudWidgets.add_range_stepper(stepper, "range:%s" % anchor.get("band_id", HudConst.NO_BAND_ID), tiles,
+		HudBandLaborState.scouting_range_max(anchor),
 		func(n: int) -> void: on_scout.call(n))
 	block.add_child(stepper)
 	var line := scout_edge_line(tiles)
@@ -828,8 +829,9 @@ func _build_militia_row(band: Dictionary) -> HBoxContainer:
 	row.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
 	var count := MilitiaCard.militia_of(band)
 	var cap := MilitiaCard.working_age_of(band)
-	var value := HudWidgets.add_stepper_controls(row, count, count < cap,
-		func(n: int) -> void: on_militia.call(band, clampi(n, 0, cap)), true, {}, HudWorkVocab.STEPPER_NO_IDLE_REASON)
+	var value := HudWidgets.add_stepper_controls(row, "militia:%s" % band.get("band_id", HudConst.NO_BAND_ID),
+		count, cap, func(n: int) -> void: on_militia.call(band, clampi(n, 0, cap)), true, {},
+		HudWorkVocab.STEPPER_NO_IDLE_REASON)
 	HudWidgets.set_label_tooltip(value, HudBattleVocab.MILITIA_COUNT_TOOLTIP)
 	return row
 

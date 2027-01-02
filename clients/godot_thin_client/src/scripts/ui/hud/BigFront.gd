@@ -22,6 +22,8 @@ var roots: Dictionary = {}
 ## The chart is kept across snapshots, so a drag on it lives.
 var _chart_root: VBoxContainer = null
 var _chart_node: JobFloorChart = null
+## What the counts here are counted for, so a held `−` or `+` is not carried to another job.
+var subject := ""
 ## What is drawn, so an unchanged snapshot touches nothing.
 var _drawn: Array = []
 ## The sizes this opening's blocks have been, which none goes back under; and the blocks drawn now.
@@ -439,11 +441,12 @@ func _most(data: Dictionary, into: Container) -> void:
 	var value := int(most["value"])
 	stepper.set_value(str(value) if value > 0 else J.ANY_MAX)
 	stepper.set_bounds(bool(most["can_lower"]), bool(most["can_raise"]), V.LOWER_WHY, V.RAISE_WHY)
-	var press := func(direction: int) -> void:
-		var action: Dictionary = (most["action"] as Dictionary).merged({"direction": direction}, true)
-		reported.emit(action, stepper)
-	stepper.lowered.connect(press.bind(-1))
-	stepper.raised.connect(press.bind(1))
+	var action: Dictionary = most["action"]
+	StepControl.bind(stepper.lower_button, stepper.raise_button, {"key": "max:" + subject, "value": value,
+		"least": action.get("floor", -INF), "most": action.get("upper", INF), "shows": stepper.value_label,
+		"format": func(shown: float) -> String: return str(int(shown)) if shown > 0.0 else J.ANY_MAX,
+		"stepped": func(amount: float) -> void:
+			reported.emit(action.merged({"direction": int(amount)}, true), stepper)})
 	cell.add_child(stepper)
 	into.add_child(cell)
 	_keep("most", cell)
@@ -493,6 +496,18 @@ func _kit_row(data: Dictionary) -> Array:
 	return out
 
 
+## The leave-standing dial counts in whole percents. `stepped` is given the new floor.
+static func bind_floor(stepper: LookStyle.LookStepper, subject_key: String, value: float, stepped: Callable) -> void:
+	var percent := SourceForecast.floor_percent(value)
+	StepControl.bind(stepper.lower_button, stepper.raise_button, {"key": "floor:" + subject_key, "value": percent,
+		"least": SourceForecast.floor_percent(SourceForecast.FLOOR_MIN),
+		"most": SourceForecast.floor_percent(SourceForecast.FLOOR_MAX), "shows": stepper.value_label,
+		"format": func(shown: float) -> String: return J.LEAVE_PERCENT % int(shown),
+		"stepped": func(amount: float) -> void:
+			stepped.call(SourceForecast.clamp_floor(float(percent + int(amount))
+				/ float(SourceForecast.FLOOR_PERCENT_SCALE)))})
+
+
 ## Take, with the stepper for what it leaves where the job has one.
 func _take_row(data: Dictionary) -> Array:
 	if data.is_empty():
@@ -510,11 +525,8 @@ func _take_row(data: Dictionary) -> Array:
 	stepper.set_meta(BigView.ACTION_META, value)
 	stepper.set_value(J.LEAVE_PERCENT % SourceForecast.floor_percent(value))
 	stepper.set_bounds(value > SourceForecast.FLOOR_MIN, value < SourceForecast.FLOOR_MAX)
-	var press := func(direction: int) -> void:
-		var next := SourceForecast.clamp_floor(value + direction * SourceForecast.FLOOR_STEP)
-		reported.emit(JobModel.action(J.OP_FLOOR, {"value": next, "committed": true}), stepper)
-	stepper.lowered.connect(press.bind(-1))
-	stepper.raised.connect(press.bind(1))
+	bind_floor(stepper, subject, value, func(next: float) -> void:
+		reported.emit(JobModel.action(J.OP_FLOOR, {"value": next, "committed": true}), stepper))
 	leave.add_child(stepper)
 	out.append(leave)
 	return out

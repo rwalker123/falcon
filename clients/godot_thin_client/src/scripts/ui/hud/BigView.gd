@@ -709,6 +709,7 @@ func _layout() -> void:
 		_front.visible = true
 		_front.add_theme_constant_override("separation", roundi(gap))
 		_front_pages = maxi(_front_pages, 1)
+		_front.subject = _subject_key()
 		var redrawn := _front.show_front(front,
 			minf((width - gap) * 0.5, J.COLUMN_WIDTH) if two else width, two, _held,
 			not two or _room_height < J.SHORT_ROOM)
@@ -1002,10 +1003,7 @@ func _fill_chart(root: Control, data: Dictionary, width: float) -> void:
 		choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		choices.picked.connect(func(meta: Variant) -> void: action_requested.emit(meta, choices))
 		made.add_child(choices)
-		var stepper := LookStyle.stepper()
-		stepper.lowered.connect(func() -> void: _step_floor(stepper, -1))
-		stepper.raised.connect(func() -> void: _step_floor(stepper, 1))
-		made.add_child(stepper)
+		made.add_child(LookStyle.stepper())
 		return made)
 	(row.get_child(0) as LookStyle.LookChoices).set_words(data["choices"])
 	var stepper := row.get_child(1) as LookStyle.LookStepper
@@ -1014,12 +1012,13 @@ func _fill_chart(root: Control, data: Dictionary, width: float) -> void:
 	stepper.set_meta(ACTION_META, value)
 	stepper.set_value(J.LEAVE_PERCENT % SourceForecast.floor_percent(value))
 	stepper.set_bounds(value > SourceForecast.FLOOR_MIN, value < SourceForecast.FLOOR_MAX)
+	BigFront.bind_floor(stepper, _subject_key(), value, func(next: float) -> void:
+		action_requested.emit(JobModel.action(J.OP_FLOOR, {"value": next, "committed": true}), stepper))
 
 
-func _step_floor(stepper: LookStyle.LookStepper, direction: int) -> void:
-	var value := SourceForecast.clamp_floor(float(stepper.get_meta(ACTION_META, 0.0))
-		+ direction * SourceForecast.FLOOR_STEP)
-	action_requested.emit(JobModel.action(J.OP_FLOOR, {"value": value, "committed": true}), stepper)
+## What a held `−` or `+` of this view is counting for.
+func _subject_key() -> String:
+	return str((_model.get(V.HELD_KEY, [""]) as Array).front())
 
 
 ## `Run by ‹ The elders ›`, where the job can change hands.
@@ -1138,10 +1137,7 @@ func _fill_crew(root: Control, data: Dictionary) -> void:
 		figure.add_child(LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET))
 		var most := LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET, J.AT_MOST)
 		figure.add_child(most)
-		var stepper := LookStyle.stepper()
-		stepper.lowered.connect(func() -> void: _step_max(stepper, -1))
-		stepper.raised.connect(func() -> void: _step_max(stepper, 1))
-		figure.add_child(stepper)
+		figure.add_child(LookStyle.stepper())
 		hands.add_child(figure)
 		hands.add_child(LookStyle.text(LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))
 		made.add_child(hands)
@@ -1171,6 +1167,11 @@ func _fill_crew(root: Control, data: Dictionary) -> void:
 		stepper.set_value(str(value) if value > 0 else V.NO_MAX)
 		stepper.set_bounds(bool(stepper_data["can_lower"]), bool(stepper_data["can_raise"]),
 			V.LOWER_WHY, V.RAISE_WHY)
+		var action: Dictionary = stepper_data["action"]
+		StepControl.bind(stepper.lower_button, stepper.raise_button, {"key": "max:" + _subject_key(), "value": value,
+			"least": action.get("floor", -INF), "most": action.get("upper", INF), "shows": stepper.value_label,
+			"format": func(shown: float) -> String: return str(int(shown)) if shown > 0.0 else V.NO_MAX,
+			"stepped": func(amount: float) -> void: _step_max(stepper, amount)})
 	(hands.get_child(2) as Label).text = String(data["words"])
 	var priority := row.get_child(1)
 	var choices := priority.get_child(1) as LookStyle.LookChoices
@@ -1181,11 +1182,11 @@ func _fill_crew(root: Control, data: Dictionary) -> void:
 	word.visible = not choices.visible
 
 
-func _step_max(stepper: LookStyle.LookStepper, direction: int) -> void:
+func _step_max(stepper: LookStyle.LookStepper, amount: float) -> void:
 	var action: Dictionary = (stepper.get_meta(ACTION_META, {}) as Dictionary).duplicate()
 	if action.is_empty():
 		return
-	action["direction"] = direction
+	action["direction"] = int(amount)
 	action_requested.emit(action, stepper)
 
 
@@ -1535,8 +1536,6 @@ func _fill_keep(root: Control, data: Dictionary, width: float) -> void:
 		var made := LookStyle.stepper()
 		made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		made.lower_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		made.lowered.connect(func() -> void: _step_goal(made, -1))
-		made.raised.connect(func() -> void: _step_goal(made, 1))
 		return made) as LookStyle.LookStepper
 	var press: Dictionary = data["stepper"]
 	stepper.set_value(String(data["figure"]))
@@ -1545,21 +1544,16 @@ func _fill_keep(root: Control, data: Dictionary, width: float) -> void:
 	stepper.set_meta(ACTION_META, press.get("action", {}))
 	if not press.is_empty():
 		stepper.set_bounds(bool(press["can_lower"]), bool(press["can_raise"]))
+		StepControl.bind(stepper.lower_button, stepper.raise_button, {"key": press["key"], "value": press["value"],
+			"least": press["least"], "shows": stepper.value_label, "format": press["format"],
+			"stepped": func(amount: float) -> void: _step_goal(stepper, amount)})
 
 
-var _shift_held := false
-
-func _input(event: InputEvent) -> void:
-	if event is InputEventWithModifiers:
-		_shift_held = (event as InputEventWithModifiers).shift_pressed
-
-
-func _step_goal(stepper: LookStyle.LookStepper, direction: int) -> void:
+func _step_goal(stepper: LookStyle.LookStepper, amount: float) -> void:
 	var action: Dictionary = (stepper.get_meta(ACTION_META) as Dictionary).duplicate()
 	if action.is_empty():
 		return
-	action["direction"] = direction
-	action[J.COARSE] = _shift_held
+	action["direction"] = int(amount)
 	action_requested.emit(action, stepper)
 
 
@@ -1688,8 +1682,6 @@ func _goods_line() -> HBoxContainer:
 	line.add_child(count)
 	var stepper := LookStyle.stepper()
 	stepper.value_label.custom_minimum_size.x = J.GOODS_GOAL_WIDTH
-	stepper.lowered.connect(func() -> void: _press_goal(stepper.lower_button, -1))
-	stepper.raised.connect(func() -> void: _press_goal(stepper.raise_button, 1))
 	line.add_child(stepper)
 	var clear := _link(LookStyle.LINK_SIZE)
 	clear.text = HudStoresVocab.GOAL_ANY
@@ -1733,6 +1725,15 @@ func _set_goods_line(line: HBoxContainer, row: Dictionary, width: float) -> void
 		for button: Button in [stepper.lower_button, stepper.raise_button]:
 			button.set_meta(ACTION_META, JobModel.action(J.OP_STORE_GOAL,
 				{"good": good, "goal": row["goal"], "held": row["held"]}))
+		var held := int(row["held"])
+		# From Any, `−` keeps the good out and `+` starts from what is held.
+		StepControl.bind(stepper.lower_button, stepper.raise_button, {
+			"key": "storegoal:%s:%s" % [_subject_key(), good], "value": row["goal"], "shows": stepper.value_label,
+			"format": func(shown: float) -> String: return HudStoresVocab.goal_words(int(shown)),
+			"next": func(goal: float, amount: float) -> float:
+				return JobModelStore.stepped_goal(int(goal), held, int(amount)) if not is_zero_approx(amount) else goal,
+			"stepped": func(amount: float) -> void:
+				_press_goal(stepper.raise_button if amount > 0.0 else stepper.lower_button, amount)})
 	var clear := line.get_child(5) as Button
 	# Its room is kept, so the rows' steppers stand in one column.
 	clear.modulate.a = 1.0 if bool(row["clear"]) else 0.0
@@ -1754,10 +1755,9 @@ static func _mark_meta(node: Node, meta: StringName, value: Variant, on: bool) -
 		node.remove_meta(meta)
 
 
-func _press_goal(button: Button, direction: int) -> void:
+func _press_goal(button: Button, amount: float) -> void:
 	var action: Dictionary = (button.get_meta(ACTION_META) as Dictionary).duplicate()
-	action["direction"] = direction
-	action[J.COARSE] = _shift_held
+	action["direction"] = int(amount)
 	action_requested.emit(action, button)
 
 

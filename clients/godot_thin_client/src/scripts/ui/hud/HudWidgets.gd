@@ -188,7 +188,8 @@ static func set_button_mission_mark(btn: Button, mission: String, text: String) 
         btn.text = "%s %s" % [HudFormat.expedition_mission_glyph(mission), text]
 
 ## The shared −/+ stepper controls (minus, centered count, plus) appended to a row's HBox, so the
-## one-line and two-line forms compose the same stepper. `on_change` fires with the new count.
+## one-line and two-line forms compose the same stepper. `on_change` fires with the new count; the
+## presses, Shift and the hold are `StepControl`'s, which counts `key` between `least` and `most`.
 ##
 ## **THE METRIC IS A PARAMETER** for a surface short of width (the starting-loadout picker's rows).
 ## `metric` is `{button_width, value_width, padding_h}`; anything it omits falls back to the shared
@@ -196,12 +197,12 @@ static func set_button_mission_mark(btn: Button, mission: String, text: String) 
 ## puts every stepper on that tab in one column.
 ##
 ## **A GREYED `+` SAYS WHY** (`selection-card.md` → "A DISABLED CONTROL SAYS WHY"): `plus_blocked_reason`
-## is the caller's sentence for the condition that made `plus_enabled` false, and becomes the `+`'s
-## hover. A greyed `−` is always the same fact — there is nobody on it — so it needs no argument.
+## is the caller's sentence for a count at `most`, and becomes the `+`'s hover. A greyed `−` at zero
+## says so without an argument.
 ## Returns the count `Label`, so a caller can restate it (a donor row's `4 → 3`).
-static func add_stepper_controls(row: HBoxContainer, count: int, plus_enabled: bool,
+static func add_stepper_controls(row: HBoxContainer, key: String, count: int, most: int,
         on_change: Callable, compact_chrome: bool = false, metric: Dictionary = {},
-        plus_blocked_reason: String = "") -> Label:
+        plus_blocked_reason: String = "", least: int = 0) -> Label:
     var button_width := float(metric.get(STEPPER_METRIC_BUTTON_WIDTH,
         HudWorkVocab.WORKER_STEPPER_BUTTON_WIDTH))
     var value_width := float(metric.get(STEPPER_METRIC_VALUE_WIDTH,
@@ -211,10 +212,9 @@ static func add_stepper_controls(row: HBoxContainer, count: int, plus_enabled: b
     minus.text = HudWorkVocab.STEPPER_MINUS_FACE
     minus.custom_minimum_size = Vector2(button_width, 0)
     HudStyle.apply_button(minus, "ghost")
-    minus.disabled = count <= 0
-    if minus.disabled:
+    minus.disabled = count <= least
+    if minus.disabled and count <= 0:
         minus.tooltip_text = HudWorkVocab.STEPPER_MINUS_AT_ZERO_REASON
-    minus.pressed.connect(func() -> void: on_change.call(count - HudConst.WORKER_STEP))
     row.add_child(minus)
     var value := Label.new()
     value.text = str(count)
@@ -226,21 +226,29 @@ static func add_stepper_controls(row: HBoxContainer, count: int, plus_enabled: b
     plus.text = HudWorkVocab.STEPPER_PLUS_FACE
     plus.custom_minimum_size = Vector2(button_width, 0)
     HudStyle.apply_button(plus, "ghost")
-    plus.disabled = not plus_enabled
+    plus.disabled = count >= most
     if plus.disabled:
         plus.tooltip_text = plus_blocked_reason
-    plus.pressed.connect(func() -> void: on_change.call(count + HudConst.WORKER_STEP))
     row.add_child(plus)
     if compact_chrome:
         for control in [minus, value, plus]:
             compact(control, HudWorkVocab.WORK_STEPPER_FONT_SIZE,
                 HudWorkVocab.WORK_STEPPER_PADDING_V, padding_h)
+    bind_count(minus, plus, key, value, count, least, most, on_change)
     return value
+
+## `StepControl` on a plain whole count: `on_change` is given the new count.
+static func bind_count(minus: Button, plus: Button, key: String, shows: Control, count: int, least: int,
+        most: int, on_change: Callable) -> void:
+    StepControl.bind(minus, plus, {"key": key, "value": count, "least": least, "most": most,
+        "unit": HudConst.WORKER_STEP, "shows": shows,
+        "format": func(shown: float) -> String: return str(int(shown)),
+        "stepped": func(amount: float) -> void: on_change.call(count + int(amount))})
 
 ## **THE SCOUTING-RANGE STEPPER** (#875) - `-`, `+N tiles`, `+`, stepping by one tile within
 ## `0..upper`. Both buttons carry the aria names `Scout less far` / `Scout farther`. `on_change` fires
 ## with the new range; the `-` greys at 0 and the `+` at `upper`. Returns the value `Label`.
-static func add_range_stepper(row: HBoxContainer, value_tiles: int, upper: int,
+static func add_range_stepper(row: HBoxContainer, key: String, value_tiles: int, upper: int,
         on_change: Callable) -> Label:
     var minus := Button.new()
     minus.text = HudWorkVocab.STEPPER_MINUS_FACE
@@ -250,7 +258,6 @@ static func add_range_stepper(row: HBoxContainer, value_tiles: int, upper: int,
     minus.tooltip_text = HudWorkVocab.SCOUT_RANGE_LESS_ARIA
     if "accessibility_name" in minus:
         minus.set("accessibility_name", HudWorkVocab.SCOUT_RANGE_LESS_ARIA)
-    minus.pressed.connect(func() -> void: on_change.call(maxi(value_tiles - HudConst.WORKER_STEP, 0)))
     row.add_child(minus)
     var value := Label.new()
     value.text = HudWorkVocab.SCOUT_RANGE_VALUE_FORMAT % value_tiles
@@ -267,9 +274,11 @@ static func add_range_stepper(row: HBoxContainer, value_tiles: int, upper: int,
     plus.tooltip_text = HudWorkVocab.SCOUT_RANGE_FARTHER_ARIA
     if "accessibility_name" in plus:
         plus.set("accessibility_name", HudWorkVocab.SCOUT_RANGE_FARTHER_ARIA)
-    plus.pressed.connect(func() -> void:
-        on_change.call(mini(value_tiles + HudConst.WORKER_STEP, maxi(upper, 0))))
     row.add_child(plus)
+    StepControl.bind(minus, plus, {"key": key, "value": value_tiles, "least": 0, "most": maxi(upper, 0),
+        "unit": HudConst.WORKER_STEP, "shows": value,
+        "format": func(shown: float) -> String: return HudWorkVocab.SCOUT_RANGE_VALUE_FORMAT % int(shown),
+        "stepped": func(amount: float) -> void: on_change.call(value_tiles + int(amount))})
     return value
 
 ## **A STAFFED ROW'S CREW NUMBER** — the read-only stand-in for the stepper the row used to carry: the
@@ -938,6 +947,9 @@ static func disabled_tooltip(reasons: PackedStringArray, tooltip: String) -> Str
     return lead if tooltip == "" \
         else HudWorkVocab.DISABLED_REASON_SEPARATOR.join(PackedStringArray([lead, tooltip]))
 
+## A count with no ceiling.
+const NO_MOST := 1 << 30
+
 ## The party stepper row, shared by both missions so they cannot drift apart in shape.
 ## `key_text` defaults to the word the three EXPEDITION sheets want. The split sheet passes its own,
 ## because a sheet whose whole thesis is *this is not a party* must not label its one input `Party` —
@@ -945,8 +957,8 @@ static func disabled_tooltip(reasons: PackedStringArray, tooltip: String) -> Str
 ## `at_max_reason` is the greyed `+`'s hover — the party is every hand the sheet may spend.
 ## `key_tooltip` is the KEY label's hover (`""` = none), routed through `set_label_tooltip` because a
 ## Label tooltip is otherwise a silent no-op; the split sheet carries its readouts there.
-static func build_party_stepper_row(count: int, party_max: int, on_change: Callable,
-        key_text: String = HudComposeVocab.COMPOSE_FIELD_PARTY,
+static func build_party_stepper_row(step_key: String, count: int, party_max: int, on_change: Callable,
+        least: int, key_text: String = HudComposeVocab.COMPOSE_FIELD_PARTY,
         at_max_reason: String = HudComposeVocab.PARTY_AT_MAX_REASON,
         key_tooltip: String = "") -> HBoxContainer:
     var row := HBoxContainer.new()
@@ -958,7 +970,7 @@ static func build_party_stepper_row(count: int, party_max: int, on_change: Calla
     if key_tooltip != "":
         set_label_tooltip(key, key_tooltip)
     row.add_child(key)
-    add_stepper_controls(row, count, count < party_max, on_change, false, {}, at_max_reason)
+    add_stepper_controls(row, step_key, count, party_max, on_change, false, {}, at_max_reason, least)
     return row
 
 ## The READOUT's yields row, as `Control` meta — the same stable-handle reasoning as the three above.

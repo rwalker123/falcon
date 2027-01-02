@@ -118,9 +118,6 @@ const SCALE_KIT_MIN_UNITS := 4.0
 const SCALE_CHIEFLESS_GOAL_FACTOR := 1.5
 const SCALE_CHIEFLESS_USE_TURNS := 4.0
 const SCALE_FLOOR := 1.0
-## Arrow keys step the goal by one (turns or units); Shift by this many.
-const KEY_STEP := 1
-const KEY_STEP_SHIFT := 5
 const GOAL_MIN := 1
 const KIT_GOAL_MIN := 0
 
@@ -289,7 +286,6 @@ const MOVE_FORMAT := "Move %d"
 const MOVE_ASK_FORMAT := "Move %d · ask %d"
 const CLOSE_GLYPH := "✕"
 const CLOSE_TIP := "Close (Esc)"
-const STEP_SHIFT := 10
 const TITLE_FONT_SIZE := 15
 const BODY_FONT_SIZE := 12
 const SHEET_PADDING := 14
@@ -846,9 +842,9 @@ static func bar_scale(row: Dictionary, leader: bool) -> float:
 static func goal_floor(row: Dictionary) -> int:
     return KIT_GOAL_MIN if is_kit(row) else GOAL_MIN
 
-## A goal stepped from `current` by one press; the coarse step with Shift.
-static func stepped_goal(row: Dictionary, current: int, direction: int, coarse: bool) -> int:
-    return maxi(current + direction * (KEY_STEP_SHIFT if coarse else KEY_STEP), goal_floor(row))
+## A goal stepped from `current` by a signed `amount`.
+static func stepped_goal(row: Dictionary, current: int, amount: int) -> int:
+    return maxi(current + amount, goal_floor(row))
 
 ## What the handle's position means as the row's `goal_value`: turns for food and fodder (units / use), else units.
 static func value_at(row: Dictionary, units: float) -> int:

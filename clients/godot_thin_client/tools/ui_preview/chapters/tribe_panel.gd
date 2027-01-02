@@ -630,7 +630,7 @@ func run(harness) -> void:
 	for button in _collect_meta(_panel(), HudWorkVocab.SCOUT_RANGE_VALUE_META):
 		var row := (button as Node).get_parent()
 		for sibling in row.get_children():
-			if sibling is Button and (sibling as Button).tooltip_text == HudWorkVocab.SCOUT_RANGE_FARTHER_ARIA:
+			if sibling is Button and (sibling as Button).tooltip_text.begins_with(HudWorkVocab.SCOUT_RANGE_FARTHER_ARIA):
 				plus = sibling
 	h._assert_hud("the scouting stepper is on the tribe page", plus != null)
 	if plus != null:

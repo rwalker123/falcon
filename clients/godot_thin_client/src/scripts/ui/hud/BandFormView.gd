@@ -505,8 +505,17 @@ func _foot(pad: float, width: float, top: float) -> float:
 func _glyph(mark: String, id: String, enabled: bool, reason: String, on_press: Callable) -> Button:
 	var button := FormParts.glyph(mark, id, enabled, reason)
 	_mark(button, id)
-	button.pressed.connect(on_press)
+	if on_press.is_valid():
+		button.pressed.connect(on_press)
 	return button
+
+
+## Bind a good's or the party's `−` and `+` to `op`, whose count `what` stands at `value`. `arg` makes the press's
+## argument from the signed amount.
+func _bind_step(less: Button, add: Button, what: String, value: float, op: String, arg: Callable,
+		spec: Dictionary) -> void:
+	StepControl.bind(less, add, spec.merged({"key": "form:%s:%s:%s" % [_model["mission"], op, what], "value": value,
+		"before": _commit_typed, "stepped": func(amount: float) -> void: acted.emit(op, arg.call(amount))}))
 
 
 # ---- blocks ----------------------------------------------------------------------
@@ -550,17 +559,20 @@ func _block(block: Dictionary, width: float) -> Control:
 func _stepper(block: Dictionary) -> HBoxContainer:
 	var count := int(block["count"])
 	var row := FormParts.line(F.BLOCK_GAP * 0.5)
-	row.add_child(_glyph(LookStyle.LOWER_GLYPH, "fewer", count > int(block["min"]), "",
-		func() -> void: _act("workers", -HudConst.WORKER_STEP)))
+	var less := _glyph(LookStyle.LOWER_GLYPH, "fewer", count > int(block["min"]), "", Callable())
+	row.add_child(less)
 	var value := LookStyle.figure(str(count))
 	value.add_theme_font_size_override("font_size", F.COUNT_FONT)
 	value.custom_minimum_size.x = F.VALUE_WIDTH
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(value)
 	var full := count >= int(block["max"])
-	row.add_child(_glyph(LookStyle.RAISE_GLYPH, "more", not full,
-		String(block.get("max_reason", "")) if full else "",
-		func() -> void: _act("workers", HudConst.WORKER_STEP)))
+	var add := _glyph(LookStyle.RAISE_GLYPH, "more", not full,
+		String(block.get("max_reason", "")) if full else "", Callable())
+	row.add_child(add)
+	_bind_step(less, add, "", count, "workers", func(amount: float) -> int: return int(amount),
+		{"least": block["min"], "most": block["max"], "unit": HudConst.WORKER_STEP, "shows": value,
+			"format": func(shown: float) -> String: return str(int(shown))})
 	row.set_meta(HudWidgets.PARTY_STEPPER_COUNT_META, count)
 	return row
 
@@ -788,8 +800,7 @@ func _good_row(row: Dictionary) -> Control:
 	held.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(held)
 	var less := _glyph(LookStyle.LOWER_GLYPH, key + "/minus", String(row["minus_reason"]) == "",
-		String(row["minus_reason"]),
-		func() -> void: _act("cargo", [key, -HudComposeVocab.COMPOSE_CARGO_STEP]))
+		String(row["minus_reason"]), Callable())
 	less.set_meta(HudWidgets.CARGO_CONTROL_META, HudWidgets.CARGO_CONTROL_MINUS)
 	line.add_child(less)
 	var field: LineEdit = field_maker.call(key, float(row["amount"]), float(row["ceiling"]))
@@ -801,10 +812,13 @@ func _good_row(row: Dictionary) -> Control:
 			_focus_on.call_deferred([key + "/plus", key + "/minus", key + "/all"]))
 	line.add_child(field)
 	var add := _glyph(LookStyle.RAISE_GLYPH, key + "/plus", String(row["plus_reason"]) == "",
-		String(row["plus_reason"]),
-		func() -> void: _act("cargo", [key, HudComposeVocab.COMPOSE_CARGO_STEP]))
+		String(row["plus_reason"]), Callable())
 	add.set_meta(HudWidgets.CARGO_CONTROL_META, HudWidgets.CARGO_CONTROL_PLUS)
 	line.add_child(add)
+	_bind_step(less, add, key, float(row["amount"]), "cargo",
+		func(amount: float) -> Array: return [key, amount],
+		{"least": 0.0, "most": row["ceiling"], "unit": HudComposeVocab.COMPOSE_CARGO_STEP, "shows": field,
+			"format": BandFormGoods.amount_text})
 	if not grade:
 		var all := LookStyle.link(F.ALL, func() -> void: _act("all", key))
 		LookStyle.set_link_enabled(all, String(row["all_reason"]) == "", String(row["all_reason"]))
@@ -836,7 +850,7 @@ func _ask(block: Dictionary) -> Control:
 		line.set_meta(HudDealingsVocab.LEG_ROW_META, key)
 		line.add_child(_row_name(row, 0.0))
 		var less := _glyph(LookStyle.LOWER_GLYPH, key + "/ask_minus", String(row["minus_reason"]) == "",
-			String(row["minus_reason"]), func() -> void: _act("ask", [key, -1]))
+			String(row["minus_reason"]), Callable())
 		less.set_meta(HudDealingsVocab.LEG_STEP_META, key)
 		line.add_child(less)
 		var value := LookStyle.figure(BandFormGoods.amount_text(float(row["amount"])))
@@ -845,9 +859,11 @@ func _ask(block: Dictionary) -> Control:
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(value)
-		var more := _glyph(LookStyle.RAISE_GLYPH, key + "/ask_plus", true, "",
-			func() -> void: _act("ask", [key, 1]))
+		var more := _glyph(LookStyle.RAISE_GLYPH, key + "/ask_plus", true, "", Callable())
 		more.set_meta(HudDealingsVocab.LEG_STEP_META, key)
 		line.add_child(more)
+		_bind_step(less, more, key, float(row["amount"]), "ask",
+			func(amount: float) -> Array: return [key, roundi(amount / HudDealingsVocab.LEG_STEP)],
+			{"least": 0.0, "unit": HudDealingsVocab.LEG_STEP, "shows": value, "format": BandFormGoods.amount_text})
 		box.add_child(line)
 	return box

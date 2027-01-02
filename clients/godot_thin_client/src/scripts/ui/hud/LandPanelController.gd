@@ -34,7 +34,6 @@ var _card: SelectionCardController = null
 var _drawer: SubjectDrawerController = null
 var _dcc: DrawerComposeController = null
 var _bandpanel: BandPanelController = null
-var _banddetail: BandDetailLines = null
 var _camp: CampStoryController = null
 var _about := AboutData.new()
 var _battles: BattleController = null
@@ -68,7 +67,6 @@ func setup(parts: Dictionary) -> void:
 	_drawer = parts["drawer"]
 	_dcc = parts["drawercompose"]
 	_bandpanel = parts["bandpanel"]
-	_banddetail = parts["banddetail"]
 	_camp = parts["camp"]
 	_battles = parts["battles"]
 	_targeting = parts["targeting"]
@@ -222,7 +220,8 @@ func refresh() -> void:
 		_layout.set_panel_width(_width_held.most("width", view.wanted_width(_facts)))
 		_sizing = false
 		_layout.set_panel_columns(not (_facts.get("columns", []) as Array).is_empty()
-			or not (_facts.get(V.ITEMS, []) as Array).is_empty(),
+			or not (_facts.get(V.ITEMS, []) as Array).is_empty()
+			or not (_facts.get("parts", []) as Array).is_empty(),
 			[V.LAYOUT_JOB, V.LAYOUT_CREW].has(String(_facts.get(V.LAYOUT, ""))),
 			String(_facts.get(V.LAYOUT, "")) == V.LAYOUT_CREW)
 		var tile := _selection.tile_info()
@@ -606,8 +605,10 @@ func _names(facts: Dictionary) -> Array:
 		if subject == HudSelectionState.SUBJECT_ARMY else []
 	for unit: Dictionary in _selection.roster_units():
 		var id := int(unit.get("entity", -1))
-		out.append(_name_entry(HudFormat.band_name(unit), "unit", id,
-			subject == HudSelectionState.SUBJECT_UNIT and int(_selection.unit().get("entity", -1)) == id))
+		var lit := subject == HudSelectionState.SUBJECT_UNIT and int(_selection.unit().get("entity", -1)) == id
+		# A lit party is headed by what it is; in the row of names it keeps its short form.
+		out.append(_name_entry(String(facts.get("heading", "")) if lit and String(facts.get("kind", "")) == V.KIND_PARTY
+			else HudFormat.band_name(unit), "unit", id, lit))
 	for row: Dictionary in _card.armies_here():
 		var lit := subject == HudSelectionState.SUBJECT_ARMY \
 			and ArmyTree.occupant_key(_selection.army()) == ArmyTree.occupant_key(row)
@@ -1394,40 +1395,58 @@ func _plain(id: String, name: String, figure: String, note: String = "") -> Dict
 func _party_facts(party: Dictionary) -> Dictionary:
 	var mission := String(party.get("expedition_mission", ""))
 	var phase := String(party.get("expedition_phase", "")).strip_edges().to_lower()
-	var columns: Array = [_plain("people", V.PEOPLE, str(int(party.get("size", 0))))]
 	var doing := HudFormat.expedition_phase_label(phase, mission) if phase != "" else ""
 	var resolve: Callable = _band_labor.host_label_for_id \
 		if mission == HudExpeditionVocab.EXPEDITION_MISSION_STATION else _band_labor.band_label_for_id
+	var bound_id := int(party.get("expedition_destination_band", HudConst.NO_BAND_ID))
+	var bound_band := _band_labor.player_band_by_band_id(bound_id)
+	if bound_band.is_empty():
+		bound_band = _band_labor.foreign_band(bound_id)
+	var stores: Dictionary = party.get("stores", {})
 	var bound := HudFormat.expedition_destination_label(party, resolve)
-	if bound != "":
-		columns.append(LandPanelModel.column("bound",
-			V.HOST if mission == HudExpeditionVocab.EXPEDITION_MISSION_STATION else V.DESTINATION,
-			{"side": bound}))
-	if mission != HudExpeditionVocab.EXPEDITION_MISSION_STATION:
-		var stores: Dictionary = party.get("stores", {})
-		var carried := _whole(float(stores.get(HudConst.STORE_ITEM_PROVISIONS, 0.0)))
-		var turns := float(party.get("turns_of_food", BandFoodStatus.UNLIMITED_TURNS))
-		var low := BandFoodStatus.is_critical(turns)
-		columns.append(LandPanelModel.column("provisions", V.PROVISIONS, {"figure": carried,
-			"side": DetailFormat.food_turns_text(turns),
-			"side_tone": LookStyle.Tone.DANGER if low else LookStyle.Tone.INK,
-			"rank": V.RANK_DANGER if low else V.RANK_PLAIN}))
-	if mission == HudExpeditionVocab.EXPEDITION_MISSION_TRADE:
-		columns.append(_plain("cargo", V.CARGO,
-			HudCraftingVocab.BATCH_AMOUNT_FORMAT % DetailFormat.shipment_cargo_mass(party),
-			_banddetail.shipment_cargo_clause(party)))
+	var food := _whole(float(stores.get(HudConst.STORE_ITEM_PROVISIONS, 0.0)))
+	var parts := PartyPanelModel.parts(party, {"destination": bound,
+		"stage": String(HudFormat.settlement_stage_view(bound_band)["id"]), "food": food})
+	var home := _band_labor.player_band_by_entity(int(party.get("home_band_entity", -1)))
+	var quiet: Array = [_quiet(HudExpeditionVocab.PARTY_FROM_FORMAT % (
+		String(party.get("name", "")) if home.is_empty() else HudFormat.band_name(home)))]
+	if HudFormat.is_recon_party(party):
+		quiet.append(_quiet(DetailFormat.party_mission_label(party,
+			_band_labor.sighted_army_name(int(party.get(HudExpeditionVocab.PARTY_FOLLOW_KEY, 0))))))
+	quiet.append(_quiet(LandPanelModel.lower_first(doing)))
 	var returning := phase == HudExpeditionVocab.EXPEDITION_PHASE_RETURNING
-	var verbs: Array = [_verb(V.MOVE, {V.ACTION: V.ACT_PARTY_MOVE})]
+	var verbs: Array = []
+	if PartyPanelModel.takes_move(party):
+		verbs.append(_verb(V.MOVE, {V.ACTION: V.ACT_PARTY_MOVE}))
 	var recall := _verb(HudExpeditionVocab.EXPEDITION_RETURNING_WORD if returning
 		else _bandpanel.recall_verb(party), {V.ACTION: V.ACT_RECALL}, not returning,
 		HudExpeditionVocab.EXPEDITION_RETURNING_TOOLTIP if returning else "")
 	if not returning:
 		recall["tooltip"] = _bandpanel.recall_tooltip(party)
 	verbs.append(recall)
-	return {"kind": V.KIND_PARTY, "heading": HudFormat.band_name(party),
-		"quiet": [_quiet(DetailFormat.party_mission_label(party,
-			_band_labor.sighted_army_name(int(party.get(HudExpeditionVocab.PARTY_FOLLOW_KEY, 0))))),
-			_quiet(LandPanelModel.lower_first(doing))], "columns": columns, "verbs": verbs, "painting": {}}
+	return {"kind": V.KIND_PARTY, "heading": PartyPanelModel.heading(party), "quiet": quiet,
+		V.LAYOUT: V.LAYOUT_JOB, "parts": parts, "columns": _party_columns(party, mission, bound, food), "verbs": verbs,
+		"painting": HudPaintingVocab.for_party(mission)}
+
+
+## What the party's large view writes out; the small row draws `parts`.
+func _party_columns(party: Dictionary, mission: String, bound: String, food: String) -> Array:
+	var columns: Array = [_plain("people", V.PEOPLE, str(int(party.get("size", 0))))]
+	var station := mission == HudExpeditionVocab.EXPEDITION_MISSION_STATION
+	if bound != "":
+		columns.append(LandPanelModel.column("bound", V.HOST if station else V.DESTINATION, {"side": bound}))
+	if not station:
+		var turns := float(party.get("turns_of_food", BandFoodStatus.UNLIMITED_TURNS))
+		var low := BandFoodStatus.is_critical(turns)
+		columns.append(LandPanelModel.column("provisions", V.PROVISIONS, {"figure": food,
+			"side": DetailFormat.food_turns_text(turns),
+			"side_tone": LookStyle.Tone.DANGER if low else LookStyle.Tone.INK,
+			"rank": V.RANK_DANGER if low else V.RANK_PLAIN}))
+	if not PartyPanelModel.carried(party).is_empty():
+		columns.append(_plain("cargo", V.CARGO,
+			HudCraftingVocab.BATCH_AMOUNT_FORMAT % DetailFormat.shipment_cargo_mass(party),
+			PartyPanelModel.carried_words(party)))
+	return columns
 
 
 # ---- armies and battles -------------------------------------------------------

@@ -34,6 +34,12 @@ func parts_width() -> float:
 	return total + J.PARTS_GAP * maxi(ids.size() - 1, 0)
 
 
+## The px the row's slots take with the parts drawn as close as they go.
+func narrowest_width() -> float:
+	var count: int = (_slots.keep("order", []) as Array).size() + (1 if _go_id != "" else 0)
+	return parts_width() - (J.PARTS_GAP - J.PARTS_GAP_MIN) * maxi(count - 1, 0)
+
+
 ## The selection was let go: what it was measured as goes with it.
 func forget() -> void:
 	_slots.begin(null)
@@ -436,9 +442,13 @@ class Crew:
 		var said := "%s %s" % [data["figure"], data["side"]]
 		if _warn.visible:
 			said += ", %s" % data["warn"]
-		var words := _held("words", maxf(maxf(figure, side), warn), [J.AT_WORK, J.WILL_GO, J.BUILDING, J.CAME],
-			LookStyle.text_font(), J.PART_WORD_SIZE)
-		words = _held("words", words, [J.FIGURE_WIDEST], LookStyle.strong_font(), J.PART_FIGURE_SIZE)
+		var words := maxf(maxf(figure, side), warn)
+		# A `snug` part is only as wide as what it says.
+		if not bool(data.get("snug", false)):
+			words = _held("words", words, [J.AT_WORK, J.WILL_GO, J.BUILDING, J.CAME], LookStyle.text_font(),
+				J.PART_WORD_SIZE)
+			words = _held("words", words, [J.FIGURE_WIDEST], LookStyle.strong_font(), J.PART_FIGURE_SIZE)
+		words = _held("words", words)
 		_dress(Vector2(x + words, J.PARTS_HEIGHT), said.strip_edges())
 
 	## The px the first `count` of `arts` take side by side.
@@ -477,14 +487,18 @@ class Yield:
 		var figure := _put(_figure, String(data["figure"]), x, J.BESIDE_TOP)
 		var under := J.BESIDE_TOP + (J.BESIDE_FIGURE if figure > 0.0 else J.BESIDE_FIGURE * 0.5)
 		var side := _put(_side, String(data["side"]), x, under)
+		_tint(_side, bool(data.get("danger_side", false)))
 		var warn := _put(_warn, String(data.get("warn", "")), x, under + J.PART_LINE)
 		_tint(_warn, bool(data.get("danger", false)))
 		picture.missing = bool(data.get("grey", false))
 		picture.position = Vector2(room - art_width, J.PART_ART_HEIGHT - tall)
 		picture.show_art(art, Vector2(art_width, tall))
-		var words := _held("words", maxf(maxf(figure, side), warn), [J.NOTHING_YET, J.YIELD_NONE_HOME % HudObjectVocab.FOOD_ACCOUNT],
-			LookStyle.text_font(), J.PART_WORD_SIZE)
-		words = _held("words", words, [J.YIELD_FIGURE_WIDEST], LookStyle.strong_font(), J.PART_FIGURE_SIZE)
+		var words := maxf(maxf(figure, side), warn)
+		if not bool(data.get("snug", false)):
+			words = _held("words", words, [J.NOTHING_YET, J.YIELD_NONE_HOME % HudObjectVocab.FOOD_ACCOUNT],
+				LookStyle.text_font(), J.PART_WORD_SIZE)
+			words = _held("words", words, [J.YIELD_FIGURE_WIDEST], LookStyle.strong_font(), J.PART_FIGURE_SIZE)
+		words = _held("words", words)
 		_fit(Vector2(x + words, J.PARTS_HEIGHT))
 
 
@@ -516,7 +530,9 @@ class Spin:
 		arrow.text = glyph
 		arrow.add_theme_font_size_override("font_size", LookStyle.STEPPER_GLYPH_SIZE)
 		arrow.custom_minimum_size = LookStyle.STEPPER_HIT
-		arrow.pressed.connect(func() -> void: _send(data.get(side, {}), arrow))
+		arrow.pressed.connect(func() -> void:
+			if not data.has("count") or (data["count"] as Dictionary).is_empty():
+				_send(data.get(side, {}), arrow))
 		add_child(arrow)
 		return arrow
 
@@ -558,6 +574,9 @@ class Spin:
 			arrow.accessibility_name = "%s %s, %s" % [data["label"], value, "previous" if index == 0 else "next"]
 			arrow.size = hit
 			index += 1
+		var count: Dictionary = data.get("count", {})
+		if not count.is_empty():
+			_bind_count(count)
 		var left: float = lead + (hit.x - inset if steps else 0.0)
 		lower.position = Vector2(lead - inset, row_top)
 		value_label.text = value
@@ -584,6 +603,15 @@ class Spin:
 			# Only its own line, so neither spin lies over the other's arrows.
 			tall = hit.y + (_under.get_minimum_size().y if _under != null and under != "" else 0.0)
 		_fit(Vector2(total, tall))
+
+	## A spin over a count, whose arrows are its `−` and `+`.
+	func _bind_count(count: Dictionary) -> void:
+		var action: Dictionary = count["action"]
+		StepControl.bind(lower, raise, {"key": count["key"], "value": count["value"], "least": count["least"],
+			# The spin holds its own room for the widest value.
+			"shows": value_label, "format": count["format"], "reserve": false,
+			"stepped": func(amount: float) -> void:
+				_send(action.merged({"direction": int(amount)}, true), raise if amount > 0.0 else lower)})
 
 
 class Next:

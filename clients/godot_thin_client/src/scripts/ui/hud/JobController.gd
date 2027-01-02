@@ -1075,8 +1075,7 @@ func _kind_action(action: Dictionary, facts: Dictionary) -> void:
 		J.OP_GOAL:
 			var row: Dictionary = _gathered["row"]
 			var shown := int(action["value"])
-			var value := HudStoresVocab.stepped_goal(row, shown, int(action["direction"]),
-				bool(action.get(J.COARSE, false)))
+			var value := HudStoresVocab.stepped_goal(row, shown, int(action["direction"]))
 			if value == shown:
 				return
 			_goal_held = {"row": row, "value": value}
@@ -1280,8 +1279,7 @@ func _send_store_goal(action: Dictionary, facts: Dictionary) -> void:
 	var clear := bool(action.get("clear", false))
 	var value := 0
 	if not clear:
-		value = JobModelStore.stepped_goal(int(action["goal"]), int(action["held"]), int(action["direction"]),
-			bool(action.get(J.COARSE, false)))
+		value = JobModelStore.stepped_goal(int(action["goal"]), int(action["held"]), int(action["direction"]))
 	_store_pressed_on = facts["improvement"]
 	_store_pending[good] = HudStoresVocab.GOAL_UNSET if clear else value
 	_supply.send_store_goal(int(facts["x"]), int(facts["y"]), String(facts["branch"]), good, value, clear,

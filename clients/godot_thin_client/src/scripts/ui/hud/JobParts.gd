@@ -678,7 +678,7 @@ static func _kind(parts: Array, model: Dictionary, gathered: Dictionary) -> void
 			if bool(nudge["can_raise"]):
 				next = press.merged({"direction": 1}, true)
 		parts.append({PART: SPIN, "id": "keep", "label": J.KEEP, "value": String(keep.get("figure", "")),
-			"prev": prev, "next": next, "glyphs": [LookStyle.LOWER_GLYPH, LookStyle.RAISE_GLYPH],
+			"prev": prev, "next": next, "glyphs": [LookStyle.LOWER_GLYPH, LookStyle.RAISE_GLYPH], "count": nudge,
 			"widest": [J.KEEP_WIDEST],
 			"tooltip": String(keep.get("side", ""))})
 	var places := _column(model, "places")

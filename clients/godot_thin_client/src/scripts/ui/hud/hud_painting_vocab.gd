@@ -46,6 +46,8 @@ const SHEEP_PEN := "sheep_pen"
 const GUARD := "guard"
 const RIVAL := "rival"
 const GRANARY := "granary"
+const TRADE_PARTY := "trade_party"
+const SCOUTING_PARTY := "scouting_party"
 
 ## One ground each: the file is the terrain's own `name`.
 const CONTINENTAL_SHELF := "continental_shelf"
@@ -95,13 +97,16 @@ const CATFISH := "catfish"
 const HARE := "hare"
 const WOLF := "wolf"
 
+## Party mission -> its painting. An envoy is drawn as scouts are.
+const PARTIES := {"trade": TRADE_PARTY, "scout": SCOUTING_PARTY, "envoy": SCOUTING_PARTY}
+
 ## Focus y of a file not listed in `FOCUS`.
 const FOCUS_DEFAULT := 0.55
 ## Focus y per file where the default does not serve; an animal's stands it whole in the strip.
 const FOCUS := {
 	CAMP: 0.47, VILLAGE: 0.47, MOUNTAIN: 0.48,
 	HILLS: 0.50, CONTINENTAL_SHELF: 0.50, KARST_CAVERN_MOUTH: 0.50, SHEEP_PEN: 0.51,
-	STEPPE: 0.52, TAIGA: 0.52, ASH_PLAIN: 0.52, CITY: 0.56,
+	STEPPE: 0.52, TAIGA: 0.52, TRADE_PARTY: 0.52, SCOUTING_PARTY: 0.47, ASH_PLAIN: 0.52, CITY: 0.56,
 	PEN: 0.58, RIVAL: 0.58, SNOW: 0.58, DESERT: 0.58, TIDAL_FLAT: 0.58, SALT_FLAT: 0.58,
 	HIGH_PLATEAU: 0.58, IMPACT_CRATER_FIELD: 0.58, AUROCHS: 0.59, BOAR: 0.59, GUARD: 0.59,
 	SHEEP: 0.60, HORSE: 0.60, GAZELLE: 0.60, IBEX: 0.60, HYDROTHERMAL_VENT_FIELD: 0.60,
@@ -203,9 +208,9 @@ static func for_band(stage_id: String) -> Dictionary:
 	return _painting(String(STAGES.get(stage_id, CAMP)))
 
 
-## A party travels over any ground and has no picture of its own.
-static func for_party() -> Dictionary:
-	return {}
+## A party by its mission; `{}` where it has none of its own, and the ground's stands.
+static func for_party(mission: String) -> Dictionary:
+	return _painting(String(PARTIES.get(mission, "")))
 
 
 static func for_army(own: bool) -> Dictionary:

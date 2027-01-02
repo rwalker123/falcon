@@ -184,14 +184,28 @@ func wanted_width(facts: Dictionary) -> float:
 			return LandPanelModel.things_wanted_width(String(facts.get("heading", "")),
 				facts.get("panel_quiet", []), facts.get(V.ITEMS, []))
 		V.LAYOUT_JOB:
-			if _gauge == null:
-				_gauge = JobRow.new()
-				_gauge.visible = false
-				add_child(_gauge)
+			_make_gauge()
 			_gauge.show_parts(facts.get("parts", []), ScreenLayout.BAND_TEXT_WIDTH * 2.0,
 				facts.get(V.HELD_KEY, []))
 			return _gauge.parts_width()
 	return 0.0
+
+
+## The row that measures parts without being seen.
+func _make_gauge() -> void:
+	if _gauge != null:
+		return
+	_gauge = JobRow.new()
+	_gauge.visible = false
+	add_child(_gauge)
+
+
+## Whether `parts` stand in the words' width, shrunk as the row would shrink them.
+func _parts_fit(parts: Array, key: Array) -> bool:
+	_make_gauge()
+	_gauge.forget()
+	_gauge.show_parts(parts, _text_width, key)
+	return _gauge.narrowest_width() <= _text_width
 
 
 ## The words' width, in px.
@@ -271,7 +285,14 @@ func _set_job(shown: bool) -> void:
 		_content.add_child(_job)
 	_job.visible = shown
 	_job.position = Vector2(_text_left, HudJobVocabRef.PARTS_TOP)
-	_job.show_parts(_model.get("parts", []) if shown else [], _text_width, _model.get(V.HELD_KEY, []))
+	var parts: Array = _model.get("parts", []) if shown else []
+	var key: Array = _model.get(V.HELD_KEY, [])
+	# A party's goods fold to the width, and a new load is another row to lay out.
+	if PartyPanelModel.is_party(parts):
+		var held := key
+		parts = PartyPanelModel.fitted(parts, func(tried: Array) -> bool: return _parts_fit(tried, held))
+		key = held + [parts.map(func(data: Dictionary) -> String: return String(data["id"]))]
+	_job.show_parts(parts, _text_width, key)
 
 
 func set_work_groups(data: Dictionary) -> void:
@@ -809,8 +830,6 @@ class Column:
 		_stepper_word.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_stepper_row.add_child(_stepper_word)
 		_stepper = LookStyle.stepper()
-		_stepper.lowered.connect(func() -> void: _step(-1))
-		_stepper.raised.connect(func() -> void: _step(1))
 		_stepper_row.add_child(_stepper)
 		_note = LookStyle.text(LookStyle.NOTE_SIZE)
 		_note.clip_text = true
@@ -855,20 +874,25 @@ class Column:
 		return control.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			control.get_theme_font_size("font_size")).x <= width
 
-	var _shift_held := false
-
-	func _input(event: InputEvent) -> void:
-		if event is InputEventWithModifiers:
-			_shift_held = (event as InputEventWithModifiers).shift_pressed
-
-	func _step(direction: int) -> void:
+	func _step(amount: float) -> void:
 		var stepper: Dictionary = _data.get("stepper", _data.get("nudge", {}))
 		var action: Dictionary = (stepper.get("action", {}) as Dictionary).duplicate()
 		if action.is_empty():
 			return
-		action["direction"] = direction
-		action[HudJobVocabRef.COARSE] = _shift_held
+		action["direction"] = int(amount)
 		pressed.emit(action, self)
+
+	## The `− +` under this column, on the count `press` describes. A `nudge` shows its number on the figure's line.
+	func _bind_stepper(press: Dictionary, nudge: bool) -> void:
+		var action: Dictionary = press.get("action", {})
+		var identity := action.duplicate()
+		for figure: String in ["value", "floor", "upper"]:
+			identity.erase(figure)
+		StepControl.bind(_stepper.lower_button, _stepper.raise_button, {
+			"key": "%s%s" % [press.get("key", ""), identity], "value": press["value"], "stepped": _step,
+			"least": press.get("least", action.get("floor", -INF)), "most": press.get("most", action.get("upper", INF)),
+			"shows": _figure if nudge else _stepper.value_label, "format": press.get("format", func(value: float) -> String:
+				return str(int(value)) if value > 0.0 else V.NO_MAX)})
 
 	func show_column(data: Dictionary, width: float) -> void:
 		_data = data
@@ -981,6 +1005,8 @@ class Column:
 				V.LOWER_WHY, V.RAISE_WHY)
 		elif not nudge.is_empty():
 			_stepper.set_bounds(bool(nudge["can_lower"]), bool(nudge["can_raise"]))
+		if not (stepper.is_empty() and nudge.is_empty()):
+			_bind_stepper(nudge if stepper.is_empty() else stepper, stepper.is_empty())
 		var choices: Array = data.get("choices", [])
 		_choices.visible = not choices.is_empty()
 		_choices.set_words(choices)

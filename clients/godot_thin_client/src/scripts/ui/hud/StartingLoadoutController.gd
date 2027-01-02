@@ -895,7 +895,8 @@ func _kit_rows(band: Dictionary) -> Array:
 			continue
 		var count := int(picks.get(kit_id, 0))
 		var uses_text := _joined_labels(uses, HudLoadoutVocab.KIT_USES_SEPARATOR, true)
-		var can_add := _kit_ceiling(band, kit_id) > count
+		var ceiling := _kit_ceiling(band, kit_id)
+		var can_add := ceiling > count
 		var supply_bound := take and _take_kit_ceiling(band, kit_id) <= count
 		var row := {
 			"id": kit_id,
@@ -910,6 +911,7 @@ func _kit_rows(band: Dictionary) -> Array:
 			"count": count,
 			"want": _kit_want(band, kit_id),
 			"can_add": can_add,
+			"ceiling": ceiling,
 			"supply_bound": supply_bound,
 			"carry_short": _carry_short(band),
 			# A shut `+` names the cap that shut it.
@@ -1022,7 +1024,8 @@ func _material_rows(band: Dictionary) -> Array:
 		if material_id.is_empty():
 			continue
 		var units := int(picks.get(material_id, 0))
-		var can_add := _material_ceiling(band, material_id) > units
+		var ceiling := _material_ceiling(band, material_id)
+		var can_add := ceiling > units
 		var label := HudLoadoutVocab.material_label(material_id)
 		var row := {
 			"id": material_id,
@@ -1032,6 +1035,7 @@ func _material_rows(band: Dictionary) -> Array:
 			# This row's share of the carry bar.
 			"load": float(units) * MaterialCarry.weight_of(material_id),
 			"can_add": can_add,
+			"ceiling": ceiling,
 		}
 		if take:
 			var held := int((band.get(BAND_MATERIAL_SUPPLY, {}) as Dictionary).get(material_id, 0))

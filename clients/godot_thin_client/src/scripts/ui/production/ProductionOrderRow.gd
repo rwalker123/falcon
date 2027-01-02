@@ -99,8 +99,8 @@ static func count_width() -> float:
 	return 2.0 * step_button_width() + 2.0 * float(HudProductionVocab.ROW_STEPPER_SEPARATION) + count_words_width()
 
 ## A stepper button for a row's count column.
-static func step_button(glyph: String, tooltip: String, value: int, direction: int, least: int, on_count: Callable) -> Button:
-	var button := ProductionWidgets.count_button(glyph, tooltip, value, direction, least, on_count)
+static func step_button(glyph: String, tooltip: String) -> Button:
+	var button := ProductionWidgets.glyph_button(glyph, tooltip, Callable())
 	button.custom_minimum_size = Vector2.ONE * HudProductionVocab.ROW_STEPPER_BUTTON
 	return button
 
@@ -109,7 +109,7 @@ static var _step_button_width: float = -1.0
 ## How wide a stepper button really draws: its glyph and style can ask for more than `ROW_STEPPER_BUTTON`.
 static func step_button_width() -> float:
 	if _step_button_width < 0.0:
-		var probe := step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, "", 0, 1, 0, Callable())
+		var probe := step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, "")
 		_step_button_width = _measured_in_tree(probe).x
 	return _step_button_width
 
@@ -345,7 +345,8 @@ static func _bar(spec: Dictionary) -> Control:
 		content = bar
 	return _slot(HudProductionVocab.CELL_BAR, HudProductionVocab.ROW_BAR_WIDTH, content)
 
-## The count: `- 0 of 13 +` when the spec carries a stepper (`minus`, `plus` buttons), else the plain `0 of 3`.
+## The count: `- 0 of 13 +` when the spec carries a stepper (`minus`, `plus` buttons and the `step` they count:
+## `{key, count, least, format, stepped}`), else the plain `0 of 3`.
 static func _count(spec: Dictionary) -> Control:
 	var text := String(spec.get("count", ""))
 	var content: Control = null
@@ -366,6 +367,11 @@ static func _count(spec: Dictionary) -> Control:
 			words.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			line.add_child(words)
 			line.add_child(spec["plus"])
+			# A line drawn only to be measured or looked at counts nothing.
+			if spec.has("step"):
+				var step: Dictionary = spec["step"]
+				ProductionWidgets.bind_count(spec["minus"], spec["plus"], String(step["key"]), int(step["count"]),
+					int(step["least"]), words, step["format"], step["stepped"])
 			content = line
 		else:
 			content = words

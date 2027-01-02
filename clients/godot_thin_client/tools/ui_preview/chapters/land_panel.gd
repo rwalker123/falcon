@@ -21,7 +21,16 @@ const STORES_CHAPTER := preload("res://tools/ui_preview/chapters/logistics_store
 const NARROW_COLUMN := 120.0
 ## A 1280x720 window's canvas scale.
 const SHRUNK_SCALE := 0.9
-const EXPECTED_CHECKPOINTS := 563
+const PARTY_ENTITY := 9301
+const PARTY_HOME := "Rushford"
+const PARTY_BOUND := "Shepherd's Fold"
+const PARTY_FOOD := 24.0
+const PARTY_TURNS := 6.0
+const PARTY_CARGO_FOOD := 13.6
+## More goods than the row draws one by one.
+const PARTY_LOAD := [["hide", 11.0], ["fibre", 19.0], ["bone", 4.0], ["stone", 3.0], ["wood", 2.0], ["tea", 1.5],
+	["grape", 1.4], ["leather", 1.3], ["timber", 1.2], ["cordage", 1.1]]
+const EXPECTED_CHECKPOINTS := 578
 ## More presses than the fixture's kinds can ever make pages.
 const PAGE_PRESSES := 6
 
@@ -85,6 +94,7 @@ func run(harness) -> void:
 	await h._settle()
 	await _foreign()
 	await _party()
+	await _party_kinds()
 	await _rival_army()
 	_own_army_and_battle()
 	_danger_first()
@@ -403,9 +413,10 @@ func _party() -> void:
 	tile["units"] = [party]
 	h._hud.update_band_alerts([party])
 	await _show(tile)
-	h._assert_hud("a party: its own heading, its people and its provisions %s" % [_columns().size()],
+	h._assert_hud("a party: its own heading, its people and its food %s" % [_part_ids()],
 		String(_model().get("kind", "")) == HudLandPanelVocab.KIND_PARTY
-		and not _column("people").is_empty() and not _column("provisions").is_empty())
+		and String(_model().get("heading", "")) == "Scouting party"
+		and _part_ids().has(PartyPanelModel.PEOPLE) and _part_ids().has(PartyPanelModel.FOOD))
 	var dim: Array = []
 	for verb: Dictionary in _model().get("verbs", []):
 		if not bool(verb.get("enabled", true)):
@@ -413,6 +424,109 @@ func _party() -> void:
 	h._assert_hud("a returning party's recall is dim and says why %s" % [dim],
 		dim == [HudExpeditionVocab.EXPEDITION_RETURNING_TOOLTIP])
 	_assert_rows_pulled("a party's card")
+
+func row_shown() -> bool:
+	var row := _panel().job_row()
+	return row.is_visible_in_tree() and row.get_global_rect().end.y <= h.get_viewport().get_visible_rect().end.y
+
+## The parts of the row that are drawn, by id.
+func _part_ids() -> Array:
+	return _panel().job_row().shown_parts()
+
+func _part_data(id: String) -> Dictionary:
+	var found := _panel().job_row().part(id)
+	return found.data if found != null else {}
+
+func _quiet_words() -> Array:
+	return _words("quiet", "text")
+
+func _shown_painting() -> String:
+	return String((_model().get("painting", {}) as Dictionary).get(HudPaintingVocab.PATH, "")).get_file()
+
+func _show_party(mission: String, extra: Dictionary) -> void:
+	var home := _working_band()
+	home["name"] = PARTY_HOME
+	var party := _working_band()
+	party["entity"] = PARTY_ENTITY
+	party["band_id"] = PARTY_ENTITY
+	party["name"] = PARTY_HOME
+	party["home_band_entity"] = OWN_BAND
+	party["is_expedition"] = true
+	party["expedition_mission"] = mission
+	party["expedition_phase"] = HudExpeditionVocab.EXPEDITION_PHASE_OUTBOUND
+	party["expedition_destination_name"] = PARTY_BOUND
+	party["size"] = PARTY_PEOPLE
+	party["turns_of_food"] = PARTY_TURNS
+	party["stores"] = {HudConst.STORE_ITEM_PROVISIONS: PARTY_FOOD}
+	party.merge(extra, true)
+	var tile := BaseFx.food_tile_fixture()
+	tile["units"] = [party]
+	h._hud.update_band_alerts([home, party])
+	h._hud.release_selection()
+	await _show(tile)
+
+## Each kind of party: its heading, whether it takes Move, its painting and its row of pictures.
+func _party_kinds() -> void:
+	var loads: Array = []
+	for good: Array in PARTY_LOAD:
+		loads.append({"material_id": good[0], "amount": good[1]})
+	await _show_party(HudExpeditionVocab.EXPEDITION_MISSION_TRADE,
+		{"expedition_cargo_food": PARTY_CARGO_FOOD, "expedition_cargo_materials": loads})
+	h._assert_hud("a trade party is headed by what it is, from its home %s %s" % [_words("names", "text"), _quiet_words()],
+		String(_model().get("heading", "")) == "Trade party" and _words("names", "text").has("Trade party")
+		and _quiet_words().has("from %s" % PARTY_HOME))
+	h._assert_hud("a party's row stands over its painting, the panel at its full height",
+		_panel()._has_painting_room() and row_shown())
+	h._assert_hud("a trade party takes no Move, and keeps the recall %s" % [_words("verbs", "word")],
+		not _words("verbs", "word").has(HudLandPanelVocab.MOVE) and _words("verbs", "word").size() == 1)
+	h._assert_hud("a trade party has its own painting (%s)" % _shown_painting(), _shown_painting() == "trade_party.webp")
+	var ids := _part_ids()
+	h._assert_hud("people, where to, food, then the goods most first %s" % [ids],
+		ids.slice(0, 4) == [PartyPanelModel.PEOPLE, PartyPanelModel.BOUND, PartyPanelModel.FOOD,
+			PartyPanelModel.GOOD_PREFIX + "fibre"] and String(_part_data(PartyPanelModel.BOUND).get("side", "")) == "to %s" % PARTY_BOUND)
+	var drawn: Array = ids.filter(func(id: String) -> bool: return id.begins_with(PartyPanelModel.GOOD_PREFIX))
+	var more := _part_data(PartyPanelModel.MORE)
+	var listed := String(more.get("tooltip", "")).split("\n", false).size()
+	h._assert_hud("every good is drawn or named under N more (%d drawn, %d more)" % [drawn.size(), listed],
+		drawn.size() + listed == PARTY_LOAD.size() + 1 and listed > 0
+		and String(more.get("figure", "")) == "%d more" % listed)
+	h._assert_hud("each good says its name, and food to hand over says so",
+		String(_part_data(PartyPanelModel.GOOD_PREFIX + "fibre").get("side", "")) == "fibre"
+		and String(_part_data(PartyPanelModel.GOOD_PREFIX + "food").get("side", "")) == "food to trade")
+	var row := _panel().job_row()
+	var far := 0.0
+	for id: String in ids:
+		far = maxf(far, row.part(id).position.x + row.part(id).size.x)
+	h._assert_hud("the party's row stands inside the words' width (%.0f of %.0f)" % [far, row.size.x],
+		far <= row.size.x + PIXEL)
+	await h._save("land_panel_party_trade")
+	await _show_party(HudExpeditionVocab.EXPEDITION_MISSION_TRADE,
+		{"expedition_phase": HudExpeditionVocab.EXPEDITION_PHASE_RETURNING})
+	h._assert_hud("on the way home the part says where it is from (%s)" % _part_data(PartyPanelModel.BOUND).get("side"),
+		String(_part_data(PartyPanelModel.BOUND).get("side", "")) == "from %s" % PARTY_BOUND)
+	await _show_party(HudExpeditionVocab.EXPEDITION_MISSION_TRADE,
+		{"expedition_cargo_food": PARTY_CARGO_FOOD, "expedition_cargo_materials": loads.slice(0, 2)})
+	h._assert_hud("three goods that fit are all drawn %s" % [_part_ids()],
+		not _part_ids().has(PartyPanelModel.MORE) and _part_ids().size() == 6)
+	await _show_party(HudExpeditionVocab.EXPEDITION_MISSION_SCOUT, {})
+	h._assert_hud("a scouting party keeps Move, and has its own painting %s %s" % [_words("verbs", "word"), _shown_painting()],
+		_words("verbs", "word").has(HudLandPanelVocab.MOVE) and _shown_painting() == "scouting_party.webp")
+	await h._save("land_panel_party_scout")
+	await _show_party(HudExpeditionVocab.EXPEDITION_MISSION_ENVOY, {})
+	h._assert_hud("an envoy takes no Move, and the scouts' painting %s" % [_words("verbs", "word")],
+		String(_model().get("heading", "")) == "Envoy" and not _words("verbs", "word").has(HudLandPanelVocab.MOVE)
+		and _shown_painting() == "scouting_party.webp")
+	await h._save("land_panel_party_envoy")
+	await _show_party(HudExpeditionVocab.EXPEDITION_MISSION_STATION, {})
+	h._assert_hud("stationed people follow their host: no Move, no food of their own %s" % [_part_ids()],
+		not _words("verbs", "word").has(HudLandPanelVocab.MOVE) and not _part_ids().has(PartyPanelModel.FOOD))
+	await _show_party(HudExpeditionVocab.EXPEDITION_MISSION_SCOUT, {HudExpeditionVocab.PARTY_FOLLOW_KEY: 1,
+		"turns_of_food": 1.0})
+	h._assert_hud("recon follows its army by itself: no Move %s" % [_quiet_words()],
+		not _words("verbs", "word").has(HudLandPanelVocab.MOVE))
+	var food := _panel().job_row().part(PartyPanelModel.FOOD) as JobRow.Yield
+	h._assert_hud("food about to run out is in the danger ink",
+		food != null and food._side.get_theme_color("font_color") == LookStyle.DANGER)
 
 func _rival_army() -> void:
 	var army := {HudArmyVocab.SIGHTED_UNIT_KEY: RIVAL_UNIT, "faction": OTHER_PEOPLE,
@@ -513,7 +627,7 @@ func _stepper() -> void:
 	_sent.clear()
 	var max_stepper := JobReadouts.max_stepper(h._hud._jobs.view)
 	if max_stepper != null:
-		max_stepper.raised.emit()
+		max_stepper.raise_button.pressed.emit()
 	await h._settle()
 	h._hud._jobs.close_big()
 	h._hud._jobs.close()
@@ -1005,7 +1119,8 @@ func _ground_paintings() -> void:
 	under["units"] = [party]
 	await _show(under)
 	shown = String((_model().get("painting", {}) as Dictionary).get(HudPaintingVocab.PATH, ""))
-	h._assert_hud("a party shows its ground's painting (%s)" % shown.get_file(), shown != "" and shown == ground)
+	h._assert_hud("a party shows its own painting before its ground's (%s)" % shown.get_file(),
+		shown != ground and shown.get_file() == "scouting_party.webp")
 
 # ---- the mouse and the keyboard --------------------------------------------------------------------------
 
@@ -1877,8 +1992,10 @@ func _type_and_rows() -> void:
 		words.append(_baseline(node))
 	var spread: float = words.max() - words.min()
 	h._assert_hud("the names, the quiet words and the verbs stand on one baseline (%s)" % [words], spread <= PIXEL)
-	# A figure and its words are a column's grammar, which a party's panel still draws.
-	await _party()
+	# A figure and its words are a column's grammar: one is drawn as it stands.
+	_panel().show_model(LandPanelModel.build({"columns": [LandPanelModel.column("provisions", "Provisions",
+		{"figure": "24", "side": "4 turns"})]}, HudLandPanelVocab.MAX_COLUMNS))
+	await h._settle()
 	var provisions := _panel().column_control("provisions")
 	var gap: float = provisions._side.global_position.x - provisions._figure.get_global_rect().end.x
 	h._assert_hud("a figure and its words share a baseline, 6 px apart (%.0f, %.0f, gap %.0f)"

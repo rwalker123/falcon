@@ -303,10 +303,10 @@ func _goals() -> void:
 	_lines_are(["band_goal 0 %d wood 29" % bid], "− sends one less")
 	await h._settle()
 	var coarse: Dictionary = (_col("keep")["nudge"]["action"] as Dictionary).duplicate()
-	coarse["direction"] = 1
-	coarse[Job.COARSE] = true
+	# The signed amount a Shift press reports.
+	coarse["direction"] = StepControl.step_for(KEY_MASK_SHIFT)
 	_jobs().on_action(coarse)
-	_lines_are(["band_goal 0 %d wood %d" % [bid, 29 + HudStoresVocab.KEY_STEP_SHIFT]], "Shift steps by more")
+	_lines_are(["band_goal 0 %d wood %d" % [bid, 29 + StepControl.step_for(KEY_MASK_SHIFT)]], "Shift steps by more")
 	await _stand(band)
 	await _open(band, "food")
 	h._assert_hud("food's goal is in turns (%s)" % [_col("keep").get("figure")],

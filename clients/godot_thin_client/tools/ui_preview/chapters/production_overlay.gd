@@ -917,7 +917,7 @@ func _kit_and_make_states() -> void:
 		_by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 3) != null)
 	await _press(_by_meta(view, HudCraftingVocab.KIT_PICKER_PLUS_META, kit), true)
 	h._assert_hud("kits — Shift and a click on + adds ten",
-		_by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 3 + HudProductionVocab.COUNT_STEP_SHIFT) != null)
+		_by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 3 + StepControl.step_for(KEY_MASK_SHIFT)) != null)
 	await _press(_by_meta(view, HudCraftingVocab.KIT_PICKER_MINUS_META, kit), true)
 	h._assert_hud("kits — …and on − takes ten off",
 		_by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 3) != null)
@@ -2177,7 +2177,7 @@ func _order_row_states() -> void:
 			# Shift steps by ten, and never under the fewest an order may ask for
 			lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 4), true)
 			h._assert_hud("%s rows: Shift and a click on + adds ten (%s)" % [tag, lines],
-				lines == ["bench_order_count %d %d order 4 count %d" % [faction, band_id, 2 + HudProductionVocab.COUNT_STEP_SHIFT]])
+				lines == ["bench_order_count %d %d order 4 count %d" % [faction, band_id, 2 + StepControl.step_for(KEY_MASK_SHIFT)]])
 			var stepped: Dictionary = ProductionStates.orders_of(band)[6]
 			lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_DECREMENT_META, 6), true)
 			h._assert_hud("%s rows: Shift and a click on - stops at one more than is made (%s)" % [tag, lines],
@@ -2185,7 +2185,7 @@ func _order_row_states() -> void:
 			lines = await _lines_from(_by_meta(view, HudProductionVocab.KIT_COUNT_PLUS_META, CraftingFixtures.KIT_ORDER_ID), true)
 			h._assert_hud("%s rows: Shift and a click on a kit's + adds ten kits (%s)" % [tag, lines],
 				lines == ["bench_kit_count %d %d kit_order %d count %d" % [faction, band_id, CraftingFixtures.KIT_ORDER_ID,
-					CraftingFixtures.KIT_ORDER_KITS + HudProductionVocab.COUNT_STEP_SHIFT]])
+					CraftingFixtures.KIT_ORDER_KITS + StepControl.step_for(KEY_MASK_SHIFT)]])
 			lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 4))
 			h._assert_hud("%s rows: the next plain click is one again (%s)" % [tag, lines],
 				lines == ["bench_order_count %d %d order 4 count 3" % [faction, band_id]])

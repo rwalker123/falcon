@@ -606,24 +606,6 @@ func _shipment_summary_lines(unit_data: Dictionary, context: DetailFormat.Contex
         lines.append("Position: (%d, %d)" % [int(pos_array[0]), int(pos_array[1])])
     return lines
 
-## **THE SHIPMENT'S HAY AND MATERIALS, ONE TERM EACH AND NEVER SUMMED** — ` · 6.0 hay · 4.0 hide ·
-## 1.2 bone`, `""` when the shipment is food alone. `expedition_cargo_fodder` is the party's hay
-## account and `expedition_cargo_materials` the wire's per-material total across the batches it holds
-## (its `MaterialPayoff` rows), so this reads both as they arrive; adding hide to bone — or hay to
-## either — would be the retired trade axis rebuilt under a new name.
-##
-## **THE HAY TERM LEADS**, matching the compose sheet's row order (food, hay, then the material
-## piles), so a shipment reads the same before it leaves as it does on the road. It is omitted
-## entirely below `FODDER_FLOW_MIN`: **empty means NO TERM, never `0.0 hay`**, the rule every
-## material row already keeps.
-##
-## **IT IS NOT `_party_pack_clause`.** That one reads `material_batches`, the party's OWN pack — what
-## a scout skinned on the road, and what a trade party's escort is carrying for itself — and a
-## shipment is the cargo store beside it. Rendering one for the other would let a hungry escort's
-## kit read as goods bound for another people.
-func shipment_cargo_clause(unit_data: Dictionary) -> String:
-    return _shipment_cargo_clause(unit_data).trim_prefix(HudSelectionVocab.DOOR_HOVER_SEPARATOR).strip_edges()
-
 func _shipment_cargo_clause(unit_data: Dictionary) -> String:
     var terms: Array[String] = []
     var fodder := DetailFormat.shipment_cargo_fodder(unit_data)

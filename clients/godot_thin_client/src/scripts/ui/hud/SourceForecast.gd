@@ -84,9 +84,6 @@ const FLOOR_PRESETS := [FLOOR_PRESET_STRIP, FLOOR_PRESET_PEAK, FLOOR_PRESET_LEAR
 # `floor_percent` rounds to whole percent, so anything finer cannot be told apart on screen or
 # re-selected by clicking the preset it is sitting on.
 const FLOOR_EPSILON := 0.005
-# The slider's granularity — whole 5% steps of K. Fine enough to sit anywhere between two presets,
-# coarse enough that the value is readable and reproducible; the drag in 4b replaces this control.
-const FLOOR_STEP := 0.05
 const FLOOR_PERCENT_SCALE := 100
 
 # ---- WHERE THE FLOOR SITS RELATIVE TO THE FOOD PEAK ---------------------------------------------

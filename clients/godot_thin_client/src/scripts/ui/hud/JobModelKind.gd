@@ -154,7 +154,10 @@ static func goal_stepper(gathered: Dictionary) -> Dictionary:
 		return {}
 	var value := int(goal["value"])
 	var floor_value := HudStoresVocab.goal_floor(gathered["row"])
-	return {"value": value, "can_lower": value > floor_value, "can_raise": true,
+	var f: Dictionary = gathered["facts"]
+	return {"value": value, "can_lower": value > floor_value, "can_raise": true, "least": floor_value,
+		"key": "goal:%s:%d:" % [f["kind"], int((f["band"] as Dictionary).get("entity", -1))],
+		"format": func(shown: float) -> String: return goal_figure(f, int(shown)),
 		"action": JobModel.action(J.OP_GOAL, {"value": value})}
 
 

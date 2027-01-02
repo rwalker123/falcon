@@ -1731,13 +1731,15 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
         range_value.set_meta(HudWorkVocab.SCOUT_RANGE_VALUE_META, true)
         stepper.add_child(range_value)
     elif is_scout:
-        range_value = HudWidgets.add_range_stepper(stepper, workers, HudBandLaborState.scouting_range_max(band),
+        range_value = HudWidgets.add_range_stepper(stepper, "range:%s" % band.get("band_id", HudConst.NO_BAND_ID),
+            workers, HudBandLaborState.scouting_range_max(band),
             func(n: int) -> void:
                 _emit_assign_labor(
                     band, kind, n, -1, -1, "", SourceForecast.DEFAULT_HARVEST_FLOOR,
                     "", SourceForecast.IMPROVEMENT_NONE, commanded_kit_id))
     else:
-        HudWidgets.add_stepper_controls(stepper, workers, idle > 0,
+        HudWidgets.add_stepper_controls(stepper, "role:%s:%s" % [band.get("band_id", HudConst.NO_BAND_ID), kind],
+        workers, workers + maxi(idle, 0),
         # A BAND-WIDE ROLE (scout / warrior) works no source, so it has no escapement floor to set.
         # The sim ignores the token on those branches; the default is the honest thing to send.
         # **THE KIT RIDES THE PRESS**: `_kit_token` omits it when it equals the job default, so a
@@ -1807,7 +1809,8 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
     stepper.name = "MilitiaStepper"
     stepper.alignment = BoxContainer.ALIGNMENT_CENTER
     stepper.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    var value_label := HudWidgets.add_stepper_controls(stepper, count, count < cap, set_militia, false, {},
+    var step_key := "militia:%s" % band.get("band_id", HudConst.NO_BAND_ID)
+    var value_label := HudWidgets.add_stepper_controls(stepper, step_key, count, cap, set_militia, false, {},
         HudWorkVocab.STEPPER_NO_IDLE_REASON)
     var slot := value_label.get_index()
     stepper.remove_child(value_label)
@@ -1815,6 +1818,8 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
     var number := _build_militia_number(count, cap, set_militia)
     stepper.add_child(number)
     stepper.move_child(number, slot)
+    HudWidgets.bind_count(stepper.get_child(slot - 1) as Button, stepper.get_child(slot + 1) as Button, step_key,
+        number, count, 0, cap, set_militia)
     col.add_child(stepper)
     col.add_child(_build_militia_answer(band))
     if held:
@@ -2685,7 +2690,8 @@ func _build_pool_line(band: Dictionary, role_name: String, hint: String, kind: S
             _band_labor.pending_key(kind, -1, -1, ""), {})
         line.add_child(HudWidgets.build_crew_number(workers))
     else:
-        HudWidgets.add_stepper_controls(line, workers, _band_labor.orderable_hands(band) > 0,
+        HudWidgets.add_stepper_controls(line, "pool:%s:%s" % [band.get("band_id", HudConst.NO_BAND_ID), kind],
+            workers, workers + maxi(_band_labor.orderable_hands(band), 0),
             func(n: int) -> void: _emit_assign_labor(
                 band, kind, n, -1, -1, "", SourceForecast.DEFAULT_HARVEST_FLOOR,
                 "", SourceForecast.IMPROVEMENT_NONE, commanded_kit_id), true, {},
@@ -6437,11 +6443,12 @@ func _mount_leg_editor(sheet: VBoxContainer, leg: Dictionary, band: Dictionary, 
     if keys.is_empty():
         box.add_child(HudWidgets.alloc_hint_label(empty_hint))
     for key_variant in keys:
-        box.add_child(_build_leg_row(leg, String(key_variant)))
+        # Which editor of the sheet this is, so a held `+` stays with its own leg.
+        box.add_child(_build_leg_row(leg, String(key_variant), sheet.get_child_count()))
     box.add_child(_build_leg_add_menu(leg, band))
     sheet.add_child(box)
 
-func _build_leg_row(leg: Dictionary, key: String) -> HBoxContainer:
+func _build_leg_row(leg: Dictionary, key: String, editor: int) -> HBoxContainer:
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", HudComposeVocab.TRADE_CARGO_CONTROL_SEPARATION)
     row.set_meta(HudDealingsVocab.LEG_ROW_META, key)
@@ -6450,16 +6457,26 @@ func _build_leg_row(leg: Dictionary, key: String) -> HBoxContainer:
     name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     name_label.add_theme_color_override("font_color", HudStyle.INK)
     row.add_child(name_label)
-    row.add_child(_build_leg_step(leg, key, HudWorkVocab.STEPPER_MINUS_FACE,
-        -HudDealingsVocab.LEG_STEP, HudDealingsVocab.LEG_LESS_TOOLTIP))
+    var less := _build_leg_step(key, HudWorkVocab.STEPPER_MINUS_FACE, HudDealingsVocab.LEG_LESS_TOOLTIP)
+    row.add_child(less)
     var amount := Label.new()
     amount.text = HudDealingsVocab.LEG_AMOUNT_FORMAT % float(leg.get(key, 0.0))
     amount.custom_minimum_size = Vector2(HudComposeVocab.TRADE_CARGO_FIELD_WIDTH, 0.0)
     amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     amount.add_theme_color_override("font_color", HudStyle.INK)
     row.add_child(amount)
-    row.add_child(_build_leg_step(leg, key, HudWorkVocab.STEPPER_PLUS_FACE,
-        HudDealingsVocab.LEG_STEP, HudDealingsVocab.LEG_MORE_TOOLTIP))
+    var more := _build_leg_step(key, HudWorkVocab.STEPPER_PLUS_FACE, HudDealingsVocab.LEG_MORE_TOOLTIP)
+    row.add_child(more)
+    StepControl.bind(less, more, {"key": "leg:%d:%s" % [editor, key],
+        "value": float(leg.get(key, 0.0)), "least": 0.0, "unit": HudDealingsVocab.LEG_STEP, "shows": amount,
+        "format": func(shown: float) -> String: return HudDealingsVocab.LEG_AMOUNT_FORMAT % shown,
+        "stepped": func(step: float) -> void:
+            var next := float(leg.get(key, 0.0)) + step
+            if next <= 0.0:
+                leg.erase(key)
+            else:
+                leg[key] = next
+            rerender()})
     var remove := Button.new()
     remove.text = HudWorkVocab.INSPECTOR_CLOSE_GLYPH
     remove.focus_mode = Control.FOCUS_NONE
@@ -6471,7 +6488,7 @@ func _build_leg_row(leg: Dictionary, key: String) -> HBoxContainer:
     row.add_child(remove)
     return row
 
-func _build_leg_step(leg: Dictionary, key: String, face: String, step: float, tip: String) -> Button:
+func _build_leg_step(key: String, face: String, tip: String) -> Button:
     var button := Button.new()
     button.text = face
     button.custom_minimum_size = Vector2(HudWorkVocab.WORKER_STEPPER_BUTTON_WIDTH, 0)
@@ -6480,13 +6497,6 @@ func _build_leg_step(leg: Dictionary, key: String, face: String, step: float, ti
     button.set_meta(HudDealingsVocab.LEG_STEP_META, key)
     HudStyle.apply_button(button, "ghost")
     HudWidgets.compact(button, HudWorkVocab.WORK_STEPPER_FONT_SIZE, HudWorkVocab.WORK_STEPPER_PADDING_V)
-    button.pressed.connect(func() -> void:
-        var next := float(leg.get(key, 0.0)) + step
-        if next <= 0.0:
-            leg.erase(key)
-        else:
-            leg[key] = next
-        rerender())
     return button
 
 ## Every good a leg may name: food, hay, and each material the world or the band knows.
@@ -7378,11 +7388,12 @@ func _build_warn_panel_form(band: Dictionary, idle: int) -> Dictionary:
     var rows: Array = []
     var lines: Array = []
     if stays:
-        var turns := HudWidgets.build_party_stepper_row(_warn_turns, _warn_turns + HudWarnVocab.TURNS_STEP,
+        var turns := HudWidgets.build_party_stepper_row("warn_turns:%d" % band_id, _warn_turns,
+            HudWidgets.NO_MOST,
             func(n: int) -> void:
                 _warn_turns = maxi(HudWarnVocab.TURNS_MIN, n)
                 rerender(),
-            HudWarnVocab.TURNS_LABEL, "", HudWarnVocab.STAY_HINT)
+            HudWarnVocab.TURNS_MIN, HudWarnVocab.TURNS_LABEL, "", HudWarnVocab.STAY_HINT)
         turns.name = "WarnTurnsRow"
         head.add_child(turns)
         if they_pay:
@@ -7650,11 +7661,11 @@ func _fill_station_compose_sheet(sheet: VBoxContainer, band: Dictionary, idle: i
     sheet.add_child(with_row)
     var party_max: int = maxi(idle, HudConst.WORKER_STEP)
     _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
-    sheet.add_child(HudWidgets.build_party_stepper_row(_send_expedition_count, party_max,
+    sheet.add_child(HudWidgets.build_party_stepper_row("station_people", _send_expedition_count, party_max,
         func(n: int) -> void:
             _send_expedition_count = clampi(n, HudConst.WORKER_STEP, party_max)
             rerender(),
-        HudComposeVocab.STATION_PEOPLE_LABEL, HudComposeVocab.STATION_PEOPLE_AT_MAX_REASON))
+        HudConst.WORKER_STEP, HudComposeVocab.STATION_PEOPLE_LABEL, HudComposeVocab.STATION_PEOPLE_AT_MAX_REASON))
     sheet.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.STATION_PEOPLE_SUB_FORMAT % [
         _send_expedition_count, idle, HudFormat.band_name(band)]))
     var seen_x: int = (known["tile"] as Vector2i).x
@@ -8082,13 +8093,18 @@ func _build_cargo_grade_line(batch: Dictionary, band: Dictionary, rows: Array) -
 ## reason (`selection-card.md` → "A DISABLED CONTROL SAYS WHY").
 func _add_cargo_controls(line: HBoxContainer, key: String, amount: float, held: float,
         ceiling: float) -> void:
-    line.add_child(_build_cargo_step_button(key, HudWorkVocab.STEPPER_MINUS_FACE,
-        HudWidgets.CARGO_CONTROL_MINUS, -HudComposeVocab.COMPOSE_CARGO_STEP,
-        HudComposeVocab.COMPOSE_CARGO_NONE_PACKED_REASON if amount <= 0.0 else ""))
-    line.add_child(_build_cargo_field(key, amount, ceiling))
-    line.add_child(_build_cargo_step_button(key, HudWorkVocab.STEPPER_PLUS_FACE,
-        HudWidgets.CARGO_CONTROL_PLUS, HudComposeVocab.COMPOSE_CARGO_STEP,
-        _cargo_add_blocked_reason(amount, held, ceiling)))
+    var less := _build_cargo_step_button(HudWorkVocab.STEPPER_MINUS_FACE, HudWidgets.CARGO_CONTROL_MINUS,
+        HudComposeVocab.COMPOSE_CARGO_NONE_PACKED_REASON if amount <= 0.0 else "")
+    var field := _build_cargo_field(key, amount, ceiling)
+    var more := _build_cargo_step_button(HudWorkVocab.STEPPER_PLUS_FACE, HudWidgets.CARGO_CONTROL_PLUS,
+        _cargo_add_blocked_reason(amount, held, ceiling))
+    for control: Control in [less, field, more]:
+        line.add_child(control)
+    StepControl.bind(less, more, {"key": "cargo:%s" % key, "value": amount, "least": 0.0, "most": ceiling,
+        "unit": HudComposeVocab.COMPOSE_CARGO_STEP, "shows": field, "format": BandFormGoods.amount_text,
+        # A typed amount is taken as the press starts, so the step is on top of it.
+        "before": _flush_pending_cargo_field,
+        "stepped": func(step: float) -> void: _step_cargo_amount(key, step)})
 
 ## Why a `+` or `All` is greyed, `""` while it can add: the row already carries all the band holds,
 ## or the pack is full. Both greys are the CEILING's (`amount >= ceiling`), never the pile's alone —
@@ -8100,18 +8116,15 @@ func _cargo_add_blocked_reason(amount: float, held: float, ceiling: float) -> St
         return HudComposeVocab.TRADE_CARGO_ALL_LOADED_REASON
     return HudComposeVocab.TRADE_PACK_FULL_REASON
 
-## One of the step buttons. **It captures the KEY and nothing else** — the amount and the ceiling are
-## resolved at press time (`_step_cargo_amount`), because both move while the sheet stands.
+## One of the step buttons.
 ##
 ## ⛔ **`FOCUS_NONE`, and that is what makes the flush deterministic rather than a race.** A focusable
 ## button grabs the keyboard on MOUSE-DOWN, which fires the field's `focus_exited`, which commits,
-## which rebuilds the sheet — freeing this very button before the mouse-up that would have made it a
-## `pressed`. Taking no focus leaves the field holding the keyboard across the whole gesture, so the
-## press always arrives and the handler flushes the field itself.
+## which rebuilds the sheet — freeing this very button under the press. Taking no focus leaves the
+## field holding the keyboard across the whole gesture, and the press flushes the field itself.
 ##
 ## `blocked_reason` is the gate: `""` is a live step, anything else greys it and is its hover.
-func _build_cargo_step_button(key: String, face: String, control: String, step: float,
-        blocked_reason: String) -> Button:
+func _build_cargo_step_button(face: String, control: String, blocked_reason: String) -> Button:
     var button := Button.new()
     button.text = face
     button.custom_minimum_size = Vector2(HudWorkVocab.WORKER_STEPPER_BUTTON_WIDTH, 0)
@@ -8122,8 +8135,6 @@ func _build_cargo_step_button(key: String, face: String, control: String, step: 
     button.set_meta(HudWidgets.CARGO_CONTROL_META, control)
     HudStyle.apply_button(button, "ghost")
     HudWidgets.compact(button, HudWorkVocab.WORK_STEPPER_FONT_SIZE, HudWorkVocab.WORK_STEPPER_PADDING_V)
-    button.pressed.connect(func() -> void:
-        _step_cargo_amount(key, step))
     return button
 
 ## The good's `All` — a small link, not a button: load the most of it the pack holds, best grade
@@ -8142,7 +8153,6 @@ func _build_cargo_all_link(key: String, amount: float, held: float, ceiling: flo
 ## **STEP ONE CONTROL, FROM WHAT IS ON SCREEN RIGHT NOW** — flush whatever is half-typed first, then
 ## read the amount and the ceiling LIVE, since the flush may have moved either.
 func _step_cargo_amount(key: String, step: float) -> void:
-    _flush_pending_cargo_field()
     var band := _band_labor.panel_band()
     if band.is_empty():
         return
@@ -10536,6 +10546,7 @@ func form_set_mode(mode: String) -> void:
     _trade_mode = mode
     rerender()
 
+## The form takes what was typed as the press starts (`BandFormView._commit_typed`).
 func form_step_cargo(key: String, step: float) -> void:
     _step_cargo_amount(key, step)
 

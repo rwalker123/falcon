@@ -40,6 +40,9 @@ static func about(data: Dictionary) -> Dictionary:
 	rows.append_array(line_rows(data.get("lines", []), data.get("tips", {}), data.get("said", []),
 		data.get("plant_lines", []), _bare(said_text)))
 	rows = _unheard(rows, quiet_words)
+	# A party's heading is its mission, and recon's is said beside it.
+	if kind == V.KIND_PARTY:
+		rows = rows.filter(func(row: Dictionary) -> bool: return String(row["name"]) != J.ABOUT_MISSION)
 	_once(sections, rows)
 	if not rows.is_empty():
 		sections.append(_facts(J.SECTION_ABOUT, String(J.ABOUT_TITLES.get(kind, J.ABOUT_TITLES["land"])), rows))

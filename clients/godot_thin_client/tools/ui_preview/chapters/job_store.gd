@@ -592,10 +592,10 @@ func _goals() -> void:
 	h._assert_hud("the hint says what the number does", String(_section(Job.S_GOODS)["hint"]) == HudStoresVocab.STORE_SHEET_HINT)
 	_lines = []
 	await _press_goods("store_goal_more", "wood", true)
-	_lines_are(["store_goal 0 %d %d %s wood %d" % [Fx.HOUSE_X, Fx.HOUSE_Y, Fx.GOODS_BRANCH, HudStoresVocab.STEP_SHIFT]],
+	_lines_are(["store_goal 0 %d %d %s wood %d" % [Fx.HOUSE_X, Fx.HOUSE_Y, Fx.GOODS_BRANCH, StepControl.step_for(KEY_MASK_SHIFT)]],
 		"a Shift-click steps by the big step")
 	await _press_goods("store_goal_more", "wood")
-	_lines_are(["store_goal 0 %d %d %s wood %d" % [Fx.HOUSE_X, Fx.HOUSE_Y, Fx.GOODS_BRANCH, HudStoresVocab.STEP_SHIFT + 1]],
+	_lines_are(["store_goal 0 %d %d %s wood %d" % [Fx.HOUSE_X, Fx.HOUSE_Y, Fx.GOODS_BRANCH, StepControl.step_for(KEY_MASK_SHIFT) + 1]],
 		"the next plain click steps by one")
 	await _press_goods("store_goal_more", "spears")
 	_lines_are(["store_goal 0 %d %d %s spears 30" % [Fx.HOUSE_X, Fx.HOUSE_Y, Fx.GOODS_BRANCH]],

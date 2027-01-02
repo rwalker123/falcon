@@ -3,7 +3,7 @@ extends Control
 
 ## **THE SUPPLY SHEET** (Logistics L1, #1075): a modal card, `HudStoresVocab.SHEET_WIDTH` x `SHEET_HEIGHT`, over a scrim. Left: the
 ## band's goods (supply mode: SHORT OF; send mode: CAN SPARE), each one line. Right, for the picked good: what it is short of,
-## then every same-faction band IN REACH with a stepper (shift-click steps by ten), the figures that say what it can give, and the
+## then every same-faction band IN REACH with a stepper, the figures that say what it can give, and the
 ## bands out of reach as one line. Footer: Fill <good>, Fill every need, and the strong Move button. The sheet PLANS, the server
 ## decides: Move emits one `{from, to, good, amount}` per (giver, good) and the pass clamps each to what can be carried.
 ## The arithmetic is `SupplyPlan`'s; the words are `HudStoresVocab`'s. Rebuilt whole on every change -- it holds no nodes of state.
@@ -466,7 +466,6 @@ func _stepper(id: Variant, amount: int, cap: int) -> Control:
 	less.disabled = amount <= 0
 	HudStyle.apply_button(less, "ghost")
 	less.set_meta("supply_less", id)
-	less.pressed.connect(func() -> void: _step(id, -_step_size(), cap))
 	box.add_child(less)
 	var value := _label(str(amount), HudStoresVocab.BODY_FONT_SIZE + 2, HudStyle.INK if amount > 0 else HudStyle.INK_FAINT)
 	value.custom_minimum_size.x = 36.0
@@ -479,19 +478,11 @@ func _stepper(id: Variant, amount: int, cap: int) -> Control:
 	more.disabled = amount >= cap
 	HudStyle.apply_button(more, "ghost")
 	more.set_meta("supply_more", id)
-	more.pressed.connect(func() -> void: _step(id, _step_size(), cap))
 	box.add_child(more)
+	StepControl.bind(less, more, {"key": "supply:%s:%s" % [_good, id], "value": amount, "least": 0, "most": cap,
+		"shows": value, "format": func(shown: float) -> String: return str(int(shown)),
+		"stepped": func(step: float) -> void: _step(id, int(step), cap)})
 	return box
-
-## Whether Shift rode the last input event (read off the event's own modifiers, not polled from the keyboard).
-var _shift_held := false
-
-func _input(event: InputEvent) -> void:
-	if event is InputEventWithModifiers:
-		_shift_held = (event as InputEventWithModifiers).shift_pressed
-
-func _step_size() -> int:
-	return HudStoresVocab.STEP_SHIFT if _shift_held else 1
 
 func _step(id: Variant, delta: int, cap: int) -> void:
 	var by_good: Dictionary = _amounts.get(_good, {})

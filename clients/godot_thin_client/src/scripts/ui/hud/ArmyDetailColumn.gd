@@ -323,11 +323,12 @@ func _build_soldiers_row(titled: bool) -> Control:
 		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(spacer)
-		row.add_child(_build_stepper())
+		row.add_child(_build_stepper(count, standing))
 	return row
 
-## The Squad's want: − sends one home to work, + levies a worker from its home band. One command per press.
-func _build_stepper() -> Control:
+## The Squad's want: − sends one home to work, + levies a worker from its home band. One command per press or hold.
+## While held, `count` reads the `standing` against the want being set.
+func _build_stepper(count: Label, standing: int) -> Control:
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
 	var want := int(_unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0))
@@ -337,14 +338,15 @@ func _build_stepper() -> Control:
 	var less := _button(HudArmyVocab.SOLDIERS_LESS_NAME, HudArmyVocab.SOLDIERS_LESS_TEXT, "ghost",
 		HudArmyVocab.AWAY_REASON if away else HudArmyVocab.SOLDIERS_LESS_TOOLTIP)
 	less.disabled = away or want <= 0
-	less.pressed.connect(func() -> void: _resize(want - 1))
 	box.add_child(less)
 	var more_tip := HudArmyVocab.AWAY_REASON if away else (HudArmyVocab.SOLDIERS_LEVY_FORMAT % [String(band.get("name", "")), working]
 		if not band.is_empty() else HudArmyVocab.SOLDIERS_LEVY_NO_BAND)
 	var more := _button(HudArmyVocab.SOLDIERS_MORE_NAME, HudArmyVocab.SOLDIERS_MORE_TEXT, "ghost", more_tip)
 	more.disabled = away or working <= 0
-	more.pressed.connect(func() -> void: _resize(want + 1))
 	box.add_child(more)
+	StepControl.bind(less, more, {"key": "soldiers:%s" % _id(), "value": want, "least": 0, "shows": count, "format": func(shown: float) -> String:
+			return HudArmyVocab.SOLDIERS_COUNT_OF_FORMAT % [standing, int(shown)],
+		"stepped": func(amount: float) -> void: _resize(want + int(amount))})
 	return box
 
 func _resize(wanted: int) -> void:

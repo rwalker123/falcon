@@ -6708,7 +6708,9 @@ func _find_label_with_text(node: Node, text: String) -> Label:
 
 func _find_button_with_tooltip(node: Node, tip: String) -> Button:
 	for child in node.get_children():
-		if child is Button and (child as Button).tooltip_text == tip:
+		# A stepper's hover goes on with its modifier line under the words asked for.
+		var said := (child as Button).tooltip_text if child is Button else ""
+		if said == tip or said.begins_with(tip + "\n"):
 			return child as Button
 		var found := _find_button_with_tooltip(child, tip)
 		if found != null:

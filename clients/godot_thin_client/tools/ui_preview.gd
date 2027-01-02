@@ -125,6 +125,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/big_pages.gd",
 	"res://tools/ui_preview/chapters/buildings.gd",
 	"res://tools/ui_preview/chapters/holding.gd",
+	"res://tools/ui_preview/chapters/step_control.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in

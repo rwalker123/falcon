@@ -85,7 +85,7 @@ const FLOOR_ARROW_HALF_HEIGHT := 5.0
 ## the control IS, not from what happens to be standing on it.
 ##
 ## **A flag on a draggable control has to move when you drag it.** Biomass has a value per
-## `FLOOR_STEP`; an animal count over a K of ~21 has ~21, so an animal-first flag sits unmoved across
+## whole percent; an animal count over a K of ~21 has ~21, so an animal-first flag sits unmoved across
 ## a tenth of the axis and reads as a stuck control. Once the percent has to lead for that reason on
 ## fauna, leading with it on flora costs nothing and stops the same control swapping its terms when
 ## the player clicks from a patch to a herd.
@@ -152,10 +152,9 @@ const HORIZON_CAPTION_FORMAT := "%d turns"
 const HORIZON_CAPTION_FONT_SIZE := 9
 const HORIZON_CAPTION_INSET := Vector2(44.0, -4.0)
 
-## Keyboard steps. Fine is the display resolution the floor is quoted at (whole percent); coarse is
-## the same 5% the retired slider used, so a player who learned that granularity keeps it.
+## A keyboard step: the display resolution the floor is quoted at (a whole percent). Shift multiplies it
+## as it does every count (`StepControl.STEPS`).
 const FLOOR_KEY_STEP := 1.0 / float(SourceForecast.FLOOR_PERCENT_SCALE)
-const FLOOR_KEY_STEP_COARSE := SourceForecast.FLOOR_STEP
 ## The focus ring, so a keyboard user can see which control the arrows are driving.
 const FOCUS_RING_ALPHA := 0.5
 const FOCUS_RING_WIDTH := 1.0
@@ -438,11 +437,11 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventKey and (event as InputEventKey).pressed:
 		_handle_key(event as InputEventKey)
 
-## Keyboard access to the same dial. Arrows step (Shift takes the coarse step), Home strips the
+## Keyboard access to the same dial. Arrows step (`StepControl.step_for`), Home strips the
 ## source and End leaves it untouched — the two ends a player reaches for deliberately.
 func _handle_key(key: InputEventKey) -> void:
 	var floor_value := SourceForecast.clamp_floor(float(_model.get("floor", 0.0)))
-	var step := FLOOR_KEY_STEP_COARSE if key.shift_pressed else FLOOR_KEY_STEP
+	var step := FLOOR_KEY_STEP * StepControl.step_for(key.get_modifiers_mask())
 	match key.keycode:
 		KEY_UP, KEY_RIGHT:
 			_emit_floor(floor_value + step, true)
