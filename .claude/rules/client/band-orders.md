@@ -35,8 +35,9 @@ what each button sends.
   player-crewed row). `HudOrdersVocab` is the only reader of both.
 - The command is `band_order <faction> <band> <kind> set <target> <priority> | release [row] |
   claim [row]`, rendered by `Main.format_band_order` from the `band_order_requested` payload.
-  `BandOrdersController` is the only emitter; `HudLayer` relays it. There is no optimistic write: the
-  server restaffs at once and the next snapshot carries the order and its rows.
+  `BandOrdersController` is the only emitter; `HudLayer` relays it. There is no optimistic write to the
+  rows: the server restaffs at once and the next snapshot carries the order and its rows. The order's job
+  shows the pressed name or priority until then (`HeldPress`, `land-panel.md`).
 
 ## The Work tab
 

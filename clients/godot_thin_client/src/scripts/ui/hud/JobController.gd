@@ -49,6 +49,9 @@ var _dragging := false
 var _declaring := ""
 ## A goal pressed and not yet in a snapshot: `{row, value}`, `row` the Stores row it was pressed on.
 var _goal_held: Dictionary = {}
+## `Run by` (true for the leader) and an order's priority, pressed and not yet answered.
+var _run_by_held := HeldPress.new()
+var _priority_held := HeldPress.new()
 ## A store's goals pressed and not yet in a snapshot (`{good: value}`), the improvement row they were
 ## pressed on, and the order its full goods list opened in.
 var _store_pending: Dictionary = {}
@@ -200,6 +203,8 @@ func _take(subject: String) -> void:
 	_dragging = false
 	_declaring = ""
 	_goal_held = {}
+	_run_by_held.forget()
+	_priority_held.forget()
 	_all_places = false
 	_store_pending = {}
 	_store_order = []
@@ -500,6 +505,10 @@ func _kind_panel_facts(land: Dictionary) -> Dictionary:
 func _gather_kind(facts: Dictionary) -> Dictionary:
 	var band: Dictionary = facts["band"]
 	var kind := String(facts["kind"])
+	var order: Dictionary = facts["order"]
+	if not order.is_empty():
+		facts["order"] = order.merged({"priority": _priority_held.shown(
+			String(order.get("priority", HudOrdersVocab.PRIORITY_NORMAL)), _labor.current_player_bands())}, true)
 	var places: Array = []
 	var most: Dictionary = {}
 	for source: Dictionary in facts["sources"]:
@@ -607,6 +616,10 @@ func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 	_model = JobNotes.say(_model)
 	var type := _job_type()
 	JobParts.apply(_model, _gathered, type, land, _compose.run_by_leader(_subject))
+	var run_by := JobParts.run_by_of(_model)
+	if not run_by.is_empty():
+		JobParts.show_run_by(run_by, bool(_run_by_held.shown(run_by["led"], _labor.current_player_bands())),
+			_gathered["facts"], type)
 	if [JobParts.TYPE_PATCH, JobParts.TYPE_HERD, JobParts.TYPE_DEPOSIT].has(type):
 		_model["front"] = JobBigFront.front(_model, _gathered, type)
 	else:
@@ -831,6 +844,17 @@ static func _kit_stepped(action: Dictionary, facts: Dictionary) -> String:
 	return String(ids[posmod(index + int(action["direction"]), ids.size())])
 
 
+## The presses whose answer is only the server's are shown at once.
+func _hold_press(action: Dictionary) -> void:
+	match String(action.get(J.OP, "")):
+		J.OP_RELEASE:
+			_run_by_held.hold(false, _labor.current_player_bands())
+		J.OP_CLAIM:
+			_run_by_held.hold(true, _labor.current_player_bands())
+		J.OP_PRIORITY when _is_kind():
+			_priority_held.hold(String(action["level"]), _labor.current_player_bands())
+
+
 func on_action(action: Dictionary, _source: Control = null) -> void:
 	if is_about() and action.get(V.ACTION, "") != V.ACT_JOB:
 		_about_action(action, _source)
@@ -838,6 +862,7 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 	var facts := _pressed_facts(action)
 	if facts.is_empty():
 		return
+	_hold_press(action)
 	match String(action.get(J.OP, "")):
 		J.OP_BIG:
 			open_big(String(action.get("section", "")))

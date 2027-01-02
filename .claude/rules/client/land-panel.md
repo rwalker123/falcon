@@ -54,6 +54,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/hud/JobModelKind.gd` | The same for a whole order's job |
 | `ui/hud/BigView.gd` | The big view: heading line, the pages and the foot (pager, reason, go button) |
 | `ui/hud/JobBigFront.gd` | What page one of a source's big view says, and what is left for the later pages |
+| `ui/hud/HeldPress.gd` | A choice shown before the server has answered it |
 | `ui/hud/JobPlaceFront.gd` | The same page one for a whole order, a store, a new store and a road |
 | `ui/hud/BigFront.gd` | The view of page one: what the player sets |
 | `ui/hud/BigPages.gd` | Deals the later pages' sections into columns and pages; heights in, indices out |
@@ -267,6 +268,10 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
   `JobParts.DROP_ORDER`. `Start` and `Build` are the one go button; `Stop` stays a word in the heading.
 - **`Run by` is the claim and release commands as a spin.** On a job not yet started it is held in
   `ComposeState.run_by_leader`, and `Start` then sends the leader's claim.
+- **`Run by` and an order's Priority show the press at once** (`HeldPress`): the server takes about a third of
+  a second to restaff a town. The choice stands until a snapshot agrees with it or every press has had its
+  snapshot, so two quick presses do not flash and a refused one goes back. The crew and yield wait for the
+  answer, since only the server knows them.
 - **`Take` steps the three presets** in the order of what they leave. A share set by hand reads `leaves N%`.
 - **The big view's first page is what the player sets** (`JobBigFront`): the crew and its most hands, what it
   brings and what it settles to, the kit, the priority and who runs it; beside them `Take`, the share left standing and the

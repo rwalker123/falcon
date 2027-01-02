@@ -200,7 +200,28 @@ static func _run_by(verbs: Array, facts: Dictionary, band: Dictionary, type: Str
 			press = JobModel.action(J.OP_RUN_BY, {"leader": not draft})
 	out["prev"] = press
 	out["next"] = press
+	out["led"] = out["value"] == leader
 	return out
+
+
+## The model's `Run by`, `{}` with none. The panel's part and the big view's are the same Dictionary.
+static func run_by_of(model: Dictionary) -> Dictionary:
+	for part: Dictionary in model.get("parts", []):
+		if String(part["id"]) == J.RUN_BY_ID:
+			return part
+	return {}
+
+
+## `Run by` as it will stand once the server has answered a press: the other name, and the press that
+## would take it back. A food or fodder order is taken back a place at a time, so it has none.
+static func show_run_by(run_by: Dictionary, led: bool, facts: Dictionary, type: String) -> void:
+	if bool(run_by["led"]) == led:
+		return
+	var press := JobModel.action(J.OP_RELEASE if led else J.OP_CLAIM)
+	if led and type == TYPE_KIND and HudOrdersVocab.is_turns_kind(String(facts["kind"])):
+		press = {}
+	run_by.merge({"led": led, "value": HudOrdersVocab.who(facts["band"]) if led else J.RUN_BY_YOU,
+		"prev": press, "next": press, "tooltip": J.RUN_BY_PLACES if press.is_empty() else ""}, true)
 
 
 static func _add_to_big(model: Dictionary, run_by: Dictionary) -> void:

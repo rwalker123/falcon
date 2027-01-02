@@ -6,7 +6,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 152
+const EXPECTED_CHECKPOINTS := 163
 
 const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
 const OrdersCh := preload("res://tools/ui_preview/chapters/band_orders.gd")
@@ -45,6 +45,7 @@ func run(harness) -> void:
 	await _picks()
 	await _places_link()
 	await _no_and_many_places()
+	await _shown_at_once()
 	await _wire_shapes()
 	await _another_bands_order()
 	await _dig_taken_back()
@@ -478,6 +479,59 @@ func _idle_places_fold() -> void:
 		if column.visible:
 			h._assert_hud("a job's column ends above the panel's foot (%.0f of %.0f)"
 				% [column.get_combined_minimum_size().y, foot], column.get_combined_minimum_size().y <= foot)
+
+
+# ---- shown before the answer --------------------------------------------------
+
+## An answer from the server with the job left open.
+func _answer(band: Dictionary) -> void:
+	h._hud.update_band_alerts([band])
+	await h._settle()
+
+
+func _run_by() -> String:
+	return JobReadouts.run_by_value(_jobs().view)
+
+
+func _priority_word() -> String:
+	return String((_model()["front"] as Dictionary)["priority_word"])
+
+
+func _shown_at_once() -> void:
+	var led := _band(true)
+	await _stand(led)
+	await _open(led, "wood")
+	_jobs().open_big()
+	await h._settle()
+	var leader := _run_by()
+	h._assert_hud("`Run by` can be stepped", JobReadouts.press_run_by(_jobs().view))
+	await h._settle()
+	h._assert_hud("`Run by` shows the press before any answer (%s, was %s)" % [_run_by(), leader],
+		leader != Job.RUN_BY_YOU and _run_by() == Job.RUN_BY_YOU)
+	h._assert_hud("…and steps back before it too", JobReadouts.press_run_by(_jobs().view))
+	await h._settle()
+	h._assert_hud("…to the leader (%s)" % _run_by(), _run_by() == leader)
+	h._assert_hud("…having sent both (%s)" % [_lines], _lines.size() == 2 and String(_lines[0]).contains("wood release")
+		and String(_lines[1]).contains("wood claim"))
+	await _answer(_band(false))
+	h._assert_hud("the first press's answer does not show over the second (%s)" % _run_by(), _run_by() == leader)
+	await _answer(_band(true))
+	h._assert_hud("…and the second's agrees (%s)" % _run_by(), _run_by() == leader)
+	JobReadouts.press_run_by(_jobs().view)
+	await h._settle()
+	await _answer(_band(true))
+	h._assert_hud("a refused press goes back (%s)" % _run_by(), _run_by() == leader)
+	var was := _priority_word()
+	var level := "high" if was != "High" else "low"
+	h._assert_hud("the order's priority can be stepped (%s)" % was,
+		JobReadouts.press_action(_jobs().view, JobModel.action(Job.OP_PRIORITY, {"level": level})))
+	await h._settle()
+	h._assert_hud("…and shows the press before any answer (%s)" % _priority_word(), _priority_word().to_lower() == level)
+	await _answer(_band(true))
+	h._assert_hud("…and goes back where it is refused (%s)" % _priority_word(), _priority_word() == was)
+	_jobs().close_big()
+	await h._settle()
+	_lines = []
 
 
 # ---- rows as the wire sends them ----------------------------------------------
