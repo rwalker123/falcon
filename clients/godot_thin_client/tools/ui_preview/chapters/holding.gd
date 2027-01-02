@@ -16,6 +16,12 @@ const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 
+## Ten bands, and how far each camps; the order `From` steps them in.
+const FROM_NAMES: Array[String] = ["Ashfell", "Brookfell", "Cairn", "Dunmore", "Elmwick", "Fernley", "Greyfen",
+	"Hollin", "Ivel", "Juniper"]
+const FROM_AWAY: Array[int] = [0, 3, 1, 5, 2, 7, 2, 6, 4, 8]
+const FROM_ORDER: Array[String] = ["Ashfell", "Cairn", "Elmwick", "Greyfen", "Brookfell", "Ivel", "Dunmore",
+	"Hollin", "Fernley", "Juniper"]
 const EXPECTED_CHECKPOINTS := 215
 ## Crews a snapshot brings, and longer than the engine waits before a hover.
 ## The bands a large view offers by name.
@@ -68,6 +74,12 @@ func run(harness) -> void:
 	await _measures_afresh()
 	await _other_reasons()
 	await _every_way_in()
+	for canvas: Vector2i in CANVASES:
+		h._canvas_size = canvas
+		await h._ensure_canvas()
+		await _from_rule(canvas.x)
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._ensure_canvas()
 	await _turns_and_hovers()
 	await _under_a_dock()
 	h._hud._jobs.close()
@@ -368,6 +380,66 @@ func _stand_few(owner: Variant, herd: Dictionary) -> void:
 	await owner._open(herd)
 
 
+## `From` steps the bands closest first, ties by name, moving nothing, and Start sends the one shown.
+func _from_rule(width: int) -> void:
+	var owner = Hunt.new()
+	owner.h = h
+	ForecastFx.install(h._hud)
+	owner._wire()
+	var herd: Dictionary = owner._herd()
+	_forget_answers()
+	_send(SENT)
+	var bands: Array = []
+	for index in FROM_NAMES.size():
+		bands.append(owner._band(Vector2i(owner.BAND_TILE.x + FROM_AWAY[index], owner.BAND_TILE.y),
+			String(herd["id"]), false, {"band": {"entity": owner.BAND_ENTITY + index, "name": FROM_NAMES[index],
+				"id": FROM_NAMES[index], "idle_workers": IDLE_HANDS, "working_age": IDLE_HANDS}}))
+	await owner._stand(bands[0], herd)
+	h._hud._band_labor._player_bands = bands
+	await owner._open(herd)
+	var label := "%d From" % width
+	var row := _row()
+	h._assert_hud("%s: Take and From stand with the button (%s)" % [label, row.shown_parts()],
+		row.shown_parts().has(JobParts.FROM) and _take_spin() != null and row.shown_parts().has(JobParts.GO))
+	var from := row.part(JobParts.FROM)
+	var button := row.part(JobParts.GO)
+	var left_of := from.get_global_rect().position.x
+	var over: Array = []
+	for id: String in row.shown_parts():
+		if id != JobParts.FROM and id != JobParts.GO and row.part(id).get_global_rect().end.x > left_of + SHIFT:
+			over.append(id)
+	h._assert_hud("%s: it stands directly left of the button, over nothing %s" % [label, over],
+		from.get_global_rect().end.x <= button.get_global_rect().position.x + SHIFT and over.is_empty())
+	var first := _row_rects()
+	var said: Array = []
+	var moved: Array = []
+	for step in FROM_NAMES.size():
+		said.append(Job_readouts.from_of(h._hud._jobs.model(), "value"))
+		var spin := _row().part(JobParts.FROM) as JobRow.Spin
+		spin.raise.pressed.emit()
+		await h._settle()
+		await h._settle()
+		moved.append_array(_differences(first, _row_rects()))
+	var wanted := FROM_ORDER.duplicate()
+	var start := wanted.find(said[0])
+	var turned := wanted.slice(maxi(start, 0)) + wanted.slice(0, maxi(start, 0))
+	h._assert_hud("%s: the arrows step closest first, ties by name, and wrap %s" % [label, said],
+		start >= 0 and said == turned and Job_readouts.from_of(h._hud._jobs.model(), "value") == said[0])
+	h._assert_hud("%s: %d steps move nothing %s" % [label, said.size(), moved.slice(0, 3)],
+		said.size() == FROM_NAMES.size() and moved.is_empty())
+	await h._save("holding_from_%d" % width)
+	(_row().part(JobParts.FROM) as JobRow.Spin).raise.pressed.emit()
+	await h._settle()
+	await h._settle()
+	var shown := Job_readouts.from_of(h._hud._jobs.model(), "value")
+	var entity := int((bands[FROM_NAMES.find(shown)] as Dictionary)["band_id"])
+	var sent := await _started(owner)
+	h._assert_hud("%s: Start sends the band shown (%s, %s)" % [label, shown, sent],
+		sent.contains(" %d " % entity) and shown != said[0])
+	ForecastFx.staffing_preview_canned = {}
+	h._hud._jobs.close()
+
+
 func _send(workers: int) -> void:
 	ForecastFx.staffing_preview_canned = {"workers": workers, "idle_before": IDLE_HANDS,
 		"idle_after": IDLE_HANDS - workers, "losses": []}
@@ -618,9 +690,8 @@ func _every_way_in() -> void:
 	await h._settle()
 
 
-## With the band dock on each edge of each window, page one stays inside the view and above the foot, with
-## a reason to show. A dock at the top or bottom of the smallest window leaves less than page one takes,
-## which has no pages of its own.
+## With the band dock at either side of each window, page one stays inside the view and above the foot,
+## with a reason to show.
 func _under_a_dock() -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
@@ -637,16 +708,15 @@ func _under_a_dock() -> void:
 	for canvas: Vector2i in CANVASES:
 		h._canvas_size = canvas
 		await h._ensure_canvas()
-		var edges: Array = [SIDE_LEFT, SIDE_RIGHT]
-		if canvas != CANVASES[0]:
-			edges.append_array([SIDE_TOP, SIDE_BOTTOM])
-		for edge: int in edges:
+		# A dock at the top or bottom leaves less than page one takes; #1236 removes the choice of edge.
+		for edge: int in [SIDE_LEFT, SIDE_RIGHT]:
 			panel.set_dock(edge)
 			h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, panel.current_reservation_size(), false)
 			_forget_answers()
 			_send(0)
 			await owner._stand(owner._band(owner.FAR_BAND_TILE, String(herd["id"]), false), herd)
 			await owner._open(herd)
+			_row_keeps("%d dock %d" % [canvas.x, edge])
 			h._hud._jobs.open_big()
 			await h._settle()
 			await h._settle()
@@ -710,6 +780,24 @@ func _both(label: String, canvas: Vector2i, picks_in_big := false) -> void:
 		tops], presses > 0 and tops.is_empty())
 	h._hud._jobs.close()
 	await h._settle()
+
+
+## The small row holds `From`, the take and the button, no part lying over another.
+func _row_keeps(label: String) -> void:
+	var row := _row()
+	if row == null:
+		h._assert_hud("%s: the job's row is drawn" % label, false)
+		return
+	var shown := row.shown_parts()
+	var over: Array = []
+	for index in shown.size():
+		for other in range(index + 1, shown.size()):
+			if row.part(shown[index]).get_global_rect().grow(-SHIFT).intersects(
+					row.part(shown[other]).get_global_rect()):
+				over.append([shown[index], shown[other]])
+	h._assert_hud("%s: the row keeps Take and From with the button, nothing overlapping (%s %s)" % [label,
+		shown, over], shown.has(JobParts.FROM) and shown.has(JobParts.TAKE) and shown.has(JobParts.GO)
+			and over.is_empty())
 
 
 ## Page one's words and pictures end above the foot.
@@ -868,7 +956,7 @@ func _big_arrows() -> Array:
 				and (String(button.name).begins_with("Next") or String(button.name).begins_with("Previous")
 					or [LookStyle.NEXT_GLYPH, LookStyle.PREV_GLYPH, "+", "−"].has(button.text)
 					or button.has_meta("store_goal_more") or button.has_meta("store_goal_less")
-					or BAND_LINKS.has(button.text)):
+					or BAND_LINKS.has(button.text) or button.name == "Word"):
 			out.append(button)
 	return out
 

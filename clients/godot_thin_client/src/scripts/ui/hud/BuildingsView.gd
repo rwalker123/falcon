@@ -295,7 +295,6 @@ func _draw_detail(box: Rect2) -> void:
 		row.add_child(words)
 		stack.add_child(row)
 	_draw_next(stack, detail.get("next", {}), box.size.x)
-	_draw_who(stack, detail.get("who", {}), box.size.x)
 
 
 func _draw_materials(stack: Control, materials: Array) -> void:
@@ -331,36 +330,6 @@ func _draw_next(stack: Control, next: Dictionary, wide: float) -> void:
 	stack.add_child(row)
 
 
-func _draw_who(stack: Control, who: Dictionary, wide: float) -> void:
-	if who.is_empty():
-		return
-	var row := _beside(HudObjectVocab.PERSON_BUILD, J.DETAIL_PERSON_ART)
-	row.name = "Who"
-	var words := FormParts.stack(0.0)
-	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var arrows: Array[Button] = []
-	for step: Array in [[LookStyle.PREV_GLYPH, "previous"], [LookStyle.NEXT_GLYPH, "next"]]:
-		var action: Dictionary = who[step[1]]
-		var arrow := FormParts.glyph(String(step[0]), "Who_%s" % step[1], not action.is_empty())
-		arrow.visible = not action.is_empty()
-		arrow.set_meta(ACTION_META, action)
-		arrow.pressed.connect(_press.bind(action))
-		arrows.append(arrow)
-	words.add_child(FormParts.spinner(arrows[0], String(who["word"]), "", arrows[1]))
-	var under := FormParts.words(String(who["under"]))
-	_wrap(under, wide - J.DETAIL_PERSON_ART)
-	words.add_child(under)
-	var fold: Dictionary = who["fold"]
-	if not fold.is_empty():
-		var link := LookStyle.link(String(fold["word"]), _press.bind(fold["action"]), LookStyle.NOTE_SIZE)
-		link.name = "Fold"
-		link.set_meta(ACTION_META, fold["action"])
-		link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		words.add_child(link)
-	row.add_child(words)
-	stack.add_child(row)
-
-
 func _draw_go(right: float, foot: float) -> void:
 	var go: Dictionary = _model["go"]
 	if go.is_empty():
@@ -376,12 +345,29 @@ func _draw_go(right: float, foot: float) -> void:
 	button.set_meta(ACTION_META, go.get("action", {}))
 	button.pressed.connect(_press.bind(go.get("action", {})))
 	_content.add_child(button)
+	var end := button.position.x - J.ROW_GAP * 2
+	var from: Dictionary = _model.get("from", {})
+	if not from.is_empty():
+		var part := FromPart.new()
+		part.show_from(from)
+		part.reported.connect(_press)
+		_content.add_child(part)
+		part.size = part.get_combined_minimum_size()
+		part.position = Vector2(end - part.size.x, foot + floorf((J.FOOT_GO.y - part.size.y) * 0.5))
+		var fold: Dictionary = from["fold"]
+		if not fold.is_empty():
+			var link := LookStyle.link(String(fold["word"]), _press.bind(fold["action"]), LookStyle.NOTE_SIZE)
+			link.name = "Fold"
+			link.set_meta(ACTION_META, fold["action"])
+			_content.add_child(link)
+			link.position = Vector2(part.position.x, foot - LookStyle.HIT_HEIGHT)
+		end = part.position.x - J.ROW_GAP * 2
 	var said := String(go.get("said", ""))
 	if said == "":
 		return
 	var why := FormParts.reason(said, true, Vector2(J.GO_REASON_WIDTH, J.FOOT_GO.y))
 	why.name = "Why"
-	why.position = Vector2(button.position.x - J.ROW_GAP * 2 - J.GO_REASON_WIDTH, foot)
+	why.position = Vector2(end - J.GO_REASON_WIDTH, foot)
 	_content.add_child(why)
 
 

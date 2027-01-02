@@ -29,7 +29,11 @@ static var _grey_material: ShaderMaterial = null
 var key := ""
 var lit := false
 var faded := false
-var missing := false
+var missing := false:
+	set(value):
+		missing = value
+		if _picture != null:
+			_lay_out()
 
 var _texture: Texture2D = null
 var _glow: Array[TextureRect] = []

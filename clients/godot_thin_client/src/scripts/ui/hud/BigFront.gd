@@ -1,9 +1,9 @@
 class_name BigFront
 extends HBoxContainer
 
-## **Page one of a job's big view**: what is set. Left, the people and what they bring, as pictures, with
-## the kit and the priority; right, what is taken and left standing over the chart, or the sections that
-## stand there instead. It draws the model of `JobBigFront` or `JobPlaceFront` and reports presses; it
+## **Page one of a job's big view.** Left, what is set; right, what you get: the chart, then the people,
+## then what they bring, each line its number first and its pictures after. With nothing to set, or in one
+## column, what you get stands under the settings on the left. It draws the model of `JobBigFront` or `JobPlaceFront` and reports presses; it
 ## reads no game state. Where there is no room for two columns the two halves are two pages.
 
 signal reported(action: Dictionary, source: Control)
@@ -29,8 +29,9 @@ var _slots: HeldSlots = null
 var _blocks: Dictionary = {}
 var _compact := false
 var _cap_beside := false
-## Where what is got is drawn.
+## Where what is got is drawn: `_results` in the right column, else the left.
 var _got: Container = null
+var _results: VBoxContainer = null
 
 
 func _init() -> void:
@@ -53,6 +54,9 @@ func _init() -> void:
 	_chart_node.floor_changed.connect(func(next: float, committed: bool) -> void:
 		reported.emit(JobModel.action(J.OP_FLOOR, {"value": next, "committed": committed}), _chart_node))
 	_chart_root.add_child(_chart_node)
+	_results = FormParts.stack(J.FRONT_GAP)
+	_results.name = "Results"
+	right.add_child(_results)
 	below = FormParts.stack(J.FRONT_GAP)
 	right.add_child(below)
 
@@ -70,6 +74,7 @@ func show_front(data: Dictionary, column: float, two: bool, slots: HeldSlots, co
 	_clear(left)
 	_clear(extra)
 	_clear(below)
+	_clear(_results)
 	left.custom_minimum_size.x = column
 	right.custom_minimum_size.x = column
 	var chart: Dictionary = data["chart"]
@@ -78,18 +83,13 @@ func show_front(data: Dictionary, column: float, two: bool, slots: HeldSlots, co
 	# Beside the chart only a full-width column has room for the cap on Take's line.
 	_cap_beside = compact and (not two or column >= J.COLUMN_WIDTH)
 	left.add_theme_constant_override("separation", J.ROW_GAP if _compact else int(J.FRONT_GAP))
-	# What is set stands together over what is got. A store or a road leads with itself, a job with its people.
 	_settings(data, chart, column)
-	# Compact, the two stand side by side where the column has the width.
-	_got = left
-	if _compact:
-		var flow := HFlowContainer.new()
-		flow.name = "Got"
-		flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		flow.add_theme_constant_override("h_separation", int(J.FRONT_BESIDE))
-		flow.add_theme_constant_override("v_separation", J.ROW_GAP)
-		left.add_child(flow)
-		_got = flow
+	# Beside the settings where there are two columns; a store or a road leads with itself, a job with
+	# its people.
+	_got = _results if two and left.get_child_count() > 0 else left
+	_results.add_theme_constant_override("separation", J.ROW_GAP if _compact else int(J.FRONT_GAP))
+	# With no chart, what you get starts at the top of its column.
+	right.move_child(_results, 0 if chart.is_empty() else 2)
 	if bool(data.get("good_first", false)):
 		_good(data)
 		_crew(data)
@@ -150,6 +150,7 @@ func clear() -> void:
 	_clear(left)
 	_clear(extra)
 	_clear(below)
+	_clear(_results)
 
 
 ## Show one half (`0` left, `1` right), or both with `-1`.
@@ -233,18 +234,19 @@ func _choice_spin(title: String, choices: Array, fallback: String, every: bool =
 func _crew(data: Dictionary) -> void:
 	var crew: Dictionary = data["crew"]
 	var root := FormParts.line(J.FRONT_BESIDE)
-	# The whole column answers for the crew: who runs the job stands at its foot.
-	roots[J.S_CREW] = left
+	root.name = "Crew"
+	# The whole page answers for the crew: what is set about them stands left, they may stand right.
+	roots[J.S_CREW] = self
 	if crew.is_empty():
 		return
 	_got.add_child(root)
 	var arts: Array = crew["arts"]
 	var people := FormParts.line(0.0)
 	var drawn := mini(int(crew["count"]), arts.size())
-	# The crew and the words beside it fit the column: wide people stand shorter.
-	var room := left.custom_minimum_size.x - J.FRONT_CREW_WORDS - J.FRONT_BESIDE
+	# The words and the crew after them fit the column: wide people stand shorter.
+	var room := left.custom_minimum_size.x - J.GOT_SLOT - J.FRONT_BESIDE
 	var art := J.COMPACT_CREW_ART if _compact else J.FRONT_CREW_ART
-	# Room for the most people the job draws; fewer stand at its right, against the figure.
+	# Room for the most people the job draws, so fewer leave it at the right.
 	var all: Array = crew.get("all", arts)
 	var wide := 0.0
 	for index in mini(HudObjectVocab.CREW_MOST, all.size()):
@@ -255,15 +257,15 @@ func _crew(data: Dictionary) -> void:
 		picture.missing = index >= int(crew["lit"])
 		people.add_child(picture)
 	people.name = "People"
-	people.alignment = BoxContainer.ALIGNMENT_END
 	people.custom_minimum_size = Vector2(minf(wide, room), tall)
 	# What the crew is called stands first on hover: hands, or herders.
 	people.tooltip_text = String(data["crew_title"])
 	people.mouse_filter = Control.MOUSE_FILTER_PASS
-	root.add_child(people)
 	var side := FormParts.stack(2.0)
 	side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	side.custom_minimum_size.x = J.GOT_SLOT
 	root.add_child(side)
+	root.add_child(people)
 	var said := FormParts.line(J.ROW_GAP)
 	said.name = "Figure"
 	if String(crew["figure"]) != "":
@@ -280,11 +282,14 @@ func _crew(data: Dictionary) -> void:
 		var split := FormParts.words(String(data["crew_words"]))
 		split.name = "Split"
 		split.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		split.custom_minimum_size.x = J.FRONT_CREW_WORDS
+		split.custom_minimum_size.x = J.GOT_SLOT
 		side.add_child(split)
 	if String(crew.get("warn", "")) != "":
-		side.add_child(FormParts.words(String(crew["warn"]),
-			LookStyle.Tone.DANGER if bool(crew.get("danger", false)) else LookStyle.Tone.INK))
+		var warn := FormParts.words(String(crew["warn"]),
+			LookStyle.Tone.DANGER if bool(crew.get("danger", false)) else LookStyle.Tone.INK)
+		warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		warn.custom_minimum_size.x = J.GOT_SLOT
+		side.add_child(warn)
 	_keep("crew/side", side)
 	_keep("crew", root)
 
@@ -298,9 +303,11 @@ func _good(data: Dictionary) -> void:
 	var picture := FormParts.picture(String(good["art"]), J.COMPACT_GOOD_ART if _compact else J.FRONT_GOOD_ART)
 	picture.name = "Picture"
 	picture.missing = bool(good.get("grey", false))
-	root.add_child(picture)
 	var side := FormParts.stack(2.0)
 	side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	side.custom_minimum_size.x = J.GOT_SLOT
+	root.add_child(side)
+	root.add_child(picture)
 	var said := FormParts.line(J.ROW_GAP)
 	said.name = "Figure"
 	if String(good["figure"]) != "":
@@ -316,19 +323,18 @@ func _good(data: Dictionary) -> void:
 		shown.custom_minimum_size = Vector2(J.FRONT_BAR_WIDTH, LookStyle.BAR_MARK_SIZE.y)
 		shown.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		side.add_child(shown)
-	if String(data["settles"]) != "":
+	# Of nothing there is nothing to say when it starts.
+	if String(data["settles"]) != "" and not bool(good.get("grey", false)):
 		side.add_child(FormParts.words(String(data["settles"])))
 	# How the store fares, or what is wrong with the thing pictured.
 	if String(good.get("note", "")) != "":
 		var note := FormParts.words(String(good["note"]), good.get("note_tone", LookStyle.Tone.INK))
 		note.name = "Note"
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		note.custom_minimum_size.x = maxf(left.custom_minimum_size.x - J.FRONT_GOOD_ART * 2.0
-			- J.FRONT_BESIDE, J.FRONT_WARN_WIDTH)
+		note.custom_minimum_size.x = J.GOT_SLOT
 		side.add_child(note)
 	root.tooltip_text = String(good.get("tooltip", ""))
 	root.mouse_filter = Control.MOUSE_FILTER_PASS
-	root.add_child(side)
 	_got.add_child(root)
 	_keep("good/side", side)
 	_keep("good", root)
@@ -356,7 +362,7 @@ func _held(data: Dictionary) -> void:
 		count.size_flags_horizontal = Control.SIZE_FILL
 		cell.add_child(count)
 		flow.add_child(cell)
-	left.add_child(flow)
+	_got.add_child(flow)
 	_keep("held", flow)
 
 

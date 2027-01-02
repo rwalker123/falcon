@@ -145,7 +145,7 @@ static func _quiet(gathered: Dictionary) -> Array:
 	var f: Dictionary = gathered["facts"]
 	var band: Dictionary = f["band"]
 	var several: bool = (gathered["bands"] as Array).size() > 1
-	var out: Array = [{"text": HudFormat.band_name(band),
+	var out: Array = [{"text": HudFormat.band_name(band), "from": true,
 		"action": JobModel.action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {}}]
 	out.append_array(JobModel.far_quiet(gathered, {}))
 	if bool(f["chief_owned"]):

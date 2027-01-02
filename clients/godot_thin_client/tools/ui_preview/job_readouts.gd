@@ -68,7 +68,8 @@ static func hands(view: BigView) -> int:
 	var section := view.section(J.S_CREW)
 	if section == null:
 		return NO_HANDS
-	var figure := section.find_child("Figure", true, false)
+	var crew := section.find_child("Crew", true, false)
+	var figure := null if crew == null else crew.find_child("Figure", true, false)
 	if figure == null:
 		return NO_HANDS
 	var text := (figure.get_child(0) as Label).text
@@ -79,10 +80,23 @@ static func crew_text(view: BigView) -> String:
 	var section := view.section(J.S_CREW)
 	if section == null:
 		return ""
-	var settings := section.find_child("Settings", false, false)
+	var left := section.find_child("Left", false, false)
+	var results := section.find_child("Results", true, false)
+	if left == null or results == null:
+		return " ".join(PackedStringArray(Array(lines(section))))
+	var settings := left.find_child("Settings", false, false)
 	var set_lines: Array = [] if settings == null else lines(settings)
-	var out: Array = Array(lines(section)).filter(func(line: String) -> bool: return not set_lines.has(line))
+	var out: Array = Array(lines(left)).filter(func(line: String) -> bool: return not set_lines.has(line))
+	out.append_array(Array(lines(results)))
 	return " ".join(PackedStringArray(out))
+
+## `value` or `under` of the `From` beside the job's go button, `""` where the job has none.
+static func from_of(model: Dictionary, key: String) -> String:
+	for part: Dictionary in model.get("parts", []):
+		if String(part["id"]) == JobParts.FROM:
+			return String(part[key])
+	return ""
+
 
 ## The visible button of the Improve row for `verb` (`Build` or `Cancel`), `null` where the job offers
 ## no press on that rung.
@@ -379,9 +393,13 @@ static func unwritten(model: Dictionary, view: BigView) -> Array[String]:
 static func run_by(view: BigView) -> LookStyle.LookStepper:
 	for kind: String in [J.S_CREW, J.S_RUN_BY]:
 		var section := view.section(kind)
-		var row := null if section == null else section.find_child("RunBy", true, false) as CanvasItem
-		if row != null and row.visible:
-			return row.get_child(1) as LookStyle.LookStepper
+		if section == null:
+			continue
+		# The section that holds the control is named for it too: the row is the one with the stepper.
+		for row: Node in section.find_children("RunBy", "HBoxContainer", true, false):
+			if (row as CanvasItem).visible and row.get_child_count() > 1 \
+					and row.get_child(1) is LookStyle.LookStepper:
+				return row.get_child(1) as LookStyle.LookStepper
 	return null
 
 ## Who `Run by` names, `""` with no control.

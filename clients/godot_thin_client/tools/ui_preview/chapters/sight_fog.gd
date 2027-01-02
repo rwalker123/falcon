@@ -192,8 +192,10 @@ func run(harness) -> void:
 	var got_patch := Job.party_lines(view)
 	var heading: Array = (h._hud._jobs.model()["quiet"] as Array).map(
 		func(q: Dictionary) -> String: return String(q["text"]))
-	h._assert_hud("…and the heading says how far and when the first load is in (%s)" % str(heading),
-		heading.has("%d hexes away, first load in %d turns" % [_far_hexes(), FAR_PATCH_FIRST_LOAD]))
+	var from := Job.from_of(h._hud._jobs.model(), "under")
+	h._assert_hud("…From says how far and the heading when the first load is in (%s; %s)" % [from, heading],
+		from.ends_with("%d hexes away" % _far_hexes())
+			and heading.has("first load in %d turns" % FAR_PATCH_FIRST_LOAD))
 	h._assert_hud("…and it states the party's distance and first load in one line — want %s, got %s"
 			% [want_patch, str(got_patch)],
 		not got_patch.is_empty() and got_patch[0] == want_patch)

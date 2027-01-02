@@ -470,6 +470,11 @@ const ABOUT_CHIPS := {"sight": ABOUT_SIGHT, "habitability": ABOUT_LAND_WORDS, "c
 	"tags": ABOUT_TAGS, "site": ABOUT_SITE}
 
 # ---- the small panel's pictures ------------------------------------------------
+const FROM := "From"
+const FREE := "%d free"
+## Where a band of unknown distance, and a tribe, stand in `From`'s order.
+const FROM_UNKNOWN_RANK := 100000
+const FROM_TRIBE_RANK := 200000
 const RUN_BY_ID := "run_by"
 const RUN_BY := "Run by"
 const RUN_BY_YOU := "You"
@@ -485,7 +490,7 @@ const WILL_GO := "will go"
 const CAME := "came"
 const OF_WANTED := "%d of %d"
 const TURN_WORD := "turn"
-const YIELD_TOO_FAR := "too far to carry"
+const YIELD_NONE_HOME := "%s gets home"
 
 # The parts row, in canvas px. Every picture stands on one line, `PART_FEET_LIFT` above the screen's foot.
 ## How tall each kind of picture stands; a person's own factor is `HudObjectVocab.height_factor`.
@@ -497,6 +502,10 @@ const PART_SCALES: Array[float] = [1.0, 104.0 / PART_ART_HEIGHT, 84.0 / PART_ART
 const PART_FEET_LIFT := 30.0
 const PARTS_TOP := V.CONTENT_TEXT_TOP + ScreenLayout.JOB_TEXT_HEIGHT - PART_FEET_LIFT - PART_ART_HEIGHT
 const PARTS_HEIGHT := 142.0
+## Where the row is too narrow for both spins side by side, `Take` stands over `From`, each one line with
+## its label beside it.
+const STACKED_TAKE_TOP := 24.0
+const STACKED_FROM_TOP := 72.0
 const PARTS_GAP := 36.0
 ## The parts stand this close before a picture shrinks or a part leaves.
 const PARTS_GAP_MIN := 20.0
@@ -560,7 +569,8 @@ const ABOUT_TURNS := "\\d+ turns?"
 const ABOUT_AND_TURNS := ", %s"
 const ABOUT_JOIN_DOT := " · "
 ## The words beside the crew: the count, its split and the most of it.
-const FRONT_CREW_WORDS := 170.0
+## The number and its words on page one; every line's pictures start after it.
+const GOT_SLOT := 260.0
 const FRONT_AT_MOST := "At most"
 const GOODS_ART := 40.0
 const FRONT_BESIDE := 22.0

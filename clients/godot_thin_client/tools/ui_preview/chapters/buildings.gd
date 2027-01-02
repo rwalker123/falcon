@@ -333,8 +333,9 @@ func _build_side() -> void:
 	await _press_thing(V.BUILD_ID)
 	h._assert_hud("three to build, a monument among them %s" % [_names()], _names() == [
 		PIT_NAME, HOUSE_NAME, MONUMENT_NAME])
-	h._assert_hud("the picked one says who builds and has a live Build (%s)" % [_detail().get("who", {}).get("under")],
-		String((_detail().get("who", {}) as Dictionary).get("word", "")) != ""
+	var from: Dictionary = _view().model().get("from", {})
+	h._assert_hud("the picked one says who builds and has a live Build (%s)" % [from.get("under")],
+		String(from.get("value", "")) != ""
 		and _go() != null and _go().text == J.BUILD and not _go().disabled)
 	await h._save("buildings_build_three")
 
@@ -378,7 +379,7 @@ func _refused() -> void:
 		cells.size() == 2 and not cells[0]["dim"] and cells[1]["dim"] and cells[1]["id"] == Fx.BELIEF_BRANCH)
 	await _press_cell(Fx.BELIEF_BRANCH)
 	h._assert_hud("picked, it says why, with no Who and a dim button (%s)" % [_detail().get("note")],
-		String(_detail().get("note", "")) != "" and not _detail().has("who") and _go() != null and _go().disabled
+		String(_detail().get("note", "")) != "" and (_view().model().get("from", {}) as Dictionary).is_empty() and _go() != null and _go().disabled
 		and _view().visible)
 	await h._save("buildings_build_refused")
 	await _press_cell(Fx.FOOD_BRANCH)
@@ -412,12 +413,12 @@ func _commands() -> void:
 		await _press_thing(V.BUILD_ID)
 		if tribe:
 			for turn in (h._hud._jobs._model.get("sections", []) as Array).size():
-				if String((_detail().get("who", {}) as Dictionary).get("word", "")) == Fx.TRIBE_NAME:
+				if String((_view().model().get("from", {}) as Dictionary).get("value", "")) == Fx.TRIBE_NAME:
 					break
-				h._hud._jobs.on_action((_detail().get("who", {}) as Dictionary).get("next", {}))
+				h._hud._jobs.on_action((_view().model().get("from", {}) as Dictionary).get("next", {}))
 				await h._settle()
 				await h._settle()
-		var builder := String((_detail().get("who", {}) as Dictionary).get("word", ""))
+		var builder := String((_view().model().get("from", {}) as Dictionary).get("value", ""))
 		var action: Dictionary = (_view().model().get("go", {}) as Dictionary).get("action", {})
 		_lines = []
 		if _go() != null:

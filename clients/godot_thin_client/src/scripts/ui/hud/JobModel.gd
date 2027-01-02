@@ -288,6 +288,54 @@ static func is_rung_loss(text: String) -> bool:
 	return false
 
 
+# ---- who goes -----------------------------------------------------------------
+
+## `From ‹ band ›` beside the button that starts a job: `{value, under, prev, next, open, widest, fold}`.
+## The bands closest first, ties by name, then the tribes; the arrows step through them and wrap.
+static func from_of(gathered: Dictionary) -> Dictionary:
+	var facts: Dictionary = gathered["facts"]
+	var chosen_entity := int((facts.get("band", {}) as Dictionary).get("entity", -1))
+	var rows: Array = []
+	if facts.has("who"):
+		rows = (facts["who"] as Array).duplicate()
+	else:
+		for row: Dictionary in gathered.get("bands", []):
+			rows.append(row.merged({"chosen": int(row["entity"]) == chosen_entity,
+				"action": action(J.OP_BAND, {"entity": row["entity"]})}))
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var first := _from_rank(a)
+		var second := _from_rank(b)
+		return String(a["name"]) < String(b["name"]) if first == second else first < second)
+	var at := -1
+	for index in rows.size():
+		if bool(rows[index]["chosen"]):
+			at = index
+	var value := String(facts.get("who_name", ""))
+	if value == "":
+		value = String(rows[at]["name"]) if at >= 0 else HudFormat.band_name(facts.get("band", {}))
+	var under := PackedStringArray()
+	if at >= 0:
+		under.append(J.FREE % int(rows[at]["idle"]))
+		var distance := int(rows[at].get("distance", -1))
+		if distance >= 0:
+			under.append(J.HERE if distance == 0 else J.FAR % distance_words(distance))
+	var several := rows.size() > 1
+	return {"value": value, "under": J.CLAUSE_JOIN.join(under),
+		"prev": rows[posmod(at - 1 if at >= 0 else -1, rows.size())]["action"] if several else {},
+		"next": rows[posmod(at + 1, rows.size())]["action"] if several else {},
+		"open": action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {},
+		"widest": rows.map(func(row: Dictionary) -> String: return String(row["name"])) + [value],
+		"fold": facts.get("fold", {})}
+
+
+## Bands by distance, one whose distance nobody knows after them, and tribes last.
+static func _from_rank(row: Dictionary) -> int:
+	if String((row["action"] as Dictionary).get(J.OP, "")) == J.OP_TRIBE:
+		return J.FROM_TRIBE_RANK
+	var distance := int(row.get("distance", -1))
+	return distance if distance >= 0 else J.FROM_UNKNOWN_RANK
+
+
 # ---- heading ------------------------------------------------------------------
 
 static func _quiet(gathered: Dictionary) -> Array:
@@ -295,7 +343,7 @@ static func _quiet(gathered: Dictionary) -> Array:
 	var band: Dictionary = f["band"]
 	var out: Array = [{"text": String(gathered["ground"]), "action": action(J.OP_BACK)}]
 	var several: bool = (gathered["bands"] as Array).size() > 1
-	out.append({"text": HudFormat.band_name(band),
+	out.append({"text": HudFormat.band_name(band), "from": true,
 		"action": action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {}})
 	out.append_array(far_quiet(gathered, {}))
 	if bool(f["chief_owned"]):
@@ -771,7 +819,7 @@ static func far_quiet(gathered: Dictionary, opens: Dictionary) -> Array:
 	if distance <= 0:
 		return []
 	var far := J.FAR % distance_words(distance)
-	var entry := {"text": far, "action": opens}
+	var entry := {"text": far, "action": opens, "from": true}
 	var view: Dictionary = f.get("party_view", {})
 	if String(view.get("state", "")) != ForecastQuery.STATE_READY:
 		return [entry]
@@ -787,6 +835,8 @@ static func far_quiet(gathered: Dictionary, opens: Dictionary) -> Array:
 	else:
 		why = J.TOO_FAR
 	entry["text"] = J.CLAUSE_JOIN.join(PackedStringArray([far, why]))
+	# What stays in the heading once `From` says the distance.
+	entry["from_why"] = why
 	entry["short"] = far
 	return [entry]
 

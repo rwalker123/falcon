@@ -389,7 +389,9 @@ func _new_far() -> void:
 	var band := _band(FAR_BAND_TILE, String(herd["id"]), false)
 	await _stand(band, herd)
 	await _open(herd)
-	h._assert_hud("a far herd's quiet words give the distance (%s)" % _quiet(), _quiet().contains("hexes away"))
+	var under := Job_readouts.from_of(_model(), "under")
+	h._assert_hud("a far herd's From gives the distance, said once (%s; %s)" % [under, _quiet()],
+		under.contains("hexes away") and not _quiet().contains("hexes away"))
 	var party := _section(Job.S_PARTY)
 	var said := ""
 	for line: Dictionary in party.get("lines", []):
@@ -662,7 +664,8 @@ func _band_picker() -> void:
 	if rows.size() < 2:
 		return
 	await _press(rows[1]["action"])
-	h._assert_hud("…picking the other makes it the job's band (%s)" % _quiet(), _quiet().begins_with("Brookfell"))
+	var from := Job_readouts.from_of(_model(), "value")
+	h._assert_hud("…picking the other makes it the job's band (%s)" % from, from == "Brookfell")
 	_lines = []
 	await _verb(Job.START)
 	var started := _sent()
@@ -823,8 +826,9 @@ func _numbers() -> void:
 	for line: Dictionary in _section(Job.S_PARTY).get("lines", []):
 		said += String(line["text"])
 	var away := JobModel.distance_of(h._hud._jobs._gathered, h._hud._jobs.facts()["band"])
-	h._assert_hud("The party's distance is the heading's (%s; %d)" % [said, away],
-		said.begins_with(JobModel.distance_words(away)) and _quiet().contains(JobModel.distance_words(away)))
+	h._assert_hud("The party's distance is From's (%s; %d)" % [said, away],
+		said.begins_with(JobModel.distance_words(away))
+		and Job_readouts.from_of(_model(), "under").contains(JobModel.distance_words(away)))
 
 	# A herd already worked states its row's own rates, the Work tab's.
 	band = _band(BAND_TILE, id, true, {"row": {"realized_yield": 7.74, "actual_yield": 7.74,

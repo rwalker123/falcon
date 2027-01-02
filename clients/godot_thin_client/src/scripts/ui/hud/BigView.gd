@@ -69,6 +69,7 @@ var _grid_pages := 1
 ## The foot: why the button is dim or what is wrong, and the one button.
 var _why: Label = null
 var _go: Button = null
+var _from: FromPart = null
 ## Section kind to its root, kept across snapshots.
 var _sections: Dictionary = {}
 
@@ -485,7 +486,20 @@ func _say_continued(start: float) -> float:
 
 ## The foot's height: the one button, or the line saying what is wrong.
 func _foot_height() -> float:
-	return J.FOOT_HEIGHT if _go.visible or _why.visible else 0.0
+	if not _go.visible and not _why.visible:
+		return 0.0
+	return J.FOOT_HEIGHT + (J.PAGER_HEIGHT if _foot_stacked() else 0.0)
+
+
+## Whether `From` and the button leave the pager and the reason no room on their line.
+func _foot_stacked() -> bool:
+	if not _from.visible:
+		return false
+	var need := _from.get_combined_minimum_size().x + J.FOOT_GO.x + J.ROW_GAP * 4 \
+		+ _pager.get_combined_minimum_size().x
+	if _why.visible:
+		need += J.GO_REASON_LEAST
+	return need > _scroll.size.x - J.SCROLL_GUTTER
 
 
 ## The rows under `stack` as `(top, bottom)` in the grid's px: everything that is not itself a stack or a
@@ -581,6 +595,7 @@ func _show_page() -> void:
 	var foot := _foot_height()
 	var width := _scroll.size.x - J.SCROLL_GUTTER
 	var foot_top := (_wanted if _wanted > 0.0 else size.y) - J.PAD_FOOT - maxf(foot, J.PAGER_HEIGHT)
+	var stacked := foot > 0.0 and _foot_stacked()
 	if foot > 0.0:
 		# The button stands on the bottom of the foot, clear of what is above it.
 		foot_top += foot - J.FOOT_GO.y
@@ -588,19 +603,30 @@ func _show_page() -> void:
 		_go.size = J.FOOT_GO
 		_go.position = Vector2(_scroll_x + width - J.FOOT_GO.x, foot_top)
 		var end_of := _go.position.x - J.ROW_GAP * 2 if _go.visible else _scroll_x + width
+		if _from.visible:
+			_from.size = _from.get_combined_minimum_size()
+			_from.position = Vector2(end_of - _from.size.x,
+				foot_top + floorf((J.FOOT_GO.y - _from.size.y) * 0.5))
+			end_of = _from.position.x - J.ROW_GAP * 2
+		# With no room on this line the reason and the pager stand on the one over it.
+		var why_top := foot_top
+		if stacked:
+			end_of = _scroll_x + width
+			why_top -= J.PAGER_HEIGHT
 		# The pager stands at the foot's start, and the reason keeps clear of it.
 		var from := _scroll_x + (_pager.get_combined_minimum_size().x + J.ROW_GAP * 2 if paged else 0.0)
 		var wide := minf(J.FOOT_REASON_WIDTH, end_of - from)
 		_why.custom_minimum_size.x = wide
-		_why.position = Vector2(end_of - wide, foot_top)
-		_why.size = Vector2(wide, J.FOOT_GO.y)
+		_why.position = Vector2(end_of - wide, why_top)
+		_why.size = Vector2(wide, J.PAGER_HEIGHT if stacked else J.FOOT_GO.y)
 	_pager.visible = paged
 	if not paged:
 		return
 	_previous.disabled = _page == 0
 	_next.disabled = _page == total - 1
 	_pager.alignment = BoxContainer.ALIGNMENT_BEGIN
-	_pager.position = Vector2(_scroll_x, foot_top + (maxf(foot, J.PAGER_HEIGHT) - J.PAGER_HEIGHT) * 0.5)
+	_pager.position = Vector2(_scroll_x, foot_top - J.PAGER_HEIGHT if stacked \
+		else foot_top + (maxf(foot, J.PAGER_HEIGHT) - J.PAGER_HEIGHT) * 0.5)
 	_pager.size = Vector2(0.0, J.PAGER_HEIGHT)
 
 
@@ -615,6 +641,10 @@ func _build_foot() -> void:
 	FormParts.dress_go(_go, J.FOOT_GO_FONT)
 	_go.pressed.connect(func() -> void: _press(_go))
 	add_child(_go)
+	_from = FromPart.new()
+	_from.visible = false
+	_from.reported.connect(func(action: Dictionary) -> void: action_requested.emit(action, _from))
+	add_child(_from)
 
 
 func _go_part() -> Dictionary:
@@ -628,6 +658,11 @@ func _go_part() -> Dictionary:
 func _set_foot() -> void:
 	var go := _go_part()
 	var enabled := bool(go.get("enabled", true))
+	var from := {}
+	for part: Dictionary in _model.get("parts", []):
+		if String(part["id"]) == JobParts.FROM:
+			from = part
+	_from.show_from(from)
 	_go.visible = not go.is_empty()
 	_go.text = String(go.get("word", ""))
 	_go.disabled = not enabled

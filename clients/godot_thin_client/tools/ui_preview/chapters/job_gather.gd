@@ -529,8 +529,8 @@ func _led_and_bands() -> void:
 	for row: Dictionary in who.get("rows", []):
 		if not bool(row["chosen"]):
 			await _press(row["action"])
-	h._assert_hud("…and picking one moves the job to it (%s)" % _quiet(),
-		_quiet().contains("Bram") and _verbs() == [Job.START])
+	var from := Job_readouts.from_of(_model(), "value")
+	h._assert_hud("…and picking one moves the job to it (%s)" % from, from == "Bram" and _verbs() == [Job.START])
 
 
 func _far() -> void:
@@ -539,7 +539,8 @@ func _far() -> void:
 		"walk_turns": 12, "hunters_on_the_road": 2, "first_load_turn": 6}
 	await _stand(_band(FAR_HEX, tile, false), tile)
 	await _open(tile)
-	h._assert_hud("past the band's reach the heading says how far (%s)" % _quiet(), _quiet().contains("hexes"))
+	var under := Job_readouts.from_of(_model(), "under")
+	h._assert_hud("past the band's reach From says how far (%s)" % under, under.contains("hexes"))
 	h._assert_hud("…the party has its own section", not _section(Job.S_PARTY).is_empty())
 	h._assert_hud("…the rate is headed Once running (%s)" % _section(Job.S_TURNS).get("title", ""),
 		String(_section(Job.S_TURNS).get("title", "")) == Job.ONCE_RUNNING)

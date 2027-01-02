@@ -23,9 +23,12 @@ const SPIN := "spin"
 const NEXT := "next"
 const WORDS := "words"
 const GO := "go"
+const FROM := "from"
+const TAKE := "take"
 const RUNG_PASTORAL := "pastoral"
 ## Which parts leave first where the row cannot hold them all.
-const DROP_ORDER: Array[String] = [NEXT, J.RUN_BY_ID, WORDS]
+## `From`, the take and the button never do.
+const DROP_ORDER: Array[String] = [NEXT, J.RUN_BY_ID, WORDS, YIELD]
 
 
 ## `draft` is true where a new job has been set to be started by the band's leader.
@@ -76,6 +79,8 @@ static func apply(model: Dictionary, gathered: Dictionary, type: String, land: D
 				at = index
 		parts.insert(at, next)
 	if not go.is_empty():
+		if type != TYPE_KIND:
+			_from(parts, model, gathered)
 		parts.append(go)
 	# The crew's hover says why nobody would go.
 	var why := String((gathered.get("reason", {}) as Dictionary).get("text", ""))
@@ -97,6 +102,20 @@ static func apply(model: Dictionary, gathered: Dictionary, type: String, land: D
 		heading.erase(entry)
 		heading.insert(0, entry)
 	model["panel_quiet"] = heading
+
+
+## `From` stands directly before the button, and the heading no longer says who goes or how far.
+static func _from(parts: Array, model: Dictionary, gathered: Dictionary) -> void:
+	var from := JobModel.from_of(gathered)
+	from.merge({PART: SPIN, "id": FROM, "label": J.FROM, "tooltip": ""})
+	parts.append(from)
+	var quiet: Array = []
+	for entry: Dictionary in model.get("quiet", []):
+		if not entry.has("from"):
+			quiet.append(entry)
+		elif entry.has("from_why"):
+			quiet.append({"text": entry["from_why"], "action": entry.get("action", {})})
+	model["quiet"] = quiet
 
 
 ## The band pick is headed by what the bands would do here.
@@ -420,7 +439,8 @@ static func _yield(gathered: Dictionary, type: String) -> Dictionary:
 		if type == TYPE_HERD:
 			out["art"] = HudObjectVocab.goods("meat")
 		out["figure"] = "0"
-		out["side"] = J.YIELD_TOO_FAR if none == J.NONE_HOME else none
+		out["side"] = J.YIELD_NONE_HOME % JobModel.account_word(account if account != "" \
+			else HudObjectVocab.FOOD_ACCOUNT) if none == J.NONE_HOME else none
 		out["grey"] = true
 		out["tooltip"] = none
 		return out
@@ -466,7 +486,7 @@ static func _take(floor_value: float, enabled: bool, tooltip: String) -> Diction
 		elif percent > at and percent < best_above:
 			best_above = percent
 			above = JobModel.action(J.OP_FLOOR, {"value": floor_of, "committed": true})
-	return {PART: SPIN, "id": "take", "label": J.TAKE_LABEL, "value": value, "widest": J.FLOOR_WORDS.values() + [J.LEAVES % 100],
+	return {PART: SPIN, "id": TAKE, "label": J.TAKE_LABEL, "value": value, "widest": J.FLOOR_WORDS.values() + [J.LEAVES % 100],
 		"prev": below if enabled else {}, "next": above if enabled else {}, "tooltip": tooltip}
 
 

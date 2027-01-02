@@ -95,6 +95,7 @@ func show_parts(parts: Array, width: float, key: Array = []) -> void:
 		if dropped.has(node.id):
 			continue
 		node.slots = _slots
+		_lay_line(node, _line_top(node.id) if _slots.keep("stacked", false) else -1.0)
 		node.visible = true
 		node.show_part(by_data[node.id], small, scale)
 		_slots.most(node.id, node.size.x)
@@ -115,17 +116,33 @@ func show_parts(parts: Array, width: float, key: Array = []) -> void:
 			node.visible = false
 	var at := 0.0
 	var keys: Array[Control] = []
+	var stacked: bool = _slots.keep("stacked", false)
 	_shown = []
 	for id: String in order:
 		var node := self.part(id)
 		if node != null:
-			node.position = Vector2(at, 0.0)
+			node.position = Vector2(at, _line_top(id) if stacked else 0.0)
+			node.position.y = maxf(node.position.y, 0.0)
 			_shown.append(id)
 			keys.append_array(node.keys())
-		at += _slots.at(id) + gap
+		if not (stacked and id == _take_id(order)):
+			at += (maxf(_slots.at(id), _slots.at(_take_id(order))) if stacked and id == JobParts.FROM
+				else _slots.at(id)) + gap
 	if go != null and go.visible:
 		go.position = Vector2(width - go.size.x, 0.0)
-		(go as Go).place_reason(go.position.x - maxf(at - gap, 0.0))
+		var free := go.position.x - maxf(at - gap, 0.0)
+		# `From` stands against the button, so the button's reason goes over it.
+		var from := self.part(JobParts.FROM)
+		if from != null:
+			var column := _slots.at(JobParts.FROM)
+			var take := self.part(_take_id(order)) if stacked else null
+			if take != null:
+				column = maxf(column, _slots.at(take.id))
+			from.position.x = maxf(from.position.x, go.position.x - gap - column)
+			if take != null:
+				take.position.x = from.position.x
+			free = 0.0
+		(go as Go).place_reason(free)
 		_shown.append(go.id)
 		keys.append_array(go.keys())
 	var said := PackedStringArray()
@@ -148,30 +165,66 @@ func _decide(made: Array[Part], by_data: Dictionary, small: bool, width: float) 
 	var droppables: Array[String] = [""]
 	droppables.append_array(JobParts.DROP_ORDER)
 	var at_scale: float = J.PART_SCALES[0]
+	var fits := false
 	for droppable: String in droppables:
 		for index in range(fitting.size() - 1, -1, -1):
 			var id: String = fitting[index].id
 			if droppable != "" and (id == droppable or id.begins_with("%s:" % droppable)):
 				dropped.append(id)
 				fitting.remove_at(index)
-		var fits := false
 		for scale: float in J.PART_SCALES:
 			at_scale = scale
 			for node in fitting:
 				node.slots = HeldSlots.new()
+				_lay_line(node, -1.0)
 				node.show_part(by_data[node.id], small, scale)
 			fits = _width_of(fitting, J.PARTS_GAP_MIN) <= width
 			if fits:
 				break
 		if fits:
 			break
+	var order: Array = fitting.map(func(node: Part) -> String: return node.id)
+	var take := _take_id(order)
+	var stacked := not fits and take != "" and order.has(JobParts.FROM)
+	var total := _width_of(fitting, 0.0)
 	var between := maxi(fitting.size() - 1, 1)
+	if stacked:
+		var widths := {}
+		for node in fitting:
+			if node.id == take or node.id == JobParts.FROM:
+				_lay_line(node, _line_top(node.id))
+				node.slots = HeldSlots.new()
+				node.show_part(by_data[node.id], small, at_scale)
+			widths[node.id] = node.size.x
+		total = 0.0
+		for id: String in widths:
+			total += widths[id]
+		total -= minf(widths[take], widths[JobParts.FROM])
+		between = maxi(between - 1, 1)
+	_slots.keep("stacked", stacked)
 	_slots.keep("scale", at_scale)
 	_slots.keep("dropped", dropped)
-	_slots.keep("gap", clampf((width - _width_of(fitting, 0.0)) / between, J.PARTS_GAP_MIN, J.PARTS_GAP))
+	_slots.keep("gap", clampf((width - total) / between, J.PARTS_GAP_MIN, J.PARTS_GAP))
 	_slots.keep("order", fitting.filter(func(node: Part) -> bool: return node.id != JobParts.GO).map(
 		func(node: Part) -> String: return node.id))
 	_go_id = ""
+
+
+## `JobParts.TAKE` where `ids` has it, else `""`.
+static func _take_id(ids: Array) -> String:
+	return JobParts.TAKE if ids.has(JobParts.TAKE) else ""
+
+
+## The line a spin stands on where the two are stacked, -1 for every other part.
+static func _line_top(id: String) -> float:
+	if id == JobParts.FROM:
+		return J.STACKED_FROM_TOP
+	return J.STACKED_TAKE_TOP if id == JobParts.TAKE else -1.0
+
+
+static func _lay_line(node: Part, top: float) -> void:
+	if node is Spin:
+		(node as Spin).line_top = top
 
 
 static func _width_of(made: Array[Part], gap: float) -> float:
@@ -429,7 +482,7 @@ class Yield:
 		picture.missing = bool(data.get("grey", false))
 		picture.position = Vector2(room - art_width, J.PART_ART_HEIGHT - tall)
 		picture.show_art(art, Vector2(art_width, tall))
-		var words := _held("words", maxf(maxf(figure, side), warn), [J.NOTHING_YET, J.YIELD_TOO_FAR],
+		var words := _held("words", maxf(maxf(figure, side), warn), [J.NOTHING_YET, J.YIELD_NONE_HOME % HudObjectVocab.FOOD_ACCOUNT],
 			LookStyle.text_font(), J.PART_WORD_SIZE)
 		words = _held("words", words, [J.YIELD_FIGURE_WIDEST], LookStyle.strong_font(), J.PART_FIGURE_SIZE)
 		_fit(Vector2(x + words, J.PARTS_HEIGHT))
@@ -444,6 +497,9 @@ class Spin:
 	var value_label: Label = null
 	var _title: Label = null
 	var _open: Button = null
+	var _under: Label = null
+	## Where the part is one line with its label beside it, that line's top; -1 with the label above.
+	var line_top := -1.0
 
 	func _init() -> void:
 		super()
@@ -482,7 +538,13 @@ class Spin:
 		var wide := _held("value", JobRow._wide(value, LookStyle.strong_font(), J.SPIN_VALUE_SIZE),
 			data.get("widest", []), LookStyle.strong_font(), J.SPIN_VALUE_SIZE) + V.PICK_AIR
 		var hit := LookStyle.STEPPER_HIT
+		var inline := line_top >= 0.0
+		var row_top := 0.0 if inline else J.SPIN_ROW_TOP
 		var title := _put(_title, String(data["label"]), 0.0, J.SPIN_LABEL_TOP)
+		var lead := 0.0
+		if inline:
+			_title.position.y = (hit.y - _title.get_minimum_size().y) * 0.5
+			lead = title + J.PART_BESIDE_GAP
 		# The `‹` glyph's own left edge stands under the label's, its press reaching a little further.
 		var inset := maxf((hit.x - JobRow._wide(String(glyphs[0]), LookStyle.text_font(),
 			LookStyle.STEPPER_GLYPH_SIZE)) * 0.5, 0.0)
@@ -496,12 +558,12 @@ class Spin:
 			arrow.accessibility_name = "%s %s, %s" % [data["label"], value, "previous" if index == 0 else "next"]
 			arrow.size = hit
 			index += 1
-		var left: float = hit.x - inset if steps else 0.0
-		lower.position = Vector2(-inset, J.SPIN_ROW_TOP)
+		var left: float = lead + (hit.x - inset if steps else 0.0)
+		lower.position = Vector2(lead - inset, row_top)
 		value_label.text = value
 		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if steps else HORIZONTAL_ALIGNMENT_LEFT
 		value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		value_label.position = Vector2(left, J.SPIN_ROW_TOP)
+		value_label.position = Vector2(left, row_top)
 		value_label.size = Vector2(wide, hit.y)
 		var opens := not (data.get("open", {}) as Dictionary).is_empty()
 		_open.visible = opens
@@ -509,9 +571,19 @@ class Spin:
 		_open.position = value_label.position
 		_open.size = value_label.size
 		_open.accessibility_name = "%s %s" % [data["label"], value]
-		raise.position = Vector2(left + wide, J.SPIN_ROW_TOP)
-		var total := _held("all", maxf(left + wide + (hit.x if steps else 0.0), title))
-		_fit(Vector2(total, J.PARTS_HEIGHT))
+		raise.position = Vector2(left + wide, row_top)
+		var under := String(data.get("under", ""))
+		if _under == null and under != "":
+			_under = _label(J.PART_WARN_SIZE, LookStyle.Tone.QUIET)
+		var second := 0.0
+		if _under != null:
+			second = _held("under", lead + _put(_under, under, lead, row_top + hit.y))
+		var total := _held("all", maxf(maxf(left + wide + (hit.x if steps else 0.0), title), second))
+		var tall := J.PARTS_HEIGHT
+		if inline:
+			# Only its own line, so neither spin lies over the other's arrows.
+			tall = hit.y + (_under.get_minimum_size().y if _under != null and under != "" else 0.0)
+		_fit(Vector2(total, tall))
 
 
 class Next:

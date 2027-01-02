@@ -40,7 +40,7 @@ static func panel(both: Dictionary, side: String, pick: String, gathered: Dictio
 	var offered: Array = [J.SIDE_STANDING, J.SIDE_BUILD].filter(
 		func(id: String) -> bool: return not (both[id] as Array).is_empty())
 	var out := {"title": title, "ground": ground, "side": side, "sides": offered if offered.size() > 1 else [],
-		"cells": cells, "pick": pick, "detail": {}, "go": {}}
+		"cells": cells, "pick": pick, "detail": {}, "go": {}, "from": {}}
 	var entry := entry_of(entries, pick)
 	if entry.is_empty():
 		return out
@@ -119,24 +119,8 @@ static func _build(out: Dictionary, entry: Dictionary, gathered: Dictionary, mod
 		"materials": materials, "tooltip": String(needs.get("tooltip", "")),
 		# The pictures say what it takes; a warning is still said in words.
 		"note": String(needs.get("note", "")) if danger or materials.is_empty() else "", "note_danger": danger}
-	var who: Array = facts["who"]
-	var at := -1
-	for index in who.size():
-		if bool(who[index]["chosen"]):
-			at = index
-	var row: Dictionary = who[at] if at >= 0 else {}
-	var under: Array[String] = []
-	if not row.is_empty():
-		under.append(J.IDLE_COUNT % int(row["idle"]))
-		var distance := int(row.get("distance", -1))
-		if distance >= 0:
-			under.append(J.HERE if distance == 0 else JobModel.distance_words(distance))
-	var spinner := {"word": String(facts["who_name"]), "under": J.ABOUT_JOIN_DOT.join(PackedStringArray(under)),
-		"previous": {}, "next": {}, "fold": facts["fold"]}
-	if who.size() > 1:
-		spinner["previous"] = who[posmod(at - 1 if at >= 0 else -1, who.size())]["action"]
-		spinner["next"] = who[posmod(at + 1, who.size())]["action"]
-	detail["who"] = spinner
+	# Who goes stands beside the button, as in every job.
+	var from := JobModel.from_of(gathered)
 	var verbs: Array = model.get("verbs", [])
 	if bool(facts.get("sent", false)):
 		for word: Dictionary in model.get("quiet", []).slice(1):
@@ -144,6 +128,7 @@ static func _build(out: Dictionary, entry: Dictionary, gathered: Dictionary, mod
 	elif not verbs.is_empty():
 		var go: Dictionary = verbs[0]
 		var enabled := bool(go.get("enabled", true))
+		out["from"] = from
 		out["go"] = {"word": go["word"], "enabled": enabled, "action": go["action"],
 			"reason": go.get("reason", ""), "said": "" if enabled else String(needs.get("note", ""))}
 		if not enabled:
