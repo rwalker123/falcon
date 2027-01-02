@@ -7423,7 +7423,8 @@ func form_state() -> Dictionary:
     if band.is_empty():
         return {}
     var idle := _band_labor.orderable_hands(band)
-    var state := {"from": HudFormat.band_name(band), "idle": idle, "no_hands": "" if idle > 0
+    var state := {"from": HudFormat.band_name(band), "idle": idle,
+        "free": _band_labor.people_idle(band), "no_hands": "" if idle > 0
         else HudFormVocab.NO_HANDS}
     match _compose.verb_mission():
         HudComposeVocab.COMPOSE_MISSION_SPLIT:

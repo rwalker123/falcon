@@ -60,3 +60,16 @@ static func _add_reason(amount: float, held: float, ceiling: float, epsilon: flo
 	if amount >= held - epsilon:
 		return HudComposeVocab.TRADE_CARGO_ALL_LOADED_REASON
 	return HudComposeVocab.TRADE_PACK_FULL_REASON
+
+
+## Under a party's count: how many can be ordered out, and how many of those sent come off their work.
+static func can_go_words(workers: int, state: Dictionary) -> String:
+	var words := HudFormVocab.OF_CAN_GO % int(state["idle"])
+	var taken := taken_words(workers, state)
+	return words if taken == "" else words + "\n" + taken
+
+
+## `takes 3 from work` where the party is bigger than the free hands, else `""`.
+static func taken_words(workers: int, state: Dictionary) -> String:
+	var past := workers - int(state.get("free", state.get("idle", workers)))
+	return HudFormVocab.TAKES_FROM_WORK % past if past > 0 else ""

@@ -44,7 +44,7 @@ static func _verbs(f: Dictionary) -> Array:
 		return []
 	var stands := int(f["release_rows"])
 	return [{"word": J.CREW_ALL_YOURSELF, "tooltip": HudOrdersVocab.CREW_ALL_TIP_FORMAT % [
-		HudOrdersVocab.possessive(band), stands, kind_id,
+		HudOrdersVocab.possessive_lower(band), stands, kind_id,
 		HudOrdersVocab.STAND_SINGULAR if stands == 1 else HudOrdersVocab.STAND_PLURAL],
 		"action": JobModel.action(J.OP_RELEASE)}]
 

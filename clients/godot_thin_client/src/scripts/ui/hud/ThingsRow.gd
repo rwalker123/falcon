@@ -273,7 +273,7 @@ class Thing:
 			pressed_thing.emit(action, self)
 
 	func is_looked_at() -> bool:
-		return _hovered or has_focus()
+		return _hovered or has_focus(true)
 
 	func set_lit(on: bool) -> void:
 		picture.set_lit(on)

@@ -339,14 +339,25 @@ static func raising_rung(improvement: Dictionary, catalog: Array) -> String:
 		return _rung_after(catalog, String(improvement.get("branch", "")), current)
 	return "" if destination == current else destination
 
+## Whether nothing of `improvement`'s branch stands here yet: its first build is queued.
+static func is_unbuilt(improvement: Dictionary, catalog: Array) -> bool:
+	if raising_rung(improvement, catalog) == "":
+		return false
+	var current := _bare_rung(String(improvement.get("current_rung", "")))
+	var floor_entry := HudDepositVocab.branch_floor_entry(HudTileVocab.tile_ladder(catalog),
+		String(improvement.get("branch", "")))
+	return current == "" or (HudDepositVocab.catalog_verb(floor_entry) == HudDepositVocab.RUNG_CATALOG_NONE
+		and current == _bare_rung(HudDepositVocab.catalog_rung_key(floor_entry)))
+
 ## The bare key of the rung of `branch` that follows `current` in `catalog`, `""` where it has none.
 static func _rung_after(catalog: Array, branch: String, current: String) -> String:
+	# Ground that names no rung stands at its branch's first.
 	var found := false
 	for entry: Dictionary in HudDepositVocab.branch_ladder(HudTileVocab.tile_ladder(catalog), branch):
 		var rung := _bare_rung(HudDepositVocab.catalog_rung_key(entry))
 		if found:
 			return rung
-		found = rung == current
+		found = rung == current or (current == "" and HudDepositVocab.catalog_verb(entry) == HudDepositVocab.RUNG_CATALOG_NONE)
 	return ""
 
 ## The rung whose picture a tile improvement wears: the one being raised (drawn dimmed), else the one standing.

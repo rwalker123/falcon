@@ -12,7 +12,7 @@ const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 
-const EXPECTED_CHECKPOINTS := 72
+const EXPECTED_CHECKPOINTS := 78
 ## The longest name a band is given.
 const LONG_BAND := "Shepherd's Fold"
 const CANVASES: Array[Vector2i] = [Vector2i(1280, 800), Vector2i(1920, 1080), Vector2i(3840, 1050)]
@@ -62,6 +62,7 @@ func run(harness) -> void:
 	await _many_choices()
 	await _refused()
 	await _what_stands()
+	await _first_store()
 	await _commands()
 	await _closing()
 	await _sizes()
@@ -443,6 +444,27 @@ func _what_stands() -> void:
 	said = str(h._hud._jobs.model())
 	h._assert_hud("…and its job says so, with its share built", h._hud._jobs.model().get("title") == "Granary"
 		and said.contains("87%"))
+
+
+## The first build of a store: it is that store being built, with nothing above it offered and nothing counted.
+func _first_store() -> void:
+	var food := "store:%s" % Fx.FOOD_BRANCH
+	for current: String in ["%s:unstored" % Fx.FOOD_BRANCH, ""]:
+		await _stand([_pit({"is_queued": true, "current_rung": current, "build_destination_rung": "",
+			"build_fraction": 0.0, "builders_staffed": 3})], 0, false, Fx.SACRED_BELIEF + 1.0, true)
+		await _press_thing(V.BUILD_ID)
+		await _press_side(J.SIDE_STANDING)
+		await _press_cell(Fx.FOOD_BRANCH)
+		var model: Dictionary = _view()._model
+		var detail: Dictionary = model.get("detail", {})
+		h._assert_hud("a store first being built is that store (%s, %s)" % [detail.get("name"), detail.get("note")],
+			detail.get("name") == "Storage pit" and String(detail.get("note", "")).begins_with("being built")
+			and (detail.get("stop", {}) as Dictionary).get("word") == J.STOP_BUILDING)
+		h._assert_hud("…with no Improve and no rung above it (%s)" % [model.get("go")],
+			(model.get("go", {}) as Dictionary).is_empty() and not detail.has("next"))
+		h._assert_hud("…and the title counts only what stands (%s)" % model.get("title"),
+			model.get("title") == J.N_BUILDINGS % 0)
+	await h._save("buildings_first_store")
 
 
 func _painting() -> String:

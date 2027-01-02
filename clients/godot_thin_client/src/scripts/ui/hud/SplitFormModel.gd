@@ -18,6 +18,9 @@ static func build(state: Dictionary) -> Dictionary:
 	var people := int(state["goes_people"])
 	var goes := (F.SPLIT_GOES_ONE if workers == 1 else F.SPLIT_GOES) \
 		% (F.ONE_PERSON if people == 1 else F.PEOPLE_COUNT % people)
+	var taken := BandFormGoods.taken_words(workers, state)
+	if taken != "":
+		goes += "\n" + taken
 	return {"mission": HudComposeVocab.COMPOSE_MISSION_SPLIT, "title": F.TITLE_SPLIT,
 		"quiet": F.FROM % String(state["from"]), "blocks": [
 			{"kind": "stays", "side": 0, "art": _place(String(state["stage"])), "count": int(state["stays_people"]),

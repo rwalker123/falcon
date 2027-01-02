@@ -12,7 +12,7 @@ static func build(state: Dictionary) -> Dictionary:
 	var strangers := String(state["strangers"])
 	var blocks: Array = [
 		{"kind": "party", "side": 0, "art": HudObjectVocab.PERSON_SCOUT, "art_tall": F.SCOUT_ART_HEIGHT,
-			"count": workers, "min": HudConst.WORKER_STEP, "max": idle, "words": F.OF_IDLE % idle, "tooltip": ""},
+			"count": workers, "min": HudConst.WORKER_STEP, "max": idle, "words": BandFormGoods.can_go_words(workers, state), "tooltip": ""},
 	]
 	var kit: Dictionary = state.get("kit", {})
 	if not kit.is_empty():

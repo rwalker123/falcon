@@ -6,7 +6,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 115
+const EXPECTED_CHECKPOINTS := 118
 ## The widths a row is narrowed through until it leaves a part out.
 const WIDEST_ROW := 1200
 const NARROWEST_ROW := 300
@@ -41,6 +41,11 @@ var h
 const BAND_ENTITY := 931
 const BAND_TILE := Vector2i(66, 10)
 const FAR_BAND_TILE := Vector2i(66, 22)
+## The words' width of the row in the 1280 window, and a name as long as a band's gets.
+const SMALL_ROW := 796.0
+## Narrower still: with no room for the take, the name would be the next thing cut.
+const NARROWER_ROW := 720.0
+const LONG_BAND_NAME := "Shepherd's Fold"
 const APRON := 2
 const IDLE := 9
 const NOTHING_HOME_HERD := "game_deer_31"
@@ -382,12 +387,15 @@ func _brings_nothing_home() -> void:
 	var under := Job_readouts.from_of(_model(), "under")
 	h._assert_hud("…`From` says whose hands it takes, not `0 free` (%s)" % under,
 		under.contains("takes 3 from ") and not under.contains("0 free"))
+	h._assert_hud("…how far stands ahead of it, so it is not read as where that work is (%s)" % under,
+		under.find("hexes away") >= 0 and under.find("hexes away") < under.find("takes 3"))
 	var said := _quiet() + _notes()
 	for line: Dictionary in _section(Job.S_PARTY).get("lines", []):
 		said += String(line["text"])
 	h._assert_hud("…and no first load is promised (%s)" % said, not said.contains("first load"))
 	await h._save("job_hunt_nothing_home")
 	_late_nothing_is_said()
+	await _narrow_row()
 	ForecastFx.staffing_preview_canned = kept
 
 
@@ -412,6 +420,38 @@ func _late_nothing_is_said() -> void:
 	row.show_parts(waiting, width, ["another"])
 	row.show_parts(held, width, ["another"])
 	h._assert_hud("…and on the next thing picked too", row.part(JobParts.YIELD) != null)
+	row.queue_free()
+
+
+## At the small window's row: the band's name stays whole, and the take's figure is there with the people
+## pictured or not, as the running job has it.
+func _narrow_row() -> void:
+	var parts: Array = (_model().get("parts", []) as Array).duplicate(true)
+	for part: Dictionary in parts:
+		if String(part["id"]) == JobParts.FROM:
+			part["value"] = LONG_BAND_NAME
+			part["widest"] = [LONG_BAND_NAME, "Ashfell"]
+			part["under"] = "120 free, 9 hexes away"
+		if String(part["id"]) == JobParts.YIELD:
+			part.erase(JobParts.HELD)
+			part["figure"] = "0.13"
+	var row: JobRow = null
+	for width: float in [NARROWER_ROW, SMALL_ROW]:
+		if row != null:
+			row.queue_free()
+		row = JobRow.new()
+		h.add_child(row)
+		row.show_parts(parts.duplicate(true), width, ["narrow %d" % int(width)])
+		await h._settle()
+		var from := row.part(JobParts.FROM)
+		var words: Array[String] = []
+		if from != null:
+			for child: Node in from.get_children():
+				if child is Label and (child as Label).visible:
+					words.append((child as Label).text)
+		h._assert_hud("a row %d wide says the band's name whole %s" % [int(width), words], words.has(LONG_BAND_NAME))
+	h._assert_hud("…and keeps the take, giving up pictures first (%s)" % [row.shown_parts()],
+		row.part(JobParts.YIELD) != null)
 	row.queue_free()
 
 

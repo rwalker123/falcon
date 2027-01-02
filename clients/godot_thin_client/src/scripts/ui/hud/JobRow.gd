@@ -196,15 +196,19 @@ func show_parts(parts: Array, width: float, key: Array = []) -> void:
 
 ## The scale, which parts are drawn, their order and the gap between them, from the widest each can say.
 ## Before a part leaves, `From` is tried stacked under another spin; before the take's figure leaves, the
-## band's name is tried cut short.
+## pictures are given up, then the band's name is said smaller.
 func _decide(made: Array[Part], by_data: Dictionary, small: bool, width: float) -> void:
 	var fitting: Array[Part] = made.duplicate()
 	var dropped: Array = []
 	var droppables: Array[String] = [""]
 	droppables.append_array(JobParts.DROP_ORDER)
 	var layout := {}
+	var bare: Array = []
 	for droppable: String in droppables:
 		if droppable == JobParts.YIELD:
+			layout = _without_pictures(fitting, by_data, bare, _best(fitting, by_data, small, width), small, width)
+			if bool(layout["fits"]):
+				break
 			var cut := _trimmed(_best(fitting, by_data, small, width), by_data, small, width)
 			if bool(cut["fits"]):
 				layout = cut
@@ -221,18 +225,10 @@ func _decide(made: Array[Part], by_data: Dictionary, small: bool, width: float) 
 	# Still too wide: the band's name gives up what is missing, so both arrows and the button show.
 	if not bool(layout["fits"]):
 		layout = _trimmed(layout, by_data, small, width)
-	# Held parts alone too wide: they give up their pictures, the people first, and their figures and words stay.
-	var bare: Array = []
-	for step: Array in BARE_STEPS:
-		if bool(layout["fits"]):
-			break
-		for id: String in step:
-			if by_data.has(id):
-				by_data[id] = (by_data[id] as Dictionary).merged({"bare": true}, true)
-				bare.append(id)
-		layout = _best(fitting, by_data, small, width)
-		if not bool(layout["fits"]):
-			layout = _trimmed(layout, by_data, small, width)
+	# Held parts alone too wide: they give up their pictures, and their figures and words stay.
+	layout = _without_pictures(fitting, by_data, bare, layout, small, width)
+	if not bool(layout["fits"]):
+		layout = _trimmed(layout, by_data, small, width)
 	_slots.keep("bare", bare)
 	# The parts are left measured as the chosen layout.
 	var stacked: bool = layout["stacked"]
@@ -251,6 +247,21 @@ func _decide(made: Array[Part], by_data: Dictionary, small: bool, width: float) 
 		order.insert(order.find(JobParts.FROM), layout["over"])
 	_slots.keep("order", order)
 	_go_id = ""
+
+
+## `layout` again with the pictures of `BARE_STEPS` given up, a step at a time, until `fitting` fits. The parts
+## that gave theirs up are added to `bare` and marked in `by_data`.
+func _without_pictures(fitting: Array[Part], by_data: Dictionary, bare: Array, layout: Dictionary, small: bool,
+		width: float) -> Dictionary:
+	for step: Array in BARE_STEPS:
+		if bool(layout["fits"]):
+			break
+		for id: String in step:
+			if by_data.has(id) and not bare.has(id):
+				by_data[id] = (by_data[id] as Dictionary).merged({"bare": true}, true)
+				bare.append(id)
+		layout = _best(fitting, by_data, small, width)
+	return layout
 
 
 ## The widest-pictured layout of `fitting` that holds them all: side by side, else `From` stacked; the
@@ -663,12 +674,19 @@ class Spin:
 		var inline := line_top >= 0.0
 		var cap: float = data.get("cap", 0.0)
 		var full := value
+		var size_px := J.SPIN_VALUE_SIZE
 		if cap > 0.0:
 			# What is left for the name once the label and both arrows have theirs.
 			var room := cap - (2.0 * hit.x if steps else 0.0) - (JobRow._wide(String(data["label"]),
 				LookStyle.text_font(), J.PART_LABEL_SIZE) + J.PART_BESIDE_GAP if inline else 0.0)
+			# A name is said whole: smaller before it is ever cut.
+			if wide > room:
+				size_px = LookStyle.NAME_SIZE
+				wide = 0.0
+				for word: Variant in [value] + (data.get("widest", []) as Array):
+					wide = maxf(wide, JobRow._wide(String(word), LookStyle.strong_font(), size_px) + V.PICK_AIR)
 			wide = minf(wide, maxf(room, J.NAME_LEAST_WIDTH))
-			while value.length() > 1 and JobRow._wide(value, LookStyle.strong_font(), J.SPIN_VALUE_SIZE) > wide:
+			while value.length() > 1 and JobRow._wide(value, LookStyle.strong_font(), size_px) > wide:
 				value = value.trim_suffix(J.TRIMMED).left(-1).strip_edges(false) + J.TRIMMED
 			if value != full:
 				data = data.merged({"tooltip": full}, true)
@@ -697,6 +715,7 @@ class Spin:
 			_bind_count(count)
 		var left: float = lead + (hit.x - inset if steps else 0.0)
 		lower.position = Vector2(lead - inset, row_top)
+		value_label.add_theme_font_size_override("font_size", size_px)
 		value_label.text = value
 		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if steps else HORIZONTAL_ALIGNMENT_LEFT
 		value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

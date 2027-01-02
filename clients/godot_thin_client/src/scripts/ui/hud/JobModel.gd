@@ -330,10 +330,13 @@ static func from_of(gathered: Dictionary) -> Dictionary:
 	var under := PackedStringArray()
 	if at >= 0:
 		var taken := String((gathered.get("preview", {}) as Dictionary).get("short", ""))
-		under.append(taken if taken != "" and int(rows[at]["idle"]) <= 0 else J.FREE % int(rows[at]["idle"]))
+		var takes := taken != "" and int(rows[at]["idle"]) <= 0
+		under.append(taken if takes else J.FREE % int(rows[at]["idle"]))
 		var distance := int(rows[at].get("distance", -1))
 		if distance >= 0:
-			under.append(J.HERE if distance == 0 else J.FAR % distance_words(distance))
+			var far := J.HERE if distance == 0 else J.FAR % distance_words(distance)
+			# How far stands ahead of what is taken: after it, it reads as where the work is.
+			under.insert(0 if takes else under.size(), far)
 	var several := rows.size() > 1
 	return {"value": value, "under": J.CLAUSE_JOIN.join(under),
 		"prev": rows[posmod(at - 1 if at >= 0 else -1, rows.size())]["action"] if several else {},

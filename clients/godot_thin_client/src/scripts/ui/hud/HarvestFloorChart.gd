@@ -210,7 +210,7 @@ func _draw() -> void:
 	var backing := HudStyle.PANEL_SOLID
 	backing.a = PLOT_BACKING_ALPHA
 	draw_rect(plot, backing)
-	if has_focus():
+	if has_focus(true):
 		var ring := HudStyle.SIGNAL
 		ring.a = FOCUS_RING_ALPHA
 		draw_rect(plot, ring, false, FOCUS_RING_WIDTH)

@@ -7,7 +7,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
 const Job_readouts := preload("res://tools/ui_preview/job_readouts.gd")
-const EXPECTED_CHECKPOINTS := 179
+const EXPECTED_CHECKPOINTS := 185
 
 const TradeCh := preload("res://tools/ui_preview/chapters/trade.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
@@ -82,6 +82,7 @@ func run(harness) -> void:
 	await _strangers_words()
 	await _holds()
 	await _keys()
+	await _words_and_focus()
 	await _picks()
 	await _pick_across_snapshots()
 	await _pick_over_stage()
@@ -385,6 +386,56 @@ func _pick_across_snapshots() -> void:
 	await _close()
 	h._hud.send_expedition_requested.disconnect(hear)
 	h._hud.send_trade_expedition_requested.disconnect(hear_trade)
+
+
+## A party past the free hands says what it takes, a kit short of one is said in plain ink, and focus
+## handed over after a press of the mouse is held without being drawn.
+func _words_and_focus() -> void:
+	var state := {"workers": 20, "idle": 66, "free": 12, "from": "Rushford", "strangers": "keep", "no_hands": ""}
+	var words := String(ScoutFormModel.build(state)["blocks"][0]["words"])
+	h._assert_hud("a party past the free hands says who can go and what it takes (%s)" % words,
+		words == "go, of 66 who can go\ntakes 8 from other work")
+	state["workers"] = 5
+	words = String(ScoutFormModel.build(state)["blocks"][0]["words"])
+	h._assert_hud("…and one within them takes nothing (%s)" % words, words == "go, of 66 who can go")
+	var split := String(SplitFormModel.build({"workers": 20, "pool": 66, "free": 12, "blocked": "",
+		"from": "Rushford", "stage": "", "stays_people": 9, "goes_people": 30, "tooltip": ""})["blocks"][1]["words"])
+	h._assert_hud("…a split says the same (%s)" % split, split.ends_with("\ntakes 8 from other work"))
+	await _open("scout")
+	var view: BandFormView = _forms().view
+	var model := view._model.duplicate(true)
+	for block: Dictionary in model["blocks"]:
+		var kit: Dictionary = block.get("with", block)
+		if String(kit["kind"]) == "kit":
+			kit["short"] = "0 of 1 ready"
+	view.show_model(model, view._room)
+	await h._settle()
+	var short: Array = _forms().view.find_children("*", "Label", true, false).filter(
+		func(label: Node) -> bool: return label.has_meta(KitRoster.KIT_HINT_META) and (label as Label).visible)
+	h._assert_hud("a kit one short is not said in danger ink (%d)" % short.size(), not short.is_empty()
+		and (short[0] as Label).get_theme_color("font_color") != LookStyle.DANGER)
+	await _close()
+	await _press_mouse()
+	await _open("trade")
+	var held := _focused()
+	h._assert_hud("after a press of the mouse the focus is not drawn (%s)" % (held.name if held != null else &""),
+		held != null and not held.has_focus(true))
+	await _close()
+	await _key(KEY_SHIFT)
+	await _open("trade")
+	held = _focused()
+	h._assert_hud("…and after a key it is", held != null and held.has_focus(true))
+	await _close()
+
+
+## A press and release of the mouse on nothing.
+func _press_mouse() -> void:
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_RIGHT
+		click.pressed = down
+		h.get_viewport().push_input(click)
+	await h._settle()
 
 
 func _go() -> void:

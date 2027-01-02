@@ -565,8 +565,12 @@ func _set_heading(width: float, stacked: bool = false) -> void:
 			used += wide + V.QUIET_GAP
 			parts.append(part)
 			continue
-		if used + wide > width:
-			break
+		var danger: bool = part["tone"] == LookStyle.Tone.DANGER
+		if danger:
+			held -= _heading_width({"text": quiet["text"], "big": false}) + V.HEADING_GAP
+		# A danger word is never left off, and the others keep clear of the room it will need.
+		elif used + wide + held > width:
+			continue
 		if listed > 0 and (String(_model.get(V.LAYOUT, "")) != V.LAYOUT_THINGS or bool(_model.get(V.JOINED, false))):
 			var before: Dictionary = parts.back()
 			used += _heading_width({"text": V.CLIMATE_JOIN.strip_edges(), "big": false})

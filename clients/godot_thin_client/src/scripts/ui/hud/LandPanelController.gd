@@ -1269,7 +1269,8 @@ func _sort_buildings(tile: Dictionary) -> Dictionary:
 		if not door.is_empty() and _dcc.has_store_page(x, y, branch):
 			standing.append({"id": branch, "subject": DrawerComposeController.tile_job_subject(x, y, branch), "name": name, "art": art, "crew": crew,
 				"warn": String(item.get("warn", "")), "danger": bool(item.get("danger", false)),
-				"amount": held_line, "dim": raising})
+				"amount": held_line, "dim": raising,
+				"unbuilt": HudStorageVocab.is_unbuilt(improvement, catalog)})
 		# A monument stands in the row as the ground itself.
 		if not sacred:
 			columns.append(column)

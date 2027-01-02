@@ -91,6 +91,10 @@ func set_modal_menu_open(open: bool) -> void:
 	_modal_menu_open = open
 
 
+func _input(event: InputEvent) -> void:
+	FocusShown.note(event)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or _pages < 2:
 		return
@@ -124,7 +128,7 @@ func _draw_model() -> void:
 		return
 	for button: Node in _content.find_children("*", "BaseButton", true, false):
 		if String(button.name) == held:
-			(button as Control).grab_focus()
+			FocusShown.grab(button as Control)
 			return
 
 

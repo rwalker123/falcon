@@ -109,7 +109,7 @@ func show_front(data: Dictionary, column: float, two: bool, slots: HeldSlots, co
 	if focused >= 0:
 		var buttons := find_children("*", "Button", true, false)
 		if focused < buttons.size():
-			(buttons[focused] as Control).grab_focus.call_deferred()
+			FocusShown.grab.call_deferred(buttons[focused] as Control)
 	return true
 
 

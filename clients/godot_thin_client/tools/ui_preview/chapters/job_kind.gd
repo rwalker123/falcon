@@ -6,7 +6,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 163
+const EXPECTED_CHECKPOINTS := 165
 
 const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
 const OrdersCh := preload("res://tools/ui_preview/chapters/band_orders.gd")
@@ -247,6 +247,11 @@ func _each_kind() -> void:
 				_verbs().is_empty() and runs == ("Orrin" if led else Job.RUN_BY_YOU))
 			h._assert_hud("%s %s: `Run by` steps only where the order can change hands" % [who, kind],
 				control != null and control.raise_button.disabled == (led and not released))
+			if control != null and control.raise_button.disabled:
+				h._assert_hud("%s %s: a `Run by` that does not step says why on its arrows (%s)" % [who, kind,
+						control.raise_button.tooltip_text],
+					control.raise_button.tooltip_text == Job.RUN_BY_PLACES
+						and control.lower_button.tooltip_text == Job.RUN_BY_PLACES)
 			_lines = []
 			for level: Array in [["Low", "low"], ["Normal", "normal"], ["High", "high"]]:
 				await _press_priority(band, kind, level[1])

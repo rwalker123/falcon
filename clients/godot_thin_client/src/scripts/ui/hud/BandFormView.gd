@@ -123,6 +123,7 @@ func set_modal_menu_open(open: bool) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	FocusShown.note(event)
 	if not is_visible_in_tree():
 		return
 	var click := event as InputEventMouseButton
@@ -233,7 +234,7 @@ func _focus_on(ids: Array) -> void:
 			if control.is_queued_for_deletion() or String(control.get_meta(FOCUS_META, "")) != id \
 					or (control is BaseButton and (control as BaseButton).disabled):
 				continue
-			control.grab_focus()
+			FocusShown.grab(control)
 			return
 
 
@@ -276,7 +277,7 @@ func _take_focus(held: String, fresh: bool) -> void:
 				or control.is_queued_for_deletion():
 			continue
 		if held != "" and String(control.get_meta(FOCUS_META, "")) == held:
-			control.grab_focus()
+			FocusShown.grab(control)
 			return
 		if first == null:
 			first = control
@@ -284,7 +285,7 @@ func _take_focus(held: String, fresh: bool) -> void:
 				and (control as Button).disabled):
 			setting = control
 	if (fresh or held != "") and (setting != null or first != null):
-		(setting if setting != null else first).grab_focus()
+		FocusShown.grab(setting if setting != null else first)
 
 
 static func _mark(control: Control, id: String) -> void:
@@ -655,7 +656,7 @@ func _kit(block: Dictionary) -> Control:
 		side.custom_minimum_size.x = maxf(side.custom_minimum_size.x, _wide(word, LookStyle.SIDE_SIZE))
 	for key: String in ["line", "short"]:
 		var line := FormParts.words(String(block[key]),
-			LookStyle.Tone.DANGER if key == "short" else LookStyle.Tone.QUIET)
+			LookStyle.Tone.INK if key == "short" else LookStyle.Tone.QUIET)
 		line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		if key == "short" and String(block[key]) != "":
 			line.set_meta(KitRoster.KIT_HINT_META, true)

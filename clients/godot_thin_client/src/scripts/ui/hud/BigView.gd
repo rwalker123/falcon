@@ -273,6 +273,10 @@ func set_modal_menu_open(open: bool) -> void:
 	_modal_menu_open = open
 
 
+func _input(event: InputEvent) -> void:
+	FocusShown.note(event)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or pages() < 2:
 		return
@@ -1115,7 +1119,9 @@ func _fill_run_by(root: Control, data: Dictionary) -> void:
 	for word: Variant in run_by.get("widest", []):
 		stepper.value_label.custom_minimum_size.x = maxf(stepper.value_label.custom_minimum_size.x,
 			ceilf(font.get_string_size(String(word), HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).x))
-	stepper.set_bounds(not (run_by["prev"] as Dictionary).is_empty(), not (run_by["next"] as Dictionary).is_empty())
+	var reason := String(run_by["tooltip"])
+	stepper.set_bounds(not (run_by["prev"] as Dictionary).is_empty(), not (run_by["next"] as Dictionary).is_empty(),
+		reason, reason)
 	stepper.tooltip_text = String(run_by["tooltip"])
 
 

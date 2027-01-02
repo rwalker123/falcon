@@ -173,7 +173,7 @@ func _draw() -> void:
             var baseline := (size.y + font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
             draw_string(font, Vector2(x, baseline), _overflow_text(overflow),
                 HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, HudStyle.INK_DIM)
-    if has_focus():
+    if has_focus(true):
         var ring := StyleBoxFlat.new()
         ring.draw_center = false
         ring.set_border_width_all(HudWorkVocab.CREW_SPLIT_MARK_BORDER)

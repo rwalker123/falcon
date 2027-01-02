@@ -27,7 +27,7 @@ static func build(state: Dictionary) -> Dictionary:
 	var blocks: Array = [_to(destination),
 		{"kind": "party", "side": -1, "art": HudObjectVocab.PARTY_TRADE, "art_tall": F.PARTY_ART_HEIGHT,
 			"count": workers, "min": HudConst.WORKER_STEP, "max": maxi(idle, HudConst.WORKER_STEP),
-			"words": F.OF_IDLE % idle, "max_reason": HudComposeVocab.TRADE_PORTERS_AT_MAX_REASON,
+			"words": BandFormGoods.can_go_words(workers, state), "max_reason": HudComposeVocab.TRADE_PORTERS_AT_MAX_REASON,
 			"tooltip": HudComposeVocab.TRADE_PORTERS_SUB_FORMAT % [workers, idle,
 				BandFormGoods.amount_text(float(state["carry"]))]},
 		_mode_pick(state, mode)]

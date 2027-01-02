@@ -30,7 +30,7 @@ const PARTY_CARGO_FOOD := 13.6
 ## More goods than the row draws one by one.
 const PARTY_LOAD := [["hide", 11.0], ["fibre", 19.0], ["bone", 4.0], ["stone", 3.0], ["wood", 2.0], ["tea", 1.5],
 	["grape", 1.4], ["leather", 1.3], ["timber", 1.2], ["cordage", 1.1]]
-const EXPECTED_CHECKPOINTS := 318
+const EXPECTED_CHECKPOINTS := 319
 ## More presses than the fixture's kinds can ever make pages.
 const PAGE_PRESSES := 6
 
@@ -887,6 +887,15 @@ func _tight_heading() -> void:
 	var said := _heading_texts()
 	h._assert_hud("a tight heading keeps every danger word %s" % [said],
 		said == ["Snow Hare Warren", "polar", eaten["text"]])
+	# A quiet word that would take a danger word's room is the one left off.
+	model["names"] = []
+	model["heading"] = "Snow Hare Warren"
+	model["quiet"] = [climate, {"text": "142 here"}, eaten]
+	view._model = model
+	view._set_heading(width + HudLandPanelVocab.HEADING_GAP)
+	said = _heading_texts()
+	h._assert_hud("…and a quiet word never pushes one off %s" % [said], said.has(eaten["text"])
+		and not said.has("142 here"))
 	view._model = held
 	view._set_heading(view.size.x)
 

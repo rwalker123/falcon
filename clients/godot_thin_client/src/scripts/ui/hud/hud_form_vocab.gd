@@ -10,7 +10,9 @@ const TITLE_TRADE := "Trade party"
 const TITLE_SPLIT := "New band"
 const FROM := "from %s"
 
-const OF_IDLE := "go, of %d idle"
+const OF_CAN_GO := "go, of %d who can go"
+## What a party past the free hands takes from those at work.
+const TAKES_FROM_WORK := "takes %d from other work"
 const SEES := "sees %d hexes"
 const SEES_ONE := "sees 1 hex"
 const KIT_READY := "%d of %d ready"

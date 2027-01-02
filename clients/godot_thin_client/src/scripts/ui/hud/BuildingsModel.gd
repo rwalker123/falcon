@@ -28,7 +28,9 @@ static func panel(both: Dictionary, side: String, pick: String, gathered: Dictio
 		model: Dictionary, ground: String) -> Dictionary:
 	var entries: Array = both[side]
 	var standing := side == J.SIDE_STANDING
-	var count := (both[J.SIDE_STANDING] as Array).size()
+	# What is still being built is listed and not counted: the title says what stands.
+	var count := (both[J.SIDE_STANDING] as Array).filter(
+		func(entry: Dictionary) -> bool: return not bool(entry.get("unbuilt", false))).size()
 	var title := String(J.SIDE_WORDS[J.SIDE_BUILD]) if not standing \
 		else (J.ONE_BUILDING if count == 1 else J.N_BUILDINGS % count)
 	var cells: Array = []
@@ -85,6 +87,9 @@ static func _standing(out: Dictionary, entry: Dictionary, gathered: Dictionary, 
 		"keepers": {"words": (J.LOOKS_AFTER_ONE if workers == 1 else J.LOOK_AFTER_MANY) % workers
 				if split.is_empty() else String(split["words"]),
 			"short": J.IT_NEEDS % wants if int(split.get("building", workers)) < wants else ""}}
+	if bool(entry.get("unbuilt", false)):
+		out["detail"] = _being_built(detail, String(entry["warn"]), card)
+		return
 	if not card.is_empty():
 		out["rung"] = card
 		var row: Dictionary = card["row"]
@@ -105,6 +110,22 @@ static func _standing(out: Dictionary, entry: Dictionary, gathered: Dictionary, 
 			detail["stop"] = press["stop"]
 			out["go"]["said"] = press["reason"]
 	out["detail"] = detail
+
+
+## `detail` of a thing not yet built: how long it has to go and the way to stop, with no rung above it.
+static func _being_built(detail: Dictionary, warn: String, card: Dictionary) -> Dictionary:
+	var press: Dictionary = card.get("press", {})
+	var out := detail.duplicate()
+	for key: String in ["figure", "side", "bar"]:
+		out.erase(key)
+	var said := String(press.get("reason", "")) if press.has("stop") else ""
+	if warn == "":
+		var note := said if said != "" else J.BEING_BUILT
+		out["note"] = note.left(1).to_lower() + note.substr(1)
+		out["note_danger"] = false
+	if press.has("stop"):
+		out["stop"] = press["stop"]
+	return out
 
 
 static func _build(out: Dictionary, entry: Dictionary, gathered: Dictionary, model: Dictionary) -> void:
