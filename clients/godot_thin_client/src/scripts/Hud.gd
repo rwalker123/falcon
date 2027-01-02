@@ -727,6 +727,7 @@ func _ready() -> void:
     add_child(_telling)
     move_child(_telling, _stage.root().get_index())
     _telling.bind_room(floating_room, right_dock_region, right_stack, _stage.strip())
+    _telling.bind_stand(_telling_stand)
     _popover_layer = Control.new()
     _popover_layer.name = "PopoverLayer"
     _popover_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1126,7 +1127,8 @@ func _ready() -> void:
     # line up, for the same reason.
     _turnorb.set_starting_loadout_panel(_loadout)
     # A new telling waits while the card is drawn over its writing.
-    _telling.bind_cover(_loadout.covers)
+    # …and one that comes while the Telling is aside waits to be seen.
+    _telling.bind_cover(func(writing: Rect2) -> bool: return not _telling.visible or _loadout.covers(writing))
     _loadout.cover_changed.connect(_telling.recheck_cover)
     # A band verb opening puts the outfitting card away, as its own Done/✕ would, so the verb's sheet
     # is never under it. The Band panel announces the verb; it does not reach the card itself.
@@ -2573,14 +2575,9 @@ func blocks_map_view() -> bool:
     return is_supply_sheet_open() or is_leader_sheet_open()
 
 ## The map view parks the stage screen showing and gives it back, unless a map pick has it aside.
-## The Telling and a unit's card step aside too; what is being written or read aloud goes on.
+## A unit's card steps aside too. The big views are only parked (`big_open`), and come back as they were.
 func _on_map_view_changed(open: bool) -> void:
-    _telling.visible = not open
     _order_of_battle.map_view_controller().set_aside(open)
-    # The map view and the big views close each other (`set_big_open` is the other direction).
-    if open:
-        _close_listing_views()
-        _needs.close_view()
     if open:
         _stage_parked_for_map = _stage.showing_id() != "" and not _stage.is_suspended()
         if _stage_parked_for_map:
@@ -2635,10 +2632,28 @@ func _apply_screen_layout() -> void:
     _apply_left_column_top_clearance()
     _apply_right_dock_margin()
     _place_build_label()
+    _place_telling()
     _refit_floating_cards()
     if _loadout != null:
         _loadout.set_map_covered(_layout.big_open())
     screen_layout_changed.emit()
+
+## The Telling steps aside under the map view and every big view, and in the small layout under a stage screen
+## too (a larger one has room beside it). What is being written or read aloud goes on.
+func _place_telling() -> void:
+    if _telling == null:
+        return
+    _telling.visible = not _layout.map_view_open() and not _layout.big_open() \
+        and not (_layout.is_small() and _layout.stage_showing())
+    _telling.place.call_deferred()
+
+## Where the Telling keeps to: the small layout's own place is the room's top right corner, and the open
+## surface stands left of the turn corner wherever they would meet.
+func _telling_stand() -> Dictionary:
+    var corner_rect := _layout.rect(ScreenLayout.CORNER)
+    if corner_rect.has_area():
+        corner_rect = corner_rect.merge(turn_orb.orb_rect())
+    return {"small": _layout.is_small(), "top": _layout.rect(ScreenLayout.ROOM).position.y, "corner": corner_rect}
 
 ## The left column's detail card starts at the layout's `sheet` top: under the events, or over them when
 ## the room is short, and always under a band panel docked over the top edge.

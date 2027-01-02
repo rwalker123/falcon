@@ -10,6 +10,8 @@ const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const EventBar := preload("res://tools/ui_preview/event_bar.gd")
 const LeaderFx := preload("res://tools/ui_preview/fixtures_leadership.gd")
+const NeedFx := preload("res://tools/ui_preview/fixtures_needs.gd")
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const PartyForms := preload("res://tools/ui_preview/chapters/party_forms.gd")
 const TradeCh := preload("res://tools/ui_preview/chapters/trade.gd")
 const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
@@ -25,6 +27,9 @@ const SMALL_SCALE := 1.5
 const SMALLEST_TEXT := 18
 const LAND_IDS: Array[int] = [0, 1, 4, 6, 7]
 const PIXEL := 1.0
+## Past the roll-up's last moment.
+const ROLLED := 10.0
+const LONG_NEED := "The Sovrak City storehouse waits for your answer"
 const LEADER_ID := 7
 ## The menu is `Main`'s overlay, which this harness has none of.
 const PAUSE := "the pause menu"
@@ -259,6 +264,10 @@ func _small_layout_overlay(layout: ScreenLayoutController) -> void:
 ## refused. Nothing but the view and the turn orb is drawn.
 func _nothing_stays_drawn() -> void:
 	h._canvas_size = CANVASES[0]
+	# The three sizes as the game has them: the interface scale applies as it does in play.
+	UiScaler.fit_in_harness = true
+	UiScaler.apply()
+	await h._ensure_canvas()
 	h._hud.stage().reset()
 	h._hud.release_selection()
 	var band_panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
@@ -321,6 +330,26 @@ func _nothing_stays_drawn() -> void:
 	await _steps_aside("the Telling", clean, tell, telling.reset)
 	await _telling_goes_on(telling, tell)
 
+	Probe.set_rows(hud, Probe.rows(hud) + [NeedFx.question_row()])
+	hud.set_event_dock(bar)
+	var need_panel := func() -> void:
+		hud.update_band_alerts(NeedFx.wards())
+		hud._needs.show_panel()
+	await _steps_aside("the need panel", clean, need_panel, hud._needs.close_panel)
+	for listing: Array in [["Needs you", hud._needs.open_view, hud._needs.close_view],
+			["All events", hud._eventlog.open, hud._eventlog.close], ["All wards", hud._wards.open, hud._wards.close]]:
+		await _steps_aside(listing[0], clean, listing[1], listing[2])
+		await _open_view()
+		(listing[1] as Callable).call()
+		await h._settle()
+		await h._settle()
+		h._assert_hud("…and opening %s from the map view closes the view and shows it" % listing[0],
+			not _view.map_view_open() and hud.screen_layout().listing_open() and hud.is_listing_open())
+		(listing[2] as Callable).call()
+		await h._settle()
+
+	await _corner_over_panels(hud, jobs, telling, tell, parties)
+
 	var roster := [parties._band(), parties._trade._neighbour_band()]
 	var supply := func() -> void:
 		hud._supply.refresh(roster, 1)
@@ -342,7 +371,111 @@ func _nothing_stays_drawn() -> void:
 	h._hud.update_treaties({"treaties": [], "standing_links": []})
 	h._hud.release_selection()
 	h._canvas_size = CANVASES[1]
+	UiScaler.fit_in_harness = false
+	UiScaler.apply()
 	await h._settle()
+
+
+## **THE SMALL LAYOUT'S CORNER OVER A PANEL**: from below the orb, one line over it with the arrows on
+## that line, `Map` above, and the rolled Telling in its own place. None lies over another or over a word
+## or button on screen; under a big view the Telling is gone.
+func _corner_over_panels(hud: HudLayer, jobs: Variant, telling: TellingPanel, tell: Callable,
+		parties: Variant) -> void:
+	await h._ensure_canvas()
+	h._assert_hud("the corner is judged in the small layout", hud.screen_layout().is_small())
+	telling.reset()
+	tell.call()
+	telling.debug_roll_up()
+	telling.debug_shut_at(ROLLED)
+	var hex := func() -> void: h._show_tile(BaseFx.food_tile_fixture())
+	# A job in the bottom panel, its big view shut.
+	var job := func() -> void:
+		hex.call()
+		await h._settle()
+		h._job_patch(BaseFx.food_tile_fixture())
+		jobs.close_big()
+	var need := func() -> void: hud._needs.show_panel()
+	var band := func() -> void:
+		await parties._open("scout")
+		await parties._close()
+	var long_row := NeedFx.question_row()
+	long_row["label"] = LONG_NEED
+	Probe.set_rows(hud, [long_row, NeedFx.first_danger()])
+	for picked: Array in [["nothing picked", Callable()], ["a hex", hex], ["a job", job], ["a band", band],
+			["the need panel", need]]:
+		hud._needs.close_panel()
+		jobs.close()
+		hud.release_selection()
+		await h._settle()
+		if (picked[1] as Callable).is_valid():
+			await (picked[1] as Callable).call()
+		await h._settle()
+		await h._settle()
+		telling.place()
+		await h._settle()
+		var parts := _corner_parts(hud)
+		var wrong := _crowded(parts)
+		var line := hud.turn_orb.find_child("NeedLine", true, false) as Control
+		var previous := hud.turn_orb.find_child("NeedPrev", true, false) as Control
+		var level := not previous.is_visible_in_tree() or (line.is_visible_in_tree()
+			and absf(previous.get_global_rect().get_center().y - line.get_global_rect().get_center().y) <= PIXEL * 2.0)
+		var drawn: bool = hud.screen_layout().panel_drawn()
+		h._assert_hud("corner, %s: nothing lies over anything (panel %s big %s/%s, %s over %s)" % [picked[0], drawn,
+				hud.screen_layout().big_asked(), hud.screen_layout()._big_holder,
+				parts.keys(), wrong.slice(0, 3)], wrong.is_empty() and parts.has("Telling")
+			and (picked[0] == "nothing picked" or (drawn and level)))
+		await h._save("corner_%s" % String(picked[0]).replace(" ", "_"))
+	hud._needs.close_panel()
+	jobs.close()
+	hud.release_selection()
+	for large: Array in [["a big view", func() -> void: h._job_patch(BaseFx.food_tile_fixture())], ["Needs you", hud._needs.open_view], ["All events", hud._eventlog.open],
+			["All wards", hud._wards.open], ["a work screen", hud.open_knowledge_panel]]:
+		(large[1] as Callable).call()
+		await h._settle()
+		await h._settle()
+		h._assert_hud("the Telling steps aside under %s" % large[0], not telling.is_visible_in_tree())
+		hud._needs.close_view()
+		hud._eventlog.close()
+		hud._wards.close()
+		hud.stage().reset()
+		jobs.close()
+		hud.release_selection()
+		await h._settle()
+		await h._settle()
+		h._assert_hud("…and is back after it", telling.is_visible_in_tree())
+	telling.reset()
+
+
+func _corner_parts(hud: HudLayer) -> Dictionary:
+	var parts := {"orb": hud.turn_orb.orb_rect()}
+	for named: Array in [["NeedLine", hud.turn_orb], ["NeedPrev", hud.turn_orb], ["NeedNext", hud.turn_orb],
+			["MapLink", hud], ["TellingRoll", hud]]:
+		var control := (named[1] as Node).find_child(named[0], true, false) as Control
+		if control != null and control.is_visible_in_tree():
+			parts["Telling" if named[0] == "TellingRoll" else named[0]] = control.get_global_rect()
+	return parts
+
+
+## What lies over what: the corner's parts on each other, or on a word or button that is not theirs.
+func _crowded(parts: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var names := parts.keys()
+	for index in names.size():
+		for other in range(index + 1, names.size()):
+			if (parts[names[index]] as Rect2).grow(-PIXEL).intersects(parts[names[other]]):
+				out.append("%s on %s" % [names[index], names[other]])
+	var own: Array[Node] = [h._hud.turn_orb, h._hud._telling]
+	for node: Node in h.find_children("*", "Control", true, false):
+		if not (node is Label or node is Button) or String(node.get("text")) == "" or node.name == "MapLink" \
+				or own.any(func(root: Node) -> bool: return root.is_ancestor_of(node)):
+			continue
+		var control := node as Control
+		if not control.is_visible_in_tree() or _alpha(control) <= 0.0:
+			continue
+		for part: String in names:
+			if (parts[part] as Rect2).grow(-PIXEL).intersects(control.get_global_rect()):
+				out.append("%s on `%s`" % [part, control.get("text")])
+	return out
 
 
 ## The harness stops the clock, so the pause before the first stroke is ended by hand.

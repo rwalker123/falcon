@@ -170,15 +170,16 @@ func set_panel_columns(columns: bool, job: bool = false, band: bool = false) -> 
 ## The big view: the panel, the card and the events give way to it. Opening one closes the map view, even
 ## where another was already waiting behind it. `holder` names a listing of everything; a job's names none.
 func set_big_open(open: bool, holder: StringName = &"") -> void:
-	if open and _map_view_open:
-		map_view_close_wanted.emit()
 	if open:
 		big_claimed.emit(holder)
 		_big_holder = holder
-	if open == _big_open:
-		return
+	var changed := open != _big_open
 	_big_open = open
-	apply_now()
+	# Asked for before the map view goes: the layout that goes with it must find the big view wanted.
+	if open and _map_view_open:
+		map_view_close_wanted.emit()
+	if changed:
+		apply_now()
 
 
 ## Open and in sight: a stage screen or the map view parks it.

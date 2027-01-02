@@ -193,8 +193,10 @@ func _draw_orb() -> void:
 	var form := TurnOrb.Form.FULL
 	if _layout.stage_showing():
 		form = TurnOrb.Form.BARE
-	elif _layout.panel_drawn() and not _panel_open:
+	# The small layout has no room for a wide corner beside any panel, the need's own included.
+	elif _layout.panel_drawn() and (not _panel_open or _layout.is_small()):
 		form = TurnOrb.Form.COMPACT
+	_orb.set_small(_layout.is_small())
 	_orb.set_form(form)
 	_orb.set_panel_edge(_layout.rect(ScreenLayout.PANEL).end.x if form == TurnOrb.Form.COMPACT else 0.0)
 	_orb.show_need(words, brief, danger, _index, open.size())

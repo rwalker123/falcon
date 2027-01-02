@@ -75,6 +75,7 @@ var _rest_left := 0.0
 var _voice_progress: Callable
 ## `func(rect) -> bool`: whether something is drawn over `rect` that a new telling waits for.
 var _covers: Callable
+var _stand: Callable = Callable()
 var _release_queued := false
 ## The roll was clicked while waiting: this telling starts whatever covers it.
 var _asked := false
@@ -159,6 +160,12 @@ func bind_room(room: Control, card_region: Control, card_stack: Container, strip
 	card_region.visibility_changed.connect(_queue_place)
 	card_stack.sort_children.connect(_queue_place)
 	_queue_place()
+
+
+## `stand` answers `{small, top, corner}`: whether the layout is the small one, its room's top, and the turn
+## corner's rect, which the open surface keeps left of.
+func bind_stand(stand: Callable) -> void:
+	_stand = stand
 
 
 func bind_voice(progress: Callable) -> void:
@@ -676,6 +683,9 @@ func _lay_out() -> void:
 			if card != null and card.visible:
 				right = minf(right, card.get_global_rect().position.x)
 	var top := room.position.y
+	var stand: Dictionary = _stand.call() if _stand.is_valid() else {}
+	if stand.get("small", false):
+		top = stand["top"]
 	if _strip != null and _strip.is_visible_in_tree():
 		top = maxf(top, _strip.get_global_rect().end.y)
 	var frame := Vocab.FRAME_SIZE
@@ -683,6 +693,9 @@ func _lay_out() -> void:
 		room.size.y * Vocab.ROOM_HEIGHT_SHARE / frame.y))
 	_picture.size = (frame * factor).round()
 	_picture.position = Vector2(right - Vocab.MARGIN - _picture.size.x, top + Vocab.MARGIN).round()
+	var corner: Rect2 = stand.get("corner", Rect2())
+	if corner.has_area() and corner.intersects(Rect2(_picture.position, _picture.size)):
+		_picture.position.x = roundf(corner.position.x - Vocab.MARGIN - _picture.size.x)
 	var roll_side := roundf(maxf(Vocab.ROLL_MIN_SIZE, Vocab.ROLL_SIZE * factor))
 	_roll.size = Vector2(roll_side, roll_side)
 	_roll.position = Vector2(right - Vocab.MARGIN - roll_side, top + Vocab.MARGIN).round()

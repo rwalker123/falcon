@@ -617,7 +617,7 @@ func _picks(panel: BandCityPanel, city: Array) -> void:
 	_check("…and the `Work` link's press lands on that band's Work page",
 		panel._active_tab == BandCityPanel.ZONE_WORK
 		and int(h._hud._band_labor.panel_band().get("entity", -1)) == int(city[3]["entity"]))
-	# The map view and the big views close each other, and Esc takes one at a time.
+	# The map view parks a big view, a big view asked for closes the map view, and Esc takes one at a time.
 	# The map itself is not stood up here: the layout's two halves of its wiring are.
 	var layout = h._hud._layout
 	var close_map := func() -> void: layout.set_map_view_open(false)
@@ -629,8 +629,13 @@ func _picks(panel: BandCityPanel, city: Array) -> void:
 		await h._settle()
 		h._hud._layout.set_map_view_open(true)
 		await h._settle()
-		_check("the map view closes %s" % opener[0], not h._hud._wards.is_open()
-			and not h._hud._eventlog.is_open() and not h._hud._needs.is_view_open())
+		_check("the map view parks %s, which comes back when it goes" % opener[0],
+			h._hud.is_listing_open() and not h._hud._layout.listing_open())
+		h._hud._layout.set_map_view_open(false)
+		await h._settle()
+		_check("…%s is back" % opener[0], h._hud.is_listing_open() and h._hud._layout.listing_open())
+		h._hud._layout.set_map_view_open(true)
+		await h._settle()
 		(opener[1] as Callable).call()
 		await h._settle()
 		_check("…and %s closes the map view" % opener[0], not h._hud._layout.map_view_open())

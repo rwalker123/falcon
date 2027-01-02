@@ -63,6 +63,7 @@ var _word := V.WORD_END
 var _glow: Glow = Glow.LIT
 var _arrows := true
 var _form: Form = Form.FULL
+var _small := false
 var _count := 0
 var _words := ""
 var _brief := ""
@@ -155,7 +156,6 @@ func _build_pager() -> void:
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = Vector2(LookStyle.HIT_HEIGHT, LookStyle.HIT_HEIGHT)
 		_pager.add_child(button)
-	_pager.position = Vector2(0.0, EDGE_MARGIN + LINE_ROOM + ORB_SIZE * 0.5 - LookStyle.HIT_HEIGHT * 0.5)
 	add_child(_pager)
 
 
@@ -163,7 +163,25 @@ func _build_pager() -> void:
 ## them stop a press too.
 func _place_pager() -> void:
 	_pager.reset_size()
-	_pager.position.x = CLUSTER_WIDTH - EDGE_MARGIN_RIGHT - ORB_SIZE - PAGER_GAP - _pager.size.x
+	if _flanked():
+		_pager.position = Vector2(COMPACT_WIDTH - EDGE_MARGIN_RIGHT - _pager.size.x,
+			EDGE_MARGIN + (LINE_ROOM - LookStyle.HIT_HEIGHT) * 0.5)
+		return
+	_pager.position = Vector2(CLUSTER_WIDTH - EDGE_MARGIN_RIGHT - ORB_SIZE - PAGER_GAP - _pager.size.x,
+		EDGE_MARGIN + LINE_ROOM + ORB_SIZE * 0.5 - LookStyle.HIT_HEIGHT * 0.5)
+
+
+## The small layout's corner over a panel: the arrows stand on the need's line, on either side of it.
+func _flanked() -> bool:
+	return _small and _form == Form.COMPACT and _arrows and _count > 0
+
+
+func set_small(small: bool) -> void:
+	if small == _small:
+		return
+	_small = small
+	_place_line()
+	_apply_pager()
 
 
 ## The one word a press does, and how the embers stand behind it.
@@ -191,7 +209,6 @@ func show_need(words: String, brief: String, danger: bool, index: int, count: in
 		_line.add_theme_color_override(colour, ink)
 	_step.text = V.STEP_FORMAT % [index + 1, count] if count > 0 else ""
 	_place_line()
-	_place_pager()
 	_apply_pager()
 
 
@@ -206,6 +223,7 @@ func set_form(form: Form) -> void:
 		return
 	_form = form
 	_apply_width()
+	_place_line()
 	_apply_pager()
 
 
@@ -223,14 +241,24 @@ func _apply_width() -> void:
 ## The line ends where the orb does. Beside a panel it is one line: the sentence while it clears the panel,
 ## else its short words.
 func _place_line() -> void:
-	if _line == null:
+	if _line == null or _pager == null:
 		return
+	var flanked := _flanked()
+	if (_line.get_parent() == _pager) != flanked:
+		_line.reparent(_pager if flanked else self, false)
+		(_pager if flanked else self).move_child(_line, 1 if flanked else 0)
+	_step.visible = not flanked
 	var compact := _form == Form.COMPACT
 	var right := (CLUSTER_WIDTH if _form == Form.FULL else COMPACT_WIDTH) - EDGE_MARGIN_RIGHT
 	_line.autowrap_mode = TextServer.AUTOWRAP_OFF if compact else TextServer.AUTOWRAP_WORD_SMART
 	_line.clip_text = not compact
 	var wide := right
 	_line.text = _words
+	if flanked:
+		_line.text = _brief
+		_line.visible = _words != ""
+		_place_pager()
+		return
 	if compact:
 		wide = _line_width(_words)
 		if wide > ORB_SIZE and global_position.x + right - wide < _panel_edge:
@@ -240,6 +268,7 @@ func _place_line() -> void:
 	_line.position = Vector2(right - wide, EDGE_MARGIN)
 	_line.size = Vector2(wide, LINE_ROOM)
 	_line.visible = _words != "" and _form != Form.BARE
+	_place_pager()
 
 
 func _line_width(words: String) -> float:
@@ -256,12 +285,13 @@ func _notification(what: int) -> void:
 ## An ultrawide screen stands the arrows in the bottom panel instead.
 func set_arrows_shown(shown: bool) -> void:
 	_arrows = shown
+	_place_line()
 	_apply_pager()
 
 
 func _apply_pager() -> void:
 	if _pager != null:
-		_pager.visible = _arrows and _form == Form.FULL and _count > 0
+		_pager.visible = _arrows and _count > 0 and (_form == Form.FULL or _flanked())
 
 
 func set_turn(turn: int) -> void:
