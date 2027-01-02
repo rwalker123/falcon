@@ -61,10 +61,15 @@ static func card(rows: Array, picked: String, thing: bool) -> Dictionary:
 	var building := bool(row.get("building", false))
 	var enabled := String(row.get("word", "")) != ""
 	var go := J.IMPROVE_GO if thing else J.BUILD
-	var press := {"word": J.CANCEL if building else go, "enabled": enabled,
+	var press := {"word": go, "enabled": enabled,
 		"action": JobModel.row_action(row) if enabled else {},
 		"reason": "" if enabled else String(row.get("gate", "") if String(row.get("gate", "")) != "" \
 			else row.get("cost", ""))}
+	if building:
+		# What was ordered is not undone by the same press again: stopping it is a word of its own.
+		press = {"word": go, "enabled": false, "action": {}, "reason": J.ORDERED_BUILT,
+			"stop": {"word": J.STOP_BUILDING, "action": JobModel.row_action(row),
+				"tooltip": String(row.get("tooltip", ""))}}
 	return {"label": J.IMPROVE_TO if thing else J.BUILD_TO, "value": String(row["name"]),
 		"widest": open.map(func(stop: Dictionary) -> String: return String(stop["name"])),
 		"prev": step.call(-1), "next": step.call(1), "key": key_of(row), "row": row, "press": press,
@@ -106,6 +111,16 @@ static func shape(model: Dictionary, gathered: Dictionary, type: String, catalog
 		return
 	if type == JobParts.TYPE_PATCH:
 		_with_crops(made, gathered, farm, chosen_crop)
+	elif type == JobParts.TYPE_HERD:
+		var herd: Dictionary = gathered["facts"]["herd"]
+		made["art"] = JobParts.rung_art(made["row"], String(herd.get("species", herd.get("label", ""))))
+	if (made["press"] as Dictionary).has("stop"):
+		var turns := JobParts.building_turns(made["row"], model)
+		if turns != "":
+			made["press"]["reason"] = J.ORDERED_BUILT_TURNS % turns
+	var starts := _starts_too(model, gathered, type)
+	if starts != "" and bool(made["press"].get("enabled", false)) and not made["press"].has("stop"):
+		made["press"] = (made["press"] as Dictionary).merged({"starts": starts})
 	model["rung"] = made
 	# What it will bring is known of the next rung alone, so it is said at that stop only.
 	if not farm and not bool(made["row"].get("next", false)):
@@ -136,7 +151,49 @@ static func shape(model: Dictionary, gathered: Dictionary, type: String, catalog
 			"name": J.BUILD, "tooltip": "",
 			"action": JobModel.action(J.OP_BUILD_PANEL, {"subject": subject})})
 	else:
-		parts.insert(at, {JobParts.PART: JobParts.RUNG, "id": JobParts.RUNG, "card": made, "tooltip": ""})
+		parts.insert(at, {JobParts.PART: JobParts.RUNG, "id": JobParts.RUNG, "card": _row_card(made, farm),
+			"tooltip": ""})
+	# A road's order has one press in the row: its rung's, or the `Build` that opens the panel.
+	if type == JobParts.TYPE_ROAD:
+		for index in range(parts.size() - 1, -1, -1):
+			if String(parts[index]["id"]) == JobParts.GO:
+				parts.remove_at(index)
+
+
+## What the order does besides building, on a source nobody works: the crew starts work there too, as the
+## build line is refused without one. `""` where the order starts nothing.
+static func _starts_too(model: Dictionary, gathered: Dictionary, type: String) -> String:
+	var facts: Dictionary = gathered["facts"]
+	if bool(facts.get("is_working", true)):
+		return ""
+	var does := ""
+	match type:
+		JobParts.TYPE_HERD:
+			does = JobParts.herd_verb(gathered)
+		JobParts.TYPE_PATCH:
+			does = J.DOES_GATHER
+		JobParts.TYPE_DEPOSIT:
+			does = J.DOES_CUT if String(facts["material"]) == HudLandPanelVocab.MATERIAL_WOOD else J.DOES_DIG
+		_:
+			return ""
+	var count := 0
+	for column: Dictionary in model.get("columns", []):
+		if String(column.get("id", "")) == "hands":
+			count = int(column.get("count", 0))
+	if count <= 0:
+		return ""
+	return J.STARTS_TOO_ONE % does if count == 1 \
+		else J.STARTS_TOO % [count, J.DOES_PLURAL.get(does, does.trim_suffix("s"))]
+
+
+## The small row shows no crops, so a stop still asking for one keeps a live press that opens them.
+static func _row_card(made: Dictionary, farm: bool) -> Dictionary:
+	var press: Dictionary = made["press"]
+	if String(press.get("reason", "")) != J.NO_CROP_YET:
+		return made
+	return made.merged({"press": {"word": press["word"], "enabled": true, "reason": "",
+		"action": JobModel.action(J.OP_BIG, {"section": J.SECTION_CROP}) if farm
+			else JobModel.row_action(made["row"])}}, true)
 
 
 ## A stop that commits a plant: which, and the press that names it. Nothing named yet shuts the press.

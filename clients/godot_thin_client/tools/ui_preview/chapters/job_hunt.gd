@@ -6,7 +6,11 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 113
+const EXPECTED_CHECKPOINTS := 115
+## The widths a row is narrowed through until it leaves a part out.
+const WIDEST_ROW := 1200
+const NARROWEST_ROW := 300
+const ROW_STEP := 20
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
@@ -39,6 +43,7 @@ const BAND_TILE := Vector2i(66, 10)
 const FAR_BAND_TILE := Vector2i(66, 22)
 const APRON := 2
 const IDLE := 9
+const NOTHING_HOME_HERD := "game_deer_31"
 const CREW := 3
 const FLOOR_HELD := 0.5
 const WALK := 12
@@ -51,6 +56,8 @@ var _lines: Array[String] = []
 
 func run(harness) -> void:
 	h = harness
+	# Builders an earlier chapter dialled would stand on every herd here.
+	CrewFx.staffed = CrewFx.UNSET
 	ForecastFx.install(h._hud)
 	h._hud.update_intensification([{"faction": HudConst.PLAYER_FACTION_ID,
 		"knowledges": {"herding": 1.0, "penning": 1.0}}])
@@ -58,6 +65,7 @@ func run(harness) -> void:
 	await _worked_wild()
 	await _new_near()
 	await _new_far()
+	await _brings_nothing_home()
 	await _cannot_hurt()
 	await _migratory()
 	await _leader_run()
@@ -350,6 +358,63 @@ func _worked_wild() -> void:
 		floor_line == LINE_FLOOR_EVERYTHING_KEPT)
 
 
+## A hunt that brings nothing home, its hands all coming off other work: `Start` stays live, the row keeps
+## its 0, no first load is promised and `From` says what the hands leave.
+func _brings_nothing_home() -> void:
+	# A herd of its own: the forecast answers asked here are not the next state's.
+	var herd := _herd({"id": NOTHING_HOME_HERD})
+	(herd[ForecastFx.WORK_PARTY_FORECAST_KEY] as Dictionary)["rate_home"] = 0.0
+	var band := _band(FAR_BAND_TILE, String(herd["id"]), false, {"band": {"idle_workers": 0}})
+	var kept: Dictionary = ForecastFx.staffing_preview_canned
+	ForecastFx.staffing_preview_canned = {"workers": CREW, "idle_before": 0, "idle_after": 0, "losses": [
+		{"kind": "scout", "before": 5, "after": 2}]}
+	await _stand(band, herd)
+	await _open(herd)
+	var row: JobRow = h._hud._landpanel.view.job_row()
+	var home: Dictionary = {}
+	for part: Dictionary in _model().get("parts", []):
+		if String(part["id"]) == JobParts.YIELD:
+			home = part
+	h._assert_hud("a hunt that brings nothing home says 0 and holds it in the row (%s)" % [home],
+		String(home.get("figure", "")) == "0" and bool(home.get(JobParts.HELD, false))
+		and row.part(JobParts.YIELD) != null)
+	h._assert_hud("…its `Start` stays live (%s)" % str(_verbs()), _verbs() == [Job.START])
+	var under := Job_readouts.from_of(_model(), "under")
+	h._assert_hud("…`From` says whose hands it takes, not `0 free` (%s)" % under,
+		under.contains("takes 3 from ") and not under.contains("0 free"))
+	var said := _quiet() + _notes()
+	for line: Dictionary in _section(Job.S_PARTY).get("lines", []):
+		said += String(line["text"])
+	h._assert_hud("…and no first load is promised (%s)" % said, not said.contains("first load"))
+	await h._save("job_hunt_nothing_home")
+	_late_nothing_is_said()
+	ForecastFx.staffing_preview_canned = kept
+
+
+## The 0 that answers after the row was laid out, while the row had left the unanswered part out, is shown.
+func _late_nothing_is_said() -> void:
+	var held: Array = (_model().get("parts", []) as Array).duplicate(true)
+	var waiting: Array = held.map(func(part: Dictionary) -> Dictionary:
+		return JobParts._awaited(HudObjectVocab.FOOD_ACCOUNT) if String(part["id"]) == JobParts.YIELD else part)
+	var row := JobRow.new()
+	h.add_child(row)
+	var width := WIDEST_ROW
+	while width > NARROWEST_ROW:
+		row.show_parts(waiting, width, [NOTHING_HOME_HERD])
+		if row.part(JobParts.YIELD) == null:
+			break
+		width -= ROW_STEP
+	var left_out := row.part(JobParts.YIELD) == null
+	row.show_parts(held, width, [NOTHING_HOME_HERD])
+	h._assert_hud("…even where the answer comes after a narrow row left it out (%s px, left out %s)" % [width, left_out],
+		left_out and row.part(JobParts.YIELD) != null)
+	# The next selection on the same row, answered as late.
+	row.show_parts(waiting, width, ["another"])
+	row.show_parts(held, width, ["another"])
+	h._assert_hud("…and on the next thing picked too", row.part(JobParts.YIELD) != null)
+	row.queue_free()
+
+
 func _new_near() -> void:
 	var herd := _herd()
 	var band := _band(BAND_TILE, String(herd["id"]), false)
@@ -539,6 +604,18 @@ func _managed() -> void:
 	await h._settle()
 	await h._save("job_hunt_pen_big")
 	await _later_pages("job_hunt_pen_big")
+	var words := "\n".join(PackedStringArray(Job_readouts.lines(h._hud._jobs.view)))
+	# One band here, so no `Which band` section: the verb it is headed with.
+	h._assert_hud("a pen is kept, not hunted, by its band",
+		JobParts.herd_verb(h._hud._jobs._gathered) == Job.DOES_KEEP_THEM)
+	h._assert_hud("…offers a `Larger pen`, says its hexes and its danger in words (%s)" % words,
+		words.contains(Job.EXTEND_PEN) and not words.contains("Extend the pen") and not words.contains("radius")
+		and not words.contains("the head") and not words.contains("Threat "))
+	var card: Dictionary = _section(Job.S_IMPROVE).get("card", {})
+	var species := String(pen.get("species", pen.get("label", "")))
+	h._assert_hud("…a larger pen pictured by the penned animal (%s)" % card.get("art", ""),
+		String(card.get("art", "")) == HudObjectVocab.animal(species)
+		and HudObjectVocab.animal(species) != HudObjectVocab.rung("animal", "pen"))
 	h._hud._jobs.close_big()
 	if not ring.is_empty():
 		_lines = []
@@ -780,6 +857,34 @@ func _bar_counts() -> Array:
 	return out
 
 
+## Page one of a short-handed hunt: the kit says the shortage, quietly, and nothing else on the page does.
+func _gear_said_once() -> void:
+	h._hud._jobs.open_big()
+	await h._settle()
+	await h._settle()
+	var view: BigView = h._hud._jobs.view
+	var said: Array = []
+	for node: Node in view.find_children("*", "Label", true, false) + view.find_children("*", "Button", true, false):
+		var text := String(node.get("text"))
+		if (node as Control).is_visible_in_tree() and not node.is_queued_for_deletion() \
+				and view._is_shown(node as Control):
+			said.append(text)
+	var kit_line := view.find_child("Short", true, false) as Label
+	var line := kit_line.text if kit_line != null else ""
+	said = said.filter(func(text: String) -> bool: return text.to_lower().contains("short") or text == line)
+	h._assert_hud("a gear shortage is said once on page one, by the kit (%s, %s)" % [
+			kit_line.text if kit_line != null else "", said],
+		kit_line != null and kit_line.is_visible_in_tree() and kit_line.text != ""
+		and said == [line])
+	h._assert_hud("…in quiet ink", kit_line != null
+		and kit_line.get_theme_color("font_color") == LookStyle.QUIET)
+	h._assert_hud("…and one kind of hands is not counted twice under the figure",
+		view.find_child("Split", true, false) == null)
+	await h._save("job_hunt_gear_once")
+	h._hud._jobs.close_big()
+	await h._settle()
+
+
 func _numbers() -> void:
 	var herd := _herd()
 	var id := String(herd["id"])
@@ -795,6 +900,7 @@ func _numbers() -> void:
 	h._assert_hud("the kit bars count this job's hands: the figure is the scarcest (%s, %s)"
 		% [_col("kit").get("figure", ""), str(counts)],
 		String(_col("kit").get("figure", "")) == "1" and not counts.is_empty() and int(counts.min()) == 1)
+	await _gear_said_once()
 
 	# …and a new hunt's off the free store: two of the three spears are with other work.
 	band = _band(BAND_TILE, id, false, {"band": {"kit_item_conditions": _stock(3, {"spears": 2})}})

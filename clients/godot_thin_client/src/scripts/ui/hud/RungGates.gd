@@ -64,7 +64,7 @@ static func source_gates(src: Dictionary, prefix: String, knowledge: Dictionary)
                     reasons.append(HudFloraVocab.GATE_REASON_KNOWLEDGE_FALLBACK_FORMAT % [
                         unlock.replace("_", " ").capitalize(),
                         HudFormat.progress_percent(learned), sustain_icon])
-        var below := _required_rung_quote(src, prefix, quote) if RungQuotes.requires_held_below(quote) else {}
+        var below := required_rung_quote(src, prefix, quote) if RungQuotes.requires_held_below(quote) else {}
         if not below.is_empty() and not bool(below.get(RungQuotes.KEY_REACHED, false)):
             var percent := HudFormat.progress_percent(float(below.get(RungQuotes.KEY_PROGRESS, 0.0)))
             # The verb is named in words already, so the sentence carries no glyph.
@@ -100,7 +100,7 @@ const RUNG_BELOW_REASON_FORMATS := {
 
 ## The quote of the rung `quote` requires held first, `{}` when it names none or names the branch root
 ## (which every source stands on).
-static func _required_rung_quote(src: Dictionary, prefix: String, quote: Dictionary) -> Dictionary:
+static func required_rung_quote(src: Dictionary, prefix: String, quote: Dictionary) -> Dictionary:
     return RungQuotes.quote_of_rung(src, prefix, String(quote.get(RungQuotes.KEY_REQUIRES_RUNG, "")))
 
 static func seen_by_band(src: Dictionary, band: Dictionary) -> Dictionary:

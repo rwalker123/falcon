@@ -190,7 +190,7 @@ static func ladder_rows(track: Array, source: Dictionary, prefix: String, builde
 		elif state == RungLadder.STATE_BANKED:
 			cost = J.DONE_WORD
 		elif state == RungLadder.STATE_LOCKED:
-			cost = blocker_words(String(row.get(RungLadder.ROW_BLOCKER_KEY, "")), hands)
+			cost = locked_words(row, hands)
 		var word := ""
 		if building:
 			word = J.CANCEL
@@ -214,8 +214,16 @@ static func ladder_rows(track: Array, source: Dictionary, prefix: String, builde
 				else rung_name(verb, source, prefix),
 			"current": current, "cost": cost, "verb": verb, "word": word, "building": building,
 			"next": is_next, "pays": "", "state": state, "rung": String(row.get(RungLadder.ROW_RUNG_KEY, "")),
+			"never": bool(row.get(RungLadder.ROW_NEVER_KEY, false)),
 			"tooltip": HudFormat.join_tooltip_lines(tips), "asides": asides})
 	return out
+
+
+## A locked ladder row's reason as it is said beside a shut button.
+static func locked_words(row: Dictionary, hands: bool) -> String:
+	var short := String(row.get(RungLadder.ROW_BLOCKER_KEY, ""))
+	var said := blocker_words(short, hands)
+	return String(row.get(RungLadder.ROW_WHY_KEY, short)) if said == short else said
 
 
 ## A locked rung's bare reason, with no lock mark. The crew gate says nothing where hands are on the job.
@@ -288,9 +296,15 @@ static func is_rung_loss(text: String) -> bool:
 	return false
 
 
+## False once the forecast says a working's crew brings none of its material home.
+static func deposit_arrives(gathered: Dictionary) -> bool:
+	var f: Dictionary = gathered["facts"]
+	return _take_of(gathered["take"], String(f.get("material", "")), f.get("party_view", {}))["value"] != 0.0
+
+
 # ---- who goes -----------------------------------------------------------------
 
-## `From ‹ band ›` beside the button that starts a job: `{value, under, prev, next, open, widest, fold}`.
+## `From ‹ band ›` beside the button that starts a job: `{value, under, prev, next, open, widest}`.
 ## The bands closest first, ties by name, then the tribes; the arrows step through them and wrap.
 static func from_of(gathered: Dictionary) -> Dictionary:
 	var facts: Dictionary = gathered["facts"]
@@ -312,10 +326,11 @@ static func from_of(gathered: Dictionary) -> Dictionary:
 			at = index
 	var value := String(facts.get("who_name", ""))
 	if value == "":
-		value = String(rows[at]["name"]) if at >= 0 else HudFormat.band_name(facts.get("band", {}))
+		value = String(rows[at]["name"]).strip_edges() if at >= 0 else HudFormat.band_name(facts.get("band", {}))
 	var under := PackedStringArray()
 	if at >= 0:
-		under.append(J.FREE % int(rows[at]["idle"]))
+		var taken := String((gathered.get("preview", {}) as Dictionary).get("short", ""))
+		under.append(taken if taken != "" and int(rows[at]["idle"]) <= 0 else J.FREE % int(rows[at]["idle"]))
 		var distance := int(rows[at].get("distance", -1))
 		if distance >= 0:
 			under.append(J.HERE if distance == 0 else J.FAR % distance_words(distance))
@@ -324,8 +339,7 @@ static func from_of(gathered: Dictionary) -> Dictionary:
 		"prev": rows[posmod(at - 1 if at >= 0 else -1, rows.size())]["action"] if several else {},
 		"next": rows[posmod(at + 1, rows.size())]["action"] if several else {},
 		"open": action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {},
-		"widest": rows.map(func(row: Dictionary) -> String: return String(row["name"])) + [value],
-		"fold": facts.get("fold", {})}
+		"widest": rows.map(func(row: Dictionary) -> String: return String(row["name"]).strip_edges()) + [value]}
 
 
 ## Bands by distance, one whose distance nobody knows after them, and tribes last.
@@ -345,7 +359,7 @@ static func _quiet(gathered: Dictionary) -> Array:
 	var several: bool = (gathered["bands"] as Array).size() > 1
 	out.append({"text": HudFormat.band_name(band), "from": true,
 		"action": action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {}})
-	out.append_array(far_quiet(gathered, {}))
+	out.append_array(far_quiet(gathered, {}, deposit_arrives(gathered)))
 	if bool(f["chief_owned"]):
 		var chiefs := bool(f["row_is_chiefs"])
 		out.append({"text": J.LEADER_SENDS % leader_says(band, "sends") if chiefs \
@@ -591,7 +605,7 @@ static func improve_rows(gathered: Dictionary) -> Array:
 		elif state == RungLadder.STATE_BANKED:
 			cost = J.DONE_WORD
 		elif state == RungLadder.STATE_LOCKED:
-			cost = blocker_words(String(row.get(RungLadder.ROW_BLOCKER_KEY, "")), int(f["staffed_crew"]) > 0)
+			cost = locked_words(row, int(f["staffed_crew"]) > 0)
 		var word := ""
 		if building:
 			word = J.CANCEL
@@ -635,6 +649,14 @@ static func _improve_column(gathered: Dictionary) -> Dictionary:
 
 
 # ---- the big view -------------------------------------------------------------
+
+## One of the row's warnings, marked where it is the row's shortage of gear.
+static func warn_line(warning: String, strip: Dictionary) -> Dictionary:
+	var out := line(warning, true)
+	if warning == String((strip.get(WorkStrip.M_ROW, {}) as Dictionary).get(WorkStrip.ROW_KIT_NOTE_KEY, "")):
+		out["gear"] = true
+	return out
+
 
 static func line(text: String, warn: bool = false, tooltip: String = "", link: Dictionary = {}) -> Dictionary:
 	return {"text": text, "tone": LookStyle.Tone.DANGER if warn else LookStyle.Tone.QUIET,
@@ -814,13 +836,13 @@ static func _party_lines(gathered: Dictionary) -> Array:
 	var distance := distance_of(gathered, f["band"])
 	if distance <= 0:
 		return out
-	out.append(line(far_words(distance, answer)))
+	out.append(line(far_words(distance, answer, deposit_arrives(gathered))))
 	return out
 
 
 ## How far the site is, in the quiet words: `[]` at camp. Where nothing reaches home yet it says why,
 ## and `short` is the distance alone.
-static func far_quiet(gathered: Dictionary, opens: Dictionary) -> Array:
+static func far_quiet(gathered: Dictionary, opens: Dictionary, arrives: bool = true) -> Array:
 	var f: Dictionary = gathered["facts"]
 	var distance := distance_of(gathered, f["band"])
 	if distance <= 0:
@@ -836,6 +858,8 @@ static func far_quiet(gathered: Dictionary, opens: Dictionary) -> Array:
 	var first_load := int(answer.get("first_load_turn", 0))
 	var why := ""
 	if first_load > 0:
+		if not arrives:
+			return [entry]
 		why = J.FIRST_LOAD_IN % (HudComposeVocab.WORK_PARTY_TURNS_ONE \
 			if first_load == HudComposeVocab.WORK_PARTY_COUNT_SINGULAR \
 			else HudComposeVocab.WORK_PARTY_TURNS_FORMAT % first_load)
@@ -849,7 +873,10 @@ static func far_quiet(gathered: Dictionary, opens: Dictionary) -> Array:
 
 
 ## `12 hexes away · first load home in 4 turns`.
-static func far_words(distance: int, answer: Dictionary) -> String:
+static func far_words(distance: int, answer: Dictionary, arrives: bool = true) -> String:
+	# No first load is promised where nothing arrives.
+	if not arrives and int(answer.get("first_load_turn", 0)) > 0:
+		return J.FAR % distance_words(distance)
 	var text := J.FAR % distance_words(distance)
 	var first_load := int(answer.get("first_load_turn", 0))
 	if first_load > 0:
@@ -905,7 +932,7 @@ static func _notes(gathered: Dictionary, take: Dictionary, facts_only: bool) -> 
 	if dig != "":
 		lines.append(line(dig))
 	for warning in strip.get(WorkStrip.M_WARN_LINES, []):
-		lines.append(line(String(warning), true))
+		lines.append(warn_line(String(warning), strip))
 	if String(strip.get(WorkStrip.M_INFO_TIP, "")) != "":
 		lines.append(line(String(strip[WorkStrip.M_INFO_TIP])))
 	if String(strip.get(WorkStrip.M_HANDS_TO_BENCH, "")) != "":

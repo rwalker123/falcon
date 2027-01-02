@@ -1064,7 +1064,7 @@ func run(harness) -> void:
 	var depleted_row := JobReadout.improve_row(job,
 		_rung_name(SourceForecast.IMPROVEMENT_CORRAL, _depleted_corral_herd_fixture()))
 	h._assert_hud("…beside a note that still states the zero payoff, bare and unsubtracted",
-		JobReadout.section_text(job, JobVocab.S_NOTES).contains(
+		JobReadout.section_text(job, JobVocab.S_IMPROVE).contains(
 			SourceForecast.PICKER_FOOD_PRODUCT_FORMAT % SourceForecast.format_magnitude(0.0)))
 	h._assert_hud("…and the job carries the `Too depleted to pen` warning the retired control wore",
 		JobReadout.has_text(job, HudComposeVocab.IMPROVEMENT_DEAL_DEPLETED_NOTE.trim_prefix("⚠ "))

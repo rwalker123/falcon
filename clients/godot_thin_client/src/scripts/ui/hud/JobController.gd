@@ -151,9 +151,14 @@ func _is_road() -> bool:
 
 # ---- the buildings panel --------------------------------------------------------
 
-func open_buildings(side: String) -> void:
-	close()
-	buildings.open(side)
+## `subject` is the job a `Build` was pressed in: what was composed there goes with it into the panel, which
+## sends it. Any other way in starts fresh.
+func open_buildings(side: String, subject: String = "") -> void:
+	if subject == "" or subject != _subject:
+		close()
+	else:
+		view.visible = false
+	buildings.open(side, subject)
 
 
 ## What a row's layout is held against: this opening of the job that is open, `""` for none.
@@ -168,12 +173,13 @@ func is_hosted() -> bool:
 ## The job `subject` names, drawn by the buildings panel. It is opened as its own row press opens it.
 func host(subject: String) -> void:
 	_hosting_next = true
-	if subject.begins_with(J.TILE_SUBJECT):
+	if subject.begins_with(J.TILE_SUBJECT) and subject != _subject:
 		# A tile job composes on the band that works it, which its own opening picks.
 		_dcc.open_tile_job(_selection.tile_info(), subject.get_slice(":", 2))
 	elif subject != _subject or not _hosted:
 		# Not `open`: the hex stays what is picked, whatever the job is on.
-		_forget_composed()
+		if subject != _subject:
+			_forget_composed()
 		_take(subject)
 		var tile := _selection.tile_info()
 		_hex = Vector2i(int(tile.get("x", -1)), int(tile.get("y", -1)))
@@ -564,7 +570,8 @@ func _gather_tile(facts: Dictionary, land: Dictionary) -> Dictionary:
 	return {
 		"facts": facts, "track": track, "rows": JobModelStore.ladder_rows(track, _rung.max_builders_by_rung()),
 		"goods": goods, "pending": _store_pending, "names": _item_names, "ground": land.get("heading", ""),
-		"painting": land.get("painting", {}) if monument or not bool(facts["standing"]) else HudPaintingVocab.for_store(),
+		"painting": HudPaintingVocab.for_store() if bool(facts["standing"]) and not monument \
+			and HudStorageVocab.is_granary(facts["improvement"]) else land.get("painting", {}),
 	}
 
 
@@ -762,7 +769,8 @@ func _job_type() -> String:
 func _step_keys(land: Dictionary) -> Array:
 	var keys: Array = []
 	var tile := _selection.tile_info()
-	if _dcc.forage_door_open(tile):
+	# Ground that can only be farmed has no plants to step to: `Build` is its one door.
+	if _dcc.forage_door_open(tile) and not _panel.farm_only(tile):
 		keys.append(_dcc.patch_subject(tile))
 	for herd: Dictionary in _selection.roster_herds():
 		if _dcc.herd_compose_available(herd):
@@ -1011,7 +1019,8 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 	if facts.is_empty():
 		return
 	_hold_press(action)
-	if [J.OP_BUILD, J.OP_EXTEND, J.OP_CROP_DECLARE].has(action.get(J.OP, "")):
+	# The crew goes only with the press that orders the build.
+	if [J.OP_BUILD, J.OP_EXTEND, J.OP_CROP_DECLARE].has(action.get(J.OP, "")) and not _only_asks(facts, action):
 		facts = _work_first(facts, action)
 	match String(action.get(J.OP, "")):
 		J.OP_BIG:
@@ -1040,8 +1049,7 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 			_panel.refresh()
 			return
 		J.OP_BUILD_PANEL:
-			open_buildings(J.SIDE_BUILD)
-			buildings.show_subject(String(action["subject"]))
+			open_buildings(J.SIDE_BUILD, String(action["subject"]))
 			return
 		J.OP_CROP when _hosted:
 			_crop = String(action["species"])
@@ -1103,6 +1111,12 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 		_:
 			return
 	_panel.refresh()
+
+
+## A patch's build that commits a plant only opens its crop list.
+func _only_asks(facts: Dictionary, action: Dictionary) -> bool:
+	return _is_patch() and String(action.get(J.OP, "")) == J.OP_BUILD and not RungLadder.crop_choices(
+		facts["tile_info"], HudComposeVocab.FORAGE_FORECAST_PREFIX, String(action["verb"])).is_empty()
 
 
 ## A build is refused on a source nobody works, so the crew is sent first, as `Start` sends it.
@@ -1266,8 +1280,7 @@ func _patch_action(action: Dictionary, facts: Dictionary) -> void:
 		J.OP_BUILD:
 			var verb := String(action["verb"])
 			# A rung that commits a crop asks which first.
-			if not RungLadder.crop_choices(facts["tile_info"], HudComposeVocab.FORAGE_FORECAST_PREFIX,
-					verb).is_empty():
+			if _only_asks(facts, action):
 				_declaring = verb
 				open_big(J.SECTION_CROP)
 				return
@@ -1310,8 +1323,6 @@ func _tile_action(action: Dictionary, facts: Dictionary) -> void:
 			_dcc.tile_set_band(facts, int(action["entity"]))
 		J.OP_TRIBE:
 			_dcc.tile_set_tribe(facts, int(action["tribe_id"]))
-		J.OP_FOLD:
-			_dcc.tile_toggle_fold()
 		J.OP_STORE_GOAL:
 			_send_store_goal(action, facts)
 		_:
@@ -1334,8 +1345,6 @@ func _road_action(action: Dictionary, facts: Dictionary) -> void:
 			_dcc.road_set_band(int(action["entity"]))
 		J.OP_TRIBE:
 			_dcc.road_set_tribe(int(action["tribe_id"]))
-		J.OP_FOLD:
-			_dcc.tile_toggle_fold()
 		_:
 			return
 	_panel.refresh()

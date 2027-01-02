@@ -148,12 +148,12 @@ func close_panel() -> void:
 ## What the big view of what is picked is written from.
 func about_data() -> Dictionary:
 	var data := _about.gather(_facts, _names(_facts), _climate_words)
-	data["farm_only"] = String(_facts.get("kind", "")) == V.KIND_LAND and _farm_only(_selection.tile_info())
+	data["farm_only"] = String(_facts.get("kind", "")) == V.KIND_LAND and farm_only(_selection.tile_info())
 	return data
 
 
 ## Ground nobody can gather on that a crop can be planted in, with nothing of ours on it yet.
-func _farm_only(tile: Dictionary) -> bool:
+func farm_only(tile: Dictionary) -> bool:
 	var x := int(tile.get("x", -1))
 	var y := int(tile.get("y", -1))
 	return DetailFormat.offsite_crop_verb(tile) != "" and _card.forage_site_crew(tile) <= 0 \
@@ -437,9 +437,12 @@ func _as_things(facts: Dictionary, names: Array) -> void:
 			links = column["links"]
 	if not remembered:
 		items = _bundle_buildings(items)
-	if links.is_empty() and not remembered and jobs != null:
-		links = jobs.wild_choices("").map(func(choice: Dictionary) -> Dictionary:
-			return {"text": V.a_thing(String(choice["name"]))})
+	# What the wild things can take, less what they never will.
+	if not remembered and jobs != null:
+		links = links.duplicate()
+		for choice: Dictionary in jobs.wild_choices(""):
+			if not bool(choice.get("never", false)):
+				links.append({"text": V.a_thing(String(choice["name"]))})
 	if not links.is_empty():
 		items.append(_build_item(links))
 	items = _name_items(names) + items
@@ -452,7 +455,7 @@ func _as_things(facts: Dictionary, names: Array) -> void:
 		var figure := _quiet(str(idle), LookStyle.Tone.INK)
 		figure["strong"] = true
 		quiet.append(figure)
-		quiet.append(_quiet(V.IDLE_ONE if idle == 1 else V.IDLE_MANY))
+		quiet.append(_quiet(_idle_words(idle)))
 	facts[V.LAYOUT] = V.LAYOUT_THINGS
 	LandPanelModel.vary_people(items)
 	facts[V.ITEMS] = items
@@ -462,10 +465,8 @@ func _as_things(facts: Dictionary, names: Array) -> void:
 ## The one `Build`, which opens the buildings panel on what can be built.
 func _build_item(links: Array) -> Dictionary:
 	var words: Array = links.map(func(link: Dictionary) -> String: return String(link["text"]))
-	var tip := V.TIP_BUILD_MANY % words.size()
-	if words.size() <= V.BUILD_NAMED_MOST:
-		var last: String = words.pop_back()
-		tip = V.TIP_BUILD % (last if words.is_empty() else V.OR_JOIN % [", ".join(PackedStringArray(words)), last])
+	var last: String = words.pop_back()
+	var tip := V.TIP_BUILD % (last if words.is_empty() else V.OR_JOIN % [", ".join(PackedStringArray(words)), last])
 	return {"id": V.BUILD_ID, "name": V.BUILD, "art": HudObjectVocab.PERSON_BUILD, "rank": V.RANK_BUILD,
 		"action": {V.ACTION: V.ACT_BUILDINGS, "side": HudJobVocabRef.SIDE_BUILD}, "hover": tip}
 
@@ -501,6 +502,14 @@ func _bundle_buildings(items: Array) -> Array:
 	for index in troubled.size():
 		out.insert(stands + 1 + index, troubled[index])
 	return out
+
+
+func _idle_words(idle: int) -> String:
+	var words := V.IDLE_ONE if idle == 1 else V.IDLE_MANY
+	var tile := _selection.tile_info()
+	if _dcc.bands_near(int(tile.get("x", -1)), int(tile.get("y", -1))) < 2:
+		return words
+	return V.IDLE_OF % [words, HudFormat.band_name(_dcc.job_seed_band())]
 
 
 ## The idle hands of the band a job on this hex would open with.
@@ -778,8 +787,8 @@ func _land_facts(tile: Dictionary) -> Dictionary:
 			columns.append(_deposit_column(working, remembered))
 			quarried = quarried or _drawer.deposit_crew(working) > 0
 	columns.append_array(_store_columns(tile))
-	# A food store is the hex's picture where nothing else is worked on it.
-	var painting := HudPaintingVocab.for_store() if not farmed and not quarried and _has_food_store(tile) \
+	# A granary is the hex's picture where nothing else is worked on it.
+	var painting := HudPaintingVocab.for_store() if not farmed and not quarried and _has_granary(tile) \
 		else LandPanelModel.land_painting(int(tile.get("terrain_id", -1)), farmed, quarried)
 	var sacred := _sacred_column(tile)
 	if not sacred.is_empty():
@@ -965,7 +974,7 @@ func _forage_column(tile: Dictionary, remembered: bool) -> Dictionary:
 	if capacity <= 0.0 or (not remembered and not workable):
 		return {}
 	# Ground that is only farmed shows no plant until something of ours is on it.
-	if not remembered and _farm_only(tile):
+	if not remembered and farm_only(tile):
 		return {}
 	var name := LandPanelModel.sentence_case(plant_name(tile))
 	var art := _plant_art(tile)
@@ -1157,9 +1166,9 @@ func _labels() -> Dictionary:
 	return _topbar.knowledge_labels() if _topbar != null else {}
 
 
-func _has_food_store(tile: Dictionary) -> bool:
-	return not _band_labor.tile_improvement_at(int(tile.get("x", -1)), int(tile.get("y", -1)),
-		V.BRANCH_FOOD_STORES).is_empty()
+func _has_granary(tile: Dictionary) -> bool:
+	return HudStorageVocab.is_granary(_band_labor.tile_improvement_at(int(tile.get("x", -1)),
+		int(tile.get("y", -1)), V.BRANCH_FOOD_STORES))
 
 
 func _store_columns(tile: Dictionary) -> Array:
@@ -1214,7 +1223,7 @@ func _sort_buildings(tile: Dictionary) -> Dictionary:
 				choices.append(choice)
 			elif not refusal.is_empty():
 				choice["refused"] = HudTileVocab.refusal_hover(refusal)
-				choice["blocker"] = String(refusal.get("short", choice["refused"]))
+				choice["blocker"] = RungLadder.refusal_why(refusal)
 				refused.append(choice)
 			continue
 		var name := String(model["row_key"]) if bool(model["store_row"]) and not sacred else String(model["rung_name"])
@@ -1246,7 +1255,8 @@ func _sort_buildings(tile: Dictionary) -> Dictionary:
 			"keeps_amount": true, "name_action": door, "tooltip": tip,
 			"thing": LandPanelModel.lower_first(name)})
 		column["name_tooltip"] = HudTileVocab.refusal_hover(model["refusal"]) if door.is_empty() else ""
-		var rung := String(improvement.get("rung", ""))
+		var rung := HudStorageVocab.pictured_rung(improvement)
+		var raising := HudStorageVocab.raising_rung(improvement) != ""
 		var rungs: Array = HudObjectVocab.RUNG_IDS.get(branch, [""])
 		var art := HudObjectVocab.rung(branch, rung if rungs.has(rung) else String(rungs[0]))
 		if sacred and rungs.size() > 1 and rung != String(rungs[0]):
@@ -1255,13 +1265,13 @@ func _sort_buildings(tile: Dictionary) -> Dictionary:
 			"figure": str(crew) if crew > 0 else "", "under": held_line, "action": door,
 			"tooltip": column["tooltip"] if door.is_empty() else HudFormat.join_tooltip_lines(
 				[V.AT_WORK_COUNT % crew if crew > 0 else "", tip] as Array[String]),
-			"hover": V.TIP_CHANGE if crew > 0 else V.TIP_LOOK_AFTER % name.to_lower()}
+			"hover": V.TIP_CHANGE if crew > 0 else V.TIP_LOOK_AFTER % name.to_lower(), "dim": raising}
 		_mark_alert(item, column)
 		column["thing"] = item
 		if not door.is_empty() and _dcc.has_store_page(x, y, branch):
 			standing.append({"id": branch, "subject": DrawerComposeController.tile_job_subject(x, y, branch), "name": name, "art": art, "crew": crew,
 				"warn": String(item.get("warn", "")), "danger": bool(item.get("danger", false)),
-				"amount": held_line})
+				"amount": held_line, "dim": raising})
 		# A monument stands in the row as the ground itself.
 		if not sacred:
 			columns.append(column)
@@ -1807,6 +1817,9 @@ func _herd_next(herd: Dictionary) -> Dictionary:
 	var note := ""
 	if RungQuotes.has_trait(quote, RungQuotes.TRAIT_ENCLOSED) and RungQuotes.held(herd, P).is_empty():
 		note = V.ONCE_TAMED
+	elif food > 0.0:
+		# The rung kept up, unlike a job's `with these hands` figure.
+		note = V.KEPT_A_TURN
 	return LandPanelModel.column("next", V.COULD_BECOME, {
 		"figure": name,
 		"side": V.RATE_FOOD % LandPanelModel.rate(food) if food > 0.0 else "", "note": note})

@@ -519,12 +519,13 @@ func _building() -> void:
 	await _stand([band, _fx._neighbour()], [_raising()])
 	await _open()
 	h._assert_hud("…Hands reads the build's crew (%s)" % str(_col("hands")),
-		String(_col("hands").get("figure", "")) == "2" and String(_col("hands").get("side", "")) == "of %d it needs" % Fx.BUILD_CREW_CAP)
+		String(_col("hands").get("figure", "")) == "2" and String(_col("hands").get("side", "")) == "building"
+		and String(_col("hands").get("note", "")) == "of %d it needs" % Fx.BUILD_CREW_CAP)
 	_jobs().open_big()
 	await h._settle()
 	await h._settle()
-	var cancel := JobReadout.button(_jobs().view.section(Job.S_IMPROVE), Job.CANCEL)
-	h._assert_hud("…and Improve offers Cancel", cancel != null)
+	var cancel := JobReadout.button(_jobs().view.section(Job.S_IMPROVE), Job.STOP_BUILDING)
+	h._assert_hud("…and Improve offers Stop building", cancel != null)
 	_jobs().close_big()
 	await h._settle()
 	await h._settle()
@@ -537,7 +538,7 @@ func _building() -> void:
 	_jobs().open_big()
 	await h._settle()
 	await h._settle()
-	var press := JobReadout.button(_jobs().view.section(Job.S_IMPROVE), Job.CANCEL)
+	var press := JobReadout.button(_jobs().view.section(Job.S_IMPROVE), Job.STOP_BUILDING)
 	if press != null:
 		press.pressed.emit()
 	await h._settle()

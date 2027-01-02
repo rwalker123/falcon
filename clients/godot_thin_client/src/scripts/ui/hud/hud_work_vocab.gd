@@ -1793,7 +1793,7 @@ const WORK_ROW_RING_BUILDING_TOOLTIP_FORMAT := "Penned — another ring is going
 
 ## The ring card's heading, in `RUNG_TRACK_TITLE`'s register because it is the same kind of card one
 ## mark over.
-const RING_CARD_TITLE := "Extend the pen"
+const RING_CARD_TITLE := "Larger pen"
 
 ## The ring's own line on that card. It names the THING rather than a rung, because a ring is not one:
 ## the track's rows are positions on a branch and this is a repeatable increment with no position.
@@ -2743,6 +2743,19 @@ const RUNG_LOCKED_LEARN_FORMAT := "Learn %s to raise this to %s."
 
 ## The joiner between a locked rung's hover lines.
 const RUNG_LOCKED_TIP_SEPARATOR := "\n"
+
+## A shut button's reason as a whole fact, said beside it wherever a rung is ordered.
+const WHY_NOBODY_KNOWS := "Nobody knows %s yet"
+const WHY_NOBODY_KNOWS_UNNAMED := "Nobody knows how yet"
+const WHY_NOBODY_WORKS := "Nobody works this yet"
+const WHY_TAME_FIRST := "Tame it first"
+const WHY_BUILD_FIRST := "Build a %s first"
+const WHY_ANIMAL_NEVER_TAMED := "This animal can't be tamed"
+const WHY_ANIMAL_NEVER_PENNED := "This animal can't be penned"
+const WHY_ANIMAL_NEVER := "This animal can't be taken that far"
+const WHY_NOTHING_GROWS_TO_IT := "Nothing growing here can be taken that far"
+const WHY_GROUND_UNSOWABLE := "This ground can't be sown"
+const WHY_GROUND_UNTENDABLE := "This ground can't be tended"
 
 ## The rung button's inner padding — the content sits inside the button's own border.
 const RUNG_TRACK_BUTTON_PADDING_H := 6

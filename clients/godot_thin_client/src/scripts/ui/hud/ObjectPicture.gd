@@ -28,7 +28,11 @@ static var _grey_material: ShaderMaterial = null
 
 var key := ""
 var lit := false
-var faded := false
+var faded := false:
+	set(value):
+		faded = value
+		if _picture != null:
+			_lay_out()
 var missing := false:
 	set(value):
 		missing = value

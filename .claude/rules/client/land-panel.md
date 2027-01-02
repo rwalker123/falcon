@@ -76,6 +76,15 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/hud/hud_object_vocab.gd` | Which picture each thing, good, tool, rung and crew wears (`assets/objects/`) |
 | `ui/hud/JobModelRoad.gd` | The road's job: heading, columns, ladder rows and notes |
 | `ui/hud/JobNotes.gd` | A job's own sentences: rewords every Work-tab note the model carries |
+| `ui/hud/BuildingsController.gd` · `BuildingsModel.gd` · `BuildingsView.gd` | The Build panel of one hex: which side, building and page; what it says; its view. Holds no command of its own |
+| `ui/hud/WildBuilds.gd` | What the hex's wild things can have built on them, as choices of that panel |
+| `ui/hud/RungStops.gd` · `RungSpinner.gd` | The Build rule read off the ladder, and the `‹ stop ›` control both `Build up to` and `Improve` use |
+| `ui/hud/FromPart.gd` | `From ‹ band ›` beside a button that sends people |
+| `ui/hud/JobReason.gd` | The one true reason nobody would go, and the control it is about |
+| `ui/hud/PartyPanelModel.gd` | A party's panel: people, where it is bound, food and goods |
+| `ui/hud/HeldSlots.gd` | Sizes and choices decided once per selection |
+| `ui/hud/HoverAbove.gd` | Lifts a row's hovers clear of its controls |
+| `ui/StepControl.gd` | The one `−` and `+` of a count: steps, Shift, the held repeat |
 
 ## One layout owner
 
@@ -195,7 +204,7 @@ value the columns already say, are left out.
   going back with nothing yet to lose, or short of a good), `drifting` (the same of a herd), `taking too much`
   (a take past the regrowth, said over `too many`), `too many`, `out of reach`, `food spoiling`. The card's
   matching rows say the same words.
-- **Stores not built are one `Build` column** of links, only those the hex takes today.
+- **Everything that can be built is one `Build` picture**, which opens the Build panel.
 - **A worked herd `Gives` its real rate**; one nobody works `Could give`.
 - **Rates have one decimal, stocks are whole with thousands separated**, and a stepper at 0 reads `no limit`.
 - **The words and figures take the mouse.** They are children of the panel's `STOP` blocker, so a click, wheel or
@@ -219,6 +228,28 @@ value the columns already say, are left out.
   (`DrawerComposeController`).
 - `left_column_width()` is 0: the left column holds only the floating detail card, so neither the
   events nor the band panel make room for it.
+
+## Built, then improved
+
+- **What costs upkeep is built.** The hex's wild things only gather, hunt, cut and dig. The first rung that
+  has to be kept (a tended patch, a tamed herd, a felling, a quarry, a road, a store, a monument, or a farm on
+  ground nobody can gather on) is ordered from the Build panel.
+- **Once it stands it is a thing on the hex**, and its own page's `Improve` takes it further. Something being
+  raised shows its new name and how far along it is.
+- **`Build up to` and `Improve` step through stops** (`RungStops`): the rungs above what stands that an order
+  can name. What an order holds is unchanged; only the door moved.
+- **A build on a source nobody works sends the job's Start line, then the build line.** A farm sends its crop's
+  assign line alone. `Build` stays dim until a crop, or `Sim picks`, is chosen.
+- **The Build panel has two sides**, what stands and what could be built, pictures on the left, the picked one on
+  the right, the go button at the foot.
+
+## Nothing moves on a press
+
+- **A row and a panel keep their sizes for as long as the same thing is picked** (`HeldSlots`): a press changes
+  words, figures and pictures.
+- **Every count uses `StepControl`**: Shift steps 10, a hold repeats and speeds up, and the command goes once,
+  when the hold ends. Its tables (`STEPS`, `PACES`) are where a new modifier goes.
+- **Whoever is sent stands by the button that sends them** (`FromPart`), on every panel and page.
 
 ## Our own band
 
@@ -263,9 +294,9 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
   is held.
 - **The heading line** is the material, `‹ ›` over the hex's workings, the band, then the verbs. The big view's
   adds the ground as the way back and who sends the hands.
-- **The row** is the people, what they bring (the main good; the rest on hover), `Take`, the next improvement,
-  `Run by` and the go button. Where it is too narrow the pictures shrink first, then parts leave in
-  `JobParts.DROP_ORDER`. `Start` and `Build` are the one go button; `Stop` stays a word in the heading.
+- **The row** is the people, what they bring (the main good; the rest on hover), `Take`, `Improve` on a built
+  thing, `Run by`, `From` and the go button. Where it is too narrow the pictures shrink first, then parts leave in
+  `JobParts.DROP_ORDER`. There is one go button; `Stop` stays a word in the heading.
 - **`Run by` is the claim and release commands as a spin.** On a job not yet started it is held in
   `ComposeState.run_by_leader`, and `Start` then sends the leader's claim.
 - **`Run by` and an order's Priority show the press at once** (`HeldPress`): the server takes about a third of
@@ -345,7 +376,8 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
 - **A plant's share of the take** is its share of the basket times its per-biomass rate, so the lines sum to
   the Hands figure.
 - **Off the gathering sites** the job is `New farm` and `Start` needs a crop.
-- **Build on a crop rung** opens the big view's crop list; the pick sends the crop, then the declaration.
+- **A stop that asks for a crop** opens the big view's crop list and sends nothing. The press that orders the build
+  sends the crop, then the declaration.
 
 ### A whole kind of work
 

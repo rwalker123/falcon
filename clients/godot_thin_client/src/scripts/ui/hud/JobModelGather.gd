@@ -107,6 +107,11 @@ static func _no_goods_words(gathered: Dictionary) -> String:
 	return J.NONE_HOME if away else J.NOTHING_YET
 
 
+## False once the forecast says the crew brings nothing home.
+static func _arrives(gathered: Dictionary) -> bool:
+	return not (_has_answer(gathered) and _goods(gathered).is_empty())
+
+
 static func take_text(gathered: Dictionary) -> String:
 	if is_new_farm(gathered["facts"]):
 		return J.HANDS_LATER
@@ -279,7 +284,10 @@ static func crop_rows(gathered: Dictionary, facts_only: bool) -> Array:
 			words = J.CROP_AGAINST_WILD % [words, ratio]
 		rows.append({"name": String(entry.get("display_name", species)), "species": species,
 			"share": J.SHARE % int(entry.get("percent", 0)), "gives": words, "takes": taken, "quiet": not can, "one": one,
-			"price": price, "chosen": not declaring and species == String(f["species"]),
+			"price": price,
+			# A crop the patch is already committed to stands chosen.
+			"chosen": species == String(f["committed_species"]) if bool(f["is_committed"]) \
+				else not declaring and species == String(f["species"]),
 			"enabled": can and not facts_only, "reason": "" if can else words,
 			"action": JobModel.action(J.OP_CROP_DECLARE if declaring else J.OP_CROP,
 				{"species": species, "verb": rung})})
@@ -351,7 +359,8 @@ static func _quiet(gathered: Dictionary) -> Array:
 		{"text": HudFormat.band_name(band), "from": true,
 			"action": JobModel.action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {}}]
 	out.append_array(JobModel.far_quiet(gathered,
-		JobModel.action(J.OP_BIG, {"section": J.SECTION_PARTY}) if bool(f["past_apron"]) else {}))
+		JobModel.action(J.OP_BIG, {"section": J.SECTION_PARTY}) if bool(f["past_apron"]) else {},
+		_arrives(gathered)))
 	if bool(f["chief_owned"]):
 		out.append({"text": J.LEADER_SENDS % JobModel.leader_says(band, "sends"),
 			"tooltip": _sentence(f, true), "action": JobModel.action(J.OP_ORDER)})
@@ -563,7 +572,7 @@ static func _party_lines(gathered: Dictionary) -> Array:
 		return out
 	var distance := JobModel.distance_of(gathered, f["band"])
 	if distance > 0:
-		out.append(JobModel.line(JobModel.far_words(distance, answer)))
+		out.append(JobModel.line(JobModel.far_words(distance, answer, _arrives(gathered))))
 	var rot := String((gathered["take"]["home"] as Dictionary).get(DrawerComposeController.YIELD_MODEL_ROT, ""))
 	if rot != "":
 		out.append(JobModel.line(rot, true))
@@ -640,7 +649,7 @@ static func _notes(gathered: Dictionary) -> Array:
 		lines.append(JobModel.line(String(preview["text"]), bool(preview["warn"]), String(preview["tip"])))
 	for warning in strip.get(WorkStrip.M_WARN_LINES, []):
 		if not (overdraw and String(warning) == HudWorkVocab.WORK_WARN_OVERDRAW_LINE):
-			lines.append(JobModel.line(String(warning), true))
+			lines.append(JobModel.warn_line(String(warning), strip))
 	for key in [WorkStrip.M_INFO_TIP, WorkStrip.M_RUNG_TIP]:
 		if String(strip.get(key, "")) != "":
 			lines.append(JobModel.line(String(strip[key])))

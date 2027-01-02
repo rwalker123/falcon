@@ -180,7 +180,7 @@ func run(harness) -> void:
 	# row offers its `Cancel` and nothing else.
 	var tame_press := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME)
 	h._assert_hud("a running Tame renders the RUNNING state, as Cultivate does",
-		tame_press != null and tame_press.text == JobVocab.CANCEL)
+		tame_press != null and tame_press.text == JobVocab.STOP_BUILDING)
 	var tame_row := JobReadout.improve_row(job, _rung_name(SourceForecast.IMPROVEMENT_TAME, taming))
 	h._assert_hud("…with no payoff on its row, exactly as the plant web has none",
 		tame_row != "" and not tame_row.contains(ForageFx.IMPROVEMENT_PAYOFF_NEEDLE))
@@ -235,7 +235,9 @@ func run(harness) -> void:
 	h._assert_hud("a finished Tame is no longer a stop: the ladder starts above what stands",
 		pastoral_row == ""
 			and JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME) == null)
-	h._assert_hud("…and the ladder says NO upkeep clause for it", not pastoral_row.contains(UPKEEP_NEEDLE))
+	var said := _said_outside_the_ladder(job)
+	h._assert_hud("…and the job says NO upkeep clause for it (%s)" % said,
+		said != "" and not said.contains(UPKEEP_NEEDLE))
 	var corral_press := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_CORRAL)
 	h._assert_hud("…with the next rung, Corral, OFFERED beneath it",
 		corral_press != null and corral_press.text == JobVocab.IMPROVE_GO)
@@ -259,8 +261,9 @@ func run(harness) -> void:
 	h._assert_hud("a finished Corral is no longer a stop",
 		penned_row == ""
 			and JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_CORRAL) == null)
-	h._assert_hud("…and the ladder says NO upkeep clause for it either — a pen bills the larder for nothing",
-		not penned_row.contains(UPKEEP_NEEDLE))
+	var penned_said := _said_outside_the_ladder(job)
+	h._assert_hud("…and the job says NO upkeep clause for it either (%s)" % penned_said,
+		penned_said != "" and not penned_said.contains(UPKEEP_NEEDLE))
 
 	# ---- THE BUILDING HERD: THE TAKE THE BUILD DOES **NOT** MOVE ---------------------------------
 	# **THE DIP IS RETIRED, AND THIS PAIR IS THE CLAIM THAT REPLACED IT**
@@ -304,7 +307,7 @@ func run(harness) -> void:
 	# different bug wearing the same numbers.
 	var dip_press := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME)
 	h._assert_hud("the job is visibly BUILDING — a running Tame, not a stale verb",
-		dip_press != null and dip_press.text == JobVocab.CANCEL)
+		dip_press != null and dip_press.text == JobVocab.STOP_BUILDING)
 	# The figure is everyone on the site; the split beside it names the take crew.
 	var dip_split := HudWorkVocab.site_crew_words(HERD_DIP_CREW, CrewFx.staffed,
 		String(h._hud._jobs.facts()["crew_label"]))
@@ -340,9 +343,9 @@ func run(harness) -> void:
 	_hold_floor(job, HERD_DIP_FLOOR)
 	await h._settle()
 	await h._save("herd_build_crew_none")
-	h._assert_hud("…and the ladder offers no `Cancel` with no build running",
+	h._assert_hud("…and the ladder offers no `Stop building` with no build running",
 		JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME) == null
-			or JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME).text != JobVocab.CANCEL)
+			or JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME).text != JobVocab.STOP_BUILDING)
 	var bare_take_words := JobReadout.take_words(job)
 	h._assert_hud("the same crew lands the same %s food/turn with no build running" % bare_face,
 		bare_take_words.contains(bare_face))
@@ -491,7 +494,19 @@ func _assert_job_walk_away(job: BigView, want_line: String) -> void:
 	h._hud.assign_labor_requested.disconnect(assign_sink)
 	var line := "" if withdrawn.is_empty() \
 		else String(MAIN_SCRIPT.format_unqueue(withdrawn[0]).get("line", ""))
-	h._assert_hud("`Cancel` on the running rung transmits `%s` (got `%s`)" % [want_line, line],
+	h._assert_hud("`Stop building` on the running rung transmits `%s` (got `%s`)" % [want_line, line],
 		declared.is_empty() and line == want_line)
 	# The assignment's OPTIMISTIC pending entry would tint every later frame's rows.
 	h._hud._band_labor._pending_labor.clear()
+
+
+## Every line and hover of the job but the ladder, whose next rung states its own upkeep.
+func _said_outside_the_ladder(job: BigView) -> String:
+	var ladder := job.section(JobVocab.S_IMPROVE)
+	var seen := PackedStringArray(JobReadout.lines(job) + JobReadout.tooltips(job))
+	if ladder != null:
+		for own: String in JobReadout.lines(ladder) + JobReadout.tooltips(ladder):
+			var at := seen.find(own)
+			if at >= 0:
+				seen.remove_at(at)
+	return " | ".join(seen)

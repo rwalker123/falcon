@@ -13,8 +13,15 @@ const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 
 const EXPECTED_CHECKPOINTS := 70
+## The longest name a band is given.
+const LONG_BAND := "Shepherd's Fold"
 const CANVASES: Array[Vector2i] = [Vector2i(1280, 800), Vector2i(1920, 1080), Vector2i(3840, 1050)]
 const LEAST_FONT := 18
+const Stores := preload("res://tools/ui_preview/chapters/job_store.gd")
+## Bands beside the two of the fixture, for a list as long as a tribe's.
+const LONG_LIST := 9
+## More terrain ids than the map has.
+const TERRAINS := 64
 const X := Fx.HOUSE_X
 const Y := Fx.HOUSE_Y
 ## Invented catalog branches, for hexes holding or taking more than the real catalog has.
@@ -59,9 +66,11 @@ func run(harness) -> void:
 	await _build_side()
 	await _many_choices()
 	await _refused()
+	await _what_stands()
 	await _commands()
 	await _closing()
 	await _sizes()
+	await _narrow_foot(panel)
 	await _row_widths(panel)
 
 	h._hud.alert_focus_requested.disconnect(on_focus)
@@ -101,7 +110,7 @@ const MONUMENT_NAME := "Monument"
 ## The real stores and a monument, and `made` invented branches more, each a store with one rung to build.
 func _set_catalog(made: int) -> void:
 	var rungs: Array = _fx._rungs()
-	rungs.append(_fx._rung("food_stores:granary", Fx.FOOD_BRANCH, 3, "Granary", "raise", "food_stores:storage_pit"))
+	rungs.append(_fx._rung("food_stores:granary", Fx.FOOD_BRANCH, 3, "Granary", "store", "food_stores:storage_pit"))
 	rungs.append(_fx._rung("belief:gathering_ground", Fx.BELIEF_BRANCH, 1, "Gathering ground", "", ""))
 	var raised: Dictionary = _fx._rung("belief:monument", Fx.BELIEF_BRANCH, 2, "Monument", "raise",
 		"belief:gathering_ground")
@@ -343,9 +352,10 @@ func _build_side() -> void:
 func _many_choices() -> void:
 	await _stand([], 11)
 	var build := _thing(V.BUILD_ID)
-	h._assert_hud("past four the hover counts them (%s)" % [build.item.get("hover") if build != null else ""],
-		build != null and build.item["hover"] == V.TIP_BUILD_MANY % 14)
+	var hover := String(build.item.get("hover", "")).to_lower() if build != null else ""
 	await _press_thing(V.BUILD_ID)
+	h._assert_hud("the hover names every one of the fourteen (%s)" % hover,
+		_names().size() == 14 and _names().all(func(name: String) -> bool: return hover.contains(name.to_lower())))
 	var shown := _metas(_view(), BuildingsView.CELL_META).size()
 	h._assert_hud("fourteen choices are pages (%d of %d on %d)" % [shown, _names().size(), _view().pages()],
 		_names().size() == 14 and _view().pages() >= 2 and shown < 14)
@@ -384,6 +394,61 @@ func _refused() -> void:
 	await h._save("buildings_build_refused")
 	await _press_cell(Fx.FOOD_BRANCH)
 	h._assert_hud("…and the next pick is a job again", _go() != null and not _go().disabled)
+
+
+# ---- the picture and the painting are of what stands --------------------------
+
+func _what_stands() -> void:
+	var food := "store:%s" % Fx.FOOD_BRANCH
+	var pit_art := HudObjectVocab.rung(Fx.FOOD_BRANCH, "storage_pit")
+	var granary_art := HudObjectVocab.rung(Fx.FOOD_BRANCH, HudStorageVocab.GRANARY_RUNG)
+	var granary_painting := String(HudPaintingVocab.for_store().get(HudPaintingVocab.PATH, ""))
+	await _stand([_pit()])
+	var item: Dictionary = _thing(food).item if _thing(food) != null else {}
+	h._assert_hud("a standing pit wears the pit's picture and not the granary's painting (%s, %s)" % [
+			item.get("art"), _painting()],
+		item.get("art") == pit_art and granary_painting != "" and _painting() != granary_painting)
+	await _stand([_pit({"current_rung": "food_stores:granary"})])
+	item = _thing(food).item if _thing(food) != null else {}
+	h._assert_hud("a standing granary wears its own picture and painting (%s, %s)" % [item.get("art"), _painting()],
+		item.get("name") == "Granary" and item.get("art") == granary_art and _painting() == granary_painting
+		and not bool(item.get("dim", false)))
+	var raising := _pit({"is_queued": true, "build_destination_rung": "food_stores:granary", "build_fraction": 0.876,
+		"builders_staffed": 1, "upkeep_workers_needed": 1, "builders_cap": 4})
+	await _stand([raising], 0, false, Fx.SACRED_BELIEF + 1.0, true)
+	item = _thing(food).item if _thing(food) != null else {}
+	h._assert_hud("a pit being raised goes by the new name, its picture dimmed, the pit's painting gone by (%s)" % [
+			[item.get("name"), item.get("art"), item.get("dim"), _painting()]],
+		item.get("name") == "Granary" and item.get("art") == granary_art and bool(item.get("dim", false))
+		and _painting() != granary_painting)
+	await _press_thing(food)
+	var said := str(h._hud._jobs.model())
+	var drawn := _texts(h._hud._landpanel.view)
+	h._assert_hud("its job says one share of progress and who does what %s" % [drawn],
+		h._hud._jobs.model().get("title") == "Granary" and said.contains("87%") and not said.contains("88%")
+		and drawn.contains("2 keeping, 1 building") and not drawn.contains("at work"))
+	await h._save("buildings_raising_job")
+	await _stand([raising, _made_row(0), _made_row(1)], 2, false, Fx.SACRED_BELIEF + 1.0, true)
+	await _press_thing(V.BUNDLE_ID)
+	await _press_cell(Fx.FOOD_BRANCH)
+	var keepers: Dictionary = _detail().get("keepers", {})
+	h._assert_hud("…and the buildings panel says the same of it %s" % [[keepers, _detail().get("name"),
+			_detail().get("dim")]],
+		keepers.get("words") == "2 keeping, 1 building" and _detail().get("name") == "Granary"
+		and bool(_detail().get("dim", false)))
+	await h._save("buildings_raising_panel")
+
+
+func _painting() -> String:
+	return String((h._hud._landpanel.facts().get("painting", {}) as Dictionary).get(HudPaintingVocab.PATH, ""))
+
+
+## Every word drawn under `root`, in drawing order.
+func _texts(root: Control) -> String:
+	var said := PackedStringArray()
+	for node: Control in _drawn(root):
+		said.append(String(node.get("text")))
+	return " ".join(said)
 
 
 # ---- every press sends what the job's own view sends --------------------------
@@ -425,7 +490,8 @@ func _commands() -> void:
 			await _press(_go())
 		var sent := _lines.duplicate()
 		h._assert_hud("Build by %s sends a command and shows it as sent (%s, %s)" % [builder, sent,
-				_detail().get("note")], sent.size() > 0 and _go() == null and _view().visible)
+				_detail().get("note")], sent.size() > 0 and _go() != null and _go().disabled
+				and _go().tooltip_text == J.ORDERED_BUILT and _view().visible)
 		var old := await _old_path_build(tribe, action)
 		h._assert_hud("…the same line the job's own view sends (%s / %s)" % [sent, old], sent == old)
 	await _stand([_pit()], 0)
@@ -436,7 +502,7 @@ func _commands() -> void:
 	h._assert_hud("a rung no crew can start yet is the stop, its blocker said and its button shut (%s)" % [
 			_detail().get("next", {})],
 		String((_view().model().get("rung", {}) as Dictionary).get("value", "")) == "Granary"
-			and String((_detail().get("next", {}) as Dictionary).get("cost", "")) == "needs hands first"
+			and String((_detail().get("next", {}) as Dictionary).get("cost", "")) == J.NEEDS_HANDS
 			and _go() != null and _go().disabled)
 	var rows: Array = [_pit()]
 	await _stand(rows, 0, false, Fx.SACRED_BELIEF + 1.0, true)
@@ -546,7 +612,7 @@ func _fits(label: String) -> void:
 		return node.get_theme_font_size("font_size") < LEAST_FONT)
 	var parts: Array = view.find_children("Cell_*", "Button", true, false) + drawn.filter(func(node: Control) -> bool:
 		return ["Go", "Why", "Close", "Heading", "Ground"].has(String(node.name)))
-	for id: String in ["Detail", "Sides", "Pager"]:
+	for id: String in ["Detail", "Sides", "Pager", "From"]:
 		var found := view.find_child(id, true, false) as Control
 		if found != null and found.is_visible_in_tree():
 			parts.append(found)
@@ -584,6 +650,74 @@ func _sizes() -> void:
 		_fits("%s Build, few" % canvas)
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._ensure_canvas()
+
+
+## At the game's own interface scale on the narrowest window, with a long band name: the list's pages and
+## `From` share the foot without lying on each other.
+func _narrow_foot(panel: BandCityPanel) -> void:
+	UiScaler.fit_in_harness = true
+	h._canvas_size = CANVASES[0]
+	await h._ensure_canvas()
+	# The band dock at the side, which leaves the panel its height and takes its width.
+	var dock: int = panel.get_dock()
+	panel.set_dock(SIDE_LEFT)
+	await h._settle()
+	await _stand([], 11)
+	for band: Dictionary in h._hud._band_labor.current_player_bands():
+		band["name"] = LONG_BAND
+	await _press_thing(V.BUILD_ID)
+	await h._settle()
+	h._assert_hud("in play at 1280 the panel stands beside the docked band, with pages",
+		_view().is_visible_in_tree() and _view().pages() > 1)
+	_fits("in play at 1280, fourteen builds and `%s`" % LONG_BAND)
+	await h._save("buildings_build_in_play_1280")
+	# The standing thing being raised carries the most: its stop word, workers and next rung.
+	await _stand([_pit({"is_queued": true, "build_destination_rung": "food_stores:granary", "build_fraction": 0.876,
+		"builders_staffed": 1, "upkeep_workers_needed": 1, "builders_cap": 4})], 0, false, Fx.SACRED_BELIEF + 1.0, true)
+	await _press_thing(V.BUNDLE_ID)
+	await h._settle()
+	_fits("in play at 1280, a pit being raised")
+	await h._save("buildings_raising_in_play_1280")
+	await _new_store_under_a_long_list()
+	panel.set_dock(dock)
+	UiScaler.fit_in_harness = false
+	UiScaler.apply()
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._ensure_canvas()
+
+
+## A new store's big view with as many bands as a tribe has: its page of bands ends above the button.
+func _new_store_under_a_long_list() -> void:
+	var stores = Stores.new()
+	stores.h = h
+	stores._fx = _fx
+	var many: Array = [_fx._ashfell(_fx._refs()), _fx._neighbour()]
+	for index in LONG_LIST:
+		var another: Dictionary = (_fx._neighbour() as Dictionary).duplicate(true)
+		another["entity"] = int(another["entity"]) + index + 1
+		another["name"] = "Band %d" % (index + 1)
+		many.append(another)
+	await stores._stand(many, [])
+	# A hex whose ground has a painting, which stands under the list of bands.
+	var tile: Dictionary = (h._hud._selection.tile_info() as Dictionary).duplicate(true)
+	for terrain in TERRAINS:
+		if not LandPanelModel.land_painting(terrain, false, false).is_empty():
+			tile["terrain_id"] = terrain
+			break
+	h._show_tile(tile)
+	await h._settle()
+	await stores._open_big()
+	var view: BigView = h._hud._jobs.view
+	var front := view.get_node("Front") as Control
+	var go := view.find_child("Go", false, false) as Control
+	for page in view.pages():
+		h._assert_hud("a new store with %d bands, page %d: page one ends above the button" % [many.size(), page + 1],
+			not front.is_visible_in_tree() or front.modulate.a == 0.0 or not go.is_visible_in_tree()
+			or front.get_global_rect().end.y <= go.get_global_rect().position.y + 1.0)
+		await h._save("buildings_new_store_long_%d" % (page + 1))
+		view.turn(1)
+		await h._settle()
+	h._hud._jobs.close()
 
 
 # ---- the hex row fits its screen ----------------------------------------------

@@ -15,12 +15,15 @@ static func build(state: Dictionary) -> Dictionary:
 	var workers := int(state["workers"])
 	var pool := int(state["pool"])
 	var blocked := String(state["blocked"])
+	var people := int(state["goes_people"])
+	var goes := (F.SPLIT_GOES_ONE if workers == 1 else F.SPLIT_GOES) \
+		% (F.ONE_PERSON if people == 1 else F.PEOPLE_COUNT % people)
 	return {"mission": HudComposeVocab.COMPOSE_MISSION_SPLIT, "title": F.TITLE_SPLIT,
 		"quiet": F.FROM % String(state["from"]), "blocks": [
 			{"kind": "stays", "side": 0, "art": _place(String(state["stage"])), "count": int(state["stays_people"]),
 				"words": F.SPLIT_STAYS % String(state["from"]), "tooltip": state["tooltip"]},
 			{"kind": "party", "side": 1, "art": HudObjectVocab.PARTY_FOUND, "art_tall": F.SPLIT_ART_HEIGHT,
-				"count": workers, "min": HudConst.WORKER_STEP, "max": pool, "words": F.SPLIT_GOES % int(state["goes_people"]),
+				"count": workers, "min": HudConst.WORKER_STEP, "max": pool, "words": goes,
 				"max_reason": HudComposeVocab.SPLIT_AT_MAX_REASON, "tooltip": state["tooltip"]}],
 		"go": {"label": F.GO_SPLIT, "enabled": blocked == "",
 			"reason": blocked.get_slice(HudComposeVocab.SPLIT_BLOCKED_SEPARATOR, 0),

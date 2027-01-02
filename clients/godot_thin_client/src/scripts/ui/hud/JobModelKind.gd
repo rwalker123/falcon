@@ -364,7 +364,7 @@ static func sentences(gathered: Dictionary) -> Array:
 	elif short_of < 0.0:
 		says_falls = true
 		lines.append(JobModel.line(HudOrdersVocab.NEXT_TURN_FALLS_FORMAT % [HudOrdersVocab.order_name(kind_id),
-			-short_of]))
+			-short_of, HudOrdersVocab.FALLS_AFTER_WORDS.get(kind_id, HudOrdersVocab.FALLS_AFTER_MATERIAL_WORDS)]))
 	if said.get("full", false):
 		# A sentence of its own here, so it opens with a capital.
 		var full_line := String(said["text"])

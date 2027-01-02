@@ -576,7 +576,7 @@ func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, b
 		elif bool(order.get(HudCraftingVocab.ORDER_AUTO_KEY, false)):
 			spec["count_tip"] = HudProductionVocab.AUTO_COUNT_TOOLTIP
 		else:
-			var buttons := _order_stepper(index, count, made)
+			var buttons := _order_stepper(index, count, made, key)
 			spec["minus"] = buttons["minus"]
 			spec["plus"] = buttons["plus"]
 			spec["step"] = buttons["step"]
@@ -635,14 +635,14 @@ func _mark(words: String, tip: String) -> Label:
 
 ## `−` and `+` for one order, addressing it by its published index. `−` is dead at `made + 1`: a count at or
 ## below `made` would finish the order, and stopping one is the ✕'s job.
-func _order_stepper(index: int, count: int, made: int) -> Dictionary:
+func _order_stepper(index: int, count: int, made: int, order_key: String) -> Dictionary:
 	var minus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "")
 	minus.disabled = count - 1 <= made
 	minus.tooltip_text = HudCraftingVocab.ORDER_COUNT_FLOOR_TOOLTIP if minus.disabled else HudCraftingVocab.ORDER_COUNT_TOOLTIP
 	minus.set_meta(HudCraftingVocab.ORDER_DECREMENT_META, index)
 	var plus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudCraftingVocab.ORDER_COUNT_TOOLTIP)
 	plus.set_meta(HudCraftingVocab.ORDER_INCREMENT_META, index)
-	return {"minus": minus, "plus": plus, "step": _count_step("order:%d" % index, count, made,
+	return {"minus": minus, "plus": plus, "step": _count_step("order:%s" % order_key, count, made,
 		func(asked: int) -> void: order_count_changed.emit(index, asked))}
 
 ## `−` and `+` for a kit order, in WHOLE kits. `−` is dead when it would ask for no more than are made.

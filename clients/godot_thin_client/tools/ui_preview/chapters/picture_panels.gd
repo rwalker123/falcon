@@ -30,6 +30,10 @@ const PIXEL := 1.0
 var h
 
 
+const SECOND_ENTITY := 910
+const SECOND_NAME := "Rushford"
+
+
 func run(harness) -> void:
 	h = harness
 	h._hud.stage().reset()
@@ -44,6 +48,7 @@ func run(harness) -> void:
 		await _crowded("%dx%d" % [canvas.x, canvas.y])
 	h._canvas_size = CANVASES[1]
 	await h._settle()
+	await _two_bands_near()
 	await _keys()
 	h._hud._jobs.close()
 	h._hud.release_selection()
@@ -122,6 +127,20 @@ func _show() -> void:
 		await h._settle()
 
 
+## With a second band as near, the heading says whose idle hands it counts.
+func _two_bands_near() -> void:
+	await _show()
+	var second := _band()
+	second.merge({"entity": SECOND_ENTITY, "name": SECOND_NAME, "id": SECOND_NAME}, true)
+	h._hud.update_band_alerts([_band(), second])
+	await h._settle()
+	var view: LandPanel = h._hud._landpanel.view
+	var words: Array = view._heading_row.get_children().map(func(node: Node) -> String: return (node as Button).text)
+	var whose := HudLandPanelVocab.IDLE_OF % [HudLandPanelVocab.IDLE_MANY,
+		HudFormat.band_name(h._hud._drawercompose.job_seed_band())]
+	h._assert_hud("two bands near: the idle hands name their band %s" % [words], words.has(whose))
+
+
 ## Back to the first page: a hex keeps its page while it stays picked.
 func _first_page(view: LandPanel) -> void:
 	while int(view.model().get("page", 0)) > 0:
@@ -137,6 +156,13 @@ func _crowded(tag: String) -> void:
 	var total := (model.get(HudLandPanelVocab.ITEMS, []) as Array).size() + int(model.get("more", 0))
 	h._assert_hud("%s: the heading says the %d idle hands" % [tag, HANDS], view._heading_row.get_children().any(
 		func(node: Node) -> bool: return (node as Button).text == str(HANDS)))
+	var tile: Dictionary = h._hud._selection.tile_info()
+	var near: int = h._hud._drawercompose.bands_near(int(tile.get("x", -1)), int(tile.get("y", -1)))
+	var words: Array = view._heading_row.get_children().map(func(node: Node) -> String: return (node as Button).text)
+	var whose := HudLandPanelVocab.IDLE_OF % [HudLandPanelVocab.IDLE_MANY,
+		HudFormat.band_name(h._hud._drawercompose.job_seed_band())]
+	h._assert_hud("%s: the idle hands name their band only where another is near (%d near: %s)" % [tag, near, words],
+		words.has(whose) == (near > 1) and words.has(HudLandPanelVocab.IDLE_MANY) == (near < 2))
 	h._assert_hud("%s: the hex has its things, all of them on the pages (%d)" % [tag, total],
 		total >= THINGS_AT_LEAST)
 	var pages := int(model.get("pages", 1))

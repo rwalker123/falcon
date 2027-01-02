@@ -67,7 +67,7 @@ static func ladder_rows(track: Array, builders_by_rung: Dictionary, builders: in
 			asides.push_front({"text": clause, "warn": false})
 		if state == RungLadder.STATE_LOCKED:
 			row["cost"] = price
-			row["gate"] = JobModel.blocker_words(String(step.get(RungLadder.ROW_GATE_KEY, "")), builders > 0)
+			row["gate"] = JobModel.locked_words(step, builders > 0)
 			if String(row["gate"]) != "":
 				asides.push_front({"text": row["gate"], "warn": false, "press": String(row["word"]) == ""})
 		elif state == RungLadder.STATE_UNORDERED:
@@ -184,7 +184,7 @@ static func keeper_words(f: Dictionary) -> String:
 static func _quiet(gathered: Dictionary) -> Array:
 	var f: Dictionary = gathered["facts"]
 	var keeper := {"text": keeper_words(f)}
-	if (f["who"] as Array).size() > 1 or not (f["fold"] as Dictionary).is_empty():
+	if (f["who"] as Array).size() > 1:
 		keeper["action"] = JobModel.action(J.OP_BIG, {"section": J.SECTION_WHO})
 	var out: Array = [{"text": String(gathered["ground"]), "action": JobModel.action(J.OP_BACK)}, keeper]
 	if HudRouteVocab.is_keeping_short(f["road"]):

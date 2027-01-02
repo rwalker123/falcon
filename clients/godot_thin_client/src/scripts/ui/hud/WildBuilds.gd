@@ -91,5 +91,6 @@ func _add(out: Array, keep: String, subject: String, rows: Array, named: String 
 	var refused := "" if offsite != "" or String(row["word"]) != "" else String(row["cost"])
 	out.append({"id": subject, "subject": subject, "name": name, "art": art, "refused": "",
 		"blocker": "", "why": "", "wild": true, "dim": refused != "", "offsite": offsite,
+		"never": refused != "" and bool(row.get("never", false)),
 		"animal": animal})
 

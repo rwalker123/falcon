@@ -726,15 +726,12 @@ func run(harness) -> void:
 	h._assert_hud("the road's job opens", await _open_road_job())
 	h._assert_hud("the road's job names the tribe as its keeper by default (%s)" % _road_keeper_face(),
 		_road_keeper_face() == TRIBE_NAME)
-	h._assert_hud("…its fold is closed", _road_fold_word() == HudTribeVocab.PICKER_FOLD_SHOW_ENTRY)
-	await h._save("tribe_road_who_folded")
-	await _press_who(HudTribeVocab.PICKER_FOLD_SHOW_ENTRY)
 	var entries := _road_who_names()
-	h._assert_hud("opening the fold lists the members indented beneath the tribe, then Ashfell (%s)" % str(entries),
-		entries == [TRIBE_NAME, "  Pinewold", "  Greyfen", "  Saltmarch", "Ashfell"]
-			and _road_fold_word() == HudTribeVocab.PICKER_FOLD_HIDE_ENTRY)
+	h._assert_hud("`Who` lists the members indented beneath the tribe, then Ashfell, with no link to show them (%s)"
+		% str(entries), entries == [TRIBE_NAME, "  Pinewold", "  Greyfen", "  Saltmarch", "Ashfell"]
+			and _who_button(HudTribeVocab.PICKER_FOLD_SHOW_ENTRY) == null)
+	_assert_from_steps_every_band("the road's")
 	await h._save("tribe_road_who_open")
-	await _press_who(HudTribeVocab.PICKER_FOLD_HIDE_ENTRY)
 	var grade := _road_build_button()
 	h._assert_hud("the job offers to grade the road", grade != null)
 	if grade != null:
@@ -750,7 +747,6 @@ func run(harness) -> void:
 	h._show_tile(road_tile)
 	await h._settle()
 	await _open_road_job()
-	await _press_who(HudTribeVocab.PICKER_FOLD_SHOW_ENTRY)
 	await _press_who("  Pinewold")
 	h._assert_hud("picking a member names that band (%s)" % _road_keeper_face(), _road_keeper_face() == "Pinewold")
 	grade = _road_build_button()
@@ -846,10 +842,11 @@ func run(harness) -> void:
 	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
 	await _open_store_job(tile_info)
-	h._assert_hud("`Who` offers Production's fold wording", _who_button(HudTribeVocab.PICKER_FOLD_SHOW_ENTRY) != null)
-	await _press_who(HudTribeVocab.PICKER_FOLD_SHOW_ENTRY)
-	h._assert_hud("the fold keeps the pick on the tribe (%s)" % _job_who(), _job_who() == TRIBE_NAME)
-	h._assert_hud("…and lists the members beneath it", _who_button(HudJobVocab.MEMBER_INDENT + "Pinewold") != null)
+	h._assert_hud("`Who` has no link to show bands under their tribes",
+		_who_button(HudTribeVocab.PICKER_FOLD_SHOW_ENTRY) == null)
+	h._assert_hud("the pick is the tribe (%s)" % _job_who(), _job_who() == TRIBE_NAME)
+	_assert_from_steps_every_band("the store's")
+	h._assert_hud("…and `Who` lists the members beneath it", _who_button(HudJobVocab.MEMBER_INDENT + "Pinewold") != null)
 	await h._save("tribe_store_job_who")
 	await _press_who(HudJobVocab.MEMBER_INDENT + "Greyfen")
 	tile_lines.clear()
@@ -1161,8 +1158,17 @@ func _open_road_job() -> bool:
 func _road_keeper_face() -> String:
 	return String(h._hud._jobs.facts().get("who_name", ""))
 
-func _road_fold_word() -> String:
-	return String((h._hud._jobs.facts().get("fold", {}) as Dictionary).get("word", ""))
+## `From` steps through every band, and the tribe stands after them all.
+func _assert_from_steps_every_band(whose: String) -> void:
+	var rows: Array = (h._hud._jobs.facts().get("who", []) as Array)
+	var names: Array = []
+	for data: Dictionary in h._hud._jobs.model().get("parts", []):
+		if String(data["id"]) == JobParts.FROM:
+			names = (data["widest"] as Array).slice(0, rows.size())
+	h._assert_hud("%s `From` steps through every band and then the tribe (%s)" % [whose, names],
+		names.size() == rows.size() and names.size() > 1 and names.back() == TRIBE_NAME
+		and ["Pinewold", "Greyfen", "Saltmarch", "Ashfell"].all(func(band: String) -> bool:
+			return names.has(band)))
 
 ## The names on the job's `Who`, as the model lists them.
 func _road_who_names() -> Array:

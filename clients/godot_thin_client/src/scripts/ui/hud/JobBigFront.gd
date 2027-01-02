@@ -25,12 +25,26 @@ static func front(model: Dictionary, gathered: Dictionary, type: String) -> Dict
 		"kit": _kit(sections.get(J.S_KIT, {})), "chart": sections.get(J.S_CHART, {}),
 		"right": [], "below": [], "settles": "", "reason": gathered.get("reason", {}),
 		"reason_room": bool(gathered.get("reason_room", false))}
-	# The kit's own red line would say the reason a second time.
+	# A split that only repeats the figure over it is not said.
+	var row: Dictionary = (gathered.get("strip", {}) as Dictionary).get(WorkStrip.M_ROW, {})
+	var workers := int(row.get("workers", 0))
+	var builders := int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0))
+	if String(section_crew.get("words", "")) == String(gathered.get("crew_words", "")) \
+			and (workers <= 0 or builders <= 0) and str(workers + builders) == String(section_crew.get("figure", "")):
+		out["crew_words"] = ""
+	# A shortage of gear is said once, by the kit.
+	var gear_said := not (out["kit"] as Dictionary).is_empty() and String(out["kit"]["short"]) != ""
+	if gear_said and crew.has("side_plain"):
+		out["crew"] = crew.merged({"side": crew["side_plain"], "link": false}, true)
+		crew = out["crew"]
+	# The kit's own line would say the reason a second time.
 	if String((out["reason"] as Dictionary).get("control", "")) == JobReason.KIT \
 			and not (out["kit"] as Dictionary).is_empty():
 		out["kit"] = (out["kit"] as Dictionary).merged({"short": ""}, true)
 	var lines: Array = []
 	for line: Dictionary in (sections.get(J.S_NOTES, {}) as Dictionary).get("lines", []):
+		if gear_said and (bool(line.get("gear", false)) or String(line["text"]) == String(out["kit"]["short"])):
+			continue
 		if String(out["settles"]) == "" and line.has("settles"):
 			out["settles"] = line["settles"]
 		elif String(line["text"]) != "" or not (line.get("link", {}) as Dictionary).is_empty():
@@ -138,7 +152,7 @@ static func _kit(section: Dictionary) -> Dictionary:
 	var short := String(section.get("short", ""))
 	if chosen.is_empty():
 		return {} if short == "" else {"name": "", "lead": "", "short": short, "tooltip": "",
-			"previous": {}, "next": {}}
+			"previous": {}, "next": {}, "blocked": bool(section.get("blocked", false))}
 	var tips := PackedStringArray()
 	if String(chosen["tooltip"]) != "":
 		tips.append(String(chosen["tooltip"]))
@@ -158,7 +172,7 @@ static func _kit(section: Dictionary) -> Dictionary:
 		var at := open.find(chosen)
 		previous = (open[posmod(at - 1, open.size())] as Dictionary)["action"]
 		next = (open[posmod(at + 1, open.size())] as Dictionary)["action"]
-	return {"name": chosen["name"], "lead": chosen["lead"],
+	return {"blocked": bool(section.get("blocked", false)), "name": chosen["name"], "lead": chosen["lead"],
 		"widest": rows.map(func(row: Dictionary) -> String: return String(row["name"])),
 		"short": HudFormVocab.KIT_READY % [held, crew] if short == "" and least >= 0 else short,
 		"tooltip": "\n".join(tips), "previous": previous, "next": next}

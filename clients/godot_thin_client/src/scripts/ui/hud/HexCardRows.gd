@@ -372,7 +372,7 @@ static func _apply_work(row: Dictionary, works: Array, info: Dictionary) -> void
 			state = String(work[WorkOverlayModel.ROW_MARK_TEXT])
 			state_color = WorkTrailsLayer.mark_color(int(work.get(WorkOverlayModel.ROW_MARK, WorkOverlayModel.MARK_NONE)))
 		if building:
-			var percent := int(round(float(work.get(WorkOverlayModel.ROW_BUILD_PROGRESS, 0.0)) * 100.0))
+			var percent := HudFormat.progress_percent(float(work.get(WorkOverlayModel.ROW_BUILD_PROGRESS, 0.0)))
 			var build_name := String(work.get(WorkOverlayModel.ROW_BUILD_NAME, ""))
 			# An unclaimed build row is already named for its build; a source row names it in the line.
 			if bool(work.get(WorkOverlayModel.ROW_REPAIR, false)):

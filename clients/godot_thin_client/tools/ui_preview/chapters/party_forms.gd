@@ -23,6 +23,7 @@ const HOLD_SHARE := 3
 const LEAST_FONT := 18
 ## The party picked, the idle hands a later snapshot leaves, and the hex a scout is sent to.
 const PICKED_HANDS := 5
+const SPLIT_FEWEST := 4
 const FEWER_HANDS := 2
 const PICK_TILE := Vector2i(30, 12)
 const STRIP_ID := &"party_forms_strip"
@@ -251,6 +252,20 @@ func _unpressed(pressed: Dictionary) -> Button:
 ## Focus starts on a setting, the arrows move it, Enter presses it.
 func _keys() -> void:
 	await _open("split")
+	var fewest := SPLIT_FEWEST
+	var home: Dictionary = h._hud._bandpanel.verb_band()
+	home[HudComposeVocab.SPLIT_MIN_WORKERS_KEY] = fewest
+	await _close()
+	h._hud._bandpanel.dispatch_verb("split", home)
+	await h._settle()
+	await h._settle()
+	var party := Readout.form_block(h, "party")
+	h._assert_hud("a split opens at the fewest a new band may start with (%s of %d)" % [party.get("count"), fewest],
+		fewest > 1 and int(party.get("count", 0)) == fewest)
+	var one := SplitFormModel.build({"workers": 1, "pool": 9, "blocked": "", "from": "Rushford", "stage": "",
+		"stays_people": 9, "goes_people": 1, "tooltip": ""})
+	h._assert_hud("…and one of them is `1 person` (%s)" % one["blocks"][1]["words"],
+		String(one["blocks"][1]["words"]) == "hand goes, 1 person in all")
 	var first := _focused()
 	h._assert_hud("keys: focus starts in the form (%s)" % (first.name if first != null else &""), first != null)
 	var first_name: StringName = first.name if first != null else &""

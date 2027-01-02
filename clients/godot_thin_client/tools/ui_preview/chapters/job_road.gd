@@ -97,12 +97,15 @@ func _raise_it() -> void:
 	h._assert_hud("…kept by the nearest band (%s)" % _col("keeper").get("figure", ""),
 		_col("keeper")["figure"] == NEAR_NAME and _col("keeper")["name"] == Job.WHO)
 	await h._save("job_road_trail")
-	await _press_link("improve")
+	await _build_from_the_row()
 	_lines_are(["build grade 0 11 9 36"], "`Build` sends `build grade 0 11 9 36`")
-	h._assert_hud("the job stays and reads the road as being built (%s)" % str(_quiet()),
-		h._hud._jobs.is_open() and _quiet().has("being built") and _link("improve") == null)
+	var shut := h._hud._jobs.buildings.view.find_child("Go", true, false) as Button
+	h._assert_hud("the panel stays, its press shut as the road is being built",
+		h._hud._jobs.is_open() and shut != null and shut.disabled and shut.tooltip_text == Job.ORDERED_BUILT)
 	h._hud._jobs.on_action(JobModel.action(Job.OP_BUILD, {"verb": SourceForecast.IMPROVEMENT_GRADE}))
 	_lines_are([], "a rung already building sends nothing")
+	(h._hud._jobs.buildings.view.find_child("Close", true, false) as Button).pressed.emit()
+	await h._settle()
 
 
 func _being_built() -> void:
@@ -190,7 +193,7 @@ func _who_keeps() -> void:
 	h._hud._jobs._panel.refresh()
 	await h._settle()
 	h._assert_hud("with no band the job asks for one and names no keeper (%s)" % str(_cols()),
-		not _cols().has("keeper") and _col("improve")["note"] == "pick a band")
+		not _cols().has("keeper") and _col("improve")["note"] == "Pick a band first")
 	h._hud.update_band_alerts(held)
 
 
@@ -306,6 +309,22 @@ func _verbs() -> Array:
 func _link(id: String) -> Variant:
 	var links: Array = _col(id).get("links", [])
 	return null if links.is_empty() else links[0]
+
+
+## A trail's order has one door in the row: `Build`, then the panel's own `Build`.
+func _build_from_the_row() -> void:
+	var part: JobRow.Part = h._hud._landpanel.view.job_row().part(JobParts.BUILD_PART)
+	var presses: Array = [] if part == null else part.find_children("*", "Button", true, false)
+	h._assert_hud("the trail's row draws `Build`", not presses.is_empty())
+	if presses.is_empty():
+		return
+	(presses[0] as Button).pressed.emit()
+	await h._settle()
+	var go := h._hud._jobs.buildings.view.find_child("Go", true, false) as Button
+	h._assert_hud("…and the panel it opens has a live press", go != null and not go.disabled)
+	if go != null and not go.disabled:
+		go.pressed.emit()
+	await h._settle()
 
 
 ## Press the drawn link of a panel column.

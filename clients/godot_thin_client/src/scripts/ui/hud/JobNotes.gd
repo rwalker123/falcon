@@ -24,7 +24,7 @@ const RULES := [
 	["^⚠ Overdraws the source at this policy\\.$", "Taking more than grows back."],
 	["^⚠ Underfed: (.+)$", "Underfed: $1."],
 	["^Underfed — (.+)$", "Underfed: $1."],
-	["^\\s*Fix: fodder field · extend pen$", "Extend the pen.", EXTEND, ""],
+	["^\\s*Fix: fodder field · extend pen$", "Make the pen larger.", EXTEND, ""],
 	["^Fix: (?:\\d+|more) \\w+ here · raise its Priority$", "Raise its priority to draw hands.", PRIORITY],
 	["^Fix: (\\d+) \\w+ here.*$", "$1 hands here would carry it all.", HANDS],
 	["^Fix: more \\w+ here.*$", "More hands here would carry more.", HANDS],

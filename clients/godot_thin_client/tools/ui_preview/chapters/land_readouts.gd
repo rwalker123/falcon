@@ -2074,7 +2074,7 @@ func run(harness) -> void:
 		# hover. It is the one gate a player closes without leaving the card, and stating it here
 		# would be an alarm about nothing.
 		h._assert_hud("…and nothing complains about a keeper, a band being selected",
-			not _road_ladder_text().contains(HudRouteVocab.GATE_SHORT_ROAD_NO_KEEPER)
+			not _road_ladder_text().contains(ROW_PAVED_NO_BAND_FACE)
 				and not String(live_tips.get(HudRouteVocab.RUNG_KEY_PAVED_ROAD, ""))
 					.contains(TIP_NO_KEEPER))
 		await h._save("road_ladder_grade")
@@ -2291,7 +2291,7 @@ func run(harness) -> void:
 		# first* would be an alarm about nothing and would hide the refusal that actually applies.
 		# The two gates are one word apart in the player's head and must never both fire.
 		h._assert_hud("…and does not also ask for a band, one being selected",
-			not _road_ladder_text().contains(HudRouteVocab.GATE_SHORT_ROAD_NO_KEEPER)
+			not _road_ladder_text().contains(ROW_PAVED_NO_BAND_FACE)
 				and not taken_tip.contains(TIP_NO_KEEPER))
 		await h._save("road_ladder_other_keeper")
 	_dismiss_road_ladder()
@@ -2727,12 +2727,12 @@ const ROW_TRAIL_FACE := "30%, wearing in"
 ## written to the one-decimal spelling would pass a client that had gone back to it.
 ## ⛔ **A LOCKED ROW'S FACE IS ITS `🔒` AND ITS BLOCKER** — the craft's NAME off the ladder's roster,
 ## or the nearest refusal's own short clause — and the price moved to its HOVER (`ROW_*_GATED_TIP`).
-const ROW_DIRT_GATED_FACE := "needs Roadbuilding"
-const ROW_PAVED_GATED_FACE := "needs Paving"
+const ROW_DIRT_GATED_FACE := "Nobody knows Roadbuilding yet"
+const ROW_PAVED_GATED_FACE := "Nobody knows Paving yet"
 ## …the keeper pair, which outrank the craft — no amount of learning helps a tile that is taken, and
 ## picking a band is the one gate on the card closed with a click.
 const ROW_PAVED_TAKEN_FACE := "Brackwater keeps it"
-const ROW_PAVED_NO_BAND_FACE := "pick a band"
+const ROW_PAVED_NO_BAND_FACE := "Pick a band first"
 ## …and the locked rows' hovers: how to unlock, then the price the face stopped printing.
 const ROW_DIRT_GATED_UNLOCK := "Learn Roadbuilding to raise this to a Dirt Road."
 const ROW_DIRT_GATED_PRICE_TIP := "300 work to build, 0.45 work a turn to keep."

@@ -49,7 +49,7 @@ static func parts(party: Dictionary, gathered: Dictionary) -> Array:
 	if mission != E.EXPEDITION_MISSION_STATION:
 		var turns := float(party.get("turns_of_food", BandFoodStatus.UNLIMITED_TURNS))
 		var food := _picture(FOOD, HudObjectVocab.goods(ACCOUNT_FOOD), String(gathered.get("food", "")),
-			DetailFormat.food_turns_text(turns), E.PARTY_FOOD_TOOLTIP)
+			E.PARTY_FOOD_SIDE % DetailFormat.food_turns_text(turns), E.PARTY_FOOD_TOOLTIP)
 		food["danger_side"] = BandFoodStatus.is_critical(turns)
 		out.append(food)
 	out.append_array(_goods(party))

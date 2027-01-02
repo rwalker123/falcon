@@ -521,7 +521,9 @@ var _rerender_drawer_fn: Callable
 ## The split's ONE input. Kept beside `_send_expedition_count` rather than reusing it: the two are
 ## bounded by different pools (a party comes out of IDLE workers, a split out of ALL of them), so
 ## sharing the field would clamp one of them against the other's ceiling.
-var _split_workers: int = 1
+## `SPLIT_UNSET` until the form settles, which opens it at the fewest a new band may start with.
+const SPLIT_UNSET := 0
+var _split_workers: int = SPLIT_UNSET
 ## The Trade sheet's DESTINATION — the durable `band_id` of a tied band pre-selected on the map while
 ## the sheet is open, `HudConst.NO_BAND_ID` when none is. Optional: with none, the send arms the pick.
 ## Reset with the verb (`_reset_verb_state`).
@@ -5270,7 +5272,7 @@ func _work_source_model(band: Dictionary, key: Variant, m: Dictionary, kind: Str
         # recapture re-cuts the band's ledger. Its ink is `HudWorkVocab.KIT_SHORT_SEVERITY`,
         # which is amber and not the missing-good red: a short kit makes the work dearer, it
         # does not stop it.
-        "kit_note": kit_note,
+        WorkStrip.ROW_KIT_NOTE_KEY: kit_note,
         "muted_note": String(yld.get("muted_note", "")), "warn_lines": warn_lines,
         # The source's STANDING RUNG — orthogonal to `marks`, which carries the verb in flight.
         "rung_glyph": String(rung.get("glyph", "")), "rung_tooltip": String(rung.get("tooltip", "")),
@@ -8824,7 +8826,7 @@ func close_verb_form() -> void:
 ## (`render_band`, `render_faction`) use it directly.
 func _reset_verb_state() -> void:
     _compose.clear_verb()
-    _split_workers = 1
+    _split_workers = SPLIT_UNSET
     _send_expedition_count = HudConst.WORKER_STEP
     # The Trade sheet's destination and its map highlight go with the verb.
     _trade_destination = HudConst.NO_BAND_ID
@@ -10336,6 +10338,8 @@ func _settle_form() -> void:
     var party_max := maxi(idle, HudConst.WORKER_STEP)
     match mission:
         HudComposeVocab.COMPOSE_MISSION_SPLIT:
+            if _split_workers == SPLIT_UNSET:
+                _split_workers = int(band.get(HudComposeVocab.SPLIT_MIN_WORKERS_KEY, 0))
             _split_workers = clampi(_split_workers, HudConst.WORKER_STEP, _split_worker_pool(band))
         HudComposeVocab.COMPOSE_MISSION_SCOUT:
             _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)

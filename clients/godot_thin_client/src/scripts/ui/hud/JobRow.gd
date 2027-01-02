@@ -13,10 +13,18 @@ const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 const KEYS_META := &"job_row_keys"
 
 ## By part id.
+## The parts that give up their pictures where the row is too narrow, in the order they do.
+const BARE_STEPS: Array[Array] = [[JobParts.CREW], [JobParts.YIELD, JobParts.NEXT]]
+
 var _parts: Dictionary = {}
 ## Where each part stands and how wide, decided once per job.
 var _slots := HeldSlots.new()
 var _go_id := ""
+## The parts the last layout left out, and those among them it must now hold.
+var _left_out: Array = []
+var _insisted: Array = []
+## What the parts above were decided for.
+var _asked: Array = []
 var _shown: Array = []
 
 
@@ -63,13 +71,28 @@ static func state_of(parts: Array) -> String:
 	return ""
 
 
-## Draw `parts`. The layout is decided when `key` or the row's width is new: every part at the full heights
+## Draw `parts`. The layout is decided when `key`, the row's width or `From`'s band names are new: every part at the full heights
 ## where they fit, else the pictures shrink, and only then do parts leave, the least needed first. After
 ## that each part keeps its place, whatever its words come to say.
 func show_parts(parts: Array, width: float, key: Array = []) -> void:
 	size = Vector2(width, J.PARTS_HEIGHT)
 	var small := width < V.THINGS_WIDE_FROM
-	var fresh := _slots.begin([key, width])
+	# The band names `From` can show are part of what was measured.
+	var names: Array = []
+	for data: Dictionary in parts:
+		if String(data["id"]) == JobParts.FROM:
+			names = data.get("widest", [])
+	var asked := [key, width, names]
+	if asked != _asked:
+		_asked = asked.duplicate(true)
+		_left_out = []
+		_insisted = []
+	# A part that must be said, left out while it said less, has the layout decided again.
+	for data: Dictionary in parts:
+		var id := String(data["id"])
+		if bool(data.get(JobParts.HELD, false)) and _left_out.has(id) and not _insisted.has(id):
+			_insisted.append(id)
+	var fresh := _slots.begin([asked, _insisted.duplicate()])
 	var made: Array[Part] = []
 	var by_data: Dictionary = {}
 	for data: Dictionary in parts:
@@ -101,9 +124,14 @@ func show_parts(parts: Array, width: float, key: Array = []) -> void:
 		if dropped.has(node.id):
 			continue
 		node.slots = _slots
-		_lay_line(node, _line_top(node.id) if _slots.keep("stacked", false) else -1.0)
+		_lay_line(node, _line_top(node.id, _slots.keep("over", "")) if _slots.keep("stacked", false) else -1.0)
 		node.visible = true
-		node.show_part(by_data[node.id], small, scale)
+		var data: Dictionary = by_data[node.id]
+		if (_slots.keep("bare", []) as Array).has(node.id):
+			data = data.merged({"bare": true}, true)
+		if node.id == JobParts.FROM or (_slots.keep("stacked", false) and node.id == _slots.keep("over", "")):
+			data = data.merged({"cap": _slots.keep("cap", 0.0)}, true)
+		node.show_part(data, small, scale)
 		_slots.most(node.id, node.size.x)
 	if go != null:
 		_go_id = go.id
@@ -120,19 +148,21 @@ func show_parts(parts: Array, width: float, key: Array = []) -> void:
 		else:
 			dropped.append(node.id)
 			node.visible = false
+	_left_out = dropped
 	var at := 0.0
 	var keys: Array[Control] = []
 	var stacked: bool = _slots.keep("stacked", false)
+	var under: String = _slots.keep("over", "")
 	_shown = []
 	for id: String in order:
 		var node := self.part(id)
 		if node != null:
-			node.position = Vector2(at, _line_top(id) if stacked else 0.0)
+			node.position = Vector2(at, _line_top(id, under) if stacked else 0.0)
 			node.position.y = maxf(node.position.y, 0.0)
 			_shown.append(id)
 			keys.append_array(node.keys())
-		if not (stacked and id == _take_id(order)):
-			at += (maxf(_slots.at(id), _slots.at(_take_id(order))) if stacked and id == JobParts.FROM
+		if not (stacked and id == under):
+			at += (maxf(_slots.at(id), _slots.at(under)) if stacked and id == JobParts.FROM
 				else _slots.at(id)) + gap
 	if go != null and go.visible:
 		go.position = Vector2(width - go.size.x, 0.0)
@@ -141,7 +171,7 @@ func show_parts(parts: Array, width: float, key: Array = []) -> void:
 		var from := self.part(JobParts.FROM)
 		if from != null:
 			var column := _slots.at(JobParts.FROM)
-			var take := self.part(_take_id(order)) if stacked else null
+			var take := self.part(under) if stacked else null
 			if take != null:
 				column = maxf(column, _slots.at(take.id))
 			from.position.x = maxf(from.position.x, go.position.x - gap - column)
@@ -165,67 +195,136 @@ func show_parts(parts: Array, width: float, key: Array = []) -> void:
 
 
 ## The scale, which parts are drawn, their order and the gap between them, from the widest each can say.
+## Before a part leaves, `From` is tried stacked under another spin; before the take's figure leaves, the
+## band's name is tried cut short.
 func _decide(made: Array[Part], by_data: Dictionary, small: bool, width: float) -> void:
 	var fitting: Array[Part] = made.duplicate()
 	var dropped: Array = []
 	var droppables: Array[String] = [""]
 	droppables.append_array(JobParts.DROP_ORDER)
-	var at_scale: float = J.PART_SCALES[0]
-	var fits := false
+	var layout := {}
 	for droppable: String in droppables:
+		if droppable == JobParts.YIELD:
+			var cut := _trimmed(_best(fitting, by_data, small, width), by_data, small, width)
+			if bool(cut["fits"]):
+				layout = cut
+				break
 		for index in range(fitting.size() - 1, -1, -1):
 			var id: String = fitting[index].id
-			if droppable != "" and (id == droppable or id.begins_with("%s:" % droppable)):
+			if droppable != "" and (id == droppable or id.begins_with("%s:" % droppable)) \
+					and not bool((by_data[id] as Dictionary).get(JobParts.HELD, false)):
 				dropped.append(id)
 				fitting.remove_at(index)
-		for scale: float in J.PART_SCALES:
-			at_scale = scale
-			for node in fitting:
-				node.slots = HeldSlots.new()
-				_lay_line(node, -1.0)
-				node.show_part(by_data[node.id], small, scale)
-			fits = _width_of(fitting, J.PARTS_GAP_MIN) <= width
-			if fits:
-				break
-		if fits:
+		layout = _best(fitting, by_data, small, width)
+		if bool(layout["fits"]):
 			break
-	var order: Array = fitting.map(func(node: Part) -> String: return node.id)
-	var take := _take_id(order)
-	var stacked := not fits and take != "" and order.has(JobParts.FROM)
-	var total := _width_of(fitting, 0.0)
-	var between := maxi(fitting.size() - 1, 1)
-	if stacked:
-		var widths := {}
-		for node in fitting:
-			if node.id == take or node.id == JobParts.FROM:
-				_lay_line(node, _line_top(node.id))
-				node.slots = HeldSlots.new()
-				node.show_part(by_data[node.id], small, at_scale)
-			widths[node.id] = node.size.x
-		total = 0.0
-		for id: String in widths:
-			total += widths[id]
-		total -= minf(widths[take], widths[JobParts.FROM])
-		between = maxi(between - 1, 1)
+	# Still too wide: the band's name gives up what is missing, so both arrows and the button show.
+	if not bool(layout["fits"]):
+		layout = _trimmed(layout, by_data, small, width)
+	# Held parts alone too wide: they give up their pictures, the people first, and their figures and words stay.
+	var bare: Array = []
+	for step: Array in BARE_STEPS:
+		if bool(layout["fits"]):
+			break
+		for id: String in step:
+			if by_data.has(id):
+				by_data[id] = (by_data[id] as Dictionary).merged({"bare": true}, true)
+				bare.append(id)
+		layout = _best(fitting, by_data, small, width)
+		if not bool(layout["fits"]):
+			layout = _trimmed(layout, by_data, small, width)
+	_slots.keep("bare", bare)
+	# The parts are left measured as the chosen layout.
+	var stacked: bool = layout["stacked"]
+	var total: float = layout["total"]
+	_slots.keep("cap", layout.get("cap", 0.0))
+	_slots.keep("over", layout["over"])
 	_slots.keep("stacked", stacked)
-	_slots.keep("scale", at_scale)
+	_slots.keep("scale", layout["scale"])
 	_slots.keep("dropped", dropped)
-	_slots.keep("gap", clampf((width - total) / between, J.PARTS_GAP_MIN, J.PARTS_GAP))
-	_slots.keep("order", fitting.filter(func(node: Part) -> bool: return node.id != JobParts.GO).map(
-		func(node: Part) -> String: return node.id))
+	_slots.keep("gap", clampf((width - total) / float(layout["between"]), J.PARTS_GAP_MIN, J.PARTS_GAP))
+	var order: Array = fitting.filter(func(node: Part) -> bool: return node.id != JobParts.GO).map(
+		func(node: Part) -> String: return node.id)
+	# The spin `From` stacks under shares its column, so the two are placed one after the other.
+	if stacked and order.has(layout["over"]) and order.has(JobParts.FROM):
+		order.erase(layout["over"])
+		order.insert(order.find(JobParts.FROM), layout["over"])
+	_slots.keep("order", order)
 	_go_id = ""
 
 
-## `JobParts.TAKE` where `ids` has it, else `""`.
-static func _take_id(ids: Array) -> String:
-	return JobParts.TAKE if ids.has(JobParts.TAKE) else ""
+## The widest-pictured layout of `fitting` that holds them all: side by side, else `From` stacked; the
+## last one tried where neither does. `{fits, stacked, over, scale, total, between}`.
+func _best(fitting: Array[Part], by_data: Dictionary, small: bool, width: float) -> Dictionary:
+	var ids: Array = fitting.map(func(node: Part) -> String: return node.id)
+	var take := _over_from(ids)
+	var layout := {}
+	for stacked: bool in [false, true]:
+		if stacked and (take == "" or not ids.has(JobParts.FROM)):
+			break
+		for scale: float in J.PART_SCALES:
+			layout = _measured(fitting, by_data, small, scale, take, stacked)
+			layout["fits"] = float(layout["total"]) + J.PARTS_GAP_MIN * int(layout["between"]) <= width
+			if bool(layout["fits"]):
+				return layout
+	return layout
 
 
-## The line a spin stands on where the two are stacked, -1 for every other part.
-static func _line_top(id: String) -> float:
+## `fitting` drawn at `scale`, and the width they take without their gaps.
+func _measured(fitting: Array[Part], by_data: Dictionary, small: bool, scale: float, take: String,
+		stacked: bool) -> Dictionary:
+	var widths := {}
+	for node in fitting:
+		node.slots = HeldSlots.new()
+		_lay_line(node, _line_top(node.id, take) if stacked else -1.0)
+		node.show_part(by_data[node.id], small, scale)
+		widths[node.id] = node.size.x
+	var total := _width_of(fitting, 0.0)
+	var between := maxi(fitting.size() - 1, 1)
+	if stacked:
+		total -= minf(widths[take], widths[JobParts.FROM])
+		between = maxi(between - 1, 1)
+	return {"stacked": stacked, "over": take, "scale": scale, "total": total, "between": between}
+
+
+## `layout` with `From`'s column cut by what is missing: the band's name, and the spin it shares it with.
+func _trimmed(layout: Dictionary, by_data: Dictionary, small: bool, width: float) -> Dictionary:
+	var over: float = float(layout["total"]) + J.PARTS_GAP_MIN * int(layout["between"]) - width
+	if over <= 0.0 or not _parts.has(JobParts.FROM) or not by_data.has(JobParts.FROM):
+		return layout
+	var ids: Array[String] = [JobParts.FROM]
+	if bool(layout["stacked"]):
+		ids.append(String(layout["over"]))
+	var column := 0.0
+	for id: String in ids:
+		column = maxf(column, (_parts[id] as Part).size.x)
+	var cap := column - over
+	var cut := 0.0
+	for id: String in ids:
+		var node: Part = _parts[id]
+		node.slots = HeldSlots.new()
+		node.show_part((by_data[id] as Dictionary).merged({"cap": cap}, true), small, layout["scale"])
+		cut = maxf(cut, node.size.x)
+	var out := layout.duplicate()
+	out["cap"] = cap
+	out["total"] = float(layout["total"]) - (column - cut)
+	out["fits"] = float(out["total"]) + J.PARTS_GAP_MIN * int(out["between"]) <= width
+	return out
+
+
+## The spin `From` may stack under: the first of `JobParts.OVER_FROM` that `ids` has, else `""`.
+static func _over_from(ids: Array) -> String:
+	for id: String in JobParts.OVER_FROM:
+		if ids.has(id):
+			return id
+	return ""
+
+
+## The line a spin stands on where `From` is stacked under `over`, -1 for every other part.
+static func _line_top(id: String, over: String) -> float:
 	if id == JobParts.FROM:
 		return J.STACKED_FROM_TOP
-	return J.STACKED_TAKE_TOP if id == JobParts.TAKE else -1.0
+	return J.STACKED_TAKE_TOP if id == over else -1.0
 
 
 static func _lay_line(node: Part, top: float) -> void:
@@ -415,12 +514,14 @@ class Crew:
 		var arts: Array = data["arts"]
 		var count := int(data["count"])
 		# Room for the most people the job draws; fewer stand at its right, against the figure.
-		var room := _held("people", maxf(_people_width(data.get("all", arts), HudObjectVocab.CREW_MOST, scale),
+		var bare := bool(data.get("bare", false))
+		var room := 0.0 if bare else _held("people",
+			maxf(_people_width(data.get("all", arts), HudObjectVocab.CREW_MOST, scale),
 			_people_width(arts, count, scale)))
 		var at := room - _people_width(arts, count, scale)
 		for index in pictures.size():
 			var picture := pictures[index]
-			picture.visible = index < count and index < arts.size()
+			picture.visible = not bare and index < count and index < arts.size()
 			if not picture.visible:
 				continue
 			var art := String(arts[index])
@@ -430,7 +531,7 @@ class Crew:
 			picture.position = Vector2(at, J.PART_ART_HEIGHT - tall)
 			picture.show_art(art, Vector2(wide, tall))
 			at += wide - J.CREW_OVERLAP * scale
-		var x := room + J.PART_BESIDE_GAP
+		var x := 0.0 if bare else room + J.PART_BESIDE_GAP
 		var figure := _put(_figure, String(data["figure"]), x, J.BESIDE_TOP)
 		# With no figure the words stand where it would, level with the people.
 		var under := J.BESIDE_TOP + (J.BESIDE_FIGURE if figure > 0.0 else J.BESIDE_FIGURE * 0.5)
@@ -484,8 +585,10 @@ class Yield:
 		var art := String(data["art"])
 		var tall := J.PART_GOODS_HEIGHT * scale
 		var art_width := ObjectPicture.width_for(art, tall, V.THING_ART_MOST * scale)
-		var room := _held("art", art_width)
-		var x := room + J.PART_BESIDE_GAP
+		var bare := bool(data.get("bare", false))
+		var room := 0.0 if bare else _held("art", art_width)
+		var x := 0.0 if bare else room + J.PART_BESIDE_GAP
+		picture.visible = not bare
 		var figure := _put(_figure, String(data["figure"]), x, J.BESIDE_TOP)
 		var under := J.BESIDE_TOP + (J.BESIDE_FIGURE if figure > 0.0 else J.BESIDE_FIGURE * 0.5)
 		var side := _put(_side, String(data["side"]), x, under)
@@ -493,6 +596,7 @@ class Yield:
 		var warn := _put(_warn, String(data.get("warn", "")), x, under + J.PART_LINE)
 		_tint(_warn, bool(data.get("danger", false)))
 		picture.missing = bool(data.get("grey", false))
+		picture.faded = bool(data.get("faded", false))
 		picture.position = Vector2(room - art_width, J.PART_ART_HEIGHT - tall)
 		picture.show_art(art, Vector2(art_width, tall))
 		var words := maxf(maxf(figure, side), warn)
@@ -557,6 +661,18 @@ class Spin:
 			data.get("widest", []), LookStyle.strong_font(), J.SPIN_VALUE_SIZE) + V.PICK_AIR
 		var hit := LookStyle.STEPPER_HIT
 		var inline := line_top >= 0.0
+		var cap: float = data.get("cap", 0.0)
+		var full := value
+		if cap > 0.0:
+			# What is left for the name once the label and both arrows have theirs.
+			var room := cap - (2.0 * hit.x if steps else 0.0) - (JobRow._wide(String(data["label"]),
+				LookStyle.text_font(), J.PART_LABEL_SIZE) + J.PART_BESIDE_GAP if inline else 0.0)
+			wide = minf(wide, maxf(room, J.NAME_LEAST_WIDTH))
+			while value.length() > 1 and JobRow._wide(value, LookStyle.strong_font(), J.SPIN_VALUE_SIZE) > wide:
+				value = value.trim_suffix(J.TRIMMED).left(-1).strip_edges(false) + J.TRIMMED
+			if value != full:
+				data = data.merged({"tooltip": full}, true)
+				tooltip_text = full
 		var row_top := 0.0 if inline else J.SPIN_ROW_TOP
 		var title := _put(_title, String(data["label"]), 0.0, J.SPIN_LABEL_TOP)
 		var lead := 0.0
@@ -573,7 +689,7 @@ class Spin:
 			arrow.visible = steps
 			arrow.disabled = action.is_empty()
 			arrow.tooltip_text = tooltip_text
-			arrow.accessibility_name = "%s %s, %s" % [data["label"], value, "previous" if index == 0 else "next"]
+			arrow.accessibility_name = "%s %s, %s" % [data["label"], full, "previous" if index == 0 else "next"]
 			arrow.size = hit
 			index += 1
 		var count: Dictionary = data.get("count", {})
@@ -591,7 +707,8 @@ class Spin:
 		_open.disabled = not opens
 		_open.position = value_label.position
 		_open.size = value_label.size
-		_open.accessibility_name = "%s %s" % [data["label"], value]
+		_open.accessibility_name = "%s %s" % [data["label"], full]
+		_open.tooltip_text = full if value != full else tooltip_text
 		raise.position = Vector2(left + wide, row_top)
 		var under := String(data.get("under", ""))
 		if _under == null and under != "":
@@ -637,7 +754,7 @@ class Next:
 
 	func show_part(new_data: Dictionary, small: bool, scale: float) -> void:
 		super(new_data, small, scale)
-		var art := String(data["art"])
+		var art := "" if bool(data.get("bare", false)) else String(data["art"])
 		var tall := J.PART_NEXT_HEIGHT * scale
 		var art_width := 0.0 if art == "" else ObjectPicture.width_for(art, tall, V.THING_ART_MOST * scale)
 		picture.visible = art != ""
@@ -658,6 +775,7 @@ class Rung:
 
 	var spinner: RungSpinner = null
 	var press: Button = null
+	var _starts: Label = null
 
 	func _init() -> void:
 		super()
@@ -668,6 +786,7 @@ class Rung:
 		press.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		press.pressed.connect(func() -> void: _send((data["card"]["press"] as Dictionary)["action"], press))
 		add_child(press)
+		_starts = _label(J.PART_WARN_SIZE, LookStyle.Tone.QUIET)
 
 	func keys() -> Array[Control]:
 		var out: Array[Control] = []
@@ -677,19 +796,22 @@ class Rung:
 
 	func said() -> String:
 		var card: Dictionary = data["card"]
-		return "%s %s %s" % [card["label"], card["value"], press.text]
+		return "%s %s %s %s" % [card["label"], card["value"], press.text, _starts.text]
 
 	func show_part(new_data: Dictionary, small: bool, scale: float) -> void:
 		super(new_data, small, scale)
 		var card: Dictionary = data["card"]
 		spinner.show_card(card)
-		spinner.position = Vector2(0.0, J.RUNG_PART_TOP)
-		spinner.size = spinner.get_combined_minimum_size()
 		var go: Dictionary = card["press"]
+		var starts := String(go.get("starts", ""))
+		var top := J.RUNG_PART_TOP if starts == "" else J.RUNG_PART_TOP_SAYING
+		spinner.position = Vector2(0.0, top)
+		spinner.size = spinner.get_combined_minimum_size()
 		press.text = String(go["word"]) if bool(go["enabled"]) else String(go["reason"])
 		press.disabled = not bool(go["enabled"])
-		press.position = Vector2(0.0, J.RUNG_PART_TOP + spinner.size.y)
-		var wide := _held("all", maxf(spinner.size.x, J.RUNG_PART_WIDTH))
+		press.position = Vector2(0.0, top + spinner.size.y)
+		var said := _put(_starts, starts, 0.0, press.position.y + LookStyle.HIT_HEIGHT - J.RUNG_SAYS_LAP)
+		var wide := _held("all", maxf(maxf(spinner.size.x, J.RUNG_PART_WIDTH), said))
 		press.custom_minimum_size.x = wide
 		press.size = Vector2(wide, LookStyle.HIT_HEIGHT)
 		_fit(Vector2(wide, J.PARTS_HEIGHT))

@@ -63,16 +63,22 @@ static func _store(model: Dictionary, gathered: Dictionary) -> Dictionary:
 	var out := _blank(model)
 	out["good_first"] = true
 	var branch := String(facts["branch"])
-	var rung := String((facts.get("improvement", {}) as Dictionary).get("rung", ""))
+	var improvement: Dictionary = facts.get("improvement", {})
+	var rung := HudStorageVocab.pictured_rung(improvement)
 	var rungs: Array = HudObjectVocab.RUNG_IDS.get(branch, [""])
 	var holds := _column(model, "holds")
 	out["good"] = {"art": HudObjectVocab.rung(branch, rung if rungs.has(rung) else String(rungs[0])),
 		"figure": String(holds.get("figure", "")), "side": String(holds.get("side", "")),
-		"bar": holds.get("bar", {}), "grey": false, "tooltip": String(holds.get("tooltip", ""))}
+		"bar": holds.get("bar", {}), "grey": false, "faded": HudStorageVocab.raising_rung(improvement) != "",
+		"tooltip": String(holds.get("tooltip", ""))}
 	var workers := int(facts["workers"])
 	var wants := int(facts["wants"])
+	var split := HudStorageVocab.hands_split(improvement, int(facts["keeping"]))
 	out["crew"] = _crew(workers, HudObjectVocab.STORE_CREW, J.AT_WORK)
-	if workers < wants:
+	if not split.is_empty():
+		out["crew"]["figure"] = split["figure"]
+		out["crew"]["side"] = split["side"]
+	if int(split.get("building", workers)) < wants:
 		out["crew"]["warn"] = J.IT_NEEDS % wants
 	var sections := _by_kind(model)
 	# Who keeps it is something the player sets, so it stands on page one over the painting.

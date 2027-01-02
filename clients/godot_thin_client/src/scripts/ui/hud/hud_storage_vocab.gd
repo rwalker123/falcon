@@ -335,6 +335,39 @@ static func tile_store_row(tile_row: Dictionary, next_key: String, root_key: Str
 static func _bare_rung(rung_id: String) -> String:
 	return rung_id.split(RUNG_ID_SEPARATOR)[-1]
 
+## The rung a tile improvement is being raised to, `""` where none is: queued, above what stands, and no repair
+## of a store that is falling in.
+static func raising_rung(improvement: Dictionary) -> String:
+	if not bool(improvement.get("is_queued", false)) or HudWorkVocab.falls_in(improvement) \
+			or HudWorkVocab.is_falling(improvement):
+		return ""
+	var destination := _bare_rung(String(improvement.get(BUILD_DESTINATION_KEY, "")))
+	return "" if destination == _bare_rung(String(improvement.get("current_rung", ""))) else destination
+
+## The rung whose picture a tile improvement wears: the one being raised (drawn dimmed), else the one standing.
+static func pictured_rung(improvement: Dictionary) -> String:
+	var raising := raising_rung(improvement)
+	return raising if raising != "" else _bare_rung(String(improvement.get("current_rung", "")))
+
+static func is_granary(improvement: Dictionary) -> bool:
+	return _bare_rung(String(improvement.get("current_rung", ""))) == GRANARY_RUNG
+
+const HANDS_BUILDING := "building"
+const HANDS_KEEPING_BUILDING := "keeping, %d building"
+const HANDS_SPLIT_FORMAT := "%s %s"
+
+## A site's hands while something is raised on it, `{figure, side, words, building, total}`: `4 building`, or
+## `1 keeping, 4 building`. `{}` where nobody is building.
+static func hands_split(improvement: Dictionary, keeping: int) -> Dictionary:
+	# The builders are the site's own count, beside the hands on its rows.
+	var building := int(improvement.get(BUILDERS_STAFFED_KEY, 0))
+	if building <= 0:
+		return {}
+	var figure := str(keeping if keeping > 0 else building)
+	var side := HANDS_KEEPING_BUILDING % building if keeping > 0 else HANDS_BUILDING
+	return {"figure": figure, "side": side, "words": HANDS_SPLIT_FORMAT % [figure, side],
+		"building": building, "total": keeping + building}
+
 ## `meat keeps 20 turns` / `meat keeps 20 turns, greens 30`: every held class of the rung, in the panel's
 ## food words with its shelf life, one line.
 static func held_line(held_rows: Array) -> String:
@@ -355,10 +388,10 @@ static func state_line(state: int, fraction: float = NO_BUILD_FRACTION, held_row
 			return held_line(held_rows) if not held_rows.is_empty() else STORE_BUILT_LINE
 		StoreState.BUILDING:
 			if repair and fraction >= 0.0:
-				return STORE_REPAIR_PERCENT_FORMAT % roundi(fraction * PERCENT_SCALE)
+				return STORE_REPAIR_PERCENT_FORMAT % HudFormat.progress_percent(fraction)
 			if fraction < 0.0:
 				return STORE_BUILDING_LINE
-			return STORE_BUILDING_PERCENT_FORMAT % roundi(fraction * PERCENT_SCALE)
+			return STORE_BUILDING_PERCENT_FORMAT % HudFormat.progress_percent(fraction)
 	return STORE_NOT_BUILT_LINE
 
 # ---- Storehouse, storage pit, granary (#1077) ---------------------------------------------------------

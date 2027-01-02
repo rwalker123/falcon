@@ -303,7 +303,7 @@ func run(harness) -> void:
 	h._assert_band_panel("band orders: take above draw with a short crew reads Refilling slowly, not Falling",
 		_has("Refilling slowly — 12 hands short"))
 	h._assert_band_panel("…fodder whose patches give less than it draws says so",
-		_has("Falling 39.6 a turn — the patches give too little"))
+		_has("Falling — 39.6 a turn more eaten than the patches give"))
 	h._assert_band_panel("…never At target below the target", not _has("At target"))
 	h._assert_band_panel("…and the summary names Food (amber)",
 		_alert_tip() == "Food waits for free hands" and _alert_ink() == HudStyle.WARN)
@@ -321,7 +321,7 @@ func run(harness) -> void:
 	short[3]["sustainable"] = 0.7
 	await _show(chief_band(short), "band_orders_work_short")
 	h._assert_band_panel("band orders: a short keep-up crew with the take under the draw reads Falling", _has("Falling — 3 hands short of keeping up"))
-	h._assert_band_panel("…wood's stands that regrow too little say so", _has("Falling 0.8 a turn — the stands regrow too little"))
+	h._assert_band_panel("…wood's stands that regrow too little say so", _has("Falling — 0.8 a turn more used than the stands regrow"))
 	h._assert_band_panel("…and the summary goes red, naming the orders", _alert_tip() == "Food and Stone are running down: not enough hands" and _alert_ink() == HudStyle.DANGER)
 
 	await _kit_and_doors()

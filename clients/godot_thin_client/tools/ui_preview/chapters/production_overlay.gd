@@ -798,6 +798,7 @@ func _bench_control_states() -> void:
 	lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_DECREMENT_META, 0))
 	h._assert_hud("bench controls — the head's − asks for one fewer (%s)" % [lines],
 		lines == ["bench_order_count %d %d order 0 count %d" % [faction, band_id, CraftingFixtures.QUEUE_HEAD_COUNT - 1]])
+	await _held_plus_through_a_shift(view, band, faction, band_id)
 	await _press(_row_at(view, band, 0))
 	lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_RAISE_META, CraftingFixtures.QUEUE_WAITING_INDEX))
 	h._assert_hud("bench controls — a waiting order's ↑ raises it by its own index (%s)" % [lines],
@@ -866,6 +867,35 @@ func _bench_control_states() -> void:
 		off_lines == ["bench_auto %d %d off" % [faction, band_id]])
 	await h._save("production_bench_auto")
 	_feed([band])
+
+## A `+` held while the head finishes goes on counting the order under the finger, now first in the queue, and
+## sends nothing for the order that moved into its place.
+func _held_plus_through_a_shift(view: Control, band: Dictionary, faction: int, band_id: int) -> void:
+	var plus := _by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, CraftingFixtures.QUEUE_PAUSED_INDEX)
+	var viewport: Viewport = h.get_viewport()
+	var at := _to_window(plus.get_global_rect().get_center())
+	var shifted := band.duplicate(true)
+	((shifted["bench"] as Dictionary)["orders"] as Array).remove_at(0)
+	InputProbe.hover(viewport, at)
+	await h.get_tree().process_frame
+	var recording := _begin_lines()
+	InputProbe.press_left(viewport, at)
+	await h.get_tree().process_frame
+	_feed([shifted])
+	h._hud.production().refresh_snapshot()
+	await h._settle()
+	StepControl.advance(float(StepControl.PACES[1]["after"]))
+	InputProbe.release_left(viewport, at)
+	await h._settle()
+	var lines: Array = _end_lines(recording)
+	var wanted := "bench_order_count %d %d order 0 count " % [faction, band_id]
+	h._assert_hud("bench controls — a held + stays with its order when the queue shifts (%s)" % [lines],
+		lines.size() == 1 and String(lines[0]).begins_with(wanted))
+	_feed([band])
+	h._hud.production().refresh_snapshot()
+	await h._settle()
+	await _press(_row_at(view, band, 0))
+
 
 ## Kits, the kit order box and the good view's Make, each driven by real pointer input.
 func _kit_and_make_states() -> void:

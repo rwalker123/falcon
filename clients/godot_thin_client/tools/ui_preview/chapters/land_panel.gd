@@ -233,14 +233,16 @@ func _assert_fits(what: String) -> void:
 				overlaps.append(label)
 			last_end = rect.end.x
 	if _is_job():
-		last_end = -INF
+		# Two spins may share a column, one over the other: no part lies on any other.
+		var placed: Array[Rect2] = []
 		for id: String in _panel().job_row().shown_parts():
 			var rect := _panel().job_row().part(id).get_global_rect()
 			if not window.grow(PIXEL).encloses(rect):
 				outside.append("%s %s" % [id, rect])
-			if rect.position.x < last_end - PIXEL:
-				overlaps.append(id)
-			last_end = rect.end.x
+			for other: Rect2 in placed:
+				if rect.grow(-PIXEL).intersects(other):
+					overlaps.append(id)
+			placed.append(rect)
 	h._assert_hud("%s: every column is on screen %s" % [what, outside], outside.is_empty())
 	h._assert_hud("%s: no column stands on its neighbour %s" % [what, overlaps], overlaps.is_empty())
 
@@ -493,6 +495,9 @@ func _party_kinds() -> void:
 	h._assert_hud("each good says its name, and food to hand over says so",
 		String(_part_data(PartyPanelModel.GOOD_PREFIX + "fibre").get("side", "")) == "fibre"
 		and String(_part_data(PartyPanelModel.GOOD_PREFIX + "food").get("side", "")) == "food to trade")
+	h._assert_hud("a party's food says it is food, and for how long (%s)" % _part_data(PartyPanelModel.FOOD).get("side"),
+		String(_part_data(PartyPanelModel.FOOD).get("side", ""))
+			== "food, %s" % DetailFormat.food_turns_text(PARTY_TURNS))
 	var row := _panel().job_row()
 	var far := 0.0
 	for id: String in ids:

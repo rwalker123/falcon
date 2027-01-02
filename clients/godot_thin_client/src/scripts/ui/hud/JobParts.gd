@@ -17,6 +17,8 @@ const TYPE_ROAD := "road"
 const TYPE_KIND := "kind"
 
 const PART := "part"
+## A part carrying this is never dropped for room.
+const HELD := "held"
 const CREW := "crew"
 const YIELD := "yield"
 const SPIN := "spin"
@@ -25,6 +27,9 @@ const WORDS := "words"
 const GO := "go"
 const FROM := "from"
 const TAKE := "take"
+const GROWS := "crop"
+## The spins `From` may stack under where a row is too narrow for both side by side.
+const OVER_FROM: Array[String] = [TAKE, GROWS, "keep"]
 ## A thing's ladder spinner in the small row, and a wild source's `Build`.
 const RUNG := "rung"
 const BUILD_PART := "build"
@@ -121,12 +126,19 @@ static func _from(parts: Array, model: Dictionary, gathered: Dictionary) -> void
 	model["quiet"] = quiet
 
 
+## What a band does with the herd here: a managed herd is kept, a wild one hunted.
+static func herd_verb(gathered: Dictionary) -> String:
+	var managed := String((gathered.get("facts", {}) as Dictionary).get("crew_label", "")) \
+		== HudComposeVocab.HERD_CREW_LABEL
+	return J.DOES_KEEP_THEM if managed else J.DOES_HUNT
+
+
 ## The band pick is headed by what the bands would do here.
 static func _name_who(model: Dictionary, gathered: Dictionary, type: String, go: Dictionary) -> void:
 	var does := ""
 	match type:
 		TYPE_HERD:
-			does = J.DOES_HUNT
+			does = herd_verb(gathered)
 		TYPE_PATCH:
 			does = J.DOES_GATHER
 		TYPE_DEPOSIT:
@@ -342,7 +354,7 @@ static func _source(parts: Array, model: Dictionary, gathered: Dictionary, type:
 	if new_farm:
 		var pick: Dictionary = _column(model, "crop").get("pick", {})
 		if not pick.is_empty():
-			parts.append({PART: SPIN, "id": "crop", "label": J.GROWS_LABEL, "value": String(pick["label"]),
+			parts.append({PART: SPIN, "id": GROWS, "label": J.GROWS_LABEL, "value": String(pick["label"]),
 				"prev": pick.get("prev", {}), "next": pick.get("next", {}), "open": pick.get("open", {}),
 				"widest": pick.get("labels", []),
 				"tooltip": String(pick.get("tooltip", ""))})
@@ -386,6 +398,7 @@ static func _crew(figure: String, working: bool, row: Dictionary, arts: Array, l
 	var alert := String(land.get("alert", ""))
 	var kit_tail := V.SHORT.get_slice("%s", 1)
 	if alert != "" and kit_tail != "" and alert.ends_with(kit_tail):
+		out["side_plain"] = out["side"]
 		out["side"] = "%s, %s" % [out["side"], alert]
 		out["link"] = true
 		out["count"] = maxi(int(out["count"]), 2)
@@ -446,6 +459,8 @@ static func _yield(gathered: Dictionary, type: String) -> Dictionary:
 			else HudObjectVocab.FOOD_ACCOUNT) if none == J.NONE_HOME else none
 		out["grey"] = true
 		out["tooltip"] = none
+		# That nothing comes home is never dropped from the row.
+		out[HELD] = true
 		return out
 	var main: Array = goods[0]
 	for good: Array in goods:
@@ -520,6 +535,9 @@ static func rung_art(row: Dictionary, species: String = "") -> String:
 
 
 static func _row_art(row: Dictionary, species: String = "") -> String:
+	# A pen made larger is pictured by the animals in it.
+	if species != "" and String(row.get("op", "")) == J.OP_EXTEND:
+		return HudObjectVocab.animal(species)
 	if species != "" and HudObjectVocab.rung_of_verb(String(row.get("verb", ""))) \
 			== HudObjectVocab.rung("animal", RUNG_PASTORAL):
 		return HudObjectVocab.animal(species)
@@ -532,6 +550,15 @@ static func _row_art(row: Dictionary, species: String = "") -> String:
 	if art == "" and worn >= 0:
 		art = HudObjectVocab.rung("route", String(roads[worn]))
 	return art
+
+
+## How long the rung being raised still needs, as the job says it; `""` where it says none.
+static func building_turns(row: Dictionary, model: Dictionary) -> String:
+	var turns := String(row.get("turns", ""))
+	if turns != "":
+		return turns
+	var side := String(_column(model, "improve").get("side", ""))
+	return side if side.contains(J.TURN_WORD) else ""
 
 
 static func _next_of(model: Dictionary, gathered: Dictionary, type: String) -> Dictionary:
@@ -550,15 +577,14 @@ static func _next_of(model: Dictionary, gathered: Dictionary, type: String) -> D
 		return {}
 	var label := J.NEXT_LABEL
 	if bool(row.get("building", false)):
-		var turns := String(row.get("turns", ""))
-		if turns == "":
-			var side := String(_column(model, "improve").get("side", ""))
-			turns = side if side.contains(J.TURN_WORD) else ""
+		var turns := building_turns(row, model)
 		label = J.NEXT_BUILDING if turns == "" else "%s, %s" % [J.NEXT_BUILDING, turns]
 	var worn := _wearing_in(row)
 	if worn:
 		label = "%s, %s" % [J.NEXT_LABEL, String(_column(model, "improve").get("side", ""))]
 	return {PART: NEXT, "id": NEXT, "art": art, "label": label, "name": String(row["name"]),
+		# What is being built is the one thing the player waits for.
+		HELD: bool(row.get("building", false)),
 		"action": JobModel.action(J.OP_BIG, {"section": J.S_IMPROVE}),
 		"tooltip": String(_column(model, "improve").get("tooltip", ""))}
 
@@ -611,7 +637,8 @@ static func _store(parts: Array, model: Dictionary, gathered: Dictionary) -> voi
 			parts.append({PART: YIELD, "id": YIELD, "art": art, "figure": "", "side": String(facts.get("name", "")),
 				"grey": false, "tooltip": ""})
 		return
-	var rung := String((facts.get("improvement", {}) as Dictionary).get("rung", ""))
+	var improvement: Dictionary = facts.get("improvement", {})
+	var rung := HudStorageVocab.pictured_rung(improvement)
 	var rungs: Array = HudObjectVocab.RUNG_IDS.get(branch, [""])
 	var holds := _column(model, "holds")
 	# A store still going up holds nothing, and its picture is already the one being built.
@@ -619,7 +646,7 @@ static func _store(parts: Array, model: Dictionary, gathered: Dictionary) -> voi
 		parts.append({PART: YIELD, "id": YIELD,
 			"art": HudObjectVocab.rung(branch, rung if rungs.has(rung) else String(rungs[0])),
 			"figure": String(holds.get("figure", "")), "side": String(holds.get("side", "")), "grey": false,
-			"tooltip": String(holds.get("tooltip", ""))})
+			"faded": HudStorageVocab.raising_rung(improvement) != "", "tooltip": String(holds.get("tooltip", ""))})
 	var kept := _kept(model.get("quiet", []))
 	if not kept.is_empty():
 		parts.append(kept)
@@ -627,6 +654,8 @@ static func _store(parts: Array, model: Dictionary, gathered: Dictionary) -> voi
 	if int(hands.get("count", 0)) > 0:
 		var crew := _crew(String(hands["figure"]), true, {}, HudObjectVocab.STORE_CREW, {}, hands)
 		crew["action"] = JobModel.action(J.OP_BIG, {"section": "column:hands"})
+		if int(improvement.get(HudStorageVocab.BUILDERS_STAFFED_KEY, 0)) > 0:
+			crew["side"] = String(hands["side"])
 		parts.append(crew)
 
 

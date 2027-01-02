@@ -88,6 +88,8 @@ func run(harness) -> void:
 
 # ---- Fixtures ------------------------------------------------------------------------------------
 
+const FOOD_SHORT := 3.0
+const LAND_SHORT := 5.0
 func _order(kind: String, target: int, priority: String, owned: bool, draw: float, on_hand: float,
 		hold: Array, refill: Array, take: float, sustainable: float = 0.0) -> Dictionary:
 	return {"kind": kind, "target": target, "priority": priority, "chief_owned": owned, "draw": draw,
@@ -381,6 +383,24 @@ func _band_with_player_wood_stand() -> Dictionary:
 			row["order_kind"] = ""
 	return band
 
+## What the land cannot keep up with and what the store loses are different figures, and each says which.
+func _two_falls_say_which() -> void:
+	var hungry := chief_band()
+	var food: Dictionary = (hungry["band_orders"] as Array)[0]
+	food["draw"] = float(food["take"]) + FOOD_SHORT
+	food["sustainable"] = float(food["draw"]) - LAND_SHORT
+	await _open_order(hungry, "food")
+	h._hud._jobs.open_big()
+	await h._settle()
+	var said := "\n".join(PackedStringArray(JobReadout.lines(h._hud._jobs.view)))
+	h._assert_hud("the land's shortfall says it is against what is eaten (%s)" % said,
+		said.contains("%.1f a turn more eaten than the land gives" % LAND_SHORT))
+	h._assert_hud("…and the store's fall says it is after eating",
+		said.contains("Food in store falls %.2f a turn, after eating." % FOOD_SHORT))
+	h._hud._jobs.close_big()
+	await h._settle()
+
+
 func _wood_sheets() -> void:
 	var band := chief_band(true, true, true, 12.0, 4.0)
 	var bid := int(band["band_id"])
@@ -413,6 +433,8 @@ func _wood_sheets() -> void:
 	await h._save("band_orders_wood_short")
 	h._assert_hud("stands that regrow too little draw the warning line (%s)" % [_job_notes()],
 		_job_says("Stands in reach regrow 0.7 wood a turn") and not _job_says("⚠"))
+	await _two_falls_say_which()
+	await _open_order(band, "wood")
 	h._assert_hud("…and the heading's state is plain ink, short of danger",
 		(h._hud._jobs.model()["quiet"] as Array).all(
 			func(q: Dictionary) -> bool: return q.get("tone") != LookStyle.Tone.DANGER))

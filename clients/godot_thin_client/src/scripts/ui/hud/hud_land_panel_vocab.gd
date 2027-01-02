@@ -113,6 +113,9 @@ const SIDE_JOIN := ", "
 ## A rate at one decimal, as the panel states every rate.
 const RATE := "%+.1f"
 const RATE_FOOD := "%s food"
+## What a higher rung pays a turn with the source held steady; a job's "with these hands" figure is the
+## crew's own take.
+const KEPT_A_TURN := "a turn, for good"
 const RATE_GOOD := "%s %s"
 const STORED := "%s of %s %s"
 const UNIT_FOOD := "food"
@@ -318,6 +321,8 @@ const HERD_OF_FEEDS := "%s of the %s this land feeds"
 const ACT_BUILDINGS := "buildings"
 const IDLE_ONE := "idle hand"
 const IDLE_MANY := "idle hands"
+## Whose they are, where more than one band is near enough to work the hex.
+const IDLE_OF := "%s in %s"
 const AT_WORK := "at work"
 const BUILDING_WORD := "building"
 const BACK := "‹ Back"
@@ -334,10 +339,7 @@ const TIP_LOOK_AFTER := "Look after the %s"
 const TIP_CHANGE := "Change this job"
 const TIP_LOOK := "Look at %s"
 const TIP_BUILD := "Build %s"
-const TIP_BUILD_MANY := "Build one of %d things"
 const OR_JOIN := "%s or %s"
-## More things than this and the `Build` hover counts them instead of naming them.
-const BUILD_NAMED_MOST := 4
 ## A thing to build, as the `Build` hover names it: by the rung's own name.
 const A_THING := "a %s"
 const AN_THING := "an %s"

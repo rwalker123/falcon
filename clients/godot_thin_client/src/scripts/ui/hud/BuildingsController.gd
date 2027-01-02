@@ -21,6 +21,8 @@ var _page := 0
 var _sent_entry: Dictionary = {}
 var _gathered: Dictionary = {}
 var _model: Dictionary = {}
+## The band list stands in place of the picked thing's text.
+var _who_open := false
 
 
 func setup(jobs: JobController, panel: LandPanelController, selection: HudSelectionState) -> void:
@@ -32,20 +34,23 @@ func setup(jobs: JobController, panel: LandPanelController, selection: HudSelect
 	view.picked.connect(_on_picked)
 	view.side_chosen.connect(_on_side)
 	view.paged.connect(_on_page)
-	view.pressed.connect(func(action: Dictionary) -> void: _jobs.on_action(action))
+	view.pressed.connect(_on_pressed)
 	view.job_opened.connect(func() -> void: _jobs.open_full())
 	view.closed.connect(func() -> void: _jobs.close())
 
 
-func open(side_wanted: String) -> void:
+## Open on `side_wanted`, on the choice `subject` names where the panel lists it.
+func open(side_wanted: String, subject: String = "") -> void:
 	_side = side_wanted
+	_who_open = false
 	_pick = ""
 	_page = 0
 	_sent_entry = {}
 	_gathered = {}
 	_model = {}
 	view.forget()
-	_repick()
+	if not show_subject(subject):
+		_repick()
 
 
 func side() -> String:
@@ -62,12 +67,16 @@ func _sides() -> Dictionary:
 	return both
 
 
-## Pick the choice `subject` names, where the panel lists it.
-func show_subject(subject: String) -> void:
+## Pick the choice `subject` names; `false` where the panel does not list it.
+func show_subject(subject: String) -> bool:
+	if subject == "":
+		return false
 	for entry: Dictionary in _sides()[J.SIDE_BUILD]:
 		if String(entry["subject"]) == subject:
 			_side = J.SIDE_BUILD
 			_go(String(entry["id"]))
+			return true
+	return false
 
 
 ## The first of this side, else of the other; with neither there is no panel.
@@ -82,8 +91,29 @@ func _repick() -> void:
 	_go(String((both[_side] as Array)[0]["id"]))
 
 
+## `From`'s name shows the band list and hides it; every other press is the job's.
+func _on_pressed(action: Dictionary) -> void:
+	var op := String(action.get(J.OP, ""))
+	if op == J.OP_BIG and String(action.get("section", "")) == J.SECTION_WHO:
+		_who_open = not _who_open
+		_render()
+		return
+	if op == J.OP_BAND or op == J.OP_TRIBE:
+		_who_open = false
+	_jobs.on_action(action)
+
+
+## The rows of the big view's `Who`, `{}` with nobody to choose between.
+func _who() -> Dictionary:
+	for section: Dictionary in _model.get("sections", []):
+		if String(section.get(J.KIND, "")) == J.S_WHO:
+			return section
+	return {} if _gathered.is_empty() else JobModel.who_section(_gathered)
+
+
 func _go(id: String) -> void:
 	_pick = id
+	_who_open = false
 	var entry := BuildingsModel.entry_of(_sides()[_side], id)
 	_sent_entry = {}
 	_subject = String(entry.get("subject", ""))
@@ -143,8 +173,11 @@ func _render() -> void:
 	if BuildingsModel.entry_of(both[_side], _pick).is_empty():
 		lost.call_deferred()
 		return
-	view.show_panel(BuildingsModel.panel(both, _side, _pick, _gathered if mine else {}, _model,
-		_panel.land_heading(_selection.tile_info())), _page)
+	var shown := BuildingsModel.panel(both, _side, _pick, _gathered if mine else {}, _model,
+		_panel.land_heading(_selection.tile_info()))
+	if _who_open and mine and not _who().is_empty():
+		shown["who"] = _who()
+	view.show_panel(shown, _page)
 	_page = view.page()
 
 
@@ -156,6 +189,7 @@ func place(rect: Rect2, fit: Dictionary, room: float, shown: bool) -> void:
 
 func leave() -> void:
 	view.visible = false
+	_who_open = false
 	_pick = ""
 	_gathered = {}
 	_model = {}

@@ -99,6 +99,8 @@ const MISSIONS_SENT_TO_A_BAND: Array[String] = ["trade", "envoy"]
 ## Missions that stand where they are sent, so a Move holds (recon aside, which follows its army).
 const MISSIONS_THAT_TAKE_MOVE: Array[String] = ["scout"]
 const PARTY_FOOD_TOOLTIP := "Food for the road"
+## Beside a party's food figure: `24` `food, 6 turns`.
+const PARTY_FOOD_SIDE := "food, %s"
 const PARTY_TRADE_FOOD_WORD := "food to trade"
 const PARTY_GIFT_FOOD_WORD := "food to give"
 const PARTY_GOOD_TOOLTIP := "%s · %.1f carried in all"

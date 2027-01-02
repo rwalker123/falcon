@@ -694,7 +694,7 @@ const DANGER_AGGRESSION_ROW := "Aggressive"
 const DANGER_BAR_CELLS := 5
 ## The compact derived line the player reasons about: hunt cost vs unprovoked menace.
 const DANGER_DERIVED_ROW := "Danger"
-const DANGER_DERIVED_FORMAT := "Hunt %s · Threat %s"
+const DANGER_DERIVED_FORMAT := "%s when hunted · %s left alone"
 ## **THE THREE ROWS `Danger` IS MADE OF SIT UNDER IT; `Defense` DOES NOT.** `Hunt` is
 ## `attack × ferocity` and `Threat` is `attack × aggression` — three of the four components, and
 ## Defense appears in neither. It answers a different question (how hard the herd is to kill, and on
@@ -741,16 +741,17 @@ const FIELD_BADGE_LABEL := "Farm"
 # ---- The penned herd's own rows: the fenced footprint, and the `Fed:` row that carries the WHOLE
 # feed story. Every reader is `herd_summary_lines` below, so the whole block lives here.
 const PEN_FOOTPRINT_ROW := "Pen"
-const PEN_FOOTPRINT_FORMAT := "radius %d · %d tiles"
+const PEN_FOOTPRINT_FORMAT := "%d hexes"
+const PEN_FOOTPRINT_ONE := "1 hex"
 
 # **A PEN FENCED PAST A THRESHOLD IS A DIFFERENT KIND OF PEN, and the catalog names the tiers** (the
 # pen rung's `size_tiers`: the id, its label, the rings it takes, what it does for the keepers). A herd
 # standing in one reads its row by the tier's own label and states the bonus; a pen short of the first
 # tier states how many more rings would reach it. Both lines are DATA -- no tier is named here.
-const PEN_TIER_BONUS_FORMAT := "each keeper minds %s× the head"
-const PEN_TIER_RINGS_FORMAT := "%d more %s — %s× the head"
-const PEN_TIER_RING_ONE := "ring"
-const PEN_TIER_RING_MANY := "rings"
+const PEN_TIER_BONUS_FORMAT := "each keeper looks after %s× as many animals"
+const PEN_TIER_RINGS_FORMAT := "made larger %s, each keeper looks after %s× as many"
+const PEN_TIER_RING_ONE := "once more"
+const PEN_TIER_RING_MANY := "%d more times"
 const PEN_TIER_BONUS_DECIMALS := 2
 
 ## The pen's size-tier rows: the held tier's bonus, else the next tier's rings-to-go. `[]` for a pen
@@ -771,7 +772,7 @@ static func pen_tier_lines(herd_data: Dictionary, prefix: String) -> Array[Strin
     if to_go <= 0:
         return out
     out.append("%s: %s" % [String(upcoming.get("label", "")), PEN_TIER_RINGS_FORMAT % [
-        to_go, PEN_TIER_RING_ONE if to_go == 1 else PEN_TIER_RING_MANY,
+        PEN_TIER_RING_ONE if to_go == 1 else PEN_TIER_RING_MANY % to_go,
         format_trimmed(float(upcoming.get("keeper_ratio_gain", 1.0)), PEN_TIER_BONUS_DECIMALS)]])
     return out
 
@@ -4587,7 +4588,7 @@ static func herd_summary_lines(herd_data: Dictionary, world_herds: Array,
                     SourceForecast.SOURCE_KIND_HERD, verb)
                 var pen_radius := int(herd_data.get("pen_radius", 0))
                 var footprint_tiles := int(herd_data.get("pen_footprint_tiles", 0))
-                lines.append("%s: %s" % [PEN_FOOTPRINT_ROW, PEN_FOOTPRINT_FORMAT % [pen_radius, footprint_tiles]])
+                lines.append("%s: %s" % [PEN_FOOTPRINT_ROW, PEN_FOOTPRINT_ONE if footprint_tiles == 1 else PEN_FOOTPRINT_FORMAT % footprint_tiles])
                 lines.append_array(pen_tier_lines(herd_data, herd_prefix))
                 lines.append("%s: %s" % [PEN_FEED_ROW, pen_feed_value(herd_data)])
                 if ctx != null and PenStatus.is_starving(PenStatus.fed_fraction(herd_data)):

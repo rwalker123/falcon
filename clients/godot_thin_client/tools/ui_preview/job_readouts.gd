@@ -141,6 +141,8 @@ static func _build_button(view: BigView, verb: String) -> Button:
 	for _stop in SPINNER_STOPS:
 		var card: Dictionary = panel.model().get("rung", {})
 		if not card.is_empty() and String(card["row"].get("verb", "")) == verb:
+			if (card["press"] as Dictionary).has("stop"):
+				return panel.find_child("StopBuilding", true, false) as Button
 			if String(card["press"].get("reason", "")) == J.NO_CROP_YET:
 				panel.pressed.emit(JobModel.action(J.OP_CROP, {"species": RungLadder.CROP_SIM_PICKS}))
 			var go := panel.find_child("Go", true, false) as Button
@@ -244,7 +246,7 @@ static func _drawn_stop(view: BigView) -> Dictionary:
 		return {}
 	var line := rows.get_child(0) as Control
 	var cost := lines(line.get_child(3))
-	var press := line.get_child(4) as Button
+	var press := line.get_child(4).get_child(0) as Button
 	var state := String(line.get_meta(HudWorkVocab.RUNG_TRACK_STATE_META, ""))
 	var price := "" if cost.is_empty() else cost[0]
 	var face := price

@@ -121,6 +121,7 @@ const KINDS: Array[String] = [
 ## the panel over the selection named here.
 const CANNED_ON := {"canned_food": "own_band", "canned_morale": "own_band", "canned_farm_lost": "worked_farm",
 	"canned_starving_pen": "wild_herd", "canned_rival_army": "bare_land", "canned_remembered": "several_jobs"}
+const CANNED_KEEPERS := 2
 const CANNED_FOOD_TURNS := 3.0
 const CANNED_MORALE := 0.12
 const CANNED_OUTPUT := 0.6
@@ -486,6 +487,17 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	await _settle()
 
 
+## A patch whose keeping was not paid, with `CANNED_GRACE` turns before it is lost.
+func _keeping_missed() -> Dictionary:
+	var prefix := HudComposeVocab.FORAGE_FORECAST_PREFIX
+	return {prefix + SourceForecast.FORECAST_UPKEEP_CREW_KEY: CANNED_KEEPERS,
+		prefix + SourceForecast.FORECAST_UPKEEP_DEMAND_KEY: float(CANNED_KEEPERS),
+		prefix + SourceForecast.FORECAST_UPKEEP_SHORTFALL_KEY: float(CANNED_KEEPERS),
+		prefix + SourceForecast.FORECAST_UPKEEP_NEGLECTED_KEY: true,
+		prefix + SourceForecast.FORECAST_NEGLECT_GRACE_FLAG_KEY: true,
+		prefix + SourceForecast.FORECAST_NEGLECT_GRACE_KEY: CANNED_GRACE}
+
+
 ## Hand the panel the facts of a state this map does not hold.
 func _feed_canned(hud: HudLayer, kind: String) -> void:
 	var controller := hud.get("_landpanel") as LandPanelController
@@ -502,14 +514,9 @@ func _feed_canned(hud: HudLayer, kind: String) -> void:
 				"discontent_fraction": CANNED_DISCONTENT}, true)
 			facts = controller._unit_facts(low)
 		"canned_farm_lost":
-			var columns: Array = facts.get("columns", [])
-			for index in columns.size():
-				var column: Dictionary = columns[index]
-				if String(column["id"]) != "forage":
-					continue
-				columns[index] = LandPanelModel.job_column({"id": "forage", "name": column["name"],
-					"name_short": column["name_short"], "crew": maxi(String(column["figure"]).to_int(), 1), "lost": CANNED_GRACE,
-					"name_action": column["name_action"], "stepper": column["stepper"]})
+			var farm: Dictionary = selection.tile_info().duplicate(true)
+			farm.merge(_keeping_missed(), true)
+			facts = controller._land_facts(farm)
 		"canned_starving_pen":
 			facts = controller._herd_facts(HerdFx.starving_pen_herd_fixture())
 		"canned_rival_army":

@@ -140,7 +140,6 @@ var _road_tribe_id: int = HudTribeVocab.NO_TRIBE
 var _tile_tribe_id: int = HudTribeVocab.NO_TRIBE
 ## The tribe a shared work's row opened the tile sheet for, only while that sheet is being opened.
 var _tile_tribe_pin: int = HudTribeVocab.NO_TRIBE
-var _tribe_picker_open: bool = false
 
 ## **THE FORECAST QUERY SEAM**, injected by `HudLayer` after construction (`set_forecast_query`).
 ## Every sim-answered figure on the sheets comes through it — the crew-take curves and the work-party
@@ -3399,7 +3398,6 @@ func road_facts(subject: String) -> Dictionary:
         var first := _default_road_band(road, tile_info)
         if _road_key != subject:
             _road_tribe_id = _default_road_tribe(road, first)
-            _tribe_picker_open = false
         _road_key = subject
         _road_band_entity = int(first.get("entity", ComposeState.NO_BAND_ENTITY))
     var bands: Array = _band_labor.current_player_bands()
@@ -3426,7 +3424,7 @@ func road_facts(subject: String) -> Dictionary:
         "per_worker_turn": HudRouteVocab.branch_build_work_per_worker_turn(ladder),
         "material_id": HudRouteVocab.catalog_material_id(
             HudRouteVocab.ladder_entry_of(ladder, HudRouteVocab.rung_of(road))),
-        "who": _who_rows(band, _road_tribe_id, x, y), "fold": _who_fold(),
+        "who": _who_rows(band, _road_tribe_id, x, y),
         "who_name": "" if band.is_empty() else TribePicker.face_of(bands, band, _road_tribe_id)}
 
 ## A road's ladder as `band` would build on it, composing nothing; `[]` before the catalog arrives.
@@ -3656,7 +3654,6 @@ func open_tile_job(tile_info: Dictionary, branch: String) -> void:
     var y := int(tile_info.get("y", -1))
     if not has_store_page(x, y, branch) and not _tile_build_available(tile_info, branch):
         return
-    _tribe_picker_open = false
     # Each opening starts on the band that works it.
     _compose.reset_tile_source()
     _seed_tile(x, y, branch)
@@ -3715,16 +3712,14 @@ func _tile_info_at(x: int, y: int) -> Dictionary:
 func _standing_job_facts(view: Dictionary, x: int, y: int, branch: String) -> Dictionary:
     var out := view.duplicate()
     var who: Array = []
-    var fold := {}
     var who_name := ""
     if bool(out["picker"]):
         var bands: Array = _band_labor.current_player_bands()
         var band := _picked_keeper_band()
         who = _who_rows(band, _page_who_tribe, x, y)
-        fold = _who_fold()
         who_name = TribePicker.face_of(bands, band, _page_who_tribe)
     var tile := _tile_info_at(x, y)
-    out.merge({"standing": true, "tile_info": tile, "who": who, "fold": fold, "who_name": who_name}, true)
+    out.merge({"standing": true, "tile_info": tile, "who": who, "who_name": who_name}, true)
     return out
 
 func _first_build_facts(x: int, y: int, branch: String) -> Dictionary:
@@ -3759,15 +3754,15 @@ func _first_build_facts(x: int, y: int, branch: String) -> Dictionary:
         "refusal": HudTileVocab.site_refusal(entry, tile_info),
         "too_few": too_few,
         "band": band, "tribe": tribe, "crew": crew,
-        "who": _who_rows(band, _tile_tribe_id, x, y), "fold": _who_fold(),
+        "who": _who_rows(band, _tile_tribe_id, x, y),
         "who_name": TribePicker.face_of(bands, band, _tile_tribe_id)}
 
-## Whom a job can be kept by: the tribe in place of its members (its bands once shown), else each band.
+## Whom a job can be kept by: each band, and each tribe with its bands beneath it.
 func _who_rows(selected: Dictionary, selected_tribe: int, x: int, y: int) -> Array:
     var bands: Array = _band_labor.current_player_bands()
     var entries: Array = []
     if TribePicker.has_tribe(bands):
-        entries = TribePicker.entries(bands, _tribe_picker_open)
+        entries = TribePicker.entries(bands, true)
     else:
         for band: Dictionary in bands:
             entries.append({TribePicker.ENTRY_LABEL: HudFormat.band_name(band),
@@ -3783,11 +3778,6 @@ func _who_rows(selected: Dictionary, selected_tribe: int, x: int, y: int) -> Arr
             rows.append({"name": entry[TribePicker.ENTRY_LABEL], "idle": idle, "distance": -1,
                 "chosen": tribe_id == selected_tribe,
                 "action": JobModel.action(JOB_VOCAB.OP_TRIBE, {"tribe_id": tribe_id})})
-            # The picked member stays listed under its folded tribe.
-            if not _tribe_picker_open and selected_tribe == HudTribeVocab.NO_TRIBE \
-                    and TribeRoster.tribe_id_of(selected) == tribe_id:
-                rows.append(_who_band_row(int(selected.get("entity", -1)), HudTribeVocab.PICKER_MEMBER_INDENT,
-                    TribeRoster.band_label(selected), selected, selected_tribe, x, y))
             continue
         rows.append(_who_band_row(int(entry[TribePicker.ENTRY_ENTITY]), int(entry[TribePicker.ENTRY_INDENT]),
             String(entry[TribePicker.ENTRY_LABEL]), selected, selected_tribe, x, y))
@@ -3800,12 +3790,6 @@ func _who_band_row(entity: int, indent: int, label: String, selected: Dictionary
         "idle": _band_labor.effective_idle(band), "distance": _apron_distance(band, x, y),
         "chosen": selected_tribe == HudTribeVocab.NO_TRIBE and entity == int(selected.get("entity", -1)),
         "action": JobModel.action(JOB_VOCAB.OP_BAND, {"entity": entity})}
-
-func _who_fold() -> Dictionary:
-    if not TribePicker.has_tribe(_band_labor.current_player_bands()):
-        return {}
-    return {"word": HudTribeVocab.PICKER_FOLD_HIDE_ENTRY if _tribe_picker_open
-        else HudTribeVocab.PICKER_FOLD_SHOW_ENTRY, "action": JobModel.action(JOB_VOCAB.OP_FOLD)}
 
 ## A band picked on a job's `Who`: the keeper to be, or whom the first build is for.
 func tile_set_band(facts: Dictionary, entity: int) -> void:
@@ -3821,9 +3805,6 @@ func tile_set_tribe(facts: Dictionary, tribe_id: int) -> void:
         _page_who_tribe = tribe_id
     else:
         _tile_tribe_id = tribe_id
-
-func tile_toggle_fold() -> void:
-    _tribe_picker_open = not _tribe_picker_open
 
 ## **`Build`**: the tribe's shared work with the rung NAMED (a work with no rung only places the branch's
 ## root and declares nothing), else the band's first build.
@@ -3945,6 +3926,8 @@ func tile_standing_facts(x: int, y: int, branch: String) -> Dictionary:
     var sheltered := float(improvement.get("sheltered_weight", 0.0))
     return {
         "x": x, "y": y, "branch": branch, "improvement": improvement, "name": name,
+        # The hands on the rows alone: the builders are the site's own count.
+        "keeping": _band_labor.tile_crew_total(x, y, branch),
         "owner": owner, "owned": owned, "looked_after": looked_after, "workers": workers, "wants": wants,
         "state": state, "state_warn": HudWorkVocab.falls_in(improvement) or HudWorkVocab.is_falling(improvement),
         "falling": HudWorkVocab.falls_in(improvement), "reach": reach,
@@ -3975,10 +3958,10 @@ func store_is_ours(improvement: Dictionary) -> bool:
 
 ## What the improvement is called: a store by its kind, one being raised by the rung it is raised to, else the rung it stands at.
 func _improvement_name(improvement: Dictionary, ladder: Array[Dictionary], branch: String, x: int, y: int) -> String:
-    var name := HudStorageVocab.store_kind_name(improvement)
-    var destination := String(improvement.get(HudStorageVocab.BUILD_DESTINATION_KEY, ""))
-    if name == "" and bool(improvement.get("is_queued", false)) and destination != "":
-        name = HudRouteVocab.rung_name_in(_topbar.ladder_rungs(), destination.split(HudStorageVocab.RUNG_ID_SEPARATOR)[-1])
+    # While something is raised the thing goes by its new name.
+    var raising := HudStorageVocab.raising_rung(improvement)
+    var name := HudStorageVocab.store_kind_name(improvement) if raising == "" \
+        else HudRouteVocab.rung_name_in(_topbar.ladder_rungs(), raising)
     if name == "":
         name = HudTileVocab.standing_rung_name(ladder, branch, improvement, x, y)
     return name
@@ -3998,7 +3981,7 @@ func store_card_row(x: int, y: int, branch: String) -> Dictionary:
     var value := HudWorkVocab.stored_line(improvement, true)
     if value == "":
         var fraction := float(improvement.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION))
-        value = HudStorageVocab.STORE_CARD_PERCENT_FORMAT % roundi(maxf(fraction, 0.0) * HudStorageVocab.PERCENT_SCALE)
+        value = HudStorageVocab.STORE_CARD_PERCENT_FORMAT % HudFormat.progress_percent(fraction)
     return {"name": _improvement_name(improvement, ladder, branch, x, y), "value": value}
 
 ## The tribe's published work at (x, y, branch) across every tribe of ours, `{}` for none.
@@ -4707,6 +4690,12 @@ func _deposit_floor_takes(deposit: Dictionary) -> Dictionary:
     return takes
 
 ## The bands that could work a working: `{entity, name, idle, distance}` (distance in tiles).
+## How many of the player's bands can work `(x, y)` from camp.
+func bands_near(x: int, y: int) -> int:
+    return _band_labor.current_player_bands().filter(func(band: Dictionary) -> bool:
+        return not _is_past_apron(band, x, y)).size()
+
+
 func deposit_bands(tile: Vector2i) -> Array:
     var rows: Array = []
     for band_variant in _band_labor.current_player_bands():

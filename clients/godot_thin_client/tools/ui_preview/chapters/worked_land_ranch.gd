@@ -49,8 +49,8 @@ const LESSON_LINE := "Needs Worked Land"
 const LESSON_TIP := "Working a farm teaches Worked Land; then ground like this can be farmed."
 ## Seed Selection short of complete: the Farm's own gate is unmet, so this people cannot raise one yet.
 const SEED_SELECTION_PARTIAL := 0.4
-const RANCH_BONUS_LINE := "each keeper minds 1.5× the head"
-const RANCH_ONE_RING_LINE := "1 more ring — 1.5× the head"
+const RANCH_BONUS_LINE := "each keeper looks after 1.5× as many animals"
+const RANCH_ONE_RING_LINE := "made larger once more, each keeper looks after 1.5× as many"
 
 func run(harness) -> void:
 	h = harness

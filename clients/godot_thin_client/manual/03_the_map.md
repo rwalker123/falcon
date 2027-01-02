@@ -62,9 +62,10 @@ Under the heading, each thing on the hex is a picture with its name and count: t
 
 - **Point at a picture** to see what a click does, and the rest of what is known about it.
 - **Click a picture** to open it. Plants, wood, stone, a herd, a store and a road each open as a **job**.
+- **Click Build**, the picture of a builder, to see what stands here and what could be built.
 - **A hex's idle hands** are written under its name: the people you could send.
 
-**A job** is one row: the people on it (or the ones who will go), what they bring a turn, and how much to **Take**. Beside that stands the next improvement. Where the band has a leader, **Run by** chooses between you and the leader: step it with **‹** and **›**. A new job starts when you press the big button, **Start** or **Build**; a running one changes as you set it, and **Stop** ends it. The details are in *Food and Work*.
+**A job** is one row: the people on it (or the ones who will go), what they bring a turn, and how much to **Take**. Something you have built also has **Improve** beside that. **From**, by the big button, is the band that sends the hands. Where the band has a leader, **Run by** chooses between you and the leader: step it with **‹** and **›**. A new job starts when you press the big button, **Start** or **Build**; a running one changes as you set it, and **Stop** ends it. The details are in *Food and Work*.
 
 - **‹** and **›** by the name step through what the hex holds.
 - **Click the job's name, or its people,** for everything about it.

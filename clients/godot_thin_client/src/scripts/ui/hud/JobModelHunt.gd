@@ -116,6 +116,11 @@ static func _no_goods_words(gathered: Dictionary) -> String:
 		else J.NOTHING_YET
 
 
+## False once the forecast says the crew brings nothing home.
+static func _arrives(gathered: Dictionary) -> bool:
+	return not (_has_answer(gathered) and _goods(gathered).is_empty())
+
+
 ## The crew's main good: the food, else the first of what it brings.
 static func take_text(gathered: Dictionary) -> String:
 	if not _has_answer(gathered):
@@ -147,7 +152,7 @@ static func _quiet(gathered: Dictionary) -> Array:
 	var several: bool = (gathered["bands"] as Array).size() > 1
 	var out: Array = [{"text": HudFormat.band_name(band), "from": true,
 		"action": JobModel.action(J.OP_BIG, {"section": J.SECTION_WHO}) if several else {}}]
-	out.append_array(JobModel.far_quiet(gathered, {}))
+	out.append_array(JobModel.far_quiet(gathered, {}, _arrives(gathered)))
 	if bool(f["chief_owned"]):
 		out.append({"text": J.LEADER_SENDS % JobModel.leader_says(band, "sends"),
 			"tooltip": _hunt_sentence(f, true), "action": JobModel.action(J.OP_ORDER)})
@@ -299,6 +304,17 @@ static func _kit_column(gathered: Dictionary, kit: Dictionary, facts_only: bool)
 
 # ---- improve ----------------------------------------------------------------------
 
+## What the next rung would bring these hands. The Build panel says it at that rung's stop.
+static func _deal_words(f: Dictionary) -> String:
+	var deal: Dictionary = f["deal"]
+	if String(deal["payoff"]) == "":
+		return ""
+	var label := String(HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS.get(deal["rung"], deal["rung"]))
+	var keeping: Dictionary = deal["keeping"]
+	return HudFormat.join_tooltip_lines([
+		J.ONCE % [JobModel.capitalised(label), J.WITH_THESE % deal["payoff"]], String(keeping.get("text", ""))])
+
+
 ## The ladder as rows, the pen's next ring under it.
 static func improve_rows(gathered: Dictionary) -> Array:
 	var herd_row: Dictionary = gathered["facts"]["herd"]
@@ -383,13 +399,15 @@ static func _sections(gathered: Dictionary, rows: Array, kit: Dictionary, facts_
 		"stepper": {} if facts_only or need else _max_stepper(f)})
 	out.append({J.KIND: J.S_NOTES, J.SIDE: 0, "lines": _notes(gathered)})
 	out.append({J.KIND: J.S_PAINTING, J.SIDE: 1, "painting": gathered["painting"]})
-	out.append({J.KIND: J.S_IMPROVE, J.SIDE: 1, "title": J.IMPROVE, "rows": rows})
+	out.append({J.KIND: J.S_IMPROVE, J.SIDE: 1, "title": J.IMPROVE, "rows": rows, "foot": _deal_words(f)})
 	var rows_of_kit := JobModel.kit_rows(gathered, {"offered": kit["all"], "selected": kit["selected"]},
 		KitRoster.JOB_HUNT, f["herd"], facts_only, PREFIX)
 	var gate: Dictionary = f["gate"]
 	var short := HudFormat.join_tooltip_lines([String(gate.get("text", "")), String(kit["shortfall"])])
 	if not rows_of_kit.is_empty() or short != "":
-		out.append({J.KIND: J.S_KIT, J.SIDE: 1, "title": J.KIT, "rows": rows_of_kit, "short": short})
+		out.append({J.KIND: J.S_KIT, J.SIDE: 1, "title": J.KIT, "rows": rows_of_kit, "short": short,
+			# A quarry these hands cannot hurt is danger; kit short of the crew is a note.
+			"blocked": not gate.is_empty()})
 	var party := _party_section(gathered, facts_only)
 	if not party.is_empty():
 		out.append(party)
@@ -415,7 +433,8 @@ static func _party_section(gathered: Dictionary, facts_only: bool) -> Dictionary
 			lines.append(JobModel.line(HudComposeVocab.FORECAST_FAILED_FORMAT
 				% String(view.get("error", "")), true))
 		elif bool(answer.get("posts_a_party", false)) and JobModel.distance_of(gathered, f["band"]) > 0:
-			lines.append(JobModel.line(JobModel.far_words(JobModel.distance_of(gathered, f["band"]), answer)))
+			lines.append(JobModel.line(JobModel.far_words(JobModel.distance_of(gathered, f["band"]), answer,
+				_arrives(gathered))))
 	if bool(leave.get(DrawerComposeController.LEAVE_KILL_ON, false)):
 		var text := String(leave.get(DrawerComposeController.LEAVE_KILL_LINE, ""))
 		if text != "":
@@ -449,7 +468,7 @@ static func _notes(gathered: Dictionary) -> Array:
 				lines.append(JobModel.line(HudComposeVocab.FORECAST_FAILED_FORMAT
 					% String(view.get("error", "")), true))
 	if String(f["gear_short"]) != "":
-		lines.append(JobModel.line(String(f["gear_short"]), true))
+		lines.append(JobModel.line(String(f["gear_short"]), true).merged({"gear": true}))
 	if not need:
 		if bool(model.get(DrawerComposeController.YIELD_MODEL_OVERDRAW, false)):
 			var over := JobModel.line(HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH)
@@ -478,12 +497,6 @@ static func _notes(gathered: Dictionary) -> Array:
 	var preview: Dictionary = gathered["preview"]
 	if not preview.is_empty():
 		lines.append(JobModel.line(String(preview["text"]), bool(preview["warn"]), String(preview["tip"])))
-	var deal: Dictionary = f["deal"]
-	if String(deal["payoff"]) != "":
-		var label := String(HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS.get(deal["rung"], deal["rung"]))
-		var keeping: Dictionary = deal["keeping"]
-		lines.append(JobModel.line(HudFormat.join_tooltip_lines([
-			J.ONCE % [JobModel.capitalised(label), J.WITH_THESE % deal["payoff"]], String(keeping.get("text", ""))])))
 	var keepers := int((f["herd"] as Dictionary).get("herders_needed", 0))
 	var drift := ""
 	for care: String in gathered["care"]:
@@ -492,7 +505,7 @@ static func _notes(gathered: Dictionary) -> Array:
 		else:
 			drift = care
 	for warning in strip.get(WorkStrip.M_WARN_LINES, []):
-		lines.append(JobModel.line(String(warning), true))
+		lines.append(JobModel.warn_line(String(warning), strip))
 	for key in [WorkStrip.M_INFO_TIP, WorkStrip.M_RUNG_TIP]:
 		if String(strip.get(key, "")) != "":
 			lines.append(JobModel.line(String(strip[key])))

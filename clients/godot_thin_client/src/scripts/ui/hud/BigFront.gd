@@ -305,6 +305,7 @@ func _good(data: Dictionary) -> void:
 	var picture := FormParts.picture(String(good["art"]), J.COMPACT_GOOD_ART if _compact else J.FRONT_GOOD_ART)
 	picture.name = "Picture"
 	picture.missing = bool(good.get("grey", false))
+	picture.faded = bool(good.get("faded", false))
 	var side := FormParts.stack(2.0)
 	side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	side.custom_minimum_size.x = J.GOT_SLOT
@@ -480,7 +481,8 @@ func _kit_row(data: Dictionary) -> Array:
 			side.add_child(_spin(J.KIT, String(kit["name"]), String(kit["tooltip"]), kit["previous"], kit["next"],
 				kit.get("widest", [])))
 		if String(kit["short"]) != "":
-			var short := FormParts.words(String(kit["short"]), LookStyle.Tone.DANGER)
+			var short := FormParts.words(String(kit["short"]),
+				LookStyle.Tone.DANGER if bool(kit.get("blocked", false)) else LookStyle.Tone.QUIET)
 			short.name = "Short"
 			short.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			short.custom_minimum_size.x = J.FRONT_WARN_WIDTH

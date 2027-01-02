@@ -42,7 +42,10 @@ const GRADE := "%s (%s held)"
 const NOTHING_HELD := "Nothing held to send"
 
 const SPLIT_STAYS := "stay in %s"
-const SPLIT_GOES := "hands go, %d people in all"
+const SPLIT_GOES := "hands go, %s in all"
+const SPLIT_GOES_ONE := "hand goes, %s in all"
+const ONE_PERSON := "1 person"
+const PEOPLE_COUNT := "%d people"
 
 ## Why the button is dim, one at a time, in the order they are mended.
 const NEEDS_WHO := "Nobody chosen yet"

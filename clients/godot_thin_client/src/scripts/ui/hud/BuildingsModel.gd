@@ -46,7 +46,7 @@ static func panel(both: Dictionary, side: String, pick: String, gathered: Dictio
 		return out
 	if String(entry.get("refused", "")) != "":
 		out["detail"] = {"art": entry["art"], "name": entry["name"], "note": entry["blocker"],
-			"note_danger": true, "tooltip": entry["refused"]}
+			"note_danger": false, "tooltip": entry["refused"]}
 		out["go"] = {"word": J.BUILD, "enabled": false, "reason": entry["refused"], "said": entry["blocker"]}
 		return out
 	var facts: Dictionary = gathered.get("facts", {})
@@ -74,15 +74,17 @@ static func _standing(out: Dictionary, entry: Dictionary, gathered: Dictionary, 
 	var holds := _column(model, "holds")
 	var workers := int(facts["workers"])
 	var wants := int(facts["wants"])
+	var split := HudStorageVocab.hands_split(facts.get("improvement", {}), int(facts["keeping"]))
 	var note := String(entry["warn"])
 	if note == "":
 		note = String(facts["state"])
 	var detail := {"art": entry["art"], "name": String(facts["name"]), "link": true,
 		"figure": String(holds.get("figure", "")), "side": String(holds.get("side", "")),
-		"bar": holds.get("bar", {}), "note": note,
+		"bar": holds.get("bar", {}), "note": note, "dim": bool(entry.get("dim", false)),
 		"note_danger": bool(entry["danger"]) or bool(facts["state_warn"]),
-		"keepers": {"words": (J.LOOKS_AFTER_ONE if workers == 1 else J.LOOK_AFTER_MANY) % workers,
-			"short": J.IT_NEEDS % wants if workers < wants else ""}}
+		"keepers": {"words": (J.LOOKS_AFTER_ONE if workers == 1 else J.LOOK_AFTER_MANY) % workers
+				if split.is_empty() else String(split["words"]),
+			"short": J.IT_NEEDS % wants if int(split.get("building", workers)) < wants else ""}}
 	if not card.is_empty():
 		out["rung"] = card
 		var row: Dictionary = card["row"]
@@ -97,10 +99,11 @@ static func _standing(out: Dictionary, entry: Dictionary, gathered: Dictionary, 
 			if String(entry["warn"]) == "":
 				detail["note"] = ""
 		var press: Dictionary = card["press"]
-		# Nothing to order on a rung being raised.
-		if String(press["word"]) != J.CANCEL:
-			out["go"] = {"word": press["word"], "enabled": press["enabled"], "action": press["action"],
-				"reason": press["reason"]}
+		out["go"] = {"word": press["word"], "enabled": press["enabled"], "action": press["action"],
+			"reason": press["reason"]}
+		if press.has("stop"):
+			detail["stop"] = press["stop"]
+			out["go"]["said"] = press["reason"]
 	out["detail"] = detail
 
 
@@ -141,12 +144,19 @@ static func _stop(out: Dictionary, entry: Dictionary, gathered: Dictionary, card
 		"materials": [], "tooltip": HudFormat.join_tooltip_lines([String(row.get("tooltip", "")), String(card.get("also_tip", ""))]),
 		"note": "\n".join(said),
 		"note_danger": false}
+	var word := String(press["word"])
+	if press.has("stop"):
+		out["detail"]["stop"] = press["stop"]
+		# The press just made keeps its own word while it stands shut.
+		if bool(entry.get("wild", false)):
+			word = J.BUILD
 	out["crops"] = card.get("crops", [])
 	out["crop"] = card.get("crop", J.NO_CROP_CHOSEN)
 	if not bool((gathered["facts"] as Dictionary).get("is_working", false)):
 		out["from"] = JobModel.from_of(gathered)
-	out["go"] = {"word": press["word"], "enabled": press["enabled"], "action": press["action"],
-		"reason": press["reason"], "said": "" if bool(press["enabled"]) else String(press["reason"])}
+	out["go"] = {"word": word, "enabled": press["enabled"], "action": press["action"],
+		"reason": press["reason"],
+		"said": String(press.get("starts", "")) if bool(press["enabled"]) else String(press["reason"])}
 
 
 static func _first_build(out: Dictionary, entry: Dictionary, gathered: Dictionary, model: Dictionary) -> void:
@@ -170,6 +180,9 @@ static func _first_build(out: Dictionary, entry: Dictionary, gathered: Dictionar
 	if bool(facts.get("sent", false)):
 		for word: Dictionary in model.get("quiet", []).slice(1):
 			detail["note"] = String(word["text"])
+		# The order just sent keeps its press, shut, until the snapshot has it.
+		out["go"] = {"word": J.BUILD, "enabled": false, "action": {}, "reason": J.ORDERED_BUILT,
+			"said": J.ORDERED_BUILT}
 	elif not verbs.is_empty():
 		var go: Dictionary = verbs[0]
 		var enabled := bool(go.get("enabled", true))

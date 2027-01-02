@@ -3582,9 +3582,10 @@ func _assert_actor_band_job(state: String, index: int, crew: int, rung: String) 
 	var split := HudWorkVocab.site_crew_words(crew, CrewFx.staffed,
 		String(h._hud._jobs.facts()["crew_label"]))
 	var got_crew := JobReadout.hands(job)
-	h._assert_hud("%s: the crew opens on THAT band's standing crew (%d, in `%s`; figure %d)"
+	h._assert_hud("%s: the crew opens on THAT band's standing crew (%d, split `%s`; figure %d)"
 			% [state, crew, split, got_crew],
-		JobReadout.section_text(job, JobVocab.S_CREW).contains(split)
+		# One kind of hands is the figure itself, and is not counted a second time under it.
+		JobReadout.section_text(job, JobVocab.S_CREW).contains(split) == (CrewFx.staffed > 0)
 			and got_crew == HudWorkVocab.site_crew(crew, CrewFx.staffed))
 	h._assert_hud("%s: a source this band works offers %s" % [state, JobVocab.STOP],
 		JobReadout.button(job, JobVocab.STOP) != null)
@@ -3861,10 +3862,14 @@ func _far_crew_curve_reads_landed() -> void:
 func _job_take_needle(animals: float, quarry: String) -> String:
 	return "about %s %s a turn" % [_animal_face(animals), quarry]
 
-## The job's `Once <rung>: <payoff>` notes.
+## The `Once <rung>: <payoff>` lines the ladder carries for the Build panel's stop.
 func _once_lines(view: BigView) -> Array[String]:
 	var out: Array[String] = []
-	for line: String in JobReadout.notes(view):
+	var foot := ""
+	for section: Dictionary in view.model().get("sections", []):
+		if String(section.get(JobVocab.KIND, "")) == JobVocab.S_IMPROVE:
+			foot = String(section.get("foot", ""))
+	for line: String in foot.split("\n", false):
 		for label: String in HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS.values():
 			if line.to_lower().begins_with(label.to_lower() + ":"):
 				out.append(line)

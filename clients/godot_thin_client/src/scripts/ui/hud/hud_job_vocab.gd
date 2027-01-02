@@ -29,7 +29,6 @@ const OP_FETCH := "fetch"
 const OP_KEEP_UP := "keep_up"
 const OP_FIRST_BUILD := "first_build"
 const OP_TRIBE := "tribe"
-const OP_FOLD := "fold"
 ## A press on a good's goal: `good`, `held`, `goal`, and `direction` or `clear`.
 const OP_STORE_GOAL := "store_goal"
 const OP_BUILD := "build"
@@ -43,7 +42,10 @@ const OP_FARM := "farm"
 ## The panel's crop chooser.
 const CROPS_A_PAGE := 3
 const CROP_ART := 56.0
-const CROP_CELL_HEIGHT := 96.0
+const CROP_CELL_HEIGHT := 140.0
+## A band's two lines in the Build panel's list, and the rows its heading and pager keep.
+const WHO_ROW_HEIGHT := 64.0
+const WHO_ROWS_KEPT := 2
 const NO_CROP_YET := "No crop chosen yet"
 ## The panel's crop before one is picked; `Sim picks` is a pick, and its species is empty.
 const NO_CROP_CHOSEN := "-"
@@ -104,6 +106,10 @@ const DOES_CUT := "cuts"
 const DOES_DIG := "digs"
 const DOES_BUILD := "builds"
 const DOES_KEEP := "keeps it"
+## Herders keep their herd; `Which band keeps them`.
+const DOES_KEEP_THEM := "keeps them"
+## A verb after `N go, and`, where dropping the final `s` does not give it.
+const DOES_PLURAL := {DOES_KEEP_THEM: "keep them"}
 ## Why nobody would go.
 const TOO_FEW := "Nobody goes. %s leaves %s standing, and only %s are here."
 const TOO_FEW_ONE := "Nobody goes. %s leaves %s standing, and only %s is here."
@@ -138,7 +144,7 @@ const NOW_WORD := "now"
 const DEFAULT_KIT := "The usual kit here."
 const SETTLES := "%s %s a turn once it settles."
 const DONE_WORD := "done"
-const NEEDS_HANDS := "needs hands first"
+const NEEDS_HANDS := HudWorkVocab.WHY_NOBODY_WORKS
 ## The word `HudSelectionVocab.RUNG_STALLED_FORMAT` opens a stalled rung with.
 const STALLED := "Stalled"
 ## The mark a countdown opens with, which a job says as `about`.
@@ -183,6 +189,8 @@ const TAKES_IDLE := "Takes %s."
 const IDLE_ONE := "1 idle hand"
 const IDLE_MANY := "%d idle hands"
 const TAKES_FROM := "%s."
+## Under `From` where nobody is free: `takes 3 from wood`.
+const TAKES_SHORT := "takes %s"
 const TAKES_ONE_HAND := "Takes 1 hand from %s"
 const TAKES_HANDS := "Takes %d hands from %s"
 const TAKES_JOIN := "; "
@@ -222,7 +230,7 @@ const LIMIT_CREW := "These %s bring down about %s %s a turn%s."
 const LIMIT_ONE_EVERY := "These %s bring down about one %s every %d turns."
 const LIMIT_BREEDS := "The herd breeds back about %s %s a turn."
 const LIMIT_ROOM := "Only about %s %s stand above your floor — lower it, or let the herd grow."
-const EXTEND_PEN := "Extend the pen"
+const EXTEND_PEN := "Larger pen"
 const RING_PROGRESS := "extending, %d%%"
 const MAX_BUILDERS := "At most %d builders."
 const DIES_OUT := "dies out"
@@ -522,12 +530,18 @@ const PARTS_HEIGHT := 142.0
 const STACKED_TAKE_TOP := 24.0
 ## A thing's ladder spinner in the small row, from the row's top.
 const RUNG_PART_TOP := 22.0
+## A ladder's part with a line under its press stands higher, and the line laps the press's own air.
+const RUNG_PART_TOP_SAYING := 4.0
+const RUNG_SAYS_LAP := 8.0
 ## The spinner's width in the small row, so a longer reason on its press moves nothing.
 const RUNG_PART_WIDTH := 180.0
 const STACKED_FROM_TOP := 72.0
 const PARTS_GAP := 36.0
 ## The parts stand this close before a picture shrinks or a part leaves.
 const PARTS_GAP_MIN := 20.0
+## A band's name trimmed for room keeps at least this much, and ends in this.
+const NAME_LEAST_WIDTH := 60.0
+const TRIMMED := "…"
 ## The words beside a part's picture: their gap from it, the figure's top and the drop to the word under it.
 const PART_BESIDE_GAP := 14.0
 const BESIDE_TOP := 36.0
@@ -646,6 +660,13 @@ const N_BUILDINGS := "%d buildings"
 const ONE_BUILDING := "1 building"
 const NEXT_WORD := "Next"
 const IMPROVE_GO := "Improve"
+## What a rung already ordered says at its shut press, and the word that takes the order back.
+const ORDERED_BUILT := "Being built"
+const ORDERED_BUILT_TURNS := "Being built, %s"
+## Said by a build's press on a source nobody works, where the order starts the work there too.
+const STARTS_TOO := "%d go, and %s here too"
+const STARTS_TOO_ONE := "1 goes, and %s here too"
+const STOP_BUILDING := "Stop building"
 const LOOKS_AFTER_ONE := "%d looks after it"
 const LOOK_AFTER_MANY := "%d look after it"
 const IDLE_COUNT := "%d idle"

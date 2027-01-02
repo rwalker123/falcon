@@ -1844,7 +1844,15 @@ static func staffing_takes_line(reply: Dictionary, priority: String,
         return {"text": Job.TAKES_IDLE % idle, "warn": false}
     if idle_used > 0:
         parts.append(idle)
-    return {"text": Job.TAKES_FROM % Job.TAKES_JOIN.join(PackedStringArray(parts)), "warn": false}
+    var off := PackedStringArray()
+    for loss_variant in reply.get("losses", []):
+        var loss: Dictionary = loss_variant
+        var lost := int(loss.get("before", 0)) - int(loss.get("after", 0))
+        if lost > 0:
+            off.append(STAFFING_PREVIEW_FROM_FORMAT % [lost,
+                staffing_job_loss_name(loss, herd_label_for_id, Callable())])
+    return {"text": Job.TAKES_FROM % Job.TAKES_JOIN.join(PackedStringArray(parts)), "warn": false,
+        "short": Job.TAKES_SHORT % STAFFING_PREVIEW_JOIN.join(off)}
 
 ## A losing row as the job says it: what it is and which way it lies, with no coordinates.
 static func staffing_job_loss_name(loss: Dictionary, herd_label_for_id: Callable,

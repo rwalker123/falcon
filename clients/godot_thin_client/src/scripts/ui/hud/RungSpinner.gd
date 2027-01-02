@@ -24,6 +24,7 @@ func _init() -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
 	_lower = _arrow(LookStyle.PREV_GLYPH)
+	_lower.name = "Lower"
 	row.add_child(_lower)
 	_value = LookStyle.text(J.SPIN_VALUE_SIZE)
 	_value.name = "Value"
@@ -32,6 +33,7 @@ func _init() -> void:
 	_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(_value)
 	_raise = _arrow(LookStyle.NEXT_GLYPH)
+	_raise.name = "Raise"
 	row.add_child(_raise)
 
 

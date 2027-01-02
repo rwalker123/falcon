@@ -17,17 +17,22 @@ const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 ## Marks a cell with its entry's id, a side word with its side, and a press with its action.
 const CELL_META := &"building_cell"
+## The node name of the list's pager.
+const PAGER := "Pager"
 const SIDE_META := &"building_side"
 const ACTION_META := &"building_action"
 
 var _model: Dictionary = {}
 var _page := 0
 var _pages := 1
+## The list's pages stand over the button's line in the draw in hand.
+var _lifted := false
 var _fit: Dictionary = {}
 var _room := 0.0
 var _content: Control = null
 var _modal_menu_open := false
 var _crop_page := 0
+var _who_page := 0
 
 
 func _init() -> void:
@@ -41,6 +46,7 @@ func _init() -> void:
 func forget() -> void:
 	_model = {}
 	_crop_page = 0
+	_who_page = 0
 
 
 func place(rect: Rect2, fit: Dictionary, room: float) -> void:
@@ -106,7 +112,23 @@ func _gui_input(event: InputEvent) -> void:
 
 # ---- drawing ------------------------------------------------------------------------
 
+## Keyboard focus stays on the same press, found by its name, across a redraw.
 func _draw_model() -> void:
+	var held := ""
+	if _content != null and is_inside_tree():
+		var owner_now := get_viewport().gui_get_focus_owner()
+		if owner_now != null and _content.is_ancestor_of(owner_now):
+			held = String(owner_now.name)
+	_redraw()
+	if held == "" or _content == null:
+		return
+	for button: Node in _content.find_children("*", "BaseButton", true, false):
+		if String(button.name) == held:
+			(button as Control).grab_focus()
+			return
+
+
+func _redraw() -> void:
 	if _content != null:
 		remove_child(_content)
 		_content.queue_free()
@@ -124,11 +146,29 @@ func _draw_model() -> void:
 	_draw_heading(pad, right)
 	var top := J.PAD_TOP + J.HEADING_ROW + J.UNDER_HEADING
 	var foot := size.y - J.PAD_FOOT - J.FOOT_GO.y
-	var room := foot - J.FRONT_GAP * 0.5 - top
+	var room: float = foot - J.FRONT_GAP * 0.5 - top - (float(LookStyle.HIT_HEIGHT) if _lifted else 0.0)
 	var detail_wide := floorf(minf(J.DETAIL_WIDTH, width * J.DETAIL_SHARE))
 	_draw_grid(Rect2(pad, top, width - detail_wide - gap, room), foot)
 	_draw_detail(Rect2(right - detail_wide, top, detail_wide, room))
 	_draw_go(right, foot)
+	# The foot is too full for the list's pages beside the button's line, so they stand over it.
+	if not _lifted and _pager_covered():
+		_lifted = true
+		_redraw()
+		_lifted = false
+
+
+## Whether `From` or the reason beside the button lies on the list's pager.
+func _pager_covered() -> bool:
+	var pager := _content.get_node_or_null(PAGER) as Control
+	if pager == null:
+		return false
+	var taken := Rect2(pager.position, pager.get_combined_minimum_size()).grow_side(SIDE_RIGHT, J.ROW_GAP)
+	for name_of: String in ["From", "Why"]:
+		var part := _content.get_node_or_null(name_of) as Control
+		if part != null and taken.intersects(Rect2(part.position, part.size)):
+			return true
+	return false
 
 
 func _draw_heading(pad: float, right: float) -> void:
@@ -157,6 +197,7 @@ func _draw_heading(pad: float, right: float) -> void:
 		word.marked = side_id == String(_model["side"])
 		word.plain = not word.marked
 		word.set_meta(SIDE_META, side_id)
+		word.name = "Side_%s" % side_id
 		words.add_child(word)
 	_content.add_child(words)
 	words.position = Vector2(close.position.x - J.ROW_GAP * 2 - words.get_combined_minimum_size().x, J.PAD_TOP)
@@ -189,7 +230,9 @@ func _draw_grid(box: Rect2, foot: float) -> void:
 	next.disabled = _page == _pages - 1
 	var pager := FormParts.pager(previous, _page, _pages, next)
 	pager.add_theme_constant_override("separation", J.ROW_GAP * 2)
-	pager.position = Vector2(box.position.x, foot + (J.FOOT_GO.y - LookStyle.HIT_HEIGHT) * 0.5)
+	pager.name = PAGER
+	pager.position = Vector2(box.position.x, foot - LookStyle.HIT_HEIGHT if _lifted
+		else foot + (J.FOOT_GO.y - LookStyle.HIT_HEIGHT) * 0.5)
 	_content.add_child(pager)
 
 
@@ -242,6 +285,9 @@ func _draw_detail(box: Rect2) -> void:
 	var detail: Dictionary = _model["detail"]
 	if detail.is_empty():
 		return
+	if _model.has("who"):
+		_draw_who(box, _model["who"])
+		return
 	var stack := FormParts.stack(J.DETAIL_GAP)
 	stack.name = "Detail"
 	stack.position = box.position
@@ -256,6 +302,7 @@ func _draw_detail(box: Rect2) -> void:
 	var tall := J.DETAIL_SMALL_ART if crowded \
 		else clampf(box.size.y - J.DETAIL_REST, J.DETAIL_ART_LEAST, J.DETAIL_ART)
 	var big := FormParts.picture(String(detail["art"]), tall)
+	big.faded = bool(detail.get("dim", false))
 	big.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	if crowded:
 		var head := FormParts.line(J.ROW_GAP)
@@ -278,6 +325,14 @@ func _draw_detail(box: Rect2) -> void:
 		var name_words := LookStyle.heading(String(detail["name"]))
 		name_words.name = "Name"
 		stack.add_child(name_words)
+	var stop: Dictionary = detail.get("stop", {})
+	if not stop.is_empty():
+		var word := LookStyle.link(String(stop["word"]), _press.bind(stop["action"]), LookStyle.NOTE_SIZE)
+		word.name = "StopBuilding"
+		word.tooltip_text = String(stop.get("tooltip", ""))
+		word.set_meta(ACTION_META, stop["action"])
+		word.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		stack.add_child(word)
 	if String(detail.get("figure", "")) != "" or String(detail.get("side", "")) != "":
 		var said := FormParts.line(J.ROW_GAP)
 		said.name = "Figure"
@@ -314,6 +369,63 @@ func _draw_detail(box: Rect2) -> void:
 	var next: Dictionary = detail.get("next", {})
 	if not next.is_empty():
 		_draw_next(stack, next, rung, box.size.x)
+	if not crowded:
+		_give_up_height(stack, big, String(detail["art"]), tall, box.size.y)
+
+
+## A column too tall for its room takes the height from its big picture, so nothing reaches the button's line.
+func _give_up_height(stack: Control, big: ObjectPicture, art: String, tall: float, room: float) -> void:
+	var over := stack.get_combined_minimum_size().y - room
+	if over <= 0.0 or art == "":
+		return
+	var shorter := maxf(tall - over, J.DETAIL_SMALL_ART)
+	big.custom_minimum_size = Vector2(ObjectPicture.width_for(art, shorter, FormParts.F.ART_MOST), shorter)
+	big.size = big.custom_minimum_size
+	big.show_art(art, big.size)
+
+
+## The big view's `Who`, on the panel's right side: the bands, a page of them at a time.
+func _draw_who(box: Rect2, who: Dictionary) -> void:
+	var stack := FormParts.stack(0.0)
+	stack.name = "Who"
+	stack.position = box.position
+	stack.size = Vector2(box.size.x, 0.0)
+	_content.add_child(stack)
+	stack.add_child(LookStyle.heading(String(who["title"])))
+	var rows: Array = who["rows"]
+	# The heading and the pager each keep a row.
+	var per := maxi(int(box.size.y / J.WHO_ROW_HEIGHT) - J.WHO_ROWS_KEPT, 1)
+	var pages := ceili(float(rows.size()) / per)
+	_who_page = clampi(_who_page, 0, maxi(pages - 1, 0))
+	var index := _who_page * per
+	for row: Dictionary in rows.slice(index, index + per):
+		var line := FormParts.stack(0.0)
+		var choices := LookStyle.choices()
+		choices.picked.connect(func(meta: Variant) -> void: _press(meta))
+		choices.set_words([{"word": row["name"], "chosen": row["chosen"], "meta": row["action"]}])
+		for button: Node in choices.find_children("*", "BaseButton", true, false):
+			button.name = "Band_%d" % index
+		line.add_child(choices)
+		line.add_child(FormParts.words(J.CLAUSE_JOIN.join(PackedStringArray([String(row["idle"]),
+			String(row["distance"])].filter(func(part: String) -> bool: return part != ""))),
+			LookStyle.Tone.QUIET, LookStyle.NOTE_SIZE))
+		stack.add_child(line)
+		index += 1
+	if pages < 2:
+		return
+	var previous := LookStyle.link(LookStyle.PREV_GLYPH, _turn_who.bind(-1, pages), LookStyle.SIDE_SIZE)
+	var next := LookStyle.link(LookStyle.NEXT_GLYPH, _turn_who.bind(1, pages), LookStyle.SIDE_SIZE)
+	previous.disabled = _who_page == 0
+	next.disabled = _who_page == pages - 1
+	for button: Button in [previous, next]:
+		button.custom_minimum_size = Vector2.ONE * LookStyle.HIT_HEIGHT
+		button.focus_mode = Control.FOCUS_NONE
+	stack.add_child(FormParts.pager(previous, _who_page, pages, next))
+
+
+func _turn_who(direction: int, pages: int) -> void:
+	_who_page = clampi(_who_page + direction, 0, pages - 1)
+	_draw_model.call_deferred()
 
 
 func _draw_materials(stack: Control, materials: Array) -> void:
@@ -403,10 +515,15 @@ func _crop_cell(crop: Dictionary, wide: float) -> Button:
 	picture.modulate.a = 1.0 if bool(crop["enabled"]) else J.REFUSED_ALPHA
 	picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	stack.add_child(picture)
-	var figure := FormParts.words(String(crop["one"]) if String(crop["one"]) != "" else String(crop["name"]),
-		LookStyle.Tone.INK if bool(crop["enabled"]) else LookStyle.Tone.QUIET, LookStyle.NOTE_SIZE)
-	figure.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	stack.add_child(figure)
+	var tone := LookStyle.Tone.INK if bool(crop["enabled"]) else LookStyle.Tone.QUIET
+	var named := FormParts.words(LandPanelModel.sentence_case(String(crop["name"])), tone, LookStyle.NOTE_SIZE)
+	_wrap(named, wide)
+	named.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(named)
+	if String(crop["one"]) != "":
+		var figure := FormParts.words(String(crop["one"]), tone, LookStyle.NOTE_SIZE)
+		figure.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		stack.add_child(figure)
 	var line := ColorRect.new()
 	line.color = LookStyle.GOLD if String(crop["species"]) == String(_model.get("crop", J.NO_CROP_CHOSEN)) else Color.TRANSPARENT
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -444,18 +561,11 @@ func _draw_go(right: float, foot: float) -> void:
 		_content.add_child(part)
 		part.size = part.get_combined_minimum_size()
 		part.position = Vector2(end - part.size.x, foot + floorf((J.FOOT_GO.y - part.size.y) * 0.5))
-		var fold: Dictionary = from["fold"]
-		if not fold.is_empty():
-			var link := LookStyle.link(String(fold["word"]), _press.bind(fold["action"]), LookStyle.NOTE_SIZE)
-			link.name = "Fold"
-			link.set_meta(ACTION_META, fold["action"])
-			_content.add_child(link)
-			link.position = Vector2(part.position.x, foot - LookStyle.HIT_HEIGHT)
 		end = part.position.x - J.FOOT_WHY_GAP
 	var said := String(go.get("said", ""))
 	if said == "":
 		return
-	var why := FormParts.reason(said, true, Vector2(J.GO_REASON_WIDTH, J.FOOT_GO.y))
+	var why := FormParts.reason(said, false, Vector2(J.GO_REASON_WIDTH, J.FOOT_GO.y))
 	why.name = "Why"
 	why.position = Vector2(end - J.GO_REASON_WIDTH, foot)
 	_content.add_child(why)

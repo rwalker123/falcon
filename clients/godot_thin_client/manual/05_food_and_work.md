@@ -9,12 +9,12 @@ Click a hex with plants to gather, then click the plants in its panel. The panel
 - **The people**: how many will go, or are at work
 - **What they bring home** each turn
 - **Take**: how hard to work the patch
-- **The next improvement**, or the crop, on ground that is to be a farm
+- **From**, which band sends the hands, beside the button
 - **Run by**, once the band has a leader: you, or the leader
 
 Press **Start** to begin. That is all a job needs; the game sends a sensible number of hands with the kit for the work.
 
-Click the job's name for everything else. The first page has what you can set: **At most**, the most hands it may take, the **Kit**, the **Priority**, and the chart. The next page has the patch's improvements, and **Carry home** to choose which plants are brought back, or the **Crop**.
+Click the job's name for everything else. The first page has what you can set: **At most**, the most hands it may take, the **Kit**, the **Priority**, and the chart. The next page has the plants, with **Carry home** to choose which are brought back.
 
 | Take | Leaves | Use it to |
 |---|---|---|
@@ -26,7 +26,7 @@ You can also drag the floor line on the chart to leave any share you like. A run
 
 Herds, wood and stone have jobs too, set the same way. Stone never grows back, so it shows what is **Left** instead of **Take**.
 
-Click a herd on the map and its hunt opens at once. Click the herd's name for the whole job: the chart, the coming turns when meat will arrive, the herd's next steps, a pen's **Feed**, and what distance costs. A herd that moves takes its panel with it.
+Click a herd on the map and its hunt opens at once. Click the herd's name for the whole job: the chart, the coming turns when meat will arrive, a pen's **Feed**, and what distance costs. A herd that moves takes its panel with it.
 
 Every place your people work shows them at it on the map, including fields sown away from a gathering site. The number on each is how many work there (**N** changes what is shown). A small tag appears on a place when its next step is ready or being built.
 
@@ -34,7 +34,7 @@ Once a place is worked, the game manages its crew. You set the **maximum** numbe
 
 ## Distance
 
-Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, rough ground makes the walk longer, and roads make it quicker. A sled or a basket makes each pack much bigger, so fewer trips are needed.
+Work far from camp becomes a **work party**. Workers carry the food home, it can spoil on the way, rough ground makes the walk longer, and roads make it quicker. A sled or a basket lets each worker carry much more, so fewer trips are needed.
 
 On a hunt set to **Everything**, for a herd more than 2 hexes from camp, you can choose **Leave it** under **The party**, in place of **Carry it home**. The hunters keep killing and bring nothing home, and the panel says how long it takes to finish the herd. Then they come home.
 
@@ -42,7 +42,11 @@ A big kill needs enough hunters to carry it, and what is left behind rots. The w
 
 ## Improving land and herds
 
-A job's panel shows its next improvement; click it, then **Build** under its picture in the large view. Improvements cost work, and the build meter falls back if you neglect it. An improvement that has slipped below finished (a farm at 95%) is a **repair**, not a new build: its work row shows a mallet on an amber fill, its tile line reads "needs repair" until builders are on it, then "being repaired". It is crewed like any other build.
+Anything that has to be looked after is **built**. Click the hex, then **Build**: the panel shows what could stand here, and **Build up to** sets how far to take it. A farm or a tended patch asks which plant to grow.
+
+Once it stands, it is on the hex's panel under its new name. Click it to work it, and use **Improve** there to take it further.
+
+Improvements cost work, and the build meter falls back if you neglect it. An improvement that has slipped below finished (a farm at 95%) is a **repair**, not a new build: its work row shows a mallet on an amber fill, its tile line reads "needs repair" until builders are on it, then "being repaired". It is crewed like any other build.
 
 | Kind | First step | Next step |
 |---|---|---|

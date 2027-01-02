@@ -347,10 +347,14 @@ func _repage() -> void:
 		var two: bool = _fit[ScreenLayout.FIT_TWO]
 		var halved: bool = not two and _front.right.get_child_count() > 0
 		_front_pages = 2 if halved else 1
-		for half: int in ([0, 1] if halved else [-1]):
-			_front.show_half(half)
-			_front.hold()
-			front_height = maxf(front_height, _front.get_combined_minimum_size().y)
+		# The painting is only a picture: it goes where it would push page one onto the button.
+		var painting := _front.roots.get(J.S_PAINTING) as Control
+		if painting != null:
+			painting.visible = (painting.get_node("Picture") as TextureRect).texture != null
+		front_height = _front_height(halved)
+		if painting != null and painting.visible and front_height > room - J.PAGER_HEIGHT:
+			painting.visible = false
+			front_height = _front_height(halved)
 	var heights: Array[float] = []
 	for root in _order:
 		heights.append(root.get_combined_minimum_size().y)
@@ -395,6 +399,16 @@ func _repage() -> void:
 		_wanted = _held.keep(HEIGHT_KEPT, minf(_wanted + J.HELD_SLACK, _room_height))
 	_show_page()
 	height_wanted.emit(_wanted)
+
+
+## The taller of page one's halves, or of both at once.
+func _front_height(halved: bool) -> float:
+	var tallest := 0.0
+	for half: int in ([0, 1] if halved else [-1]):
+		_front.show_half(half)
+		_front.hold()
+		tallest = maxf(tallest, _front.get_combined_minimum_size().y)
+	return tallest
 
 
 ## Stand the sections in their columns as `plan` has them, a box to a page, each `tall` px.
@@ -1210,7 +1224,13 @@ func _fill_improve(root: Control, data: Dictionary, width: float) -> void:
 	_title(root, String(data["title"]))
 	# The spinner says `Build up to` or `Improve to` where there is one; the title would say it twice.
 	(root.get_node("Title") as Control).visible = card.is_empty()
-	var spinner := _part(root, "Rung", func() -> Control:
+	# `Stop building` stands beside the picked stop's name, on the heading's own line.
+	var heading := _part(root, "Heading", func() -> Control:
+		var made := HBoxContainer.new()
+		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		made.add_theme_constant_override("separation", J.ROW_GAP)
+		return made) as HBoxContainer
+	var spinner := _part(heading, "Rung", func() -> Control:
 		var made := RungSpinner.new()
 		made.reported.connect(func(action: Dictionary) -> void: action_requested.emit(action, made))
 		return made) as RungSpinner
@@ -1218,10 +1238,21 @@ func _fill_improve(root: Control, data: Dictionary, width: float) -> void:
 	if not card.is_empty():
 		spinner.show_card(card)
 	var rows: Array = data["rows"]
+	# What was ordered is stopped by a word by the heading, never by the press that ordered it.
+	var raised := rows.filter(func(entry: Dictionary) -> bool: return bool(entry.get("building", false)))
+	var stop := _part(heading, "StopBuilding", func() -> Control:
+		var made := _link(LookStyle.LINK_SIZE)
+		made.size_flags_vertical = Control.SIZE_SHRINK_END
+		return made) as Button
+	stop.visible = not raised.is_empty()
+	stop.text = J.STOP_BUILDING
+	stop.tooltip_text = "" if raised.is_empty() else String(raised[0]["tooltip"])
+	stop.set_meta(ACTION_META, {} if raised.is_empty() else JobModel.row_action(raised[0]))
 	if not card.is_empty():
 		# The spinner's stop, and beside it whatever is being raised while another stop is looked at.
-		rows = [card["row"]] + (data["rows"] as Array).filter(
-			func(entry: Dictionary) -> bool: return bool(entry.get("building", false)) and entry != card["row"])
+		var shown := String(card["key"])
+		rows = [card["row"]] + (data["rows"] as Array).filter(func(entry: Dictionary) -> bool:
+			return bool(entry.get("building", false)) and RungStops.key_of(entry) != shown)
 	var box := _part(root, "Rows", func() -> Control:
 		var made := HFlowContainer.new()
 		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1246,9 +1277,17 @@ func _fill_improve(root: Control, data: Dictionary, width: float) -> void:
 			cost.name = "Cost"
 			cost.add_child(_rung_words(LookStyle.SIDE_SIZE))
 			line.add_child(cost)
+			# The press, and beside it why it is shut on a rung already ordered.
+			var pressing := HBoxContainer.new()
+			pressing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pressing.alignment = BoxContainer.ALIGNMENT_CENTER
+			pressing.add_theme_constant_override("separation", J.ROW_GAP)
 			var press := _link(LookStyle.LINK_SIZE)
-			press.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			line.add_child(press)
+			pressing.add_child(press)
+			var reason := _rung_words(LookStyle.NOTE_SIZE)
+			reason.autowrap_mode = TextServer.AUTOWRAP_OFF
+			pressing.add_child(reason)
+			line.add_child(pressing)
 			box.add_child(line)
 		var row: Dictionary = rows[index]
 		var line := box.get_child(index) as Control
@@ -1290,7 +1329,7 @@ func _fill_improve(root: Control, data: Dictionary, width: float) -> void:
 			aside.custom_minimum_size.y = LookStyle.HIT_HEIGHT if bool(asides[i].get("press", false)) else 0.0
 			aside.add_theme_color_override("font_color",
 				LookStyle.DANGER if bool(asides[i]["warn"]) else LookStyle.QUIET)
-		var button := line.get_child(4) as Button
+		var button := line.get_child(4).get_child(0) as Button
 		var open := String(row["word"]) != ""
 		# The spinner names the stop, and its press is there even while it is refused.
 		var stepped: bool = not card.is_empty() and index == 0
@@ -1305,6 +1344,18 @@ func _fill_improve(root: Control, data: Dictionary, width: float) -> void:
 					button.text = String(entry["text"])
 		button.tooltip_text = tip
 		button.set_meta(ACTION_META, JobModel.row_action(row) if open else {})
+		var raising := bool(row.get("building", false))
+		var why := line.get_child(4).get_child(1) as Label
+		why.visible = raising
+		if raising:
+			button.visible = true
+			button.disabled = true
+			button.text = J.IMPROVE_GO
+			button.set_meta(ACTION_META, {})
+			why.text = String(card["press"]["reason"]) if stepped else J.ORDERED_BUILT
+		elif stepped and (card["press"] as Dictionary).has("starts"):
+			why.visible = true
+			why.text = String(card["press"]["starts"])
 	var foot := _part(root, "Foot", func() -> Control: return _wrapped(LookStyle.text(
 		LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))) as Label
 	foot.text = "\n".join(PackedStringArray([String(card.get("also", "")), String(data.get("foot", ""))].filter(
@@ -1381,8 +1432,10 @@ func _fill_kit(root: Control, data: Dictionary) -> void:
 				float(items[i]["crew"]), LookStyle.BAR_NO_MARK,
 				LookStyle.Tone.DANGER if short else LookStyle.Tone.INK)
 	var short_line := _part(root, "Short", func() -> Control: return _wrapped(LookStyle.text(
-		LookStyle.NOTE_SIZE, LookStyle.Tone.DANGER))) as Label
+		LookStyle.NOTE_SIZE, LookStyle.Tone.QUIET))) as Label
 	short_line.text = String(data["short"])
+	short_line.add_theme_color_override("font_color",
+		LookStyle.DANGER if bool(data.get("blocked", false)) else LookStyle.QUIET)
 	short_line.visible = short_line.text != ""
 
 
@@ -1410,14 +1463,6 @@ func _fill_who(root: Control, data: Dictionary) -> void:
 			"meta": row["action"]}])
 		(line.get_child(1) as Label).text = String(row["idle"])
 		(line.get_child(2) as Label).text = String(row["distance"])
-	var fold: Dictionary = data.get("fold", {})
-	var button := _part(root, "Fold", func() -> Control:
-		var made := _link(LookStyle.LINK_SIZE)
-		made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		return made) as Button
-	button.visible = not fold.is_empty()
-	button.text = String(fold.get("word", ""))
-	button.set_meta(ACTION_META, fold.get("action", {}))
 
 
 ## A line a plant: its name (on, or the chosen crop, underlined), its share, what it gives and its price.
@@ -1886,6 +1931,12 @@ func _fill_facts(root: Control, data: Dictionary) -> void:
 	var rows: Array = data["rows"]
 	var box := _part(root, "Rows", func() -> Control: return _stack(J.ROW_GAP)) as VBoxContainer
 	_trim(box, rows.size())
+	# The names stand in one column, past the widest picture's real width.
+	var column := 0.0
+	for row: Dictionary in rows:
+		if String(row.get("art", "")) != "":
+			column = maxf(column, ObjectPicture.width_for(String(row["art"]), J.ABOUT_HERE_ART,
+				J.ABOUT_HERE_ART * 2.0))
 	for index in rows.size():
 		if index >= box.get_child_count():
 			var made := _row("Line", J.ROW_GAP * 2)
@@ -1911,8 +1962,8 @@ func _fill_facts(root: Control, data: Dictionary) -> void:
 		var mark := line.get_child(0) as ObjectPicture
 		_show_picture(mark, String(row.get("art", "")), J.ABOUT_HERE_ART)
 		# Where other rows have pictures, one without keeps its place.
-		mark.visible = rows.any(func(entry: Dictionary) -> bool: return String(entry.get("art", "")) != "")
-		mark.custom_minimum_size = Vector2(J.ABOUT_HERE_ART, J.ABOUT_HERE_ART if mark.visible
+		mark.visible = column > 0.0
+		mark.custom_minimum_size = Vector2(column, J.ABOUT_HERE_ART if mark.visible
 			and String(row.get("art", "")) != "" else 0.0)
 		var action: Dictionary = row["action"]
 		var link := line.get_child(1) as Button

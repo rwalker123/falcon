@@ -112,6 +112,10 @@ const ROW_PROGRESS_KEY := "progress"
 ## A LOCKED row's blocker — the craft's name, or the refusal's own short clause — as its `🔒` states
 ## it.
 const ROW_BLOCKER_KEY := "blocker"
+## The lock as a whole sentence, for the place beside a shut button.
+const ROW_WHY_KEY := "why"
+## The ground or the animal will never take this rung: nothing the player does opens it.
+const ROW_NEVER_KEY := "never"
 
 ## One aside's two fields. `warn` picks the ink at render (`build_aside`), so the producer decides
 ## severity and the renderer never sniffs the text for it.
@@ -945,12 +949,15 @@ static func _row_aside(text: String, warn: bool) -> Label:
 ## the producer composed.
 const LOCK_BLOCKER_KEY := "blocker"
 const LOCK_UNLOCK_KEY := "unlock"
+const LOCK_WHY_KEY := "why"
 
 static func _lock_row(row: Dictionary, lock: Dictionary, figure: String) -> void:
     var blocker := String(lock.get(LOCK_BLOCKER_KEY, ""))
     if blocker == "":
         blocker = HudWorkVocab.RUNG_TRACK_STATE_LOCKED
     row[ROW_BLOCKER_KEY] = blocker
+    row[ROW_WHY_KEY] = String(lock.get(LOCK_WHY_KEY, blocker))
+    row[ROW_NEVER_KEY] = bool(lock.get(ROW_NEVER_KEY, false))
     row[ROW_FACE_KEY] = HudWorkVocab.RUNG_LOCKED_FACE_FORMAT % blocker
     var lines: Array[String] = []
     for text in [String(lock.get(LOCK_UNLOCK_KEY, "")), figure,
@@ -965,12 +972,27 @@ static func _lock_row(row: Dictionary, lock: Dictionary, figure: String) -> void
 static func _record_lock(record: Dictionary, rung_name: String) -> Dictionary:
     var name := String(record.get(HudRouteVocab.GATE_NAME_KEY, ""))
     var long := String(record.get(HudRouteVocab.GATE_LONG_KEY, ""))
+    var why := refusal_why(record)
+    var never := String(record.get(HudRouteVocab.GATE_KIND_KEY, "")) == HudTileVocab.GATE_KIND_SITE
     if name != "":
-        return {LOCK_BLOCKER_KEY: name, LOCK_UNLOCK_KEY: HudWorkVocab.RUNG_LOCKED_TIP_SEPARATOR.join(
+        return {LOCK_BLOCKER_KEY: name, LOCK_WHY_KEY: why, LOCK_UNLOCK_KEY: HudWorkVocab.RUNG_LOCKED_TIP_SEPARATOR.join(
             PackedStringArray([HudWorkVocab.RUNG_LOCKED_LEARN_FORMAT % [name,
                 HudWorkVocab.tending_rung_phrase(rung_name)], long]))}
     return {LOCK_BLOCKER_KEY: String(record.get(HudRouteVocab.GATE_SHORT_KEY, "")),
-        LOCK_UNLOCK_KEY: long}
+        LOCK_WHY_KEY: why, LOCK_UNLOCK_KEY: long, ROW_NEVER_KEY: never}
+
+## A ROUTE, DEPOSIT or TILE refusal record as the sentence beside a shut button.
+static func refusal_why(record: Dictionary) -> String:
+    var kind := String(record.get(HudRouteVocab.GATE_KIND_KEY, ""))
+    if kind == HudTileVocab.GATE_KIND_CRAFT:
+        var name := String(record.get(HudRouteVocab.GATE_NAME_KEY, ""))
+        return HudWorkVocab.WHY_NOBODY_KNOWS_UNNAMED if name == "" \
+            else HudWorkVocab.WHY_NOBODY_KNOWS % name
+    if kind == HudTileVocab.GATE_KIND_CREW:
+        return HudWorkVocab.WHY_NOBODY_WORKS
+    # The first sentence of the hover's: the fact, without what follows from it.
+    var long := String(record.get(HudRouteVocab.GATE_LONG_KEY, "")).get_slice(". ", 0).trim_suffix(".")
+    return long if long != "" else String(record.get(HudRouteVocab.GATE_SHORT_KEY, ""))
 
 ## The lock on a PLANT or ANIMAL rung. **The face is always a SHORT clause** — a gate reason is a
 ## sentence, and a sentence after the `🔒` elides to `This animal will n…`. In order:
@@ -992,27 +1014,58 @@ static func _track_lock(kind: String, source: Dictionary, prefix: String, verb: 
     var lines: Array[String] = []
     var hunt := kind == SourceForecast.LABOR_KIND_HUNT
     var blocker := ""
+    var why := ""
+    var never := false
+    var quote := RungQuotes.quote_of_verb(source, prefix, verb)
     if blocked_below != "":
+        why = HudWorkVocab.WHY_TAME_FIRST if hunt \
+            else HudWorkVocab.WHY_BUILD_FIRST % blocked_below.to_lower()
         blocker = HudFloraVocab.GATE_SHORT_PATH_BLOCKED_FORMAT % blocked_below
     elif _outright_bar(kind, source, prefix, verb) != "":
+        never = true
         blocker = String(HudFloraVocab.GATE_SHORT_NEVER_BY_RUNG.get(verb,
             HudFloraVocab.GATE_SHORT_NOT_FOR_THIS_ANIMAL)) if hunt \
             else HudFloraVocab.GATE_SHORT_CROP_CANNOT_CLIMB
+        why = HudWorkVocab.WHY_NOTHING_GROWS_TO_IT
+        if hunt:
+            why = HudWorkVocab.WHY_ANIMAL_NEVER_TAMED if blocker == HudFloraVocab.GATE_SHORT_NEVER_TAMED \
+                else HudWorkVocab.WHY_ANIMAL_NEVER_PENNED if blocker == HudFloraVocab.GATE_SHORT_NEVER_PENNED \
+                else HudWorkVocab.WHY_ANIMAL_NEVER
     elif RungGates.knowledge_gate_unmet(RungQuotes.quote_of_verb(source, prefix, verb), knowledge):
         var craft := String(labels.get(String(RungQuotes.quote_of_verb(source, prefix, verb).get(
             RungQuotes.KEY_UNLOCK, "")), "")).strip_edges()
         if craft != "":
             blocker = craft
+            why = HudWorkVocab.WHY_NOBODY_KNOWS % craft
             lines.append(HudWorkVocab.RUNG_LOCKED_LEARN_FORMAT % [craft,
                 HudWorkVocab.tending_rung_phrase(rung_name)])
         else:
             blocker = HudFloraVocab.GATE_SHORT_NEEDS_CRAFT_UNNAMED
+            why = HudWorkVocab.WHY_NOBODY_KNOWS_UNNAMED
     else:
         blocker = HudFloraVocab.GATE_SHORT_HERD_UNTAMED if hunt \
             else HudFloraVocab.GATE_SHORT_GROUND_REFUSES
+        why = _source_why(source, prefix, quote, hunt)
     lines.append_array(reasons)
-    return {LOCK_BLOCKER_KEY: blocker,
+    return {LOCK_BLOCKER_KEY: blocker, LOCK_WHY_KEY: why, ROW_NEVER_KEY: never,
         LOCK_UNLOCK_KEY: HudWorkVocab.RUNG_LOCKED_TIP_SEPARATOR.join(lines)}
+
+## Why the source itself refuses a plant or animal rung: a herd another band holds, a lesson the site
+## wants, a rung under it not finished, else the ground.
+static func _source_why(source: Dictionary, prefix: String, quote: Dictionary, hunt: bool) -> String:
+    var refusal := String(quote.get(RungQuotes.KEY_SITE_REFUSAL, "")).strip_edges()
+    if refusal == RungQuotes.SITE_REFUSAL_PEN_TAKEN:
+        return String(HudFloraVocab.SOW_REFUSAL_REASONS[refusal])
+    if refusal == RungQuotes.SITE_REFUSAL_NEEDS_LESSON:
+        return HudWorkVocab.WHY_NOBODY_KNOWS % RungQuotes.lesson_to_place(source, prefix).capitalize()
+    if hunt:
+        return HudWorkVocab.WHY_TAME_FIRST
+    var sown := RungQuotes.verb_of(quote) == SourceForecast.IMPROVEMENT_SOW
+    if refusal == "" and RungQuotes.requires_held_below(quote):
+        var below := RungGates.required_rung_quote(source, prefix, quote)
+        if not below.is_empty() and not bool(below.get(RungQuotes.KEY_REACHED, false)):
+            return HudWorkVocab.WHY_BUILD_FIRST % RungQuotes.name_of(below).to_lower()
+    return HudWorkVocab.WHY_GROUND_UNSOWABLE if sown else HudWorkVocab.WHY_GROUND_UNTENDABLE
 
 ## A plant or animal rung's work figure for its locked hover, `""` where the wire prices no job.
 static func _track_figure(row: Dictionary) -> String:

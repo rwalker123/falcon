@@ -89,12 +89,12 @@ func _worked_job_rung() -> void:
 	var view: BigView = h._job_patch(tile)
 	await h._settle()
 	await h._save("work_strip_worked_job")
-	h._assert_hud("a worked patch's job offers Cancel on the rung in flight",
+	h._assert_hud("a worked patch's job offers Stop building on the rung in flight",
 		Job.improve_button(view, "cultivate") != null
-			and Job.improve_button(view, "cultivate").text == JobVocab.CANCEL)
+			and Job.improve_button(view, "cultivate").text == JobVocab.STOP_BUILDING)
 	var staffed := HudWorkVocab.BUILD_CREW_STAFFED_FORMAT % [SITE_BUILDERS, SITE_BUILDERS_CAP]
 	var said := Job.tooltip_containing(view, staffed)
-	h._assert_hud("…and Cancel's hover states the site's builders and the sim's turn estimate (got \"%s\")" % said,
+	h._assert_hud("…and Stop building's hover states the site's builders and the sim's turn estimate (got \"%s\")" % said,
 		said.contains(staffed) and said.contains(HudWorkVocab.BUILD_CREW_DONE_FORMAT.split("%s")[1]))
 	h._close_job()
 
@@ -891,15 +891,15 @@ func _part_built_press_path() -> void:
 					improvements.size() == 1 and unqueues.is_empty()
 					and String(improvements[0].get("improvement", "")) == SourceForecast.IMPROVEMENT_CULTIVATE)
 			"declared":
-				h._assert_hud("press path (declared): the rung offers Cancel",
-					rung != null and rung.text == JobVocab.CANCEL)
+				h._assert_hud("press path (declared): the rung offers Stop building",
+					rung != null and rung.text == JobVocab.STOP_BUILDING)
 				if rung != null:
 					await _press_on(view, rung)
 				h._assert_hud("press path (declared): the stop sends ONE unqueue and no build (%d / %d)" % [unqueues.size(), improvements.size()],
 					unqueues.size() == 1 and improvements.is_empty())
 			"repair":
-				h._assert_hud("press path (repair): the job offers the Cancel AND lists the other rung",
-					rung != null and rung.text == JobVocab.CANCEL
+				h._assert_hud("press path (repair): the job offers the Stop building AND lists the other rung",
+					rung != null and rung.text == JobVocab.STOP_BUILDING
 						and Job.improve_row(view, JobModel.rung_name(SourceForecast.IMPROVEMENT_SOW, tile,
 							HudComposeVocab.FORAGE_FORECAST_PREFIX)) != "")
 		h._hud.improvement_requested.disconnect(on_build)

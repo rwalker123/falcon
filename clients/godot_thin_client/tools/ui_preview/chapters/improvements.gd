@@ -680,8 +680,8 @@ func run(harness) -> void:
 	var sustain_clear = Readout.crew_target_count(h._hud._drawercompose, Readout.TARGET_CLEAR)
 	# **A RUNNING BUILD IS A STATE** (`docs/plan_standing_upkeep.md` §2.4): the job offers Cancel on the
 	# rung and its hover says who builds.
-	h._assert_hud("a running Cultivate offers Cancel, its hover counting the builders",
-		_press_word("cultivate") == JobVocab.CANCEL and _building("cultivate"))
+	h._assert_hud("a running Cultivate offers Stop building, its hover counting the builders",
+		_press_word("cultivate") == JobVocab.STOP_BUILDING and _building("cultivate"))
 	h._assert_hud("…and the rung states the work still to do, 20 of 50",
 		_rung_row(BaseFx.food_tile_fixture(), "cultivate").contains(WORK_LEFT_NEEDLE))
 	h._assert_hud("…and the floor is untouched, still on the band's own Sustain",
@@ -775,7 +775,7 @@ func run(harness) -> void:
 	h._assert_hud("a deep floor stands beside a running Cultivate — no gate, no repaint",
 		not _preset_chosen(SourceForecast.FLOOR_PRESET_STRIP)
 			and _preset_open(SourceForecast.FLOOR_PRESET_STRIP)
-			and _press_word("cultivate") == JobVocab.CANCEL)
+			and _press_word("cultivate") == JobVocab.STOP_BUILDING)
 	_release()
 	# **THE DEAL CARRIES
 	# — the take today and the *preparing* take beside it — and the pair existed only because one crew
@@ -811,11 +811,12 @@ func run(harness) -> void:
 		h._hud._band_labor.player_band())[0]
 	var sim_workers_needed := int(own_row["workers_needed"])
 	var gatherers := int(own_row["workers"])
+	# The figure says it: a line repeating the one count is not drawn.
 	var split := Job.line_containing(_view(), HudWorkVocab.site_crew_words(gatherers, 0, "harvesters"))
 	print("ui_preview: build crew  sim workers_needed=%d  hands=%d  split=%s" % [
 		sim_workers_needed, Job.hands(_view()), split])
 	h._assert_hud("the job states the crew the SIM staffed on the band's row (%d)" % gatherers,
-		split != "" and Job.hands(_view()) == gatherers)
+		split == "" and Job.hands(_view()) == gatherers)
 	# The take is `min(w × per_worker, ceiling)` with no build term, read with the floor held.
 	await _hold()
 	var build_green := Job.take_words(_view())
@@ -868,7 +869,7 @@ func run(harness) -> void:
 	# **IT READS AS DECLARED** (`docs/plan_standing_upkeep.md` §4.6b): this patch has nobody building
 	# it, so the rung offers Cancel and its hover says so.
 	h._assert_hud("a stalled rung nobody has queued reads as DECLARED, not as work in flight",
-		_press_word("cultivate") == JobVocab.CANCEL and _nobody_building("cultivate"))
+		_press_word("cultivate") == JobVocab.STOP_BUILDING and _nobody_building("cultivate"))
 	_assert_no_builders_stepper("a stalled build")
 
 	# State 442-cultivate-stressed-advances
@@ -894,8 +895,8 @@ func run(harness) -> void:
 		BUILD_ROOM_BUILDERS, BUILD_ROOM_FLOOR, {})
 	h._assert_hud("a floor beneath the stock leaves room, so the SAME patch quotes %d turns (got %d)"
 		% [TURNS_AT_ROOM_FLOOR, advancing_turns], advancing_turns == TURNS_AT_ROOM_FLOOR)
-	h._assert_hud("…and the ladder still offers the rung's Cancel, so the frame is not simply empty",
-		_press_word("cultivate") == JobVocab.CANCEL)
+	h._assert_hud("…and the ladder still offers the rung's Stop building, so the frame is not simply empty",
+		_press_word("cultivate") == JobVocab.STOP_BUILDING)
 	h._assert_hud("…and still says nothing about being paused, on a patch that is still Stressed",
 		not Job.has_text(_view(), RETIRED_PAUSED_NOTE_NEEDLE))
 	# Back to the peak
@@ -1773,8 +1774,8 @@ func _a_declared_build_with_no_builders_says_so() -> void:
 			HudStyle.WARN_HEX, DetailFormat.BUILD_UNSTARTED_VALUE])))
 	# **AND IT IS TOLD FROM AN OFFER IN WORDS**: the rung offers Cancel, not Build.
 	h._assert_hud("a declaration nobody is building reads as DECLARED, not as work in flight",
-		_press_word("cultivate") == JobVocab.CANCEL)
-	h._assert_hud("…on a band with no free hands, the Cancel's hover saying nobody builds it",
+		_press_word("cultivate") == JobVocab.STOP_BUILDING)
+	h._assert_hud("…on a band with no free hands, the Stop building's hover saying nobody builds it",
 		_nobody_building("cultivate") and h._hud._band_labor.effective_idle(band) == 0)
 	# THE NEGATIVE that names the defect: the word a rung nobody is building must not wear anywhere on
 	# the card, in any ink — that word is what read as work in progress.
@@ -1862,7 +1863,7 @@ func _the_chip_reads_the_sites_own_crew() -> void:
 	await h._settle()
 	await h._save("compose_queued_behind_another_band")
 	h._assert_hud("a declared build with no builders on its site reads as DECLARED and stalled, the hover saying nobody builds it",
-		_press_word("cultivate") == JobVocab.CANCEL and _nobody_building("cultivate"))
+		_press_word("cultivate") == JobVocab.STOP_BUILDING and _nobody_building("cultivate"))
 
 	# ---- (b)
 	# Without it "stalled" is satisfied by a sheet that had stopped rendering the build at all.
@@ -1874,7 +1875,7 @@ func _the_chip_reads_the_sites_own_crew() -> void:
 	h._job_patch(tile)
 	await h._settle()
 	h._assert_hud("…while the same rung with builders staffed on its site says how many are on it, up to its cap",
-		_press_word("cultivate") == JobVocab.CANCEL and _press_hover("cultivate").contains(
+		_press_word("cultivate") == JobVocab.STOP_BUILDING and _press_hover("cultivate").contains(
 			HudWorkVocab.BUILD_CREW_STAFFED_FORMAT % [POOL_HEAD_BUILDERS, POOL_BUILDERS_CAP]))
 
 ## Builders enough for the site's own crew to be ASKED. `_a_declared_build_with_no_builders_says_so` runs at
@@ -2281,7 +2282,7 @@ func _a_refused_declaration_leaves_the_sheet_on_the_OFFER() -> void:
 	h._hud._on_work_row_improvement_requested(declaration)
 	await h._settle()
 	h._assert_hud("the declaration reaches the OPEN job on the frame the mark is pressed",
-		_press_word("cultivate") == JobVocab.CANCEL)
+		_press_word("cultivate") == JobVocab.STOP_BUILDING)
 	# THE FAILURE PATH: exactly what `Main._on_hud_improvement` does when the send never went.
 	h._hud.drop_pending_assign(declaration)
 	await h._settle()
@@ -2678,8 +2679,8 @@ func _assert_no_builders_stepper(subject: String) -> void:
 func _walk_away_emits(tile: Dictionary, want_line: String) -> void:
 	h._job_patch(tile)
 	await h._settle()
-	h._assert_hud("a running forage build offers Cancel",
-		_press_word("cultivate") == JobVocab.CANCEL)
+	h._assert_hud("a running forage build offers Stop building",
+		_press_word("cultivate") == JobVocab.STOP_BUILDING)
 	var declared: Array[Dictionary] = []
 	var withdrawn: Array[Dictionary] = []
 	var sent: Array[Dictionary] = []

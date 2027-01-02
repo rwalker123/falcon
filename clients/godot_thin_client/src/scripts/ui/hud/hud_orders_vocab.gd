@@ -92,13 +92,13 @@ const HANDS_MANY := "%d hands"
 const PRIORITY_CHIP_FORMAT := "Priority: %s"
 
 const STATE_FALLING_HOLD_FORMAT := "Falling — %s short of keeping up"
-const STATE_FALLING_SUPPLY_FORMAT := "Falling %s a turn — %s"
+const STATE_FALLING_SUPPLY_FORMAT := "Falling — %s a turn more %s"
 ## Why the supply is short, per order kind: the words after the dash. A material is the stands'.
 const SUPPLY_SHORT_WORDS := {
-    KIND_FOOD: "the land gives too little",
-    KIND_FODDER: "the patches give too little",
+    KIND_FOOD: "eaten than the land gives",
+    KIND_FODDER: "eaten than the patches give",
 }
-const SUPPLY_SHORT_MATERIAL_WORDS := "the stands regrow too little"
+const SUPPLY_SHORT_MATERIAL_WORDS := "used than the stands regrow"
 const STATE_HOLDING_FORMAT := "Holding — no hands to refill (%d wanted)"
 const STATE_SLOW_FORMAT := "Refilling slowly — %s short"
 ## WHAT HOLDS A REFILL UP (`limit` on the wire): "" nothing named, "hands" the band is short of workers,
@@ -246,7 +246,10 @@ const STOCK_RENEWS_FORMAT := "%d of %d %s standing here. %s grows back."
 
 const NEXT_TURN_NOTHING_FORMAT := "Nothing %s while the pile is full."
 const NEXT_TURN_BACK_FORMAT := "Back to %s in ≈%s."
-const NEXT_TURN_FALLS_FORMAT := "%s falls %.2f a turn."
+const NEXT_TURN_FALLS_FORMAT := "%s in store falls %.2f a turn, %s."
+## What the fall in store is counted after: the take less what was eaten or used.
+const FALLS_AFTER_WORDS := {KIND_FOOD: "after eating", KIND_FODDER: "after the herds eat"}
+const FALLS_AFTER_MATERIAL_WORDS := "after what is used"
 const AFTER_EATING_FORMAT := "%s after eating"
 
 const STRIP_STAND_FORMAT := "%s this stand for "

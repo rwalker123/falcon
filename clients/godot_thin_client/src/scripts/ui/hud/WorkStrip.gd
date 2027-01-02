@@ -56,6 +56,7 @@ const M_HANDS_TO_BENCH := "hands_to_bench"
 ## hover composed from it.
 const ROW_BUILDERS_KEY := "builders_staffed"
 const ROW_BUILD_TIP_KEY := "build_tip"
+const ROW_KIT_NOTE_KEY := "kit_note"
 ## The build in flight is a repair of a rung that slipped (`SourceForecast.build_is_repair`).
 const ROW_REPAIR_KEY := "building_repair"
 const M_LADDER_REPAIR := "ladder_repair"

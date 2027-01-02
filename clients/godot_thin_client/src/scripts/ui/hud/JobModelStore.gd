@@ -117,8 +117,13 @@ static func _holds_column(f: Dictionary) -> Dictionary:
 
 static func _hands_column(f: Dictionary) -> Dictionary:
 	var wants := int(f["wants"])
-	return JobModel.column("hands", J.HANDS, {"count": int(f["workers"]), "figure": str(int(f["workers"])),
-		"side": J.IT_NEEDS % wants if wants > 0 else ""})
+	var workers := int(f["workers"])
+	var split := HudStorageVocab.hands_split(f.get("improvement", {}), int(f["keeping"]))
+	var needs := J.IT_NEEDS % wants if wants > 0 else ""
+	if split.is_empty():
+		return JobModel.column("hands", J.HANDS, {"count": workers, "figure": str(workers), "side": needs})
+	return JobModel.column("hands", J.HANDS, {"count": int(split["total"]), "figure": split["figure"], "side": split["side"],
+		"note": needs if int(split["building"]) < wants else ""})
 
 
 ## The picked band or tribe, and the way to the big view's `Who` where there is a choice.
@@ -137,7 +142,7 @@ static func _who_ids(f: Dictionary) -> Array:
 
 
 static func _has_choice(f: Dictionary) -> bool:
-	return (f["who"] as Array).size() > 1 or not (f["fold"] as Dictionary).is_empty()
+	return (f["who"] as Array).size() > 1
 
 
 static func who_section(f: Dictionary, side: int) -> Dictionary:
@@ -149,8 +154,7 @@ static func who_section(f: Dictionary, side: int) -> Dictionary:
 		rows.append({"name": row["name"], "idle": J.IDLE_HANDS % int(row["idle"]),
 			"distance": "" if distance < 0 else (J.HERE if distance == 0 else JobModel.distance_words(distance)),
 			"chosen": row["chosen"], "action": row["action"]})
-	var fold: Dictionary = f["fold"]
-	return {J.KIND: J.S_WHO, J.SIDE: side, "title": J.WHO, "rows": rows, "fold": fold}
+	return {J.KIND: J.S_WHO, J.SIDE: side, "title": J.WHO, "rows": rows}
 
 
 static func _painting_section(gathered: Dictionary, side: int) -> Dictionary:
@@ -340,9 +344,12 @@ static func _first_build(gathered: Dictionary) -> Dictionary:
 		asides.append(String(aside["text"]))
 		if bool(aside["warn"]) and warn == "":
 			warn = String(aside["text"])
-	if refusal != "":
-		var refused: Dictionary = f["refusal"]
-		warn = JobModel.blocker_words(String(refused.get("short", refusal)), false)
+	# A refusal is an ordinary note; only a shortage the build already has is a warning.
+	var why := refusal
+	if not (f["refusal"] as Dictionary).is_empty():
+		why = RungLadder.refusal_why(f["refusal"])
+	if why != "":
+		warn = ""
 	# A refused rung's face is its lock, so the price stands and the refusal is said under it.
 	var cost := String(f["price"]) if refusal != "" else String(quote.get("cost", f["price"]))
 	var price := String(JobModel.plain(cost.get_slice("\n", 0)))
@@ -352,12 +359,14 @@ static func _first_build(gathered: Dictionary) -> Dictionary:
 	if warn != "":
 		needs["note"] = warn
 		needs["note_tone"] = LookStyle.Tone.DANGER
+	elif why != "":
+		needs["note"] = why
 	elif not asides.is_empty():
 		needs["note"] = asides[0]
 	var build := {"word": J.BUILD, "action": JobModel.action(J.OP_FIRST_BUILD)}
 	if refusal != "":
 		build["enabled"] = false
-		build["reason"] = refusal
+		build["reason"] = why
 	var sections: Array = [_painting_section(gathered, 0)]
 	if not (gathered["rows"] as Array).is_empty():
 		sections.append(_ladder_section(gathered, 0))
