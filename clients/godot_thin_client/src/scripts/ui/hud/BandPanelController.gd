@@ -52,6 +52,8 @@ const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
 # Standing work was cleared for a whole scope — relayed to HudLayer.cancel_order_requested.
 ## A caller from outside wants something of `band_entity`'s work: `WANT_*`.
 signal work_wanted(band_entity: int, wanted: String)
+## The player is leaving the list's subject for another; what was opened over the old one closes.
+signal subject_left
 const WANT_FOOD := "food"
 const WANT_BUILDINGS := "buildings"
 const WANT_PLACE := "place:"
@@ -304,6 +306,8 @@ var _tribe_page_id: int = HudTribeVocab.NO_TRIBE
 ## (`HudTribeVocab.NO_CITY` for none). A city's bands ARE its tribe, but a lone chiefed band can be a city with no
 ## tribe behind it, so the page is keyed by the city, never by `tribe_id`.
 var _city_page_id: int = HudTribeVocab.NO_CITY
+## Set while a row of the list is being answered: that moves to hexes and bands, and leaves no subject.
+var _keeping_subject := false
 ## The band ids of the tribe the page last showed, so a tribe that dissolves under the page falls back to
 ## its first former member's own panel.
 var _tribe_former_members: Array[int] = []
@@ -708,6 +712,33 @@ func show_work_tab(band_entity: int, wanted: String = "") -> void:
 ## The Work page's place among the zones; `WorkListController` draws the page itself.
 func _work_stub() -> Control:
     return Control.new()
+
+func _leave_subject() -> void:
+    if not _keeping_subject:
+        subject_left.emit()
+
+## Run what answers a row of the list, which keeps its subject: whatever `action` picks on the map, the
+## panel is left on the page the row was pressed on.
+func keeping_subject(action: Callable) -> void:
+    var faction := _panel_is_faction
+    var tribe := _tribe_page_id
+    var city := _city_page_id
+    var entity := int(_band_labor.panel_band().get("entity", -1))
+    var was := _keeping_subject
+    _keeping_subject = true
+    action.call()
+    _keeping_subject = was
+    if faction:
+        if not _panel_is_faction:
+            render_faction()
+    elif tribe != HudTribeVocab.NO_TRIBE:
+        if _tribe_page_id != tribe:
+            render_tribe(tribe)
+    elif city != HudTribeVocab.NO_CITY:
+        if _city_page_id != city:
+            render_city(city)
+    elif _is_aggregate_page() or int(_band_labor.panel_band().get("entity", -1)) != entity:
+        render_band(_band_labor.player_band_by_entity(entity))
 
 ## Whom the list is about, as the Work page reads it: `{key, bands, group, noun, faction}`.
 func list_subject() -> Dictionary:
@@ -6632,6 +6663,7 @@ func render_tribe(tribe_id: int) -> void:
 
 ## A tribe's page (a city's for a city) brought forward, the panel shown.
 func show_tribe(tribe_id: int) -> void:
+    _leave_subject()
     render_tribe(tribe_id)
     if _panel != null:
         _panel.set_active_tab(BandCityPanel.ZONE_BAND)
@@ -7149,6 +7181,7 @@ func jump_to_band_entity(entity: int) -> void:
 func cycle_band(delta: int) -> void:
     if _panel == null:
         return
+    _leave_subject()
     var members := _drilled_members()
     if not members.is_empty():
         if members.size() <= 1:
@@ -7260,6 +7293,7 @@ func _on_rename_submitted(new_name: String) -> void:
 
 ## The breadcrumb's `‹ Reedwater tribe`: render the tribe the panel's band belongs to.
 func _on_breadcrumb_activated() -> void:
+    _leave_subject()
     var band := _band_labor.panel_band()
     if not band.is_empty() and TribeRoster.is_ward(band):
         render_city(TribeRoster.city_id_of(band))
@@ -7293,6 +7327,7 @@ func focus_band() -> void:
 func _select_band_on_map(band: Dictionary) -> void:
     if band.is_empty():
         return
+    _leave_subject()
     # **LEAVING THE FACTION PAGE IS THE FIRST THING THIS DOES, and the order matters.** This is the
     # explicit "make this band the subject" act — the cycler's ▶, a drill-down link, the header jump.
     # Its usual route is `roster_occupant_selected` → the drawer → the drawer's band branch, and that

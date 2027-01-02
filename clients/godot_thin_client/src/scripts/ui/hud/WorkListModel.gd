@@ -148,11 +148,14 @@ class Heading:
 
 
 ## The order rows stand in for one opening of the page: a snapshot moves none, a new one joins its
-## section's end.
+## section's end, and a row that changes hands (an order taken back) stays in the section it was in.
 class Opening:
 	var _seen: Array[String] = []
+	var _sections: Dictionary = {}
 
 	func arrange(rows: Array[Item]) -> Array[Item]:
+		for item: Item in rows:
+			item.section = _sections.get_or_add(item.id, item.section)
 		var out: Array[Item] = []
 		for section: int in [Section.WORK, Section.ORDERS, Section.SMALL, Section.BUILD]:
 			var here := rows.filter(func(item: Item) -> bool: return item.section == section)
@@ -217,7 +220,7 @@ static func build(bands: Array[Reads.Band], options: Options, opening: Opening =
 	others.sort()
 	work_ids.append_array(others)
 	for id: String in work_ids:
-		if yours.has(id):
+		if yours.has(id) and not orders.has(id):
 			rows.append(_work_row(yours[id], bands, options, trouble))
 	_add_orders(rows, orders, all, bands, options, trouble)
 	_add_small(rows, bands, all, orders)
@@ -306,7 +309,7 @@ static func figure_text(value: float) -> String:
 static func turns_text(turns: float) -> String:
 	if not BandFoodStatus.is_limited(turns):
 		return V.FOOD_PLENTY
-	var whole := floori(turns)
+	var whole := BandFoodStatus.whole_turns(turns)
 	return V.TURNS_ONE if whole == 1 else V.TURNS_MANY % HudArmyVocab.grouped(whole)
 
 
@@ -687,8 +690,8 @@ static func _add_orders(rows: Array[Item], orders: Dictionary, all: Dictionary, 
 		return a < b if left == right else left < right)
 	for kind: String in kinds:
 		var sum: Reads.OrderSum = orders[kind]
-		hands += sum.hands
-		rows.append(_order_row(sum, _order_places(all, kind), bands, options, trouble))
+		hands += _hands_of(_order_places(all, kind))
+		rows.append(_order_row(sum, _row_places(all, kind), bands, options, trouble))
 	head.side = V.GROUP_HANDS_ONE if hands == 1 else V.GROUP_HANDS % HudArmyVocab.grouped(hands)
 
 
@@ -699,6 +702,24 @@ static func _order_places(all: Dictionary, order_kind: String) -> Array[Reads.Pl
 			if place.chief and place.order_kind == order_kind:
 				out.append(place)
 	return out
+
+
+## The places an order's row counts: the leader's, and for a good the row is named for (wood, stone,
+## fodder) the player's own too, so one good is one row. Food's kinds keep their own rows.
+static func _row_places(all: Dictionary, order_kind: String) -> Array[Reads.Place]:
+	var out := _order_places(all, order_kind)
+	if all.has(order_kind):
+		for place: Reads.Place in (all[order_kind] as Reads.Kind).places:
+			if not place.chief:
+				out.append(place)
+	return out
+
+
+static func _hands_of(places: Array[Reads.Place]) -> int:
+	var hands := 0
+	for place: Reads.Place in places:
+		hands += place.hands
+	return hands
 
 
 static func _order_row(sum: Reads.OrderSum, places: Array[Reads.Place], bands: Array[Reads.Band],
@@ -726,13 +747,20 @@ static func _order_row(sum: Reads.OrderSum, places: Array[Reads.Place], bands: A
 		out.quiet = _in_eaten(bands)
 	else:
 		out.quiet = _stock_of_goal(sum)
-	if sum.any_chief():
-		out.figure = HudArmyVocab.grouped(sum.hands)
+	var hands := _hands_of(places)
+	if sum.any_chief() or not places.is_empty():
+		out.figure = HudArmyVocab.grouped(hands)
 	out.hover = warnings_hover(places, bands, options)
 	if not sum.any_chief():
 		out.section = Section.WORK
-		if not is_food and sum.take >= SourceForecast.FOOD_FLOW_MIN:
-			out.note = V.GAIN % [figure_text(sum.take), sum.kind]
+		var worst := _worst_warning(places, _said(trouble, sum.kind))
+		var brought := sum.take
+		for place: Reads.Place in places:
+			brought += float(place.yields.get(sum.kind, 0.0))
+		if worst >= 0:
+			_note_warning(out, worst, places, options)
+		elif not is_food and brought >= SourceForecast.FOOD_FLOW_MIN:
+			out.note = V.GAIN % [figure_text(brought), sum.kind]
 		return out
 	var said := order_note(sum, places, options, heading_short)
 	out.note = said.text
@@ -1066,6 +1094,8 @@ static func _food_heading(out: Heading, trouble: Trouble.Trouble, bands: Array[R
 		out.left_small = V.FACT_STORED
 		out.right_small = _in_eaten(bands)
 	if options.group:
+		# The bands (or wards) it counts.
+		out.action.press = Press.BANDS
 		return
 	out.action.order_kind = HudOrdersVocab.KIND_FOOD
 	if worst.order_of(HudOrdersVocab.KIND_FOOD) != null:

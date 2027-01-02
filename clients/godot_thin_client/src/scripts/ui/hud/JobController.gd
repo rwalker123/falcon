@@ -73,6 +73,8 @@ var _hosted := false
 var _hosting_next := false
 ## Jobs opened so far: each opening is measured afresh.
 var _opened := 0
+## The hex under the job was picked by a press on the list, not by the player.
+var _from_list := false
 ## The ladder stop stepped to (a key of `RungStops`) and the crop picked for it, `""` for the first.
 var _stop := ""
 var _crop := J.NO_CROP_CHOSEN
@@ -223,6 +225,19 @@ func open_buildings_at(at: Vector2i, branch: String) -> void:
 
 
 ## What a row's layout is held against: this opening of the job that is open, `""` for none.
+func mark_from_list() -> void:
+	_from_list = true
+
+
+func is_from_list() -> bool:
+	return is_open() and _from_list
+
+
+## The player has seen the hex's own panel, so what opens from it goes back to it.
+func forget_from_list() -> void:
+	_from_list = false
+
+
 func held_subject() -> String:
 	return "%d:%s" % [_opened, _subject] if is_open() else ""
 
@@ -284,17 +299,14 @@ func _is_kind() -> bool:
 
 ## A band's whole order of `kind`. The panel is drawn only over a picked hex, so with nothing picked the
 ## band's camp is picked first.
-## Every hand the band has on an order's good: the leader's crew and the player's own.
+## Every hand the band has on an order's good, the leader's and the player's own.
 func hands_on(band_entity: int, kind: String) -> int:
 	var facts := _dcc.kind_facts(J.KIND_SUBJECT + "%d:%s" % [band_entity, kind])
 	if facts.is_empty():
 		return 0
-	var order: Dictionary = facts["order"]
-	var led := HudOrdersVocab.is_chief_owned(order)
-	var sum := HudOrdersVocab.crew_of(order) if led else 0
+	var sum := 0
 	for source: Dictionary in facts["sources"]:
-		if not led or bool(source.get("yours", false)):
-			sum += int((source["row"] as Dictionary).get("workers", 0))
+		sum += int((source["row"] as Dictionary).get("workers", 0))
 	return sum
 
 

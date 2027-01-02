@@ -234,6 +234,8 @@ func refresh() -> void:
 			var herd_job := jobs.panel_facts(_land_facts(_selection.tile_info()), _facts)
 			if not herd_job.is_empty():
 				_facts = herd_job
+		if jobs != null and not jobs.is_open():
+			jobs.forget_from_list()
 		# It grows while a selection lasts, so a figure changing never moves its edge.
 		var held_key := [_selection.tile_info().get("x", -1), _selection.tile_info().get("y", -1),
 			_selection.subject(), _selection.unit().get("entity", -1), _selection.herd().get("id", ""),

@@ -393,10 +393,13 @@ func _two_falls_say_which() -> void:
 	h._hud._jobs.open_big()
 	await h._settle()
 	var said := "\n".join(PackedStringArray(JobReadout.lines(h._hud._jobs.view)))
-	h._assert_hud("the land's shortfall says it is against what is eaten (%s)" % said,
-		said.contains("%.1f a turn more eaten than the land gives" % LAND_SHORT))
-	h._assert_hud("…and the store's fall says it is after eating",
-		said.contains("Food in store falls %.2f a turn, after eating." % FOOD_SHORT))
+	h._assert_hud("a falling store says no second figure for its fall (%s)" % said,
+		not said.contains("more eaten than the land gives") and said.contains("The land gives too little."))
+	var drawn := snappedf(float(food["draw"]), 0.1)
+	var taken := snappedf(float(food["take"]), 0.1)
+	var sums := "Food in store falls %s a turn: %s in, %s eaten." % [WorkListModel.figure_text(drawn - taken),
+		WorkListModel.figure_text(taken), WorkListModel.figure_text(drawn)]
+	h._assert_hud("…and the store's fall is one sentence whose sums agree (%s)" % sums, said.contains(sums))
 	h._hud._jobs.close_big()
 	await h._settle()
 

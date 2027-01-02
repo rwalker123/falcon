@@ -259,7 +259,8 @@ func _bands_panel(kind_id: String, options: Model.Options, painting: Dictionary)
 	if items.is_empty():
 		return {}
 	var heading := _bands_heading(kind_id, options)
-	var said := PlacesModel.quiet([Model.counted(items.size(), options.group_noun),
+	# One band is its own sum, said once, by its line.
+	var said: Array = [] if items.size() == 1 else PlacesModel.quiet([Model.counted(items.size(), options.group_noun),
 		PlacesModel.hands_text(total) if total > 0 else ""])
 	return PlacesModel.panel(heading, said, items, [], painting, true)
 
@@ -651,7 +652,12 @@ func walk_step() -> Dictionary:
 
 
 ## Every press of these panels, and the big view's.
+## A press in the list's panel. Like a row of the list itself, it leaves the list on its page.
 func act(action: Dictionary) -> void:
+	_bandpanel.keeping_subject(_act.bind(action))
+
+
+func _act(action: Dictionary) -> void:
 	var subject := _jobs.subject_key()
 	var parts := subject.split(":", true, P.SUBJECT_PARTS - 1)
 	var band := _labor.player_band_by_entity(int(parts[2])) if subject.begins_with(P.SUBJECT) else {}

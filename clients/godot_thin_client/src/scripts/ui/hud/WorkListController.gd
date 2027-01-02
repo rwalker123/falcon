@@ -23,6 +23,7 @@ var _bandpanel: BandPanelController = null
 var _labor: HudBandLaborState = null
 var _topbar: FactionReadouts = null
 var _jobs: JobController = null
+var _stage: StageController = null
 var _item_names: Dictionary = {}
 var _key := ""
 var _was_shown := false
@@ -34,6 +35,7 @@ func setup(parts: Dictionary) -> void:
 	_labor = parts["labor"]
 	_topbar = parts["topbar"]
 	_jobs = parts["jobs"]
+	_stage = parts["stage"]
 	_make_view()
 	_jobs.closed.connect(func() -> void:
 		if is_instance_valid(view):
@@ -64,7 +66,7 @@ func bind(panel: BandCityPanel) -> void:
 		_panel.zones_set.disconnect(request_refresh)
 		_panel.zones_resized.disconnect(request_refresh)
 		_panel.shown_zone_changed.disconnect(request_refresh)
-		_panel.hands_activated.disconnect(open_free_hands)
+		_panel.hands_activated.disconnect(_on_hands_activated)
 		_panel.work_page_host().resized.disconnect(request_refresh)
 	# A list that was freed took the page's view with it.
 	if not is_instance_valid(view):
@@ -80,10 +82,14 @@ func bind(panel: BandCityPanel) -> void:
 	panel.zones_set.connect(request_refresh)
 	panel.zones_resized.connect(request_refresh)
 	panel.shown_zone_changed.connect(request_refresh)
-	panel.hands_activated.connect(open_free_hands)
+	panel.hands_activated.connect(_on_hands_activated)
 	# Whatever changes the page's room, the list is laid out again.
 	panel.work_page_host().resized.connect(request_refresh)
 	request_refresh()
+
+
+func _on_hands_activated() -> void:
+	_answer(open_free_hands)
 
 
 func request_refresh() -> void:
@@ -208,6 +214,22 @@ func _options(subject: Dictionary) -> Model.Options:
 
 func _on_asked(action: WorkListModel.Action) -> void:
 	view.set_open(action.row_id)
+	_answer(func() -> void: _open_asked(action))
+	# A row never stays lit where nothing opened.
+	if not _jobs.is_open():
+		view.set_open("")
+
+
+## A press on the list means the player wants what it opens: the stage makes way for it, the list keeps
+## its subject, and what opens is marked as the list's.
+func _answer(press: Callable) -> void:
+	_stage.make_way()
+	_bandpanel.keeping_subject(press)
+	if _jobs.is_open():
+		_jobs.mark_from_list()
+
+
+func _open_asked(action: WorkListModel.Action) -> void:
 	match action.press:
 		Model.Press.MORALE:
 			_bandpanel.jump_to_band_entity(action.band)
@@ -237,9 +259,6 @@ func _on_asked(action: WorkListModel.Action) -> void:
 				open_free_hands()
 			else:
 				open_free(action.band)
-	# A row never stays lit where nothing opened.
-	if not _jobs.is_open():
-		view.set_open("")
 
 
 ## The places a band could put free hands to.

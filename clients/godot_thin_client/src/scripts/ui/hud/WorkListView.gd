@@ -80,6 +80,11 @@ func page_count() -> int:
 	return _pages.size()
 
 
+func _is_on(row_id: String, page: int) -> bool:
+	return page >= 0 and page < _pages.size() \
+		and (_pages[page] as Array).any(func(item: Model.Item) -> bool: return item.id == row_id)
+
+
 func turn_page(direction: int) -> void:
 	if _pages.size() < 2:
 		return
@@ -119,10 +124,16 @@ func _layout() -> void:
 		top = _heading.size.y
 	var room := size.y - top
 	var items := _model.items
+	# A row pressed does not leave the page it is looked at on.
+	var held := _open_id != "" and _is_on(_open_id, _page)
 	_pages = WorkListModel.paginate(items, room)
 	if _pages.size() > 1:
 		items = WorkListModel.trouble_first(items, room - V.PAGER_HEIGHT, _model.heading)
 		_pages = WorkListModel.paginate(items, room - V.PAGER_HEIGHT)
+	if held:
+		for index in _pages.size():
+			if _is_on(_open_id, index):
+				_page = index
 	_page = clampi(_page, 0, maxi(_pages.size() - 1, 0))
 	_body.position = Vector2(0.0, top)
 	var kept: Dictionary = {}

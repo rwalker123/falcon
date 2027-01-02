@@ -990,10 +990,10 @@ func _below_goal_cases() -> void:
 	await h._settle()
 	await h._save("stores_below_goal_order_job")
 	h._assert_hud("click: the food order's job says the food falls",
-		JobReadout.has_text(h._hud._jobs.view, "Food in store falls 2.60 a turn, after eating."))
-	h._assert_hud("click: the food order's job states what holds it up, under its hands (got `%s`)" % note,
+		JobReadout.has_text(h._hud._jobs.view, "Food in store falls 2.6 a turn: 3.9 in, 6.5 eaten."))
+	h._assert_hud("click: the food order's job states what holds it up, under its hands, and eaten once (got `%s`)" % note,
 		note == "Falling — 12 hands short of keeping up"
-		and JobReadout.has_text(h._hud._jobs.view, "Lowfen eats 6.5 food a turn."))
+		and not JobReadout.has_text(h._hud._jobs.view, "Lowfen eats 6.5 food a turn."))
 	h._hud.alert_focus_requested.disconnect(_on_focus)
 	_close_everything()
 	_press_row(zone, "hide")

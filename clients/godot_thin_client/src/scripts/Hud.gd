@@ -1217,7 +1217,9 @@ func _ready() -> void:
     _landpanel.jobs = _jobs
     # THE WORK PAGE: its list in the panel over the map, its rows' panels hosted by the job panel.
     _worklist = WorkListController.new()
-    _worklist.setup({"bandpanel": _bandpanel, "labor": _band_labor, "topbar": _topbar, "jobs": _jobs})
+    _worklist.setup({"bandpanel": _bandpanel, "labor": _band_labor, "topbar": _topbar, "jobs": _jobs,
+        "stage": _stage})
+    _bandpanel.subject_left.connect(_close_left_job)
     _worklist.pointed.connect(func(kind_id: String) -> void: _landpanel.view.work_kind_looked.emit(kind_id))
     _worklist.places_lit.connect(func(tiles: Array) -> void: work_places_lit.emit(tiles))
     _bandpanel.work_wanted.connect(_worklist.open_wanted)
@@ -2941,11 +2943,18 @@ func is_job_open() -> bool:
 func close_job() -> void:
     if _jobs == null:
         return
-    # A picked herd's job is the pick itself: Esc lets both go.
-    if _jobs.is_picked_herd():
+    # A picked herd's job is the pick itself, and a job off the list stands on a hex the player never
+    # opened: Esc lets both go.
+    if _jobs.is_picked_herd() or _jobs.is_from_list():
         close_land_panel()
         return
     _jobs.close()
+
+## The list moved to another subject: the job closes as `close_job` does it.
+func _close_left_job() -> void:
+    if is_job_open():
+        _jobs.close_big()
+        close_job()
 
 func is_job_big_open() -> bool:
     return _jobs != null and _jobs.is_big_open()

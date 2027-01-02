@@ -3569,7 +3569,7 @@ static func food_turns_text(runway: float) -> String:
     # coming turn. Rounded, that read `1 turn`, which is a promise of a meal the band will not get.
     if runway < 1.0:
         return FOOD_RUNWAY_UNDER_ONE_FORMAT % FOOD_RUNWAY_UNIT
-    var turns := int(round(runway))
+    var turns := BandFoodStatus.whole_turns(runway)
     if turns == 1:
         return "%d %s" % [turns, FOOD_RUNWAY_UNIT]
     return "%d %ss" % [turns, FOOD_RUNWAY_UNIT]

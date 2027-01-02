@@ -434,10 +434,15 @@ func _check_rows() -> void:
 	_check("the head names the leader's orders and their hands (%s, %s)" % [head.title, head.side],
 		head.faces.size() == 1 and head.side == "37 hands")
 	_check("the elders' places are not in your work", led.row("gathering").figure == "12")
+	_check("a good with an order is one row, your hands in it (wood %s), and food's kinds keep theirs"
+			% led.row("order:wood").figure,
+		led.row("wood") == null and led.row("stone") == null and led.row("order:wood").figure == "12"
+			and ["farms", "gathering", "pens", "herds", "hunts"].all(
+				func(id: String) -> bool: return led.row(id) != null))
 	var released := led.row("order:stone")
-	_check("a released order stands with your own work, with no hands and no word for whose it is (%s / %s)" % [
-		released.quiet, released.note], released.section == Model.Section.WORK and released.note == ""
-			and released.figure == "" and released.quiet == "12 of 30")
+	_check("an order taken back is one row with your own hands and no word for whose it is (%s / %s / %s)" % [
+		released.figure, released.quiet, released.note], released.section == Model.Section.WORK
+			and released.note == "+0.8 stone" and released.figure == "3" and released.quiet == "12 of 30")
 	_check("the roads a band keeps are one row, drawn as the best of them",
 		led.row("roads") != null and led.row("roads").quiet == "3 roads"
 			and led.row("roads").art == HudObjectVocab.rung("route", "trail")
@@ -708,10 +713,12 @@ func _check_steadiness() -> void:
 	next["labor_assignments"][0]["workers"] = 40
 	view.show_model(_model([next], false, V.BANDS, opening), ROOM_FULL)
 	var after := _placed(view)
+	# A new fodder order takes the hay patch's own row into its own; under their head the orders hold still.
 	var held := true
 	for id: String in before:
 		if id.begins_with("order:"):
-			held = held and after.has(id) and after[id][0] == before[id][0]
+			held = held and after.has(id) and is_equal_approx(after[id][0] - after["orders"][0],
+				before[id][0] - before["orders"][0])
 	_check("a new snapshot moves no row under the pointer", held and after["farms"] == before["farms"])
 	var model := _model([next], false, V.BANDS, opening)
 	var ids := _ids(model)

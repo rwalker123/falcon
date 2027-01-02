@@ -311,6 +311,23 @@ func not_now(id: String) -> void:
 		_parked.append(entry)
 	_after_removal()
 
+## **THE PLAYER WANTS WHAT IS UNDER THE STAGE** (a press on the list): every held question is put off as by
+## `Not now`, every work screen closes as by its ✕, and no waiting question takes the emptied stage.
+func make_way() -> void:
+	for entry: Dictionary in _queued:
+		_parked.append(entry)
+	_queued.clear()
+	if _history.is_empty():
+		_notify()
+		return
+	while not _history.is_empty():
+		var entry: Dictionary = _history[_history.size() - 1]
+		var question := _is_parkable_question(entry)
+		_remove_at(_history.size() - 1, "parker" if question else "closer", false)
+		if question:
+			_parked.append(entry)
+	_after_removal()
+
 ## **BACK**: show the tab to the left of the showing one and close nothing. On the leftmost tab it is `✕ Close` for a
 ## work screen and `‹ Not now` for a question. Answers whether anything handled it (Esc claims the key only then).
 func back() -> bool:

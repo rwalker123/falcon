@@ -56,6 +56,10 @@ const FERTILITY_NOT_PROJECTED_RESERVE := 0.0
 # The neutral point of every fertility factor: 1.0 leaves the base birth rate untouched.
 const FERTILITY_NEUTRAL := 1.0
 
+## The whole turns of food a runway gives, the one rounding every surface says it by.
+static func whole_turns(runway: float) -> int:
+	return floori(runway)
+
 static var _loaded := false
 static var _warn_turns := DEFAULT_WARN_TURNS
 static var _critical_turns := DEFAULT_CRITICAL_TURNS

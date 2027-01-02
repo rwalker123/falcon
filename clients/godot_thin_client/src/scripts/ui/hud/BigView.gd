@@ -1640,7 +1640,9 @@ func _fill_places(root: Control, data: Dictionary) -> void:
 
 func _place_line(head: bool) -> HBoxContainer:
 	var line := _row("Line", J.ROW_GAP)
-	var name_cell := _row("Name", J.ROW_GAP)
+	# The name has the cell's whole width, with where it is under it.
+	var name_cell: BoxContainer = _row("Name", J.ROW_GAP) if head else _stack(0)
+	name_cell.alignment = BoxContainer.ALIGNMENT_CENTER
 	name_cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if head:
 		line.add_child(name_cell)

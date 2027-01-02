@@ -9,6 +9,9 @@ extends RefCounted
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
 
+## The step the sums of a falling store are said to, so that they add up as read.
+const FALL_STEP := 0.1
+
 static func kind(gathered: Dictionary) -> Dictionary:
 	var f: Dictionary = gathered["facts"]
 	var columns: Array = [_hands_column(gathered), _keep_column(gathered), _priority_column(f),
@@ -74,8 +77,12 @@ static func state(f: Dictionary) -> Dictionary:
 		text = HudOrdersVocab.OUT_OF_REACH
 	# What the ground gives is a long sentence: the panel keeps its first words, the big view says it whole.
 	var whole := ""
-	if String(goaled.get(HudOrdersVocab.LIMIT_KEY, "")) == HudOrdersVocab.LIMIT_LAND and text.contains(J.DASH):
-		whole = text
+	# A falling store's sums are said once, by its own sentence, so the state says no figure of its own.
+	var falls := HudOrdersVocab.is_turns_kind(String(goaled.get("kind", ""))) and _store_falls(goaled)
+	var land := String(goaled.get(HudOrdersVocab.LIMIT_KEY, "")) == HudOrdersVocab.LIMIT_LAND \
+		or (falls and float(goaled.get("sustainable", 0.0)) < float(goaled.get("draw", 0.0)))
+	if land and text.contains(J.DASH):
+		whole = "" if falls else text
 		text = text.get_slice(J.DASH, 0)
 	var full := tone == HudOrdersVocab.TONE_OK and eta > 0
 	if full:
@@ -94,14 +101,22 @@ static func _out_of_reach(f: Dictionary) -> bool:
 
 # ---- panel columns ------------------------------------------------------------
 
-## The order's own crew while it is led; the hands on the listed places while the player runs it.
+## The hands on the listed places, the leader's and the player's own: the one count every surface says.
 static func hands(gathered: Dictionary) -> int:
-	var f: Dictionary = gathered["facts"]
-	if _led(f):
-		return HudOrdersVocab.crew_of(f["order"])
 	var sum := 0
 	for place: Dictionary in gathered["places"]:
-		sum += int((place["row"] as Dictionary).get("workers", 0))
+		sum += _place_hands(place)
+	return sum
+
+
+## The hands on the places the leader runs.
+static func led_hands(gathered: Dictionary) -> int:
+	if not _led(gathered["facts"]):
+		return 0
+	var sum := 0
+	for place: Dictionary in gathered["places"]:
+		if not bool(place["yours"]):
+			sum += _place_hands(place)
 	return sum
 
 
@@ -132,10 +147,11 @@ static func goal_figure(f: Dictionary, value: int) -> String:
 	return HudArmyVocab.grouped(value)
 
 
-static func has_words(f: Dictionary) -> String:
+## `eating` names what a turns figure counts: the big view and the hover say it, the panel's line does not.
+static func has_words(f: Dictionary, eating: bool = true) -> String:
 	var order: Dictionary = f["order"]
 	if HudOrdersVocab.is_turns_kind(String(f["kind"])):
-		return J.HAS % HudOrdersVocab.have_text(order)
+		return (J.HAS_EATING if eating else J.HAS) % HudOrdersVocab.have_text(order)
 	return J.HAS % HudArmyVocab.grouped(int(floorf(float(order.get("on_hand", 0.0)))))
 
 
@@ -178,8 +194,10 @@ static func goal_stepper(gathered: Dictionary) -> Dictionary:
 
 static func _keep_column(gathered: Dictionary) -> Dictionary:
 	var f: Dictionary = gathered["facts"]
-	var parts := {"figure": goal_figure(f, gathered["goal"]["value"]), "side": has_words(f),
+	var parts := {"figure": goal_figure(f, gathered["goal"]["value"]), "side": has_words(f, false),
 		"bar": goal_bar(gathered)}
+	if HudOrdersVocab.is_turns_kind(String(f["kind"])):
+		parts["tooltip"] = has_words(f)
 	var stepper := goal_stepper(gathered)
 	if not stepper.is_empty():
 		parts["nudge"] = stepper
@@ -295,8 +313,8 @@ static func _unsaid(gathered: Dictionary) -> Array:
 static func _sends_words(gathered: Dictionary) -> String:
 	var f: Dictionary = gathered["facts"]
 	var kind_id := String(f["kind"])
-	var crew := HudOrdersVocab.crew_of(f["order"])
-	if not _led(f) or crew < 0 or crew != hands(gathered):
+	var crew := led_hands(gathered)
+	if not _led(f) or crew != hands(gathered):
 		return ""
 	var verb := HudOrdersVocab.who_verb(f["band"], "sends")
 	if HudOrdersVocab.is_turns_kind(kind_id):
@@ -316,12 +334,14 @@ static func sentences(gathered: Dictionary) -> Array:
 	var draw := float(order.get("draw", 0.0))
 	var take := float(order.get("take", 0.0))
 	var goal := int(order.get("target", 0))
-	var crew := HudOrdersVocab.crew_of(order)
+	var crew := led_hands(gathered)
 	# The store is full only where it holds its target: an order may want no refill yet hold far less.
 	var full_store := goal > 0 and float(order.get("on_hand", 0.0)) >= float(goal)
 	var at_target := int(order.get("refill_wanted", 0)) == 0 and crew == 0 and full_store
 	var said := state(f)
 	var lines: Array = []
+	# A food or fodder store that falls is one sentence with its sums, said in place of the others.
+	var falls := turns_kind and _store_falls(order)
 	if led:
 		if turns_kind:
 			lines.append(JobModel.line(HudOrdersVocab.SENDS_TO_FORMAT % [
@@ -332,7 +352,7 @@ static func sentences(gathered: Dictionary) -> Array:
 		elif crew > 0:
 			lines.append(JobModel.line(HudOrdersVocab.SENDS_FORMAT % [HudOrdersVocab.who_verb(band, "sends"),
 				crew, String(HudOrdersVocab.CREW_NOUNS.get(kind_id, "workers"))]))
-	if not said.is_empty() and not bool(said["full"]):
+	if not said.is_empty() and not bool(said["full"]) and not falls:
 		lines.append(JobModel.line(String(said["text"]), bool(said["warn"]), String(said["tip"])))
 	if not turns_kind:
 		var chiefs_rows := int(f["release_rows"])
@@ -369,7 +389,18 @@ static func sentences(gathered: Dictionary) -> Array:
 	var eta := HudOrdersVocab.eta_turns(order)
 	var short_of := take - draw
 	var says_falls := false
-	if not turns_kind and int(order.get("refill_wanted", 0)) == 0 and full_store:
+	if falls:
+		says_falls = true
+		var drawn := snappedf(draw, FALL_STEP)
+		var taken := snappedf(take, FALL_STEP)
+		lines.append(JobModel.line(J.STORE_FALLS % [HudOrdersVocab.order_name(kind_id),
+			WorkListModel.figure_text(drawn - taken), WorkListModel.figure_text(taken),
+			WorkListModel.figure_text(drawn)], bool(said.get("warn", false)), String(said.get("tip", ""))))
+		if float(order.get("sustainable", 0.0)) < draw:
+			lines.append(JobModel.line(J.LAND_GIVES_TOO_LITTLE))
+	if falls:
+		pass
+	elif not turns_kind and int(order.get("refill_wanted", 0)) == 0 and full_store:
 		lines.append(JobModel.line(HudOrdersVocab.NEXT_TURN_NOTHING_FORMAT % ("dug" if kind_id == J.STONE else "cut")))
 	elif eta > 0:
 		# A refill's eta is said once, as the state's own words.
@@ -402,6 +433,11 @@ static func sentences(gathered: Dictionary) -> Array:
 	return lines
 
 
+## Does the store lose by more than the figures' own rounding?
+static func _store_falls(order: Dictionary) -> bool:
+	return snappedf(float(order.get("take", 0.0)), FALL_STEP) < snappedf(float(order.get("draw", 0.0)), FALL_STEP)
+
+
 static func _eats_section(f: Dictionary) -> Dictionary:
 	var band: Dictionary = f["band"]
 	var kind_id := String(f["kind"])
@@ -428,6 +464,7 @@ static func _eats_section(f: Dictionary) -> Dictionary:
 static func _sections(gathered: Dictionary) -> Array:
 	var f: Dictionary = gathered["facts"]
 	var notes := _unsaid(gathered)
+	var turns_kind := HudOrdersVocab.is_turns_kind(String(f["kind"]))
 	var whole := String(state(f).get("whole", ""))
 	if whole != "" and not notes.any(func(line: Dictionary) -> bool: return String(line["text"]) == whole):
 		notes.push_front(JobModel.line(whole))
@@ -439,6 +476,9 @@ static func _sections(gathered: Dictionary) -> Array:
 		"figure": goal_figure(f, gathered["goal"]["value"]), "stepper": stepper})
 	out.append({J.KIND: J.S_ORDER_PRIORITY, J.SIDE: 1, "title": J.PRIORITY,
 		"choices": _priority_column(f).get("choices", [])})
-	if HudOrdersVocab.is_turns_kind(String(f["kind"])):
-		out.append(_eats_section(f))
+	if turns_kind:
+		var eats := _eats_section(f)
+		# A falling store's sentence says what is eaten, so the section stays only for its list of eaters.
+		if not _store_falls(f["order"]) or not (eats["pens"] as Array).is_empty():
+			out.append(eats)
 	return out

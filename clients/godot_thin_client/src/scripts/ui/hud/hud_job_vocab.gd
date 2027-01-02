@@ -351,6 +351,11 @@ const PLACES_SHOWN := 8
 const PLACES_MORE := "%d more, nobody there"
 const PLACES_FEWER := "Show fewer"
 const HAS := "has %s"
+## Food and fodder in store, in turns of what is eaten with nothing coming in.
+const HAS_EATING := "has %s of eating"
+## The fall of a food or fodder store a turn: the fall, what comes in, what is eaten.
+const LAND_GIVES_TOO_LITTLE := "The land gives too little."
+const STORE_FALLS := "%s in store falls %s a turn: %s in, %s eaten."
 const NOT_SET := "not set"
 const FULL_IN := "full in %s"
 const YOURS := "yours"
