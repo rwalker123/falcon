@@ -56,6 +56,8 @@ static func _quiet(gathered: Dictionary) -> Array:
 		out.append(entry)
 	if String(f["reach"]) != "":
 		out.append({"text": LandPanelModel.lower_first(String(f["reach"]))})
+	out.append_array(JobModel.levied(f["band"], f.get("working_row", {})))
+	out.append_array(JobModel.out_there(gathered))
 	return out
 
 

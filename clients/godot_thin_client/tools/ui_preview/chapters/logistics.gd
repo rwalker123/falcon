@@ -118,11 +118,6 @@ func _collect_texts(node: Node, parts: Array[String]) -> void:
 	for child in node.get_children():
 		_collect_texts(child, parts)
 
-## Scroll the wide page to its right end, where the Stores flank sits.
-func _scroll_to_stores(panel: BandCityPanel) -> void:
-	if panel._wide_scroll != null:
-		panel._wide_scroll.scroll_horizontal = 100000
-
 func _find_all_meta(root: Node, meta: String, out: Array = []) -> Array:
 	if root.has_meta(meta):
 		out.append(root)
@@ -140,9 +135,6 @@ func run(harness) -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
 	h._hud.set_band_city_panel(panel)
 	h._hud.supply_command_requested.connect(func(payload: Dictionary) -> void: _sent.append(payload))
 	var roster := _roster()
@@ -150,11 +142,8 @@ func run(harness) -> void:
 	var bandpanel = h._hud._bandpanel
 
 	# ---- WIDE: a chiefless, hungry band ------------------------------------------------------------------
-	panel.set_dock(SIDE_BOTTOM)
 	bandpanel.render_band(roster[0])
 	await h._settle()
-	await h._settle()
-	_scroll_to_stores(panel)
 	await h._settle()
 	await h._save("stores_wide_chiefless")
 	var zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
@@ -173,21 +162,18 @@ func run(harness) -> void:
 	bandpanel.render_band(roster[1])
 	await h._settle()
 	await h._settle()
-	_scroll_to_stores(panel)
-	await h._settle()
 	await h._save("stores_wide_leader")
 	zone = panel.block_host(BandCityPanel.ZONE_STORES, null)
 	h._assert_hud("a leader band has no legend and no Send…", not _texts(zone).contains("goal · drag to set")
 		and not _texts(zone).contains("Send…"))
 
 	# ---- NARROW: the tab, badged -------------------------------------------------------------------------
-	panel.set_dock(SIDE_LEFT)
 	bandpanel.render_band(roster[0])
 	panel.set_active_tab(BandCityPanel.ZONE_STORES)
 	await h._settle()
 	await h._settle()
 	await h._save("stores_narrow_chiefless")
-	h._assert_hud("the Stores tab carries the short count", String((panel._tab_badges.get(BandCityPanel.ZONE_STORES, {}) as Dictionary).get("text", "")) == "3")
+	h._assert_hud("the Stores tab carries the short count", String((panel._tab_badges.get(BandCityPanel.ZONE_STORES, {}) as Dictionary).get("words", "")) == BandPanelController.HOVER_SHORT_GOODS[1] % 3)
 	bandpanel.render_band(roster[1])
 	await h._settle()
 	await h._settle()
@@ -230,7 +216,6 @@ func run(harness) -> void:
 	h._hud._supply.close_supply_sheet()
 
 	# ---- THE ORB ------------------------------------------------------------------------------------------------
-	panel.set_dock(SIDE_LEFT)
 	h._hud._supply.refresh(roster, TURN)
 	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
 	h._hud.turn_orb.open_popover()
@@ -476,31 +461,19 @@ func _queued_cases() -> void:
 	var panel: BandCityPanel = _panel()
 	var bandpanel = h._hud._bandpanel
 	h._hud.update_band_alerts(roster)
-	for dock in [[SIDE_BOTTOM, "bottom"], [SIDE_LEFT, "left"], [SIDE_RIGHT, "right"], [SIDE_TOP, "top"]]:
-		panel.set_dock(int(dock[0]))
+	for dock in [[SIDE_LEFT, "left"]]:
 		bandpanel.render_band(roster[0])
 		panel.set_active_tab(BandCityPanel.ZONE_STORES)
 		await h._settle()
 		await h._settle()
-		_scroll_to_stores(panel)
-		await h._settle()
 		await h._save("stores_queued_receiver_%s" % dock[1])
 		var zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
-		if int(dock[0]) == SIDE_BOTTOM or int(dock[0]) == SIDE_TOP:
+		if int(dock[0]) == SIDE_LEFT:
 			h._assert_hud("%s dock: the summary and the group count only what is still short" % dock[1],
 				zone != null and _summary_texts(zone).size() > 0 and _summary_texts(zone)[0] == "2" and _summary_icons(zone)[0] == HudStoresVocab.ICON_WARN)
-		h._assert_hud("%s dock: the tab badge counts only what is still short (got `%s`)" % [dock[1], str((panel._tab_badges.get(BandCityPanel.ZONE_STORES, {}) as Dictionary).get("text", ""))],
-			String((panel._tab_badges.get(BandCityPanel.ZONE_STORES, {}) as Dictionary).get("text", "")) == "2")
-	panel.set_dock(SIDE_BOTTOM)
+		h._assert_hud("%s dock: the tab badge counts only what is still short (got `%s`)" % [dock[1], str((panel._tab_badges.get(BandCityPanel.ZONE_STORES, {}) as Dictionary).get("words", ""))],
+			String((panel._tab_badges.get(BandCityPanel.ZONE_STORES, {}) as Dictionary).get("words", "")) == BandPanelController.HOVER_SHORT_GOODS[1] % 2)
 	bandpanel.render_band(roster[1])
-	await h._settle()
-	await h._settle()
-	_scroll_to_stores(panel)
-	await h._settle()
-	await h._save("stores_queued_giver_bottom")
-	panel.set_dock(SIDE_LEFT)
-	bandpanel.render_band(roster[1])
-	panel.set_active_tab(BandCityPanel.ZONE_STORES)
 	await h._settle()
 	await h._settle()
 	await h._save("stores_queued_giver_left")
@@ -548,8 +521,8 @@ func _queued_cases() -> void:
 # ---- STORES CLEAN-UP (#1079): food's wire name, no legend, art, figures, summary, names ---------------------------------
 
 const CONFIG_DIR := "../../core_sim/src/data/"
-## The narrowest side dock: the band panel's own width less its chrome (`BandCityPanel.PANEL_CHROME_H`).
-const NARROWEST_ROW_WIDTH := BandCityPanel.PANEL_WIDTH - BandCityPanel.PANEL_CHROME_H
+## The narrow list's words (`ScreenLayout.LIST_NARROW_TEXT_END` less its margin).
+const NARROWEST_ROW_WIDTH := ScreenLayout.LIST_NARROW_TEXT_END - ScreenLayout.LIST_TEXT_MARGIN
 const FOOD_GOAL_TURNS := 20
 const FOOD_USE_PER_TURN := 4.0
 const FOOD_BAR_UNITS := 133.0
@@ -611,7 +584,6 @@ func _clean_up_cases() -> void:
 		and HudStoresVocab.count_label("provisions", 3) == "food" and HudStoresVocab.many_label("provisions") == "food"
 		and not HudStoresVocab.tip_text(roster[0]["store_rows"][0]).contains("rovisions")
 		and not HudStoresVocab.keep_text(roster[0]["store_rows"][0], 15).contains("rovisions"))
-	panel.set_dock(SIDE_LEFT)
 	bandpanel.render_band(roster[1])
 	panel.set_active_tab(BandCityPanel.ZONE_STORES)
 	await h._settle()
@@ -797,15 +769,11 @@ func _clean_up_cases() -> void:
 	for case in [["leader", true], ["chiefless", false]]:
 		var band := _band(THORNHOLLOW, "Thornhollow", "Orrin" if case[1] else "", crowded.duplicate(true), [])
 		h._hud.update_band_alerts([band])
-		for dock in [[SIDE_LEFT, "side"], [SIDE_BOTTOM, "bottom"]]:
-			panel.set_dock(int(dock[0]))
+		for dock in [[SIDE_LEFT, "side"]]:
 			bandpanel.render_band(band)
 			panel.set_active_tab(BandCityPanel.ZONE_STORES)
 			await h._settle()
 			await h._settle()
-			if int(dock[0]) == SIDE_BOTTOM:
-				_scroll_to_stores(panel)
-				await h._settle()
 			await h._save("stores_%s_%s_17" % [case[0], dock[1]])
 			var crowded_zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
 			var fault := _alignment_fault(crowded_zone)
@@ -830,15 +798,11 @@ func _clean_up_cases() -> void:
 	(chip_band["store_rows"][3] as Dictionary)["maker_band"] = THORNHOLLOW
 	h._hud._supply.refresh([chip_band], TURN)
 	h._hud.update_band_alerts([chip_band])
-	for dock in [[SIDE_LEFT, "side"], [SIDE_BOTTOM, "bottom"]]:
-		panel.set_dock(int(dock[0]))
+	for dock in [[SIDE_LEFT, "side"]]:
 		bandpanel.render_band(chip_band)
 		panel.set_active_tab(BandCityPanel.ZONE_STORES)
 		await h._settle()
 		await h._settle()
-		if int(dock[0]) == SIDE_BOTTOM:
-			_scroll_to_stores(panel)
-			await h._settle()
 		await h._save("stores_chips_%s" % dock[1])
 		var chip_zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
 		var chip_fault := _alignment_fault(chip_zone)
@@ -846,7 +810,6 @@ func _clean_up_cases() -> void:
 		h._assert_hud("columns: a band with a `+22` chip and a `1 coming`, %s dock: a moved column, and every row lines up (%s; moved %.0f px)"
 				% [dock[1], chip_fault if chip_fault != "" else "ok", moved_cols],
 			chip_fault == "" and moved_cols > 0.0)
-	panel.set_dock(SIDE_LEFT)
 
 ## Why the tab's columns do not line up, or `""` when they do: every row's bar at one x and width, figure at one x, status at one x,
 ## and nothing clipped (`fits`).
@@ -980,7 +943,6 @@ func _below_goal_cases() -> void:
 	var bands := [lowfen, mooreside]
 	h._hud._supply.refresh(bands, TURN)
 	h._hud.update_band_alerts(bands)
-	panel.set_dock(SIDE_LEFT)
 	bandpanel.render_band(lowfen)
 	panel.set_active_tab(BandCityPanel.ZONE_STORES)
 	await h._settle()
@@ -1195,8 +1157,8 @@ func _order_cases() -> void:
 	land["refill_wanted"] = 4
 	land["on_hand"] = 10.0
 	var land_line := _line_for(band, land)
-	h._assert_hud("order job line: land-limited (got `%s`)" % land_line["text"],
-		land_line["text"] == "Holding — the patches near camp give 4.2 a turn at most"
+	h._assert_hud("order job line: land-limited, the short word alone on the row (got `%s`)" % land_line["text"],
+		land_line["text"] == "Holding"
 		and land_line["tip"] == "More hands would not bring in more: the sites in reach give no more than this.")
 	var at_target := base.duplicate()
 	at_target["limit"] = ""
@@ -1566,7 +1528,6 @@ func _fodder_vitals_band(status: int) -> Dictionary:
 
 func _vitals_text(band: Dictionary) -> String:
 	var panel: BandCityPanel = _panel()
-	panel.set_dock(SIDE_LEFT)
 	h._hud._bandpanel.render_band(band)
 	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	for _frame in range(3):
@@ -1634,7 +1595,6 @@ func _headline_frames(quiet: Array) -> void:
 	h._hud.turn_orb.toggle_popover()
 	h._hud._supply.set_item_names({"spears": "Spears", "baskets": "Baskets", "fodder": "Fodder"})
 	var panel: BandCityPanel = _panel()
-	panel.set_dock(SIDE_LEFT)
 	h._hud._supply.refresh(quiet, TURN)
 	h._hud._bandpanel.render_band(quiet[0])
 	panel.set_active_tab(BandCityPanel.ZONE_STORES)
@@ -1651,7 +1611,6 @@ func _ordered_frames() -> void:
 	var waiting := _trap_band([_trap_order(2, 0, "neutral", "No spare hands this turn")], 0, true)
 	h._hud._supply.refresh([waiting], TURN)
 	h._hud.update_band_alerts([waiting])
-	panel.set_dock(SIDE_LEFT)
 	h._hud._bandpanel.render_band(waiting)
 	panel.set_active_tab(BandCityPanel.ZONE_STORES)
 	for _frame in range(3):

@@ -440,8 +440,6 @@ const GROUP_HEADS := {
 # ---- the words ----------------------------------------------------------------------------------
 const CLOSE_GLYPH := "✕"
 const CLOSE_TOOLTIP := "Close"
-const CYCLE_PREV_GLYPH := "◀"
-const CYCLE_NEXT_GLYPH := "▶"
 
 ## How a batch's amount reads. Two decimals would be noise on a pile measured in tens.
 const BATCH_AMOUNT_FORMAT := "%.1f"
@@ -765,7 +763,7 @@ static func apply_palette() -> void:
 ## `AutoSizingPanel.fit_width`, so a long recipe name widens the card instead of clipping the table.
 const PANEL_WIDTH := 960.0
 const PANEL_MIN_HEIGHT := 240.0
-## Clearance kept between the card and the viewport edges — the same margin `WorkInspectorDialog` keeps.
+## Clearance kept between the card and the viewport edges.
 const VIEWPORT_MARGIN := 12.0
 
 ## The materials rail, fixed. The main column takes whatever is left.

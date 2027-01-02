@@ -255,7 +255,8 @@ const FOOD_WORD := "food"
 const FOOD_JOB_WORDS := {"forage": "gathering", "hunt": "hunting"}
 const CREW_WORDS := {"craft": "crafting", "build": "building", "roads": "roads", "scout": "scouting",
 	"trade": "trading", "idle": "idle"}
-const SHORT_OF := "%d of %d"
+## A panel of things whose quiet words read as a list.
+const JOINED := "joined"
 const OF_FOOD := "of food"
 const MORALE_SIDE := "morale"
 const MORALE_TREND := "morale, %s"
@@ -275,7 +276,7 @@ const THINGS_WIDE_FROM := 1000.0
 ## The picture's box: its top and height, wide and narrow. Every picture stands on the box's foot.
 const THING_ART_TOP := 162.0
 const THING_ART_HEIGHT := 110.0
-const THING_ART_TOP_NARROW := 206.0
+const THING_ART_TOP_NARROW := 212.0
 const THING_ART_HEIGHT_NARROW := 72.0
 const THING_ART_MOST := 170.0
 ## How much of a picture shows before the next of its stack covers the rest.

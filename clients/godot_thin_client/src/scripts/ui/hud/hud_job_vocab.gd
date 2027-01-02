@@ -33,6 +33,8 @@ const OP_TRIBE := "tribe"
 const OP_STORE_GOAL := "store_goal"
 const OP_BUILD := "build"
 const OP_CANCEL := "cancel"
+const OP_BENCH := "bench"
+const OP_BUILDER := "builder"
 const OP_EXTEND := "extend_pen"
 ## The ladder spinner's step, and the small row's `Build`, which opens the panel's `Build` side.
 const OP_RUNG := "rung"
@@ -70,6 +72,11 @@ const S_CHART := "chart"
 const S_LEFT := "left"
 const S_TURNS := "turns"
 const S_NOTES := "notes"
+## Between a state and why.
+const DASH := " — "
+## A big view that stands the room's whole height, whatever it holds.
+const TALL := "tall"
+const PLACE_ART := 48
 const S_CREW := "crew"
 const S_PAINTING := "painting"
 const S_IMPROVE := "improve"
@@ -86,6 +93,12 @@ const S_GOODS := "goods"
 const S_COLUMN := "column"
 const S_FACTS := "facts"
 const S_RUN_BY := "run_by"
+const S_HANDS := "hands"
+const PEN_PAYS_NOTHING := "Pen would pay nothing"
+## The split bar of all hands: its height, the gap between parts, and each part's shade in the split's order.
+const SPLIT_BAR_HEIGHT := 14.0
+const SPLIT_GAP := 2.0
+const SPLIT_SHADES: Array[float] = [1.0, 0.75, 0.55, 0.38, 0.18]
 const OP_RUN_BY := "run_by"
 const SIDE := "side"
 
@@ -292,6 +305,9 @@ const ROAD_SUBJECT := "road:"
 const ROAD_SUBJECT_KEY := "road:%d,%d:%d"
 const NEW_ROAD := "New road"
 const STOP_KEEPING := "Stop keeping it"
+const STOP_BUILDING := "Stop building"
+## Hands this place lent to a hunt.
+const LENT := "%d hands out hunting, back after the kill"
 const KEEPS_IT := "%s keeps it"
 const NOBODY_KEEPS := "nobody keeps it"
 const BEING_BUILT := "being built"
@@ -350,7 +366,7 @@ const KIND_HANDS_WIDTH := 300.0
 const BAR_HEADROOM := 1.15
 const KIND_RUNG_WIDTH := 100.0
 const KIND_HANDS_CELL := 48.0
-const KIND_LEFT_CELL := 44.0
+const KIND_LEFT_CELL := 112.0
 const KIND_TAKE_CELL := 60.0
 
 # ---- the chart --------------------------------------------------------------
@@ -666,7 +682,6 @@ const ORDERED_BUILT_TURNS := "Being built, %s"
 ## Said by a build's press on a source nobody works, where the order starts the work there too.
 const STARTS_TOO := "%d go, and %s here too"
 const STARTS_TOO_ONE := "1 goes, and %s here too"
-const STOP_BUILDING := "Stop building"
 const LOOKS_AFTER_ONE := "%d looks after it"
 const LOOK_AFTER_MANY := "%d look after it"
 const IDLE_COUNT := "%d idle"

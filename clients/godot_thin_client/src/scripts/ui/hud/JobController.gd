@@ -6,6 +6,7 @@ extends RefCounted
 ## `DrawerComposeController`. The bottom panel is `LandPanelController`'s; the big view is its own `BigView`.
 
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const PLACES = preload("res://src/scripts/ui/hud/hud_places_vocab.gd")
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 ## The presses in the big view of what is picked that open something else.
 const LEAVES_ABOUT := [V.ACT_VERB, V.ACT_PARTY_MOVE, V.ACT_ATTACK, V.ACT_BATTLE, V.ACT_PEOPLE, V.ACT_DOOR,
@@ -16,6 +17,8 @@ const LEAVES_COMPOSED := [J.OP_BIG, J.OP_CLOSE_BIG, J.OP_BACK, J.OP_STEP, J.OP_R
 
 ## The open job's hex should be left in sight on the map.
 signal hex_wanted
+## The open job went.
+signal closed
 
 var view: BigView = null
 ## The party forms, which share the big view's place.
@@ -64,6 +67,8 @@ var _model: Dictionary = {}
 var _compose: ComposeState = null
 ## The buildings panel, which draws a tile job in `view`'s place while it hosts it.
 var buildings: BuildingsController = null
+## The panels a Work row opens that are no one place's job.
+var places: PlacesJobs = null
 var _hosted := false
 var _hosting_next := false
 ## Jobs opened so far: each opening is measured afresh.
@@ -149,6 +154,54 @@ func _is_road() -> bool:
 	return _subject.begins_with(J.ROAD_SUBJECT)
 
 
+func _is_work() -> bool:
+	return _subject.begins_with(PLACES.SUBJECT)
+
+
+# ---- the Work page's panels -----------------------------------------------------
+
+func open_places(band_entity: int, kind_id: String) -> void:
+	places.open_places(band_entity, kind_id)
+
+
+func open_bands(bands: Array[int], kind_id: String, order_kind: String, rule: int) -> void:
+	places.open_bands(bands, kind_id, order_kind, rule)
+
+
+func open_crew(bands: Array[int], key: String) -> void:
+	places.open_crew(bands, key)
+
+
+func open_works(bands: Array[int], list: String) -> void:
+	places.open_works(bands, list)
+
+
+func open_roads(band_entity: int) -> void:
+	places.open_roads(band_entity)
+
+
+func open_offer(band_entity: int, kind_id: String) -> void:
+	places.open_offer(band_entity, kind_id)
+
+
+## The road on `(x, y)`, its hex picked first.
+func open_road_at(x: int, y: int) -> void:
+	_bandpanel.focus_labor_source(x, y)
+	close()
+	_dcc.open_road_job(_selection.tile_info(), 0)
+
+
+## The camp at `at` is picked where nothing is.
+func ensure_pick(at: Vector2i) -> void:
+	if _selection.tile_info().is_empty():
+		_bandpanel.focus_labor_source(at.x, at.y)
+
+
+## Draw the open job afresh.
+func redraw() -> void:
+	_panel.refresh()
+
+
 # ---- the buildings panel --------------------------------------------------------
 
 ## `subject` is the job a `Build` was pressed in: what was composed there goes with it into the panel, which
@@ -159,6 +212,14 @@ func open_buildings(side: String, subject: String = "") -> void:
 	else:
 		view.visible = false
 	buildings.open(side, subject)
+
+
+## What can be built on the hex at `at`, with the choice for `branch` picked where it is offered.
+func open_buildings_at(at: Vector2i, branch: String) -> void:
+	close()
+	# The named hex, whatever was picked before.
+	_bandpanel.focus_labor_source(at.x, at.y)
+	buildings.open(J.SIDE_BUILD, branch)
 
 
 ## What a row's layout is held against: this opening of the job that is open, `""` for none.
@@ -223,6 +284,20 @@ func _is_kind() -> bool:
 
 ## A band's whole order of `kind`. The panel is drawn only over a picked hex, so with nothing picked the
 ## band's camp is picked first.
+## Every hand the band has on an order's good: the leader's crew and the player's own.
+func hands_on(band_entity: int, kind: String) -> int:
+	var facts := _dcc.kind_facts(J.KIND_SUBJECT + "%d:%s" % [band_entity, kind])
+	if facts.is_empty():
+		return 0
+	var order: Dictionary = facts["order"]
+	var led := HudOrdersVocab.is_chief_owned(order)
+	var sum := HudOrdersVocab.crew_of(order) if led else 0
+	for source: Dictionary in facts["sources"]:
+		if not led or bool(source.get("yours", false)):
+			sum += int((source["row"] as Dictionary).get("workers", 0))
+	return sum
+
+
 func open_kind(band_entity: int, kind: String) -> void:
 	var subject := J.KIND_SUBJECT + "%d:%s" % [band_entity, kind]
 	var facts := _dcc.kind_facts(subject)
@@ -277,6 +352,8 @@ func is_picked_herd() -> bool:
 
 
 func _take(subject: String) -> void:
+	if places != null:
+		places.forget_walk()
 	_opened += 1
 	_subject = subject
 	_picked = []
@@ -333,11 +410,15 @@ func show_about() -> void:
 		close()
 		return
 	_model = JobModelAbout.about(_panel.about_data())
+	places.add_about_foot(_model, _panel.about_band())
 	_show_big()
 
 
 ## A press in it is the panel's own; one that opens something else closes it first.
 func _about_action(action: Dictionary, source: Control) -> void:
+	if action.get(V.ACTION, "") == PLACES.ACT_UNASSIGN_ALL:
+		places.unassign_all(int(action["band"]))
+		return
 	if LEAVES_ABOUT.has(action.get(V.ACTION, "")):
 		close()
 	_panel._on_action(action, source)
@@ -367,6 +448,9 @@ func close() -> void:
 	view.visible = false
 	_layout.set_big_open(false)
 	_panel.request_refresh()
+	if places != null:
+		places.unlight()
+	closed.emit()
 
 
 func open_big(section: String = "") -> void:
@@ -407,7 +491,7 @@ func holds_selection() -> bool:
 	# A job the buildings panel hosts stands on the hex picked, whatever thing it is on.
 	if _is_herd() and not _hosted:
 		return _holds_herd()
-	if _is_kind():
+	if _is_kind() or _is_work():
 		return _holds_pick()
 	var tile := _selection.tile_info()
 	var at := Vector2i(int(tile.get("x", -1)), int(tile.get("y", -1)))
@@ -476,6 +560,8 @@ func panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
 	if _subject.begins_with(J.BUILDINGS_SUBJECT):
 		_show_refused()
 		return {}
+	if _is_work():
+		return _work_panel_facts(land)
 	if _is_herd():
 		return _herd_panel_facts(land, panel)
 	if _is_kind():
@@ -493,6 +579,18 @@ func panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
 	_gathered = _gather(facts, land)
 	_model = JobModel.deposit(_gathered)
 	return _job_facts(land, land.get("painting", {}))
+
+
+func _work_panel_facts(land: Dictionary) -> Dictionary:
+	var out := places.land_facts(_subject, land)
+	if out.is_empty():
+		close()
+		return {}
+	_gathered = {}
+	_model = places.big(_subject)
+	if not _model.is_empty():
+		_show_big()
+	return out
 
 
 func _herd_panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
@@ -542,6 +640,7 @@ func _tile_panel_facts(land: Dictionary) -> Dictionary:
 
 func _gather_tile(facts: Dictionary, land: Dictionary) -> Dictionary:
 	var branch := String(facts["branch"])
+	facts["working_row"] = _labor.tile_assignment_of(facts["band"], int(facts["x"]), int(facts["y"]), branch)
 	var ladder := _rung.tile_ladder()
 	var track: Array = []
 	if not ladder.is_empty():
@@ -736,7 +835,10 @@ func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 		"painting": painting, V.LAYOUT: V.LAYOUT_JOB, "parts": _model["parts"],
 	}
 	var keys := [] if _is_kind() else _step_keys(land)
-	if keys.size() > 1:
+	var walk := places.walk_step() if places != null else {}
+	if not walk.is_empty():
+		out["heading_step"] = walk
+	elif keys.size() > 1:
 		var index := keys.find(_subject)
 		out["heading_step"] = {
 			"prev": JobModel.action(J.OP_STEP, {"key": keys[posmod(index - 1, keys.size())]}),
@@ -875,6 +977,8 @@ func _gather_herd(facts: Dictionary, panel: Dictionary) -> Dictionary:
 	var ring := {}
 	var row: Dictionary = source.get("row", {})
 	if not source.is_empty():
+		if bool(row.get("need_row", false)):
+			row["need_from"] = _bandpanel.muster_from_line(band)
 		strip = WorkStrip.model_from_row(row)
 		crew_words = HudWorkVocab.site_crew_words(int(row.get("workers", 0)),
 			int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0)), facts["crew_label"])
@@ -1016,6 +1120,9 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 	if is_about() and action.get(V.ACTION, "") != V.ACT_JOB:
 		_about_action(action, _source)
 		return
+	if _is_work() or String(action.get(J.OP, "")) == PLACES.OP_WALK:
+		places.act(action)
+		return
 	var facts := _pressed_facts(action)
 	if facts.is_empty():
 		return
@@ -1024,6 +1131,12 @@ func on_action(action: Dictionary, _source: Control = null) -> void:
 	if [J.OP_BUILD, J.OP_EXTEND, J.OP_CROP_DECLARE].has(action.get(J.OP, "")) and not _only_asks(facts, action):
 		facts = _work_first(facts, action)
 	match String(action.get(J.OP, "")):
+		J.OP_BUILDER:
+			places.show_band(int(action["band_id"]))
+			return
+		J.OP_BENCH:
+			places.open_bench(facts.get("band", {}))
+			return
 		J.OP_BIG:
 			open_big(String(action.get("section", "")))
 			return
@@ -1342,6 +1455,8 @@ func _road_action(action: Dictionary, facts: Dictionary) -> void:
 			_dcc.road_stop(facts)
 			_sent["road"] = facts["road"]
 			_sent["stop"] = true
+		J.OP_CANCEL:
+			places.stop_road(facts["keeper"], facts["tile_info"])
 		J.OP_BAND:
 			_dcc.road_set_band(int(action["entity"]))
 		J.OP_TRIBE:

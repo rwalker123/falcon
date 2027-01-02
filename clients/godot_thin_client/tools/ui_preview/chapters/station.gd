@@ -68,7 +68,8 @@ const NEAR_HOST_OFFSET_TILES := 1
 const COMM_RANGE_TILES := 2
 
 ## The four party missions the Parties row marks, and the first entity of the fixture parties.
-const MARK_MISSIONS := ["scout", "trade", "station"]
+## A trading party has no Parties row: it stands on the Trade page.
+const MARK_MISSIONS := ["scout", "station"]
 const MARK_PARTY_ENTITY_BASE := 7390
 
 const TIE_LIVE := 0.75
@@ -94,10 +95,6 @@ func run(harness) -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
-	panel.set_dock(SIDE_RIGHT)
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
 	h._hud.set_band_city_panel(panel)
 	h._hud.station_expedition_requested.connect(func(payload: Dictionary) -> void: _sent.append(payload))
@@ -253,7 +250,7 @@ func run(harness) -> void:
 	_collect_icons(panel, row_icons)
 	for mission in MARK_MISSIONS:
 		var wanted: Texture2D = HudSprites.for_mark(HudFormat.expedition_mission_mark(mission))
-		h._assert_hud("station: the `%s` party's Parties row draws its hud/ art, not the glyph" % mission,
+		h._assert_hud("station: the `%s` party's row draws its hud/ art, not the glyph" % mission,
 			wanted != null and row_icons.has(wanted))
 	h._assert_hud("station: the station mark is not the scout's (an absent mission is the scout's)",
 		HudSprites.for_mark(HudFormat.expedition_mission_mark("station"))

@@ -481,10 +481,16 @@ func _kit_row(data: Dictionary) -> Array:
 			side.add_child(_spin(J.KIT, String(kit["name"]), String(kit["tooltip"]), kit["previous"], kit["next"],
 				kit.get("widest", [])))
 		if String(kit["short"]) != "":
-			var short := FormParts.words(String(kit["short"]),
-				LookStyle.Tone.DANGER if bool(kit.get("blocked", false)) else LookStyle.Tone.QUIET)
+			var press: Dictionary = kit.get("short_action", {})
+			var tone := LookStyle.Tone.DANGER if bool(kit.get("blocked", false)) else LookStyle.Tone.QUIET
+			var short: Control = FormParts.words(String(kit["short"]), tone)
+			if not press.is_empty():
+				var link := LookStyle.link(String(kit["short"]))
+				link.pressed.connect(func() -> void: reported.emit(press, link))
+				link.add_theme_color_override("font_color", LookStyle.color_of(tone))
+				short = link
 			short.name = "Short"
-			short.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			short.set("autowrap_mode", TextServer.AUTOWRAP_WORD_SMART)
 			short.custom_minimum_size.x = J.FRONT_WARN_WIDTH
 			short.set_meta(KitRoster.KIT_HINT_META, true)
 			side.add_child(short)

@@ -39,8 +39,8 @@ func setup(jobs: JobController, panel: LandPanelController, selection: HudSelect
 	view.closed.connect(func() -> void: _jobs.close())
 
 
-## Open on `side_wanted`, on the choice `subject` names where the panel lists it.
-func open(side_wanted: String, subject: String = "") -> void:
+## Open on `side_wanted`, on the choice `wanted` names: a job's subject, or a choice's own id.
+func open(side_wanted: String, wanted: String = "") -> void:
 	_side = side_wanted
 	_who_open = false
 	_pick = ""
@@ -49,8 +49,11 @@ func open(side_wanted: String, subject: String = "") -> void:
 	_gathered = {}
 	_model = {}
 	view.forget()
-	if not show_subject(subject):
-		_repick()
+	if not show_subject(wanted):
+		if BuildingsModel.entry_of(_sides()[_side], wanted).is_empty():
+			_repick()
+		else:
+			_go(wanted)
 
 
 func side() -> String:

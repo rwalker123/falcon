@@ -27,7 +27,7 @@ const BUILD_WORD := "Build"
 const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
 
 ## The checkpoints this chapter owes the walk (a FLOOR; see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 55
+const EXPECTED_CHECKPOINTS := 83
 
 var h
 
@@ -306,38 +306,6 @@ func _commit_build(branch: String) -> Array:
 			else String((MAIN_SCRIPT.format_improvement(entry[1], h._hud.ladder_rungs()) as Dictionary).get("line", "")))
 	return lines
 
-## Open the step card on one branch and press its first ORDERED rung; returns the `build` line, or the
-## reason none was sent.
-func _press_step(branch: String) -> String:
-	var sent: Array = []
-	var sink := func(payload: Dictionary) -> void: sent.append(payload)
-	h._hud.improvement_requested.connect(sink)
-	_open_step_card(branch)
-	await h._settle()
-	var pressed := false
-	for control in _collect_meta(h._hud, HudWorkVocab.RUNG_TRACK_RUNG_META):
-		# Only THIS branch's rungs: an earlier state's road card may still be standing in the tree.
-		if not String(control.get_meta(HudWorkVocab.RUNG_TRACK_RUNG_META)).begins_with(branch + ":"):
-			continue
-		for child in control.get_children():
-			if child is Button and not (child as Button).disabled and not pressed:
-				(child as Button).pressed.emit()
-				pressed = true
-	await h._settle()
-	h._hud.improvement_requested.disconnect(sink)
-	if sent.is_empty():
-		return "<nothing emitted>"
-	return String((MAIN_SCRIPT.format_improvement(sent[0], h._hud.ladder_rungs()) as Dictionary).get("line", ""))
-
-## The step card (Monument / Storage pit) opens from the Work tab's tile row chip -- the same
-## `RungCardController.open_tile_track` that chip calls -- not from the tile card.
-## The gate's input is the REAL `tile_rows_held` (what the chip passes), so a held row at zero staffed and
-## a hex with no row are told apart by the band staged, not by a literal here.
-func _open_step_card(branch: String) -> void:
-	var held: int = h._hud._band_labor.tile_rows_held(TILE_X, TILE_Y, branch)
-	h._hud._rungcard.open_tile_track(_band(CREW_TWO, CREW_TWO), _tile(BELIEF_PRESENT), branch, held,
-		h._hud.tile_detail)
-
 func _site(branch: String, row: Dictionary = {}) -> Dictionary:
 	var ladder := HudTileVocab.tile_ladder(_catalog())
 	return HudTileVocab.site_of(row, ladder, branch, TILE_X, TILE_Y)
@@ -518,90 +486,12 @@ func run(harness) -> void:
 	h._assert_hud("a dry store stalls the monument: an AMBER aside beside the price, the rung still open",
 		amber and String(dry_row.get(RungLadder.ROW_STATE_KEY, "")) == RungLadder.STATE_OPEN)
 
-	# ---- THE STEP CARD, REAL POPUP, REAL PRESS ------------------------------------------------------
-	var crewed := _band(CREW_TWO, CREW_TWO)
-	_stage(crewed, [], 1.0, 1.0)
-	h._show_tile(_tile(BELIEF_PRESENT))
-	await h._settle()
-	_open_step_card(BELIEF_BRANCH)
-	await h._settle()
-	h._assert_hud("the Work tab chip's call opens the shared rung card",
-		h._hud._rungcard.is_open())
-	await h._save("tile_branches_step_card")
-	h._hud._rungcard.dismiss()
-	await h._settle()
-	var raise_line := await _press_step(BELIEF_BRANCH)
-	h._assert_hud("pressing the monument rung emits the exact build line (%s)" % raise_line,
-		raise_line == "build raise %d %d %d" % [HudConst.PLAYER_FACTION_ID, TILE_X, TILE_Y])
-	var dig_line := await _press_step(STORES_BRANCH)
-	h._assert_hud("pressing the pit rung emits the exact build line (%s)" % dig_line,
-		dig_line == "build dig %d %d %d" % [HudConst.PLAYER_FACTION_ID, TILE_X, TILE_Y])
-
-	# ⛔ A row HELD at zero staffed (the sim's state until a build is declared) is a live press: the gate asks
-	# whether a band holds the row, never the staffed count -- else the press that declares the build can
-	# never be made.
-	# The crew sheets above left their un-acknowledged crews in the overlay; a turn's snapshot retires them.
-	h._hud._band_labor.reconcile_pending(PENDING_RETIRED_TURN)
-	_stage(_band_held_unstaffed(), [], 1.0, 1.0)
-	h._show_tile(_tile(BELIEF_PRESENT))
-	await h._settle()
-	var band_probe: Dictionary = h._hud._band_labor.current_player_bands()[0]
-	h._assert_hud("a held tile row at zero staffed counts as held (rows held = 1, staffed = 0)",
-		h._hud._band_labor.tile_rows_held(TILE_X, TILE_Y, STORES_BRANCH) == 1
-			and (h._hud._band_labor.effective_tile_workers(band_probe, TILE_X, TILE_Y, STORES_BRANCH)) == 0)
-	var held_dig := await _press_step(STORES_BRANCH)
-	h._assert_hud("a held-but-unstaffed row: the Storage pit press emits the build line (%s)" % held_dig,
-		held_dig == "build dig %d %d %d" % [HudConst.PLAYER_FACTION_ID, TILE_X, TILE_Y])
-	var held_raise := await _press_step(BELIEF_BRANCH)
-	h._assert_hud("…and the monument press too (%s)" % held_raise,
-		held_raise == "build raise %d %d %d" % [HudConst.PLAYER_FACTION_ID, TILE_X, TILE_Y])
-	_open_step_card(STORES_BRANCH)
-	await h._settle()
-	await h._save("tile_branches_step_card_held_unstaffed")
-	h._hud._rungcard.dismiss()
-	await h._settle()
-
-	# No row at all keeps the refusal.
-	_stage(band, [], 1.0, 1.0)
-	h._show_tile(_tile(BELIEF_PRESENT))
-	await h._settle()
-	var no_row_dig := await _press_step(STORES_BRANCH)
-	h._assert_hud("a hex with no tile row still refuses the press (%s)" % no_row_dig,
-		no_row_dig == "<nothing emitted>")
-
-	# Without a crew the card still opens and explains: the press is available, the rung is not.
-	_stage(band, [], 1.0, 1.0)
-	h._show_tile(_tile(BELIEF_PRESENT))
-	await h._settle()
-	_open_step_card(BELIEF_BRANCH)
-	await h._settle()
-	await h._save("tile_branches_step_card_no_crew")
-	h._hud._rungcard.dismiss()
-	await h._settle()
-
-	# ---- THE WORK TAB'S TILE ROW GETS THE LADDER CHIP -----------------------------------------------
-	h._hud.update_tile_beliefs({Vector2i(TILE_X, TILE_Y): BELIEF_PRESENT})
-	var models: Array = h._hud._bandpanel._tile_source_models(crewed)
-	h._assert_hud("the Work tab models both tile crews", models.size() == 2)
-	var strip_row := {}
-	var improvement := _improvement_row(BELIEF_BRANCH, "belief:gathering_ground")
-	h._hud._bandpanel._put_tile_ladder_chip(strip_row, improvement, Vector2i(TILE_X, TILE_Y),
-		BELIEF_BRANCH, CREW_TWO)
-	h._assert_hud("…and a crewed tile row offers the monument's glyph on its ladder chip",
-		String(strip_row.get("ready_glyph", "")) == FoodIcons.for_policy("raise"))
 	h._hud.update_tile_beliefs({})
-	var bare_row := {}
-	h._hud._bandpanel._put_tile_ladder_chip(bare_row, improvement, Vector2i(TILE_X, TILE_Y),
-		BELIEF_BRANCH, CREW_TWO)
-	h._assert_hud("…and offers nothing on ground with no dead (the site term, read off the map's lookup)",
-		not bare_row.has("ready_glyph"))
 
 	await _door_state_claims()
 	await _job_rung_claims()
-	await _tile_row_art_claims()
 	await _store_reach_claims()
 	await _held_rack_claims()
-	await _short_crew_claims()
 
 	# Leave the HUD as the next chapter found it.
 	_stage(_band(CREW_NONE, CREW_NONE), [], 0.0, 0.0)
@@ -707,142 +597,6 @@ func _chip_texture(chip: Node) -> Texture2D:
 		return (node as TextureRect).texture
 	return null
 
-func _tile_row_art_claims() -> void:
-	var host := PanelContainer.new()
-	var box := StyleBoxFlat.new()
-	box.bg_color = HudStyle.PANEL_SOLID
-	host.add_theme_stylebox_override("panel", box)
-	host.position = ROW_HOST_POS
-	host.custom_minimum_size = Vector2(ROW_HOST_WIDTH, 0.0)
-	var column := VBoxContainer.new()
-	host.add_child(column)
-	h._hud.add_child(host)
-	h._hud.update_tile_beliefs({Vector2i(TILE_X, TILE_Y): BELIEF_PRESENT})
-	var band := _band_held_unstaffed()
-	var queued := _improvement_row(STORES_BRANCH, "food_stores:unstored")
-	queued["is_queued"] = true
-	queued["build_fraction"] = QUEUED_BUILD_FRACTION
-	queued["builders_staffed"] = 1
-	queued["builders_cap"] = 3
-	queued["build_turns_remaining"] = 3
-	_stage(band, [queued], 1.0, 1.0)
-	var bp = h._hud._bandpanel
-	var assignment := _tile_assignment(STORES_BRANCH, CREW_NONE)
-	var building_row: Control = bp._build_tile_row(band, bp._tile_model(band, TILE_X, TILE_Y, STORES_BRANCH, assignment))
-	column.add_child(building_row)
-	var icon := Q.find_meta_node(building_row, HudWorkVocab.TILE_ROW_MARK_META)
-	var pit_art := HudSprites.for_mark("storage_pit")
-	h._assert_hud("tile row: the pit art is bundled and loads", pit_art != null)
-	h._assert_hud("tile row (food_stores): the icon slot is the built rung's art, a TextureRect",
-		icon is TextureRect and (icon as TextureRect).texture == pit_art
-			and String(icon.get_meta(HudWorkVocab.TILE_ROW_MARK_META)) == "storage_pit")
-	var chip := Q.find_meta_node(building_row, HudWorkVocab.WORK_STRIP_LADDER_META)
-	var fill := Q.find_meta_node(chip, HudWorkVocab.WORK_STRIP_FILL_META) if chip != null else null
-	h._assert_hud("tile row: a queued dig with build_fraction 0.25 stamps the chip fill at 0.25 (%s)"
-			% [fill.get_meta(HudWorkVocab.WORK_STRIP_FILL_META) if fill != null else "no fill"],
-		fill != null and is_equal_approx(float(fill.get_meta(HudWorkVocab.WORK_STRIP_FILL_META)), QUEUED_BUILD_FRACTION))
-	var chip_label := _chip_label(chip) if chip != null else null
-	h._assert_hud("…and the chip reads 25%% with the pit art, not the dig glyph (%s)"
-			% [chip_label.text if chip_label != null else "no label"],
-		chip_label != null and chip_label.text == "25%" and _chip_texture(chip) == pit_art)
-	h._assert_hud("…and the chip's model carries the mark id",
-		String(ForageFx.strip_model(building_row).get(WorkStrip.M_LADDER_MARK, "")) == "storage_pit")
-	h._assert_hud("…and the Work tab row's chip carries no rung name (the name is the job's)",
-		chip_label != null and not chip_label.text.contains("Storage pit"))
-	await h._settle()
-	await h._save("tile_branches_row_art")
-
-	# A held row with nothing queued: the rung is OFFERED, wearing the same art; the belief branch's is the dolmen.
-	_stage(band, [], 1.0, 1.0)
-	for branch in [STORES_BRANCH, BELIEF_BRANCH]:
-		var mark := "storage_pit" if branch == STORES_BRANCH else "monument"
-		var offer_row: Control = bp._build_tile_row(band,
-			bp._tile_model(band, TILE_X, TILE_Y, branch, _tile_assignment(branch, CREW_TWO)))
-		column.add_child(offer_row)
-		var offer_chip := Q.find_meta_node(offer_row, HudWorkVocab.WORK_STRIP_LADDER_META)
-		var slot := Q.find_meta_node(offer_row, HudWorkVocab.TILE_ROW_MARK_META)
-		h._assert_hud("tile row (%s), offered: icon slot is %s art and the chip wears it" % [branch, mark],
-			slot is TextureRect and (slot as TextureRect).texture == HudSprites.for_mark(mark)
-				and offer_chip != null and _chip_texture(offer_chip) == HudSprites.for_mark(mark))
-		var offer_name := "Storage pit" if branch == STORES_BRANCH else "Monument"
-		var plain_label := _chip_label(offer_chip) if offer_chip != null else null
-		h._assert_hud("tile row (%s): the chip has no rung name (%s)" % [branch,
-				plain_label.text if plain_label != null else "no label"],
-			plain_label != null and not plain_label.text.contains(offer_name))
-	await h._settle()
-	await h._save("tile_branches_row_art_offered")
-
-	# THE STANDING-RUNG MARK: a bare tile has none; a tile standing on its BUILT rung wears that rung's art in
-	# the strip's rung slot (the harvest rows' slot), hovering the rung's name.
-	for child in column.get_children():
-		column.remove_child(child)
-		child.queue_free()
-	await h._settle()
-	for branch in [STORES_BRANCH, BELIEF_BRANCH]:
-		var bare_row: Control = bp._build_tile_row(band,
-			bp._tile_model(band, TILE_X, TILE_Y, branch, _tile_assignment(branch, CREW_TWO)))
-		column.add_child(bare_row)
-		# An empty slot stamps the marks run itself with a blank rung (`_add_rung_mark`), so "no mark" is a blank stamp
-		# on a non-art node, never a TextureRect.
-		h._assert_hud("tile row (%s), bare tile: no stored line" % branch,
-			Q.find_meta_node(bare_row, HudWorkVocab.WORK_ROW_STORED_META) == null)
-		var bare_stamp := Q.find_meta_node(bare_row, HudWorkVocab.WORK_ROW_RUNG_META)
-		h._assert_hud("tile row (%s), bare tile: no standing-rung mark" % branch,
-			bare_stamp != null and not (bare_stamp is TextureRect)
-				and String(bare_stamp.get_meta(HudWorkVocab.WORK_ROW_RUNG_META)) == "")
-	var built_rungs := {STORES_BRANCH: ["food_stores:storage_pit", "storage_pit", "Storage pit"],
-		BELIEF_BRANCH: ["belief:monument", "monument", "Monument"]}
-	for branch in [STORES_BRANCH, BELIEF_BRANCH]:
-		var built := _improvement_row(branch, String(built_rungs[branch][0]))
-		if branch == STORES_BRANCH:
-			built["stored_food"] = STORED_FOOD
-			built["store_capacity"] = STORE_CAPACITY
-		_stage(band, [built], 1.0, 1.0)
-		var built_row: Control = bp._build_tile_row(band,
-			bp._tile_model(band, TILE_X, TILE_Y, branch, _tile_assignment(branch, CREW_TWO)))
-		column.add_child(built_row)
-		var standing := Q.find_meta_node(built_row, HudWorkVocab.WORK_ROW_RUNG_META)
-		h._assert_hud("tile row (%s), built: the standing mark is a TextureRect wearing the %s art, hovering `%s`"
-				% [branch, built_rungs[branch][1], built_rungs[branch][2]],
-			standing is TextureRect
-				and (standing as TextureRect).texture == HudSprites.for_mark(String(built_rungs[branch][1]))
-				and (standing as TextureRect).tooltip_text.begins_with(String(built_rungs[branch][2]))
-				and (standing as TextureRect).get_combined_minimum_size().y >= HudWorkVocab.WORK_ROW_RUNG_WIDTH)
-		var stored_node := Q.find_meta_node(built_row, HudWorkVocab.WORK_ROW_STORED_META)
-		if branch == STORES_BRANCH:
-			h._assert_hud("tile row (food_stores), built store: line three reads exactly `14 / 400 stored` (no-break spaces) (%s)"
-					% [(stored_node as Label).text if stored_node is Label else "no line"],
-				stored_node is Label and (stored_node as Label).text == STORE_LINE
-					and (stored_node as Control).tooltip_text == HudWorkVocab.WORK_ROW_STORED_TOOLTIP)
-		else:
-			h._assert_hud("tile row (%s), built monument: no stored line" % branch, stored_node == null)
-	# A loss this turn: the figure rides the line, in warn ink.
-	var spoiling := _improvement_row(STORES_BRANCH, "food_stores:storage_pit")
-	spoiling["stored_food"] = STORED_FOOD
-	spoiling["store_capacity"] = STORE_CAPACITY
-	spoiling["store_spoiled"] = 3.0
-	_stage(band, [spoiling], 1.0, 1.0)
-	var spoil_row: Control = bp._build_tile_row(band,
-		bp._tile_model(band, TILE_X, TILE_Y, STORES_BRANCH, _tile_assignment(STORES_BRANCH, CREW_TWO)))
-	column.add_child(spoil_row)
-	var spoil_node := Q.find_meta_node(spoil_row, HudWorkVocab.WORK_ROW_STORED_META)
-	h._assert_hud("tile row, spoiling store: `14 / 400 stored · 3 spoiled` in warn ink",
-		spoil_node is Label and (spoil_node as Label).text == STORE_LINE_SPOILING
-			and (spoil_node as Label).get_theme_color("font_color") == HudStyle.WARN)
-	# A pit whose contents are not published (capacity 0) draws no line, never `0 / 0`.
-	var unpublished := _improvement_row(STORES_BRANCH, "food_stores:storage_pit")
-	_stage(band, [unpublished], 1.0, 1.0)
-	var hidden_row: Control = bp._build_tile_row(band,
-		bp._tile_model(band, TILE_X, TILE_Y, STORES_BRANCH, _tile_assignment(STORES_BRANCH, CREW_TWO)))
-	column.add_child(hidden_row)
-	h._assert_hud("tile row, store with nothing published: no stored line",
-		Q.find_meta_node(hidden_row, HudWorkVocab.WORK_ROW_STORED_META) == null)
-	await h._settle()
-	await h._save("tile_branches_row_standing_mark")
-	host.queue_free()
-	h._hud.update_tile_beliefs({})
-	await h._settle()
-
 ## ---- A STORAGE PIT'S CONTENTS AND REACH, ON BOTH SURFACES (issue #711) --------------------------------
 const NBSP := "\u00a0"
 const STORE_PAIR := "14" + NBSP + "/" + NBSP + "400"
@@ -867,17 +621,6 @@ func _store_row(owned: bool, owner_id: int, in_reach: bool, spoiled: float) -> D
 	row["store_in_reach"] = in_reach
 	row["own_people"] = true
 	return row
-
-## The Work tab's store line for one staged row (null where none is drawn).
-func _work_line(band: Dictionary, row: Dictionary) -> Label:
-	_stage(band, [row], 1.0, 1.0)
-	var bp = h._hud._bandpanel
-	var built: Control = bp._build_tile_row(band,
-		bp._tile_model(band, TILE_X, TILE_Y, STORES_BRANCH, _tile_assignment(STORES_BRANCH, CREW_TWO)))
-	h._hud.add_child(built)
-	var out := Q.find_meta_node(built, HudWorkVocab.WORK_ROW_STORED_META) as Label
-	built.get_parent().remove_child(built)
-	return out
 
 func _store_card_markup(band: Dictionary, row: Dictionary, held: Array) -> String:
 	band["held_stores"] = held
@@ -910,60 +653,18 @@ func _held_rack_claims() -> void:
 	band["held_stores"] = [
 		{"rung": RACK_RUNG, "keeping": "flesh", "shelf_life_turns": RACK_FLESH_TURNS},
 		{"rung": RACK_RUNG, "keeping": "fresh_plant", "shelf_life_turns": RACK_PLANT_TURNS}]
-	var model := {"kind": HudConst.LABOR_KIND_BAND, "branch": RACK_BRANCH, "workers": 0, "placeholder": true}
-	var bp = h._hud._bandpanel
-	bp._name_band_store(model, band, [])
-	h._assert_hud("held rack: both classes on the one subline (got `%s`)" % String(model["rung_name"]),
-		String(model["rung_name"]) == RACK_HELD_LINE)
-	band["held_stores"] = [band["held_stores"][0]]
-	var one := {"kind": HudConst.LABOR_KIND_BAND, "branch": RACK_BRANCH, "workers": 0, "placeholder": true}
-	bp._name_band_store(one, band, [])
-	h._assert_hud("held store with one class: the plain `meat keeps 20 turns` (got `%s`)" % String(one["rung_name"]),
-		String(one["rung_name"]) == "meat keeps 20 turns")
 	var unbuilt := {"spoil_ahead": [{"keeping": "flesh", "food": 2.0}], "storage_saves": [
 		{"rung": RACK_RUNG, "keeping": "flesh", "food_saved": RACK_SAVED_FLESH, "lesson_known": true},
 		{"rung": RACK_RUNG, "keeping": "fresh_plant", "food_saved": RACK_SAVED_PLANT, "lesson_known": true}]}
 	h._assert_hud("unbuilt rack: the spoil card's action lists each class's saving, never a sum",
 		VitalsIssues.food_issues(unbuilt, []).any(func(i): return (i["actions"] as Array).any(
 			func(a): return String(a["label"]).contains("saves " + RACK_SAVES_TEXT))))
-	band["held_stores"] = [
-		{"rung": RACK_RUNG, "keeping": "flesh", "shelf_life_turns": RACK_FLESH_TURNS},
-		{"rung": RACK_RUNG, "keeping": "fresh_plant", "shelf_life_turns": RACK_PLANT_TURNS}]
-	var shown: Control = bp._build_band_improvement_row(band, model)
-	shown.position = RACK_FRAME_POSITION
-	shown.scale = RACK_FRAME_SCALE
-	shown.custom_minimum_size = Vector2(h._hud.get_viewport().get_visible_rect().size.x * 0.3, 0.0)
-	h._hud.add_child(shown)
-	await h._settle()
-	await h._save("held_rack_two_classes")
-	h._hud.remove_child(shown)
-	shown.free()
 
 func _store_reach_claims() -> void:
 	var band := _band(CREW_NONE, CREW_NONE)
 	var own_id := int(band["band_id"])
 	var band_name := HudFormat.band_name(band)
 	# -- the Work tab line: in reach (no clause), out of reach (clause + WARN), unowned (no clause)
-	var in_reach := _work_line(band, _store_row(true, own_id, true, 0.0))
-	var out_reach := _work_line(band, _store_row(true, own_id, false, 0.0))
-	var unowned := _work_line(band, _store_row(false, 0, false, 0.0))
-	var spoil_out := _work_line(band, _store_row(true, own_id, false, SPOILED_THIS_TURN))
-	h._assert_hud("work line, in reach: `%s`, plain ink, the standing tooltip" % STORE_LINE,
-		in_reach != null and in_reach.text == STORE_LINE
-			and in_reach.get_theme_color("font_color") == HudStyle.INK_DIM
-			and in_reach.tooltip_text == HudWorkVocab.WORK_ROW_STORED_TOOLTIP)
-	h._assert_hud("work line, out of reach: `%s` in WARN, the reach sentence leading the hover" % STORE_LINE_OUT,
-		out_reach != null and out_reach.text == STORE_LINE_OUT
-			and out_reach.get_theme_color("font_color") == HudStyle.WARN
-			and out_reach.tooltip_text.begins_with(HudWorkVocab.STORE_OUT_OF_REACH_HOVER_FORMAT % band_name)
-			and out_reach.tooltip_text.ends_with(HudWorkVocab.WORK_ROW_STORED_TOOLTIP))
-	h._assert_hud("work line, unowned with store_in_reach false: no reach clause, plain ink",
-		unowned != null and unowned.text == STORE_LINE
-			and unowned.get_theme_color("font_color") == HudStyle.INK_DIM)
-	h._assert_hud("work line, spoiling AND out of reach: both clauses, spoiled first",
-		spoil_out != null and spoil_out.text == STORE_LINE_SPOILING + " · out of reach")
-
-	# -- the tile card row
 	var held := [{"rung": "food_stores:storage_pit", "keeping": "dry", "shelf_life_turns": SHELF_LIFE_TURNS}]
 	var near := await _store_card_markup(band, _store_row(true, own_id, true, 0.0), held)
 	var near_hover := _reason_text(STORES_BRANCH)
@@ -1024,128 +725,9 @@ func _store_reach_claims() -> void:
 	_stage(_band(CREW_NONE, CREW_NONE), [], 0.0, 0.0)
 	h._hud.update_tile_improvements([])
 
-## **A STAFFED ROW SHORT OF THE CREW IT ASKED FOR WEARS THE ONE `⚠`** (`HudWorkVocab.crew_shortfall`): the
-## reason rides `warn_lines`, so a row already warning carries both sentences in the same hover. Every
-## assertion reads the strip's warn mark BY ITS META (a Label), never by searching the row's text.
-func _short_assignment(workers: int, max_workers: int, useful: int, toe: Array) -> Dictionary:
-	var row := _tile_assignment(STORES_BRANCH, workers)
-	row["max_workers"] = max_workers
-	row["useful_crew"] = useful
-	row["kit_toe"] = toe
-	return row
-
-func _short_row(band_rows: Array, assignment: Dictionary, improvements: Array) -> Control:
-	var band := _band(CREW_NONE, CREW_NONE)
-	band["labor_assignments"] = (band.get("labor_assignments", []) as Array).duplicate() + band_rows
-	_stage(band, improvements, 1.0, 1.0)
-	var bp = h._hud._bandpanel
-	return bp._build_tile_row(band, bp._tile_model(band, TILE_X, TILE_Y, STORES_BRANCH, assignment))
-
-func _warn_marks(row: Control) -> Array[Control]:
-	return _collect_meta(row, String(HudWorkVocab.WORK_STRIP_WARN_META))
-
 const SLED_ITEM := "sled"
 const KIT_SENTENCE := "⚠ Short 1 worker · no free sled\nFix: make sled — rows carrying their kit are staffed first"
 const HANDS_SENTENCE := "⚠ Short 1 worker · no spare hands\nFix: raise this row's Priority · lower another row's Max"
-
-func _short_crew_claims() -> void:
-	var host := PanelContainer.new()
-	var box := StyleBoxFlat.new()
-	box.bg_color = HudStyle.PANEL_SOLID
-	host.add_theme_stylebox_override("panel", box)
-	host.position = ROW_HOST_POS
-	host.custom_minimum_size = Vector2(ROW_HOST_WIDTH, 0.0)
-	var column := VBoxContainer.new()
-	host.add_child(column)
-	h._hud.add_child(host)
-	h._hud.update_tile_beliefs({Vector2i(TILE_X, TILE_Y): BELIEF_PRESENT})
-	h._hud._bandpanel._item_display_names = {SLED_ITEM: "Sled"}
-	var sled_toe := [{"pool": "", "item_id": SLED_ITEM, "required": 1.0, "filled": 0.0}]
-	# (a) Max 1, nobody dealt, a sled wanted and none free: the kit sentence.
-	var a := _short_assignment(0, 1, 1, sled_toe)
-	var row_a := _short_row([a], a, [])
-	column.add_child(row_a)
-	var marks_a := _warn_marks(row_a)
-	h._assert_hud("short crew (a): a Max-1 row with 0 workers and a missing sled wears ONE ⚠ with the kit sentence (%s)"
-			% [(marks_a[0] as Control).tooltip_text if not marks_a.is_empty() else "no mark"],
-		marks_a.size() == 1 and marks_a[0] is TextureRect and (marks_a[0] as Control).tooltip_text == KIT_SENTENCE)
-	# (b) the same with no kit claim: the hands sentence.
-	var b := _short_assignment(0, 1, 1, [])
-	var row_b := _short_row([b], b, [])
-	column.add_child(row_b)
-	var marks_b := _warn_marks(row_b)
-	h._assert_hud("short crew (b): the same row with no kit claim wears the hands sentence (%s)"
-			% [(marks_b[0] as Control).tooltip_text if not marks_b.is_empty() else "no mark"],
-		marks_b.size() == 1 and (marks_b[0] as Control).tooltip_text == HANDS_SENTENCE)
-	# (b2) NO Max on a `bare_idle` row (bare hands add nothing): asks at max(hands, hold_crew), so it is
-	# short by the hold crew's missing hands, and not short once the hold crew is present.
-	h._assert_hud("short crew (b2): a no-Max bare_idle row is short by hold_crew - workers, never negative",
-		HudWorkVocab.crew_shortfall(1, 0, 8, true, 3) == 2
-			and HudWorkVocab.crew_shortfall(3, 0, 8, true, 3) == 0
-			and HudWorkVocab.crew_shortfall(5, 0, 8, true, 3) == 0
-			and HudWorkVocab.crew_shortfall(0, 0, 8, false, 3) == HudWorkVocab.SHORT_CREW_NO_MAX_STARVED
-			and HudWorkVocab.crew_shortfall(0, 0, 8, true, 0) == HudWorkVocab.SHORT_CREW_NO_MAX_STARVED
-			and HudWorkVocab.crew_shortfall(2, 0, 8, true, 0) == 0)
-	# (b3) a no-Max `bare_idle` row short of its hold crew whose every hand IS armed (kit_toe filled ==
-	# required, the live boar hunt): the cause is the missing kit, so the KIT sentence, naming the row's item.
-	# Paired with the same row NOT bare_idle, which keeps the hands sentence.
-	var armed_toe := [{"pool": "", "item_id": SLED_ITEM, "required": 2.0, "filled": 2.0}]
-	var b3 := _short_assignment(2, 0, 8, armed_toe)
-	b3["bare_idle"] = true
-	b3["hold_crew"] = 3
-	var row_b3 := _short_row([b3], b3, [])
-	column.add_child(row_b3)
-	var marks_b3 := _warn_marks(row_b3)
-	h._assert_hud("short crew (b3): a bare_idle row short of its hold crew with every hand armed names the kit (%s)"
-			% [(marks_b3[0] as Control).tooltip_text if not marks_b3.is_empty() else "no mark"],
-		marks_b3.size() == 1 and (marks_b3[0] as Control).tooltip_text == KIT_SENTENCE)
-	var b3_hands := _short_assignment(0, 1, 1, armed_toe)
-	var row_b3_hands := _short_row([b3_hands], b3_hands, [])
-	column.add_child(row_b3_hands)
-	var marks_b3_hands := _warn_marks(row_b3_hands)
-	h._assert_hud("short crew (b3): the same armed toe on a row that is NOT bare_idle keeps the hands sentence (%s)"
-			% [(marks_b3_hands[0] as Control).tooltip_text if not marks_b3_hands.is_empty() else "no mark"],
-		marks_b3_hands.size() == 1 and (marks_b3_hands[0] as Control).tooltip_text == HANDS_SENTENCE)
-	row_b3.queue_free()
-	row_b3_hands.queue_free()
-	# (c) NO Max and 3 of a useful 8: not short, no ⚠ (noise).
-	var c := _short_assignment(3, 0, 8, [])
-	var row_c := _short_row([c], c, [])
-	column.add_child(row_c)
-	h._assert_hud("short crew (c): a no-Max row with 3 workers of a useful 8 draws no ⚠", _warn_marks(row_c).is_empty())
-	# (c2) NO Max, nobody dealt, a useful crew of 39: short by ONE head, never by the 39.
-	var starved := _short_assignment(0, 0, 39, [])
-	var row_starved := _short_row([starved], starved, [])
-	column.add_child(row_starved)
-	var marks_starved := _warn_marks(row_starved)
-	h._assert_hud("short crew (c2): a no-Max row with 0 workers and a useful 39 is short by ONE (%s)"
-			% [(marks_starved[0] as Control).tooltip_text if not marks_starved.is_empty() else "no mark"],
-		marks_starved.size() == 1 and (marks_starved[0] as Control).tooltip_text == HANDS_SENTENCE)
-	# …and a row at its Max (or beyond what is useful) is not short either.
-	var at_max := _short_assignment(2, 2, 5, [])
-	var row_max := _short_row([at_max], at_max, [])
-	column.add_child(row_max)
-	h._assert_hud("short crew: a row staffed to its Max draws no ⚠", _warn_marks(row_max).is_empty())
-	# (d) a row already warning (its keeping is short) and also short: ONE ⚠, both reasons in its hover.
-	var d := _short_assignment(0, 1, 1, [])
-	var keeping := _improvement_row(STORES_BRANCH, "food_stores:storage_pit")
-	keeping["upkeep_demand"] = 2.0
-	keeping["upkeep_supplied"] = 0.0
-	var row_d := _short_row([d], d, [keeping])
-	column.add_child(row_d)
-	var marks_d := _warn_marks(row_d)
-	var hover_d := (marks_d[0] as Control).tooltip_text if not marks_d.is_empty() else ""
-	h._assert_hud("short crew (d): a row with short keeping AND a short crew has ONE ⚠ whose hover carries both (%s)"
-			% hover_d.replace("\n", " / "),
-		marks_d.size() == 1 and hover_d.contains(HANDS_SENTENCE)
-			and hover_d.split("\n").size() > HANDS_SENTENCE.split("\n").size())
-	await h._settle()
-	await h._save("tile_branches_short_crew")
-	host.queue_free()
-	h._hud._bandpanel._item_display_names = {}
-	h._hud.update_tile_beliefs({})
-	_stage(_band(CREW_NONE, CREW_NONE), [], 0.0, 0.0)
-	await h._settle()
 
 ## The job on each store branch, with and without a crew: it opens on that branch and names its rung.
 func _job_rung_claims() -> void:

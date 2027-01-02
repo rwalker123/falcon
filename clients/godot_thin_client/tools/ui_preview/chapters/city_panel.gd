@@ -87,9 +87,29 @@ func _collect_meta(root: Node, meta: String, out: Array = []) -> Array:
 		return out
 	if root.has_meta(meta):
 		out.append(root)
-	for child in root.get_children():
+	for child in _children_and_pages(root):
 		_collect_meta(child, meta, out)
 	return out
+
+## A node's children; for the list, with the pages that are not up, which are built but not in the tree.
+func _children_and_pages(root: Node) -> Array:
+	var children: Array = root.get_children()
+	if root is BandCityPanel:
+		for page: Variant in (root as BandCityPanel)._zones.values():
+			if page != null and is_instance_valid(page) and (page as Node).get_parent() == null:
+				children.append(page)
+	return children
+
+## The named node on any of the list's pages.
+func _find_on_pages(node_name: String) -> Node:
+	var found: Array = []
+	var stack: Array = [_panel()]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node.name == node_name:
+			found.append(node)
+		stack.append_array(_children_and_pages(node))
+	return found[0] if not found.is_empty() else null
 
 func _labels_text(root: Node) -> String:
 	var parts: Array[String] = []
@@ -102,11 +122,11 @@ func _labels_text(root: Node) -> String:
 			parts.append((node as Button).text)
 		elif node is RichTextLabel:
 			parts.append((node as RichTextLabel).get_parsed_text())
-		stack.append_array(node.get_children())
+		stack.append_array(_children_and_pages(node))
 	return " | ".join(parts)
 
 func _count_text() -> String:
-	return String(_panel()._count_label.text)
+	return String(_panel()._header._count.text)
 
 func _orb_buttons(face: String) -> Array:
 	var found: Array = []
@@ -123,11 +143,8 @@ func run(harness) -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
-	panel.set_dock(SIDE_BOTTOM)
 	h._hud.set_band_city_panel(panel)
+	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	var roster := _roster()
 	h._hud.update_band_alerts(roster)
 	var bandpanel = h._hud._bandpanel
@@ -142,14 +159,14 @@ func run(harness) -> void:
 	bandpanel.render_city(CITY_ID)
 	await h._settle()
 	h._assert_hud("the switcher walks [faction page, Reedwater City, Ashfell] (%d)" % bandpanel._cycler_count(),
-		bandpanel._cycler_count() == EXPECTED_SWITCHER_COUNT and _count_text() == "2 / 3")
-	h._assert_hud("the city page's title is the city's name (%s)" % _panel()._name_label.text,
-		_panel()._name_label.text == CITY_TITLE)
-	var sub := _panel()._position_label.text
+		bandpanel._cycler_count() == EXPECTED_SWITCHER_COUNT and _count_text() == "")
+	h._assert_hud("the city page's title is the city's name (%s)" % _panel()._header._name_link.text,
+		_panel()._header._name_link.text == CITY_TITLE)
+	var sub := _panel()._header._detail
 	h._assert_hud("…and its sub line reads `3 wards`, with no leader in it (%s)" % sub, sub == "3 wards")
 	h._assert_hud("a city of one says `1 ward`", HudFormat.city_subtitle(1) == "1 ward")
 	h._assert_hud("a ward's walk entry is the city's, not a tribe page",
-		not _panel()._breadcrumb_row.visible and _collect_meta(_panel(), HudTribeVocab.CITY_PAGE_META).size() == 1
+		_panel()._header._parent_link.text == HudTribeVocab.PAGE_CITY % "3 wards" and _collect_meta(_panel(), HudTribeVocab.CITY_PAGE_META).size() == 1
 			and _collect_meta(_panel(), HudTribeVocab.TRIBE_PAGE_META).is_empty())
 	var wards_text := _labels_text(_panel())
 	h._assert_hud("the Wards list names each ward as `<name> ward`, each with a focus selector",
@@ -184,17 +201,13 @@ func run(harness) -> void:
 				HudTribeVocab.DEFENCE_NAME_META)).ends_with(" ward")
 			and _collect_meta(_panel(), HudTribeVocab.LEVY_PICKER_META).size() == 1)
 	await h._save("city_page")
-	for edge in [SIDE_LEFT, SIDE_BOTTOM]:
-		panel.set_dock(edge)
-		for zone in panel._zone_order():
-			panel.set_active_tab(zone)
-			bandpanel.rerender()
-			await h._settle()
-			await h._settle()
-			if edge == SIDE_LEFT:
-				await h._save("city_tab_%s_narrow" % String(zone))
-		if edge == SIDE_LEFT:
-			panel.set_active_tab(BandCityPanel.ZONE_BAND)
+	for zone in panel._zone_order():
+		panel.set_active_tab(zone)
+		bandpanel.rerender()
+		await h._settle()
+		await h._settle()
+		await h._save("city_tab_%s" % String(zone))
+	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	bandpanel.rerender()
 	await h._settle()
 	pickers = _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_PICKER_META)
@@ -255,10 +268,10 @@ func run(harness) -> void:
 	h._hud.show_unit_selection(roster[1])
 	await h._settle()
 	h._assert_hud("a ward's panel is titled `Greyfen ward` under `‹ Reedwater City` (%s | %s)"
-			% [_panel()._name_label.text, _panel()._breadcrumb_link.text],
-		_panel()._name_label.text == "Greyfen ward" and _panel()._breadcrumb_row.visible
-			and _panel()._breadcrumb_link.text == "‹ Reedwater City")
-	h._assert_hud("while drilled in the cycler counts the city's wards (%s)" % _count_text(), _count_text() == "2 / 3")
+			% [_panel()._header._name_link.text, _panel()._header._parent_link.text],
+		_panel()._header._name_link.text == "Greyfen ward" and _panel()._header._parent_link.text != ""
+			and _panel()._header._parent_link.text == "Ward of Reedwater City")
+	h._assert_hud("while drilled in the cycler counts the city's wards (%s)" % _count_text(), _count_text() == "2 of 3")
 	var leader_text := _leader_text()
 	h._assert_hud("the leader block names the ward's head an Alderman (%s)" % leader_text,
 		leader_text.contains("Alderman Orrin") and not leader_text.contains("Chief"))
@@ -281,13 +294,13 @@ func run(harness) -> void:
 	# The breadcrumb's first half returns to the city page.
 	_panel().breadcrumb_activated.emit()
 	await h._settle()
-	h._assert_hud("the breadcrumb returns to the city's page", _panel()._name_label.text == CITY_TITLE
+	h._assert_hud("the breadcrumb returns to the city's page", _panel()._header._name_link.text == CITY_TITLE
 		and not _collect_meta(_panel(), HudTribeVocab.CITY_PAGE_META).is_empty())
 	h._hud.show_unit_selection(roster[3])
 	await h._settle()
 	h._assert_hud("the join clock shows on the unjoined band's own panel (%s)" % _labels_text(_panel()).substr(0, 0),
 		_labels_text(_panel()).contains("Can join Reedwater City — joins in 4 turns unless it moves")
-			and not _panel()._breadcrumb_row.visible)
+			and _panel()._header._parent_link.text == "")
 	await h._save("city_join_band_tab")
 
 	# ---- THE PEOPLES TAB: the city's page answers for every ward and holds the whole diplomacy ---------------
@@ -309,8 +322,7 @@ func run(harness) -> void:
 		_labels_text(_panel()).contains("Proposes") and NodeQuery.find_button_by_text(_panel(), HudDealingsVocab.TREATY_PROPOSE_LABEL) != null
 		and not NodeQuery.find_button_by_text(_panel(), HudDealingsVocab.TREATY_PROPOSE_LABEL).disabled)
 	h._assert_hud("city peoples: the badge counts what waits, hot",
-		String(_panel()._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == "1"
-		and bool(_panel()._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
+		String(_panel()._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("words", "")) == BandPanelController.HOVER_TREATIES[0])
 	await h._save("city_peoples")
 	h._hud.update_dealings([])
 	h._hud.update_treaties({})

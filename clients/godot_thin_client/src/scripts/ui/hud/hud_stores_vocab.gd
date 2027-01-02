@@ -48,8 +48,6 @@ const GOOD_FODDER := "fodder"
 # ---- The zone, the head and the legend --------------------------------------------------------------
 
 const ZONE_TAB := "Stores"
-## The `HudSprites` mark the tab draws above its word.
-const ZONE_MARK := "granary"
 const HEAD_TITLE := "STORES"
 ## The head's summary: only the parts that are not zero, joined; `all N kept up` when nothing is short or below goal.
 const SUMMARY_SHORT_FORMAT := "%d short"

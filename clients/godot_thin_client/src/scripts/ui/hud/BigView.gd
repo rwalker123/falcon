@@ -405,6 +405,8 @@ func _repage() -> void:
 	elif _model.has(V.HELD_KEY) and not bool(_model.get("awaited", false)):
 		# The opening's height, with room for the lines a press may add.
 		_wanted = _held.keep(HEIGHT_KEPT, minf(_wanted + J.HELD_SLACK, _room_height))
+	if bool(_model.get(J.TALL, false)):
+		_wanted = _room_height
 	_show_page()
 	height_wanted.emit(_wanted)
 
@@ -944,6 +946,8 @@ func _title(root: Node, words: String, right: String = "") -> void:
 		return made)
 	(row.get_child(0) as Label).text = words
 	(row.get_child(1) as Label).text = right
+	# A block the view's own heading already names has none of its own.
+	(row as Control).visible = words != "" or right != ""
 
 
 func _wrapped(label: Label) -> Label:
@@ -999,6 +1003,49 @@ func _fill(root: Control, data: Dictionary, width: float) -> void:
 			_fill_facts(root, data)
 		J.S_RUN_BY:
 			_fill_run_by(root, data)
+		J.S_HANDS:
+			_fill_hands(root, data)
+
+
+## All hands as one split bar, its words under it in the same order.
+func _fill_hands(root: Control, data: Dictionary) -> void:
+	_title(root, String(data["title"]))
+	var parts: Array = data["parts"]
+	var bar := _part(root, "HandsSplit", func() -> Control: return SplitBar.new()) as SplitBar
+	bar.show_parts(parts)
+	var words := _part(root, "Words", func() -> Control:
+		return _wrapped(LookStyle.text(LookStyle.NOTE_SIZE))) as Label
+	words.text = J.CLAUSE_JOIN.join(PackedStringArray(parts.map(
+		func(part: Dictionary) -> String: return String(part["words"]))))
+
+
+## One bar cut in the shares of its parts, each in the shade of its place in the split.
+class SplitBar:
+	extends Control
+
+	var parts: Array = []
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(1.0, J.SPLIT_BAR_HEIGHT)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_PASS
+
+	func show_parts(shown: Array) -> void:
+		parts = shown
+		tooltip_text = "\n".join(PackedStringArray(shown.map(
+			func(part: Dictionary) -> String: return String(part["words"]))))
+		queue_redraw()
+
+	func _draw() -> void:
+		var total := 0.0
+		for part: Dictionary in parts:
+			total += float(part["count"])
+		var x := 0.0
+		for part: Dictionary in parts:
+			var wide := size.x * float(part["count"]) / maxf(total, 1.0)
+			var ink := Color(LookStyle.STRAW, J.SPLIT_SHADES[int(part["part"])])
+			draw_rect(Rect2(x, 0.0, maxf(wide - J.SPLIT_GAP, 1.0), size.y), ink)
+			x += wide
 
 
 func _fill_chart(root: Control, data: Dictionary, width: float) -> void:
@@ -1536,6 +1583,9 @@ func _fill_places(root: Control, data: Dictionary) -> void:
 	var rows: Array = data["rows"]
 	var heads := _part(root, "Heads", func() -> Control: return _place_line(true)) as HBoxContainer
 	heads.visible = not rows.is_empty()
+	# One kind of place says nothing in a column of kinds.
+	var kinds := rows.any(func(row: Dictionary) -> bool: return String(row["rung"]) != "")
+	(heads.get_child(1) as Control).visible = kinds
 	for index in 3:
 		(heads.get_child(index + 2) as Label).text = String(data["heads"][index])
 	var box := _part(root, "Rows", func() -> Control: return _stack(0)) as VBoxContainer
@@ -1549,6 +1599,11 @@ func _fill_places(root: Control, data: Dictionary) -> void:
 		var action: Dictionary = row["action"]
 		link.text = String(row["name"])
 		link.tooltip_text = link.text
+		var art := String(row.get("art", ""))
+		link.icon = HudObjectVocab.texture(art) if art != "" else null
+		link.expand_icon = link.icon != null
+		link.add_theme_constant_override("icon_max_width", J.PLACE_ART)
+		link.custom_minimum_size.y = J.PLACE_ART if link.icon != null else 0
 		link.disabled = action.is_empty()
 		link.plain = action.is_empty()
 		link.set_meta(ACTION_META, action)
@@ -1562,6 +1617,7 @@ func _fill_places(root: Control, data: Dictionary) -> void:
 		var words := [String(row["rung"]), String(row["hands"]), String(row["left"]), String(row["take"])]
 		for i in words.size():
 			(line.get_child(i + 1) as Label).text = words[i]
+		(line.get_child(1) as Control).visible = kinds
 	var none := _part(root, "None", func() -> Control:
 		return LookStyle.text(LookStyle.SIDE_SIZE, LookStyle.Tone.QUIET)) as Label
 	none.text = String(data.get("none", ""))

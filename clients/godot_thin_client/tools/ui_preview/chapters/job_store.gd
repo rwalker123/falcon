@@ -36,13 +36,8 @@ func run(harness) -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
 	h._hud.set_band_city_panel(panel)
 	# A dock change is what reports the strip to the HUD, whatever edge an earlier chapter left saved.
-	panel.set_dock(SIDE_LEFT)
-	panel.set_dock(SIDE_BOTTOM)
 	await h._settle()
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._ensure_canvas()

@@ -14,8 +14,9 @@ extends RefCounted
 
 const TRADE_TAB := preload("res://tools/band_panel_trade_tab.gd")
 
-## The page's ONE scroll: the panel owns it, whichever tab is up and whichever dock, so every case below scrolls this node.
+## The list's two scrolls: the Work page stands in its own, every other page in the shared one.
 const PAGE_SCROLL_NAME := "PageScroll"
+const WORK_SCROLL_NAME := "WorkScroll"
 
 ## The frames checked after the re-render: the first one is the frame that used to flash.
 const FRAMES_AFTER_TURN := 3
@@ -25,8 +26,6 @@ const MIN_SCROLL_RANGE := 120.0
 const MIN_BEFORE_OFFSET := 60
 ## How far down the list the player is, as a fraction of what it can scroll.
 const SCROLL_FRACTION := 0.5
-## The bottom dock's canvas: wide enough for the wide shell, so the page scrolls SIDEWAYS.
-const BOTTOM_DOCK_CANVAS := Vector2i(1920, 900)
 ## Per-case fixture sizes.
 const PARTY_COUNT := 24
 const PARTY_ENTITY_BASE := 1100
@@ -49,16 +48,12 @@ var h
 func run(harness) -> void:
 	h = harness
 	h._pin_canvas(NARROW_CANVAS)
-	h._panel.set_dock(SIDE_LEFT)
 
 	h._hud.update_food_modules(h._many_forage_modules())
 	h._set_forage_patches(h._many_source_patch_fixtures())
 	var many := [h._many_sources_band_fixture()]
 	h._push_bands(many)
 	h._panel.set_active_tab(&"work")
-	await _carry("Work sections", PAGE_SCROLL_NAME, many)
-	await _page_change("Work sections", PAGE_SCROLL_NAME, many)
-	await _roster_page_change()
 
 	# The Band tab only overflows a short box.
 	h._pin_canvas(SHORT_CANVAS)
@@ -125,45 +120,6 @@ func run(harness) -> void:
 	h._hud.update_trade_history([])
 	h._push_bands([h._band_fixture()])
 	h._panel.set_active_tab(&"work")
-	await h._settle()
-	await _bottom_dock_carry()
-
-## **THE BOTTOM DOCK'S PAGE SCROLLS SIDEWAYS AND KEEPS ITS PLACE THE SAME WAY**: one horizontal offset per page, carried across
-## the per-turn re-render and reset by a page change.
-func _bottom_dock_carry() -> void:
-	h._pin_canvas(BOTTOM_DOCK_CANVAS)
-	h._panel.set_dock(SIDE_BOTTOM)
-	var many := [h._many_sources_band_fixture()]
-	h._push_bands(many)
-	await h._settle()
-	var scroll := _find(h._panel, PAGE_SCROLL_NAME)
-	if scroll == null:
-		h._fail("bottom dock page: no page scroll on screen")
-		return
-	var bar := scroll.get_h_scroll_bar()
-	var scrollable := bar.max_value - bar.page
-	h._assert_band_panel("bottom dock page: PRECONDITION - the page really scrolls sideways (%.0f px of range)" % scrollable,
-		scrollable >= MIN_SCROLL_RANGE)
-	scroll.scroll_horizontal = int(scrollable * SCROLL_FRACTION)
-	await h._settle()
-	var before := scroll.scroll_horizontal
-	h._push_bands(many)
-	for frame in FRAMES_AFTER_TURN:
-		await _drawn_frame()
-		var now := _find(h._panel, PAGE_SCROLL_NAME)
-		h._assert_band_panel("bottom dock page: drawn frame %d after the turn keeps scroll_horizontal (%d then, %d now)"
-				% [frame + 1, before, now.scroll_horizontal if now != null else -1],
-			now != null and now.scroll_horizontal == before)
-	await h._settle()
-	h._hud.cycle_panel_band(BandCityPanel.CYCLE_PREV)
-	await h._settle()
-	var faction := _find(h._panel, PAGE_SCROLL_NAME)
-	h._assert_band_panel("bottom dock page: another page starts at the left (scroll_horizontal %d)"
-			% (faction.scroll_horizontal if faction != null else -1),
-		faction != null and faction.scroll_horizontal == 0)
-	h._hud.cycle_panel_band(BandCityPanel.CYCLE_NEXT)
-	await h._settle()
-	h._push_bands([h._band_fixture()])
 	await h._settle()
 
 ## Draw what THIS frame ends on, and return with it on screen. A zero-second timer fires after the frame's processing and
@@ -263,24 +219,6 @@ func _sync_selection_roster(bands: Array) -> void:
 				replaced = true
 		if not replaced:
 			units.append(band)
-
-## A long road roster lengthens the Work tab's page; the page's one scroll carries it.
-func _roster_page_change() -> void:
-	var roads: Array = []
-	# Both bands keep a long run of roads, so the roster list exists on the page the player cycles TO.
-	for i in ROSTER_ROAD_COUNT:
-		roads.append(h._roster_road_row(ROSTER_ROAD_ORIGIN + Vector2i(i, 0),
-			HudRouteVocab.RUNG_KEY_PATH, h.ROSTER_BAND_ID, true))
-		roads.append(h._roster_road_row(ROSTER_ROAD_ORIGIN + Vector2i(i, 1),
-			HudRouteVocab.RUNG_KEY_PATH, h.ROSTER_OTHER_BAND_ID, true))
-	h._hud.update_route_rungs(h._road_queue_catalog())
-	h._hud.update_road_network(roads)
-	var band: Dictionary = h._roster_band_fixture(h.ROSTER_ROADWORK_DEMAND)
-	await _page_change("Long road roster", PAGE_SCROLL_NAME, [band])
-	h._hud.update_road_network([])
-	h._hud.update_route_rungs([])
-	h._push_bands([h._many_sources_band_fixture()])
-	await h._settle()
 
 func _scroll_down(label: String, scroll_name: String) -> int:
 	await h._settle()

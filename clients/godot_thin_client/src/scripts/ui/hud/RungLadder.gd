@@ -134,14 +134,12 @@ const WORK_UNKNOWN := -1.0
 const CROP_COMPOSITION_KEY := "composition"
 const CROP_COMMITTED_SPECIES_KEY := "committed_species"
 
-## The row keys `crop_choices` publishes and `build_crop_step` renders, `track`'s own convention.
+## The row keys `crop_choices` publishes, `track`'s own convention.
 const CROP_SPECIES_KEY := "species"
 const CROP_LABEL_KEY := "label"
 ## The plant's crop ROLE; the row's label keeps the role's glyph as its lead and the button swaps it
 ## for the role's art (`Button.icon`) at render time.
 const CROP_ROLE_KEY := "role"
-## The `icon_max_width` of a crop row's role art, tracking the row's font.
-const CROP_ROW_ICON_PX := HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE
 ## What this crop would COST and what it would PAY, as one aside beneath the row. It was
 ## `CROP_PAYOFF_KEY` while a crop row carried payoffs alone; a key named for the payoffs while
 ## holding a price is how a reader comes to believe the work figure is one.
@@ -747,28 +745,6 @@ static func ring_row(source: Dictionary, prefix: String, band: Dictionary) -> Di
         ROW_HOLD_ASIDES_KEY: _hold_price_asides(source, prefix, verb),
     }
 
-## …and the ring card as CONTROLS — a title, one priced button, and the same asides in the same order
-## the track puts them in. Deliberately NOT `build_track`: that walks a branch and states a position,
-## and this states neither.
-static func build_ring_card(row: Dictionary, on_declare: Callable) -> VBoxContainer:
-    var column := VBoxContainer.new()
-    column.add_theme_constant_override("separation", HudWorkVocab.RUNG_TRACK_ROW_SEPARATION)
-    column.custom_minimum_size = Vector2(HudWorkVocab.RUNG_TRACK_WIDTH, 0.0)
-    var title := Label.new()
-    title.text = HudWorkVocab.RING_CARD_TITLE
-    title.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    title.add_theme_font_size_override("font_size", HudWorkVocab.RUNG_TRACK_TITLE_FONT_SIZE)
-    column.add_child(title)
-    # **THE ROW IS THE TRACK'S OWN ROW BUILDER**, given a selectable row, so the ring's line and a
-    # rung's line cannot come out at two type sizes or two paddings on cards a player reads one after
-    # the other.
-    var line := row.duplicate()
-    line[ROW_STATE_KEY] = STATE_OPEN
-    line[ROW_SELECTABLE_KEY] = true
-    line[ROW_REASONS_KEY] = [] as Array[String]
-    column.add_child(_build_row(line, func(_verb: String) -> void: on_declare.call()))
-    return column
-
 ## **ONE RUNG'S LINE — a FACT or a BUTTON, and the shape is the statement.**
 ##
 ## - The rungs BELOW the standing one and the one it STANDS on (and a rung nobody orders) are FACTS: a
@@ -1319,15 +1295,6 @@ static func _stall_fraction_word(share: float) -> String:
 
 # ---- THE CROP STEP — the second page of the same card --------------------------------------------
 
-## **IS THIS RUNG'S DECLARATION INCOMPLETE WITHOUT A CROP?** — the ONE test a caller asks before
-## sending a picked rung straight to the command builder.
-##
-## **PLANT RUNGS ONLY, and the asymmetry is the model rather than an unfinished half.** `tame` and
-## `corral` commit no species at all: an animal rung names the herd it is raised on and there is
-## nothing left to choose, so making them ask would be a click that answers nothing.
-static func rung_commits_a_crop(labor_kind: String) -> bool:
-    return labor_kind == SourceForecast.LABOR_KIND_FORAGE
-
 ## **THE CROPS THIS RUNG MAY BE COMMITTED TO, EACH BESIDE WHAT IT PAYS — one row per legal plant,
 ## `Sim picks` LAST.**
 ##
@@ -1445,69 +1412,6 @@ static func _crop_face(entry: Dictionary, improvement: String, sown: bool) -> St
             amount, String(row.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, ""))]
     # The leading separator belongs between clauses, not before the first one.
     return face.trim_prefix(HudFloraVocab.FLORA_CROP_CLAUSE_LEAD)
-
-## **THE CROP STEP AS CONTROLS** — a pressable row per crop over its price-and-payoff aside, and a
-## Back row.
-##
-## `on_pick` takes the row's SPECIES key, which is what the command carries; `on_back` returns to the
-## rung list. Both are `Callable`s, `build_track`'s own treatment — this layer holds no state.
-## **`improvement` NAMES THE RUNG BEING COMMITTED, and it picks the title.** A Cultivate weeds toward
-## a plant already standing; only a Sow plants one. See `HudWorkVocab.RUNG_CROP_TITLE_TEND`.
-static func build_crop_step(rows: Array[Dictionary], on_pick: Callable,
-        on_back: Callable, sown: bool) -> VBoxContainer:
-    var column := VBoxContainer.new()
-    column.set_meta(HudWorkVocab.RUNG_CROP_STEP_META, true)
-    column.add_theme_constant_override("separation", HudWorkVocab.RUNG_TRACK_ROW_SEPARATION)
-    column.custom_minimum_size = Vector2(HudWorkVocab.RUNG_TRACK_WIDTH, 0.0)
-    var title := Label.new()
-    title.text = HudWorkVocab.RUNG_CROP_TITLE_GROW if sown else HudWorkVocab.RUNG_CROP_TITLE_TEND
-    title.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    title.add_theme_font_size_override("font_size", HudWorkVocab.RUNG_TRACK_TITLE_FONT_SIZE)
-    column.add_child(title)
-    if rows.is_empty():
-        column.add_child(build_aside(HudWorkVocab.RUNG_CROP_NONE_NOTE))
-    for row in rows:
-        column.add_child(_build_crop_row(row, on_pick))
-        column.add_child(build_aside(String(row.get(CROP_FACE_KEY, ""))))
-    column.add_child(_build_back_row(on_back))
-    return column
-
-## One crop's pressable row. Full width — a crop name plus its share is the whole face and there is no
-## second column to line up, unlike a rung's name-beside-its-price.
-static func _build_crop_row(row: Dictionary, on_pick: Callable) -> Button:
-    var pick := Button.new()
-    pick.text = String(row.get(CROP_LABEL_KEY, ""))
-    var role := String(row.get(CROP_ROLE_KEY, ""))
-    var role_glyph := FoodIcons.for_crop_role(role)
-    var role_path := CropRoleSprites.path_for(role) if role_glyph != "" else ""
-    var role_tex: Texture2D = IconSprites.texture_for(role_path) if role_path != "" else null
-    if role_tex != null and pick.text.begins_with(role_glyph + " "):
-        # Art OR glyph, never both: the label keeps its words and the role's art leads it.
-        pick.text = pick.text.substr(role_glyph.length() + 1)
-        pick.icon = role_tex
-        pick.expand_icon = true
-        pick.add_theme_constant_override("icon_max_width", CROP_ROW_ICON_PX)
-    pick.set_meta(HudWorkVocab.RUNG_CROP_ROW_META, String(row.get(CROP_SPECIES_KEY, "")))
-    pick.focus_mode = Control.FOCUS_NONE
-    pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
-    pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    HudStyle.apply_button(pick, "ghost")
-    HudWidgets.compact(pick, HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE, HudWorkVocab.WORK_PAGER_PADDING_V)
-    var species := String(row.get(CROP_SPECIES_KEY, ""))
-    pick.pressed.connect(func() -> void: on_pick.call(species))
-    return pick
-
-static func _build_back_row(on_back: Callable) -> Button:
-    var back := Button.new()
-    back.text = HudWorkVocab.RUNG_CROP_BACK_LABEL
-    back.focus_mode = Control.FOCUS_NONE
-    back.alignment = HORIZONTAL_ALIGNMENT_LEFT
-    back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    HudStyle.apply_button(back, "ghost")
-    HudWidgets.compact(back, HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE, HudWorkVocab.WORK_PAGER_PADDING_V)
-    back.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    back.pressed.connect(func() -> void: on_back.call())
-    return back
 
 ## **WHAT THE RIGHT-HAND SLOT SAYS.** A rung at or below where the source stands states its STATE and
 ## no figure at all — that is the receipt-not-discount property, rendered: a banked rung is not a

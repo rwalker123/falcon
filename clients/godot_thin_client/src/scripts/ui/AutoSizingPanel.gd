@@ -99,7 +99,6 @@ func available_room(margin: float = 0.0) -> Rect2:
 ## **THE ROOM'S CEILING OUTRANKS `min_height`, AND THAT PRECEDENCE IS WRITTEN OUT RATHER THAN LEFT TO
 ## `clamp`'S ARGUMENT ORDER.** `min_height` above the ceiling is not a mistake and not rare — a card
 ## whose content genuinely wants more than the room has is the ordinary short-window case
-## (`WorkInspectorDialog` reaches it on a 1152x720 bottom dock: a 298px minimum against a 291px room),
 ## and the answer there must be the ROOM, with the internal scroll carrying the rest. That is what
 ## keeps *"a free-floating card never covers what it was cut back off"* structural.
 ##

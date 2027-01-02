@@ -870,7 +870,6 @@ const VERB_BLOCKED_SPLIT_NO_WORKERS := "No working-age people — a new band nee
 const VERB_BLOCKED_NO_BAND := "No band selected — pick one of your bands first."
 const VERB_BLOCKED_NOT_PLAYER := "Not one of your bands — you can only order your own."
 const VERB_BLOCKED_PARTY := "This is a party in the field — select its home band to give orders."
-const VERB_BLOCKED_FACTION_VIEW := "The panel is showing your whole people — open one band to give it orders."
 
 ## The verbs in bar order. Each glyph is its face's fallback when the art does not load.
 const BAND_VERBS := [

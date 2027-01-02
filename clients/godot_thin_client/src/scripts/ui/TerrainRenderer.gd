@@ -880,7 +880,7 @@ func update_shader_quad(radius: float, origin: Vector2, viewport_size: Vector2) 
 	m.set_shader_parameter("road_at_risk_color",
 		Vector3(HudStyle.DANGER.r, HudStyle.DANGER.g, HudStyle.DANGER.b))
 	m.set_shader_parameter("fow_enabled", _view._fow_enabled)
-	m.set_shader_parameter("bg_color", _view.TERRAIN_BG_COLOR)
+	m.set_shader_parameter("bg_color", _view.backdrop_color())
 	m.set_shader_parameter("fog_color", _view._fow_fog_fill_color)
 	m.set_shader_parameter("mist_color", Vector3(_view._fow_mist_color.r, _view._fow_mist_color.g, _view._fow_mist_color.b))
 	m.set_shader_parameter("mist_blend", _view._fow_mist_blend)

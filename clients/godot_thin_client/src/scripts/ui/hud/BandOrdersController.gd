@@ -10,7 +10,7 @@ extends RefCounted
 ##      is the chief's, the order a row is listed under;
 ##   3. the request to OPEN an order's job (`order_sheet_requested`), which `JobController` answers.
 ##
-## What is DRAWN lives in `BandOrdersView` (the Work tab group) and `BandOrdersSheets` (the sheet
+## What is DRAWN lives in `BandOrdersSheets` (the sheet
 ## sections) -- all-`static`, handed this controller for their sends.
 
 ## A set / release / claim, ready for `Main.format_band_order`.
@@ -31,7 +31,6 @@ var _band_labor: HudBandLaborState
 ## order starts folded; `PART_ORDER` is the order's rows, `PART_RESERVE` its unstaffed chief rows.
 var _open_folds: Dictionary = {}
 const PART_ORDER := "order"
-const PART_RESERVE := "reserve"
 const FOLD_KEY_FORMAT := "%d|%s|%s"
 ## `(x, y) -> String` terrain label, injected by `Main` from the map; empty Callable until then.
 var _terrain_label_lookup: Callable = Callable()
@@ -147,19 +146,6 @@ const SIDE_ORDER := "order"
 const SIDE_YOURS := "yours"
 const SIDE_OTHER := "other"
 
-func side_of(band: Dictionary, model: Dictionary) -> Dictionary:
-    var assignment := assignment_of_model(band, model)
-    if HudOrdersVocab.row_is_chiefs(assignment):
-        return {"side": SIDE_ORDER, "kind": HudOrdersVocab.row_order_kind(assignment)}
-    var model_kind := String(model.get("kind", ""))
-    if model_kind == SourceForecast.LABOR_KIND_FORAGE or model_kind == SourceForecast.LABOR_KIND_HUNT:
-        if not HudOrdersVocab.order_of(band, HudOrdersVocab.KIND_FOOD).is_empty():
-            return {"side": SIDE_YOURS, "kind": ""}
-    elif model_kind == HudConst.LABOR_KIND_EXTRACT:
-        if not HudOrdersVocab.order_of(band, String(model.get("material", ""))).is_empty():
-            return {"side": SIDE_YOURS, "kind": ""}
-    return {"side": SIDE_OTHER, "kind": ""}
-
 ## The chief-owned order a SOURCE sheet's row sits under, `{}` when the row is not under one. For the
 ## hunt / gather sheets: `{order, chief_owned, kind}` where `chief_owned` says the row is his.
 func order_for_source(band: Dictionary, source_kind: String, x: int, y: int, herd_id: String) -> Dictionary:
@@ -183,17 +169,3 @@ func order_for_source(band: Dictionary, source_kind: String, x: int, y: int, her
     if order.is_empty() or not HudOrdersVocab.is_chief_owned(order):
         return {}
     return {"kind": kind, "chief_owned": false, "order": order}
-
-## The hands the orders summary's hover names beside the orders and idle: the panel's own `Roles` and `Walking home` parts
-## (`working_breakdown`), `{word: count}`, so those hands are never called the player's.
-func named_hands(band: Dictionary) -> Dictionary:
-    var breakdown := _band_labor.working_breakdown(band)
-    var out := {}
-    for word in [HudWorkVocab.WORKING_PART_ROLES, HudWorkVocab.WORKING_PART_HOMEWARD]:
-        if int(breakdown.get(word, 0)) > 0:
-            out[word] = int(breakdown[word])
-    return out
-
-## The band's idle hands as the panel tells them (`HudBandLaborState.people_idle`).
-func idle_hands(band: Dictionary) -> int:
-    return _band_labor.people_idle(band)

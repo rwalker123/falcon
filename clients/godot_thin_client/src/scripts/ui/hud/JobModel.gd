@@ -640,6 +640,9 @@ static func _improve_column(gathered: Dictionary) -> Dictionary:
 			if bool(aside["warn"]):
 				parts["note"] = String(aside["text"])
 				parts["note_tone"] = LookStyle.Tone.DANGER
+		if bool(row.get("pays_nothing", false)) and not parts.has("note"):
+			parts["note"] = J.PEN_PAYS_NOTHING
+			parts["note_tone"] = LookStyle.Tone.QUIET
 		if String(row["word"]) != "":
 			var op := J.OP_CANCEL if bool(row["building"]) else J.OP_BUILD
 			parts["links"] = [{"text": String(row["word"]), "tooltip": String(row["tooltip"]),
@@ -661,6 +664,14 @@ static func warn_line(warning: String, strip: Dictionary) -> Dictionary:
 static func line(text: String, warn: bool = false, tooltip: String = "", link: Dictionary = {}) -> Dictionary:
 	return {"text": text, "tone": LookStyle.Tone.DANGER if warn else LookStyle.Tone.QUIET,
 		"tooltip": tooltip, "link": link}
+
+
+## Another band is building here: its name leads to it.
+static func foreign_line(row: Dictionary) -> Dictionary:
+	var id := int(row.get("foreign_band_id", HudConst.NO_BAND_ID))
+	var link := {} if id == HudConst.NO_BAND_ID else {"word": String(row.get("foreign_band_name", "")),
+		"action": action(J.OP_BUILDER, {"band_id": id})}
+	return line(String(row["foreign_build"]), true, "", link)
 
 
 ## The note on the rate a take falls to; the big view says it under the rate.
@@ -840,21 +851,74 @@ static func _party_lines(gathered: Dictionary) -> Array:
 	return out
 
 
+## Hands the tribe (a ward's city) levied rather than the band set, as one quiet line; `[]` for the band's own.
+static func levied(band: Dictionary, assignment: Dictionary) -> Array:
+	if not bool(assignment.get(HudTribeVocab.ROW_FOR_TRIBE, false)):
+		return []
+	var ward := TribeRoster.is_ward(band)
+	return [{"text": HudTribeVocab.CITY_FOR_MARK if ward else HudTribeVocab.FOR_TRIBE_MARK,
+		"tooltip": HudTribeVocab.CITY_FOR_TOOLTIP if ward else HudTribeVocab.FOR_TRIBE_TOOLTIP}]
+
+
+## What the sim says of the hands this row has away: the posted party, who is walking home or back, and
+## what arrives. `[]` for a row at camp.
+static func out_there(gathered: Dictionary) -> Array:
+	var f: Dictionary = gathered["facts"]
+	var row: Dictionary = f.get("working_row", {})
+	var kind := String(row.get("kind", "")).to_lower()
+	var target := HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_PATCH
+	var noun := J.HANDS.to_lower()
+	match kind:
+		SourceForecast.LABOR_KIND_HUNT:
+			target = HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_HERD
+			noun = HudComposeVocab.HUNT_CREW_LABEL.to_lower()
+		HudConst.LABOR_KIND_EXTRACT:
+			target = HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_WORKING
+		HudConst.LABOR_KIND_TILE:
+			target = HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_TILE
+	var party := SourceForecast.party_readout(row)
+	var texts: Array[String] = HudWorkVocab.party_block_lines(party, noun, target)
+	for said: String in [HudWorkVocab.row_homeward_line(row), HudWorkVocab.row_rejoining_line(row)]:
+		if said != "":
+			texts.append(said)
+	if SourceForecast.party_is_posted(party) and kind != HudConst.LABOR_KIND_TILE:
+		var brought := String(row.get("material", ""))
+		texts.append(HudWorkVocab.WORK_ROW_PARTY_RATE_HOME_FORMAT % [
+			SourceForecast.format_signed(float(party[SourceForecast.ASSIGNMENT_NET_RATE_HOME_KEY])),
+			brought if brought != "" else HudOrdersVocab.KIND_FOOD])
+	var strip: Dictionary = (gathered.get("strip", {}) as Dictionary).get(WorkStrip.M_ROW, {})
+	if bool(strip.get("kill_left", false)):
+		texts.append(SourceForecast.KILL_LEFT_TEXT)
+	# A hunt by need says when it goes out; out, who it came from, else how far the herd is ahead.
+	var need := bool(strip.get("need_row", false))
+	var after := "need_from" if need and int(strip.get("muster_crew", 0)) > 0 else "follow_line"
+	for key: String in (["need_primary", after] if need else [after]):
+		if String(strip.get(key, "")) != "":
+			texts.append(String(strip[key]))
+	return texts.map(func(said: String) -> Dictionary: return {"text": said})
+
+
 ## How far the site is, in the quiet words: `[]` at camp. Where nothing reaches home yet it says why,
 ## and `short` is the distance alone.
 static func far_quiet(gathered: Dictionary, opens: Dictionary, arrives: bool = true) -> Array:
 	var f: Dictionary = gathered["facts"]
+	var out: Array = []
+	var lent := int((f.get("working_row", {}) as Dictionary).get("lent_to_hunt", 0))
+	if lent > 0:
+		out.append({"text": J.LENT % lent})
+	out.append_array(levied(f["band"], f.get("working_row", {})))
+	out.append_array(out_there(gathered))
 	var distance := distance_of(gathered, f["band"])
 	if distance <= 0:
-		return []
+		return out
 	var far := J.FAR % distance_words(distance)
 	var entry := {"text": far, "action": opens, "from": true}
 	var view: Dictionary = f.get("party_view", {})
 	if String(view.get("state", "")) != ForecastQuery.STATE_READY:
-		return [entry]
+		return out + [entry]
 	var answer: Dictionary = view.get("answer", {})
 	if not bool(answer.get("posts_a_party", false)):
-		return [entry]
+		return out + [entry]
 	var first_load := int(answer.get("first_load_turn", 0))
 	var why := ""
 	if first_load > 0:
@@ -869,7 +933,7 @@ static func far_quiet(gathered: Dictionary, opens: Dictionary, arrives: bool = t
 	# What stays in the heading once `From` says the distance.
 	entry["from_why"] = why
 	entry["short"] = far
-	return [entry]
+	return out + [entry]
 
 
 ## `12 hexes away · first load home in 4 turns`.
@@ -939,7 +1003,7 @@ static func _notes(gathered: Dictionary, take: Dictionary, facts_only: bool) -> 
 		lines.append(line(String(strip[WorkStrip.M_HANDS_TO_BENCH]), true))
 	var row: Dictionary = strip.get(WorkStrip.M_ROW, {})
 	if String(row.get("foreign_build", "")) != "":
-		lines.append(line(String(row["foreign_build"]), true))
+		lines.append(foreign_line(row))
 	if String(row.get("note", "")) != "":
 		lines.append(line(String(row["note"]), true))
 	if String(row.get("muted_note", "")) != "":

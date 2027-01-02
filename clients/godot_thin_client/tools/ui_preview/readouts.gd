@@ -71,6 +71,8 @@ static func magnitudes_in(text: String) -> Array[String]:
 ## comparison is satisfied by them and testifies about this sentence in neither direction.
 static func locked_account_line(root: Node) -> String:
 	var node := Q.find_meta_node(root, HudWidgets.READOUT_LOCKED_ACCOUNT_META)
+	if node is Button:
+		return (node as Button).text
 	return (node as Label).text if node is Label else ""
 
 ## The CREW ROW's label — `HUNTERS` / `HERDERS` / `FORAGERS`, the crew noun the sheet resolved off the
@@ -228,6 +230,8 @@ static func detail_excerpt(bbcode: String, key: String) -> String:
 ## rendered at all, which every assertion here distinguishes from a line that rendered differently.
 static func kit_hint_line(root: Node) -> String:
 	var node := Q.find_meta_node(root, KitRoster.KIT_HINT_META)
+	if node is Button:
+		return (node as Button).text
 	return (node as Label).text if node is Label else ""
 
 ## The index of the `Key: value` row with this key, or -1. Matches the key EXACTLY (up to the

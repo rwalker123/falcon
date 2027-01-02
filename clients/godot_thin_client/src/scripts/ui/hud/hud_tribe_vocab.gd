@@ -17,8 +17,6 @@ const KEY_SCOUTING_RANGE := "tribe_scouting_range"
 const KEY_HAS_ANCHOR := "has_belief_anchor"
 const KEY_ANCHOR_X := "belief_anchor_x"
 const KEY_ANCHOR_Y := "belief_anchor_y"
-const KEY_STAGE_ID := "tribe_settlement_stage_id"
-const KEY_STAGE_ICON := "tribe_settlement_stage_icon"
 
 # ---- wire keys: a `labor_assignments` row ----------------------------------------------------------
 const ROW_FOR_TRIBE := "for_tribe"
@@ -61,7 +59,7 @@ const LEVY_LEVELS: Array[Dictionary] = [
 	{"ceiling": 4, "token": "high", "label": "High"},
 ]
 const LEVY_HEAD := "Levy"
-const LEVY_TOOLTIP := "How much of each band's spare hands the tribe may take.\nIt uses them for its works and its scouts.\nA band's own sources are always kept up first."
+const LEVY_TOOLTIP := "How much of each band's spare hands the tribe may take.\nIt uses them for its works and its scouts.\nA band's own places are always kept up first."
 
 # ---- command shapes (formatted by `Main.format_tribe_command`) --------------------------------------
 const COMMAND_WORK := "work"
@@ -75,29 +73,26 @@ const SUBTITLE_FORMAT := "%d bands"
 const SUBTITLE_ONE := "1 band"
 const ANCHOR_FORMAT := "gathering place (%d, %d)"
 const ZONE_TAB_TRIBE := "Tribe"
-## The `HudSprites` mark the tribe tab draws above its word.
-const ZONE_MARK_TRIBE := "gathering"
 const BANDS_CHIP_FORMAT := "%d bands"
 const FOOD_ROW_FORMAT := "Food: %d  (%s)"
 const FOOD_NET_FORMAT := " · [color=#%s]%s[/color]"
+const FOOD_NET_A_TURN := "%s a turn"
 const SCOUT_HEAD := "Scouting range"
-const SCOUT_EDGE_FORMAT := "%d scouts out, all +%d tiles watched"
-const SCOUT_EDGE_ONE := "1 scout out, all +%d tiles watched"
-const SCOUT_PARTIAL_FORMAT := "Not enough scouts: %s's side sees only +%d of +%d tiles"
+const SCOUT_EDGE_FORMAT := "%d scouts out, all +%d hexes watched"
+const SCOUT_EDGE_ONE := "1 scout out, all +%d hexes watched"
+const SCOUT_PARTIAL_FORMAT := "Not enough scouts: %s's side sees only +%d of +%d hexes"
 const SCOUT_UNWATCHED_FORMAT := "Not enough scouts: %s's side is unwatched"
 const SCOUT_COVER_FORMAT := "%s is covering part of %s's side"
 const SCOUT_COVER_MANY_FORMAT := "%s are covering part of %s's side"
 const SCOUT_NAME_JOIN := ", "
 const SCOUT_NAME_LAST_JOIN := " and "
-const SCOUT_READONLY_FORMAT := "+%d tiles · set by the tribe"
+const SCOUT_READONLY_FORMAT := "+%d hexes · set by the tribe"
 const SCOUT_READONLY_TOOLTIP := "One range for the whole tribe, set on the tribe's page."
 const FOR_TRIBE_MARK := "for the tribe"
 const FOR_TRIBE_TOOLTIP := "These hands were levied by the tribe, not set by this band."
 
-# ---- the Work tab -----------------------------------------------------------------------------------
-const BANDS_HEAD := "Bands"
 const WORKS_HEAD := "Shared works"
-const NO_WORKS_LINE := "No shared works yet. Start one from a tile's card."
+const NO_WORKS_LINE := "No shared works yet. Start one from a hex's card."
 const JOBS_FORMAT := "%d jobs"
 const JOBS_ONE := "1 job"
 const FOR_TRIBE_FORMAT := "%d for the tribe"
@@ -108,29 +103,30 @@ const CREW_HOME := "at home"
 const CREW_TRIBE := "for the tribe"
 const CREW_IDLE := "idle"
 const CREW_TIP_FORMAT := "%s: %d at home, %d for the tribe, %d idle"
-const FOLD_OPEN_TIP := "Show this band's work"
-const FOLD_CLOSED_TIP := "Hide this band's work"
 const OPEN_BAND_TIP := "Open %s's own panel"
 const WORK_NAME_FORMAT := "%s (%d, %d)"
 ## A shared work belongs to the tribe, not to a band: its row says only the workers on it, over what it wants now
 ## where the wire says (`WORKERS_OF_FORMAT`), else the bare count. The hover names who sends them.
-const WORKERS_FORMAT := "%d workers"
-const WORKERS_ONE := "1 worker"
-const WORKERS_OF_FORMAT := "%d of %d workers"
+const WORKERS_FORMAT := "%d hands"
+const WORKERS_ONE := "1 hand"
+const WORKERS_OF_FORMAT := "%d of %d hands"
 const WORK_SENDERS_FORMAT := "%s %d"
 const WORK_SENDERS_SEPARATOR := "\n"
 ## The hover on a shared work's row: pressing it goes to the tile, nothing more.
-const WORK_ROW_TIP := "Go to this tile."
-const WORK_OPEN_SHEET_TIP := "Open this work's crew sheet."
+const WORK_ROW_TIP := "Go to this hex."
+const WORK_OPEN_SHEET_TIP := "Open this work's sheet."
 const STOP_LABEL := "✕ Stop"
 const STOP_TIP := "Stop this shared work"
 ## `stop` rows address the work by its tile and branch.
 const BREADCRUMB_TIP := "Back to the tribe's page"
-## Larger than the header's 10px subtitle, so the crumb reads as a link rather than a caption.
-const BREADCRUMB_FONT_SIZE := 13
 ## Room a closed option picker spends beside its text: the arrow icon and the side margins.
 const PICKER_TEXT_PADDING := 44.0
-const BREADCRUMB_BACK_FORMAT := "‹ %s"
+## The quiet line that says what page this is.
+const PAGE_YOURS := "Your people, %s"
+const PAGE_CITY := "City, %s"
+const PAGE_TRIBE := "Tribe, %s"
+const PAGE_WARD_OF := "Ward of %s"
+const PAGE_BAND_OF := "Band of %s"
 const BREADCRUMB_TIP_FORMAT := "%s\n%s"
 
 # ---- widths and sizes (no bare literals in the builders) ---------------------------------------------
@@ -190,10 +186,7 @@ const SCOUT_LINE_META := "tribe_scout_line"
 const LEVY_PICKER_META := "tribe_levy_picker"
 const FOOD_LABEL_META := "tribe_food_label"
 const NAME_LINK_META := "tribe_band_name"
-const SUB_LINE_META := "tribe_band_sub"
-const CREW_BAR_META := "tribe_crew_bar"
 const BREADCRUMB_META := "tribe_breadcrumb"
-const FOR_TRIBE_MARK_META := "for_tribe_mark"
 const SCOUT_READONLY_META := "scout_readonly"
 
 # ---- A CITY GROWS OUT OF A TRIBE (#865, `docs/plan_city_from_tribe.md` §9) ---------------------------------
@@ -206,8 +199,6 @@ const KEY_CITY_WARD_BANDS := "city_ward_bands"
 const KEY_CITY_WARD_NAMES := "city_ward_names"
 const KEY_CITY_MAYOR_NAME := "city_mayor_name"
 const KEY_CITY_MAYOR_KIND := "city_mayor_kind"
-const KEY_CITY_STAGE_ID := "city_stage_id"
-const KEY_CITY_STAGE_ICON := "city_stage_icon"
 const KEY_CITY_FAILING_TURNS := "city_failing_turns"
 const KEY_CITY_GRACE_TURNS := "city_grace_turns"
 const KEY_CITY_SHORT_OF := "city_short_of"
@@ -253,8 +244,8 @@ const WARD_FOCUS_HEAD := "Focus"
 const WARD_FOCUS_TOOLTIP := "Where this ward's spare hands go: food, crafts, teaching or rites."
 ## The focuses only idle workers carry out, and what the mark beside the picker says when there are none.
 const WARD_FOCUS_NOBODY_TIPS := {
-	3: "No idle workers to teach.\nTake some off other work.",
-	4: "No idle workers for rites.\nTake some off other work.",
+	3: "No idle hands to teach.\nTake some off other work.",
+	4: "No idle hands for rites.\nTake some off other work.",
 }
 
 # Command actions (spelled by `Main.format_tribe_command`).
@@ -267,13 +258,12 @@ const CITY_LINE_FORMAT := "%s · %d wards"
 const CITY_LED_MAYOR_FORMAT := "Led by Mayor %s"
 const CITY_LED_ASSEMBLY_FORMAT := "Led by the city assembly: %s speaks"
 const CITY_WARDS_CHIP_FORMAT := "%d wards"
-const CITY_SCOUT_READONLY_FORMAT := "+%d tiles · set by the city"
+const CITY_SCOUT_READONLY_FORMAT := "+%d hexes · set by the city"
 const CITY_SCOUT_READONLY_TOOLTIP := "One range for the whole city, set on the city's page."
 const CITY_FOR_MARK := "for the city"
 const CITY_FOR_TOOLTIP := "These hands were levied by the city, not set by this ward."
 const CITY_FOR_FORMAT := "%d for the city"
 const CITY_CREW_FOR := "for the city"
-const CITY_CREW_TIP_FORMAT := "%s: %d at home, %d for the city, %d idle"
 
 # The page's words.
 const CITY_SUBTITLE_FORMAT := "%d wards"
@@ -290,12 +280,9 @@ const COMMAND_RENAME := "tribe_rename"
 const RENAME_KEY := "name"
 ## The bare name's cap in the header field.
 const RENAME_MAX_LENGTH := 24
-const RENAME_GLYPH := "✎"
 const RENAME_TIP := "Rename"
 const RENAME_COMMAND_MESSAGE := "Name sent."
 const CITY_ZONE_TAB := "City"
-const CITY_ZONE_MARK := "city_stage"
-const WARDS_HEAD := "Wards"
 const WARD_NAME_FORMAT := "%s ward"
 const CITY_FAILING_FORMAT := "Failing: short of %s · %d turns left"
 const CITY_FAILING_ONE_TURN := "Failing: short of %s · 1 turn left"
@@ -304,13 +291,6 @@ const CITY_PAGE_META := "city_page"
 const CITY_FAILING_META := "city_failing_line"
 const WARD_FOCUS_PICKER_META := "ward_focus_picker"
 const WARD_FOCUS_NOBODY_META := "ward_focus_nobody"
-## Fold keys of a city page's ward lines are `c<city_id>:<band_id>`, so a city and a tribe never share one.
-const CITY_FOLD_KEY_PREFIX := "c"
-## The faction page's band boxes (the tribe page's, over every band) key their folds `f<band_id>`, so the page never
-## shares a fold with a tribe's or a city's.
-const FACTION_FOLD_KEY_PREFIX := "f"
-## The orb's flag glyph on a faction band box's head, meta-tagged with the band's worst attention severity.
-const FACTION_BOX_FLAG_META := "faction_box_flag"
 
 # Titles (§6): a ward's leader is an Alderman or a Ward council; the seat ward's is the Mayor or City assembly.
 const ALDERMAN_FORMAT := "Alderman %s"

@@ -147,11 +147,7 @@ const SAVES_CLASS_JOIN := ", "
 const BUILD_DESTINATION_KEY := "build_destination_rung"
 const NO_BUILD_FRACTION := -1.0
 const PERCENT_SCALE := 100.0
-## The pit's place word when it stands on the band's own tile (`Storage pit · in camp`).
-const STORE_IN_CAMP := "in camp"
 const BUILD_BUTTON_LABEL := "Build"
-## The Build button's meta, valued with its branch.
-const BUILD_BUTTON_META := &"storage_build_button"
 ## The Stop button a band improvement's row wears while a build is declared on its branch: the Build
 ## button's slot. `unqueue` keeps the meter, so the tooltip says the work done so far is kept.
 const STOP_BUTTON_LABEL := "Stop"
@@ -293,11 +289,6 @@ static func band_store_state(band: Dictionary, branch: String) -> int:
 	if save.is_empty():
 		return StoreState.BUILT
 	return StoreState.BUILDING if bool(save.get(DECLARED_KEY, false)) else StoreState.NOT_BUILT
-
-## Whether the row offers Build: known, unheld and no build declared yet.
-static func offers_build(band: Dictionary, branch: String) -> bool:
-	return is_known_unheld_band_store(band, branch) \
-		and not bool(save_of(band, branch).get(DECLARED_KEY, false))
 
 ## A tile store's state off its published tile-improvement row (`current_rung`, `is_queued`); `rung_key` is
 ## the bare key the branch's store raises.

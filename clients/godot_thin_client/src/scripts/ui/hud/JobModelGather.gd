@@ -657,7 +657,7 @@ static func _notes(gathered: Dictionary) -> Array:
 		lines.append(JobModel.line(String(strip[WorkStrip.M_HANDS_TO_BENCH]), true))
 	var row := _work_row(gathered)
 	if String(row.get("foreign_build", "")) != "":
-		lines.append(JobModel.line(String(row["foreign_build"]), true))
+		lines.append(JobModel.foreign_line(row))
 	if String(row.get("note", "")) != "":
 		lines.append(JobModel.line(String(row["note"]), true))
 	# The take's likely range goes with the forecast, not with a row's own figure.

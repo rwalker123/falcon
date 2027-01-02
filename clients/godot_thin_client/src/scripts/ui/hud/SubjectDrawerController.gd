@@ -1630,7 +1630,6 @@ func _build_allocation_panel(band: Dictionary, target: VBoxContainer = null) -> 
     if not is_player:
         return
     container.add_child(_bandpanel.build_band_zone(band, false))
-    container.add_child(_bandpanel.build_work_zone(band))
     container.add_child(_bandpanel.build_parties_zone(band))
     # The Trade and Peoples zones are tabs of the dock; this host has no tabs, so both follow Parties,
     # Trade first — or the flat host could reach neither. They join the drawer's own flow rather than

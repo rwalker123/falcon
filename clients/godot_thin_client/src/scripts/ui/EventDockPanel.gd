@@ -139,6 +139,8 @@ var _log_window_turns: int = LOG_WINDOW_TURNS
 var _layout_rect := Rect2()
 var _under_card := false
 var _small := false
+## How far in from the rect's left edge the words start.
+var _lead := ScreenLayout.text_inset(false)
 var _published_height := HEIGHT_UNPUBLISHED
 var _published_glass := true
 ## An unread Alert pins to the leading slot. Opening the log is what marks alerts read — the pin
@@ -734,17 +736,19 @@ func _visible_turns(pool: Array[Dictionary]) -> Array[int]:
 # ---- public controls -------------------------------------------------------
 
 ## Where the events stand (`ScreenLayout.EVENTS`, its height ignored) and whether the screen is small.
-func set_layout(rect: Rect2, small: bool, under_card: bool = false) -> void:
+func set_layout(rect: Rect2, small: bool, under_card: bool = false, beside: float = -1.0) -> void:
+	var lead := ScreenLayout.text_inset(small) if beside < 0.0 else beside
 	if under_card != _under_card:
 		_under_card = under_card
 		_apply_root_visible()
 	if rect.position == _layout_rect.position and is_equal_approx(rect.size.x, _layout_rect.size.x) \
-			and small == _small:
+			and small == _small and is_equal_approx(lead, _lead):
 		return
 	_layout_rect = rect
 	_small = small
+	_lead = lead
 	if _inset != null:
-		_inset.add_theme_constant_override("margin_left", int(ScreenLayout.text_inset(small)))
+		_inset.add_theme_constant_override("margin_left", int(_lead))
 	_apply_layout()
 	_render()
 
@@ -833,7 +837,7 @@ func _build() -> void:
 	var inset := MarginContainer.new()
 	_inset = inset
 	inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inset.add_theme_constant_override("margin_left", int(ScreenLayout.text_inset(_small)))
+	inset.add_theme_constant_override("margin_left", int(_lead))
 	inset.add_theme_constant_override("margin_right", int(TEXT_RIGHT))
 	_panel.add_child(inset)
 
@@ -980,7 +984,7 @@ func _shown_count() -> int:
 
 ## The words' width inside the events rect.
 func _row_width() -> float:
-	return maxf(_rect().size.x - ScreenLayout.text_inset(_small) - TEXT_RIGHT, 0.0)
+	return maxf(_rect().size.x - _lead - TEXT_RIGHT, 0.0)
 
 func _render_bar() -> void:
 	for child in _rows.get_children():

@@ -118,18 +118,12 @@ func run(harness) -> void:
 	h._canvas_size = CHAPTER_CANVAS
 	await h._settle()
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.set_dock(SIDE_RIGHT)
-	panel.set_dock(SIDE_LEFT)
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
-	MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, SIDE_LEFT, panel.current_reservation_size(), false)
 	await h._settle()
 	h._assert_hud("the stage starts clear of the docked band panel",
-		h._hud.stage().region().get_global_rect().position.x >= panel.current_reservation_size())
+		h._hud.stage().region().get_global_rect().position.x >= panel.card_rect().end.x)
 	h._hud.set_band_city_panel(panel)
 	h._hud.diplomacy_command_requested.connect(func(payload: Dictionary) -> void: _commands.append(payload))
 	h._hud.places_view_changed.connect(func(view: Dictionary) -> void: _views.append(view))
@@ -170,7 +164,6 @@ func run(harness) -> void:
 	FactionNames.reset()
 	h._hud.set_band_city_panel(null)
 	panel.queue_free()
-	MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, SIDE_LEFT, 0.0, false)
 	await h.get_tree().process_frame
 	h._hud.update_overlay(prior_turn, {})
 	h._hud.update_band_alerts([BandFx.band_fixture()])
@@ -1462,8 +1455,7 @@ func _voice_states(panel: BandCityPanel, tribal_band: Dictionary) -> void:
 	h._assert_hud("tribe page: what waits on our answer is here, then the diplomacy",
 		_has_text(panel, "%s want you to leave" % THEIR_NAME) and Q.find_button_by_text(panel, HudWarnVocab.OFFER_PEACE_LABEL) != null)
 	h._assert_hud("tribe page: the Peoples badge counts what waits, hot",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == "2"
-		and bool(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
+		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("words", "")) == BandPanelController.HOVER_TREATIES[1] % 2)
 	await h._save("warn_tribe_peoples_left")
 	_has_tribe = false
 	h._hud.update_band_alerts([plain])
@@ -1710,7 +1702,7 @@ func _narrow_stage(band: Dictionary) -> void:
 	h._hud.update_warn_off(_section())
 	h._hud.update_dealings([])
 	WorldFx.occupy_right_dock(h._hud, true)
-	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, NARROW_LEFT_RESERVE, false)
+	h._hud.set_reserved_inset(NARROW_RESERVER, SIDE_LEFT, NARROW_LEFT_RESERVE)
 	await h._settle()
 	var region: Rect2 = h._hud.stage().region().get_global_rect()
 	await _open(THEIRS, _source())
@@ -1725,7 +1717,7 @@ func _narrow_stage(band: Dictionary) -> void:
 	await h._save("warn_places_narrow")
 	h._hud.warn_places().close()
 	WorldFx.occupy_right_dock(h._hud, false)
-	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, 0.0, false)
+	h._hud.set_reserved_inset(NARROW_RESERVER, SIDE_LEFT, 0.0)
 	await h._settle()
 
 
@@ -1776,14 +1768,14 @@ func _long_goods_list(band: Dictionary) -> void:
 		deep > 0 and absi(scroll.scroll_vertical - kept) <= int(ceil(FIT_TOLERANCE)))
 	h._assert_hud("long list: with a good named the send is live", _send_button() != null and not _send_button().disabled)
 	await h._save("warn_places_pay_long_list_end")
-	MAIN_SCRIPT.push_hud_strip(h._hud, SHORT_RESERVER, SIDE_BOTTOM, SHORT_BOTTOM_RESERVE, false)
+	h._hud.set_reserved_inset(SHORT_RESERVER, SIDE_BOTTOM, SHORT_BOTTOM_RESERVE)
 	await h._settle()
 	h._hud.warn_places().render()
 	await h._settle()
 	h._assert_hud("short room: the turns scroll with the goods", scroll.is_ancestor_of(_node("WarnTurnsRow")) and _cancel_beside_send())
 	_assert_foot_in_card("short room")
 	await h._save("warn_places_pay_short_room")
-	MAIN_SCRIPT.push_hud_strip(h._hud, SHORT_RESERVER, SIDE_BOTTOM, 0.0, false)
+	h._hud.set_reserved_inset(SHORT_RESERVER, SIDE_BOTTOM, 0.0)
 	(_node(WarnPlacesPanel.NODE_CANCEL) as Button).pressed.emit()
 	await h._settle()
 	await h._settle()

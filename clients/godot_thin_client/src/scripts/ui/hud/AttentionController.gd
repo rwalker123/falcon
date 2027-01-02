@@ -1157,6 +1157,7 @@ func _starving_pen_attention(band: Dictionary) -> Array:
         var fed := PenStatus.fed_fraction(herd)
         items.append({
             "kind": HudAttentionVocab.ATTENTION_KIND_STARVING_PEN,
+            "herd_id": herd_id,
             "owner": int(band.get("entity", -1)),
             "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
             "label": HudAttentionVocab.ATTENTION_PEN_LABEL_FORMAT % _herd_label_for_id(herd_id),
@@ -1408,6 +1409,7 @@ func _under_kept_herd_attention(band: Dictionary) -> Array:
             continue
         items.append({
             "kind": HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_HERD,
+            "herd_id": herd_id,
             "owner": int(band.get("entity", -1)),
             "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
             "label": HudAttentionVocab.ATTENTION_UNDER_KEPT_HERD_LABEL_FORMAT % _herd_label_for_id(herd_id),
@@ -1494,6 +1496,7 @@ func _herd_thinning_attention(player_bands: Array) -> Array:
         var collapsing: bool = c["phase"] == SourceForecast.ECOLOGY_PHASE_COLLAPSING
         items.append({
             "kind": HudAttentionVocab.ATTENTION_KIND_HERD_THINNING,
+            "herd_id": String(c["herd_id"]),
             "owner": int(c["owner"]),
             "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
             "label": (HudAttentionVocab.ATTENTION_HERD_COLLAPSING_LABEL_FORMAT if collapsing

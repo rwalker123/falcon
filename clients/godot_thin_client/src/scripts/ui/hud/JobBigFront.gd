@@ -152,6 +152,7 @@ static func _kit(section: Dictionary) -> Dictionary:
 	var short := String(section.get("short", ""))
 	if chosen.is_empty():
 		return {} if short == "" else {"name": "", "lead": "", "short": short, "tooltip": "",
+			"short_action": JobModel.action(J.OP_BENCH),
 			"previous": {}, "next": {}, "blocked": bool(section.get("blocked", false))}
 	var tips := PackedStringArray()
 	if String(chosen["tooltip"]) != "":
@@ -175,6 +176,7 @@ static func _kit(section: Dictionary) -> Dictionary:
 	return {"blocked": bool(section.get("blocked", false)), "name": chosen["name"], "lead": chosen["lead"],
 		"widest": rows.map(func(row: Dictionary) -> String: return String(row["name"])),
 		"short": HudFormVocab.KIT_READY % [held, crew] if short == "" and least >= 0 else short,
+		"short_action": JobModel.action(J.OP_BENCH) if short != "" else {},
 		"tooltip": "\n".join(tips), "previous": previous, "next": next}
 
 

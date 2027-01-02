@@ -1650,6 +1650,8 @@ func effective_worker_map(band: Dictionary) -> Dictionary:
 			# not copied here does not exist as far as the work board is concerned. (That is exactly
 			# how the good-shortfall pair below came out empty on a row whose wire carried it.)
 			"kit_id": String(a.get("kit_id", "")),
+			# The sim's own overhunting / overgathering verdict.
+			"overdraws": bool(a.get("overdraws", false)),
 			# The forage row's crop and the plants it carries home ("" and empty on every other kind).
 			"species": String(a.get("species", "")), "take_species": a.get("take_species", []),
 			# The sim's sentence for the hands this take row's hold crew gave a bench order ("" = none).
@@ -1949,9 +1951,10 @@ func _effort_on(key: String, bands: Array = []) -> Dictionary:
 ## **NOR ARE HANDS WALKING HOME FROM A STOOD-DOWN PARTY** (#706, `homeward_workers`): on no row and at
 ## no bench, but not with the band either — the sim's `BandWorkforce::idle()` nets them out until their
 ## walk ends, so this does too, or every `+` would offer hands the sim refuses.
-func effective_idle(band: Dictionary) -> int:
+func effective_idle(band: Dictionary, merged: Dictionary = {}) -> int:
 	var assigned := 0
-	var merged := effective_worker_map(band)
+	if merged.is_empty():
+		merged = effective_worker_map(band)
 	for key in merged:
 		assigned += staffed_total(merged[key] as Dictionary)
 	return max(0, int(band.get("working_age", 0)) - assigned - bench_workers(band)
@@ -1983,12 +1986,13 @@ func builders_of(band: Dictionary) -> int:
 ## Bench, the idle hands taken leave Idle, and the sum is the one "Out hunting" segment.
 ## Returns `{idle, by_kind: {kind: n}, bench, total}`. Every term is clamped to the segment it comes
 ## out of, so the segments still partition `working_age` whatever the wire says.
-func hunt_muster_out(band: Dictionary) -> Dictionary:
+func hunt_muster_out(band: Dictionary, merged: Dictionary = {}) -> Dictionary:
+	if merged.is_empty():
+		merged = effective_worker_map(band)
 	var idle_out := mini(maxi(int(band.get(HudWorkVocab.COHORT_IDLE_MUSTERED_KEY, 0)), 0),
-		effective_idle(band))
+		effective_idle(band, merged))
 	var by_kind: Dictionary = {}
 	var kind_workers: Dictionary = {}
-	var merged := effective_worker_map(band)
 	for key in merged:
 		var m: Dictionary = merged[key]
 		var kind := String(m.get("kind", ""))
@@ -2009,8 +2013,11 @@ func hunt_muster_out(band: Dictionary) -> Dictionary:
 ## the faction page's totals and rows, the orb's "N idle workers" alert all read this). It is
 ## `effective_idle` (pending-aware, net of every row, the bench and hands walking home) less the idle
 ## hands the next hunting-by-need muster takes, which read as out hunting, i.e. as working.
-func people_idle(band: Dictionary) -> int:
-	return maxi(effective_idle(band) - int(hunt_muster_out(band)["idle"]), 0)
+## `merged` is the band's `effective_worker_map` where the caller already has it.
+func people_idle(band: Dictionary, merged: Dictionary = {}) -> int:
+	if merged.is_empty():
+		merged = effective_worker_map(band)
+	return maxi(effective_idle(band, merged) - int(hunt_muster_out(band, merged)["idle"]), 0)
 
 ## `{working, idle}` over a band's working-age people: `idle` is `people_idle`, `working` is the rest of
 ## `working_age`. With the children and the elders they sum to the band's `size`.
@@ -2517,21 +2524,6 @@ func working_floor_forage(x: int, y: int) -> float:
 ## The plant twin: the floor of the band's existing forage on (x,y), else the default.
 func floor_for_forage(band: Dictionary, x: int, y: int) -> float:
 	var assignment := forage_assignment_of(band, x, y)
-	if not assignment.has("floor"):
-		return DEFAULT_HARVEST_FLOOR
-	return SourceForecast.clamp_floor(float(assignment["floor"]))
-
-## …and the DEPOSIT twin: the floor of the band's existing `extract` row on ONE working, else the
-## default. Keyed through the `(tile, material)` pair for `extract_assignment_of`'s reason.
-##
-## ⛔ **A REOPENED SHEET SEEDS FROM THE ASSIGNMENT, NEVER FROM `DepositState.floor`** — the crop
-## seeding rule one section over, and for its reason. That wire field is the SOURCE's reading, kept at
-## the deepest floor any band cutting the working named, so seeding a dial from it silently adopts
-## another band's order; and on a working nobody has opened it is `0`, which is *strip it bare* — the
-## one value that must never be reached by accident. The assignment is the record of what THIS band
-## asked for, and its absence is exactly when the default is the right answer.
-func floor_for_extract(band: Dictionary, x: int, y: int, material: String) -> float:
-	var assignment := extract_assignment_of(band, x, y, material)
 	if not assignment.has("floor"):
 		return DEFAULT_HARVEST_FLOOR
 	return SourceForecast.clamp_floor(float(assignment["floor"]))

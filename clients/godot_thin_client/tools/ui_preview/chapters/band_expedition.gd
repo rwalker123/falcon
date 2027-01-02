@@ -2486,11 +2486,7 @@ func _hay_ledger_states() -> void:
 	var hay_panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(hay_panel)
 	await h.get_tree().process_frame
-	hay_panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, hay_panel)))
 	# Docked RIGHT, where the Fodder row is standalone.
-	hay_panel.set_dock(SIDE_RIGHT)
 	hay_panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud.set_band_city_panel(hay_panel)
 	# The band goes in through the REAL selection path, so the dock renders it exactly as a click
@@ -2519,10 +2515,6 @@ func _hay_ledger_states() -> void:
 	var leader_panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(leader_panel)
 	await h.get_tree().process_frame
-	leader_panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, leader_panel)))
-	leader_panel.set_dock(SIDE_RIGHT)
 	leader_panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud.set_band_city_panel(leader_panel)
 	# Per case: frame name, band fields, the header line's tail, the bar's label ("" = bar hidden), and
@@ -2592,8 +2584,8 @@ func _hay_ledger_states() -> void:
 			portrait != null and portrait.is_empty_slot() == (want_leader == "")
 			and portrait.is_council() == (String(leader_case[0]) == "leader_council")
 			and portrait.size.x >= LeaderPortrait.PORTRAIT_SIZE - 0.5)
-		h._assert_hud("%s: the sub line carries no leader clause (%s)" % [leader_case[0], leader_panel._position_label.text],
-			not leader_panel._position_label.text.to_lower().contains("led by"))
+		h._assert_hud("%s: the sub line carries no leader clause (%s)" % [leader_case[0], leader_panel._header._detail],
+			not leader_panel._header._detail.to_lower().contains("led by"))
 		var want_label := String(leader_case[3])
 		var filled := 0
 		for pts in (leader_case[4] as Array).slice(0, maxi((leader_case[4] as Array).size() - 1, 0)):
@@ -2608,9 +2600,9 @@ func _hay_ledger_states() -> void:
 		h._assert_hud("%s: the Work tab's sections hold no chief or leader row" % leader_case[0],
 			work_zone == null or (not _scroll_text_has(work_zone, "Leader:") and not _scroll_text_has(work_zone, "Chief:")))
 		# A wide line in the zone must not widen the docked card past the strip the dock reserves.
-		var card_min := leader_panel._panel.get_combined_minimum_size().x
-		var reserved := leader_panel.current_reservation_size()
-		h._assert_hud("%s: the card's minimum width (%.0fpx) fits the docked strip (%.0fpx)"
+		var card_min: float = leader_panel._frame.get_combined_minimum_size().x
+		var reserved: float = leader_panel.card_rect().size.x
+		h._assert_hud("%s: the list's minimum width (%.0fpx) fits the list (%.0fpx)"
 			% [leader_case[0], card_min, reserved], card_min <= reserved)
 	# State reach_* -- **A LEADER'S REACH** (#870): the line under the leader phrase (dim within reach,
 	# amber over it, one tooltip), and the tribe leader's reach on the formed-tribe line and its hover.
@@ -2728,9 +2720,9 @@ func _hay_ledger_states() -> void:
 		var tribe_text := tribe_line.get_parsed_text() if tribe_line != null else ""
 		h._assert_hud("%s: ONE line (%s)" % [tribe_case[0], tribe_text],
 			tribe_line != null and tribe_line.get_line_count() == 1
-			and tribe_line.get_content_width() <= leader_panel.current_reservation_size())
+			and tribe_line.get_content_width() <= leader_panel.card_rect().size.x)
 		h._assert_hud("%s: the card's minimum width fits the docked strip" % tribe_case[0],
-			leader_panel._panel.get_combined_minimum_size().x <= leader_panel.current_reservation_size())
+			leader_panel._frame.get_combined_minimum_size().x <= leader_panel.card_rect().size.x)
 		if String(tribe_case[0]).begins_with("tribe_formed"):
 			h._assert_hud("%s: the formed-tribe line and its hover (%s)" % [tribe_case[0], tribe_line.tooltip_text.replace("\n", " | ")],
 				tribe_text == "Tribe: Sandreach tribe · 3 bands"
@@ -2859,7 +2851,7 @@ Out of touch with: Farwatch, Farmere", []],
 				or (reason_line.tooltip_text == String(reason_case[4])
 					and reason_line.tooltip_text.split("\n").size() == 2
 					and not reason_line.tooltip_text.contains("(")))
-			and reason_line.get_content_width() <= leader_panel.current_reservation_size())
+			and reason_line.get_content_width() <= leader_panel.card_rect().size.x)
 	h._hud.update_connections([])
 	# Each suffix, off the pure statics.
 	var suffix_entry := tribe_base.duplicate(true)
@@ -3017,11 +3009,7 @@ func _fodder_dormant_states() -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
 	# Docked RIGHT, where the Fodder row is standalone.
-	panel.set_dock(SIDE_RIGHT)
 	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	# **THE SELECTION COMES FIRST, AND THE PANEL IS INJECTED AFTER IT — the order IS the trick.** A
 	# selected player band is the DOCK's subject when a dock exists, and the Occupants drawer then
@@ -3196,10 +3184,6 @@ func _expedition_kit_states() -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
-	panel.set_dock(SIDE_RIGHT)
 	panel.set_active_tab(BandCityPanel.ZONE_PARTIES)
 	h._hud.update_band_alerts([launch_band])
 	h._hud.show_unit_selection(launch_band)

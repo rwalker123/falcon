@@ -101,6 +101,7 @@ static func _add_things(model: Dictionary, facts: Dictionary, page: int, room: f
 	var on_page: Array = pages[shown] if not pages.is_empty() else []
 	model[V.LAYOUT] = V.LAYOUT_THINGS
 	model["quiet"] = quiet
+	model[V.JOINED] = bool(facts.get(V.JOINED, false))
 	model["names"] = []
 	model["wide"] = wide
 	model["head_width"] = head

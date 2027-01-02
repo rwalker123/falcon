@@ -47,12 +47,7 @@ func run(harness) -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
 	h._hud.set_band_city_panel(panel)
-	panel.set_dock(SIDE_LEFT)
-	panel.set_dock(SIDE_BOTTOM)
 	await h._settle()
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._ensure_canvas()
@@ -78,7 +73,6 @@ func run(harness) -> void:
 		h._hud.disconnect(name, _taps[name])
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._ensure_canvas()
-	panel.set_dock(SIDE_BOTTOM)
 	h._hud._jobs.close()
 	h._hud.release_selection()
 	h._hud.update_tile_improvements([])
@@ -670,10 +664,7 @@ func _narrow_foot(panel: BandCityPanel) -> void:
 	UiScaler.fit_in_harness = true
 	h._canvas_size = CANVASES[0]
 	await h._ensure_canvas()
-	# The band dock at the side, which leaves the panel its height and takes its width.
-	var dock: int = panel.get_dock()
-	panel.set_dock(SIDE_LEFT)
-	await h._settle()
+	# The band's list stands at the side, which leaves the panel its height and takes its width.
 	await _stand([], 11)
 	for band: Dictionary in h._hud._band_labor.current_player_bands():
 		band["name"] = LONG_BAND
@@ -691,7 +682,6 @@ func _narrow_foot(panel: BandCityPanel) -> void:
 	_fits("in play at 1280, a pit being raised")
 	await h._save("buildings_raising_in_play_1280")
 	await _new_store_under_a_long_list()
-	panel.set_dock(dock)
 	UiScaler.fit_in_harness = false
 	UiScaler.apply()
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
@@ -736,7 +726,6 @@ func _new_store_under_a_long_list() -> void:
 
 ## A row of `count` buildings, and the thing list the model would page.
 func _row_widths(panel: BandCityPanel) -> void:
-	panel.set_dock(SIDE_LEFT)
 	for canvas: Vector2i in CANVASES:
 		h._canvas_size = canvas
 		await h._ensure_canvas()
@@ -766,7 +755,6 @@ func _row_widths(panel: BandCityPanel) -> void:
 			% [canvas, pages, over.size()], (canvas.x < 1600 or pages == 1) and over.is_empty()
 			and blurred.is_empty())
 		await h._save("buildings_row_%dx%d" % [canvas.x, canvas.y])
-	panel.set_dock(SIDE_BOTTOM)
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._ensure_canvas()
 	var items: Array = []

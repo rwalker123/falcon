@@ -710,15 +710,6 @@ static func runway_clause(deposit: Dictionary) -> String:
 		return DEPOSIT_RUNWAY_ONE
 	return DEPOSIT_RUNWAY_FORMAT % turns
 
-## The row's INK, forked on the hazard mark the composer above puts there rather than on a second
-## reading of the working — `HudRouteVocab.road_value_hex`'s shape, so a working at risk reads in the
-## same amber a slipping patch does.
-static func deposit_value_color(deposit: Dictionary, ladder: Array[Dictionary] = [],
-		cutters: int = CUTTERS_UNSTATED, useful: int = CUTTERS_UNCAPPED,
-		row_floor: float = ROW_FLOOR_UNSTATED) -> Color:
-	return HudStyle.WARN if deposit_row_value(deposit, ladder, cutters, useful, row_floor).contains(
-		HudSelectionVocab.RUNG_HAZARD_GLYPH) else HudStyle.INK_DIM
-
 # ---- THE FIGURES, AND WHERE THEY GO NOW --------------------------------------------------------
 #
 # ⛔ **RETIRED — THE `Workings ▸` POPUP AND EVERY CONST THAT ONLY IT READ** (issue #650): `CARD_TITLE`,

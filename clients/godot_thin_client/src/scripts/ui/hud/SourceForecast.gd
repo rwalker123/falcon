@@ -1765,26 +1765,6 @@ static func yield_components(food: float, fodder: float = 0.0,
             parts.append(PICKER_FODDER_PRODUCT_FORMAT % format_signed(row[YIELD_ROW_VALUE]))
     return COMPONENT_SEPARATOR.join(parts)
 
-## **A ROW THAT FILLS MORE THAN ONE STORE NAMES EVERY ONE** (#860): `+2.40 food · +0.25 fodder · +0.05 fibre
-## /turn`, its order's store first (`fodder_first`) and the `/turn` once at the end. A source that fills
-## one store (or none) answers `yield_components` byte for byte, so every existing row is unchanged.
-static func yield_components_labelled(food: float, fodder: float = 0.0,
-        zero_account: String = YIELD_ACCOUNT_FOOD, materials: Array = [],
-        fodder_first: bool = false) -> String:
-    var rows := yield_rows(food, fodder, zero_account, {}, materials, fodder_first)
-    if rows.size() < 2:
-        return yield_components(food, fodder, zero_account, materials, fodder_first)
-    var parts: Array[String] = []
-    for row in rows:
-        var material_id := _row_material_id(row)
-        if material_id != "":
-            parts.append(PICKER_MATERIAL_PRODUCT_FORMAT % [format_signed(row[YIELD_ROW_VALUE]), material_id])
-        elif String(row[YIELD_ROW_ACCOUNT]) == YIELD_ACCOUNT_FOOD:
-            parts.append(format_signed(row[YIELD_ROW_VALUE]) + YIELD_FOOD_WORD_SUFFIX)
-        else:
-            parts.append(PICKER_FODDER_PRODUCT_FORMAT % format_signed(row[YIELD_ROW_VALUE]))
-    return COMPONENT_SEPARATOR.join(parts) + YIELD_PER_TURN_SUFFIX
-
 ## The food account's word, when a row names every store it fills.
 const YIELD_FOOD_WORD_SUFFIX := " food"
 
@@ -5289,6 +5269,13 @@ static func worked_row_published_ceiling(kind: String, entry: Dictionary, src: D
     if forecast.has(FORECAST_SITE_CREW_KEY) or forecast.has(FORECAST_PUBLISHED_USEFUL_CREW_KEY):
         return max_useful_workers(forecast)
     return MAX_USEFUL_UNBOUNDED
+
+## `[worked_row_ceiling, worked_row_published_ceiling]` off ONE forecast, for a reader of both.
+static func worked_row_ceilings(kind: String, entry: Dictionary, src: Dictionary) -> Array[int]:
+    var forecast := _worked_row_forecast(kind, entry, src)
+    var ceiling := max_useful_workers(forecast)
+    var published := forecast.has(FORECAST_SITE_CREW_KEY) or forecast.has(FORECAST_PUBLISHED_USEFUL_CREW_KEY)
+    return [ceiling, ceiling if published else MAX_USEFUL_UNBOUNDED]
 
 static func _worked_row_forecast(kind: String, entry: Dictionary, src: Dictionary) -> Dictionary:
     var floor := clamp_floor(float(entry.get("floor", DEFAULT_HARVEST_FLOOR)))

@@ -5,6 +5,8 @@ class_name HudLayer
 ## `map_zoom_fit` fits the map to the view. Main wires both to the single MapView zoom path.
 signal map_zoom_step(direction: int)
 signal map_zoom_fit
+## The hexes the Work page wants ringed on the map.
+signal work_places_lit(tiles: Array)
 ## The Production overlay asks to be closed (strip ✕, Esc): `Main` clears the map's overlay channel.
 signal production_close_requested
 ## A launcher asks for the Production overlay: `Main` switches the map's channel to it.
@@ -470,6 +472,8 @@ var _drawercompose: DrawerComposeController = null
 # `%AllocationPanel` host that call in; the three methods Main reaches by name
 # (`set_band_city_panel` / `cycle_panel_band` / `focus_panel_band`) stay here as thin delegators below.
 var _bandpanel: BandPanelController = null
+## The list the panel controller renders into, kept so its layout is let go of with it.
+var _list: BandCityPanel = null
 # The "Take it to…" rung card both the Work tab's rows and a source's compose sheet open (issue #877).
 # Constructed with the compose controller's collaborators and handed to both; its commands leave through
 # `_bandpanel`'s signals, whose relays are wired below.
@@ -487,6 +491,7 @@ var _drawer: SubjectDrawerController = null
 ## The bottom panel over the map, and the detail card's open state.
 var _landpanel: LandPanelController = null
 var _jobs: JobController = null
+var _worklist: WorkListController = null
 var _warn_off: WarnOffController = null
 var _warn_places: WarnPlacesController = null
 # The BAND/EXPEDITION ATTENTION PRODUCERS + orb jump-routing (HUD decomposition). Owns the OTHER half
@@ -495,12 +500,6 @@ var _warn_places: WarnPlacesController = null
 # their "Jump →" (`on_turn_orb_focus`). Constructed AFTER `_bandpanel` (it holds it for the pen/awaiting
 # jumps); it emits its own `alert_focus_requested`, which HudLayer relays.
 var _attention: AttentionController = null
-# The BOTTOM-BAR CHROME PLACEMENT cluster (issue #324): on a HORIZONTAL Band/City dock it parks the
-# nav cluster + turn orb into that panel's single trailing rail and drops `BottomBar` out of layout, so
-# `ContentRow` reclaims the ~164px the stacked bar used to cost on top of the panel's own height. A
-# vertical dock is untouched. Constructed in `_ready` after `_connect_zoom_rail()`, since it MEASURES
-# the nav backing and that call is what applies the stylebox whose padding is part of the measurement.
-var _dockrow: DockRowController = null
 # The Production overlay's launch edge: `_bandpanel.production_requested` (the header's ⚒) and
 # `_bandorders.production_requested` reach `_production.launch`, so the controllers never talk to each other directly.
 ## The Production overlay's panel group (#993); open exactly while its overlay channel is active.
@@ -541,7 +540,7 @@ var _inset_left: float = 0.0
 var _inset_right: float = 0.0
 var _inset_top: float = 0.0
 var _inset_bottom: float = 0.0
-## The `MarginContainer` theme constant `set_right_column_bottom_clearance` writes, and a sentinel no
+## The `MarginContainer` theme constant `_apply_right_dock_margin` writes, and a sentinel no
 ## margin can hold, so "not captured yet" is distinguishable from a genuinely zero authored margin.
 const RIGHT_DOCK_MARGIN_BOTTOM := &"margin_bottom"
 const RIGHT_DOCK_MARGIN_UNCAPTURED := -1
@@ -554,7 +553,6 @@ const BUILD_LABEL_TOP := 44.0
 const BUILD_LABEL_FONT_SIZE := 13
 const BUILD_LABEL_COLOR := Color(0.85, 0.9, 1.0, 0.5)
 var _right_dock_margin_bottom: int = RIGHT_DOCK_MARGIN_UNCAPTURED
-var _right_column_band_clearance: float = 0.0
 var _left_dock_margin_top := RIGHT_DOCK_MARGIN_UNCAPTURED
 var _right_column_bottom_clearance: float = 0.0
 
@@ -574,15 +572,9 @@ var _right_column_bottom_clearance: float = 0.0
 ## references nothing on `HudLayer` at class-load time, so the `const` direction runs one way only
 ## (see `.claude/rules/client/hud-modules.md`).
 ##
-## **THE WORK INSPECTOR'S OWN LAYER, ONE ABOVE THE EVENT DOCK** (`docs/plan_standing_upkeep.md` §4.9
-## item 12d). The Band panel's work-board inspector is a persistent, NON-MODAL, viewport-centred
-## `WorkInspectorDialog` now rather than a strip inside the work zone, and it takes a layer for the one
-## property that makes the rehost work: a `CanvasLayer` child does not participate in any zone's
-## layout, so no expansion of that card can ever cost the board a row again.
-##
-## **ABOVE THE BAR (104) BECAUSE IT IS A SURFACE YOU WRITE INTO** — the bar is `MOUSE_FILTER_STOP` by
-## design, so a picker drawn under it is unreachable. It stands below the modal layer (`compose_host`),
-## so a modal sheet's clicks are its own.
+## **`WorkInspectorLayer`, ONE ABOVE THE EVENT DOCK**: the Trade tab's hover card lives on it. A `CanvasLayer`
+## child takes part in no zone's layout, and it sits over the bar, which eats its own clicks. It stands below the
+## modal layer (`compose_host`), so a modal sheet's clicks are its own.
 ## (The order of battle has no layer of its own: it is a work screen on the panel stage.)
 const WORK_INSPECTOR_LAYER_INDEX := EventDockPanel.LAYER_INDEX + 1
 ## The node the const names, created in `_ready` (see `work_inspector_host`).
@@ -629,21 +621,9 @@ func update_leaders(leaders_variant: Variant) -> void:
 func compose_host() -> Node:
     return _compose_layer
 
-## The host the Band panel's work inspector parents its dialog into — see `WORK_INSPECTOR_LAYER_INDEX`
-## for the ladder and for why it is neither `self` nor the compose layer.
+## The Trade hover card's host — see `WORK_INSPECTOR_LAYER_INDEX`.
 func work_inspector_host() -> Node:
     return _work_inspector_layer
-
-## Is the Band panel's work inspector dialog up? Reached BY NAME from `Main._unhandled_input` for the
-## ESC chain (`Main.escape_claimant`), a `has_method` probe that
-## fails SILENTLY, so this method must stay callable on the HUD node.
-func is_work_inspector_open() -> bool:
-    return _bandpanel != null and _bandpanel.is_work_inspector_open()
-
-## …and put it away. ESC's handler.
-func close_work_inspector() -> void:
-    if _bandpanel != null:
-        _bandpanel.close_work_inspector()
 
 ## Is a KNOWLEDGE READING open on the knowledge screen? Reached BY NAME from `Main._unhandled_input`
 ## for the ESC chain, a `has_method` probe that fails SILENTLY,
@@ -655,7 +635,7 @@ func close_work_inspector() -> void:
 func is_knowledge_detail_open() -> bool:
     return _knowledge != null and _knowledge.is_detail_open()
 
-## …and put the reading away. ESC's handler, and the twin of `close_work_inspector`.
+## …and put the reading away. ESC's handler.
 func close_knowledge_detail() -> void:
     if _knowledge != null:
         _knowledge.close_detail()
@@ -786,7 +766,7 @@ func _ready() -> void:
     _selectioncard.roster_occupant_selected.connect(func(kind: String, id: Variant) -> void: roster_occupant_selected.emit(kind, id))
     # The drawer's compose half. Handed the SAME state models, the selection card it anchors the sheet beside, the HUD CanvasLayer as the host it
     # parents that sheet into, and the three HudLayer helpers that keep callers on this side.
-    _rungcard = RungCardController.new(_band_labor, _topbar, self)
+    _rungcard = RungCardController.new(_band_labor, _topbar)
     _bandorders = BandOrdersController.new(_band_labor)
     _bandorders.band_order_requested.connect(
         func(payload: Dictionary) -> void: band_order_requested.emit(payload))
@@ -902,9 +882,6 @@ func _ready() -> void:
     # …and the ring, whose entry point moved to the work row's standing-rung mark (§4.9 item 12c).
     _bandpanel.extend_pen_requested.connect(
         func(payload: Dictionary) -> void: extend_pen_requested.emit(payload))
-    _bandpanel.work_priority_requested.connect(
-        func(payload: Dictionary) -> void: work_priority_requested.emit(payload))
-    _bandpanel.stop_labor_requested.connect(_on_stop_labor_requested)
     # The WORK row's `⌃` is the DECLARATION now (`docs/plan_standing_upkeep.md` §4.7a ①), and this
     # relay carries its optimistic write — see `_on_work_row_improvement_requested`.
     _bandpanel.improvement_requested.connect(_on_work_row_improvement_requested)
@@ -924,8 +901,6 @@ func _ready() -> void:
     # #532). Two emitters, one relay target and one `Main.format_abandon` — a second command path
     # would be a second place for the verb's grammar to drift. No optimistic write, for the reason
     # the drawer's relay above states: a road has no labor row to shadow.
-    _bandpanel.road_abandon_requested.connect(
-        func(payload: Dictionary) -> void: abandon_requested.emit(payload))
     _bandpanel.roster_occupant_selected.connect(
         func(kind: String, id: Variant) -> void: roster_occupant_selected.emit(kind, id))
     # PRODUCTION OVERLAY. Constructed after `_bandpanel` because the launch edge comes off it, and
@@ -1213,10 +1188,6 @@ func _ready() -> void:
     _drawercompose.set_supply(_supply)
     _supply.page_reader = _drawercompose.tile_standing_facts
     _connect_zoom_rail()
-    # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
-    # hence its minimum size — and this controller's fit gate + declared rail widths are measurements
-    # of exactly that.
-    _dockrow = DockRowController.new(corner, nav_backing, turn_orb)
     _setup_tooltip()
     _refresh_victory_status()
     _connect_selection_buttons()
@@ -1245,6 +1216,14 @@ func _ready() -> void:
         "landpanel": _landpanel, "orders": _bandorders, "supply": _supply, "labor": _band_labor,
         "compose": _compose, "stage": _stage})
     _landpanel.jobs = _jobs
+    # THE WORK PAGE: its list in the panel over the map, its rows' panels hosted by the job panel.
+    _worklist = WorkListController.new()
+    _worklist.setup({"bandpanel": _bandpanel, "labor": _band_labor, "topbar": _topbar, "jobs": _jobs})
+    _worklist.pointed.connect(func(kind_id: String) -> void: _landpanel.view.work_kind_looked.emit(kind_id))
+    _worklist.places_lit.connect(func(tiles: Array) -> void: work_places_lit.emit(tiles))
+    _bandpanel.work_wanted.connect(_worklist.open_wanted)
+    _jobs.places = PlacesJobs.new()
+    _jobs.places.setup(_jobs, _bandpanel, _band_labor, _topbar, _worklist)
     _drawercompose.deposit_job_requested.connect(_jobs.open)
     _drawercompose.herd_job_requested.connect(_jobs.open_herd)
     _drawercompose.patch_job_requested.connect(_jobs.open)
@@ -2039,6 +2018,7 @@ func update_equipment_config(config_json: Variant) -> void:
     if _jobs != null:
         _jobs.set_item_names(_loadout.item_display_names())
     _supply.set_item_names(_loadout.item_display_names())
+    _worklist.set_item_names(_loadout.item_display_names())
     _supply.set_item_count_names(_loadout.item_count_names())
     HudOrdersVocab.set_item_words(_loadout.item_display_names(), _loadout.item_count_names())
     TradeLedger.set_item_names(_loadout.item_display_names())
@@ -2133,8 +2113,7 @@ func _push_knowledge_attention(roster: Array) -> void:
 func _push_knowledge_pip(roster: Array) -> void:
     if _bandpanel == null or not _bandpanel.has_panel():
         return
-    _bandpanel.set_action_pip(BandCityPanel.ACTION_KNOWLEDGE,
-        KnowledgePanelController.unspent_count_of(roster))
+    _bandpanel.set_knowledge_new(KnowledgePanelController.unspent_count_of(roster))
 
 ## **THE FORECAST QUERY SEAM, for `Main` to wire the transport into.** `Main` owns the command client,
 ## so it injects the sender and pumps `CommandBridge.poll_query_replies` in once a frame; nothing in
@@ -2566,11 +2545,6 @@ func set_reserved_inset(id: StringName, edge: int, size: float) -> void:
     _apply_room_rects()
     _refit_floating_cards()
 
-## What a docked surface takes from the SCREEN, which the layout keeps clear of. It differs from
-## `set_reserved_inset` for a band dock the HUD is allowed to draw under.
-func set_layout_reservation(id: StringName, edge: int, size: float) -> void:
-    _layout.set_reservation(id, edge, size)
-
 ## The live screen layout: the rects every new surface reads, the glass, and the panel's state.
 func screen_layout() -> ScreenLayoutController:
     return _layout
@@ -2601,10 +2575,11 @@ func _refit_floating_cards() -> void:
     if _loadout != null:
         _loadout.refit_room()
 
-## `LayoutRoot` is what the docked reservations inset and the HUD lays out inside.
+## `LayoutRoot` is what the docked reservations inset and the HUD lays out inside; it also stands beside the
+## list over the map.
 func _apply_room_rects() -> void:
     if layout_root != null:
-        layout_root.offset_left = _inset_left
+        layout_root.offset_left = maxf(_inset_left, _layout.rect(ScreenLayout.ROOM).position.x)
         layout_root.offset_top = _inset_top
         layout_root.offset_right = -_inset_right
         layout_root.offset_bottom = -_inset_bottom
@@ -2622,6 +2597,7 @@ func _apply_screen_layout() -> void:
     if _targeting != null and floating_room != null:
         # The targeting banner starts where the floating room does, i.e. below the events.
         _targeting.set_banner_top_extra(floating_room.offset_top - _inset_top)
+    _apply_room_rects()
     _apply_left_column_top_clearance()
     _apply_right_dock_margin()
     _place_build_label()
@@ -2642,34 +2618,11 @@ func _apply_left_column_top_clearance() -> void:
     left_dock_region.add_theme_constant_override(LEFT_DOCK_MARGIN_TOP,
         _left_dock_margin_top + int(roundf(clearance)))
 
-## The RIGHT dock's own bottom clearance, in pixels — how far above `ContentRow`'s bottom edge the
-## right column's CARDS must stop. `Main` pushes it; `size <= 0` releases it.
-##
-## **`set_reserved_inset` above cannot express this, which is the whole reason this exists.** That one
-## offsets `LayoutRoot` on a whole EDGE, so a bottom reservation shortens both lateral columns across
-## the entire window — and on a bottom band dock exactly one of them has to yield. The band card's
-## parked chrome (minimap + zoom rail + turn orb) sits at the strip's TRAILING end, flush to the
-## screen, which is the same corner the right dock's cards occupy; the LEFT column has nothing in that
-## strip and must keep running to the window's bottom edge, that being the clipping the conditional
-## inset was written to fix.
-##
-## **It is a MARGIN on the dock's own `MarginContainer`, not a height on the region.** The region is a
-## cell of `ContentRow` and the row writes its rect every layout pass, so a height written here would
-## be overwritten; the margin is the container's own declared padding, and shortening `RightScroll`
-## through it is what keeps the cards inside — the scroll then scrolls rather than overflowing, so no
-## card can draw into the strip however tall its content grows. `right_dock_region`'s RECT is
-## untouched, so `lateral_column_widths()` and `right_column_width()` answer exactly as before and no
-## clearance can feed back into the yield rule that produced it.
-func set_right_column_bottom_clearance(size: float) -> void:
-    _right_column_band_clearance = maxf(size, 0.0)
-    _apply_right_dock_margin()
-
-## The column stops above whichever stands higher in its corner: the parked chrome `Main` reports, or
-## the small map and orb.
+## The right column stops above the small map and orb.
 func _apply_right_dock_margin() -> void:
     if right_dock_region == null:
         return
-    var clearance := _right_column_band_clearance
+    var clearance := 0.0
     var stand := _layout.rect(ScreenLayout.CORNER)
     if stand.size.y > 0.0:
         var foot := get_viewport().get_visible_rect().size.y - _inset_bottom
@@ -2685,11 +2638,6 @@ func _apply_right_dock_margin() -> void:
     right_dock_region.add_theme_constant_override(RIGHT_DOCK_MARGIN_BOTTOM,
         _right_dock_margin_bottom + int(roundf(clearance)))
     _refit_right_dock()
-
-## What the right column is currently holding clear at its bottom. Read by the harnesses, which have no
-## `Main` to ask.
-func right_column_bottom_clearance() -> float:
-    return _right_column_bottom_clearance
 
 ## Sum the registered reservations into the four per-edge totals.
 func _recompute_insets() -> void:
@@ -3040,9 +2988,7 @@ func _hide_drawer_blocks() -> void:
 # `BandCityPanel`'s `cycle_requested` / `subject_activated` signals as `Callable(hud, "…")`. A failed
 # probe fails SILENTLY, so they must keep resolving on the HUD node itself.
 
-## Injected by Main: the dockable Band/City panel a player band's detail renders into. It goes to the
-## dock-row controller too — that one parks the bottom-bar chrome into the panel's single trailing rail
-## on a horizontal dock (issue #324).
+## Injected by Main: the list over the map, which a player band's detail renders into.
 ## The map's terrain-label lookup `(x, y) -> String`, for naming a band order's site. `Main` probes
 ## this BY NAME, so it stays a thin delegator.
 func set_terrain_label_lookup(lookup: Callable) -> void:
@@ -3053,27 +2999,13 @@ func set_terrain_id_lookup(lookup: Callable) -> void:
 
 func set_band_city_panel(panel: BandCityPanel) -> void:
     _bandpanel.set_panel(panel)
-    if _dockrow != null:
-        _dockrow.set_panel(panel)
-
-## Reflow the bottom-bar chrome into the Band/City panel's row on a horizontal dock (issue #324).
-## `Main` probes this BY NAME, so it stays a thin delegator on `HudLayer`.
-func reflow_dock_row(edge: int, size: float) -> void:
-    if _dockrow != null:
-        _dockrow.apply(edge, size)
-
-## WILL the bottom-bar chrome vacate the row for a panel reserving `size` on `edge`? Asked by
-## `Main.band_dock_overlays_hud` before it decides whether the HUD may keep a BOTTOM dock's strip: the
-## strip is only free of HUD furniture once the chrome has moved into the card's rail. A thin delegator
-## for the same reason `reflow_dock_row` is one — `Main` probes it by name.
-func bottom_chrome_parks_for(edge: int, size: float) -> bool:
-    return _dockrow != null and _dockrow.parks_for(edge, size)
-
-## …and how wide a rail it will ask that card for (0 when it parks nothing). The band card's own
-## affordability test has to subtract the chrome column BEFORE the chrome has been pushed, so it takes
-## the width from here rather than from whatever the panel was last told.
-func bottom_chrome_rail_width(edge: int, size: float) -> float:
-    return 0.0 if _dockrow == null else _dockrow.rail_width_for(edge, size)
+    if _list != null and is_instance_valid(_list) and _list != panel:
+        _list.bind_layout(null)
+    _list = panel
+    if panel != null:
+        panel.bind_layout(_layout)
+    if _worklist != null:
+        _worklist.bind(panel)
 
 ## Walk to the next/prev player band (the panel cycler's ◀/▶).
 func cycle_panel_band(delta: int) -> void:
@@ -3283,193 +3215,6 @@ func right_column_width() -> float:
     if right_dock_region == null or not right_dock_region.visible:
         return 0.0
     return right_dock_region.custom_minimum_size.x
-
-## **THE WIDEST THE RIGHT-HAND COLUMN CAN EVER GET, and the ONE bound a rule may reason FORWARD from.**
-##
-## `right_column_width()` above is what the scene RESERVES; `lateral_column_widths()` below is what the
-## column currently OCCUPIES; and where a live readout outgrows its authored minimum the two disagree.
-## That gap is not cosmetic, because two different consumers ask the two different questions about the
-## same column: `Main.band_dock_overlays_hud` decides whether the HUD keeps its bottom strip from the
-## authored pair (it must — a live read there would depend on the rule's own output, the cycle
-## `348e5c09` sabotage-verified), and the card is then placed against the live pair. Every pixel of
-## daylight is a band of window widths in which the HUD keeps its strip believing the card can afford
-## the wide shell while the card, paying the larger bound, collapses to the narrow tabbed shell — the
-## exact trade that rule exists to REFUSE. Measured with a 344 authored minimum against a 419 live
-## readout: a stable, reproducible 75px band (logical widths 2215-2289) in which every bottom dock
-## rendered the tabbed shell over a HUD that had kept its columns.
-##
-## So the rule reads a CEILING instead: a constant no live content can exceed, which keeps the answer
-## acyclic and jitter-free (both properties the live pair lacks) while making it CONSERVATIVE — where
-## it says the card can afford the bounds, the card really can, with the ceiling's own slack to spare.
-##
-## **IT IS DERIVED FROM THE SCENE'S OWN AUTHORED WIDTHS, WHICH IS WHY IT CAN BE EXACT.** It was `561.0`
-## for a long time, and that number measured a surface that no longer exists: the top-bar KNOWLEDGE
-## STRIP's first row (`⚒ Your people know:` plus two in-progress tracks with meters and percents), the
-## widest line the retired readouts could produce. `TurnBlock`, `TopBar` and all eight of their Labels
-## are gone from `HudLayer.tscn` (issue #450), so nothing in the client renders that line, and 561
-## carried ~209px of headroom that measured nothing at all.
-##
-## **What the column IS now is the RIGHT DOCK alone, and it stacks in exactly three terms:**
-##
-## | term | what it is |
-## |---|---|
-## | `RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH` | the width the dock's authored minimum gives a card in `RightStack` |
-## | `RIGHT_DOCK_SCROLLBAR_SPAN` | `RightScroll`'s vertical scrollbar, which its own minimum width includes while the stack overflows |
-## | `RIGHT_DOCK_MARGIN_SPAN` | `RightDock`'s authored horizontal margins, `margin_left` 8 + `margin_right` 16 |
-##
-## `PanelDock._configure_scroll` disables HORIZONTAL scrolling on `RightScroll` and zeroes the stack's
-## horizontal minimum, so the scroll's minimum width is its widest visible CARD's minimum plus its
-## scrollbar, and the region is that plus its margins. The first and third terms are also exactly the
-## `344` authored on `RightDock.custom_minimum_size.x` — i.e. the reservation is this derivation
-## MINUS the scrollbar, which is the whole of the gap between `right_column_width()` and this.
-##
-## **THE COLUMN IS CONTENT-DERIVED ABOVE THAT FLOOR, AND THE SWEEP SAYS WHERE THE CONTENT STOPS.**
-## `lateral_column_widths().y` read **344** in every one of `band_panel_preview`'s 84 states and every
-## one of `ui_preview`'s 274, at every viewport those harnesses stage (1280→2560 logical) and at
-## `ui_scale` 1.0 and 1.35 alike — the scrollbar is absent until the stack overflows. Staged at the
-## widest content the dock can hold (the Victory card beside a Terrain Types legend long enough to
-## reach that card's own height cap) it reads **352**, which is this derivation exactly.
-##
-## **THAT LEGEND CARD AND THE TELLING CARD HAVE SINCE LEFT THE DOCK**, and the derivation is
-## unaffected: a card leaving can only lower the widest-visible-card term. The Telling's 320 minimum
-## was the binding one; what holds it now is `RightDock.custom_minimum_size.x` less its margins, which
-## every card there fills. A dock with no card showing is hidden and takes no width at all, and this
-## ceiling stays a constant so that no rule reading it depends on what is showing.
-##
-## **A HARNESS SWEEP BOUNDS THE FIXTURES, NOT THE SNAPSHOT — so the content paths were probed
-## individually, and all but one are structurally bounded.** A legend row's label is a plain `Label`
-## whose minimum IS its text width, which looks like an unbounded path and is not: `LegendScroll`
-## leaves horizontal scrolling on `AUTO`, so a row's width never reaches the card. The Victory card's
-## `RichTextLabel` sets no `fit_content`, so its minimum ignores its text. Probed with pathological
-## content — 11 rows of 75-character terrain names, and a 120-character unbroken victory string — the
-## column did not move off 352.
-##
-## **THE ONE PATH THAT COULD EXCEED IT WAS A CARD TITLE, AND IT IS NOW BOUNDED AT THE CARD.**
-## `PanelCard._header` was a `RichTextLabel` with `fit_content = true` and `AUTOWRAP_OFF`, which
-## reports its full unwrapped text width as a minimum on BOTH axes with no per-axis switch — so a
-## title was a hard minimum on its card and widened the whole column. Probed against the widest
-## staging: a 58-character legend title took the column to **489**, i.e. 137px past this ceiling, and
-## a margin cannot bound a string (an unexplained pad is exactly what 561 became). The header is a
-## `Label` now, with `clip_text` and `OVERRUN_TRIM_ELLIPSIS`, so it reports a ~zero width minimum and
-## trims instead; the same probe reads **352** after. **Nothing the player can see was traded for
-## that**: every title the client can actually author was swept through the real card — the legend's
-## `Terrain Types` / `Terrain Tags` / `Provinces` / `No Overlay` plus all thirteen overlay-channel
-## labels the native decoder ships, the longest being `Forage (Human Food Capacity)` — and the widest
-## leaves the legend card at **253**, 67px BELOW 320, so the ellipsis never
-## engages on a real title and the title term contributes nothing to this derivation at all.
-##
-## **THE DANGEROUS DIRECTION IS DOWN.** Too high only makes `affords_wide_shell_with_bounds`
-## conservative — it refuses the wide shell in windows where the card would have fitted, costing layout
-## quality. Too low means a column that renders wider than the bound gets DRAWN THROUGH by the card.
-## So when a right-dock card is authored wider than 320, the fix is to raise
-## `RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH`, not to pad this. (A long TITLE is no longer one of the ways
-## that happens — see above — so the only thing that can move this number is an authored minimum.)
-##
-## **NOTHING CHARGES IT TODAY, so the retune moved no behaviour.** Its one consumer is
-## `Main.band_dock_overlays_hud`, which reaches `affords_wide_shell_with_bounds` only on a **BOTTOM**
-## dock (a top dock answers `true` before that line, every other edge `false`) — and
-## `BandCityPanel._trailing_bound_for` charges a bottom dock NO trailing bound, so the number is passed
-## in and discarded. The fork is `wide_shell_min_width() + rail span + the LEADING ceiling` and does not
-## contain this term at all.
-##
-## **The guard that can see an overrun does not depend on the value**:
-## `band_panel_preview._assert_ceilings_cover_the_widest_right_column` stages the dock at its widest and
-## asserts the ceiling still covers what the column occupies, so a card that outgrew it fails the run
-## rather than silently re-opening the band the day something charges this again. It reads `352 / 352`
-## now, where against 561 it passed with 209px of slack and tested nothing.
-const RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH := 320.0
-const RIGHT_DOCK_SCROLLBAR_SPAN := 8.0
-const RIGHT_DOCK_MARGIN_SPAN := 24.0
-const RIGHT_COLUMN_CEILING := RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH \
-    + RIGHT_DOCK_SCROLLBAR_SPAN + RIGHT_DOCK_MARGIN_SPAN
-
-## The `maxf` cannot bind while the derivation above holds — the constant is the reservation PLUS the
-## scrollbar, so it is the larger of the two by construction. It stays as the floor guard for the case
-## that breaks that: a scene edit that raises `RightDock.custom_minimum_size.x` without raising
-## `RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH` with it, where a ceiling under its own reservation would be the
-## dangerous direction.
-func right_column_ceiling() -> float:
-    return maxf(right_column_width(), RIGHT_COLUMN_CEILING)
-
-## …and the leading column's ceiling, which needs no constant of its own: the left dock's cards are
-## authored to its own `custom_minimum_size.x` and measure exactly that live, so the reservation IS the
-## ceiling there. It exists as a named pair with `right_column_ceiling` so the rule reads one concept
-## on both ends, and so a left column that ever outgrows its minimum has an obvious home rather than a
-## call site to rewrite.
-func left_column_ceiling() -> float:
-    return left_column_width()
-
-## The room the two HUD side columns actually occupy, as `(leading, trailing)` — what a panel sharing
-## the HUD's strip must keep clear of (issue #377, `Main._update_band_panel_lateral_bounds`).
-##
-## **It takes the LIVE rect where that exceeds the authored minimum, unlike `left_column_width` /
-## `right_column_width` above, and the difference is deliberate.** Those two bound the EVENT DOCK's edge,
-## which must not move every turn — so they are authored, and a column that draws wider than its minimum
-## merely overlaps a little. This bound decides whether a CARD is drawn THROUGH a column, where being a
-## little wrong is not cosmetic.
-##
-## **A RULE MUST NOT REASON FORWARD FROM THIS.** It is a measurement of the moment, so it disagrees
-## with `right_column_width` whenever a live line exceeds its reservation — and a decision that reads
-## one while the card is placed against the other is wrong across a whole band of window widths (see
-## `right_column_ceiling`, which exists for exactly that caller and bounds this from above).
-##
-## **The case that made it live is gone, and the rule is not.** It was the top-bar readouts: measured at
-## 1920 they rendered 419px against a 344px authored minimum, because `Units: 0 | Logistics: 0.00 |
-## Sentiment: 0.00` is simply longer than the minimum allows for, so an authored bound put the card
-## straight through them. That block is retired (issue #450) and the surviving regions are the two
-## DOCKS, whose stacks have their horizontal minimum zeroed by `PanelDock` — so today the live read
-## rarely exceeds the authored one. Keep it live anyway: a card is what this bounds, a dock card that
-## outgrows its column is the same failure one surface along, and the band card re-lays-out per
-## snapshot regardless so tracking the live width costs it nothing.
-func lateral_column_widths() -> Vector2:
-    var lead: float = left_column_width()
-    var trail: float = right_column_width()
-    if right_dock_region != null and right_dock_region.visible:
-        trail = maxf(trail, right_dock_region.get_global_rect().size.x)
-    return Vector2(lead, trail)
-
-## **HOW FAR DOWN THE WINDOW THE LEFT COLUMN ACTUALLY *DRAWS*** — the bottom edge of its painted cards,
-## in global coordinates. `NOTHING_PAINTED` where the column is empty.
-##
-## ⛔ **NEVER `left_dock_region`, WHOSE RECT SPANS THE WHOLE ROW WHETHER OR NOT ANYTHING IS PAINTED IN
-## IT**, and that distinction is a defect this client has already had once, one column over:
-## `348e5c09` bounded the chrome rail against the right column's reserved REGION rather than against its
-## drawn content and left a visible band of dead map beside it.
-## `lateral_column_widths` above answers *how WIDE is the column*, which the region is the honest source
-## for; this answers *is the column THERE, at this height*, which it is not — measured on a 1920x1080
-## bottom dock, the region runs 0→1080 while the one card in it (`TilePanel`, the only card
-## `left_dock.add` ever registers) stops at **224**, with the strip's top edge at 662. Charging a
-## 360px column at the row's height on that evidence reserves clearance against nothing.
-##
-## **CLIPPED TO `LeftScroll`, because a card taller than the box hangs out of the bottom of it** and
-## what the player sees is the clip. That is `band_panel_preview._right_dock_content_reach`'s rule for
-## the other column, and the two must answer the same kind of question or the pair of bounds means two
-## different things.
-##
-## **IT IS A LIVE READ, AND THE COLUMN IS ALLOWED TO GROW INTO THE STRIP** — the left column keeps its
-## full height on a bottom dock by design (`set_right_column_bottom_clearance`: only the RIGHT column
-## yields, because a bottom inset on `LayoutRoot` would shorten both and that is the clipping the
-## conditional inset exists to fix). So this is not a worst case to be assumed away; it is the question
-## asked per push, and a tile card that really does descend into the strip charges the bound again.
-func left_column_content_reach() -> float:
-    if left_stack == null or left_dock_scroll == null:
-        return NOTHING_PAINTED
-    var clip := left_dock_scroll.get_global_rect()
-    var bottom := NOTHING_PAINTED
-    for child in left_stack.get_children():
-        var card := child as Control
-        if card == null or not card.visible:
-            continue
-        var drawn := card.get_global_rect().intersection(clip)
-        if drawn.size.x <= 0.0 or drawn.size.y <= 0.0:
-            continue
-        bottom = maxf(bottom, drawn.end.y)
-    return bottom
-
-## What `left_column_content_reach` answers for a column with nothing painted in it. `-INF` rather than
-## `0`: a global y of 0 is the TOP of the window, which every strip is below, so a zero sentinel would
-## read as *the column reaches everywhere* — the wrong direction for a bound.
-const NOTHING_PAINTED := -INF
 
 ## A CLIENT-SIDE note — today only the turn orb's unanswered fork. It used to land in the left-dock
 ## command feed; it is a System-channel event on the event dock now, which is `Main`'s panel, so the

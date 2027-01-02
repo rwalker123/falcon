@@ -25,7 +25,7 @@ const STRIP_LAYER := 120
 const STRIP_MARGIN := 12.0
 ## Symbols per strip row.
 const STRIP_ROW_LEN := 22
-const HIGHLIGHT_ROW := "⚠ ★ ⚑ ⚒ ⚔ ⚱ " + MapView.EXPEDITION_STATION_GLYPH + " " + BandCityPanel.DEFAULT_STAGE_GLYPH
+const HIGHLIGHT_ROW := "⚠ ★ ⚑ ⚒ ⚔ ⚱ " + MapView.EXPEDITION_STATION_GLYPH + " " + "⛺" + SymbolFonts.TEXT_PRESENTATION
 
 var h
 

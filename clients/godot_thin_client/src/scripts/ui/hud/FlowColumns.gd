@@ -53,9 +53,6 @@ var column_separation: float = 0.0:
 static func keep_with_next(block: Control) -> void:
 	block.set_meta(KEEP_META, true)
 
-## Mark `block` flush under its predecessor.
-static func tight_with_previous(block: Control) -> void:
-	block.set_meta(TIGHT_META, true)
 
 func _gap_before(block: Control) -> float:
 	return 0.0 if bool(block.get_meta(TIGHT_META, false)) else block_separation

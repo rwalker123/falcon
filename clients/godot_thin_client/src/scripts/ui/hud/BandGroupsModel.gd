@@ -18,7 +18,8 @@ static func groups(kinds: Array, pinned: String) -> Array[Dictionary]:
 		var short := bool(kind[WorkOverlayModel.KIND_HAS_WANTED]) and wanted > count
 		var figure := String(kind.get(WorkOverlayModel.KIND_HANDS_TEXT, ""))
 		if figure == "":
-			figure = V.SHORT_OF % [count, wanted] if short else HudArmyVocab.grouped(count)
+			# The hands at it; that it is short is the red, and how short is said by the list.
+			figure = HudArmyVocab.grouped(count)
 		var jobs: Array = kind.get(WorkOverlayModel.KIND_JOBS, [])
 		var idle := id == HudWorkTrailsVocab.KIND_IDLE
 		# Nobody idle is not drawn.

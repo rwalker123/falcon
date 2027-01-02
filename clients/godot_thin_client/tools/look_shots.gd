@@ -14,9 +14,6 @@ const FAIL_FORMAT := "%s: FAIL — %s"
 const OUT_ARG := "--out="
 const ONLY_ARG := "--only="
 const SIZE_ARG := "--size="
-const DOCK_ARG := "--dock="
-## The band panel's docks a run can ask for; with none it stays where a new player finds it.
-const DOCKS := {"left": SIDE_LEFT, "top": SIDE_TOP, "right": SIDE_RIGHT, "bottom": SIDE_BOTTOM}
 
 const DOCK_PREFS_FILE := "dock.cfg"
 const HUD_PREFS_FILE := "hud.cfg"
@@ -88,6 +85,10 @@ const STORE_BRANCHES: Array[String] = ["goods_stores", "food_stores"]
 ## The buildings panel, on the hex with a store: what stands there, and what may be built.
 const BUILDINGS := "buildings"
 const BUILD := "build"
+## The work list: each page of a band, the people's and a city's pages, and the map's left edge dragged clear.
+const LIST := "list"
+## Further than any map is wide, so the drag ends at the map's own stop.
+const DRAG_FAR := 100000.0
 const ROAD_JOB := "job_road"
 const ROAD_JOB_BIG := "job_road_big"
 const RAISED_ROAD := "raised_road"
@@ -116,6 +117,7 @@ const KINDS: Array[String] = [
 	ROAD_JOB, ROAD_JOB_BIG, BUILDINGS, BUILD,
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY, "about_army",
+	LIST,
 ]
 ## The danger set: states a new game does not hold. Each picture is the live map with canned facts fed to
 ## the panel over the selection named here.
@@ -146,7 +148,6 @@ var _hunted := {}
 var _out: String = ""
 var _only: String = ""
 var _sizes: Array[Vector2i] = SIZES
-var _dock: String = ""
 var _failures: int = 0
 @onready var _watchdog: Node = $Watchdog
 
@@ -155,8 +156,6 @@ func _ready() -> void:
 	_read_arguments()
 	if _out == "" or not DirAccess.dir_exists_absolute(_out):
 		_fail("pass -- %s<existing folder>" % OUT_ARG)
-	elif _dock != "" and not DOCKS.has(_dock):
-		_fail("unknown dock '%s'; one of %s" % [_dock, ", ".join(DOCKS.keys())])
 	elif _only != "" and not KINDS.has(_only):
 		_fail("unknown kind '%s'; one of %s" % [_only, ", ".join(KINDS)])
 	else:
@@ -180,8 +179,6 @@ func _read_arguments() -> void:
 			_out = arg.trim_prefix(OUT_ARG)
 		elif arg.begins_with(ONLY_ARG):
 			_only = arg.trim_prefix(ONLY_ARG)
-		elif arg.begins_with(DOCK_ARG):
-			_dock = arg.trim_prefix(DOCK_ARG)
 		elif arg.begins_with(SIZE_ARG):
 			var parts := arg.trim_prefix(SIZE_ARG).split("x")
 			if parts.size() == 2 and int(parts[0]) > 0 and int(parts[1]) > 0:
@@ -232,9 +229,6 @@ func _run() -> void:
 		_watchdog.call("note_progress")
 		await get_tree().process_frame
 	await _settle()
-	if _dock != "":
-		(_main.get("band_city_panel") as BandCityPanel).set_dock(DOCKS[_dock])
-		await _settle()
 	_map = _main.get("map_view")
 	var found := _find_selections()
 	# Every size's "nothing selected" comes first: once a hex is held there is no click that lets it go.
@@ -247,8 +241,12 @@ func _run() -> void:
 		_resize(pixels)
 		await _settle()
 		for kind in KINDS:
-			if kind != NOTHING and _wanted(kind) and found.has(kind):
+			if kind != NOTHING and kind != LIST and _wanted(kind) and found.has(kind):
 				await _shoot(kind, found[kind], pixels)
+		if _wanted(LIST) and found.has("own_band"):
+			await _shoot_list(found["own_band"], pixels)
+	if _wanted(LIST) and found.has("own_band"):
+		await _time_list(found["own_band"])
 	var missing: Array[String] = []
 	for kind in KINDS:
 		if not found.has(kind):
@@ -264,7 +262,7 @@ func _wanted(kind: String) -> bool:
 
 ## The first hex of each kind, row by row.
 func _find_selections() -> Dictionary:
-	var found := {NOTHING: NONE}
+	var found := {NOTHING: NONE, LIST: NONE}
 	var snapshot: Dictionary = (_main.get("snapshot_loader") as Object).get("last_stream_snapshot")
 	var farmed := _worked_tiles(snapshot, HudBandLaborState.LABOR_KIND_FORAGE)
 	var dug := _worked_tiles(snapshot, HudConst.LABOR_KIND_EXTRACT)
@@ -560,6 +558,88 @@ func _mean_frame_msec() -> float:
 		RenderingServer.force_sync()
 		total += Time.get_ticks_usec() - from
 	return float(total) / TIMED_FRAMES / USEC_PER_MSEC
+
+
+func _list_picture(name: String, pixels: Vector2i) -> void:
+	_clear_the_screen()
+	await get_tree().create_timer(PANE_FADE_WAIT).timeout
+	await _settle()
+	_save(_out.path_join("%dx%d_list_%s.png" % [pixels.x, pixels.y, name]), NONE)
+
+
+func _shoot_list(tile: Vector2i, pixels: Vector2i) -> void:
+	var hud: HudLayer = _main.get("hud")
+	var panel := _main.get("band_city_panel") as BandCityPanel
+	_select(tile, "unit", "own_band")
+	await _settle()
+	var pages: Array[StringName] = []
+	for child in panel._names.get_children():
+		pages.append(StringName(String(child.name).trim_prefix("Tab_").to_lower()))
+	for zone: StringName in pages:
+		panel.set_active_tab(zone)
+		await _settle()
+		await _list_picture("band_%s" % zone, pixels)
+	panel.set_active_tab(BandCityPanel.ZONE_BAND)
+	var controller := hud.get("_bandpanel") as BandPanelController
+	controller.render_faction()
+	await _settle()
+	await _list_picture("faction", pixels)
+	var labor := hud.get("_band_labor") as HudBandLaborState
+	var city := HudTribeVocab.NO_CITY
+	var tribe := HudTribeVocab.NO_TRIBE
+	for band: Dictionary in labor.player_bands():
+		city = maxi(city, int(band.get("city_id", HudTribeVocab.NO_CITY)))
+		tribe = maxi(tribe, int(band.get("tribe_id", HudTribeVocab.NO_TRIBE)))
+	if city != HudTribeVocab.NO_CITY:
+		controller.render_city(city)
+		await _settle()
+		await _list_picture("city", pixels)
+	else:
+		print("%s: no city on this map" % TAG)
+	if tribe != HudTribeVocab.NO_TRIBE:
+		controller.render_tribe(tribe)
+		await _settle()
+		await _list_picture("tribe", pixels)
+	_select(tile, "unit", "own_band")
+	await _settle()
+	panel.set_active_tab(BandCityPanel.ZONE_WORK)
+	(hud.get("_jobs") as JobController).open_about()
+	await _settle()
+	await _list_picture("big_over_list", pixels)
+	hud.close_job()
+	await _settle()
+	# The left column's hex, dragged out from under the list.
+	var row := tile.y
+	_map.call("_apply_pan", Vector2(DRAG_FAR, 0.0))
+	await _settle()
+	_click(Vector2i(0, row))
+	await _settle()
+	await _list_picture("left_edge", pixels)
+	hud.close_detail_card()
+	await _settle()
+
+
+## A drawn frame with the list over the map, its glass blurring and tinted only.
+func _time_list(tile: Vector2i) -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var hud: HudLayer = _main.get("hud")
+	for pixels in TIMED_SIZES:
+		_resize(pixels)
+		await _settle()
+		_select(tile, "unit", "own_band")
+		await _settle()
+		_clear_the_screen()
+		await _settle()
+		var blurred := await _mean_frame_msec()
+		GlassLayer.blur_enabled = false
+		(hud.call("screen_layout") as ScreenLayoutController).apply_now()
+		await _settle()
+		var flat := await _mean_frame_msec()
+		GlassLayer.blur_enabled = true
+		(hud.call("screen_layout") as ScreenLayoutController).apply_now()
+		await _settle()
+		print("%s: frame time %dx%d with the list: blurred %.2f ms, tinted only %.2f ms (mean of %d)"
+			% [TAG, pixels.x, pixels.y, blurred, flat, TIMED_FRAMES])
 
 
 ## The Telling's parchment and any stage screen waiting on the player would cover the subject.

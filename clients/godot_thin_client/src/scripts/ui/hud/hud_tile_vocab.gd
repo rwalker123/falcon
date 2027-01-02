@@ -78,10 +78,6 @@ const RUNG_MARKS := {
 static func rung_mark(entry: Dictionary) -> String:
 	return String(RUNG_MARKS.get(HudDepositVocab.catalog_rung_key(entry), ""))
 
-## The mark of a branch's BUILT rung -- the first rung above the root that declares a verb. `""` for none.
-static func branch_mark(ladder: Array[Dictionary], branch: String) -> String:
-	return rung_mark(first_buildable(ladder, branch))
-
 # ---- THE TILE'S STATE OF A BRANCH ------------------------------------------------------------------
 
 ## A `tile_improvements` row normalised to the shape the shared deposit readers take: `rung` is the

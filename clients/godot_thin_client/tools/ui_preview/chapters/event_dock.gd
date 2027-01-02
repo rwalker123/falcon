@@ -1922,26 +1922,21 @@ func _placement_states(event_dock: EventDockPanel, layout: ScreenLayoutControlle
 	event_dock.set_suppressed(false)
 	await h._settle()
 
-	# A docked panel moves them with the room: beside it on the left, under it on top.
-	for edge in [SIDE_LEFT, SIDE_TOP]:
-		var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
-		h.add_child(panel)
-		await h.get_tree().process_frame
-		panel.set_dock(edge)
-		var reserved: float = panel.current_reservation_size()
-		var side := "left" if edge == SIDE_LEFT else "top"
-		# A top band dock is drawn through by the HUD; the layout is still told its true size.
-		h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, reserved, edge == SIDE_TOP)
-		await h._settle()
-		await h._save("event_dock_beside_panel_%s" % side)
-		h._assert_hud("a panel docked %s moves the events clear of it (%s past %.0f)"
-				% [side, str(event_dock._root.position), reserved],
-			_events_left_top(event_dock, layout)
-				and not event_dock._root.get_global_rect().intersects(panel._root.get_global_rect()))
-		h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, 0.0, false)
-		panel.queue_free()
-		await h.get_tree().process_frame
-		await h._settle()
+	# The list over the map moves them with the room: they stand beside it.
+	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
+	h.add_child(panel)
+	await h.get_tree().process_frame
+	panel.bind_layout(layout)
+	await h._settle()
+	await h._save("event_dock_beside_list")
+	h._assert_hud("the list moves the events clear of it (%s past %.0f)"
+			% [str(event_dock._root.position), panel.card_rect().end.x],
+		_events_left_top(event_dock, layout)
+			and not event_dock._root.get_global_rect().intersects(panel.card_rect()))
+	panel.bind_layout(null)
+	panel.queue_free()
+	await h.get_tree().process_frame
+	await h._settle()
 	h._assert_hud("…and they return to the corner once it has gone", _events_left_top(event_dock, layout))
 
 ## ---- WHAT TAKES THE MOUSE ----------------------------------------------------------------------

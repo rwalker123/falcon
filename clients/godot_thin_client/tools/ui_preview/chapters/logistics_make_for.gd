@@ -93,7 +93,6 @@ func _stores_states() -> void:
 	var panel: BandCityPanel = h._hud._bandpanel._panel
 	var bandpanel = h._hud._bandpanel
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
-	panel.set_dock(SIDE_LEFT)
 	bandpanel.render_band(orrin)
 	panel.set_active_tab(BandCityPanel.ZONE_STORES)
 	await h._settle()
@@ -113,15 +112,11 @@ func _stores_states() -> void:
 		hide != null and hide.tooltip_text.ends_with("6 more needed to finish what is lined up."))
 	h._assert_hud("make-for: nothing else on the row moves (status of an untouched row)",
 		HudStoresVocab.status_with_making(orrin["store_rows"][0]) == HudStoresVocab.status_text(orrin["store_rows"][0]))
-	panel.set_dock(SIDE_BOTTOM)
 	bandpanel.render_band(orrin)
 	await h._settle()
 	await h._settle()
-	if panel._wide_scroll != null:
-		panel._wide_scroll.scroll_horizontal = 100000
 	await h._settle()
 	await h._save("make_for_stores_bottom")
-	panel.set_dock(SIDE_LEFT)
 
 # ---- the bench ---------------------------------------------------------------------------------------
 

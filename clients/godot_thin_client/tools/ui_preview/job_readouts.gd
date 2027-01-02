@@ -478,7 +478,7 @@ static func gate_line(view: BigView) -> String:
 
 static func kit_short_ink(view: BigView) -> Color:
 	var section := view.section(J.S_KIT)
-	var line := null if section == null else section.find_child("Short", true, false) as Label
+	var line := null if section == null else section.find_child("Short", true, false) as Control
 	return Color.TRANSPARENT if line == null else line.get_theme_color("font_color")
 
 static func limit_line(view: BigView) -> String:
@@ -500,8 +500,8 @@ static func note_ink(view: BigView, text: String) -> Color:
 ## The Kit section's short line (what goes without), `""` where nothing does.
 static func kit_short(view: BigView) -> String:
 	var section := view.section(J.S_KIT)
-	var line := null if section == null else section.find_child("Short", true, false) as Label
-	return "" if line == null or not line.visible else line.text
+	var line := null if section == null else section.find_child("Short", true, false) as Control
+	return "" if line == null or not line.visible else String(line.get("text"))
 
 ## The floor chart, `null` where the job draws none.
 static func chart(view: BigView) -> JobFloorChart:

@@ -21,11 +21,18 @@ var h
 var _advances := 0
 var _answers := 0
 
+## The list this chapter stood up, where the walk left none.
+var _own_panel: BandCityPanel = null
+
 func run(harness) -> void:
 	h = harness
 	_assert_event_phrases()
 	await _fork_waits()
 	await _story()
+	if _own_panel != null:
+		h._hud.set_band_city_panel(null)
+		_own_panel.queue_free()
+		await h._settle()
 
 func _assert_event_phrases() -> void:
 	var round_text := EventDockPanel.detail_phrase(ROUND_DETAIL, HudEventVocab.KIND_BATTLE_ROUND)
@@ -1325,6 +1332,7 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	await h._save("camp_troop_status")
 	h._hud.order_of_battle().close()
 	h._assert_hud("occupied: the map flags the camp", story.map_story()["occupied"].size() == 1)
+	_show_band_page()
 	h._hud._bandpanel.render_band(camp)
 	await h._settle()
 	var banner = h._hud._bandpanel.find_child("OccupiedBanner", true, false) if h._hud._bandpanel.has_method("find_child") \
@@ -1333,6 +1341,16 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	await h._save("camp_occupied_band")
 	await _wounds(story, camp)
 	await _recon_sighted(story, band_id)
+
+## Only the page turned to is in the tree, so the band page is the one asked for.
+func _show_band_page() -> void:
+	var panel: BandCityPanel = h._hud._bandpanel._panel
+	if panel == null:
+		panel = h.BAND_CITY_PANEL_SCENE.instantiate()
+		h.add_child(panel)
+		h._hud.set_band_city_panel(panel)
+		_own_panel = panel
+	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 
 func get_banner() -> Node:
 	return h._hud.get_tree().root.find_child("OccupiedBanner", true, false)
@@ -1344,6 +1362,7 @@ func _wounds(story: CampStoryController, camp: Dictionary) -> void:
 	hurt["wounded"] = StoryFx.WOUNDED
 	hurt["unfit_to_fight"] = StoryFx.UNFIT
 	hurt["unable_to_work"] = StoryFx.UNABLE
+	_show_band_page()
 	h._hud._bandpanel.render_band(hurt)
 	await h._settle()
 	var row := h._hud.get_tree().root.find_child(HudWorkVocab.WOUNDS_ROW_NODE, true, false) as Label

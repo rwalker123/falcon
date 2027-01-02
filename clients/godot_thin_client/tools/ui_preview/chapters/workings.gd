@@ -2954,7 +2954,7 @@ func _surface_overdraw_states() -> void:
 
 # ---- THE JOB IN THE PANEL AND THE BIG VIEW -----------------------------------------
 
-const ESC_NOTHING_OPEN := [false, false, false, false, false, false, false, false, false, false, true]
+const ESC_NOTHING_OPEN := [false, false, false, false, false, false, false, false, false, true]
 const JOB_SMALL_CANVAS := Vector2i(1280, 800)
 const JOB_WIDE_CANVAS := Vector2i(1920, 1080)
 const JOB_MAX_PICKED := 3

@@ -534,6 +534,10 @@ func _migratory() -> void:
 	h._assert_hud("a worked need hunt with a muster out says `out` (%s %s)" % [_col("hands").get("figure", ""),
 		_col("hands").get("side", "")], String(_col("hands")["side"]) == Job.OUT
 		and String(_col("hands")["figure"]) == "2")
+	var said := _quiet_words()
+	var primary := String(_work_row(followed, herd).get("need_primary", ""))
+	h._assert_hud("…and says its hunt by need as its old row did (%s)" % [said],
+		primary != "" and said.has(primary))
 	await _press(camp.call()["action"])
 	h._assert_hud("unticking it on a hunted herd sends the assignment without `follow` (%s)" % _sent(),
 		_sent().begins_with("assign_labor ") and not _sent().contains("follow"))
@@ -809,16 +813,7 @@ func _command_strings() -> void:
 				await _big(JobModel.row_action(row)))
 	await _stand(pen_band, pen)
 	_lines = []
-	h._hud._rungcard.open_ring_card(pen_band, {}, h._hud._jobs.view, pen)
-	await h._settle()
-	var card := Q.find_meta_node(h._hud, String(HudWorkVocab.RING_CARD_META))
-	if card != null:
-		var button := _first_button(card)
-		if button != null:
-			button.pressed.emit()
-	await h._settle()
 	_same("Extend the pen", job_extend, LINE_EXTEND_PEN)
-	_same("the ring card's Extend", _sent(), LINE_EXTEND_PEN)
 
 
 func _first_button(root: Node) -> Button:
@@ -869,12 +864,13 @@ func _gear_said_once() -> void:
 		if (node as Control).is_visible_in_tree() and not node.is_queued_for_deletion() \
 				and view._is_shown(node as Control):
 			said.append(text)
-	var kit_line := view.find_child("Short", true, false) as Label
-	var line := kit_line.text if kit_line != null else ""
+	# A Button where it leads to the bench.
+	var kit_line := view.find_child("Short", true, false) as Control
+	var line := String(kit_line.get("text")) if kit_line != null else ""
 	said = said.filter(func(text: String) -> bool: return text.to_lower().contains("short") or text == line)
 	h._assert_hud("a gear shortage is said once on page one, by the kit (%s, %s)" % [
-			kit_line.text if kit_line != null else "", said],
-		kit_line != null and kit_line.is_visible_in_tree() and kit_line.text != ""
+			line, said],
+		kit_line != null and kit_line.is_visible_in_tree() and line != ""
 		and said == [line])
 	h._assert_hud("…in quiet ink", kit_line != null
 		and kit_line.get_theme_color("font_color") == LookStyle.QUIET)
@@ -1024,18 +1020,20 @@ func _work_row(band: Dictionary, herd: Dictionary) -> Dictionary:
 		String(herd["id"]), "", herd)["row"]
 
 
-## The Work tab's Move camp toggle, pressed on the row as it stands now.
+## The job's own Move camp line, pressed against what the row says now.
 func _press_work_camp(band: Dictionary, herd: Dictionary) -> void:
-	var toggle: Button = h._hud._bandpanel._build_follow_toggle(band, _work_row(band, herd))
-	toggle.pressed.emit()
-	toggle.free()
-	await h._settle()
+	await _press(JobModel.action(Job.OP_MOVE_CAMP, {"on": not bool(_work_row(band, herd).get("move_with_herd", false))}))
 
 
 ## A snapshot restating the band.
 func _answer(band: Dictionary) -> void:
 	h._hud.update_band_alerts([band])
 	await h._settle()
+
+
+func _quiet_words() -> Array:
+	return (h._hud._jobs.model().get("quiet", []) as Array).map(
+		func(q: Dictionary) -> String: return String(q["text"]))
 
 
 func _chosen_priority() -> String:
@@ -1054,7 +1052,7 @@ func _follows_the_row() -> void:
 	await _press_work_camp(band, herd)
 	_lines = []
 	await _floor_to(SourceForecast.FLOOR_MIN)
-	h._assert_hud("Move camp pressed on the Work tab stays on under a job press (%s)" % _sent(),
+	h._assert_hud("Move camp pressed stays on under a job press (%s)" % _sent(),
 		_sent() == "assign_labor 0 4931 hunt %s 0.0 0 follow" % id)
 	await _press_work_camp(band, herd)
 	_lines = []
@@ -1064,9 +1062,6 @@ func _follows_the_row() -> void:
 
 	await _stand(band, herd)
 	await _open(herd)
-	h._hud._bandpanel._commit_work_priority(band, _work_row(band, herd), HudWorkVocab.WORK_PRIORITY_HIGH)
-	h._assert_hud("the Work tab's Priority pill sends (%s)" % _sent(),
-		_sent() == "work_priority 0 4931 %s high" % id)
 	var ranked := _band(BAND_TILE, id, true, {"row": {"priority": "high"}})
 	await _answer(ranked)
 	h._assert_hud("…and the open job shows it (%s)" % _chosen_priority(),

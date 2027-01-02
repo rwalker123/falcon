@@ -72,6 +72,7 @@ func _ready() -> void:
 				for map_asked in [false, true]:
 					_check_layout(canvas, insets, state, map_asked)
 				_check_big(canvas, insets, state)
+				_check_list(canvas, insets, state)
 	print("%s: %s (%d checks)" % [TAG, "PASS" if _failures == 0 else "%d failure(s)" % _failures, _checks])
 	get_tree().quit(0 if _failures == 0 else 1)
 
@@ -125,6 +126,39 @@ func _check_big(canvas: Vector2, insets: Dictionary, state: Dictionary) -> void:
 		"%s: events or card are still placed" % at)
 	_expect(screen.encloses(clear) and clear.size.x >= MIN_CLEAR.x and clear.size.y >= MIN_CLEAR.y,
 		"%s: clear %s is under %s" % [at, clear, MIN_CLEAR])
+
+
+## The same states with the work list standing at the left: the list on the open room's left edge, everything
+## else beside its solid part, and a big view over it.
+func _check_list(canvas: Vector2, insets: Dictionary, state: Dictionary) -> void:
+	var small := ScreenLayout.is_small(canvas)
+	var events_height := EVENTS_SMALL if small else EVENTS_NORMAL
+	var at := "%s insets %s %s list" % [canvas, insets, state]
+	var screen := Rect2(Vector2.ZERO, canvas)
+	for big_open in [false, true]:
+		var layout := ScreenLayout.compose(canvas, insets, events_height, CORNER_NAV, CORNER_TURN, CORNER_GAP,
+			MAP_WORD_SIZE, false, state["open"], state["card"], state["columns"], 0.0, big_open, false, false,
+			0.0, true)
+		var list: Rect2 = layout[ScreenLayout.LIST]
+		var solid: Rect2 = layout[ScreenLayout.LIST_SOLID]
+		var words: Rect2 = layout[ScreenLayout.LIST_TEXT]
+		var room: Rect2 = layout[ScreenLayout.ROOM]
+		var left := float(insets.get(SIDE_LEFT, 0.0))
+		_expect(screen.encloses(list) and list.encloses(solid) and solid.encloses(words),
+			"%s: the list's parts %s, %s, %s do not nest" % [at, list, solid, words])
+		_expect(is_equal_approx(solid.position.x, left), "%s: the list %s is not at the left edge %.0f" % [at, solid, left])
+		if big_open:
+			var big: Rect2 = layout[ScreenLayout.BIG]
+			_expect(big.position.x <= solid.position.x and big.end.x >= solid.end.x,
+				"%s: big %s does not cover the list %s" % [at, big, solid])
+			continue
+		for key in [ScreenLayout.EVENTS, ScreenLayout.PANEL, ScreenLayout.SHEET, ScreenLayout.CLEAR]:
+			var rect: Rect2 = layout[key]
+			_expect(not rect.has_area() or rect.position.x >= solid.end.x - HALF_PIXEL,
+				"%s: %s %s stands under the list %s" % [at, key, rect, solid])
+		_expect(room.position.x >= solid.end.x - HALF_PIXEL, "%s: the room %s runs under the list" % [at, room])
+		var clear: Rect2 = layout[ScreenLayout.CLEAR]
+		_expect(clear.has_area() and screen.encloses(clear), "%s: no clear room beside the list (%s)" % [at, clear])
 
 
 func _check_layout(canvas: Vector2, insets: Dictionary, state: Dictionary, map_asked: bool) -> void:

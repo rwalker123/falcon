@@ -197,8 +197,12 @@ static func _quiet(gathered: Dictionary) -> Array:
 static func _verbs(f: Dictionary) -> Array:
 	if (f["keeper"] as Dictionary).is_empty() or bool(f["stop_sent"]):
 		return []
-	return [{"word": J.STOP_KEEPING, "tooltip": HudRouteVocab.ROAD_LADDER_ABANDON_TOOLTIP,
-		"action": JobModel.action(J.OP_STOP)}]
+	var out: Array = []
+	if bool(f["declared"]):
+		out.append({"word": J.STOP_BUILDING, "action": JobModel.action(J.OP_CANCEL)})
+	out.append({"word": J.STOP_KEEPING, "tooltip": HudRouteVocab.ROAD_LADDER_ABANDON_TOOLTIP,
+		"action": JobModel.action(J.OP_STOP)})
+	return out
 
 
 static func _sections(gathered: Dictionary) -> Array:

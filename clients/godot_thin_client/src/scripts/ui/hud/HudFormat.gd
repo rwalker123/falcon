@@ -123,17 +123,6 @@ const CHIEF_SOURCE_KEYS := ["leadership_from_builds", "leadership_from_splits",
 const CHIEF_SOURCE_LABELS := ["Cultivate, Farm, Tame or Corral", "Splits", "Following a herd", "Settlement stages",
     "Joined a tribe"]
 
-## THE FACTION PAGE's header identity (issue #450), beside the band header vocabulary above because
-## the two fill the SAME three header slots and must be read together. The panel's header takes a
-## stage id, a glyph, a name and a stage word; a faction has no settlement stage and no tile, so it
-## supplies an empty stage id (no bundled art resolves, `StageSprites.for_stage("")` answers null),
-## its own glyph, and its BAND COUNT where a band puts its stage word — the identity fact at that
-## scale. It supplies no position label, so the header's coordinate slot hides itself.
-## **The glyph is deliberately NOT `⚑`**, which is the scouting mission's on the parties rows, nor any
-## of the settlement stages' `⛺ 🛖 🏘️` — a faction page marked with a settlement stage would read as
-## one more band in the cycle, which is precisely the thing it is not.
-const FACTION_PAGE_GLYPH := "❖"
-
 ## "Your people", the voice the knowledge strip already speaks in (`⚒ Your people know:`) rather than
 ## a bare "Faction" — the panel names a thing the player commands, not a database row.
 const FACTION_PAGE_NAME := "Your people"

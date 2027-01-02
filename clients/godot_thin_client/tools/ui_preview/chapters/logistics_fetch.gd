@@ -26,7 +26,7 @@ const GEAR_GOODS := ["bow", "flint_knife", "sling", "digging_stick", "basket"]
 var h
 
 const NBSP := "\u00a0"
-## The workers the wire says a standing store wants (`upkeepWorkersNeeded`), so the page and the tribe row both read `N of 3 workers`.
+## The workers the wire says a standing store wants (`upkeepWorkersNeeded`), so the page and the tribe row both read `N of 3 hands`.
 const UPKEEP_WORKERS := 3
 ## The turns a kept storehouse lasts once nobody works it, and the weight of the bands' own goods under a tribe store's roof.
 const TURNS_IF_UNKEPT := 33
@@ -189,11 +189,7 @@ func run(harness) -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
 	h._hud.set_band_city_panel(panel)
-	panel.set_dock(SIDE_BOTTOM)
 	h._hud.update_ladder_rungs(_rungs())
 	h._hud.update_ladder_branches([
 		{"branch": FOOD_BRANCH, "area": "food", "source_kind": "tile", "label": "Food stores"},
@@ -502,6 +498,7 @@ func _tribe_rows() -> void:
 	_stage([band], [_full_store()])
 	h._hud._supply.refresh([band], 1)
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	_panel().set_active_tab(BandCityPanel.ZONE_BAND)
 	await h._settle()
 	var row_open := _find_all_meta(_panel(), "tribe_work_open")
 	h._assert_hud("the tribe page's shared works row for its store wears `Open`",
@@ -527,6 +524,7 @@ func _shared_work_row_click(band: Dictionary) -> void:
 	_stage([band], [_full_store()])
 	h._hud._supply.refresh([band], 1)
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	_panel().set_active_tab(BandCityPanel.ZONE_BAND)
 	await h._settle()
 	var focused: Array = []
 	var sheets: Array = []
@@ -553,7 +551,7 @@ func _shared_work_row_click(band: Dictionary) -> void:
 		focused == [Vector2i(HOUSE_X, HOUSE_Y)])
 	h._assert_hud("…and opens nothing: no tribe job, no store job (%s)" % [sheets],
 		sheets.is_empty() and not h._hud._jobs.is_open())
-	h._assert_hud("the row's hover says `Go to this tile.`", store_row.tooltip_text == "Go to this tile.")
+	h._assert_hud("the row's hover says `Go to this hex.`", store_row.tooltip_text == "Go to this hex.")
 	focused.clear()
 	# An open store job stays as it is when a row is pressed.
 	h._hud._drawercompose.open_tribe_tile_job(TRIBE_ID, HOUSE_X, HOUSE_Y, GOODS_BRANCH)
@@ -572,6 +570,7 @@ func _shared_work_row_click(band: Dictionary) -> void:
 	_stage([band], [_full_store()])
 	h._hud._supply.refresh([band], 1)
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	_panel().set_active_tab(BandCityPanel.ZONE_BAND)
 	await h._settle()
 	road_row = _find_all_meta(_panel(), "tribe_work_row")[0]
 	var road_edge := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(),
@@ -591,6 +590,7 @@ func _shared_work_row_click(band: Dictionary) -> void:
 	_stage([band], [_full_store()])
 	h._hud._supply.refresh([band], 1)
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	_panel().set_active_tab(BandCityPanel.ZONE_BAND)
 	await h._settle()
 	var dig_row: Control = _find_all_meta(_panel(), "tribe_work_row")[0]
 	var dig_edge := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(),
@@ -615,12 +615,14 @@ func _shared_work_row_click(band: Dictionary) -> void:
 	_stage([band], [_full_store()])
 	h._hud._supply.refresh([band], 1)
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	_panel().set_active_tab(BandCityPanel.ZONE_BAND)
 	await h._settle()
 	focused.clear()
 	band["tribe_works"] = both
 	_stage([band], [_full_store()])
 	h._hud._supply.refresh([band], 1)
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	_panel().set_active_tab(BandCityPanel.ZONE_BAND)
 	await h._settle()
 	store_row = _find_all_meta(_panel(), "tribe_work_row")[0]
 	for button in _find_all_meta(store_row, "tribe_work_open"):
@@ -629,14 +631,14 @@ func _shared_work_row_click(band: Dictionary) -> void:
 	h._assert_hud("`Open` on a store does only its own thing: its job, no tribe sheet signal (%s)" % [sheets],
 		sheets.is_empty() and h._hud._jobs.is_open())
 	await h._settle()
-	var words := RegEx.create_from_string("(\\d+) of (\\d+) workers")
+	var words := RegEx.create_from_string("(\\d+) of (\\d+) hands")
 	var row_match := words.search(_texts(store_row))
 	var hands := {}
 	for column: Dictionary in h._hud._jobs.model().get("columns", []):
 		if String(column["id"]) == "hands":
 			hands = column
-	h._assert_hud("the tribe's row says `2 of %d workers` and the job's Hands says the same (%s / %s)" % [UPKEEP_WORKERS, _texts(store_row), str(hands)],
-		row_match != null and row_match.get_string() == "2 of %d workers" % UPKEEP_WORKERS
+	h._assert_hud("the tribe's row says `2 of %d hands` and the job's Hands says the same (%s / %s)" % [UPKEEP_WORKERS, _texts(store_row), str(hands)],
+		row_match != null and row_match.get_string() == "2 of %d hands" % UPKEEP_WORKERS
 		and String(hands.get("figure", "")) == row_match.get_string(1)
 		and String(hands.get("side", "")) == "of %s it needs" % row_match.get_string(2))
 	h._hud._jobs.close()
@@ -738,8 +740,6 @@ func _offers() -> void:
 		"keep_raises": [], "text": CHIEF_TEXT, "trigger": "spoiling"}]
 	# The orb's popover needs the whole bottom-right corner: the band panel steps out of the frame for these two states.
 	_panel().visible = false
-	for edge in [SIDE_LEFT, SIDE_BOTTOM, SIDE_RIGHT, SIDE_TOP]:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, 0.0, false)
 	h._hud.update_band_alerts([band])
 	h._hud.turn_orb.open_popover()
 	for _wait in range(8):

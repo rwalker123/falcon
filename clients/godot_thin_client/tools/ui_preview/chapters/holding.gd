@@ -57,7 +57,6 @@ func run(harness) -> void:
 			child.queue_free()
 	await h.get_tree().process_frame
 	# A dock an earlier chapter stood up reserves no room here.
-	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, 0.0, false)
 	h._hud.turn_orb._close_popover()
 	for canvas: Vector2i in CANVASES:
 		h._canvas_size = canvas
@@ -81,7 +80,7 @@ func run(harness) -> void:
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._ensure_canvas()
 	await _turns_and_hovers()
-	await _under_a_dock()
+	await _beside_the_list()
 	h._hud._jobs.close()
 	h._hud.release_selection()
 	await h._settle()
@@ -690,9 +689,9 @@ func _every_way_in() -> void:
 	await h._settle()
 
 
-## With the band dock at either side of each window, page one stays inside the view and above the foot,
-## with a reason to show.
-func _under_a_dock() -> void:
+## With the list over the map at each window size, page one stays inside the view and above the foot, with
+## a reason to show.
+func _beside_the_list() -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
@@ -708,25 +707,19 @@ func _under_a_dock() -> void:
 	for canvas: Vector2i in CANVASES:
 		h._canvas_size = canvas
 		await h._ensure_canvas()
-		# A dock at the top or bottom leaves less than page one takes; #1236 removes the choice of edge.
-		for edge: int in [SIDE_LEFT, SIDE_RIGHT]:
-			panel.set_dock(edge)
-			h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, panel.current_reservation_size(), false)
-			_forget_answers()
-			_send(0)
-			await owner._stand(owner._band(owner.FAR_BAND_TILE, String(herd["id"]), false), herd)
-			await owner._open(herd)
-			_row_keeps("%d dock %d" % [canvas.x, edge])
-			h._hud._jobs.open_big()
-			await h._settle()
-			await h._settle()
-			await h._settle()
-			var label := "%d dock %d" % [canvas.x, edge]
-			h._assert_hud("%s: a far herd's job opens large" % label, h._hud._jobs.is_big_open())
-			_front_fits(label)
-			await h._save("holding_dock%d_%d_big" % [edge, canvas.x])
-			h._hud._jobs.close()
-			h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, 0.0, false)
+		_forget_answers()
+		_send(0)
+		await owner._stand(owner._band(owner.FAR_BAND_TILE, String(herd["id"]), false), herd)
+		await owner._open(herd)
+		h._hud._jobs.open_big()
+		await h._settle()
+		await h._settle()
+		await h._settle()
+		var label := "%d beside the list" % canvas.x
+		h._assert_hud("%s: a far herd's job opens large" % label, h._hud._jobs.is_big_open())
+		_front_fits(label)
+		await h._save("holding_list_%d_big" % canvas.x)
+		h._hud._jobs.close()
 	ForecastFx.staffing_preview_canned = {}
 	h._hud.set_band_city_panel(null)
 	panel.queue_free()

@@ -294,17 +294,6 @@ static func build_crew_number(workers: int) -> Label:
     value.set_meta(HudWorkVocab.CREW_NUMBER_META, workers)
     return value
 
-## **THE STATIC `Max N` CHIP** beside a row's Priority pill — a quiet label, not a control.
-static func build_max_chip(max_workers: int) -> Label:
-    var chip := Label.new()
-    chip.text = HudWorkVocab.MAX_CHIP_FORMAT % max_workers
-    chip.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    chip.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-    chip.tooltip_text = HudWorkVocab.MAX_CHIP_TOOLTIP
-    chip.mouse_filter = Control.MOUSE_FILTER_PASS
-    chip.set_meta(HudWorkVocab.MAX_CHIP_META, max_workers)
-    return chip
-
 ## The three keys a `metric` may carry. **Named**, because producer and reader are different scripts
 ## and a typo in a `get` here is a silent fallback to the shared width — which is precisely the
 ## overflow the metric exists to prevent, reappearing with nothing to show it.
@@ -606,49 +595,6 @@ static func clear_children(node: Node) -> void:
         node.remove_child(child)
         child.queue_free()
 
-## Meta that keeps a plain `VBoxContainer` whole as ONE flow block (`add_flow` would otherwise descend into it): a container
-## something else holds a reference to and anchors against (the Trade popover's column).
-const FLOW_ATOMIC_META := &"flow_atomic"
-
-## **MOVE A BUILT TREE INTO A ZONE COLUMN AS FLOW BLOCKS.** Descends through every plain `VBoxContainer` (a section, a rows
-## box - containers that only stack) and makes every other control a block of its own, so a list is rows in the flow and
-## never one block. The first block of each descended container keeps with the next (a head stays with its first row).
-## The emptied husks are freed. A stack that is not `_is_flow_stack` (it carries meta or `FLOW_ATOMIC_META`, or holds text of its own) is one block.
-static func add_flow(col: Control, root: Control) -> void:
-    var section := String(root.name)
-    for block in _flow_blocks(root):
-        # Which named section a block came from, so a reader (and the harness) can still tell one section's rows from the next.
-        if not section.is_empty() and not section.begins_with("@"):
-            block.set_meta(FLOW_SECTION_META, section)
-        col.add_child(block)
-
-const FLOW_SECTION_META := &"flow_section"
-
-## A plain `VBoxContainer` that only STACKS blocks: no meta (a row someone addresses carries one), no `FLOW_ATOMIC_META`, and
-## no text child of its own (a two-line row is a VBox of labels - splitting it would cut a row across two columns).
-static func _is_flow_stack(node: Control) -> bool:
-    if node.get_class() != "VBoxContainer" or node.has_meta(FLOW_ATOMIC_META) or not node.get_meta_list().is_empty():
-        return false
-    for child in node.get_children():
-        if child is Label or child is RichTextLabel:
-            return false
-    return true
-
-static func _flow_blocks(root: Control) -> Array[Control]:
-    var out: Array[Control] = []
-    if root.get_parent() != null:
-        root.get_parent().remove_child(root)
-    if not _is_flow_stack(root):
-        out.append(root)
-        return out
-    for child in root.get_children():
-        if child is Control and (child as Control).visible:
-            out.append_array(_flow_blocks(child as Control))
-    if out.size() > 1:
-        FlowColumns.keep_with_next(out[0])
-    root.queue_free()
-    return out
-
 ## **A LIST IS NEVER ONE BLOCK.** Move every child of `block` (a head and its rows) up into `col` as blocks of their own, so
 ## the Band/City dock's flow can carry a long list on into the next column. The first (the head) keeps with the next.
 static func flatten_into(col: Control, block: Control) -> void:
@@ -660,43 +606,6 @@ static func flatten_into(col: Control, block: Control) -> void:
             FlowColumns.keep_with_next(child as Control)
         first = false
     block.queue_free()
-
-## Meta on a box piece: which part of its box it draws, `BOX_PIECE_*`.
-const BOX_PIECE_META := &"box_piece"
-const BOX_PIECE_ONLY := "only"
-const BOX_PIECE_FIRST := "first"
-const BOX_PIECE_MIDDLE := "middle"
-const BOX_PIECE_LAST := "last"
-
-## **A BOX AS A RUN OF PIECES** (the bottom dock, where a box may run past a column's end). `blocks` are the box's content in
-## order. With `first_is_box` the first is already a `PanelContainer` (the band box, bar and all), which takes the first
-## piece's border; every other block is wrapped in a `PanelContainer` wearing the box's side borders, the last one its
-## bottom border. Pieces after the first sit tight against the one before (`FlowColumns.TIGHT_META`) so the borders read
-## unbroken inside a column, and the first keeps with the next so a box is never cut right after its head (only the first: a run of kept pieces would be one block taller than the strip).
-## `base` is the box's own stylebox. Returns the pieces, in order.
-static func box_pieces(blocks: Array[Control], base: StyleBoxFlat, first_is_box: bool = false) -> Array[Control]:
-    var out: Array[Control] = []
-    for i in range(blocks.size()):
-        var is_first := i == 0
-        var is_last := i == blocks.size() - 1
-        var kind := BOX_PIECE_ONLY if is_first and is_last else (BOX_PIECE_FIRST if is_first \
-            else (BOX_PIECE_LAST if is_last else BOX_PIECE_MIDDLE))
-        var style := HudStyle.piece_stylebox(base, is_first, is_last)
-        var piece: PanelContainer
-        if is_first and first_is_box:
-            piece = blocks[i] as PanelContainer
-        else:
-            piece = PanelContainer.new()
-            piece.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-            piece.add_child(blocks[i])
-        piece.add_theme_stylebox_override("panel", style)
-        piece.set_meta(BOX_PIECE_META, kind)
-        if is_first and not is_last:
-            FlowColumns.keep_with_next(piece)
-        if not is_first:
-            FlowColumns.tight_with_previous(piece)
-        out.append(piece)
-    return out
 
 ## A zone section head: an uppercase title on the left, a dim readout on the right, and an optional
 ## trailing `⋯` menu button. The one head vocabulary all three zones use.
@@ -1318,32 +1227,3 @@ static func build_improvement_deal(label: String, value: String, note: String = 
         line.add_child(note_label)
     block.add_child(line)
     return block
-
-## A 1px DASHED horizontal rule. Godot has no dashed border on any `StyleBox`, so it is drawn — via
-## the `draw` SIGNAL rather than a `Control` subclass, since this module is all-`static` and a
-## one-rule widget does not earn a script of its own.
-static func build_dashed_rule() -> Control:
-    var rule := Control.new()
-    rule.custom_minimum_size = Vector2(0.0, HudStyle.DASHED_RULE_HEIGHT)
-    rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    # **WITHOUT THIS THE RULE IS INVISIBLE.** A Control draws once on entering the tree, BEFORE its
-    # container has laid it out, so the first (and only) pass runs at `size.x == 0` and the dash loop
-    # never executes a single iteration — a rule that is silently absent rather than wrong.
-    rule.resized.connect(rule.queue_redraw)
-    # **THE THIN-LINE PRIMITIVE, NOT A WIDTH-1 ONE, AND THAT IS NOT A STYLE CHOICE.** `draw_line` with
-    # an explicit width builds a QUAD one unit tall — and this client renders through a `canvas_items`
-    # stretch at a fractional scale (~0.78), so that quad covers 0.78 of a device pixel and whether it
-    # rasterises at all is decided by where the rule happens to land. Measured: it vanished entirely,
-    # and it vanished just as completely painted in `SIGNAL` cyan, which is what ruled out "too faint"
-    # as the explanation. Godot's thin-line primitive (`width <= 0`, the default) is one DEVICE pixel
-    # whatever the scale, which is exactly what a hairline wants. A `draw_rect` of the same height
-    # fails the same way.
-    rule.draw.connect(func() -> void:
-        var y := rule.size.y * 0.5
-        var x := 0.0
-        while x < rule.size.x:
-            var dash := minf(HudStyle.DASHED_RULE_DASH, rule.size.x - x)
-            rule.draw_line(Vector2(x, y), Vector2(x + dash, y), HudStyle.LINE_SOFT)
-            x += HudStyle.DASHED_RULE_DASH + HudStyle.DASHED_RULE_GAP)
-    return rule

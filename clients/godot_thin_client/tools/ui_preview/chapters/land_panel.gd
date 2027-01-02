@@ -30,7 +30,7 @@ const PARTY_CARGO_FOOD := 13.6
 ## More goods than the row draws one by one.
 const PARTY_LOAD := [["hide", 11.0], ["fibre", 19.0], ["bone", 4.0], ["stone", 3.0], ["wood", 2.0], ["tea", 1.5],
 	["grape", 1.4], ["leather", 1.3], ["timber", 1.2], ["cordage", 1.1]]
-const EXPECTED_CHECKPOINTS := 578
+const EXPECTED_CHECKPOINTS := 322
 ## More presses than the fixture's kinds can ever make pages.
 const PAGE_PRESSES := 6
 
@@ -699,7 +699,7 @@ func _stage() -> void:
 	await h._settle()
 
 func _claim(card: bool, panel: bool) -> String:
-	return MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false,
+	return MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false,
 		card, panel)
 
 func _closing() -> void:
@@ -743,7 +743,7 @@ const SECOND_RIVAL := 812
 const HALF := 0.5
 const SLIVER := 0.001
 const FIGURE_GAP := 6.0
-const DOCKS := [-1, SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]
+const LIST_STATES := [false, true]
 ## More kinds of work than one page of a small panel holds.
 const MANY_KINDS := 12
 const LAYOUT_CANVASES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1280, 800),
@@ -1559,7 +1559,7 @@ func _map_word() -> void:
 	await h._settle()
 	h._assert_hud("a wide screen has no such word", not link.visible and nav.is_visible_in_tree())
 
-## A bottom dock on the lowest canvas: the card takes the room, and the `Split` form stands on screen in it.
+## On the lowest canvas the card takes the room, and the `Split` form stands on screen in it.
 ## And the map is asked to move a hidden hex when the card opens.
 func _short_room() -> void:
 	var layout: ScreenLayoutController = h._hud.screen_layout()
@@ -1572,8 +1572,6 @@ func _short_room() -> void:
 	h.add_child(panel)
 	await h.get_tree().process_frame
 	h._hud.set_band_city_panel(panel)
-	panel.set_dock(SIDE_BOTTOM)
-	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, panel.current_reservation_size(), false)
 	await _verb_band()
 	await h._settle()
 	var word := String(HudComposeVocab.verb_for_id(HudComposeVocab.VERB_SPLIT)[HudComposeVocab.VERB_KEY_TOOLTIP])
@@ -1633,7 +1631,6 @@ func _short_room() -> void:
 	layout.card_closed.disconnect(shut)
 	h._hud._compose.clear_verb()
 	layout.card_opened.disconnect(count)
-	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, 0.0, false)
 	h._hud.set_band_city_panel(null)
 	panel.queue_free()
 	h._canvas_size = FULL_CANVAS
@@ -1735,68 +1732,31 @@ func _nothing_overlaps() -> void:
 	for canvas: Vector2i in LAYOUT_CANVASES:
 		h._canvas_size = canvas
 		await h._settle()
-		for edge: int in DOCKS:
+		for with_list: bool in LIST_STATES:
 			var panel: BandCityPanel = null
-			if edge >= 0:
+			if with_list:
 				panel = h.BAND_CITY_PANEL_SCENE.instantiate()
 				h.add_child(panel)
 				await h.get_tree().process_frame
-				panel.set_dock(edge)
-				h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, panel.current_reservation_size(),
-					edge == SIDE_TOP)
+				panel.bind_layout(layout)
 			await _show(BaseFx.food_tile_fixture())
 			await h._settle()
-			_assert_orb_clear("%dx%d dock %d" % [canvas.x, canvas.y, edge])
+			_assert_orb_clear("%dx%d %s" % [canvas.x, canvas.y, "beside the list" if with_list else "no list"])
 			h._hud.set_detail_card_open(true)
 			await h._settle()
 			await h._settle()
-			_assert_apart("%dx%d dock %d" % [canvas.x, canvas.y, edge], dock, panel)
+			_assert_apart("%dx%d %s" % [canvas.x, canvas.y, "beside the list" if with_list else "no list"], dock, panel)
 			h._hud.close_detail_card()
 			await h._settle()
 			if panel != null:
-				h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, 0.0, false)
+				panel.bind_layout(null)
 				panel.queue_free()
 				await h.get_tree().process_frame
 				await h._settle()
-		if canvas != LAYOUT_CANVASES.back():
-			await _moved_under_the_card(canvas, dock)
 	h._hud.screen_layout_changed.disconnect(push_layout)
 	dock.queue_free()
 	h._hud.set_events_extent(0.0, false)
 	h._canvas_size = FULL_CANVAS
-	await h._settle()
-
-## The dock changes edge, folds and unfolds while the card stands open; nothing is left on anything else.
-func _moved_under_the_card(canvas: Vector2i, dock: EventDockPanel) -> void:
-	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
-	h.add_child(panel)
-	await h.get_tree().process_frame
-	var was_collapsed := panel.is_collapsed()
-	var edge := SIDE_LEFT
-	panel.set_dock(edge)
-	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, panel.current_reservation_size(), false)
-	await _show(BaseFx.food_tile_fixture())
-	h._hud.set_detail_card_open(true)
-	await h._settle()
-	for step: Array in [["dock", SIDE_BOTTOM], ["fold", true], ["fold", false], ["dock", SIDE_TOP],
-			["fold", true], ["dock", SIDE_RIGHT], ["fold", false]]:
-		h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, 0.0, false)
-		if String(step[0]) == "dock":
-			edge = step[1]
-			panel.set_dock(edge)
-		else:
-			panel.set_collapsed(step[1])
-		await h.get_tree().process_frame
-		h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, panel.current_reservation_size(),
-			edge == SIDE_TOP)
-		await h._settle()
-		await h._settle()
-		_assert_apart("%dx%d card open, %s %s" % [canvas.x, canvas.y, step[0], step[1]], dock, panel)
-	panel.set_collapsed(was_collapsed)
-	h._hud.close_detail_card()
-	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, 0.0, false)
-	panel.queue_free()
-	await h.get_tree().process_frame
 	await h._settle()
 
 ## One thing after the hands: danger, else the warning word, else building, else what it brings.
@@ -1897,7 +1857,7 @@ func _assert_orb_clear(what: String) -> void:
 		under.is_empty())
 
 ## The events, the panel's words, the detail card, the small map, the orb and the build stamp
-## stand clear of each other and of a docked panel.
+## stand clear of each other and of the list over the map.
 func _assert_apart(what: String, dock: EventDockPanel, band_panel: BandCityPanel) -> void:
 	var layout: ScreenLayoutController = h._hud.screen_layout()
 	var events_shown := dock._root.visible
@@ -1908,7 +1868,7 @@ func _assert_apart(what: String, dock: EventDockPanel, band_panel: BandCityPanel
 	if h._hud._build_label.visible:
 		rects["build stamp"] = h._hud._build_label.get_global_rect()
 	if band_panel != null:
-		rects["docked panel"] = band_panel._root.get_global_rect()
+		rects["list"] = band_panel.card_rect()
 	var crossed: Array = []
 	var names: Array = rects.keys()
 	for i in names.size():

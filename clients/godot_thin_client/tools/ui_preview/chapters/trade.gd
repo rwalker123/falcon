@@ -205,10 +205,6 @@ func run(harness) -> void:
 	# Fan the panel's reservation onto the HUD through `Main`'s own publisher, the `tile_panel`
 	# convention — behaviour-neutral on a vertical dock, and routed anyway so a later re-dock cannot
 	# leave this harness fanning out by a rule the client stopped using.
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
-	panel.set_dock(SIDE_RIGHT)
 	panel.set_active_tab(BandCityPanel.ZONE_PARTIES)
 	h._hud.set_band_city_panel(panel)
 
@@ -1658,8 +1654,8 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 	h._assert_hud("every tie has its row, no cap (%d of %d)" % [_roster_rows(block).size(), tie_count],
 		_roster_rows(block).size() == tie_count)
 	h._assert_hud("the tab badge counts the ties (%s)" % _peoples_badge(panel),
-		_peoples_badge(panel) == str(tie_count))
-	var list: ScrollContainer = panel._narrow_scroll
+		_peoples_badge(panel) == BandPanelController.HOVER_TIES % str(tie_count))
+	var list: ScrollContainer = panel._page_scroll
 	h._assert_hud("the rows are blocks of the page's ONE vertical scroll, which holds no scroll of its own",
 		list != null and block != null and list.is_ancestor_of(block)
 			and block.find_children("*", "ScrollContainer", true, false).is_empty())
@@ -1667,15 +1663,14 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 	h._assert_hud("...and the list is long enough that it must scroll (%.0f of %.0f)" % [
 		rows_height, list.size.y if list != null else 0.0],
 		list != null and block != null and rows_height > list.size.y)
-	# The scrollbar has a gutter of its own: every row ends clear of the bar's left edge.
+	# No scroll bar: every row ends inside the page.
 	var vbar: VScrollBar = list.get_v_scroll_bar() if list != null else null
-	var bar_left: float = vbar.get_global_rect().position.x if vbar != null else 0.0
 	var widest_right := 0.0
 	for row_variant in rows:
 		widest_right = maxf(widest_right, (row_variant as Control).get_global_rect().end.x)
-	h._assert_hud("…and every row ends clear of the scrollbar (rows end %.0f, bar starts %.0f)" % [
-		widest_right, bar_left], vbar != null and vbar.visible and not rows.is_empty()
-		and widest_right <= bar_left + ROSTER_EDGE_TOLERANCE)
+	h._assert_hud("…and every row ends inside the page, which draws no scroll bar (rows end %.0f, page %.0f)" % [
+		widest_right, list.get_global_rect().end.x], vbar != null and not vbar.visible and not rows.is_empty()
+		and widest_right <= list.get_global_rect().end.x + ROSTER_EDGE_TOLERANCE)
 	h._assert_hud("one row per tie, live by strength then parked (%s, want %s)" % [order, want_order],
 		order == want_order)
 	h._assert_hud("every row is at most two lines", rows.all(func(r: Control) -> bool:
@@ -1765,9 +1760,9 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 		and neighbour_row.contains(String(HudConnectionsVocab.STATE_WORDS[
 			HudConnectionsVocab.STATE_FADING])))
 	h._assert_hud("...by redrawing the page, whose ONE scroll is the same node",
-		refreshed_block != null and panel._narrow_scroll == list)
+		refreshed_block != null and panel._page_scroll == list)
 	h._assert_hud("…and the tab badge follows the new tie count (%s, want %d)" % [
-		_peoples_badge(panel), moved.size()], _peoples_badge(panel) == str(moved.size())
+		_peoples_badge(panel), moved.size()], _peoples_badge(panel) == BandPanelController.HOVER_TIES % str(moved.size())
 		and refreshed_rows.size() == moved.size())
 	h._hud.update_connections(_roster_ties())
 	await h._settle()
@@ -1845,7 +1840,7 @@ func _roster_ties() -> Array:
 
 ## The Peoples tab's badge text, as the panel holds it.
 func _peoples_badge(panel: BandCityPanel) -> String:
-	return String((panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}) as Dictionary).get("text", ""))
+	return String((panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}) as Dictionary).get("words", ""))
 
 func _roster_rows(block: Node, rows: Array = []) -> Array:
 	if block == null:

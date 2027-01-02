@@ -6,7 +6,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 99
+const EXPECTED_CHECKPOINTS := 98
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
@@ -705,12 +705,7 @@ func _command_strings() -> void:
 	var row: Dictionary = h._hud._jobs._gathered["strip"][WorkStrip.M_ROW]
 	h._hud._jobs.close()
 	_lines = []
-	h._hud._rungcard._pick_rung(worked, row, h._hud._bandpanel._bare_patch_of(tile), "cultivate",
-		h._hud._landpanel.view)
-	await h._settle()
-	var card := _metas(h._hud, HudWorkVocab.RUNG_CROP_ROW_META, crop[0]) as Button
-	if card != null:
-		card.pressed.emit()
+	h._hud._rungcard.declare_crop(worked, row, "cultivate", crop[0])
 	await h._settle()
 	h._assert_hud("declaring a crop's rung is the rung card's line (%s / %s)" % [declare_job, _sent()],
 		declare_job == _sent() and declare_job != "")
@@ -762,20 +757,14 @@ func _follows_the_row() -> void:
 	var band := _band(_near(tile), tile, true)
 	await _stand(band, tile)
 	await _open(tile)
-	# The Work tab's rung mark on this patch: the crop step, and a crop that is not the default.
+	# A crop that is not the default, declared off the patch's strip row.
 	var row: Dictionary = h._hud._bandpanel.source_strip_row(band, SourceForecast.LABOR_KIND_FORAGE,
 		HEX.x, HEX.y, "", "", tile)["row"]
-	h._hud._rungcard._pick_rung(band, row, h._hud._bandpanel._bare_patch_of(tile), "cultivate",
-		h._hud._landpanel.view)
-	await h._settle()
-	var card := _metas(h._hud, HudWorkVocab.RUNG_CROP_ROW_META, "wild_tubers") as Button
-	h._assert_hud("the Work tab's rung mark offers the crop", card != null)
-	if card != null:
-		card.pressed.emit()
+	h._hud._rungcard.declare_crop(band, row, "cultivate", "wild_tubers")
 	await h._settle()
 	_lines = []
 	await _max_step(1)
-	h._assert_hud("a crop declared on the Work tab stays under the job's Max (%s)" % _sent(),
+	h._assert_hud("a crop declared off the row stays under the job's Max (%s)" % _sent(),
 		_sent() == "assign_labor 0 4941 forage 66 10 0.5 wild_tubers 1")
 
 	await _stand(band, tile)

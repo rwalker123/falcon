@@ -7,12 +7,11 @@ const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 35
+const EXPECTED_CHECKPOINTS := 23
 
 const OWN_BAND := 7001
 const HEX := Vector2i(66, 10)
 const CANVASES: Array[Vector2i] = [Vector2i(1280, 800), Vector2i(1920, 1080), Vector2i(3840, 1050)]
-const DOCKS: Array[int] = [SIDE_BOTTOM, SIDE_TOP, SIDE_RIGHT]
 const LONG_NAME := "Rushford-over-the-Water!"
 const PIXEL := 1.0
 
@@ -23,6 +22,12 @@ var _pinned: Array[String] = []
 
 func run(harness) -> void:
 	h = harness
+	# The list stands, as it does in play: it takes its width out of the room the bottom panel has.
+	var list: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
+	h.add_child(list)
+	await h.get_tree().process_frame
+	h._hud.set_band_city_panel(list)
+	list.set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud._jobs.close()
 	var view: LandPanel = h._hud._landpanel.view
 	var on_looked := func(id: String) -> void: _looked.append(id)
@@ -37,6 +42,9 @@ func run(harness) -> void:
 	h._hud._jobs.close()
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._settle()
+	h._hud.set_band_city_panel(null)
+	list.queue_free()
+	await h.get_tree().process_frame
 
 
 func _band() -> Dictionary:
@@ -112,10 +120,12 @@ func _states() -> void:
 	await h._save("band_groups_one")
 	await _show(_eight())
 	var every: Array = await _every_page()
+	# The idle stand at the end of every page, so a narrow panel says them once a page.
+	var paged := every.filter(func(id: String) -> bool: return id != "idle")
 	h._assert_hud("the groups keep the model's order over their pages (%s)" % [every],
-		every == ["food", "stone", "wood", "craft", "build", "roads", "scout", "idle"])
+		paged == ["food", "stone", "wood", "craft", "build", "roads", "scout"] and every.back() == "idle")
 	h._assert_hud("a kind short of hands says so in plain ink (%s)" % _said("stone"),
-		_said("stone") == "5 of 8 stone" and not bool(_thing("stone").item.get("danger_figure", false)))
+		_said("stone") == "5 stone" and not bool(_thing("stone").item.get("danger_figure", false)))
 	await _turn_to("roads")
 	h._assert_hud("four-digit counts are grouped (%s)" % _said("roads"), _said("roads") == "1,204 roads")
 	var hungry := _band()
@@ -250,7 +260,7 @@ func _assert_fits(what: String) -> void:
 		faults.is_empty())
 
 
-## The panel at the three sizes with the band panel docked along the bottom, top and right.
+## The panel at the three sizes, beside the list over the map.
 func _frames() -> void:
 	# The three sizes are the game's own: the interface scale applies as it does in play.
 	UiScaler.fit_in_harness = true
@@ -258,25 +268,19 @@ func _frames() -> void:
 	for size: Vector2i in CANVASES:
 		h._canvas_size = size
 		await h._settle()
-		for edge: int in DOCKS:
-			var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
-			h.add_child(panel)
-			await h.get_tree().process_frame
-			panel.set_dock(edge)
-			h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, panel.current_reservation_size(),
-				edge == SIDE_TOP)
-			await _show(_eight())
-			var tag := "%dx%d dock %d" % [size.x, size.y, edge]
-			if h._hud.screen_layout().panel_drawn():
-				_assert_fits(tag)
-				if edge == SIDE_BOTTOM:
-					await h._save("band_groups_%dx%d" % [size.x, size.y])
-				else:
-					await h._save("band_groups_%dx%d_dock%d" % [size.x, size.y, edge])
-			h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, 0.0, false)
-			panel.queue_free()
-			await h.get_tree().process_frame
-			await h._settle()
+		var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
+		h.add_child(panel)
+		await h.get_tree().process_frame
+		panel.bind_layout(h._hud.screen_layout())
+		await _show(_eight())
+		var tag := "%dx%d" % [size.x, size.y]
+		if h._hud.screen_layout().panel_drawn():
+			_assert_fits(tag)
+			await h._save("band_groups_%dx%d" % [size.x, size.y])
+		panel.bind_layout(null)
+		panel.queue_free()
+		await h.get_tree().process_frame
+		await h._settle()
 	await _idle_stands_last()
 	UiScaler.fit_in_harness = false
 	UiScaler.apply()

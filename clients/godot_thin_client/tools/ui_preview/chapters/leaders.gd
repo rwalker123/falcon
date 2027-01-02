@@ -14,7 +14,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 416
+const EXPECTED_CHECKPOINTS := 415
 
 const TURN := 7
 const TICK := TURN - 1
@@ -237,14 +237,10 @@ func run(harness) -> void:
 	_panel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(_panel)
 	await h.get_tree().process_frame
-	_panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, _panel)))
 	h._hud.set_band_city_panel(_panel)
 	# No army from an earlier chapter: its units would be places on the sheet.
 	h._hud.update_army([])
 	h._hud.leader_command_requested.connect(func(payload: Dictionary) -> void: _sent.append(payload))
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
 
 	await _rules()
@@ -329,7 +325,6 @@ func _units_count_label() -> Label:
 func _statistics() -> void:
 	h._hud.forecast_query().set_sender(_send_query)
 	_panel.visible = false
-	MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, _panel._dock_edge, 0.0, false)
 	h._hud.update_band_alerts(_army_bands())
 	var world := _stat_world()
 	var platoons := Lead.ids_at(world[0], 1)
@@ -495,7 +490,6 @@ func _footer_reads(sheet: LeaderSheet) -> String:
 func _away_from_camp() -> void:
 	h._hud.forecast_query().set_sender(_send_query)
 	_panel.visible = false
-	MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, _panel._dock_edge, 0.0, false)
 	h._hud.update_band_alerts(_away_bands())
 	var world := _away_world()
 	var units: Array = world[0]
@@ -669,7 +663,6 @@ func _stages_drawn(root: Node, leaders: Array, ids: Array) -> bool:
 
 func _stages() -> void:
 	_controller().reset_world_state()
-	_panel.set_dock(SIDE_LEFT)
 	h._hud.update_overlay(LATE_TURN, {})
 	var roster := _roster(false)
 	# Old: Sela (Stillmere), Hale (the tribe), Tamsin (Pinewold, and the city's Mayor) and Ivo (the pool).
@@ -724,13 +717,9 @@ func _stages() -> void:
 	h._assert_hud("stage: ...beside a name drawn whole", named.text == "Sela"
 		and named.size.x >= named.get_minimum_size().x)
 	await h._save("leaders_old_tab_narrow")
-	_panel.set_dock(SIDE_BOTTOM)
 	await _settle_twice()
-	if _panel._wide_scroll != null:
-		_panel._wide_scroll.scroll_horizontal = 100000
 	await _settle_twice()
 	await h._save("leaders_old_tab_wide")
-	_panel.set_dock(SIDE_LEFT)
 	await _settle_twice()
 	h._hud._bandpanel.show_tribe(TRIBE_ID)
 	await _settle_twice()
@@ -1204,7 +1193,7 @@ func _unit_leader_details(squad: int) -> void:
 		and Main_line(_orders[-1]) == "assign_leader 0 1 pool" and not _sheet().is_open())
 	_press(_door(_oob().view_node().detail(), 1))
 	await _settle_twice()
-	var claimed := MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false,
+	var claimed := MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false,
 		h._hud.is_leader_sheet_open())
 	h._hud.close_leader_sheet()
 	h._assert_hud("details: Esc is claimed by the sheet and leaves the order of battle open",
@@ -1511,47 +1500,36 @@ func _holder_row() -> void:
 	h._assert_hud("holder row: a stand-in stays a row to pick", _by_meta(sheet, V.ROW_META, 1) != null)
 	sheet.close()
 
-## **THE HEADER SAYS WHAT IT IS SHOWING**: the typed title at each level, no leader in the second line, the level's
-## colour, a 24-character name inside the side dock's card, and the pencil's rename.
+## **THE HEADER SAYS WHAT IT IS SHOWING**: the typed title at each level, no leader in the name's
+## hover, a 24-character name inside the list, and `Rename`.
 func _headers() -> void:
 	_publish(_leaders(false), _roster(false))
 	var panel = h._hud._bandpanel
-	var accents := {}
 	panel.render_band(_band_row(_roster(false), STILL))
 	await _settle_twice()
-	h._assert_hud("a band's title (%s)" % _panel._name_label.text, _panel._name_label.text == "Stillmere band"
-		and not _panel._rename_button.visible)
-	accents[_panel._level] = true
+	h._assert_hud("a band's title (%s)" % _panel._header._name_link.text, _panel._header._name_link.text == "Stillmere band"
+		and not _panel._header._rename_link.visible)
 	await h._save("leaders_header_band")
 	panel.render_band(_band_row(_roster(false), PINE))
 	await _settle_twice()
-	h._assert_hud("a ward's title and breadcrumb (%s)" % _panel._name_label.text,
-		_panel._name_label.text == "Pinewold ward" and _panel._breadcrumb_link.text == "‹ Highmoor City")
-	accents[_panel._level] = true
+	h._assert_hud("a ward's title and breadcrumb (%s)" % _panel._header._name_link.text,
+		_panel._header._name_link.text == "Pinewold ward" and _panel._header._parent_link.text == "Ward of Highmoor City")
 	await h._save("leaders_header_ward")
 	panel.render_tribe(TRIBE_ID)
 	await _settle_twice()
-	h._assert_hud("a tribe's title and second line (%s | %s)" % [_panel._name_label.text, _panel._position_label.text],
-		_panel._name_label.text == "Reedwater tribe" and _panel._position_label.text.begins_with("2 bands")
-		and _panel._stage_label.text == "" and _panel._rename_button.visible)
-	h._assert_hud("the pencil is the solid art, in the title's colour",
-		_panel._rename_button.icon == SymbolSprites.for_symbol(SymbolSprites.KEY_EDIT) and _panel._rename_button.icon != null
-		and _panel._rename_button.get_theme_color("icon_normal_color") == _panel._name_label.get_theme_color("font_color"))
-	accents[_panel._level] = true
+	h._assert_hud("a tribe's title and second line (%s | %s)" % [_panel._header._name_link.text, _panel._header._detail],
+		_panel._header._name_link.text == "Reedwater tribe" and _panel._header._detail.begins_with("2 bands")
+		and _panel._header._rename_link.visible)
+	h._assert_hud("the header offers the word `Rename` for it (%s)" % _panel._header._rename_link.text,
+		_panel._header._rename_link.text == ListHeader.RENAME_WORD)
 	panel.render_city(CITY_ID)
 	await _settle_twice()
-	h._assert_hud("a city's title and second line (%s | %s)" % [_panel._name_label.text, _panel._position_label.text],
-		_panel._name_label.text == "Highmoor City" and _panel._position_label.text == "2 wards")
-	accents[_panel._level] = true
+	h._assert_hud("a city's title and second line (%s | %s)" % [_panel._header._name_link.text, _panel._header._detail],
+		_panel._header._name_link.text == "Highmoor City" and _panel._header._detail == "2 wards")
 	panel.render_faction()
 	await _settle_twice()
-	h._assert_hud("the faction page has no pencil", not _panel._rename_button.visible)
-	accents[_panel._level] = true
+	h._assert_hud("the faction page has no Rename", not _panel._header._rename_link.visible)
 	await h._save("leaders_header_people")
-	var colors := {}
-	for level in accents:
-		colors[HudStyle.level_accent(level).to_html()] = true
-	h._assert_hud("five levels, five colours (%d)" % colors.size(), accents.size() == 5 and colors.size() == 5)
 	await _rename()
 	await _cap_name()
 
@@ -1563,38 +1541,38 @@ func _rename() -> void:
 	h._hud.tribe_command_requested.connect(record)
 	panel.render_tribe(TRIBE_ID)
 	await _settle_twice()
-	_panel._rename_button.pressed.emit()
+	_panel._header._rename_link.pressed.emit()
 	await _settle_twice()
-	var field: LineEdit = _panel._rename_field
-	h._assert_hud("the pencil opens a field holding the bare name", field != null and field.text == "Reedwater"
+	var field: LineEdit = _panel._header._rename_field
+	h._assert_hud("`Rename` opens a field holding the bare name", field != null and field.text == "Reedwater"
 		and field.has_focus() and field.max_length == HudTribeVocab.RENAME_MAX_LENGTH)
 	field.text = "Velmar"
 	h._hud.update_band_alerts(_roster(false))
 	await _settle_twice()
-	h._assert_hud("a snapshot keeps the typed name", _panel._rename_field != null and _panel._rename_field.text == "Velmar")
-	h._assert_hud("the field stays clear of the line below", _panel._rename_field.get_global_rect().end.y
-		<= _panel._position_label.get_global_rect().position.y + 0.5)
+	h._assert_hud("a snapshot keeps the typed name", _panel._header._rename_field != null and _panel._header._rename_field.text == "Velmar")
+	h._assert_hud("the field stays clear of the line below", _panel._header._rename_field.get_global_rect().end.y
+		<= _panel._page_area.get_global_rect().position.y + 0.5)
 	await h._save("leaders_header_rename")
-	_panel._rename_field.text_submitted.emit("Velmar")
+	_panel._header._rename_field.text_submitted.emit("Velmar")
 	await h._settle()
 	h._assert_hud("Enter sends the rename (%s)" % str(lines), lines == ["tribe_rename 0 %d Velmar" % NETHER]
-		and _panel._rename_field == null)
+		and _panel._header._rename_field == null)
 	panel.render_city(CITY_ID)
 	await _settle_twice()
-	_panel._rename_button.pressed.emit()
+	_panel._header._rename_link.pressed.emit()
 	await _settle_twice()
-	_panel._rename_field.text = "Other"
+	_panel._header._rename_field.text = "Other"
 	var escape := InputEventKey.new()
 	escape.keycode = KEY_ESCAPE
 	escape.pressed = true
 	h.get_viewport().push_input(escape)
 	await h._settle()
-	h._assert_hud("Esc puts the title back and sends nothing", _panel._rename_field == null
-		and _panel._name_label.visible and _panel._name_label.text == "Highmoor City" and lines.size() == 1
+	h._assert_hud("Esc puts the title back and sends nothing", _panel._header._rename_field == null
+		and _panel._header._name_link.visible and _panel._header._name_link.text == "Highmoor City" and lines.size() == 1
 		and h.get_viewport().gui_get_focus_owner() == null)
 	h._hud.tribe_command_requested.disconnect(record)
 
-## A name at the cap, on the left dock: the card keeps its width and the pencil stays on it.
+## A name at the cap: the list keeps its width and `Rename` stays on it.
 func _cap_name() -> void:
 	var roster := _roster(false)
 	for band in roster:
@@ -1604,10 +1582,10 @@ func _cap_name() -> void:
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
 	await _settle_twice()
 	var card := _panel.card_rect()
-	h._assert_hud("a 24-character name keeps the card at the dock's width (%d)" % int(card.size.x),
-		card.size.x <= BandCityPanel.PANEL_WIDTH + 0.5
-		and card.grow(0.5).encloses(_panel._rename_button.get_global_rect())
-		and _panel._name_label.tooltip_text == CAP_NAME + " tribe")
+	h._assert_hud("a 24-character name keeps the list at its width (%d)" % int(card.size.x),
+		card.size.x <= ScreenLayout.LIST_SOLID_WIDTH + 0.5
+		and card.grow(0.5).encloses(_panel._header._rename_link.get_global_rect())
+		and _panel._header._name_link.tooltip_text.begins_with(CAP_NAME + " tribe"))
 	await h._save("leaders_header_cap_name")
 
 ## All plus the five kinds, each drawn whole inside `root`'s chip row.
@@ -1653,15 +1631,11 @@ func _leaders_tab() -> void:
 	h._assert_hud("...through a snapshot", field.has_focus() and field.caret_column == 5)
 	field.release_focus()
 	_controller()._on_tab_query("")
-	_panel.set_dock(SIDE_BOTTOM)
 	bandpanel.render_faction()
 	await _settle_twice()
-	if _panel._wide_scroll != null:
-		_panel._wide_scroll.scroll_horizontal = 100000
 	await _settle_twice()
 	h._assert_hud("the bottom dock shows the tab's rows", _all_meta(_panel, V.TAB_ROW_META).size() == 10)
 	await h._save("leaders_tab_bottom")
-	_panel.set_dock(SIDE_LEFT)
 	await _settle_twice()
 
 func _assign() -> void:
@@ -1729,7 +1703,7 @@ func _assign() -> void:
 	sheet._gui_input(click)
 	h._assert_hud("a press on the scrim closes", not sheet.is_open())
 	_controller().open_assign(3)
-	h._assert_hud("Esc is claimed by the leader sheet", MAIN_SCRIPT.escape_claimant(false, false, false,
+	h._assert_hud("Esc is claimed by the leader sheet", MAIN_SCRIPT.escape_claimant(false, false,
 		false, false, false, false, false, h._hud.is_leader_sheet_open()) == MAIN_SCRIPT.ESC_LEADER_SHEET)
 	h._hud.close_leader_sheet()
 
@@ -2008,7 +1982,6 @@ func _army_screens() -> void:
 		h._hud.unit_order_requested.connect(_record_order)
 		h._hud.leader_command_requested.connect(_record_order)
 	_panel.visible = false
-	MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, _panel._dock_edge, 0.0, false)
 	h._hud.update_band_alerts(_army_bands())
 	await _guard_frames()
 	await _city_frames()

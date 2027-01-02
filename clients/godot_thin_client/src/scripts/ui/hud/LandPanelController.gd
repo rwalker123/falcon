@@ -179,6 +179,11 @@ func herd_about_section(panel: Dictionary) -> Dictionary:
 	return {}
 
 
+## The player's own band the panel is on, `{}` on anything else.
+func about_band() -> Dictionary:
+	return _selection.unit() if String(_facts.get("kind", "")) == V.KIND_BAND else {}
+
+
 ## The panel's facts as last read.
 func facts() -> Dictionary:
 	return _facts
@@ -312,7 +317,7 @@ func _sync_card() -> void:
 		var fade := 0.0 if _layout.card_fills() else ScreenLayout.CARD_FADE
 		margin = maxi(int(bottom - sheet.end.y + fade), _dock_bottom_margin)
 		margin = mini(margin, maxi(int(bottom - sheet.position.y - ScreenLayout.CARD_FADE), 0))
-		_card_look.stand_in(sheet.size.x, ScreenLayout.text_inset(_layout.is_small()))
+		_card_look.stand_in(sheet.size.x, _layout.lead())
 		_card_look.set_head_fade(0.0 if _layout.card_over_events() or _layout.events_rect().size.y <= 0.0
 			else GlassLayer.EVENTS_FOOT)
 	_dock.add_theme_constant_override("margin_bottom", margin)

@@ -150,16 +150,16 @@ func _reopened_with_the_answer(stage: StageController, orb: TurnOrbController) -
 ## ESC is one step of the stage's Back, after the knowledge reading and before the pause menu.
 func _escape(stage: StageController) -> void:
 	h._assert_hud("esc: with nothing on the stage the pause menu is next",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false) == MAIN_SCRIPT.ESC_PAUSE)
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false) == MAIN_SCRIPT.ESC_PAUSE)
 	h._hud.update_band_alerts([_band()])
 	h._hud.order_of_battle().open_view()
 	await h._settle()
 	h._assert_hud("esc: the HUD answers Main's probes", h._hud.has_method("is_stage_open")
 		and h._hud.has_method("stage_back") and h._hud.is_stage_open())
 	h._assert_hud("esc: an open screen is the stage's",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, true) == MAIN_SCRIPT.ESC_STAGE_BACK)
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, true) == MAIN_SCRIPT.ESC_STAGE_BACK)
 	h._assert_hud("esc: a knowledge reading outranks the stage",
-		MAIN_SCRIPT.escape_claimant(false, false, false, true, false, true) == MAIN_SCRIPT.ESC_KNOWLEDGE_DETAIL)
+		MAIN_SCRIPT.escape_claimant(false, false, true, false, true) == MAIN_SCRIPT.ESC_KNOWLEDGE_DETAIL)
 	h._hud.stage_back()
 	await h._settle()
 	h._assert_hud("esc: the step closed the screen", not h._hud.is_stage_open())
@@ -200,6 +200,11 @@ func _orb_popover_over_card(stage: StageController) -> void:
 		viewport.gui_get_hovered_control() == button)
 	await h._save("stage_orb_popover_over_card")
 	h._hud.turn_orb.toggle_popover()
+	await h._settle()
+	# A list an earlier chapter left behind is no longer the HUD's, and would stand over the card.
+	for child in h.get_children():
+		if child is BandCityPanel and child != h._hud._bandpanel._panel:
+			child.queue_free()
 	await h._settle()
 	# A docked panel overlapping the stage region wins the pick: a STOP panel stands in for chrome under LayoutRoot.
 	var dock := Panel.new()
@@ -270,7 +275,7 @@ func _hidden_during_pick(stage: StageController) -> void:
 		not stage.waiting().is_empty() and stage.history_ids() == held)
 	await h._save("stage_hidden_during_pick")
 	h._assert_hud("stage/pick: Esc cancels the pick first",
-		MAIN_SCRIPT.escape_claimant(false, true, false, false, false, true) == MAIN_SCRIPT.ESC_TARGETING)
+		MAIN_SCRIPT.escape_claimant(false, true, false, false, true) == MAIN_SCRIPT.ESC_TARGETING)
 	h._hud._targeting.cancel_active_targeting()
 	await h._settle()
 	h._assert_hud("stage/pick: cancelling brings the stage back as it was (%s, showing %s)"
@@ -279,7 +284,7 @@ func _hidden_during_pick(stage: StageController) -> void:
 		and knowledge.is_visible_in_tree() and stage.strip().is_visible_in_tree())
 	await h._save("stage_restored_after_pick")
 	h._assert_hud("stage/pick: a second Esc steps Back on the stage",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, true) == MAIN_SCRIPT.ESC_STAGE_BACK)
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, true) == MAIN_SCRIPT.ESC_STAGE_BACK)
 	h._hud.stage_back()
 	await h._settle()
 	h._assert_hud("stage/pick: …and Back lands on the Order of battle", stage.showing_id() == HudStageVocab.ID_ARMY)

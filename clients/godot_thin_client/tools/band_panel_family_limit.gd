@@ -81,7 +81,6 @@ func _show_faction(roster: Array) -> void:
 	h._push_bands(roster)
 	if not h._hud._bandpanel._panel_is_faction:
 		h._hud.cycle_panel_band(BandCityPanel.CYCLE_PREV)
-	h._panel.set_dock(SIDE_LEFT)
 	h._panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	await h._settle()
 
@@ -94,7 +93,6 @@ func _leave_faction() -> void:
 func _show(band: Dictionary) -> void:
 	_leave_faction()
 	h._push_bands([band, _kin_band()])
-	h._panel.set_dock(SIDE_LEFT)
 	h._panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	# The band selected on its own hex, as the live game has it - a popover click re-renders the hosts
 	# off the SELECTION, which would otherwise still name the band an earlier chapter left lit.
@@ -240,7 +238,6 @@ func run(harness) -> void:
 		"breeding_members": [_member(SUBJECT_ENTITY, 4, 30), _member(KIN_BAND_ENTITY, 2, 400)],
 		"breeding_peoples": []})
 	h._push_bands([splitting, _kin_band()])
-	h._panel.set_dock(SIDE_LEFT)
 	h._panel.set_active_tab(&"parties")
 	await h._open_split_sheet(SPLIT_HALF_WORKERS)
 	await h._settle()

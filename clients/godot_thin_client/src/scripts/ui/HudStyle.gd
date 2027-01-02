@@ -218,12 +218,6 @@ const LEVEL_WASH_OPACITY_BAND := 0.10
 ## Added to the wash while the pointer is over a title that jumps to the map.
 const LEVEL_WASH_HOVER_LIFT := 0.12
 
-static func level_strip_width(level: StringName) -> int:
-	return LEVEL_STRIP_WIDTH_BAND if level == LEVEL_BAND else LEVEL_STRIP_WIDTH
-
-static func level_wash(level: StringName, hover: bool = false) -> Color:
-	var opacity := LEVEL_WASH_OPACITY_BAND if level == LEVEL_BAND else LEVEL_WASH_OPACITY
-	return Color(level_accent(level), opacity + (LEVEL_WASH_HOVER_LIFT if hover else 0.0))
 
 ## Read at call time, so a palette swap reaches it.
 static func level_accent(level: StringName) -> Color:
@@ -595,23 +589,6 @@ static func role_card_stylebox() -> StyleBoxFlat:
 	sb.content_margin_right = ROLE_CARD_PADDING
 	sb.content_margin_top = ROLE_CARD_PADDING
 	sb.content_margin_bottom = ROLE_CARD_PADDING
-	return sb
-
-## **ONE PIECE OF A BOX THAT RUNS PAST A COLUMN'S END.** The bottom dock flows a box's content column-major, so the box is
-## drawn as a run of pieces, one per block. Every piece wears the box's side borders; only the FIRST has the top border and
-## top corners and only the LAST has the bottom border and bottom corners, so a box that continues in the next column reads
-## as the same box. A piece's vertical padding is kept only on the edge that has a border, so two pieces in one column abut
-## with no seam. `base` is the box's own stylebox (`role_card_stylebox`, `readout_stylebox`, ...) and is never mutated.
-static func piece_stylebox(base: StyleBoxFlat, is_first: bool, is_last: bool) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = base.duplicate()
-	sb.border_width_top = base.border_width_top if is_first else 0
-	sb.border_width_bottom = base.border_width_bottom if is_last else 0
-	sb.corner_radius_top_left = base.corner_radius_top_left if is_first else 0
-	sb.corner_radius_top_right = base.corner_radius_top_right if is_first else 0
-	sb.corner_radius_bottom_left = base.corner_radius_bottom_left if is_last else 0
-	sb.corner_radius_bottom_right = base.corner_radius_bottom_right if is_last else 0
-	sb.content_margin_top = base.content_margin_top if is_first else 0.0
-	sb.content_margin_bottom = base.content_margin_bottom if is_last else 0.0
 	return sb
 
 ## The IDLE CARD under the People block: the role card's chrome (bordered, rounded) in the WARN amber

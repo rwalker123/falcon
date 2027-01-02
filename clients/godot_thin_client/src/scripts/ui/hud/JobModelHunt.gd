@@ -322,6 +322,13 @@ static func improve_rows(gathered: Dictionary) -> Array:
 	var out := JobModel.ladder_rows(gathered["track"], herd_row, PREFIX, gathered["builders"],
 		JobModel.in_flight_verb(strip), String(strip.get(WorkStrip.M_LADDER_TIP, "")),
 		int(gathered["facts"]["staffed_crew"]) > 0)
+	# A pen that would feed nobody says so before it is ordered.
+	for row: Dictionary in out:
+		if String(row["verb"]) == SourceForecast.IMPROVEMENT_CORRAL and not bool(row["current"]) \
+				and WorkListReads.pen_pays_nothing(herd_row, float(gathered["facts"]["floor"]),
+					gathered["facts"]["band"], PREFIX):
+			(row["asides"] as Array).append({"text": J.PEN_PAYS_NOTHING, "warn": false})
+			row["pays_nothing"] = true
 	var next_found := out.any(func(row: Dictionary) -> bool: return bool(row["next"]))
 	var ring: Dictionary = gathered["ring"]
 	if not ring.is_empty():
@@ -513,7 +520,7 @@ static func _notes(gathered: Dictionary) -> Array:
 		lines.append(JobModel.line(String(strip[WorkStrip.M_HANDS_TO_BENCH]), true))
 	var row: Dictionary = strip.get(WorkStrip.M_ROW, {})
 	if String(row.get("foreign_build", "")) != "":
-		lines.append(JobModel.line(String(row["foreign_build"]), true))
+		lines.append(JobModel.foreign_line(row))
 	if String(row.get("note", "")) != "":
 		lines.append(JobModel.line(String(row["note"]), true))
 	# The take's likely range goes with the forecast, not with a row's own figure.

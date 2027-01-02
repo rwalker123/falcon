@@ -36,6 +36,12 @@ const SECOND_NAME := "Rushford"
 
 func run(harness) -> void:
 	h = harness
+	# The list stands, as it does in play: it takes its width out of the room the bottom panel has.
+	var list: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
+	h.add_child(list)
+	await h.get_tree().process_frame
+	h._hud.set_band_city_panel(list)
+	list.set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud.stage().reset()
 	h._hud.release_selection()
 	h._hud.close_detail_card()
@@ -59,6 +65,9 @@ func run(harness) -> void:
 	UiScaler.fit_in_harness = false
 	UiScaler.apply()
 	await h._settle()
+	h._hud.set_band_city_panel(null)
+	list.queue_free()
+	await h.get_tree().process_frame
 
 
 func _roster(path: String) -> Array:

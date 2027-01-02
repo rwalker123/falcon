@@ -144,13 +144,6 @@ func run(harness) -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
-	# A panel built after another chapter's inherits that chapter's persisted edge, and `set_dock` on the
-	# edge it already holds emits no reservation -- so the HUD would not yield. Leave it, then arrive.
-	panel.set_dock(SIDE_RIGHT)
-	panel.set_dock(SIDE_LEFT)
 	panel.set_active_tab(BandCityPanel.ZONE_TRADE)
 	h._hud.set_band_city_panel(panel)
 	h._hud.diplomacy_command_requested.connect(func(payload: Dictionary) -> void: _commands.append(payload))
@@ -177,12 +170,10 @@ func run(harness) -> void:
 	await _reply_states(panel)
 	await _history_states(panel)
 	await _peoples_treaty_states(panel)
-	panel.set_dock(SIDE_RIGHT)
 	await h._settle()
 	await _answer_sheet_states(panel)
 	await _trade_sheet_states(panel)
 	await _scout_sheet_states(panel)
-	panel.set_dock(SIDE_LEFT)
 	await h._settle()
 	await _faction_page_states(panel)
 	await _orb_states()
@@ -267,8 +258,7 @@ func _tab_states(panel: BandCityPanel) -> void:
 		h._assert_hud("dealings: no row prints a raw id (%s)" % _text_of(row).left(30),
 			not _text_of(row).contains(str(BandFx.FIXTURE_BAND_ID_OFFSET)))
 	h._assert_hud("dealings: the Trade tab badge counts the TRADE items that wait on this band, hot",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("text", "")) == "4"
-			and bool(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("hot", false)))
+		String(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("words", "")) == BandPanelController.HOVER_TRADE_ANSWER[1] % 4)
 
 
 # ---- (a1) A TRADE PARTY BELONGS TO THE TRADE TAB, END TO END ----------------------------------------------
@@ -291,7 +281,7 @@ func _road_states(panel: BandCityPanel) -> void:
 	h._assert_hud("road: …the scout keeps its own wording, Awaiting orders",
 		parties_text.contains("Awaiting orders"))
 	h._assert_hud("road: …and the Parties badge counts 2, not the four shipments as well",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_PARTIES, {}).get("text", "")) == "2")
+		String(panel._tab_badges.get(BandCityPanel.ZONE_PARTIES, {}).get("words", "")) == BandPanelController.HOVER_PARTIES_AWAITING[1] % 2)
 	h._assert_hud("road: …the band's own roster still has all five parties (the Workforce 'away' clause reads them)",
 		labor.band_parties(_home_band()).size() == 6 and labor.band_zone_parties(_home_band()).size() == 2)
 	await h._save("dealings_parties_no_shipments")
@@ -345,7 +335,7 @@ func _road_states(panel: BandCityPanel) -> void:
 	h._assert_hud("road: …the offer row is still two lines of copy with the links on it",
 		_copy_lines(offer_out) == 2)
 	h._assert_hud("road: …the Trade badge still counts the TRADE items waiting on the band (unchanged)",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("text", "")) == "4")
+		String(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("words", "")) == BandPanelController.HOVER_TRADE_ANSWER[1] % 4)
 	# The links are the Parties row's own actions: Recall asks the same confirm, Jump selects the party.
 	var focused: Array = []
 	h._hud.alert_focus_requested.connect(func(x: int, y: int) -> void: focused.append(Vector2i(x, y)))
@@ -524,7 +514,7 @@ func _reply_states(panel: BandCityPanel) -> void:
 # ---- (a3) THE HISTORY -----------------------------------------------------------------------------------
 
 func _history_states(panel: BandCityPanel) -> void:
-	var scroll := panel._narrow_scroll
+	var scroll := panel._page_scroll
 	# Scroll the tab to its foot, where the history sits.
 	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 	await h._settle()
@@ -590,7 +580,7 @@ func _history_states(panel: BandCityPanel) -> void:
 		HudDealingsVocab.OUTCOME_EXCHANGED, _goods(1.0), _goods(0.0, 0.0, [_flat_hide(1.0)])))
 	h._hud.update_trade_history(history)
 	await h._settle()
-	var after := panel._narrow_scroll
+	var after := panel._page_scroll
 	h._assert_hud("history: a history-only frame redraws the page with the same offset and one more row",
 		after != null and after.scroll_vertical == offset
 			and _history_rows(panel.find_child(HudDealingsVocab.HISTORY_BLOCK_NAME, true, false)).size() == 9)
@@ -608,7 +598,7 @@ func _history_states(panel: BandCityPanel) -> void:
 		empty_waiting != null and _text_of(empty_waiting).contains(HudDealingsVocab.EMPTY)
 			and _rows(empty_waiting).is_empty() and _has(_text_of(empty_waiting), HudDealingsVocab.HEAD))
 	h._assert_hud("dealings: …and the Trade badge is gone (a treaty proposal is not a trade)",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("text", "x")) == "")
+		String(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("words", "")) == "")
 	h._hud.update_trade_history(_history())
 	h._hud.update_dealings(_dealings())
 	await h._settle()
@@ -641,8 +631,7 @@ func _peoples_treaty_states(panel: BandCityPanel) -> void:
 	h._assert_hud("treaty: it is the FIRST thing on the tab, above the regard block",
 		block.get_index() == 0 or block.get_parent().get_child(0) == block)
 	h._assert_hud("treaty: the Peoples badge counts the proposals awaiting this band's answer, hot",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == "1"
-			and bool(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
+		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("words", "")) == BandPanelController.HOVER_TREATIES[0])
 	_commands.clear()
 	var accept := _action(treaty, HudDealingsVocab.ANSWER_ACCEPT)
 	if accept != null:
@@ -658,8 +647,7 @@ func _peoples_treaty_states(panel: BandCityPanel) -> void:
 	h._assert_hud("treaty: with none pending the block is not drawn",
 		panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) == null)
 	h._assert_hud("treaty: …and the Peoples badge is the tie count again, not hot",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == "3"
-			and not bool(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
+		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("words", "")) == BandPanelController.HOVER_TIES % "3")
 	h._hud.update_dealings(_dealings())
 	await h._settle()
 	panel.set_active_tab(BandCityPanel.ZONE_TRADE)

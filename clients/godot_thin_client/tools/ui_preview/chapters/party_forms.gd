@@ -27,6 +27,8 @@ const SPLIT_FEWEST := 4
 const FEWER_HANDS := 2
 const PICK_TILE := Vector2i(30, 12)
 const STRIP_ID := &"party_forms_strip"
+const SHORT_ROOM_ID := &"short_room"
+const SHORT_ROOM_STRIP := 418.0
 const STRIP_WIDTH := 600.0
 const TYPED := "3"
 const TYPED_NEXT := "2"
@@ -55,8 +57,8 @@ func run(harness) -> void:
 	h.add_child(panel)
 	await h.get_tree().process_frame
 	h._hud.set_band_city_panel(panel)
-	panel.set_dock(SIDE_BOTTOM)
-	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, panel.current_reservation_size(), false)
+	# A strip taken off the foot of the room, so the forms are judged where the room is short.
+	h._hud.set_reserved_inset(SHORT_ROOM_ID, SIDE_BOTTOM, SHORT_ROOM_STRIP)
 	# The three sizes are the game's own: the interface scale applies as it does in play.
 	UiScaler.fit_in_harness = true
 	UiScaler.apply()
@@ -77,22 +79,6 @@ func run(harness) -> void:
 			await h._save("form_%s_%dx%d" % [choice[0], size.x, size.y])
 			await _close()
 	h._canvas_size = CANVASES[1]
-	# The band dock at the top and at the right, on the forms that hold the most.
-	for edge: int in [SIDE_TOP, SIDE_RIGHT]:
-		panel.set_dock(edge)
-		h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, panel.current_reservation_size(), false)
-		await h._settle()
-		for choice: Array in [CHOICES[1], CHOICES[5], CHOICES[6]]:
-			await _open(String(choice[1]))
-			if String(choice[2]) != "":
-				await Readout.choose(h, String(choice[2]), String(choice[3]))
-			var tag := "%s dock %d" % [choice[0], edge]
-			await _assert_stands(tag)
-			await h._save("form_%s_dock%d" % [choice[0], edge])
-			await _close()
-		h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, 0.0, false)
-	panel.set_dock(SIDE_BOTTOM)
-	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, panel.current_reservation_size(), false)
 	await _strangers_words()
 	await _holds()
 	await _keys()
@@ -101,7 +87,7 @@ func run(harness) -> void:
 	await _pick_over_stage()
 	await _typing()
 	await _room_changes()
-	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, 0.0, false)
+	h._hud.set_reserved_inset(SHORT_ROOM_ID, SIDE_BOTTOM, 0.0)
 	h._hud.set_band_city_panel(null)
 	panel.queue_free()
 	h._hud.update_treaties({"treaties": [], "standing_links": []})
@@ -511,13 +497,13 @@ func _room_changes() -> void:
 	h._hud._bandpanel._set_trade_destination(int(_trade._neighbour_band()["band_id"]))
 	await h._settle()
 	var wide := _forms().view.size.x
-	h.MAIN_SCRIPT.push_hud_strip(h._hud, STRIP_ID, SIDE_RIGHT, STRIP_WIDTH, false)
+	h._hud.set_reserved_inset(STRIP_ID, SIDE_RIGHT, STRIP_WIDTH)
 	await h._settle()
 	await h._settle()
 	h._assert_hud("room: the open form narrows with its room (%.0f to %.0f)" % [wide, _forms().view.size.x],
 		_forms().view.size.x < wide)
 	await _assert_stands("room: narrowed")
-	h.MAIN_SCRIPT.push_hud_strip(h._hud, STRIP_ID, SIDE_RIGHT, 0.0, false)
+	h._hud.set_reserved_inset(STRIP_ID, SIDE_RIGHT, 0.0)
 	await _close()
 
 

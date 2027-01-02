@@ -104,7 +104,7 @@ static func slot_width(item: Dictionary, narrow: bool, tall: float = 0.0) -> flo
 	var words := caption_of(item)
 	var art := art_width(item, tall if tall > 0.0 else art_height(narrow))
 	var warn := 0.0
-	for key: String in ["warn", "under"]:
+	for key: String in ["warn", "under", "where"]:
 		warn = maxf(warn, _wide_of(String(item.get(key, "")), LookStyle.text_font(), V.THING_WARN_SIZE))
 	return maxf(maxf(art, _caption_width(words[0], item)), maxf(warn, V.THING_MIN_WIDTH))
 
@@ -144,7 +144,11 @@ static func fitted_height(items: Array, narrow: bool, space: float) -> float:
 func show_things(items: Array, narrow: bool, room: float, warns: bool = true, tall: float = 0.0,
 		slots: HeldSlots = null) -> void:
 	_narrow = narrow
-	var shrunk := tall if tall > 0.0 else art_height(narrow)
+	# A line for where each thing is comes out of the pictures' height, so the row stays its own size.
+	var lines := V.THING_WARN_ROW if items.any(func(item: Dictionary) -> bool:
+		return String(item.get("where", "")) != "") else 0.0
+	var art_tall := art_height(narrow) - lines
+	var shrunk := minf(tall if tall > 0.0 else art_height(narrow), art_tall)
 	_tag.visible = false
 	var height: float = V.THING_CAPTION_ROW + (V.THING_WARN_ROW if warns else 0) + art_height(narrow)
 	size = Vector2(room, height)
@@ -167,7 +171,7 @@ func show_things(items: Array, narrow: bool, room: float, warns: bool = true, ta
 		if slots != null:
 			wide = slots.most(String(items[index].get("id", "")), wide)
 		thing.position = Vector2(at, 0.0)
-		thing.show_item(items[index], Vector2(wide, height), art_height(narrow), shrunk)
+		thing.show_item(items[index], Vector2(wide, height), art_tall, shrunk)
 		at += wide + V.THING_GAP
 		if thing.openable:
 			reachable.append(thing)
@@ -221,6 +225,7 @@ class Thing:
 	var _figure: Label = null
 	var _side: Label = null
 	var _warn: Label = null
+	var _where: Label = null
 	var _hovered := false
 	var _by_mouse := false
 
@@ -240,6 +245,9 @@ class Thing:
 		add_child(_side)
 		_warn = LookStyle.text(V.THING_WARN_SIZE)
 		add_child(_warn)
+		_where = LookStyle.text(V.THING_WARN_SIZE, LookStyle.Tone.QUIET)
+		_where.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add_child(_where)
 		mouse_entered.connect(func() -> void:
 			_hovered = true
 			looked.emit(self, true))
@@ -344,14 +352,19 @@ class Thing:
 		_warn.add_theme_color_override("font_color", LookStyle.QUIET if warned == ""
 			else LookStyle.DANGER if bool(data.get("danger", false)) else LookStyle.INK)
 		_warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_warn.position = Vector2(0.0, art_tall + V.THING_CAPTION_ROW)
+		_where.text = String(data.get("where", ""))
+		_where.visible = _where.text != ""
+		_where.position = Vector2(0.0, art_tall + V.THING_CAPTION_ROW)
+		_where.size = Vector2(box.x, V.THING_WARN_ROW)
+		_warn.position = Vector2(0.0, art_tall + V.THING_CAPTION_ROW
+			+ (V.THING_WARN_ROW if _where.visible else 0.0))
 		_warn.size = Vector2(box.x, V.THING_WARN_ROW)
 		var said := PackedStringArray()
 		for part: String in ThingsRow.in_order(data, words):
 			if part != "":
 				said.append(part)
 		var line := " ".join(said)
-		for extra: String in [_warn.text, String(data.get("hover", ""))]:
+		for extra: String in [_where.text, _warn.text, String(data.get("hover", ""))]:
 			if extra != "":
 				line += ", %s" % extra
 		accessibility_name = line

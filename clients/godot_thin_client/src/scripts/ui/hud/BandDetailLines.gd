@@ -1091,8 +1091,8 @@ func _belief_relay_hops(unit_data: Dictionary) -> int:
 ## contributions always compute so the row can be manually opened in the good state; the
 ## recovery-guidance line is appended ONLY when morale is concerning (don't tell a healthy band to
 ## "recover"). Returns [] when there is nothing to disclose (no contribution + not concerning).
-func _morale_breakdown_lines(unit_data: Dictionary, terrain_label: String, terrain_rating: String = "") -> Array[String]:
-    var lines: Array[String] = []
+## Why this turn's morale moved, as `[change, cause]`, worst first. A change too small to state is left out.
+func morale_causes(unit_data: Dictionary, terrain_label: String = "", terrain_rating: String = "") -> Array:
     var harsh := DetailFormat.rating_is_harsh(terrain_rating)
     var terrain_word := DetailFormat.MORALE_CAUSE_LABEL_TERRAIN if harsh else DetailFormat.MORALE_CAUSE_LABEL_TERRAIN_PLAIN
     var climate_word := DetailFormat.MORALE_CAUSE_LABEL_COLD if harsh else DetailFormat.MORALE_CAUSE_LABEL_COLD_PLAIN
@@ -1115,10 +1115,15 @@ func _morale_breakdown_lines(unit_data: Dictionary, terrain_label: String, terra
         [float(unit_data.get("morale_war", 0.0)), DetailFormat.MORALE_CAUSE_LABEL_WAR_CAPITAL],
     ]
     var epsilon := BandFoodStatus.morale_breakdown_epsilon()
+    var out: Array = contributions.filter(func(entry: Array) -> bool: return absf(float(entry[0])) >= epsilon)
+    out.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+    return out
+
+func _morale_breakdown_lines(unit_data: Dictionary, terrain_label: String, terrain_rating: String = "") -> Array[String]:
+    var lines: Array[String] = []
+    var contributions := morale_causes(unit_data, terrain_label, terrain_rating)
     for entry in contributions:
         var value: float = entry[0]
-        if absf(value) < epsilon:
-            continue
         var glyph := DetailFormat.MORALE_CONTRIB_POSITIVE_GLYPH if value > 0.0 else DetailFormat.MORALE_CONTRIB_NEGATIVE_GLYPH
         var sign_str := "+" if value > 0.0 else "−"
         lines.append("%s%s %s%.1f%%  %s" % [

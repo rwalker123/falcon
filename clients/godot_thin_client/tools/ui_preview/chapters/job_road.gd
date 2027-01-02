@@ -7,7 +7,7 @@ extends RefCounted
 ## and the rung catalog are `land_readouts`'s.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 40
+const EXPECTED_CHECKPOINTS := 42
 
 const LandReadouts := preload("res://tools/ui_preview/chapters/land_readouts.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -56,6 +56,7 @@ func run(harness) -> void:
 	await _new_road()
 	await _raise_it()
 	await _being_built()
+	await _stop_building()
 	await _kept()
 	await _short()
 	await _who_keeps()
@@ -281,6 +282,17 @@ func _big() -> void:
 	await h._settle()
 
 
+## `Stop building` takes the road out of the queue.
+func _stop_building() -> void:
+	var road := _road(HudRouteVocab.RUNG_KEY_TRAIL, 0.3, NEAR_ID)
+	road[SourceForecast.FORECAST_BUILDERS_CAP_KEY] = BUILDERS + BUILDERS
+	await _open(road, BUILDERS)
+	await _press_verb(Job.STOP_BUILDING)
+	h._assert_hud("`Stop building` sends the road's unqueue (%s)" % str(_lines),
+		_lines.size() == 1 and _lines[0].begins_with("unqueue 0 ") and _lines[0].contains(" route "))
+	_lines = []
+
+
 # ---- reading and pressing -----------------------------------------------------
 
 func _model() -> Dictionary:
@@ -366,6 +378,8 @@ func _connect_commands() -> void:
 			_lines.append(String(MAIN_SCRIPT.format_abandon(p).get("line", ""))),
 		"tribe_command_requested": func(p: Dictionary) -> void:
 			_lines.append(String(MAIN_SCRIPT.format_tribe_command(p).get("line", ""))),
+		"unqueue_requested": func(p: Dictionary) -> void:
+			_lines.append(String(MAIN_SCRIPT.format_unqueue(p).get("line", ""))),
 	}
 	for name: String in _taps:
 		h._hud.connect(name, _taps[name])

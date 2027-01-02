@@ -49,11 +49,6 @@ var script_host_manager: ScriptHostManager = null
 var _hud_call_usec: Dictionary = {}
 var _hud_profiling: bool = false
 var _victory_analytics_signature: String = ""
-# Reserved-edge registry (id → {edge, size}), mirrored from `_apply_reservation` so co-edge
-# panels can be STACKED (not just summed): the Band panel is offset inboard by the Σ sizes of
-# lower-priority reservers on its edge. The map/HUD inset still uses the per-edge SUM (owned by
-# MapView/Hud), which is unchanged — this registry only drives the Band panel's leading offset.
-var _reservations: Dictionary = {}
 # The save channel (list / save / load / delete). Owned here for the same reason `ForecastQuery`
 # is: the seam holds no socket, and the pause menu that drives it must not reach the network.
 var save_slots: SaveSlots = null
@@ -193,7 +188,7 @@ const LOADING_OVERLAY_LAYER = 150
 ## **It ties with `BandCityPanel.LAYER_INDEX` (103), and the tie is resolved by tree order** — the
 ## `Workbench` node follows `BandCityPanel` in `Main.tscn`, so the Workbench wins. That is the wanted
 ## side of the tie (the surface being toggled is the one that should be legible mid-reflow), and the
-## two never overlap in steady state anyway: the Band panel offsets past the Workbench's reservation.
+## two never overlap: the list over the map stands right of the Workbench's reservation.
 const WORKBENCH_LAYER = 103
 const WORKBENCH_RESERVER := &"workbench"
 ## Receipt the command log shows for a Workbench-issued command; `%s` is the command's verb. The verb
@@ -1452,14 +1447,6 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
     var t_selection: int = profile.begin(PROFILE_SELECTION)
     _refresh_hud_selection()
     profile.end(PROFILE_SELECTION, t_selection)
-    # RE-PUSH THE BAND CARD'S LATERAL BOUNDS, here at the end of the fan-out that just moved the HUD
-    # columns they measure. The other caller is `_apply_reservation`, and the band panel's reservation
-    # is fixed per dock edge — so on its own the bound is sampled on dock/collapse/hide/resize and never
-    # again, while the live widths move in ordinary play (the top-bar metrics line grows as its numbers
-    # gain digits; `L`/`V`/`R` toggle right-dock cards). A stale bound leaves the card drawn over the
-    # readouts, which is the exact failure it exists to prevent. `set_lateral_bounds` early-outs on an
-    # unchanged pair, so the per-turn cost is two `maxf`s and a compare — no relayout unless it moved.
-    _update_band_panel_lateral_bounds()
     _camera_initialized = true
     var t_scripting: int = profile.begin(PROFILE_SCRIPTING)
     if script_host_manager != null and script_host_manager.has_host():
@@ -3843,13 +3830,11 @@ const ESC_SUPPLY_SHEET := "supply_sheet"
 const ESC_LEADER_SHEET := "leader_sheet"
 const ESC_TARGETING := "targeting"
 const ESC_VERB_FORM := "verb_form"
-const ESC_WORK_INSPECTOR := "work_inspector"
 const ESC_ORDER_OF_BATTLE := "order_of_battle"
 const ESC_KNOWLEDGE_DETAIL := "knowledge_detail"
 ## **THE STAGE'S BACK** (`docs/plan_panel_stage.md`): every opened screen and every question the game asked is on the
 ## stage, and ESC is one step of its Back -- the tab to the left, or on the leftmost one a close (a work screen) or
-## "not now" (a question). It sits behind every step above (a pick, a verb form, the work inspector,
-## a knowledge reading are all INSIDE or ABOVE a stage card) and ahead of the pause menu. `ESC_ORDER_OF_BATTLE` is only the
+## "not now" (a question). It sits behind every step above (a pick, a verb form, a knowledge reading are all INSIDE or ABOVE a stage card) and ahead of the pause menu. `ESC_ORDER_OF_BATTLE` is only the
 ## order of battle's INNER steps (a rename, a chooser, the muster list, a send mode); the view itself leaves by Back.
 const ESC_STAGE_BACK := "stage_back"
 const ESC_DETAIL_CARD := "detail_card"
@@ -3859,7 +3844,7 @@ const ESC_LAND_PANEL := "land_panel"
 const ESC_PAUSE := "pause"
 
 static func escape_claimant(pause_open: bool, targeting: bool,
-        work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
+        knowledge_detail_open: bool, verb_form_open: bool = false,
         stage_open: bool = false, order_of_battle_open: bool = false,
         supply_sheet_open: bool = false, leader_sheet_open: bool = false,
         detail_card_open: bool = false, land_panel_open: bool = false,
@@ -3874,8 +3859,6 @@ static func escape_claimant(pause_open: bool, targeting: bool,
         return ESC_TARGETING
     if verb_form_open:
         return ESC_VERB_FORM
-    if work_inspector_open:
-        return ESC_WORK_INSPECTOR
     if order_of_battle_open:
         return ESC_ORDER_OF_BATTLE
     if knowledge_detail_open:
@@ -3904,7 +3887,6 @@ func _unhandled_input(event: InputEvent) -> void:
         var claimant := escape_claimant(
             pause_layer != null and pause_layer.visible,
             hud != null and hud.has_method("is_targeting_active") and bool(hud.call("is_targeting_active")),
-            hud != null and hud.has_method("is_work_inspector_open") and bool(hud.call("is_work_inspector_open")),
             hud != null and hud.has_method("is_knowledge_detail_open") and bool(hud.call("is_knowledge_detail_open")),
             hud != null and hud.has_method("is_verb_form_open") and bool(hud.call("is_verb_form_open")),
             hud != null and hud.has_method("is_stage_open") and bool(hud.call("is_stage_open")),
@@ -3933,9 +3915,6 @@ func _unhandled_input(event: InputEvent) -> void:
                 return
             ESC_VERB_FORM:
                 hud.call("close_verb_form")
-                get_viewport().set_input_as_handled()
-            ESC_WORK_INSPECTOR:
-                hud.call("close_work_inspector")
                 get_viewport().set_input_as_handled()
             ESC_ORDER_OF_BATTLE:
                 hud.call("close_order_of_battle")
@@ -3991,151 +3970,15 @@ func _inspector_visible() -> bool:
         return false
     return bool(inspector.call("is_panel_visible"))
 
-## Stable stacking order for co-edge reservers: lower priority sits INBOARD (against the screen
-## edge). The Inspector and the Workbench are screen-edge reservers; the Band panel stacks outboard
-## of either. The two dev surfaces share a priority because only one of them is ever open — opening
-## either closes the other (`_toggle_workbench_visibility`) — so what matters is that the Band panel
-## offsets past whichever one is showing.
-##
-## **The event dock is absent**: it reserves nothing and stands wherever `ScreenLayout` puts the events,
-## which is inside the room every reserver here leaves (`forward_screen_layout`).
-const RESERVER_PRIORITY := {&"inspector": 0, &"workbench": 0, &"band_panel": 1}
-const BAND_PANEL_RESERVER := &"band_panel"
-## Reserve space for a docked panel by insetting the game area (map + HUD) from
-## the given edge, so the panel shrinks the play space instead of overlapping it.
-## Fans a reserver's (edge, size) out to both surfaces. `edge` is a Godot Side
-## const (SIDE_LEFT/SIDE_TOP/SIDE_RIGHT/SIDE_BOTTOM); `size <= 0` releases it.
+## Reserve space for a docked dev surface (the Inspector, the Workbench) by insetting the game area (map +
+## HUD) from the given edge, so it shrinks the play space instead of overlapping it. `edge` is a Godot Side
+## const (SIDE_LEFT/SIDE_TOP/SIDE_RIGHT/SIDE_BOTTOM); `size <= 0` releases it. The list over the map
+## reserves nothing: it stands right of these and the map runs under it.
 func _apply_reservation(id: StringName, edge: int, size: float) -> void:
-    if size <= 0.0:
-        _reservations.erase(id)
-    else:
-        _reservations[id] = {"edge": edge, "size": size}
-    # THE MAP is exempted for a HORIZONTAL band dock (issue #377): that dock is a floating CARD over
-    # live map now, not a full-bleed bar, so insetting the map would blank the whole strip and leave
-    # dead space either side of the card — the very thing the islands removed. THE HUD is exempted on the
-    # TOP edge always and on the BOTTOM edge only when the card can pay for it; see
-    # `_reserver_overlays_hud` for why the two horizontal edges differ and what the bottom edge buys. The
-    # band panel keeps its `_reservations` entry either way, and the screen layout is told its true size.
-    var map_size: float = 0.0 if _reserver_overlays_map(id, edge) else size
     if map_view != null and map_view.has_method("set_reserved_inset"):
-        map_view.call("set_reserved_inset", id, edge, map_size)
-    push_hud_strip(hud, id, edge, size, _reserver_overlays_hud(id, edge, size))
-    # A card sharing its strip with the HUD must be told what to keep clear of.
-    _update_band_panel_lateral_bounds()
-    # …and the HUD column that shares the strip's TRAILING corner with the parked chrome must be told
-    # to stop above it. The mirror image of the line above: that one moves the CARD off the columns,
-    # this one moves ONE column off the chrome.
-    _update_right_column_bottom_clearance()
-    # Co-edge stacking: push the Band panel's leading offset so it sits just past any inboard
-    # reserver on its edge (e.g. the Inspector when both are left) instead of overlapping it.
-    _update_band_panel_edge_offset()
-
-## Does this reserver FLOAT over the map rather than push it aside? Only one does, and only on one pair
-## of edges: the Band/City panel docked TOP or BOTTOM, which since issue #377 draws a content-width card
-## centred in its strip with the HUD's chrome cluster beside it. Two islands over live map — so the map
-## must keep rendering underneath, exactly as it does under the tile bar.
-##
-## A VERTICAL band dock is a full-height 380px strip the card still fills edge to edge, so it reserves
-## from the map as it always did. Every other reserver is unaffected.
-func _reserver_overlays_map(id: StringName, edge: int) -> bool:
-    return id == BAND_PANEL_RESERVER and (edge == SIDE_TOP or edge == SIDE_BOTTOM)
-
-## Does this reserver float over the HUD too? **A TOP band dock always; a BOTTOM one when the card can
-## afford the columns it would then have to keep clear of.**
-##
-## The two horizontal edges are NOT symmetric, and that asymmetry is the whole content of this test.
-## Insetting the HUD makes `LayoutRoot` yield the strip — and it yields it on ALL FOUR SIDES, since the
-## inset shortens `LayoutRoot` itself, so a bottom reservation costs the HUD's left and right dock
-## COLUMNS their full height across the entire window. That is right exactly when the HUD has something
-## in that strip the card would otherwise be drawn over:
-##
-## - **TOP** — the HUD's top-right column (the Victory card and the floating Telling) lives there, and the
-##   card is a CENTRED island with open strip either side of it. Yielding pushed that whole column DOWN
-##   below the strip, stranding it in the middle of the map while the space it belongs in sat empty
-##   beside the card. It belongs BESIDE the card, which is what it gets when the HUD does not yield.
-## - **BOTTOM** — the HUD's bottom bar lives there, so `DockRowController` relocates the minimap and turn
-##   orb into the card's own rail and `BottomBar` leaves the row (invisible, zero minimum). The strip is
-##   then empty of HUD furniture, and the inset is being charged for a bar that is no longer there: the
-##   left column stops at the strip's top edge across the WHOLE window, clipping the tile card mid-content
-##   in a region the band card never occupies.
-##
-## **BUT THE INSET WAS SILENTLY DOING A SECOND JOB, and a bare exemption loses it.** The card only clears
-## the lateral columns because those columns are SHORT — with the bounds applied instead, a 1920 bottom
-## dock's card span falls 1599 → 895, under `wide_shell_min_width()` (1190), and the dock drops out of the
-## wide shell into the tabbed one. So the yield is traded, not removed: the HUD keeps its strip only where
-## the card can pay the two bounds and STILL stand in the wide shell. Below that width the status quo is
-## exactly preserved — at 1920 and under, this returns `false` on `SIDE_BOTTOM` as it always did.
-##
-## **THE PREDICATE READS AUTHORED WIDTHS, AND THAT IS WHAT MAKES IT ACYCLIC.**
-## `HudLayer.lateral_column_widths()` is `max(authored, live)`, and the live term follows a column's
-## rendered extent — whose HEIGHT is what this inset decides. Reading it here would make the answer depend
-## on its own output. `left_column_width()` / `right_column_width()` are the scene's authored minimums
-## (360 / 344), constants no layout can move; the rail width is DECLARED by the HUD's own chrome
-## measurement; `_panel_width_extent()` is the viewport. A function of the window, two constants and a
-## declared width has no path back to the inset. (`band_panel_preview`'s
-## `_assert_bottom_yield_converges` is the measurement rather than the argument.)
-##
-## **The exemption is only half the fix** — see `_update_band_panel_lateral_bounds` for the other half,
-## without which a busy band's card is simply drawn over the column instead of pushing it away.
-##
-## A vertical dock reserves a strip the card still fills edge to edge, so it yields as it always did.
-func _reserver_overlays_hud(id: StringName, edge: int, size: float) -> bool:
-    if id != BAND_PANEL_RESERVER:
-        return false
-    return band_dock_overlays_hud(edge, size, hud, band_city_panel)
-
-## **THE ONE HOME OF THAT RULE.** `static` and node-free on purpose: the offline harnesses fan a
-## reservation out to the HUD by hand (`tools/band_panel_preview.gd` has no `Main` to do it for them), and
-## every one of them used to RESTATE the rule as `edge != SIDE_TOP`. A restatement is how a harness ends
-## up green while testing the predicate this file used to have — so they call this instead, and moving the
-## rule moves it for them too.
-##
-## Degrades to `false` — i.e. to insetting, the status quo — on a missing collaborator or a stale probe,
-## which is the safe direction: the failure mode of a wrong `false` is the clipping this exists to fix,
-## while a wrong `true` is a card drawn through the HUD's columns.
-static func band_dock_overlays_hud(edge: int, size: float, hud_layer: Node, panel: Node) -> bool:
-    if edge == SIDE_TOP:
-        return true
-    if edge != SIDE_BOTTOM or hud_layer == null or panel == null:
-        return false
-    if not hud_layer.has_method("bottom_chrome_parks_for") \
-            or not hud_layer.has_method("bottom_chrome_rail_width") \
-            or not hud_layer.has_method("left_column_ceiling") \
-            or not hud_layer.has_method("right_column_ceiling") \
-            or not panel.has_method("affords_wide_shell_with_bounds"):
-        return false
-    # (1) The bar has to have LEFT the strip. Until the chrome parks in the card's rail, `BottomBar` is
-    #     still in the row and the card would be drawn straight over the minimap — which is the case for a
-    #     collapsed panel (46px), a hidden one, and a window too short to hold the chrome stack.
-    if not bool(hud_layer.call("bottom_chrome_parks_for", edge, size)):
-        return false
-    # (2) …and the card has to be able to pay for the columns it would then have to clear.
-    #
-    #     **THE CEILINGS, NOT THE RESERVATIONS** (`Hud.right_column_ceiling`). The card is placed
-    #     against what the columns OCCUPY (`lateral_column_widths`, `max(authored, live)`), so a bound
-    #     here that a live readout can exceed makes this answer "afford" for a card that then cannot —
-    #     the HUD keeps its strip and the card collapses to the tabbed shell, i.e. the trade this rule
-    #     exists to refuse, taken silently. Measured with the reservations: a 75px band of window
-    #     widths (2215-2289) in which every bottom dock did exactly that. A ceiling is the only bound
-    #     that is BOTH safe against live content and free of the cycle a live read would reopen.
-    return bool(panel.call("affords_wide_shell_with_bounds",
-        float(hud_layer.call("left_column_ceiling")),
-        float(hud_layer.call("right_column_ceiling")),
-        float(hud_layer.call("bottom_chrome_rail_width", edge, size))))
-
-## **ONE RESERVER'S STRIP, PUBLISHED TO THE HUD TWICE.** `overlays` is `band_dock_overlays_hud`'s
-## verdict. `set_reserved_inset` is space TAKEN from the HUD's containers, withheld when the HUD draws
-## through the strip; `set_layout_reservation` is what the SCREEN LAYOUT keeps clear, always the true
-## size, so a free-floating surface is never drawn through the panel. A `static` so the offline
-## harnesses publish the same pair.
-static func push_hud_strip(hud_layer: Node, id: StringName, edge: int, size: float,
-        overlays: bool) -> void:
-    if hud_layer == null:
-        return
-    if hud_layer.has_method("set_reserved_inset"):
-        hud_layer.call("set_reserved_inset", id, edge, 0.0 if overlays else size)
-    if hud_layer.has_method("set_layout_reservation"):
-        hud_layer.call("set_layout_reservation", id, edge, size)
+        map_view.call("set_reserved_inset", id, edge, size)
+    if hud != null and hud.has_method("set_reserved_inset"):
+        hud.call("set_reserved_inset", id, edge, size)
 
 ## Wire the map's work overlay to the band's panel. A `static` so a harness wires the same. (The eye
 ## among the small map's controls wires itself, in `OverlayPicker`.)
@@ -4145,6 +3988,8 @@ static func wire_work_groups(hud_node: Node, map: Node) -> void:
         map.connect("work_groups_changed", panel.set_work_groups)
         panel.work_kind_looked.connect(Callable(map, "hover_work_kind"))
         panel.work_kind_pinned.connect(Callable(map, "pin_work_kind"))
+    if hud_node.has_signal("work_places_lit"):
+        hud_node.connect("work_places_lit", Callable(map, "light_places"))
 
 ## Hand a new screen layout to the two surfaces outside the HUD's layer: the map (what it centres in,
 ## what covers it) and the events. A `static` so a harness wires the same.
@@ -4152,148 +3997,11 @@ static func forward_screen_layout(layout: ScreenLayoutController, map: Node, doc
     if layout == null:
         return
     if map != null and map.has_method("set_clear_rect"):
-        map.call("set_clear_rect", layout.rect(ScreenLayout.CLEAR), layout.covered_rects())
+        map.call("set_clear_rect", layout.rect(ScreenLayout.CLEAR), layout.covered_rects(),
+            layout.rect(ScreenLayout.FRAME))
     if dock != null and dock.has_method("set_layout"):
         dock.call("set_layout", layout.rect(ScreenLayout.EVENTS), layout.is_small(),
-            layout.card_over_events() or layout.big_open())
-
-## Tell the Band panel which HUD columns its card must keep clear of.
-##
-## Only an edge where the HUD does NOT yield needs them, so this asks `_reserver_overlays_hud` rather
-## than testing the edge itself: where the HUD moves out of the strip the card has the whole row and the
-## bounds are 0, and where it stays put the card has to be told that the leftmost `left_column_width()`
-## and the rightmost `right_column_width()` are spoken for — otherwise a 34-source band's 1570px card
-## lands straight through the readouts in a 1920px strip. A band with NO sources makes a narrow card with
-## room to spare, which is exactly why the exemption alone LOOKS complete until you open a busy band.
-##
-## **The SIZE comes out of `_reservations`, not off the panel**, because that is the number the yield rule
-## was evaluated against in `_apply_reservation` — re-deriving it here could answer the question with a
-## size Main never published (`band-city-panel.md` → "A size the panel DRAWS but never PUBLISHES").
-##
-## **The widths are the columns' LIVE extents, not the HUD's authored minimums** — `lateral_column_widths`
-## takes the greater of the two deliberately, and that is the OPPOSITE of the rule the event dock's own
-## bound follows. The dock bounds an EDGE that must not jitter from turn to turn, so authored is right
-## there and a column drawing wider merely overlaps it a little. This bound decides whether a CARD is
-## drawn THROUGH the readouts: measured at 1920 they render 419px against a 344px authored minimum
-## (the metrics line is longer than the minimum allows for), so an authored bound puts the card straight
-## through them.
-##
-## **`band_dock_overlays_hud` MUST bound this from above, and it does so with a CEILING rather than by
-## reading it.** That rule decides whether the HUD keeps its strip; the card is then placed against
-## these live widths, so a rule whose bound this can exceed says "afford" for a card that cannot, and
-## the shell collapses under a HUD that kept its columns. It cannot simply read this (the live term is
-## what the rule's own output moves), so it reads `Hud.right_column_ceiling` — a constant no live
-## readout can exceed — which makes it conservative rather than merely different.
-##
-## Live widths MOVE in ordinary play — the metrics line grows as its numbers gain digits, `L`/`V`/`R`
-## toggle right-dock cards — which is why this is re-pushed per snapshot from `_apply_snapshot` as well
-## as from `_apply_reservation`: the reservation alone changes only on dock/collapse/hide/resize, and a
-## bound sampled only there goes stale while the card keeps being placed against it.
-func _update_band_panel_lateral_bounds() -> void:
-    if band_city_panel == null or not band_city_panel.has_method("set_lateral_bounds"):
-        return
-    if hud == null or not hud.has_method("lateral_column_widths"):
-        return
-    var edge: int = int(band_city_panel.call("get_dock")) if band_city_panel.has_method("get_dock") else SIDE_LEFT
-    var reserved: Dictionary = _reservations.get(BAND_PANEL_RESERVER, {})
-    var size: float = float(reserved.get("size", 0.0))
-    if not _reserver_overlays_hud(BAND_PANEL_RESERVER, edge, size):
-        band_city_panel.call("set_lateral_bounds", 0.0, 0.0)
-        return
-    var bounds: Vector2 = band_panel_lateral_bounds(edge, size, hud)
-    band_city_panel.call("set_lateral_bounds", bounds.x, bounds.y)
-
-## **WHAT THE CARD MUST KEEP CLEAR OF, AS `(leading, trailing)`** — the columns' live widths, with the
-## LEADING term dropped wherever that column is not actually THERE at the strip's height.
-##
-## **A `static` beside `band_dock_overlays_hud` for the same reason that one is**: the offline harnesses
-## fan a reservation out by hand, and a harness that restates this rule renders a card the live client
-## bounds differently (and vice versa).
-##
-## ⛔ **THE LEADING TERM WAS THE COLUMN'S WIDTH CHARGED AT A HEIGHT THE COLUMN IS EMPTY AT, AND IT COST
-## A FEATURE.** `BandCityPanel._rail_split` gates the bottom dock's chrome on
-## `viewport − split_span − leading >= wide_shell_min_width()`; with the leading term at its authored
-## **360** that needs **2012px**, so a 2000px monitor stacked the minimap and the turn orb at one end and
-## the split *did not exist on the hardware it was built for*. What is at the leading end of a bottom
-## dock's row is not the left column — it is whatever the left column PAINTS there, and measured on a
-## 1920x1080 bottom dock its one card stops at **224** against a strip whose top edge is **662**. The
-## region spans the row; the card does not. `Hud.left_column_content_reach` is the drawn-content read,
-## and it is the same distinction `348e5c09` got the wrong side of on the trailing column.
-##
-## **IT IS LIVE, NOT A WORST CASE, AND IT HAS TO BE.** The left column keeps its full height on a bottom
-## dock deliberately (`_update_right_column_bottom_clearance` — only the RIGHT column yields), so a tile
-## card really may descend into the strip; where it does, the bound comes straight back and the row
-## stacks. The threshold is 438px away from the shipped card's reach, so this is a subject-scale change
-## and not a flicker.
-##
-## **ONLY THE BOTTOM EDGE ASKS IT.** On a TOP dock the strip is at the top of the window and the left
-## column's content STARTS there, so the column is always in the card's band and the question has one
-## answer; asking it there would zero a bound that is genuinely owed.
-##
-## **THE TRAILING TERM IS NOT TREATED THE SAME WAY HERE, and must not be** — the panel already drops it
-## for a bottom dock in `BandCityPanel._trailing_bound_for`, because that column is FORCED clear of the
-## strip by `set_right_column_bottom_clearance` rather than merely observed to be. One decision per
-## column, each where its reason lives.
-static func band_panel_lateral_bounds(edge: int, size: float, hud_layer: Node) -> Vector2:
-    if hud_layer == null or not hud_layer.has_method("lateral_column_widths"):
-        return Vector2.ZERO
-    var columns: Vector2 = hud_layer.call("lateral_column_widths")
-    if edge != SIDE_BOTTOM or not hud_layer.has_method("left_column_content_reach"):
-        return columns
-    var strip_top: float = hud_layer.get_viewport().get_visible_rect().size.y - size
-    if float(hud_layer.call("left_column_content_reach")) <= strip_top:
-        # Nothing is painted in the column at the strip's height, so there is nothing there to clear.
-        return Vector2(0.0, columns.y)
-    return columns
-
-## Tell the HUD how far above the window's bottom edge its RIGHT column must stop.
-##
-## **The other half of the conditional inset, and the half `set_reserved_inset` structurally cannot
-## do.** When the HUD keeps a BOTTOM band dock's strip, `DockRowController` has parked the minimap,
-## the zoom rail and the turn orb into the card's chrome rail — which is pinned FLUSH to the screen's
-## trailing edge, the corner the right dock occupies. The right dock holds only the Victory card (and is
-## hidden when that is off), but its clip box is sized by the dock and not by what is in it, so without
-## the clearance the box reaches into the parked chrome and a card growing inside it could be drawn there.
-##
-## **Only the RIGHT column yields, and that asymmetry is the point.** The LEFT column has nothing in
-## that strip — the band card is centred and holds clear of it — and its full height across the whole
-## window IS the defect the conditional inset exists to fix, so a bottom inset on `LayoutRoot` (which
-## shortens both columns, `Hud.set_reserved_inset`) would undo that fix to close this one.
-##
-## Same shape as `_update_band_panel_lateral_bounds`: the SIZE comes out of `_reservations`, because
-## that is the number the yield rule was evaluated against, and the verdict is asked of
-## `_reserver_overlays_hud` rather than restated — a clearance applied where the HUD has already
-## yielded would charge the column twice for one strip.
-func _update_right_column_bottom_clearance() -> void:
-    if hud == null or not hud.has_method("set_right_column_bottom_clearance"):
-        return
-    var edge: int = SIDE_LEFT
-    if band_city_panel != null and band_city_panel.has_method("get_dock"):
-        edge = int(band_city_panel.call("get_dock"))
-    var reserved: Dictionary = _reservations.get(BAND_PANEL_RESERVER, {})
-    var size: float = float(reserved.get("size", 0.0))
-    var keeps_the_strip: bool = edge == SIDE_BOTTOM \
-        and _reserver_overlays_hud(BAND_PANEL_RESERVER, edge, size)
-    hud.call("set_right_column_bottom_clearance", size if keeps_the_strip else 0.0)
-
-## The Band panel's leading offset = Σ sizes of all lower-priority reservers currently on the SAME
-## edge as the Band panel (today just the Inspector when both dock left; 0 otherwise). Recomputed
-## on every reservation change, so the panel tracks the Inspector's show/hide + live drag-resize.
-func _update_band_panel_edge_offset() -> void:
-    if band_city_panel == null or not band_city_panel.has_method("set_edge_offset") or not band_city_panel.has_method("get_dock"):
-        return
-    var band_edge: int = int(band_city_panel.call("get_dock"))
-    var band_priority: int = int(RESERVER_PRIORITY.get(BAND_PANEL_RESERVER, 0))
-    var offset: float = 0.0
-    for other_id in _reservations:
-        if other_id == BAND_PANEL_RESERVER:
-            continue
-        var r: Dictionary = _reservations[other_id]
-        if int(r.get("edge", -1)) != band_edge:
-            continue
-        if int(RESERVER_PRIORITY.get(other_id, 0)) < band_priority:
-            offset += float(r.get("size", 0.0))
-    band_city_panel.call("set_edge_offset", offset)
+            layout.card_over_events() or layout.big_open(), layout.lead())
 
 func _on_inspector_reserved_width_changed(width: float) -> void:
     _apply_reservation(&"inspector", SIDE_LEFT, width)
@@ -4400,37 +4108,16 @@ func _toggle_workbench_visibility() -> void:
     if workbench.is_panel_visible() and _inspector_visible():
         inspector.call("set_panel_visible", false)
 
-## Wire the dockable Band/City panel onto the slice-1 reservation fan-out and seed
-## its initial reservation (mirrors the inspector: children _ready before us, so the
-## panel's own startup emit is missed — we query its current dock + size here).
+## Hand the HUD the list over the map, and relay its walk arrows and name press.
 func _connect_band_city_panel() -> void:
     if band_city_panel == null:
         return
-    if band_city_panel.has_signal("reservation_changed") and not band_city_panel.is_connected("reservation_changed", Callable(self, "_on_band_panel_reservation_changed")):
-        band_city_panel.connect("reservation_changed", Callable(self, "_on_band_panel_reservation_changed"))
-    # Inject the panel into the HUD (band detail relocates into it) and relay the cycler.
     if hud != null and hud.has_method("set_band_city_panel"):
         hud.call("set_band_city_panel", band_city_panel)
     if band_city_panel.has_signal("cycle_requested") and hud != null and hud.has_method("cycle_panel_band") and not band_city_panel.is_connected("cycle_requested", Callable(hud, "cycle_panel_band")):
         band_city_panel.connect("cycle_requested", Callable(hud, "cycle_panel_band"))
     if band_city_panel.has_signal("subject_activated") and hud != null and hud.has_method("focus_panel_band") and not band_city_panel.is_connected("subject_activated", Callable(hud, "focus_panel_band")):
         band_city_panel.connect("subject_activated", Callable(hud, "focus_panel_band"))
-    # SECOND listener on the same reservation (issue #324): on a horizontal dock the HUD parks its
-    # bottom-bar chrome into the panel's row. Order against `_on_band_panel_reservation_changed` does
-    # not matter — the reflow reads only `(edge, size)`.
-    if band_city_panel.has_signal("reservation_changed") and hud != null and hud.has_method("reflow_dock_row") and not band_city_panel.is_connected("reservation_changed", Callable(hud, "reflow_dock_row")):
-        band_city_panel.connect("reservation_changed", Callable(hud, "reflow_dock_row"))
-    if band_city_panel.has_method("get_dock") and band_city_panel.has_method("current_reservation_size"):
-        var dock_edge := int(band_city_panel.call("get_dock"))
-        var dock_size := float(band_city_panel.call("current_reservation_size"))
-        _apply_reservation(&"band_panel", dock_edge, dock_size)
-        # Seed the reflow too, so a session that boots already docked bottom reflows immediately
-        # rather than waiting for the first dock change.
-        if hud != null and hud.has_method("reflow_dock_row"):
-            hud.call("reflow_dock_row", dock_edge, dock_size)
-
-func _on_band_panel_reservation_changed(edge: int, size: float) -> void:
-    _apply_reservation(&"band_panel", edge, size)
 
 ## Wire the event dock's CONTENT inlets — the HUD's own System notes, the HUD's band roster, the
 ## Inspector's console chatter — and the screen layout between it, the map and the HUD. The dock
@@ -4561,8 +4248,6 @@ func _toggle_victory_visibility() -> void:
         return
     if hud.has_method("toggle_victory"):
         _hud_invoke("toggle_victory")
-        # An empty right dock takes no width, so what keeps clear of it moves with the card.
-        _update_band_panel_lateral_bounds()
 
 # FOG OF WAR IS SERVER-AUTHORITATIVE. The sim owns `fog_enabled` on its config — it gates BOTH the
 # visibility raster and the herd display list, which is the point: with fog off the fauna the filter

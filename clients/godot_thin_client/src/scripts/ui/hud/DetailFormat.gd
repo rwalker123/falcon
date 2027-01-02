@@ -2776,10 +2776,6 @@ static func build_crew_tooltip(src: Dictionary, prefix: String, item_names: Dict
         lines.append(HudWorkVocab.BUILD_CREW_STOP_HINT)
     return "\n".join(PackedStringArray(lines))
 
-## Is this build's own kit short? (`build_toe` carries a line the settlement filled less than required.)
-static func build_toe_is_short(src: Dictionary, prefix: String) -> bool:
-    return HudWorkVocab.pool_toe_is_short(SourceForecast.build_toe(src, prefix))
-
 ## RETIRED — **THE `At risk:` ROW, ITS SHORTFALL AND ITS COUNTDOWN, AND THE REMEDY LINE UNDER IT.**
 ## An under-kept Tended patch used to spend three lines of the card on one fact: the rung row, an
 ## `At risk: short 2 work — this rung is lost in 3 turns` beneath it, and an indented

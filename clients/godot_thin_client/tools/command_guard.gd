@@ -1006,7 +1006,8 @@ func _drive_work_priority() -> void:
 			{"x": -1, "y": -1, "herd_id": NEAR_HERD_ID},
 			{"kind": HudConst.LABOR_KIND_EXTRACT, "x": TARGET_X, "y": TARGET_Y, "herd_id": "",
 				"material": DEPOSIT_MATERIAL}]:
-		_hud._bandpanel._commit_work_priority(band, model, HudWorkVocab.WORK_PRIORITY_HIGH)
+		_hud._drawercompose._emit_work_priority(band, String(model.get("kind", "")), int(model["x"]), int(model["y"]),
+			String(model["herd_id"]), String(model.get("material", "")), HudWorkVocab.WORK_PRIORITY_HIGH)
 		await _settle()
 	if not MAIN_SCRIPT.format_work_priority({
 			"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID,
@@ -1493,47 +1494,12 @@ func _drive_abandon_working() -> void:
 ## same reason `build_kit` is `SourceAddressed` — *this verb has no band* stays a stated fact about one
 ## variant instead of a hole any un-listed command falls through.
 ##
-## **DRIVEN THROUGH THE ROADWORK ROSTER'S OWN `✕`** (arc #532, issue #600), which is a real control on
-## the shipped HUD now — the road verbs above still go through `Main.format_improvement` directly
-## because `grade`/`pave` have no click path yet. The roster is the ONLY surface that emits this verb
-## for a road, so this is the whole of the client's side of it.
-##
-## The road is pushed and then cleared again: this drive runs last, but a roster block left standing
-## would still be in the zone every later assertion measures.
+## **DRIVEN THROUGH THE ROAD JOB'S `Stop keeping it`** (arc #532, issue #600), the one control that emits this verb
+## for a road.
+
 func _drive_road_abandon() -> void:
-	_hud.update_road_network([{
-		"tile_x": TARGET_X, "tile_y": TARGET_Y,
-		# Read the bool before the id — `0` is a real `BandId` (`native/src/dict/routes.rs`).
-		"has_keeper": true, "keeper_band_id": BAND_ID, "keeper_remoteness": 1.0,
-		"rung": HudRouteVocab.RUNG_KEY_DIRT_ROAD,
-		"build_fraction": HudRouteVocab.ROAD_METER_COMPLETE,
-		"upkeep_demand": 0.0, "upkeep_supplied": 0.0, "upkeep_shortfall": 0.0,
-		"upkeep_workers_needed": 1,
-		"has_neglect_grace": false, "neglect_grace_remaining": 0,
-		"grants_sight": false, "friction_multiplier": 0.6, "holds_link_to_tiles": 10,
-		"build_turns_remaining": SourceForecast.BUILD_TURNS_NO_ESTIMATE,
-	}])
-	_panel.set_active_tab(BandCityPanel.ZONE_WORK)
-	_hud._bandpanel.rerender()
-	await _settle()
-	# The put-down is the road row's INSPECTOR action: a click on the row opens the card.
-	var road_row := _find_meta_control_in(_panel, HudWorkVocab.ROADWORK_ROSTER_ROW_META)
-	if road_row == null:
-		_fail("abandon: the roadwork roster drew no row for a road this band keeps, so the verb has no emitter to drive")
-		return
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	road_row.gui_input.emit(click)
-	await _settle()
-	var drop := _find_meta_button(_hud, HudWorkVocab.ROADWORK_ROSTER_ABANDON_META)
-	if drop == null:
-		_fail("abandon: a click on the road row opened no inspector put-down, so the verb has no emitter to drive")
-		return
-	drop.pressed.emit()
-	await _settle()
-	_hud.update_road_network([])
-	_hud._bandpanel.rerender()
+	_hud._drawercompose.road_stop({"keeper": _hud._band_labor.panel_band(),
+		"tile_info": {"x": TARGET_X, "y": TARGET_Y}})
 	await _settle()
 
 ## The commands whose grammar carries a `kit <id>` tail. Every OTHER kind records `expected_kit` as

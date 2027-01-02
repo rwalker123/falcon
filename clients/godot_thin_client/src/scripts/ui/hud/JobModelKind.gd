@@ -70,11 +70,26 @@ static func state(f: Dictionary) -> Dictionary:
 	var text := String(said.get("text", ""))
 	var tone: StringName = said.get("tone", HudOrdersVocab.TONE_PLAIN)
 	var eta := HudOrdersVocab.eta_turns(goaled)
+	if _out_of_reach(f):
+		text = HudOrdersVocab.OUT_OF_REACH
+	# What the ground gives is a long sentence: the panel keeps its first words, the big view says it whole.
+	var whole := ""
+	if String(goaled.get(HudOrdersVocab.LIMIT_KEY, "")) == HudOrdersVocab.LIMIT_LAND and text.contains(J.DASH):
+		whole = text
+		text = text.get_slice(J.DASH, 0)
 	var full := tone == HudOrdersVocab.TONE_OK and eta > 0
 	if full:
 		text = J.FULL_IN % HudOrdersVocab.turns(eta)
-	return {"text": text, "tip": String(said.get("tip", "")), "full": full,
+	return {"text": text, "whole": whole, "tip": String(said.get("tip", "")), "full": full,
 		"warn": tone == HudOrdersVocab.TONE_BAD}
+
+
+static func _out_of_reach(f: Dictionary) -> bool:
+	var order: Dictionary = f["order"]
+	return _led(f) and String(order.get(HudOrdersVocab.LIMIT_KEY, HudOrdersVocab.LIMIT_NONE)) == HudOrdersVocab.LIMIT_HANDS \
+		and HudOrdersVocab.hands_out_of_reach(
+			HudOrdersVocab.hold_short(order) + HudOrdersVocab.refill_short(order),
+			int((f["band"] as Dictionary).get("working_age", 0)))
 
 
 # ---- panel columns ------------------------------------------------------------
@@ -412,7 +427,13 @@ static func _eats_section(f: Dictionary) -> Dictionary:
 
 static func _sections(gathered: Dictionary) -> Array:
 	var f: Dictionary = gathered["facts"]
-	var out: Array = [_places_section(gathered), {J.KIND: J.S_NOTES, J.SIDE: 0, "lines": _unsaid(gathered)}]
+	var notes := _unsaid(gathered)
+	var whole := String(state(f).get("whole", ""))
+	if whole != "" and not notes.any(func(line: Dictionary) -> bool: return String(line["text"]) == whole):
+		notes.push_front(JobModel.line(whole))
+	if _out_of_reach(f):
+		notes.push_front(JobModel.line(HudOrdersVocab.OUT_OF_REACH_HELP))
+	var out: Array = [_places_section(gathered), {J.KIND: J.S_NOTES, J.SIDE: 0, "lines": notes}]
 	var stepper := goal_stepper(gathered)
 	out.append({J.KIND: J.S_KEEP, J.SIDE: 1, "title": J.KEEP, "has": has_words(f), "bar": goal_bar(gathered),
 		"figure": goal_figure(f, gathered["goal"]["value"]), "stepper": stepper})

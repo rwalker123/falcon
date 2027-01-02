@@ -473,7 +473,6 @@ const HOVER_HEX_OUTLINE_WIDTH := 1.5
 # secondary edge icons + overflow/count chips; draw only the primary token.
 const ICON_MIN_DETAIL_RADIUS := 16.0
 # Out-of-map fill behind the hex grid (matches the direct-path background clear).
-const TERRAIN_BG_COLOR := Color(0.3, 0.35, 0.25, 1.0)
 const GRID_COLOR := Color(0.06, 0.08, 0.12, 1.0)
 const GRID_LINE_COLOR := Color(0.4, 0.4, 0.4, 0.7)
 const GRID_LINE_WIDTH := 2.0
@@ -1154,6 +1153,8 @@ var last_base_origin: Vector2 = Vector2.ZERO
 ## **WHAT THE PLAYER CAN SEE**, in canvas units (`set_clear_rect`): centring, the pan limits and the
 ## small map's frame use it. Empty is the whole viewport. `_covers` are the parts that hide a hex.
 var _clear_canvas := Rect2()
+## The room beside the list over the map, which the zoom is measured against; none without a layout.
+var _frame_canvas := Rect2()
 var _covers: Array[Rect2] = []
 ## How far the pan may stand outside its limits, per side, after the clear area changed under a still
 ## map. It only ever shrinks, so the map never moves for a change of layout.
@@ -1322,6 +1323,9 @@ var _work_has_kinds := false
 ## The work overlay's highlight: the kind a panel group is looked at and the kind a press PINNED, and the
 ## eye's held state, which hides the whole overlay (arcs, trails, dots, marks, ring).
 var _work_hover_kind: String = HudWorkTrailsVocab.KIND_NONE
+## The hexes a list of places has lit.
+var _listed_places: Array = []
+const LISTED_PLACE_LINE := 3.0
 var _work_pinned_kind: String = HudWorkTrailsVocab.KIND_NONE
 var work_overlay_hidden: bool = false
 # Primary player-band markers (owned by BandMarkerRenderer — see ui/BandMarkerRenderer.gd)
@@ -2394,6 +2398,7 @@ func _draw() -> void:
 	# Selected CORRALLED herd: its fenced pen footprint (a distinct enclosure tint). A corralled herd
 	# draws no roam-range above, so exactly one of the two ever renders.
 	_band_overlays.draw_pen_footprint_highlight(radius, origin)
+	_draw_listed_places(radius, origin)
 
 	# Every held BATTLE is drawn into its hex here, under the band tokens and the markers: swords behind the token, its label and
 	# the corner icons, a double line just inside the hex edge. It takes no slot.
@@ -2480,7 +2485,7 @@ func set_terrain_highlight(terrain_id: int) -> void:
 func _draw_terrain_direct(radius: float, origin: Vector2, viewport_size: Vector2) -> void:
 	## Direct terrain rendering (fallback when cache is disabled or unavailable)
 	# Draw background
-	draw_rect(Rect2(Vector2.ZERO, viewport_size), Color(0.3, 0.35, 0.25, 1.0))
+	draw_rect(Rect2(Vector2.ZERO, viewport_size), backdrop_color())
 
 	# Determine if using textured rendering
 	var mgr = get_node_or_null("/root/TerrainTextureManager")
@@ -3290,6 +3295,10 @@ func _apply_visibility_to_info(info: Dictionary, x: int, y: int) -> Dictionary:
 		for key in FOW_DISCOVERED_HIDDEN_KEYS:
 			info.erase(key)
 	return info
+
+## Outside the map is the same dark as land never seen.
+func backdrop_color() -> Color:
+	return _fow_fog_fill_color
 
 ## What remembered ground is multiplied by.
 func mist_tint() -> Color:
@@ -5945,8 +5954,10 @@ func _update_layout_metrics() -> void:
 		bounds_dirty = false
 	if base_bounds.size.x <= 0.0 or base_bounds.size.y <= 0.0:
 		return
-	var radius_from_width: float = viewport_size.x / base_bounds.size.x
-	var radius_from_height: float = viewport_size.y / base_bounds.size.y
+	# The zoom is measured against the room the list leaves, which no panel or big view changes.
+	var fitted := _clear_local(_frame_canvas).size if _frame_canvas.has_area() else viewport_size
+	var radius_from_width: float = fitted.x / base_bounds.size.x
+	var radius_from_height: float = fitted.y / base_bounds.size.y
 	base_hex_radius = max(radius_from_width, radius_from_height)
 	last_hex_radius = clamp(base_hex_radius * zoom_factor, base_hex_radius * MIN_ZOOM_FACTOR, base_hex_radius * MAX_ZOOM_FACTOR)
 	var scaled_bounds := Rect2(base_bounds.position * last_hex_radius, base_bounds.size * last_hex_radius)
@@ -6018,9 +6029,9 @@ func _view_clear() -> Rect2:
 
 ## The HUD's layout: `clear` is what nothing covers, `covers` the parts that hide a hex, both in canvas
 ## units. **The map does not move for it**: only the next centring, zoom or pan uses the new area.
-func set_clear_rect(clear: Rect2, covers: Array[Rect2] = []) -> void:
+func set_clear_rect(clear: Rect2, covers: Array[Rect2] = [], frame := Rect2()) -> void:
 	_covers = covers
-	if clear == _clear_canvas:
+	if clear == _clear_canvas and frame == _frame_canvas:
 		return
 	# The layout for a new window size is still arriving: the held point is put back after the last of it.
 	if _resize_frames > 0:
@@ -6031,6 +6042,7 @@ func set_clear_rect(clear: Rect2, covers: Array[Rect2] = []) -> void:
 	var origin := last_origin
 	var radius := last_hex_radius
 	_clear_canvas = clear
+	_frame_canvas = frame
 	if not drawn:
 		return
 	_update_layout_metrics()
@@ -6859,6 +6871,9 @@ func set_reserved_inset(id: StringName, edge: int, size: float) -> void:
 ## The raw `get_viewport_rect()` is correct here for the same reason, and is not the defect that file
 ## warns about: this answer is consumed by a Control, never by map geometry.
 func unreserved_screen_rect() -> Rect2:
+	# Beside the list, when it is up.
+	if _frame_canvas.has_area():
+		return _frame_canvas
 	var full: Vector2 = get_viewport_rect().size
 	return Rect2(
 		Vector2(_inset_left, _inset_top),
@@ -6890,6 +6905,21 @@ func _send_work_groups(band_entity: int, kinds: Array) -> void:
 		return
 	_work_groups_sent = seen
 	work_groups_changed.emit(data.duplicate(true))
+
+## Ring these hexes: the places of the list that is open, or of the row pointed at.
+func light_places(tiles: Array) -> void:
+	if tiles == _listed_places:
+		return
+	_listed_places = tiles
+	queue_redraw()
+
+func listed_places() -> Array:
+	return _listed_places
+
+func _draw_listed_places(radius: float, origin: Vector2) -> void:
+	for tile: Vector2i in _listed_places:
+		draw_polyline(_hex_points(_hex_center_wrapped(tile.x, tile.y, radius, origin), radius, true),
+			LookStyle.STRAW, LISTED_PLACE_LINE)
 
 ## The kind the overlay dims everything else against: a group looked at wins over a pinned one.
 func work_highlight_kind() -> String:

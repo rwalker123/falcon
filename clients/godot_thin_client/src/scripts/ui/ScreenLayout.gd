@@ -34,6 +34,16 @@ const Job = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const CARD_FILLS := "card_fills"
 ## `true` while the open card stands over the events, which give way to it.
 const CARD_OVER_EVENTS := "card_over_events"
+## The work list on the left: its glass (solid, then fading), the solid part that takes the mouse and
+## hides the map, and where its words stand. All empty without a list.
+const LIST := "list"
+const LIST_SOLID := "list_solid"
+const LIST_TEXT := "list_text"
+## The room beside the list and inside the docked edges: what the map is fitted to. It does not move
+## with the panel, the events or a big view.
+const FRAME := "frame"
+## How far in from a surface's left edge its words start.
+const LEAD := "lead"
 ## Of `compose`: whether the word `Map` is offered, and whether the small map stands in the corner.
 const MAP_OFFERED := "map_offered"
 const NAV_SHOWN := "nav_shown"
@@ -54,6 +64,18 @@ const STRIP_TEXT_HEIGHT := 64.0
 ## With no painting, the glass above the heading line: enough to fade in.
 const STRIP_LEAD := 48.0
 const TEXT_INSET := 84.0
+## A room narrower than this gets the narrow list.
+const LIST_NARROW_BELOW := 1600.0
+const LIST_SOLID_WIDTH := 500.0
+const LIST_FADE_END := 620.0
+## Where the list's words end, from its left edge.
+const LIST_TEXT_END := 468.0
+const LIST_NARROW_SOLID_WIDTH := 440.0
+const LIST_NARROW_FADE_END := 480.0
+const LIST_NARROW_TEXT_END := 412.0
+const LIST_TEXT_MARGIN := 28.0
+## Beside the list, a surface's words stand this far in.
+const BESIDE_LIST_INSET := 24.0
 const TEXT_WIDTH := 1098.0
 ## Our own band's row widens before it pages: as wide as the paintings are drawn, on a screen that wide.
 const BAND_PANEL_WIDTH := 1900.0
@@ -77,6 +99,20 @@ const CLEAR_MIN := Vector2(320, 240)
 ## Where the events', the card's and the panel's words start, from the room's left edge.
 static func text_inset(small: bool) -> float:
 	return SMALL_TEXT_INSET if small else TEXT_INSET
+
+
+## The list's three rects in `room`, full height against its left edge.
+static func list_rects(room: Rect2) -> Dictionary:
+	var narrow := room.size.x < LIST_NARROW_BELOW
+	var solid := minf(LIST_NARROW_SOLID_WIDTH if narrow else LIST_SOLID_WIDTH, room.size.x)
+	var end := minf(LIST_NARROW_FADE_END if narrow else LIST_FADE_END, room.size.x)
+	var words := minf(LIST_NARROW_TEXT_END if narrow else LIST_TEXT_END, room.size.x)
+	var margin := minf(LIST_TEXT_MARGIN, words)
+	return {
+		LIST: Rect2(room.position, Vector2(end, room.size.y)),
+		LIST_SOLID: Rect2(room.position, Vector2(solid, room.size.y)),
+		LIST_TEXT: Rect2(room.position.x + margin, room.position.y, words - margin, room.size.y),
+	}
 
 
 ## The big view's columns in `room_width` px: two where each keeps `COLUMN_MIN_WIDTH`, with the boards'
@@ -110,13 +146,17 @@ static func big_fit(room_width: float, small: bool) -> Dictionary:
 static func compute(canvas: Vector2, insets: Dictionary, events_height: float, corner: Vector2,
 		panel_open: bool, card_open: bool = false, columns: bool = true,
 		events_foot: float = 0.0, big_open: bool = false, job: bool = false, band: bool = false,
-		want: float = 0.0) -> Dictionary:
+		want: float = 0.0, list: bool = false) -> Dictionary:
 	var small := is_small(canvas)
 	var left := float(insets.get(SIDE_LEFT, 0.0))
 	var top := float(insets.get(SIDE_TOP, 0.0))
-	var room := Rect2(left, top,
+	var open_room := Rect2(left, top,
 		maxf(canvas.x - left - float(insets.get(SIDE_RIGHT, 0.0)), 0.0),
 		maxf(canvas.y - top - float(insets.get(SIDE_BOTTOM, 0.0)), 0.0))
+	# Everything but the map and a big view stands beside the list.
+	var listed := list_rects(open_room) if list else {LIST: Rect2(), LIST_SOLID: Rect2(), LIST_TEXT: Rect2()}
+	var room := open_room.grow_side(SIDE_LEFT, -(listed[LIST_SOLID] as Rect2).size.x)
+	var lead := BESIDE_LIST_INSET if list else text_inset(small)
 
 	var events := Rect2(room.position,
 		Vector2(minf(EVENTS_WIDTH, room.size.x), minf(events_height, room.size.y)))
@@ -135,7 +175,7 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 		# Past its usual width it stops short of a corner that stands beside it.
 		var beside := corner.x > 0.0 and not (small and room.end.y - panel_height - corner.y >= room.position.y)
 		var widest := minf(BAND_PANEL_WIDTH, room.size.x - (corner.x if beside else 0.0))
-		panel.size.x = clampf(text_inset(small) + want + CARD_FADE, usual, maxf(widest, usual))
+		panel.size.x = clampf(lead + want + CARD_FADE, usual, maxf(widest, usual))
 	var grown := panel.size.x > usual
 	var heading_y := maxf(panel.end.y - text_height, panel.position.y)
 
@@ -152,7 +192,7 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 		corner_at.y = maxf(panel.position.y - corner.y, room.position.y)
 	var corner_rect := Rect2(corner_at.max(Vector2.ZERO), corner.min(canvas))
 
-	var text_left := panel.position.x + text_inset(small)
+	var text_left := panel.position.x + lead
 	var text_right := 0.0
 	if small:
 		text_right = minf(room.end.x - SMALL_TEXT_RIGHT, panel.end.x)
@@ -176,7 +216,7 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 		sheet_top = room.position.y
 		sheet_foot = room.end.y
 	var sheet := Rect2(room.position.x, sheet_top,
-		minf(text_inset(small) + CARD_TEXT_WIDTH + CARD_FADE, room.size.x), sheet_foot - sheet_top)
+		minf(lead + CARD_TEXT_WIDTH + CARD_FADE, room.size.x), sheet_foot - sheet_top)
 
 	# What hides the map: the events and their fading foot, an open card, and the panel's words. The painting
 	# (`PANEL_HIDES`) hides a hex too, but only across the panel's own width, so it is a cover and not a cut.
@@ -192,13 +232,14 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 	var big := Rect2()
 	var fit := {}
 	if big_open:
-		# The big view stands where the panel, the card and the events would, so none of them is drawn.
-		fit = big_fit(room.size.x if small else maxf(room.size.x - corner.x, 0.0), small)
-		big = Rect2(room.position, Vector2(float(fit[FIT_WIDTH]), room.size.y))
+		# The big view stands over the list and where the panel, the card and the events would, so none of
+		# them is drawn.
+		fit = big_fit(open_room.size.x if small else maxf(open_room.size.x - corner.x, 0.0), small)
+		big = Rect2(open_room.position, Vector2(float(fit[FIT_WIDTH]), open_room.size.y))
 		events = Rect2(room.position, Vector2.ZERO)
 		sheet = Rect2(room.position, Vector2.ZERO)
 		card_fills = false
-		var free := Rect2(big.end.x, room.position.y, maxf(room.end.x - big.end.x, 0.0),
+		var free := Rect2(big.end.x, room.position.y, maxf(open_room.end.x - big.end.x, 0.0),
 			maxf(room.size.y - corner_rect.size.y, 0.0))
 		var free_size := free.size.max(CLEAR_MIN).min(canvas)
 		clear = Rect2(free.position.min(canvas - free_size).max(Vector2.ZERO), free_size)
@@ -207,6 +248,11 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 		BIG: big,
 		BIG_FIT: fit,
 		ROOM: room,
+		FRAME: room,
+		LIST: listed[LIST],
+		LIST_SOLID: listed[LIST_SOLID],
+		LIST_TEXT: listed[LIST_TEXT],
+		LEAD: lead,
 		PANEL_HIDES: Rect2(panel.position.x, hides_from, panel.size.x, panel.end.y - hides_from),
 		EVENTS: events,
 		PANEL: panel,
@@ -227,19 +273,19 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 static func compose(canvas: Vector2, insets: Dictionary, events_height: float, nav: Vector2, turn: Vector2,
 		separation: float, link: Vector2, map_asked: bool, panel_open: bool, card_open: bool = false,
 		columns: bool = true, events_foot: float = 0.0, big_open: bool = false,
-		job: bool = false, band: bool = false, want: float = 0.0) -> Dictionary:
+		job: bool = false, band: bool = false, want: float = 0.0, list: bool = false) -> Dictionary:
 	if big_open:
 		# The small layout gives the big view the whole room; elsewhere the corner stays as it is.
 		var stands := Vector2.ZERO
 		if not is_small(canvas):
 			stands = Vector2(maxf(nav.x, turn.x), nav.y + turn.y + (separation if nav.y > 0.0 and turn.y > 0.0 else 0.0))
-		var shut := compute(canvas, insets, 0.0, stands, false, false, columns, 0.0, true)
+		var shut := compute(canvas, insets, 0.0, stands, false, false, columns, 0.0, true, false, false, 0.0, list)
 		shut[MAP_OFFERED] = false
 		shut[NAV_SHOWN] = not is_small(canvas) and nav.y > 0.0
 		return shut
 	# Where the words and the card stand, which the corner does not decide.
 	var bare := compute(canvas, insets, events_height, Vector2.ZERO, panel_open, card_open, columns, events_foot,
-		false, job, band, want)
+		false, job, band, want, list)
 	var covered := is_small(canvas) and panel_open and not bool(bare[CARD_FILLS]) and nav.y > 0.0
 	var offered := false
 	if covered:
@@ -253,7 +299,7 @@ static func compose(canvas: Vector2, insets: Dictionary, events_height: float, n
 	if offered:
 		corner = Vector2(maxf(corner.x, link.x), corner.y + link.y)
 	var rects := compute(canvas, insets, events_height, corner, panel_open, card_open, columns, events_foot,
-		false, job, band, want)
+		false, job, band, want, list)
 	rects[MAP_OFFERED] = offered
 	rects[NAV_SHOWN] = shown
 	return rects

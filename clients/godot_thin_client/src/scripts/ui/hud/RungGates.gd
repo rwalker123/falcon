@@ -868,23 +868,3 @@ static func tile_gates_for(gates: Dictionary, rung: String) -> Array[Dictionary]
 
 static func tile_row_refusal_record(refusals: Array[Dictionary]) -> Dictionary:
     return _row_refusal_record(refusals, HudTileVocab.GATE_ROW_PRIORITY)
-
-## The CATALOG ENTRY of the rung a press could land right now, or `{}` -- `deposit_rung_ready`'s twin.
-## The crew refusal is FORGIVEN (the press is available and the card it opens is the surface that names the
-## missing crew); every other refusal is a rung no press can reach.
-static func tile_rung_ready(site: Dictionary, ladder: Array[Dictionary], knowledge: Dictionary,
-        labels: Dictionary, crew: int, tile_info: Dictionary) -> Dictionary:
-    var gates := tile_gates(site, ladder, knowledge, labels, crew, tile_info)
-    var rows := HudDepositVocab.branch_ladder(ladder, HudDepositVocab.branch_of(site))
-    var standing_order := HudDepositVocab.ladder_order_of(rows, HudDepositVocab.rung_of(site))
-    for entry in rows:
-        if HudDepositVocab.catalog_order(entry) <= standing_order:
-            continue
-        var apart_from_crew := false
-        for refusal in tile_gates_for(gates, HudDepositVocab.catalog_rung_key(entry)):
-            if String(refusal.get(HudRouteVocab.GATE_KIND_KEY, "")) != HudTileVocab.GATE_KIND_CREW:
-                apart_from_crew = true
-        if apart_from_crew:
-            continue
-        return entry
-    return {}

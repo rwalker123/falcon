@@ -432,8 +432,9 @@ func _draw_targeting_hover_label(unit: Dictionary, radius: float, origin: Vector
 	var pad := TARGETING_LABEL_PADDING
 	var box_pos: Vector2 = center + Vector2(radius * TARGETING_LABEL_OFFSET_FACTOR,
 		-radius * TARGETING_LABEL_OFFSET_FACTOR - text_size.y - pad.y * 2)
-	box_pos.x = clampf(box_pos.x, TARGETING_LABEL_SCREEN_MARGIN,
-		_view._get_adjusted_viewport_size().x - text_size.x - pad.x * 2 - TARGETING_LABEL_SCREEN_MARGIN)
+	var seen: Rect2 = _view._view_clear()
+	box_pos.x = clampf(box_pos.x, seen.position.x + TARGETING_LABEL_SCREEN_MARGIN,
+		seen.end.x - text_size.x - pad.x * 2 - TARGETING_LABEL_SCREEN_MARGIN)
 	box_pos.y = maxf(box_pos.y, TARGETING_LABEL_SCREEN_MARGIN)
 	var rect := Rect2(box_pos, text_size + pad * 2)
 	_view.draw_rect(rect, TARGETING_LABEL_BG)

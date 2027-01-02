@@ -18,6 +18,7 @@ const EVENTS_PANE := &"events"
 ## The pane behind the small map and the orb.
 const CORNER_PANE := &"corner"
 const BIG_PANE := &"big"
+const LIST_PANE := &"list"
 const MAP_WORD := "Map"
 ## The word's distance in from the corner's edge.
 const MAP_LINK_INSET := 24.0
@@ -43,6 +44,7 @@ var _card_shown := false
 var _card_asked := false
 var _panel_open := false
 var _big_open := false
+var _list_open := false
 ## The px the big view's content asks for, 0 for all the room; its foot stays where it is.
 var _big_height := 0.0
 var _big_room := Rect2()
@@ -98,6 +100,14 @@ func set_events(height: float, glass: bool) -> void:
 	_events_height = height
 	_events_glass = glass
 	request()
+
+## The work list stands on the left, or does not.
+func set_list_open(open: bool) -> void:
+	if open == _list_open:
+		return
+	_list_open = open
+	apply_now()
+
 
 func set_panel_open(open: bool) -> void:
 	if open == _panel_open:
@@ -218,6 +228,10 @@ func stage_cut(room_rect: Rect2) -> Rect2:
 		request()
 	return cut
 
+## How far in from a surface's left edge its words start.
+func lead() -> float:
+	return float(_rects.get(ScreenLayout.LEAD, ScreenLayout.text_inset(false)))
+
 func events_height() -> float:
 	return _events_height
 
@@ -253,7 +267,8 @@ func covered_rects() -> Array[Rect2]:
 		events = Rect2()
 		card = Rect2()
 		panel = rect(ScreenLayout.BIG)
-	return [events, panel, card, _corner_solid_rect()]
+	var list := Rect2() if big_open() else rect(ScreenLayout.LIST_SOLID)
+	return [list, events, panel, card, _corner_solid_rect()]
 
 ## The solid part of the corner's glass, and a little around it: its faded lead hides no hex.
 func _corner_solid_rect() -> Rect2:
@@ -294,17 +309,16 @@ func apply_now() -> void:
 	for reservation: Dictionary in _reservations.values():
 		var edge := int(reservation["edge"])
 		insets[edge] = float(insets.get(edge, 0.0)) + float(reservation["size"])
-	# A bottom band dock parks the small map and the orb in its own rail, which empties the corner.
 	var nav := Vector2.ZERO
-	if _corner.visible and _nav.get_parent() == _corner and not (_stage_showing and _map_yields):
+	if _corner.visible and not (_stage_showing and _map_yields):
 		nav = _nav.get_combined_minimum_size()
 	var turn := Vector2.ZERO
-	if _corner.visible and _turn.get_parent() == _corner:
+	if _corner.visible:
 		turn = _turn.get_combined_minimum_size()
 	var rects := ScreenLayout.compose(canvas, insets, _events_height, nav, turn,
 		_corner.get_theme_constant("separation"), _map_link.get_combined_minimum_size(), _map_asked,
 		panel_shown(), _card_shown, _panel_columns, GlassLayer.EVENTS_FOOT if _events_glass else 0.0,
-		big_open(), _panel_job, _panel_band, _panel_want)
+		big_open(), _panel_job, _panel_band, _panel_want, _list_open)
 	_big_room = rects[ScreenLayout.BIG]
 	if _big_height > 0.0 and _big_room.size.y > _big_height:
 		rects[ScreenLayout.BIG] = Rect2(_big_room.position.x, _big_room.end.y - _big_height,
@@ -312,8 +326,7 @@ func apply_now() -> void:
 	var offered := bool(rects[ScreenLayout.MAP_OFFERED])
 	if not offered:
 		_map_asked = false
-	if _nav.get_parent() == _corner:
-		_nav.visible = bool(rects[ScreenLayout.NAV_SHOWN])
+	_nav.visible = bool(rects[ScreenLayout.NAV_SHOWN])
 	_map_link.visible = offered
 	_apply_big(bool(rects[ScreenLayout.SMALL]))
 	var link_size := _map_link.get_combined_minimum_size() if offered else Vector2.ZERO
@@ -324,6 +337,7 @@ func apply_now() -> void:
 	_map_link.size = link_size
 	_rects = rects
 	_hold_wheel()
+	_apply_list_pane()
 	_apply_events_pane()
 	_apply_corner_pane()
 	_apply_big_pane()
@@ -365,6 +379,16 @@ func _apply_big(small: bool) -> void:
 	_turn.process_mode = Node.PROCESS_MODE_DISABLED if hide else Node.PROCESS_MODE_INHERIT
 
 
+## The list's glass: solid to its words' edge, faded over the map after it. A big view covers it.
+func _apply_list_pane() -> void:
+	var pane := rect(ScreenLayout.LIST)
+	if not pane.has_area() or big_open():
+		_glass.clear_pane(LIST_PANE)
+		return
+	_glass.set_pane(LIST_PANE, pane,
+		GlassLayer.side_fades(pane.size, pane.size.x - rect(ScreenLayout.LIST_SOLID).size.x))
+
+
 func _apply_big_pane() -> void:
 	var pane := rect(ScreenLayout.BIG)
 	if not big_open() or not pane.has_area():
@@ -384,4 +408,4 @@ func _apply_events_pane() -> void:
 		return
 	var pane := Rect2(rows.position, rows.size + Vector2(0.0, GlassLayer.EVENTS_FOOT))
 	_glass.set_pane(EVENTS_PANE, pane,
-		GlassLayer.events_fades(pane.size, ScreenLayout.text_inset(is_small())))
+		GlassLayer.events_fades(pane.size, lead()))

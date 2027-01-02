@@ -63,14 +63,9 @@ func run(harness) -> void:
 	h._canvas_size = CHAPTER_CANVAS
 	await h._settle()
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.set_dock(SIDE_LEFT)
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
-	MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, SIDE_LEFT, panel.current_reservation_size(), false)
 	h._hud.set_band_city_panel(panel)
 	h._hud.diplomacy_command_requested.connect(func(payload: Dictionary) -> void: _commands.append(payload))
 	var prior_turn: int = h._hud._band_labor.current_turn()
@@ -104,7 +99,6 @@ func run(harness) -> void:
 	FactionNames.reset()
 	h._hud.set_band_city_panel(null)
 	panel.queue_free()
-	MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, SIDE_LEFT, 0.0, false)
 	await h.get_tree().process_frame
 	h._hud.update_overlay(prior_turn, {})
 	h._hud.update_band_alerts([BandFx.band_fixture()])
@@ -505,7 +499,7 @@ func _pay_and_place() -> void:
 func _wide_and_narrow() -> void:
 	var id := FIRST_ID + 7
 	_push([_ask(id, "stay_offer", {"pay_goods": _goods(PAY_FOOD), "stay_turns": STAY_TURNS})])
-	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, NARROW_LEFT_RESERVE, false)
+	h._hud.set_reserved_inset(NARROW_RESERVER, SIDE_LEFT, NARROW_LEFT_RESERVE)
 	await h._settle()
 	var region: Rect2 = h._hud.stage().region().get_global_rect()
 	var rect := _card(id).get_global_rect()
@@ -513,7 +507,7 @@ func _wide_and_narrow() -> void:
 		rect.position.x >= region.position.x - HEIGHT_TOLERANCE and rect.end.x <= region.end.x + HEIGHT_TOLERANCE
 		and rect.end.y <= region.end.y + HEIGHT_TOLERANCE)
 	await h._save("ask_narrow")
-	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, 0.0, false)
+	h._hud.set_reserved_inset(NARROW_RESERVER, SIDE_LEFT, 0.0)
 	h.get_window().borderless = true
 	h.get_window().size = ULTRAWIDE
 	for _frame in ULTRAWIDE_SETTLE_FRAMES:

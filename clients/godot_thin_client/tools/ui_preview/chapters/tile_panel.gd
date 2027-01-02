@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 140
+const EXPECTED_CHECKPOINTS := 138
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -442,11 +442,6 @@ func _assert_greyed_verbs_say_why(panel: BandCityPanel, roster: Array) -> void:
 		h._assert_hud("a band with every hand on a player-set row has its %s verb greyed and its hover leads with why — \"%s\""
 				% [verb_id, button.get("reason", "<none>")],
 			not bool(button.get("enabled", true)) and button["reason"] == want)
-		var bar_button: Variant = panel._action_buttons.get(verb_id)
-		h._assert_hud("…and the Band panel's %s face says the same — \"%s\"" % [verb_id,
-				(bar_button as Button).tooltip_text if bar_button is Button else "<none>"],
-			bar_button is Button and (bar_button as Button).disabled
-				and (bar_button as Button).tooltip_text == want)
 	for verb_id in NO_IDLE_LIVE_VERBS:
 		var verb := HudComposeVocab.verb_for_id(verb_id)
 		var button := Readout.panel_verb(h, String(HudComposeVocab.verb_for_id(verb_id)[HudComposeVocab.VERB_KEY_MISSION]))
@@ -1553,17 +1548,6 @@ func run(harness) -> void:
 	h.add_child(tile_panel_band_panel)
 	# Fan the panel's reservation onto the HUD as Main does, and dock it RIGHT — docked left it
 	# reserves the very edge the selection card lives on and covers the frame under test.
-	# **The yield rule is CALLED, not assumed away.** A vertical dock always yields, so this is
-	# behaviour-neutral at `SIDE_RIGHT`; it is routed through `Main`'s rule anyway so that re-docking
-	# this panel horizontally some day cannot leave the harness fanning out by a rule the client
-	# stopped using.
-	# Both registries, through `Main`'s own publisher — the reserved strip and its complement, the
-	# pixels an unyielded strip still covers (`Main.push_hud_strip`). Behaviour-neutral at `SIDE_RIGHT`
-	# for the same reason the verdict is, and routed the same way so neither can go stale here.
-	tile_panel_band_panel.reservation_changed.connect(func(edge: int, size: float):
-		MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, tile_panel_band_panel)))
-	tile_panel_band_panel.set_dock(SIDE_RIGHT)
 	# The panel's narrow shell shows ONE zone, and its prefs are a fresh profile (see the isolation
 	# block in `_ready`), so it opens on `DEFAULT_TAB` = work. This frame is about where the band
 	# DETAIL went, so ask for the band zone — the same rule `band_panel_preview` carries. It used to

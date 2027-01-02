@@ -1510,9 +1510,6 @@ const ROAD_LADDER_TIP_SEPARATOR := "\n"
 # `unqueue` only withdraws a declaration; once work is banked the verb that releases a keeper is
 # `abandon`.
 
-## The control on the Work tab's road inspector. It names the act, not the wire verb.
-const ROAD_LADDER_ABANDON_LABEL := "Stop keeping this road"
-
 ## Its hover, on the Work tab and on the road's job: the rung stays, and rots back with nobody keeping it.
 const ROAD_LADDER_ABANDON_TOOLTIP := "Stop keeping road · it will decay"
 

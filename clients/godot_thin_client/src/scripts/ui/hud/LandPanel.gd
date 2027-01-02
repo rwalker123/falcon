@@ -58,6 +58,7 @@ var _blocker: Control = null
 ## Holds the words at the panel's own coordinates, inside `_blocker`.
 var _content: Control = null
 var _heading_row: Control = null
+var _go: Button = null
 var _verb_row: HBoxContainer = null
 var _close: Button = null
 var _columns: Array[Column] = []
@@ -407,6 +408,9 @@ func _fade(picture: TextureRect, from: float, to: float) -> void:
 func _set_verbs(verbs: Array) -> float:
 	var right := _text_left + _text_width
 	_close.position = Vector2(right - LookStyle.CLOSE_HIT.x, V.CLOSE_TOP)
+	# A `go` verb is the Build panel's filled press, not a word.
+	var pressed_go: Array = verbs.filter(func(verb: Dictionary) -> bool: return bool(verb.get("go", false)))
+	verbs = verbs.filter(func(verb: Dictionary) -> bool: return not bool(verb.get("go", false)))
 	while _verb_row.get_child_count() > verbs.size():
 		var extra := _verb_row.get_child(_verb_row.get_child_count() - 1)
 		_verb_row.remove_child(extra)
@@ -430,7 +434,28 @@ func _set_verbs(verbs: Array) -> float:
 	_verb_row.position = Vector2(verbs_end - width,
 		roundf(_heading_baseline() - _baseline_in(V.VERB_HEIGHT, LookStyle.text_font(), _word_size())))
 	_verb_row.size = Vector2(width, V.VERB_HEIGHT)
-	return verbs_end - width
+	return _set_go(pressed_go, verbs_end - width)
+
+
+## The one filled press, as the Build panel draws it; returns where the words beside it end.
+func _set_go(verbs: Array, right: float) -> float:
+	if _go == null:
+		_go = Button.new()
+		_go.name = "Go"
+		_go.pressed.connect(func() -> void:
+			action_requested.emit(_go.get_meta(ACTION_META, {}), _go))
+		_content.add_child(_go)
+	_go.visible = not verbs.is_empty()
+	if verbs.is_empty():
+		return right
+	var verb: Dictionary = verbs[0]
+	_go.text = String(verb["word"])
+	_go.set_meta(ACTION_META, verb.get("action", {}))
+	FormParts.dress_go(_go, HudJobVocabRef.FOOT_GO_FONT)
+	# The Build panel's button, at its size, under the close mark at the panel's right.
+	_go.size = HudJobVocabRef.FOOT_GO
+	_go.position = Vector2(_text_left + _text_width - _go.size.x, V.CLOSE_TOP + LookStyle.CLOSE_HIT.y)
+	return right
 
 
 ## The verbs' size: our own band's are larger than another subject's.
@@ -534,13 +559,15 @@ func _set_heading(width: float, stacked: bool = false) -> void:
 			part["tooltip"] = "%s\n%s" % [quiet["text"], part["tooltip"]]
 			wide = _heading_width(part)
 		if stacked:
+			if bool(_model.get(V.JOINED, false)) and not parts.is_empty() and bool(parts.back().get("under", false)):
+				parts.back()["text"] = String(parts.back()["text"]) + V.CLIMATE_JOIN.strip_edges()
 			part["under"] = true
 			used += wide + V.QUIET_GAP
 			parts.append(part)
 			continue
 		if used + wide > width:
 			break
-		if listed > 0 and String(_model.get(V.LAYOUT, "")) != V.LAYOUT_THINGS:
+		if listed > 0 and (String(_model.get(V.LAYOUT, "")) != V.LAYOUT_THINGS or bool(_model.get(V.JOINED, false))):
 			var before: Dictionary = parts.back()
 			used += _heading_width({"text": V.CLIMATE_JOIN.strip_edges(), "big": false})
 			before["text"] = String(before["text"]) + V.CLIMATE_JOIN.strip_edges()
@@ -555,6 +582,7 @@ func _set_heading(width: float, stacked: bool = false) -> void:
 	var baseline := _heading_baseline()
 	var x := 0.0
 	var under_x := 0.0
+	var under_y := 0.0
 	for index in parts.size():
 		var part: Dictionary = parts[index]
 		var button: Button = null
@@ -569,7 +597,16 @@ func _set_heading(width: float, stacked: bool = false) -> void:
 		var own := _baseline_in(V.HEADING_HEIGHT, LookStyle.heading_font() if big else LookStyle.text_font(),
 			LookStyle.HEADING_SIZE if big else LookStyle.SIDE_SIZE)
 		if stacked and bool(part.get("under", false)):
-			button.position = Vector2(under_x, V.THINGS_IDLE_TOP - V.HEADING_TOP)
+			# The words keep to the heading's column and never run under a picture: they wrap in it.
+			var column := float(_model.get("head_width", 0.0))
+			if button.size.x > column:
+				button.clip_text = true
+				button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				button.size.x = column
+			if under_x > 0.0 and under_x + button.size.x > column:
+				under_x = 0.0
+				under_y += V.NAME_ROW
+			button.position = Vector2(under_x, V.THINGS_IDLE_TOP - V.HEADING_TOP + under_y)
 			under_x += button.size.x + V.QUIET_GAP
 			continue
 		button.position = Vector2(x, (V.THINGS_NAME_TOP - V.HEADING_TOP) if stacked

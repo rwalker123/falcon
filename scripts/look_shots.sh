@@ -2,7 +2,7 @@
 #
 # Take pictures of the live interface: one per kind of selection, at each window size.
 #
-#   scripts/look_shots.sh [--scenario <file>] [--out <folder>] [--only=<kind>] [--size=<WxH>] [--dock=<side>]
+#   scripts/look_shots.sh [--scenario <file>] [--out <folder>] [--only=<kind>] [--size=<WxH>]
 #
 # It builds the client extension and the server, starts a server of its own, loads the scenario, and
 # has the real client take the pictures (clients/godot_thin_client/tools/look_shots.gd). It stops
@@ -20,7 +20,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --scenario) SCENARIO="$2"; shift ;;
     --out) OUT="$2"; shift ;;
-    --only=*|--size=*|--dock=*) ARGS+=("$1") ;;
+    --only=*|--size=*) ARGS+=("$1") ;;
     *) echo "[look shots] unknown argument $1" >&2; exit 2 ;;
   esac
   shift

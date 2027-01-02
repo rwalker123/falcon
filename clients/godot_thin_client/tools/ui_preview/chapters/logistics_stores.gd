@@ -17,7 +17,7 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
 const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
-const EXPECTED_CHECKPOINTS := 97
+const EXPECTED_CHECKPOINTS := 80
 
 var h
 
@@ -187,10 +187,6 @@ func _close(a: Color, b: Color) -> bool:
 	return absf(a.r - b.r) < COLOUR_TOLERANCE and absf(a.g - b.g) < COLOUR_TOLERANCE \
 		and absf(a.b - b.b) < COLOUR_TOLERANCE
 
-func _scroll_to_stores(panel: BandCityPanel) -> void:
-	if panel._wide_scroll != null:
-		panel._wide_scroll.scroll_horizontal = 100000
-
 func _press(button: Button) -> void:
 	var centre := button.get_global_rect().get_center()
 	var at := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(), centre)
@@ -207,9 +203,6 @@ func run(harness) -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
 	h._hud.set_band_city_panel(panel)
 	h._hud.update_ladder_rungs(_catalog())
 	h._hud.update_ladder_branches([
@@ -266,7 +259,6 @@ func _icon_states(panel: BandCityPanel) -> void:
 	var bandpanel = h._hud._bandpanel
 	var band := _icon_band()
 	h._hud.update_band_alerts([band])
-	panel.set_dock(SIDE_LEFT)
 	bandpanel.render_band(band)
 	panel.set_active_tab(BandCityPanel.ZONE_STORES)
 	await h._settle()
@@ -373,12 +365,9 @@ func _icon_states(panel: BandCityPanel) -> void:
 		h._hud._supply.is_sheet_open() and h._hud._supply.sheet().good() == "hide")
 	h._hud._supply.close_supply_sheet()
 	await h._settle()
-	panel.set_dock(SIDE_BOTTOM)
 	bandpanel.render_band(band)
 	await h._settle()
 	await h._settle()
-	await h._settle()
-	_scroll_to_stores(panel)
 	await h._settle()
 	await h._save("stores_icons_bottom")
 	var bottom: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
@@ -418,7 +407,6 @@ func _trend_states(panel: BandCityPanel) -> void:
 		_good("clay", "material", 22.0, {"forecast": 22.0}),
 		_good("provisions", "food", 12.0, {"forecast": 8.0, "status": 5, "runout": 4.0}),
 	]
-	panel.set_dock(SIDE_LEFT)
 	h._hud._bandpanel.render_band(_band(rows, []))
 	panel.set_active_tab(BandCityPanel.ZONE_STORES)
 	await h._settle()
@@ -457,11 +445,10 @@ func _stores_tab(panel: BandCityPanel) -> void:
 	var rows := _roster_rows()
 	var band := _band(rows, [_save_row(true, false)])
 	h._hud.update_band_alerts([band])
-	panel.set_dock(SIDE_BOTTOM)
 	bandpanel.render_band(band)
+	# The list shows one page at a time.
+	panel.set_active_tab(BandCityPanel.ZONE_STORES)
 	await h._settle()
-	await h._settle()
-	_scroll_to_stores(panel)
 	await h._settle()
 	await h._save("stores_open_wide")
 	var zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
@@ -576,7 +563,6 @@ func _stores_tab(panel: BandCityPanel) -> void:
 		_find_all_meta(panel.block_host(BandCityPanel.ZONE_STORES, null), HudStoresVocab.WEARING_BUILD_META).is_empty())
 
 	# NARROW: the tab.
-	panel.set_dock(SIDE_LEFT)
 	bandpanel.render_band(band)
 	panel.set_active_tab(BandCityPanel.ZONE_STORES)
 	await h._settle()
@@ -732,49 +718,6 @@ func _stage(band: Dictionary, rows: Array) -> void:
 	h._hud.update_tile_improvements(rows)
 	h._hud.update_intensification([{"faction": 0, "knowledges": {STORAGE: 1.0}}])
 
-func _work_row(band: Dictionary) -> Control:
-	var bp = h._hud._bandpanel
-	return bp._build_tile_row(band, bp._tile_model(band, TILE_X, TILE_Y, STORE_BRANCH, _tile_assignment()))
-
-## Where the Work tab's GROUNDWORK section shows the stores: a built storehouse, one the tribe is raising (its meter moving with this
-## band's queue empty) and a storage pit, on the real panel at the left dock.
-const GROUNDWORK_TILES := [Vector2i(TILE_X, TILE_Y), Vector2i(TILE_X + 1, TILE_Y), Vector2i(TILE_X, TILE_Y + 1)]
-
-func _groundwork_tab() -> void:
-	var panel := _panel()
-	var band := _band(_roster_rows(), [_save_row(true, false)])
-	band["tribe_id"] = TRIBE_ID
-	band["tribe_name"] = TRIBE_NAME
-	var assignments: Array = []
-	var rows: Array = []
-	var shapes := [
-		[STORE_BRANCH, {}],
-		[STORE_BRANCH, {"current_rung": "goods_stores:unhoused", "stores_goods": false, "stored_goods": [], "stored_weight": 0.0,
-			"store_capacity": 0.0, "has_owner_tribe": true, "owner_tribe": TRIBE_ID, "has_store_owner": false,
-			"is_queued": false, "build_destination_rung": "", "build_fraction": 0.3}],
-		[PIT_BRANCH, {"branch": PIT_BRANCH, "current_rung": "food_stores:storage_pit", "stores_goods": false, "stored_goods": [],
-			"stored_food": 40.0, "stored_weight": 0.0}],
-	]
-	for i in shapes.size():
-		var at: Vector2i = GROUNDWORK_TILES[i]
-		var assignment := _tile_assignment()
-		assignment["branch"] = shapes[i][0]
-		assignment["target_x"] = at.x
-		assignment["target_y"] = at.y
-		assignments.append(assignment)
-		rows.append(_store_row({"tile_x": at.x, "tile_y": at.y}.merged(shapes[i][1], true)))
-	band["labor_assignments"] = assignments
-	_stage(band, rows)
-	panel.set_dock(SIDE_LEFT)
-	panel.set_active_tab(&"work")
-	h._hud._bandpanel.render_band(band)
-	await h._settle()
-	await h._settle()
-	var texts := _texts(panel)
-	h._assert_hud("the Work tab's GROUNDWORK lists the built storehouse, the one going up and the pit (%s)" % texts,
-		texts.contains("Storehouse") and texts.contains("building, 30%") and texts.contains("Food stores"))
-	await h._save("work_groundwork_stores")
-
 func _card(band: Dictionary, row: Dictionary) -> String:
 	return await _card_on(band, [row])
 
@@ -835,108 +778,6 @@ func _work_rows_and_cards() -> void:
 	band["tribe_id"] = TRIBE_ID
 	band["tribe_name"] = TRIBE_NAME
 	band["labor_assignments"] = [_tile_assignment()]
-	var host := VBoxContainer.new()
-	host.position = Vector2(700.0, 240.0)
-	host.custom_minimum_size = Vector2(420.0, 0.0)
-	h._hud.add_child(host)
-
-	# KEPT: `62 / 200 stored`, the mark, the goods most first on the hover.
-	_stage(band, [_store_row({})])
-	var kept := _work_row(band)
-	host.add_child(kept)
-	var line := Q.find_meta_node(kept, HudWorkVocab.WORK_ROW_STORED_META) as Label
-	h._assert_hud("a storehouse row reads `62 / 200 stored` (%s)" % (line.text if line != null else "no line"),
-		line != null and line.text == "62" + NBSP + "/" + NBSP + "200 stored")
-	h._assert_hud("…its hover lists the goods, most held first",
-		line != null and line.tooltip_text.contains("Spears 30\nHide 12".replace("\n", "\n")) == false
-		and line.tooltip_text.find("Spears 30") < line.tooltip_text.find("Wood 20")
-		and line.tooltip_text.find("Wood 20") < line.tooltip_text.find("Hide 12"))
-	var mark := Q.find_meta_node(kept, HudWorkVocab.TILE_ROW_MARK_META)
-	h._assert_hud("…wearing the storehouse mark", mark is TextureRect and (mark as TextureRect).texture == HudSprites.for_mark("storehouse")
-		and HudSprites.for_mark("storehouse") != null)
-	h._assert_hud("…the line is plain ink while the store is kept", line != null and line.get_theme_color("font_color") == HudStyle.INK_DIM)
-
-	# FALLING IN.
-	_stage(band, [_store_row({"turns_until_lost": 14})])
-	var falling := _work_row(band)
-	host.add_child(falling)
-	var fall_line := Q.find_meta_node(falling, HudWorkVocab.WORK_ROW_STORED_META) as Label
-	h._assert_hud("a store nobody keeps reads `Falls in, 14 turns left` in the warning colour (%s)" % (fall_line.text if fall_line != null else "none"),
-		fall_line != null and fall_line.text == "Falls in, 14 turns left" and fall_line.get_theme_color("font_color") == HudStyle.WARN)
-	# OWNER AWAY: out of reach and unkept is a store falling in; the `out of reach` words are for one still kept.
-	_stage(band, [_store_row({"store_in_reach": false, "turns_until_lost": 9})])
-	var away := _work_row(band)
-	host.add_child(away)
-	var away_line := Q.find_meta_node(away, HudWorkVocab.WORK_ROW_STORED_META) as Label
-	h._assert_hud("an owner out of reach with nobody keeping the store reads `Falls in, 9 turns left`, not `out of reach` (%s)" % (away_line.text if away_line != null else "none"),
-		away_line != null and away_line.text == "Falls in, 9 turns left")
-	h._assert_hud("…and its hover says other bands may use it and it falls in if nobody keeps it",
-		away_line != null and away_line.tooltip_text.contains("Other bands in reach may use it, and it falls in if nobody keeps it."))
-	_stage(band, [_store_row({"store_in_reach": false})])
-	var held_away := _work_row(band)
-	host.add_child(held_away)
-	var held_line := Q.find_meta_node(held_away, HudWorkVocab.WORK_ROW_STORED_META) as Label
-	h._assert_hud("a store still kept while its owner is away keeps the `out of reach` words (%s)" % (held_line.text if held_line != null else "none"),
-		held_line != null and held_line.text.contains("out of reach") and not held_line.text.contains("Falls in"))
-	# The pit's row is titled the same way: branch label, then where.
-	var pit_assignment := _tile_assignment()
-	pit_assignment["branch"] = PIT_BRANCH
-	_stage(band, [_store_row({"branch": PIT_BRANCH, "current_rung": "food_stores:storage_pit", "stores_goods": false,
-		"stored_goods": [], "stored_food": 40.0, "stored_weight": 0.0})])
-	var pit: Control = h._hud._bandpanel._build_tile_row(band, h._hud._bandpanel._tile_model(band, TILE_X, TILE_Y, PIT_BRANCH, pit_assignment))
-	host.add_child(pit)
-	var pit_text := _texts(pit)
-	h._assert_hud("the storehouse row is titled like the pit's: `<branch> · Here, in camp` (%s / %s)" % [_texts(kept), pit_text],
-		_texts(kept).begins_with("Goods stores · Here, in camp") and pit_text.begins_with("Food stores · Here, in camp"))
-	# A TRIBE'S STOREHOUSE STILL BEING RAISED, in the shape the sim publishes for a member band: the tile holds the branch's root
-	# rung (`goods_stores:unhoused`, a FULL key), the destination is empty or named, and the meter may hold progress with this band's
-	# queue empty (the levy raises it). It reads as the storehouse going up, never as the root rung built.
-	var raising: Array = []
-	# The band publishes the storehouse as an unheld `storage_saves` row, which is what makes the Work tab read its tile row as a store.
-	var raising_band := _band(_roster_rows(), [_save_row(true, false)])
-	raising_band["tribe_id"] = TRIBE_ID
-	raising_band["tribe_name"] = TRIBE_NAME
-	raising_band["labor_assignments"] = [_tile_assignment()]
-	for shape in [
-		["queued, destination not yet named", {"is_queued": true, "build_destination_rung": "", "build_fraction": 0.0}, "building, 0%"],
-		["queued, destination named", {"is_queued": true, "build_destination_rung": "goods_stores:storehouse", "build_fraction": 0.25}, "building, 25%"],
-		["not in this band's queue, meter already moving", {"is_queued": false, "build_destination_rung": "", "build_fraction": 0.3}, "building, 30%"],
-	]:
-		_stage(raising_band, [_store_row({"current_rung": "goods_stores:unhoused", "stores_goods": false, "stored_goods": [], "stored_weight": 0.0,
-			"store_capacity": 0.0, "has_owner_tribe": true, "owner_tribe": TRIBE_ID, "has_store_owner": false}.merged(shape[1], true))])
-		var raised := _work_row(raising_band)
-		host.add_child(raised)
-		var raised_text := _texts(raised)
-		raising.append(raised)
-		h._assert_hud("a tribe's storehouse %s reads `Storehouse` and `%s`, never `Unhoused` or `built` (%s)" % [shape[0], shape[2], raised_text],
-			raised_text.contains("Storehouse") and raised_text.contains(shape[2]) and not raised_text.contains("Unhoused")
-			and not raised_text.contains("No roof") and not raised_text.contains("built"))
-	# A REAL press on a tile row goes to its hex: the row's own click opens that branch's job, the branch riding in the last slot.
-	var tile_calls: Array = []
-	var tile_capture := func(kind: String, x: int, y: int, herd: String, branch: String) -> void:
-		tile_calls.append([kind, x, y, herd, branch])
-	h._hud._bandpanel.source_sheet_requested.connect(tile_capture)
-	var pressed_row: Control = raising[0]
-	h._assert_hud("a tile row takes the pointer and shows the pointing hand (%s)" % pressed_row.mouse_filter,
-		pressed_row.mouse_filter == Control.MOUSE_FILTER_STOP and pressed_row.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND)
-	await h._settle()
-	var press_at := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(), pressed_row.get_global_rect().get_center())
-	InputProbe.hover(h.get_viewport(), press_at)
-	await h.get_tree().process_frame
-	InputProbe.press_left(h.get_viewport(), press_at)
-	await h.get_tree().process_frame
-	InputProbe.release_left(h.get_viewport(), press_at)
-	await h._settle()
-	h._assert_hud("a REAL press on the storehouse row asks for its job at its hex, on the goods branch (got %s)" % str(tile_calls),
-		tile_calls.size() == 1 and tile_calls[0][0] == HudConst.LABOR_KIND_TILE and tile_calls[0][1] == TILE_X
-		and tile_calls[0][2] == TILE_Y and tile_calls[0][4] == STORE_BRANCH)
-	h._hud._bandpanel.source_sheet_requested.disconnect(tile_capture)
-	await h._settle()
-	await h._save("storehouse_rows_floating")
-	for raised in raising:
-		(raised as Node).queue_free()
-	host.queue_free()
-	await _groundwork_tab()
 	var unbuilt_band := band.duplicate(true)
 	unbuilt_band["labor_assignments"] = []
 	await _unstarted_stores(unbuilt_band)
