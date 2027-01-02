@@ -309,13 +309,16 @@ const ORB_CRAFT_NAMED_FORMAT := "Craft %s ›"
 const ORB_SUPPLY_NAMED_FORMAT := "Supply %s ›"
 const ORB_SUB_MORE_FORMAT := " · +%d more"
 ## The subject and verb (`Mara asks`, `The elders ask`: `HudOrdersVocab.who_verb`), then what is asked.
-const ORB_ASK_VERB := "asks"
-const ORB_ASK_ONE_FORMAT := "%s for %d %s"
-const ORB_ASK_MANY_FORMAT := "%s for %d goods"
-const ORB_ASK_SUB_HUNGRY_FORMAT := "%s · %s goes hungry next turn"
-const ORB_ASK_SUB_RUNOUT_FORMAT := "%s · %s runs out in %s"
-const ORB_ASK_SUB_OUT_FORMAT := "%s · out of %s"
-const ORB_ASK_SUB_NO_RUNOUT_FORMAT := "%s · short of %s"
+const ORB_ASK_FORMAT := "%s is short of %d %s"
+## Counted goods `run out`, a good by weight `runs out`: the verb follows the noun.
+const ORB_COUNTED_RUN_OUT_FORMAT := "%s run out in %s"
+const ORB_MASS_RUNS_OUT_FORMAT := "%s runs out in %s"
+const ORB_ASK_MORE_ONE := "1 more good"
+const ORB_ASK_MORE_FORMAT := "%d more goods"
+## An ask for a good that lasts longer than this does not stand on its own.
+const LATER_ASK_TURNS := 20
+## In a supply row's block: whether it is such an ask.
+const ORB_LATER_KEY := "later"
 const ORB_SUPPLY_BUTTON := "Supply ›"
 const ORB_NOT_NOW_BUTTON := "Not now"
 const ORB_NOT_NOW_TIP := "Ask again in a few turns"

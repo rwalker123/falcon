@@ -20,6 +20,7 @@ const FOOT := 8.0
 const THING_WIDTH := 290.0
 const THING_GAP := 24.0
 const MEMBER_WIDTH := 220.0
+const LATER_WIDTH := 430.0
 const HEADING_SIZE := 30
 
 var sink := Parts.Sink.new()
@@ -116,7 +117,8 @@ func redraw() -> void:
 	_content.size = Vector2(_text.size.x, maxf(size.y - _text.position.y, 0.0))
 	add_child(_content)
 	var things := _things()
-	var width := MEMBER_WIDTH if _need.offers.is_empty() else THING_WIDTH
+	var width := LATER_WIDTH if not _need.folded.is_empty() \
+		else MEMBER_WIDTH if _need.offers.is_empty() else THING_WIDTH
 	var per_page := maxi(floori((_text.size.x + THING_GAP) / (width + THING_GAP)), 1)
 	_pages = maxi(ceili(float(things.size()) / per_page), 1)
 	_page = clampi(_page, 0, _pages - 1)
@@ -143,16 +145,16 @@ func _draw_heading() -> void:
 	var tail := FormParts.line(Parts.LINK_GAP)
 	tail.name = "Tail"
 	if _pages > 1:
-		var previous := Parts.link(LookStyle.PREV_GLYPH, func() -> void: paged.emit(_page - 1), "PagePrev")
-		var next := Parts.link(LookStyle.NEXT_GLYPH, func() -> void: paged.emit(_page + 1), "PageNext")
+		var previous := Parts.arrow(LookStyle.PREV_GLYPH, func() -> void: paged.emit(_page - 1), "PagePrev")
+		var next := Parts.arrow(LookStyle.NEXT_GLYPH, func() -> void: paged.emit(_page + 1), "PageNext")
 		previous.disabled = _page == 0
 		next.disabled = _page == _pages - 1
 		var pager := FormParts.pager(previous, _page, _pages, next)
 		pager.name = "Pager"
 		tail.add_child(pager)
 	if _step != "":
-		var back := Parts.link(LookStyle.PREV_GLYPH, func() -> void: stepped.emit(-1), "NeedPrev")
-		var on := Parts.link(LookStyle.NEXT_GLYPH, func() -> void: stepped.emit(1), "NeedNext")
+		var back := Parts.arrow(LookStyle.PREV_GLYPH, func() -> void: stepped.emit(-1), "NeedPrev")
+		var on := Parts.arrow(LookStyle.NEXT_GLYPH, func() -> void: stepped.emit(1), "NeedNext")
 		var count := Parts.link(_step, func() -> void: step_pressed.emit(), "NeedStep")
 		var steps := FormParts.line(Parts.LINK_GAP * 0.5)
 		steps.name = "Steps"
@@ -185,7 +187,8 @@ func _things() -> Array:
 		thing.name = "Offer%d" % out.size()
 		thing.custom_minimum_size.x = THING_WIDTH
 		var who := offer.band_name
-		if offer.free >= 0:
+		# A need about one band says its count in the title already.
+		if offer.free >= 0 and _need.offers.size() + _need.members.size() > 1:
 			who = V.NAMED_FREE_FORMAT % [offer.band_name, HudArmyVocab.grouped(offer.free)]
 		if who != "":
 			var head := FormParts.line(LookStyle.PICK_GAP)
@@ -220,17 +223,29 @@ func _things() -> Array:
 		else:
 			gain_label.queue_free()
 		thing.add_child(title)
-		thing.add_child(Parts.buttons(offer, _sent, sink))
+		var buttons := Parts.buttons(offer, _sent, sink)
+		if offer.where != "":
+			buttons.add_child(Parts.place_link(offer, sink))
+		thing.add_child(buttons)
 		out.append(thing)
-	if _need.offers.is_empty():
+	for later: Need in _need.folded:
+		var thing := FormParts.stack(0)
+		thing.name = "Later%d" % out.size()
+		thing.custom_minimum_size.x = LATER_WIDTH
+		thing.add_child(Parts.clipped(later.title, LATER_WIDTH, LookStyle.NAME_SIZE))
+		var links := Parts.links(later, sink)
+		links.custom_minimum_size.x = LATER_WIDTH
+		thing.add_child(links)
+		out.append(thing)
+	if _need.folded.is_empty():
 		for member: Dictionary in _need.members if _need.members.size() > 1 else []:
 			var thing := FormParts.stack(0)
 			thing.name = "Member%d" % out.size()
 			thing.custom_minimum_size.x = MEMBER_WIDTH
 			var entity := int(member["entity"])
 			thing.add_child(Parts.link(String(member["name"]), func() -> void: sink.band_pressed.emit(entity), "Band"))
-			thing.add_child(FormParts.words(V.LOW_MORALE_DETAIL_FORMAT % int(member["output"])))
-			if int(member["left"]) > 0:
+			thing.add_child(FormParts.words(V.member_words(member, false)))
+			if int(member.get("left", 0)) > 0:
 				thing.add_child(FormParts.words(V.LEFT_FORMAT % HudArmyVocab.grouped(int(member["left"]))))
 			out.append(thing)
 	return out

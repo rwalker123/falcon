@@ -17,6 +17,8 @@ class Context:
 	var bands: Array = []
 	## `func(payload, band) -> String`: the people promised the place an approval would work, `""` for none.
 	var promised: Callable = Callable()
+	var grid_width := 0
+	var wraps := false
 
 
 static func needs(rows: Array, answered: Array, ctx: Context) -> Array[Need]:
@@ -34,14 +36,16 @@ static func needs(rows: Array, answered: Array, ctx: Context) -> Array[Need]:
 static func _need(row: Dictionary, ctx: Context) -> Need:
 	var need := Need.new()
 	need.kind = String(row.get("kind", ""))
-	need.title = String(row.get("label", ""))
-	need.detail = String(row.get("detail", ""))
+	need.title = EventWords.plain_words(String(row.get("label", "")))
+	need.detail = EventWords.plain_words(String(row.get("detail", "")))
+	need.place_tail = String(row.get(HudAttentionVocab.ATTENTION_PLACE_TAIL, ""))
 	need.tip = String(row.get("tip", ""))
 	need.at = Vector2i(int(row.get("x", NONE)), int(row.get("y", NONE)))
 	need.subject = int(row.get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, 0))
 	need.owner = int(row.get("owner", NONE))
 	need.herd_id = String(row.get(HudAttentionVocab.ATTENTION_HERD_ID, ""))
 	need.supply = row.get(HudStoresVocab.ORB_SUPPLY_KEY, {})
+	need.about = String(row.get(HudAttentionVocab.ATTENTION_ABOUT, ""))
 	if row.has(HudAttentionVocab.ATTENTION_MEMBER):
 		need.members.append(row[HudAttentionVocab.ATTENTION_MEMBER])
 	var critical := String(row.get("severity", "")) == HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL
@@ -93,7 +97,9 @@ static func _key(need: Need) -> String:
 	var placed := need.kind == HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_RUNG \
 		or need.kind == HudAttentionVocab.ATTENTION_KIND_STORE_FALLING \
 		or need.kind == HudWarnVocab.ATTENTION_KIND_HELD
-	if need.herd_id != "":
+	if need.about != "":
+		about = need.about
+	elif need.herd_id != "":
 		about = need.herd_id
 	elif need.subject > 0:
 		about = str(need.subject)
@@ -105,6 +111,9 @@ static func _key(need: Need) -> String:
 		about = V.POINT_FORMAT % [need.at.x, need.at.y]
 	else:
 		about = need.title
+	# A tribe's offer stands beside the chief's of the same sort.
+	if not need.offers.is_empty() and need.offers[0].tribe:
+		about = V.TRIBE_KEY_FORMAT % about
 	return V.KEY_FORMAT % [need.kind, about]
 
 
@@ -151,8 +160,46 @@ static func _offer(block: Dictionary, row: Dictionary, ctx: Context) -> Need.Off
 		offer.free = int(block.get(HudAttentionVocab.PROPOSAL_FREE_KEY, NONE))
 		offer.hands = int(block.get(HudAttentionVocab.PROPOSAL_HANDS_KEY, NONE))
 		offer.tile = Vector2i(int(row.get("x", NONE)), int(row.get("y", NONE)))
+		_place_offer(offer, band, ctx)
 	if offer.title == "":
 		offer.title = offer.text
 	if ctx.promised.is_valid():
 		offer.promised = String(ctx.promised.call(offer.payload(HudAttentionVocab.PROPOSAL_ACTION_APPROVE), band))
 	return offer
+
+
+## **No hex's coordinates are read by a player**: the offer's words lose them, and say how far the place is
+## and which way from the band. The idle hands in the chief's sentence are the band's own count.
+static func _place_offer(offer: Need.Offer, band: Dictionary, ctx: Context) -> void:
+	var found := EventWords.coordinates_of(offer.build_key.replace("@", "(") + ")") if offer.build_key.contains("@") else ""
+	if found == "":
+		found = EventWords.coordinates_of(offer.title + " " + offer.text)
+	if found != "":
+		var parts := found.trim_prefix("(").trim_suffix(")").split(",")
+		offer.site = Vector2i(int(parts[0]), int(parts[1]))
+	elif offer.tribe:
+		offer.site = offer.tile
+	offer.where = _where(band, offer.site, ctx)
+	if EventWords.coordinates_of(offer.title) != "":
+		offer.title = EventWords.plain_words(offer.title.replace(V.THE_PATCH, V.A_PATCH))
+	offer.title = offer.title.left(1).to_upper() + offer.title.substr(1)
+	var at := EventWords.coordinates_of(offer.text)
+	if at != "" and offer.where != "":
+		offer.text = offer.text.replace(V.AT_FORMAT % at, " " + offer.where)
+	offer.text = EventWords.plain_words(offer.text)
+	if offer.free >= 0:
+		var idle := RegEx.create_from_string(V.IDLE_COUNT_PATTERN)
+		offer.text = idle.sub(offer.text, "%d $1" % offer.free, true)
+
+
+static func _where(band: Dictionary, site: Vector2i, ctx: Context) -> String:
+	var camp := SourceForecast.band_tile(band)
+	if site.x < 0 or site.y < 0 or camp.x < 0 or camp.y < 0:
+		return ""
+	var far := SourceForecast.hex_distance_wrapped(camp.x, camp.y, site.x, site.y, ctx.grid_width, ctx.wraps)
+	if far == 0:
+		return HudWorkListVocab.IN_CAMP
+	var way := SourceForecast.compass_bearing(camp.x, camp.y, site.x, site.y, ctx.grid_width, ctx.wraps)
+	if far < 0 or way == "":
+		return ""
+	return HudWorkListVocab.HEX_ONE % way if far == 1 else HudWorkListVocab.HEXES % [far, way]

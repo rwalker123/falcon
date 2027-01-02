@@ -15,6 +15,7 @@ class Sink:
 	signal offers_approved(offers: Array)
 	signal opened(need: Need)
 	signal band_pressed(entity: int)
+	signal place_pressed(offer: Need.Offer)
 	signal supply_pressed(payload: Dictionary)
 	signal link_pressed(need: Need)
 
@@ -48,6 +49,20 @@ static func gain(offer: Need.Offer) -> String:
 	return V.GAIN_FORMAT % String.num(offer.gain, V.GAIN_DECIMALS).pad_decimals(V.GAIN_DECIMALS)
 
 
+## A `‹` or `›` with the orb's arrows' press area.
+static func arrow(glyph: String, on_press: Callable, node_name: String) -> Button:
+	var button := link(glyph, on_press, node_name)
+	button.custom_minimum_size.x = LookStyle.HIT_HEIGHT
+	return button
+
+
+## Where an offer's place is from its band; a press shows it on the map.
+static func place_link(offer: Need.Offer, sink: Sink) -> Button:
+	var button := link(offer.where, func() -> void: sink.place_pressed.emit(offer), "Place")
+	button.tooltip_text = V.SHOW_ON_MAP
+	return button
+
+
 static func band_link(offer: Need.Offer, words: String, sink: Sink) -> Button:
 	var button := link(words, func() -> void: sink.band_pressed.emit(offer.entity), "Band")
 	button.disabled = offer.entity < 0
@@ -59,18 +74,18 @@ static func band_link(offer: Need.Offer, words: String, sink: Sink) -> Button:
 static func buttons(offer: Need.Offer, sent: Dictionary, sink: Sink) -> Control:
 	var row := FormParts.line(LINK_GAP)
 	row.name = "Buttons"
-	if offer.join:
-		var join := link(HudTribeVocab.JOIN_NOW_LABEL,
-			func() -> void: sink.offer_pressed.emit(offer, HudTribeVocab.ORB_JOIN_ACTION), "Join")
-		join.tooltip_text = HudTribeVocab.JOIN_NOW_TOOLTIP
-		row.add_child(join)
-		return row
 	if sent.has(offer.sent_key()):
 		var done := FormParts.words(String(sent[offer.sent_key()]))
 		done.name = "Sent"
 		done.custom_minimum_size.y = LookStyle.HIT_HEIGHT
 		done.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(done)
+		return row
+	if offer.join:
+		var join := link(HudTribeVocab.JOIN_NOW_LABEL,
+			func() -> void: sink.offer_pressed.emit(offer, HudTribeVocab.ORB_JOIN_ACTION), "Join")
+		join.tooltip_text = HudTribeVocab.JOIN_NOW_TOOLTIP
+		row.add_child(join)
 		return row
 	if not offer.advice:
 		var approve := link(V.APPROVE,

@@ -63,6 +63,8 @@ const SHORT_WORDS := {
 	HudLeaderVocab.ORB_EXPOSED_KIND: "HQ exposed",
 	HudLeaderVocab.ORB_DIED_KIND: "Leader died",
 	PROPOSALS_KIND: "Proposals",
+	LATER_KIND: "Goods later",
+	HudAttentionVocab.ATTENTION_KIND_PLACE_LOST: "Place lost",
 }
 const SHORT_WAITING := "A card waits"
 const SHORT_NEED := "A need"
@@ -85,6 +87,7 @@ const DANGER_KINDS: Array[String] = [
 	HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_RUNG, HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_HERD,
 	HudAttentionVocab.ATTENTION_KIND_STORE_FALLING, HudAttentionVocab.ATTENTION_KIND_HERD_THINNING,
 	HudWarnVocab.ATTENTION_KIND_HELD, HudLeaderVocab.ORB_EXPOSED_KIND,
+	HudAttentionVocab.ATTENTION_KIND_PLACE_LOST,
 ]
 ## Rows a chief's proposal rides: two or more fold into one need.
 const PROPOSAL_KINDS: Array[String] = [
@@ -99,7 +102,19 @@ const WARDS := "wards"
 const BANDS := "bands"
 const WARD := "ward"
 const BAND := "band"
-const COUNT_OF_FORMAT := "%d %s"
+const LIKE_COUNT_FORMAT := "· %d %s"
+const HANDS_FREE_IN_FORMAT := "%s hands free, %s"
+const ONE_HAND_FREE_IN_FORMAT := "1 hand free, %s"
+## The one line the asks for goods far off fold into.
+const LATER_KIND := "later_asks"
+const LATER_FORMAT := "%d bands will want goods later"
+const ONE_LATER := "1 band will want goods later"
+## The sim's phrases that name a hex, said without it.
+const THE_PATCH := "the patch"
+const A_PATCH := "a patch"
+const AT_FORMAT := " at %s"
+## The idle count inside a chief's sentence.
+const IDLE_COUNT_PATTERN := "\\b\\d+ (idle hands?|hands? idle|hands? wasted)"
 const LOW_MORALE_TITLE_FORMAT := "%d %s low on morale"
 const LOW_MORALE_LEFT_FORMAT := "%d%% output, %s left this turn"
 const LOW_MORALE_DETAIL_FORMAT := "%d%% output"
@@ -119,12 +134,32 @@ const APPROVE_SOME_FORMAT := "Approve %d"
 const OPEN := "Open"
 const SENT_APPROVED := "Approved"
 const SENT_LATER := "Not now"
+const SENT_JOINED := HudTribeVocab.JOIN_NOW_LABEL
+## Who an offer comes from, and what an answer to it is counted by: who, of which band, for what.
+const ASKS_CHIEF := "chief"
+const ASKS_TRIBE := "tribe"
+const ASKS_JOIN := "join"
+const ASKS_ADVICE := "advice"
+const SENT_KEY_FORMAT := "%s:%d:%s"
+const TRIBE_KEY_FORMAT := "%s:tribe"
+## The order never left the client.
+const TURN_NOT_SENT := "Your turn was not sent"
+const SHORT_NOT_SENT := "Not sent"
 const SHOW_ON_MAP := "Show on map"
 const CHANGE := "Change"
 const NOTHING := "Nothing needs you"
 ## Between the parts of a key.
 const KEY_FORMAT := "%s:%s"
 const POINT_FORMAT := "%d,%d"
+
+
+## What a band's line says in a folded need: its output where morale is low, else its free hands.
+static func member_words(member: Dictionary, with_left: bool) -> String:
+	if not member.has("output"):
+		return FREE_FORMAT % HudArmyVocab.grouped(int(member["free"]))
+	if with_left and int(member["left"]) > 0:
+		return LOW_MORALE_LEFT_FORMAT % [int(member["output"]), HudArmyVocab.grouped(int(member["left"]))]
+	return LOW_MORALE_DETAIL_FORMAT % int(member["output"])
 
 
 static func short_words(kind: String) -> String:

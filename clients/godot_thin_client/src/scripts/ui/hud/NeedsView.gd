@@ -22,8 +22,8 @@ const LINE_PAD := 8.0
 const FOOT_HEIGHT := 52.0
 const OFFER_HEIGHT := 50.0
 const LIKE_HEIGHT := 46.0
-const NAME_SHARE := 0.26
-const FREE_SHARE := 0.30
+const NAME_SHARE := 0.34
+const FREE_SHARE := 0.24
 const GAIN_SHARE := 0.14
 const BAR_HEIGHT := 6.0
 const ALL_HEIGHT := 50.0
@@ -180,7 +180,7 @@ func _draw_detail(into: Control, box: Rect2, need: Need) -> void:
 	holder.position = box.position
 	holder.size = box.size
 	into.add_child(holder)
-	var title_words := V.PROPOSALS_TITLE if need.kind == V.PROPOSALS_KIND else need.title
+	var title_words := V.PROPOSALS_TITLE if need.kind == V.PROPOSALS_KIND and not need.offers.is_empty() else need.title
 	var all := Model.approvable(need.offers).filter(
 		func(offer: Need.Offer) -> bool: return not _sent.has(offer.sent_key())) if need.offers.size() > 1 else []
 	var all_width := 0.0
@@ -214,9 +214,9 @@ func _draw_detail(into: Control, box: Rect2, need: Need) -> void:
 		if block.get_parent() == null:
 			block.queue_free()
 	if _detail_pages > 1:
-		var previous := Parts.link(LookStyle.PREV_GLYPH,
+		var previous := Parts.arrow(LookStyle.PREV_GLYPH,
 			func() -> void: detail_paged.emit(_detail_page - 1), "PagePrev")
-		var next := Parts.link(LookStyle.NEXT_GLYPH,
+		var next := Parts.arrow(LookStyle.NEXT_GLYPH,
 			func() -> void: detail_paged.emit(_detail_page + 1), "PageNext")
 		previous.disabled = _detail_page == 0
 		next.disabled = _detail_page == _detail_pages - 1
@@ -243,23 +243,23 @@ func _blocks(need: Need, width: float) -> Array[Control]:
 				out.append_array(_single_head(alike[0], need, width))
 			for offer: Need.Offer in alike:
 				out.append(_offer_row(offer, width))
+		for member: Dictionary in need.members if need.members.size() + need.offers.size() > 1 else []:
+			out.append(_member_row(member, width))
 		return out
 	if need.members.size() > 1:
 		for member: Dictionary in need.members:
-			var row := _block(OFFER_HEIGHT, width)
-			row.name = "Member"
-			var entity := int(member["entity"])
-			var who := Parts.link(String(member["name"]),
-				func() -> void: sink.band_pressed.emit(entity), "Band")
-			row.add_child(who)
-			var words := V.LOW_MORALE_DETAIL_FORMAT % int(member["output"])
-			if int(member["left"]) > 0:
-				words = V.LOW_MORALE_LEFT_FORMAT % [int(member["output"]),
-					HudArmyVocab.grouped(int(member["left"]))]
-			var said := FormParts.words(words)
-			said.position = Vector2(width * NAME_SHARE, LINE_PAD)
-			row.add_child(said)
-			out.append(row)
+			out.append(_member_row(member, width))
+		return out
+	if not need.folded.is_empty():
+		for later: Need in need.folded:
+			out.append(_wrapped("Later", later.title + " · " + later.detail, width))
+			var acts := _block(OFFER_HEIGHT, width)
+			acts.name = "Acts"
+			var flow := Parts.links(later, sink)
+			flow.custom_minimum_size.x = width
+			flow.size.x = width
+			acts.add_child(flow)
+			out.append(acts)
 		return out
 	if need.detail != "":
 		out.append(_wrapped("Said", need.detail, width))
@@ -279,6 +279,17 @@ func _blocks(need: Need, width: float) -> Array[Control]:
 	links.add_child(flow)
 	out.append(links)
 	return out
+
+
+func _member_row(member: Dictionary, width: float) -> Control:
+	var row := _block(OFFER_HEIGHT, width)
+	row.name = "Member"
+	var entity := int(member["entity"])
+	row.add_child(Parts.link(String(member["name"]), func() -> void: sink.band_pressed.emit(entity), "Band"))
+	var said := FormParts.words(V.member_words(member, true))
+	said.position = Vector2(width * NAME_SHARE, LINE_PAD)
+	row.add_child(said)
+	return row
 
 
 ## One proposal alone: what it is, then the chief's whole sentence.
@@ -327,7 +338,7 @@ func _like_head(alike: Array, width: float) -> Control:
 	var noun := V.WARDS if wards else V.BANDS
 	if alike.size() == 1:
 		noun = V.WARD if wards else V.BAND
-	words.add_child(FormParts.words(V.COUNT_OF_FORMAT % [alike.size(), noun]))
+	words.add_child(FormParts.words(V.LIKE_COUNT_FORMAT % [alike.size(), noun]))
 	words.position.y = LINE_PAD
 	block.add_child(words)
 	var some := Model.approvable(alike).filter(
@@ -343,14 +354,23 @@ func _like_head(alike: Array, width: float) -> Control:
 func _offer_row(offer: Need.Offer, width: float) -> Control:
 	var block := _block(OFFER_HEIGHT, width)
 	block.name = "Offer"
-	var who := Parts.band_link(offer, offer.band_name if offer.band_name != "" else offer.title, sink)
-	who.position = Vector2.ZERO
-	who.clip_text = true
-	who.custom_minimum_size.x = width * NAME_SHARE - LINE_PAD
-	who.size.x = width * NAME_SHARE - LINE_PAD
+	var named := offer.band_name if offer.band_name != "" else offer.title
+	var who := Parts.band_link(offer, named + "," if offer.where != "" else named, sink)
 	who.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	who.tooltip_text = offer.text
+	# The place is never cut: the name gives way to it.
+	var room := width * NAME_SHARE - LINE_PAD
+	var place: Button = null
+	if offer.where != "":
+		place = Parts.place_link(offer, sink)
+		room -= place.get_combined_minimum_size().x + LINE_PAD
+	who.custom_minimum_size.x = minf(who.get_combined_minimum_size().x, room)
+	who.clip_text = true
+	who.size.x = who.custom_minimum_size.x
 	block.add_child(who)
+	if place != null:
+		place.position.x = who.size.x + LINE_PAD
+		block.add_child(place)
 	var x := width * NAME_SHARE
 	if offer.free >= 0 and offer.hands > 0:
 		var free := FormParts.words(V.FREE_OF_FORMAT % [HudArmyVocab.grouped(offer.free),

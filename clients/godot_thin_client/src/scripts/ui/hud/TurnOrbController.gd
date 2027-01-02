@@ -453,12 +453,17 @@ func _answered_rows() -> Array:
 		var fork: Dictionary = fork_variant
 		rows.append({
 			"kind": HudAttentionVocab.ATTENTION_KIND_ANSWERED_DECISION,
-			"label": HudAttentionVocab.ATTENTION_DECISION_LABEL,
+			# The question, then the answer under it.
+			"label": _asked(fork, register),
 			"detail": _choice_label(fork, String(fork.get("answered_choice", "")), register),
 		})
 	rows.append_array(_camp_answered)
 	rows.append_array(_battle_rows)
 	return rows
+
+func _asked(fork: Dictionary, register: String) -> String:
+	var said := NarrativeForkPanel.text_in_register(fork.get("narration", []), register)
+	return said if said != "" else HudAttentionVocab.ATTENTION_DECISION_LABEL
 
 ## The words of the choice `choice_id` on `fork`, in the player's register.
 func _choice_label(fork: Dictionary, choice_id: String, register: String) -> String:
@@ -475,10 +480,10 @@ func _fork_row_detail(fork: Dictionary, register: String) -> String:
 		return narration
 	return narration.substr(0, HudAttentionVocab.ATTENTION_DECISION_DETAIL_MAX_CHARS).strip_edges() + HudAttentionVocab.ATTENTION_DECISION_DETAIL_ELLIPSIS
 
-## The camp whose battle ending the turn starts, and the words for it; `NO_BAND` and `""` for none.
-func set_battle_caption(text: String, band_id: int) -> void:
+## The camps ending the turn would fight (`CampStoryController.fights`).
+func set_fights(fights: Array) -> void:
 	if _needs != null:
-		_needs.set_fight(band_id if text != "" else NeedsController.Turn.NO_BAND, text)
+		_needs.set_fights(fights)
 
 func _maybe_auto_open_fork() -> void:
 	var fork := _first_unanswered_fork()

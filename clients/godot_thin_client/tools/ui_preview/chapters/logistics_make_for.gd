@@ -401,8 +401,8 @@ func _orb_states() -> void:
 		labels.has("Ashfell is short of wood"))
 	h._assert_hud("orb: the control (committed 0) keeps `Hollow runs out of wood in 40 turns` (%s)" % str(labels),
 		labels.has("Hollow runs out of wood in 40 turns"))
-	h._assert_hud("orb: an ask over a committed material reads `short of wood` (%s)" % str(details),
-		details.any(func(d: String) -> bool: return d == "Thornhollow · short of wood"))
+	h._assert_hud("orb: an ask over a committed material says no runout (%s)" % str(details),
+		details.any(func(d: String) -> bool: return d == ""))
 	h._assert_hud("orb: the ask control keeps `runs out in 40 turns` (%s)" % str(details),
-		details.any(func(d: String) -> bool: return d == "Mooreside · wood runs out in 40 turns"))
+		details.any(func(d: String) -> bool: return d == "Wood runs out in 40 turns"))
 	supply.refresh([], TURN_NOW)

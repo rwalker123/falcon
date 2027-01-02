@@ -68,6 +68,8 @@ class Context:
 	var words: EventWords = null
 	## `{band_id: the band's dict}` of the player's bands.
 	var bands: Dictionary = {}
+	## `{band_id: hex}` of other peoples' bands we know of.
+	var known: Dictionary = {}
 	## `(event) -> Array[EventLinks.Link]`.
 	var links_of := Callable()
 	## Every event held, whatever is filtered, for the charts.
@@ -413,5 +415,5 @@ static func _event_place(event: Dictionary, ctx: Context) -> Vector2i:
 		return Vector2i(int(x), int(y))
 	var band: Dictionary = ctx.bands.get(band_of(event), {})
 	if band.is_empty():
-		return V.NO_PLACE
+		return ctx.known.get(band_of(event), V.NO_PLACE)
 	return Vector2i(int(band.get("current_x", -1)), int(band.get("current_y", -1)))

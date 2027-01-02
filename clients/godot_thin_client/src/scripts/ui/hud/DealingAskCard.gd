@@ -92,7 +92,6 @@ func _actions(buttons: Array) -> Control:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		HudStyle.apply_button(button, String(entry.get("variant", "ghost")))
 		var id := String(entry["id"])
-		HudWidgets.draw_as_picture(button, String(HudAskVocab.ACT_MARKS[id]))
 		button.pressed.connect(func() -> void: action_pressed.emit(id))
 		row.add_child(button)
 	return row

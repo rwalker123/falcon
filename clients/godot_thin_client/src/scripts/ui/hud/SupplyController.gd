@@ -457,20 +457,31 @@ func _ask_row(band: Dictionary) -> Dictionary:
 	var first: Dictionary = asks[0]
 	var good := String(first.get("good", ""))
 	var label := HudStoresVocab.many_label(good, _names, _count_names)
-	var want := int(first.get("want", 0))
-	var title := (HudStoresVocab.ORB_ASK_ONE_FORMAT % [HudOrdersVocab.who_verb(band, HudStoresVocab.ORB_ASK_VERB), want, HudStoresVocab.count_label(good, want, _names, _count_names)]) if asks.size() == 1 \
-		else HudStoresVocab.ORB_ASK_MANY_FORMAT % [HudOrdersVocab.who_verb(band, HudStoresVocab.ORB_ASK_VERB), asks.size()]
-	var runout := float(first.get("runout", HudStoresVocab.NO_RUNOUT))
+	# **One figure, the sheet's**: what the band is still short of and when it runs out, off its own row.
+	var stock := HudStoresVocab.row_of(HudStoresVocab.with_orders(band), good)
+	var short := HudStoresVocab.still_short(stock)
+	var count := short if short > 0 else int(first.get("want", 0))
+	var runout := float(stock.get("runout", first.get("runout", HudStoresVocab.NO_RUNOUT)))
 	var band_name := HudFormat.band_name(band)
+	var title := HudStoresVocab.ORB_ASK_FORMAT % [band_name, count,
+		HudStoresVocab.count_label(good, count, _names, _count_names)]
+	var hungry := int(first.get("urgency", HudStoresVocab.URGENCY_ROUTINE)) == HudStoresVocab.URGENCY_HUNGRY
+	var out_of := HudStoresVocab.is_out(stock)
+	var running := runout >= 0.0 and not HudStoresVocab.is_committed(stock)
 	var detail := ""
-	if int(first.get("urgency", HudStoresVocab.URGENCY_ROUTINE)) == HudStoresVocab.URGENCY_HUNGRY:
-		detail = HudStoresVocab.ORB_ASK_SUB_HUNGRY_FORMAT % [band_name, label]
-	elif HudStoresVocab.is_out(HudStoresVocab.row_of(band, good)):
-		detail = HudStoresVocab.ORB_ASK_SUB_OUT_FORMAT % [band_name, label]
-	elif runout >= 0.0 and not HudStoresVocab.is_committed(HudStoresVocab.row_of(band, good)):
-		detail = HudStoresVocab.ORB_ASK_SUB_RUNOUT_FORMAT % [band_name, label, HudStoresVocab.turns_phrase(int(ceilf(runout)))]
-	else:
-		detail = HudStoresVocab.ORB_ASK_SUB_NO_RUNOUT_FORMAT % [band_name, label]
+	if hungry:
+		detail = HudStoresVocab.ORB_HUNGRY_FORMAT % band_name
+	elif out_of:
+		detail = HudStoresVocab.ORB_OUT_FORMAT % [band_name, label]
+	elif running:
+		var turns := int(ceilf(runout))
+		var format := HudStoresVocab.ORB_COUNTED_RUN_OUT_FORMAT if _count_names.has(good) \
+			else HudStoresVocab.ORB_MASS_RUNS_OUT_FORMAT
+		detail = format % [label.left(1).to_upper() + label.substr(1), HudStoresVocab.turns_phrase(turns)]
+	if asks.size() > 1:
+		var more := HudStoresVocab.ORB_ASK_MORE_ONE if asks.size() == 2 \
+			else HudStoresVocab.ORB_ASK_MORE_FORMAT % (asks.size() - 1)
+		detail = more if detail == "" else detail + HudStoresVocab.ORB_SUB_REASON_FORMAT % more
 	var id := int(band.get("band_id", -1))
 	var actions: Array = [
 		_action(HudStoresVocab.ORB_NOT_NOW_BUTTON, "ghost", HudStoresVocab.ORB_NOT_NOW_TIP, ACTION_NOT_NOW,
@@ -482,7 +493,10 @@ func _ask_row(band: Dictionary) -> Dictionary:
 		var amount := mini(int(first.get("want", 0)), int(source["give"]))
 		actions.append(_action(HudStoresVocab.ORB_GIVE_FORMAT % String(source["name"]), "primary", "", ACTION_GIVE,
 			{"band_id": id, "good": good, "giver_id": int(source["id"]), "amount": amount}))
-	return _row(HudStoresVocab.KIND_ASK, _severity(first), title, detail, {"goods": _goods(asks.slice(1)), "actions": actions}, id)
+	# An ask for a good that lasts a long while yet waits in one line with the others like it.
+	var later := not hungry and not out_of and running and int(ceilf(runout)) > HudStoresVocab.LATER_ASK_TURNS
+	return _row(HudStoresVocab.KIND_ASK, _severity(first), title, detail,
+		{"goods": _goods(asks.slice(1)), "actions": actions, HudStoresVocab.ORB_LATER_KEY: later}, id)
 
 ## The closest leaderless band in reach of `asker` that can give the ask: `{id, name, give}` or `{}`.
 func give_source(asker: Dictionary, ask: Dictionary) -> Dictionary:

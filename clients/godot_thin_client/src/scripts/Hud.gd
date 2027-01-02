@@ -639,6 +639,24 @@ func close_knowledge_detail() -> void:
     if _knowledge != null:
         _knowledge.close_detail()
 
+## What is under a stage screen or the map view is wanted: both stand aside.
+func _make_way() -> void:
+    _stage.make_way()
+    if _layout.map_view_open():
+        _layout.map_view_close_wanted.emit()
+
+## Everything still held goes out now, ahead of the turn order: a held stepper, a focus at rest, a typed count.
+func _send_held() -> void:
+    StepControl.release()
+    _wards.send_held()
+    var focused := get_viewport().gui_get_focus_owner()
+    if focused is LineEdit:
+        focused.release_focus()
+
+## The turn order was refused or never left (`Main`).
+func turn_order_refused() -> void:
+    _needs.turn_refused()
+
 ## Does the stage hold anything? `Main.escape_claimant` asks BY NAME (a `has_method` probe), so this stays a thin
 ## delegator on the HUD node: a failed probe fails SILENTLY and Esc would fall through to the pause menu.
 func is_stage_open() -> bool:
@@ -1017,8 +1035,8 @@ func _ready() -> void:
     # The battlefield marks are the battle controller's held battles (one list for the mark, the orb row and the panel).
     _camp_story.set_battlefield_provider(func() -> Array: return _battles.battle_marks())
     _battles.battle_marks_changed.connect(func(_marks: Array) -> void: _camp_story.republish_map())
-    _camp_story.end_turn_caption_changed.connect(func(text: String) -> void:
-        _turnorb.set_battle_caption(text, _camp_story.caption_band()))
+    _camp_story.end_turn_caption_changed.connect(func(_text: String) -> void:
+        _turnorb.set_fights(_camp_story.fights()))
     # Changing a camp answer cancels the order it sent (mediated here: the controllers never hold each other): the
     # recon party is recalled on the Band panel's own recall command, the move is cancelled by `cancel_order ... travel`,
     # and the armed move pick comes down.
@@ -1139,6 +1157,7 @@ func _ready() -> void:
     # (a second relayer into that one signal alongside `_bandpanel`'s is fine — Main connects to it once).
     # The orb's focus signal is wired here, now that `_attention` exists (see the deferred connect above).
     _attention = AttentionController.new(_band_labor, _bandpanel, _herd_label_for_id)
+    _attention.list_context = func() -> Variant: return _worklist.context() if _worklist != null else null
     _attention.good_namer = func(good: String, amount: int) -> String:
         return HudStoresVocab.count_label(good, amount, _supply.item_names(), _supply.count_names())
     _attention.set_risen_rows_provider(_leaders.risen_rows)
@@ -1236,7 +1255,7 @@ func _ready() -> void:
     _wards = WardsController.new()
     _wards.setup({"hud": self, "layout": _layout, "bandpanel": _bandpanel, "labor": _band_labor,
         "turn": func() -> int: return turn_orb.turn_number(),
-        "worklist": _worklist, "clear": _clear_for_wards})
+        "worklist": _worklist, "clear": _clear_for_listing})
     _wards.lit.connect(func(tile: Vector2i) -> void: ward_lit.emit(tile))
     _eventlog = EventLogController.new()
     _eventlog.setup({"hud": self, "layout": _layout, "labor": _band_labor, "clear": _clear_for_listing,
@@ -1245,7 +1264,8 @@ func _ready() -> void:
     # WHAT NEEDS THE PLAYER: beside the orb, in the bottom panel and in `Needs you`.
     _needs = NeedsController.new()
     _needs.setup({"host": self, "orb": turn_orb, "layout": _layout, "bandpanel": _bandpanel, "labor": _band_labor,
-        "promised": _promised_people, "clear": _clear_for_listing})
+        "promised": _promised_people, "clear": _clear_for_listing, "make_way": _make_way,
+        "flush": _send_held})
     _turnorb.set_needs_controller(_needs)
     # Picking anything else shuts a listing: after the orb's own handlers, and on any jump.
     turn_orb.pressed.connect(_close_listing_views)
@@ -3083,13 +3103,9 @@ func close_views() -> void:
 
 ## Put away a job or a verb's form before a listing takes the big view.
 func _clear_for_listing() -> void:
+    _make_way()
     _jobs.close()
     _bandpanel.close_verb_form()
-
-## All wards also puts away what stands on the stage, which would leave it open and unseen.
-func _clear_for_wards() -> void:
-    _stage.make_way()
-    _clear_for_listing()
 
 ## Injected by `Main`: All events reads what this holds.
 func set_event_dock(dock: EventDockPanel) -> void:
@@ -3503,4 +3519,3 @@ func endangered_wards() -> Array:
 ## Returns null if container not found.
 func get_minimap_container() -> Control:
     return minimap_container
-

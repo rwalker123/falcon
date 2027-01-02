@@ -834,7 +834,8 @@ func run(harness) -> void:
 	h._assert_hud("the orb carries ONE row for the tribe's proposal: `Monument · <tribe>`, its purpose and the sim's sentence",
 		NodeQuery.has_label_containing(Probe.view(h._hud), proposal_label)
 			and _orb_texts(proposal_label) >= 1 and NodeQuery.has_label_containing(Probe.view(h._hud), PROPOSAL_PURPOSE)
-			and NodeQuery.has_label_containing(Probe.view(h._hud), PROPOSAL_TEXT))
+			and NodeQuery.has_label_containing(Probe.view(h._hud), "Raise it ")
+				and not NodeQuery.has_label_containing(Probe.view(h._hud), "(44"))
 	h._assert_hud("…with Approve and Not now",
 		_orb_buttons("Approve").size() == 1 and _orb_buttons("Not now").size() == 1)
 	await h._save("tribe_orb_proposal")
@@ -916,7 +917,7 @@ func _peoples_tab(panel: BandCityPanel, bandpanel, roster: Array) -> void:
 	var text := _labels_text(_panel())
 	h._assert_hud("peoples tab: a page of its own", panel.shows_zone(BandCityPanel.ZONE_PEOPLES))
 	h._assert_hud("peoples tab: what waits on our answer is first, for every band of the tribe",
-		text.contains("%s want you to leave" % OTHER_NAME) and text.contains(HudDealingsVocab.TREATY_IN_FORMAT.split("%s")[0]))
+		text.contains("%s wants you to leave" % OTHER_NAME) and text.contains(HudDealingsVocab.TREATY_IN_FORMAT.split("%s")[0]))
 	h._assert_hud("peoples tab: then the whole diplomacy, with its strip and the places row",
 		NodeQuery.find_button_by_text(_panel(), HudWarnVocab.OFFER_PEACE_LABEL) != null
 		and NodeQuery.find_button_by_text(_panel(), HudDealingsVocab.TREATY_END_LABEL) != null

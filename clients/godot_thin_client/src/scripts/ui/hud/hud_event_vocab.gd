@@ -479,8 +479,8 @@ const RUNG_BY_KIND := {
 	"craft": RUNG_ROUTINE,
 	"hunt_report": RUNG_ROUTINE,
 	"expedition_recalled": RUNG_ROUTINE,
-	# A herd left under-kept is a loss coming, with time to act.
-	"herd_under_herded": RUNG_NOTABLE,
+	# A herd short of hands is a loss under way.
+	"herd_under_herded": RUNG_ALERT,
 	"starting_loadout": RUNG_ROUTINE,
 }
 
@@ -1006,6 +1006,13 @@ const PLAIN_WORDS := [
 	["\\btile\\b", "hex"],
 ]
 const COORDINATES_PATTERN := "\\(\\d+, ?\\d+\\)"
+## A hunt's report the sim names without a verb (`The Wild Boar hunt`) is said from its own figures.
+const KIND_HUNT_REPORT := "hunt_report"
+const HUNT_BARE_LABEL_PATTERN := "^The .+ hunt(?=$|\\.)"
+const HUNT_KILLED_ONE_FORMAT := "Hunters killed 1 %s"
+const HUNT_KILLED_FORMAT := "Hunters killed %d %s"
+const HUNT_GOT_AWAY_FORMAT := "The %s got away from the hunters"
+const HUNT_NOTHING_FORMAT := "Hunters found no %s"
 ## The working-age dead are people, not hands (`bracket=working`).
 const BRACKET_WORKING := "working"
 const KIND_PEOPLE_DIED := "died"

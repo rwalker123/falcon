@@ -1002,8 +1002,8 @@ func _entry_points(panel: BandCityPanel, band: Dictionary) -> void:
 	h._hud.update_warn_off(_section())
 	h._hud.update_dealings([demand, offer, peace])
 	await h._settle()
-	h._assert_hud("waiting: the demand is one line, '%s want you to leave'" % THEIR_NAME,
-		_has_text(panel, "%s want you to leave" % THEIR_NAME))
+	h._assert_hud("waiting: the demand is one line, '%s wants you to leave'" % THEIR_NAME,
+		_has_text(panel, "%s wants you to leave" % THEIR_NAME))
 	h._assert_hud("waiting: the stay offer is one line", _has_text(panel, HudWarnVocab.ORB_STAY_FORMAT % THEIR_NAME))
 	h._assert_hud("waiting: neither has Leave, Pay or Refuse buttons inline",
 		Q.find_button_by_text(panel, HudWarnVocab.ACTION_LEAVE) == null and Q.find_button_by_text(panel, HudWarnVocab.ACTION_PAY_TO_STAY) == null)
@@ -1031,7 +1031,7 @@ func _entry_points(panel: BandCityPanel, band: Dictionary) -> void:
 	# The orb: an incoming ask has its own row, whose Open brings that ask's card (not the Dealings tab) to the stage.
 	h._hud.update_dealings([demand])
 	var orb: Array = h._hud.asks().attention_rows()
-	h._assert_hud("orb: a lone demand reads '%s want you to leave'" % THEIR_NAME, String(orb[0]["label"]) == "%s want you to leave" % THEIR_NAME)
+	h._assert_hud("orb: a lone demand reads '%s wants you to leave'" % THEIR_NAME, String(orb[0]["label"]) == "%s wants you to leave" % THEIR_NAME)
 	h._hud._turnorb._on_turn_orb_panel_requested(HudAskVocab.ATTENTION_KIND, int(demand["id"]))
 	await h._settle()
 	h._assert_hud("orb: the row puts the demand's card on the stage", h._hud.stage().showing_id() == HudStageVocab.ask_surface(int(demand["id"])))
@@ -1045,7 +1045,7 @@ func _entry_points(panel: BandCityPanel, band: Dictionary) -> void:
 	h._assert_hud("orb: a lone stay offer reads offer to pay", String(orb[0]["label"]) == HudWarnVocab.ORB_STAY_FORMAT % THEIR_NAME)
 	h._hud.update_dealings([peace])
 	orb = h._hud.asks().attention_rows()
-	h._assert_hud("orb: a lone peace reads offer peace", String(orb[0]["label"]) == HudWarnVocab.ORB_PEACE_FORMAT % THEIR_NAME)
+	h._assert_hud("orb: a lone peace reads offers peace", String(orb[0]["label"]) == HudWarnVocab.ORB_PEACE_FORMAT % THEIR_NAME)
 	h._hud._turnorb._on_turn_orb_panel_requested(HudAskVocab.ATTENTION_KIND, int(peace["id"]))
 	await h._settle()
 	h._assert_hud("orb: a peace row leaves the screen shut", not h._hud.warn_places().is_open())
@@ -1449,13 +1449,13 @@ func _voice_states(panel: BandCityPanel, tribal_band: Dictionary) -> void:
 		and Q.find_button_by_text(panel, HudDealingsVocab.HOSPITALITY_OPEN_LABEL) == null
 		and panel.find_child(HudWarnVocab.PLACES_ROW_NAME_PREFIX + str(THEIRS), true, false) == null
 		and not _has_text(panel, HudDealingsVocab.TREATY_NONE))
-	h._assert_hud("band tab, tribe: what waits is not here, it is the tribe's", not _has_text(panel, "%s want you to leave" % THEIR_NAME)
+	h._assert_hud("band tab, tribe: what waits is not here, it is the tribe's", not _has_text(panel, "%s wants you to leave" % THEIR_NAME)
 		and panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) == null)
 	await h._save("band_peoples_tribe")
 	h._hud._bandpanel.render_tribe(OUR_TRIBE)
 	await h._settle()
 	h._assert_hud("tribe page: what waits on our answer is here, then the diplomacy",
-		_has_text(panel, "%s want you to leave" % THEIR_NAME) and Q.find_button_by_text(panel, HudWarnVocab.OFFER_PEACE_LABEL) != null)
+		_has_text(panel, "%s wants you to leave" % THEIR_NAME) and Q.find_button_by_text(panel, HudWarnVocab.OFFER_PEACE_LABEL) != null)
 	h._assert_hud("tribe page: the Peoples badge counts what waits, hot",
 		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("words", "")) == BandPanelController.HOVER_TREATIES[1] % 2)
 	await h._save("warn_tribe_peoples_left")
@@ -1464,7 +1464,7 @@ func _voice_states(panel: BandCityPanel, tribal_band: Dictionary) -> void:
 	h._hud.show_unit_selection(plain)
 	await h._settle()
 	h._assert_hud("band tab, no tribe: what waits on this band's answer is here",
-		_has_text(panel, "%s want you to leave" % THEIR_NAME) and panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) != null)
+		_has_text(panel, "%s wants you to leave" % THEIR_NAME) and panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) != null)
 	h._assert_hud("band tab, no tribe: Offer peace… and Welcome stand under the hostile people, and no treaty proposal or places row",
 		Q.find_button_by_text(panel, HudWarnVocab.OFFER_PEACE_LABEL) != null
 		and Q.find_button_by_text(panel, HudDealingsVocab.TREATY_PROPOSE_LABEL) == null

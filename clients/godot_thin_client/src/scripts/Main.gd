@@ -3717,10 +3717,12 @@ func _on_hud_split_band(payload: Dictionary) -> void:
 ## is the only emitter and it always asks for one; advancing several at once stays the Inspector's
 ## host verb (`Inspector._send_turn`, which keeps `turn N`).
 func _on_hud_next_turn(_steps: int) -> void:
-    _send_runtime_command(
+    var sent := _send_runtime_command(
         "order %d ready" % HudConst.PLAYER_FACTION_ID,
         "Turn submitted."
     )
+    if not sent:
+        _hud_invoke("turn_order_refused")
 
 ## The Inspector's dev toolbar / autoplay advanced a turn. That path is deliberately NOT gated on
 ## a pending narrative fork (docs/plan_the_telling.md §1a) — but it must not be SILENT: note the

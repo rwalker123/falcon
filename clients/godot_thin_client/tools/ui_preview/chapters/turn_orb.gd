@@ -183,9 +183,14 @@ func _set_forage_patches(patches: Array) -> void:
 			ForageFx.floorify(p)
 	h._hud.update_forage_patches(patches)
 
-## The producers' rows, each with the need read from it.
+## What `Needs you` shows, each row with the need read from it.
 func _orb_rows() -> Array:
-	return Probe.entries(h._hud)
+	return Probe.entries(h._hud, Probe.rows(h._hud))
+
+
+## What the producers hand over as news, which `Needs you` leaves to All events.
+func _news_rows() -> Array:
+	return Probe.entries(h._hud, Probe.news_rows(h._hud))
 
 ## The rendered row whose label is EXACTLY `label`, or `null`. Rows are found by the words the player
 ## reads, so a producer that fired with different text is a miss rather than a silent match.
@@ -360,23 +365,13 @@ func _neglect_patches_fixture() -> Array:
 			"has_neglect_grace": true, "neglect_grace_remaining": NEGLECT_GRACE_FULL},
 	])
 
-## The under-kept detail line the producer must compose for one source, built from the VOCABULARY and
-## the fixture's own numbers rather than from `AttentionController`'s own composer — an expectation
-## made out of the code under test can only agree with itself.
-func _expected_under_kept_detail(shortfall: float, clause: String) -> String:
-	return HudAttentionVocab.ATTENTION_UNDER_KEPT_DETAIL_FORMAT % [
-		DetailFormat.format_trimmed(shortfall,
-			HudAttentionVocab.ATTENTION_UNDER_KEPT_SHORTFALL_DECIMALS), clause]
-
-## The CONSEQUENCE half of an under-kept detail — everything after the pool's own bill, which is the
-## only place a countdown can appear. The bill itself carries digits now, so the *renders no countdown
-## at all* claim is made about this tail; it splits on the same separator the row was joined with, so
-## a reworded format cannot leave the two reading different halves.
-func _under_kept_clause(detail: String) -> String:
-	var cut := detail.rfind(HudAttentionVocab.ATTENTION_CLAUSE_SEPARATOR)
-	if cut < 0:
-		return detail
-	return detail.substr(cut + HudAttentionVocab.ATTENTION_CLAUSE_SEPARATOR.length())
+## The one under-kept row whose words begin with `name` and end with `countdown`, null for none.
+func _kept_row(rows: Array, name: String, countdown: String) -> Variant:
+	for row: Dictionary in rows:
+		var label := String(row["label"])
+		if label.begins_with(name) and label.ends_with(countdown):
+			return row
+	return null
 
 ## ---- THE CREW HAND-OFF INGEST (Producer 8) -----------------------------------------------------
 ## The turn the hand-off fixtures are stamped for, and one well inside the sim's retention window
@@ -779,66 +774,36 @@ func run(harness) -> void:
 	var neglect_rows := _orb_rows()
 	for row in neglect_rows:
 		print("ui_preview: orb row  %s | %s" % [String(row["label"]), String(row["detail"])])
-	var lapsing_soon: Variant = _orb_row_with(neglect_rows,
-		HudAttentionVocab.ATTENTION_UNDER_KEPT_LABEL_FORMAT % [
-			HudComposeVocab.IMPROVEMENT_DONE_LABELS["cultivate"], 70, 20])
-	var lapsing_now: Variant = _orb_row_with(neglect_rows,
-		HudAttentionVocab.ATTENTION_UNDER_KEPT_LABEL_FORMAT % [
-			HudComposeVocab.IMPROVEMENT_DONE_LABELS["sow"], 71, 20])
-	var no_grace: Variant = _orb_row_with(neglect_rows,
-		HudAttentionVocab.ATTENTION_UNDER_KEPT_LABEL_FORMAT % [
-			HudComposeVocab.IMPROVEMENT_DONE_LABELS["cultivate"], 72, 20])
-	# **THE PLANT PAIR'S POSITIVE HALF.** This patch is being HARVESTED and its keeping is underpaid,
-	# which is the case the retired crew test was silent on.
-	h._assert_hud("a WORKED Tended Patch whose keeping is short raises a row naming the rung and the hex",
-		lapsing_soon != null)
-	# **THE COUNTDOWN, at N > 0, BESIDE THE POOL THE ROW SENDS THE PLAYER TO.** The number is the wire's
-	# own `(grace + 1) - neglect` and the bill is its published shortfall; the client does no arithmetic
-	# on either, so a row quoting anything else means someone re-derived it.
-	var soon_detail := _expected_under_kept_detail(
-		PLANT_TENDED_UPKEEP_DEMAND - PLANT_TENDED_UPKEEP_SUPPLIED,
-		HudAttentionVocab.ATTENTION_LAPSE_SOON_FORMAT % [
-			NEGLECT_GRACE_SOON, HudAttentionVocab.ATTENTION_TURN_PLURAL_SUFFIX])
-	h._assert_hud("…whose detail names the site crew, its bill in WORK, and the countdown — `%s`"
-		% soon_detail,
-		lapsing_soon != null and String(lapsing_soon["detail"]) == soon_detail)
-	# **AND AT ZERO, which is NOT "nothing at risk".** `0` is the wire's "the penalty is biting NOW" —
-	# the most urgent reading there is — so it must never render as a `0`-turn countdown. The FIELD's own
-	# bill rides it, so a producer quoting one rung's rate on every row fails here rather than above.
-	var now_detail := _expected_under_kept_detail(
-		PLANT_FIELD_UPKEEP_DEMAND - PLANT_FIELD_UPKEEP_SUPPLIED,
-		HudAttentionVocab.ATTENTION_LAPSE_NOW)
-	h._assert_hud("a rung at grace 0 says the ground is reverting NOW, never `in 0 turns`",
-		lapsing_now != null and String(lapsing_now["detail"]) == now_detail)
-	# **AND THE BOOL, which is the whole reason the pair is two fields.** `has_neglect_grace == false`
-	# means no countdown was published; rendered as one it would collide with the biting-now zero and
-	# read as the loudest row on the card. Asserted by DIGITS over the CONSEQUENCE half alone — the
-	# bill before it is a number, so a whole-line digit test would now fail on a correct row.
-	h._assert_hud("a source with NO neglect grace renders no countdown at all — not even a zero",
-		no_grace != null and not _contains_digit(_under_kept_clause(String(no_grace["detail"]))))
-	# THE THREE PLANT NEGATIVE CONTROLS, counted rather than searched: a producer that alarmed on
-	# everything would satisfy every positive assertion above. The COVERED patch is the reported defect
-	# — kept by the pool, worked by nobody — and the retired test raised a row on it every turn.
-	h._assert_hud("a wild patch, a rival's ground and a COVERED rung raise nothing (%d rows, not %d)"
-		% [neglect_rows.size(), _neglect_patches_fixture().size()],
+	var tended := String(HudComposeVocab.IMPROVEMENT_DONE_LABELS["cultivate"])
+	var field := String(HudComposeVocab.IMPROVEMENT_DONE_LABELS["sow"])
+	var soon := HudAttentionVocab.PATCH_LOST_FORMAT.get_slice("%s", 1) % NEGLECT_GRACE_SOON
+	var now := HudAttentionVocab.PATCH_LOST_NOW_FORMAT.get_slice("%s", 1)
+	var lapsing_soon: Variant = _kept_row(neglect_rows, tended, soon)
+	var lapsing_now: Variant = _kept_row(neglect_rows, field, now)
+	var no_grace: Variant = _kept_row(neglect_rows, HudAttentionVocab.PATCH_SHORT_FORMAT % tended, "")
+	h._assert_hud("a worked patch short of its keeping says when it is lost and where it is from its band",
+		lapsing_soon != null and String(lapsing_soon["label"]).contains(" hex")
+		and String(lapsing_soon["detail"]).contains(", Band"))
+	h._assert_hud("…and why, in hands",
+		lapsing_soon != null and String(lapsing_soon["detail"]).contains("hand"))
+	h._assert_hud("a patch whose time is up is being lost, never in 0 turns", lapsing_now != null)
+	h._assert_hud("a patch with no countdown gives no number at all",
+		no_grace != null and not _contains_digit(String(no_grace["label"])))
+	h._assert_hud("a wild patch, a rival's ground and a covered rung raise nothing (%d rows)" % neglect_rows.size(),
 		neglect_rows.size() == UNDER_KEPT_EXPECTED_ROWS)
-	# THE ANIMAL HALF — attributed through the band's own assignment, because a herd carries no owner on
-	# the wire.
-	var herd_row: Variant = _orb_row_with(neglect_rows,
-		HudAttentionVocab.ATTENTION_UNDER_KEPT_HERD_LABEL_FORMAT % RED_DEER_LABEL)
-	var herd_detail := _expected_under_kept_detail(
-		HerdFx.ANIMAL_PEN_UPKEEP_DEMAND - HerdFx.ANIMAL_PEN_UPKEEP_SUPPLIED,
-		HudAttentionVocab.ATTENTION_SHED_SOON_FORMAT % [
-			NEGLECT_GRACE_HERD, HudAttentionVocab.ATTENTION_TURN_PLURAL_SUFFIX])
-	h._assert_hud("a herd whose own crew came up short raises a row naming the crew and the bill",
-		herd_row != null and String(herd_row["detail"]) == herd_detail)
-	# **THE ANIMAL PAIR'S NEGATIVE HALF, AND IT IS THE PLAYTEST REPORT ITSELF.** This herd's pool covers
-	# it (`upkeepShortfall == 0`) while its hunting party is smaller than the keeper count the sim names
-	# — which is the ordinary state of every managed herd, and what the retired take-crew test alarmed
-	# on. The row COUNT above already forbids it; this names WHICH herd, so a failure is legible.
-	h._assert_hud("a herd the pool COVERS raises no row, however small its hunting party",
-		_orb_row_with(neglect_rows,
-			HudAttentionVocab.ATTENTION_UNDER_KEPT_HERD_LABEL_FORMAT % KEPT_HERD_LABEL) == null)
+	var herd_row: Variant = _kept_row(neglect_rows, RED_DEER_LABEL,
+		HudAttentionVocab.HERD_LEAVES_FORMAT.get_slice("%s", 1) % NEGLECT_GRACE_HERD)
+	h._assert_hud("a herd short of hands says when its animals leave, and its answer sends hands",
+		herd_row != null and String(herd_row["detail"]).contains("hand")
+		and String(herd_row["jump"]) == HudAttentionVocab.SEND_HANDS)
+	var said := ""
+	for row: Dictionary in neglect_rows:
+		said += "%s %s " % [row["label"], row["detail"]]
+	h._assert_hud("no row says under-kept, sheds, work, 0 short or a hex's coordinates — %s" % said,
+		not said.contains("under-kept") and not said.contains("sheds") and not said.contains(" work")
+		and not said.contains(" 0 ") and not said.contains("("))
+	h._assert_hud("a herd the pool covers raises no row, however small its hunting party",
+		_kept_row(neglect_rows, KEPT_HERD_LABEL, "") == null)
 	# **AND THE ORB ASKS THE SAME QUESTION THE CARD ASKS.** Both surfaces now call
 	# `SourceForecast.is_under_kept`, so the claim is the GATE rather than the wording: asserted over
 	# BOTH herds, since a gate that answered `true` for everything would satisfy the first half alone.
@@ -870,6 +835,21 @@ func run(harness) -> void:
 	var soon_at := neglect_rows.find(lapsing_soon)
 	h._assert_hud("…and the biting-now row sorts above the one still counting down",
 		now_at >= 0 and soon_at >= 0 and now_at < soon_at)
+	# **A PLACE THE LIST SAYS IS BEING LOST STANDS IN `Needs you`**, once: where no keeping line names it, it
+	# gets its own, off the list's own read.
+	var players: Array = h._hud._band_labor.player_bands()
+	var own: Array = h._hud._attention._lost_place_attention(players, [])
+	var lines: Array = []
+	var whole := not own.is_empty()
+	for row: Dictionary in own:
+		var label := String(row["label"])
+		lines.append("%s / %s" % [label, row["detail"]])
+		whole = whole and label.contains("lost") and not label.contains("(")
+		whole = whole and String(row[HudAttentionVocab.ATTENTION_PLACE_TAIL]) != "" and int(row["owner"]) >= 0
+	h._assert_hud("a place the list says is being lost has its line, with its job (%s)" % str(lines), whole)
+	var told: Array = Probe.handed_over(h._hud)
+	h._assert_hud("…and none where a keeping line already names it",
+		h._hud._attention._lost_place_attention(players, told).is_empty())
 	Probe.close(h._hud)
 	_set_forage_patches([])              # restore: no patches for the states below
 	h._set_world_herds(HerdFx.world_herds_fixture())   # restore the shared world-herd list
@@ -969,7 +949,7 @@ func _leader_emerged_frame() -> void:
 	Probe.open(h._hud)
 	await h._settle()
 	await h._save("turn_orb_leader_emerged")
-	var rows := _orb_rows()
+	var rows := _news_rows()
 	for row in rows:
 		print("ui_preview: orb row  %s | %s" % [String(row["label"]), String(row["detail"])])
 	var chief_label := HudAttentionVocab.ATTENTION_LEADER_CHIEF_LABEL_FORMAT % LEADER_CHIEF_BAND_NAME
@@ -1123,6 +1103,9 @@ func _hand_to_mouth_band(entity: int, shortfall: float) -> Dictionary:
 const GATHERING_TURN := 62
 const GATHERING_LABEL := "A gathering"
 const GATHERING_DETAIL := "Elk Band met River Band at (12, 7)."
+const GATHERING_PLACE := Vector2i(12, 7)
+## A sentence that names no hex.
+const GATHERING_DETAIL_UNPLACED := "Elk Band met River Band."
 const GATHERING_SEQ := 777
 ## A durable band id no roster in this walk holds.
 const GATHERING_UNKNOWN_BAND := 99999
@@ -1141,7 +1124,8 @@ const GATHERING_OPENING_TURN := 1
 ## Seeding the attention controller directly and pushing a hand-built band build is what let the orb
 ## miss every gathering live: the rows arrive after the band build runs, so only the event half's own
 ## push can put them on the orb. No second populations frame is sent.
-func _gathering_frame(turn: int, seq: int, event_band: int = GATHERING_MET_BAND) -> void:
+func _gathering_frame(turn: int, seq: int, event_band: int = GATHERING_MET_BAND,
+		sentence: String = GATHERING_DETAIL) -> void:
 	h._hud._band_labor.set_turn(turn)
 	# The player's own band plus the foreign band it met, in sight this frame at a different tile.
 	h._hud.update_band_alerts([_hand_to_mouth_band(HAND_TO_MOUTH_ENTITY, 0.0), {
@@ -1149,7 +1133,7 @@ func _gathering_frame(turn: int, seq: int, event_band: int = GATHERING_MET_BAND)
 		"size": 20, "current_x": GATHERING_MET_TILE.x, "current_y": GATHERING_MET_TILE.y}])
 	h._hud.ingest_command_events([{
 		"tick": turn - AttentionController.RESOLUTION_TICK_LAG, "seq": seq, "kind": "gathering_held",
-		"label": GATHERING_LABEL, "detail": GATHERING_DETAIL, "band": event_band}])
+		"label": GATHERING_LABEL, "detail": sentence, "band": event_band}])
 
 ## The gathering row's locating target, read off the producer: the event's band's own tile, or the
 ## non-locating sentinel.
@@ -1166,32 +1150,35 @@ func _assert_gathering_row() -> void:
 	_gathering_frame(GATHERING_OPENING_TURN, GATHERING_SEQ)
 	Probe.open(h._hud)
 	await h._settle()
-	var opening_row: Variant = _orb_row_with(_orb_rows(), GATHERING_LABEL)
-	h._assert_hud("the opening frame's gathering is on the orb that same frame",
+	var opening_row: Variant = _orb_row_with(_news_rows(), GATHERING_LABEL)
+	h._assert_hud("the opening frame's gathering is handed over that same frame",
 		opening_row != null and String((opening_row as Dictionary)["detail"]) == GATHERING_DETAIL)
 	# A later turn, still one frame.
 	_gathering_frame(GATHERING_TURN, GATHERING_SEQ + 1)
 	await h._settle()
 	await h._save("turn_orb_gathering")
-	var row: Variant = _orb_row_with(_orb_rows(), GATHERING_LABEL)
-	h._assert_hud("a gathering raises an orb row naming the sim's own sentence, the frame it arrives",
+	var row: Variant = _orb_row_with(_news_rows(), GATHERING_LABEL)
+	h._assert_hud("a gathering is handed over naming the sim's own sentence, the frame it arrives",
 		row != null and String((row as Dictionary)["detail"]) == GATHERING_DETAIL)
-	h._assert_hud("the gathering row locates the band MET, not the player's own: tile %s"
-		% str(_gathering_target()), _gathering_target() == GATHERING_MET_TILE)
+	h._assert_hud("the gathering row locates the hex its sentence names: %s"
+		% str(_gathering_target()), _gathering_target() == GATHERING_PLACE)
+	var told := {"detail": GATHERING_DETAIL, "kind": "gathering_held", "band": GATHERING_UNKNOWN_BAND}
+	var placed := EventLogModel._event_place(told, EventLogModel.Context.new())
+	h._assert_hud("…and `All events` puts the same hex on the map (%s)" % str(placed), placed == GATHERING_PLACE)
 	h._assert_hud("…and it is news, so All events tells it and it is no need",
-		row != null and (row as Dictionary)["need"] == null)
+		row != null and (row as Dictionary)["need"] == null and _orb_row_with(_orb_rows(), GATHERING_LABEL) == null)
 	Probe.close(h._hud)
 	# A met band out of sight resolves through the connections section's remembered position.
 	h._hud.update_connections([{"subject_band_id": GATHERING_REMEMBERED_BAND,
 		"last_seen_x": GATHERING_REMEMBERED_TILE.x, "last_seen_y": GATHERING_REMEMBERED_TILE.y}])
-	_gathering_frame(GATHERING_TURN + 1, GATHERING_SEQ + 3, GATHERING_REMEMBERED_BAND)
+	_gathering_frame(GATHERING_TURN + 1, GATHERING_SEQ + 3, GATHERING_REMEMBERED_BAND, GATHERING_DETAIL_UNPLACED)
 	h._assert_hud("a met band out of sight is located by its remembered connection position (%s)"
 		% str(_gathering_target()), _gathering_target() == GATHERING_REMEMBERED_TILE)
 	h._hud.update_connections([])
 	h._hud._band_labor.set_turn(GATHERING_TURN + 2)
 	h._hud.ingest_command_events([])
 	# A band the roster does not hold: the row falls back to non-locating, same label and detail.
-	_gathering_frame(GATHERING_TURN + 3, GATHERING_SEQ + 2, GATHERING_UNKNOWN_BAND)
+	_gathering_frame(GATHERING_TURN + 3, GATHERING_SEQ + 2, GATHERING_UNKNOWN_BAND, GATHERING_DETAIL_UNPLACED)
 	h._assert_hud("a gathering whose band is not on the roster stays on the orb, non-locating",
 		_gathering_target() == Vector2i(HudAttentionVocab.ATTENTION_NON_LOCATING, HudAttentionVocab.ATTENTION_NON_LOCATING))
 	# The next turn brings no gathering: the event half is replaced wholesale and the row goes.
@@ -1239,7 +1226,7 @@ func _assert_knowledge_producers(inherited_tracks: Dictionary) -> void:
 	Probe.open(h._hud)
 	await h._settle()
 	await h._save("turn_orb_knowledge")
-	var rows := _orb_rows()
+	var rows := _news_rows()
 	for row in rows:
 		print("ui_preview: orb row  %s | %s | %s" % [
 			String(row["label"]), String(row["detail"]), String(row["jump"])])
@@ -1285,7 +1272,7 @@ func _assert_knowledge_producers(inherited_tracks: Dictionary) -> void:
 	await _teach(KNOWLEDGE_TURN_NEXT, KNOWLEDGE_TRACKS_TAUGHT)
 	Probe.open(h._hud)
 	await h._settle()
-	var next_rows := _orb_rows()
+	var next_rows := _news_rows()
 	h._assert_hud("knowledge — the next turn teaches nothing, so no discovery is announced (got %d)"
 			% _learned_rows(next_rows).size(),
 		_learned_rows(next_rows).is_empty())
@@ -1350,6 +1337,7 @@ func _assert_knowledge_producers(inherited_tracks: Dictionary) -> void:
 	h._hud._attention.ingest_command_events([], decline_turn_before)
 	await _assert_gathering_row()
 	await _chief_proposal_states()
+	await _answers_by_offer()
 
 
 # ---- THE CHIEF'S BUILD PROPOSAL, RIDING THE IDLE-WORKERS ENTRY ------------------------------------
@@ -1503,7 +1491,8 @@ func _low_yield_state() -> void:
 	await h._settle()
 	h._assert_turn_orb("low yield — the popover names the band and carries the sim's sentence",
 		NodeQuery.has_label_containing(Probe.view(h._hud), "hands wasted")
-			and NodeQuery.has_label_containing(Probe.view(h._hud), LOW_YIELD_TEXT))
+			and NodeQuery.has_label_containing(Probe.view(h._hud), "cultivate the patch")
+			and not NodeQuery.has_label_containing(Probe.view(h._hud), "(42"))
 	h._assert_turn_orb("low yield — Approve and Not now are on the entry",
 		_proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).size() == 1
 			and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 1)
@@ -1608,7 +1597,6 @@ func _land_shortfall_state() -> void:
 			and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 1)
 	await h._save("chief_land_warning")
 	(_proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL)[0] as Button).pressed.emit()
-	_new_turn()
 	Probe.choose(h._hud, LAND_OFFER_PART)
 	await h._settle()
 	h._assert_turn_orb("land warning — the build offer beside it keeps its sentence and its Approve",
@@ -1634,6 +1622,56 @@ func _land_shortfall_state() -> void:
 	await h._save("chief_land_warning_alone")
 	Probe.close(h._hud)
 	Probe.set_rows(h._hud, [])
+
+# ---- an answer is to one offer -------------------------------------------------------------------------
+
+const JOIN_LABEL := "Greyfen can join Reedwater"
+const STORE_BAND := 44
+const STORE_ENTITY := 44
+
+
+func _offer_row(kind: String, label: String, block: Dictionary) -> Dictionary:
+	var full := {HudAttentionVocab.PROPOSAL_BAND_ID: STORE_BAND, HudAttentionVocab.PROPOSAL_FACTION: 0,
+		HudAttentionVocab.PROPOSAL_BUILD_KEY: "", HudAttentionVocab.PROPOSAL_TEXT_KEY: label,
+		HudAttentionVocab.PROPOSAL_PHRASE_KEY: label}
+	full.merge(block, true)
+	return {"kind": kind, "label": label, "detail": "", "owner": STORE_ENTITY,
+		"severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN, "x": 5, "y": 6,
+		HudAttentionVocab.ATTENTION_PROPOSAL: full}
+
+
+func _answers_by_offer() -> void:
+	_new_turn()
+	var kind := HudAttentionVocab.ATTENTION_KIND_STOREHOUSE
+	Probe.set_rows(h._hud, [
+		_offer_row(kind, "Our storehouse", {HudAttentionVocab.PROPOSAL_BUILD_KEY: "food_stores:pit@5,6"}),
+		_offer_row(kind, "Their storehouse", {HudAttentionVocab.PROPOSAL_BUILD_KEY: "food_stores:pit@9,9",
+			HudTribeVocab.ORB_PROPOSAL_TRIBE_FLAG: true}),
+		_offer_row(HudTribeVocab.ORB_JOIN_KIND, JOIN_LABEL, {HudTribeVocab.ORB_JOIN_FLAG: true})])
+	var keys: Array = Probe.controller(h._hud).needs().map(func(need) -> String: return need.key)
+	var distinct: Dictionary = {}
+	for key: String in keys:
+		distinct[key] = true
+	h._assert_turn_orb("a chief's storehouse and a tribe's for one band are two needs (%s)" % str(keys),
+		keys.size() == 3 and distinct.size() == 3)
+	var lines: Array = []
+	var record := func(p: Dictionary) -> void:
+		lines.append(String(MAIN_SCRIPT.format_chief_proposal(p).get("line", "")))
+	h._hud.chief_proposal_requested.connect(record)
+	Probe.open(h._hud)
+	await h._settle()
+	Probe.choose(h._hud, JOIN_LABEL)
+	await h._settle()
+	(_proposal_buttons(HudTribeVocab.JOIN_NOW_LABEL)[0] as Button).pressed.emit()
+	await h._settle()
+	h._assert_turn_orb("`Join now` sends `city_join 0 %d` and is recorded as itself (%s)" % [STORE_BAND, str(lines)],
+		lines == ["city_join 0 %d" % STORE_BAND]
+			and NodeQuery.has_label_containing(Probe.view(h._hud), NeedsVocab.SENT_JOINED)
+			and not NodeQuery.has_label_containing(Probe.view(h._hud), NeedsVocab.SENT_LATER))
+	h._hud.chief_proposal_requested.disconnect(record)
+	Probe.close(h._hud)
+	Probe.set_rows(h._hud, [])
+
 
 # ---- the orb's one word: what a press does ------------------------------------------------------------
 
@@ -1773,7 +1811,21 @@ func _orb_words() -> void:
 	h._assert_turn_orb("the same trouble next turn is not new", _orb_word() == NeedsVocab.WORD_END)
 	Probe.set_rows(h._hud, [])
 	Probe.set_rows(h._hud, [_danger_row()])
-	h._assert_turn_orb("gone and back is new", _orb_word() == NeedsVocab.WORD_LOOK)
+	h._assert_turn_orb("gone and back within the turn, its rows still arriving, is not new",
+		_orb_word() == NeedsVocab.WORD_END)
+	# A turn's rows come in parts: the same death is missing until the events that name its cause are in.
+	await _orb_turn(ORB_TURN + 3)
+	Probe.set_rows(h._hud, [])
+	Probe.set_rows(h._hud, [_danger_row()])
+	h._assert_turn_orb("a trouble whose row arrives after the turn does is not new",
+		_orb_word() == NeedsVocab.WORD_END)
+	Probe.set_rows(h._hud, [])
+	await _orb_turn(ORB_TURN + 4)
+	await _orb_turn(ORB_TURN + 5)
+	_pass_pause()
+	Probe.set_rows(h._hud, [_danger_row()])
+	h._assert_turn_orb("gone for a whole turn and back is new", _orb_word() == NeedsVocab.WORD_LOOK)
+	needs.close_panel()
 	Probe.set_rows(h._hud, [])
 
 	# The opening kit, once a turn.
@@ -1785,14 +1837,14 @@ func _orb_words() -> void:
 	await h._settle()
 	h._assert_turn_orb("…which opens it once: then `End turn`",
 		_orb_word() == NeedsVocab.WORD_END and _advances[0] == 1)
-	await _orb_turn(ORB_TURN + 3)
+	await _orb_turn(ORB_TURN + 6)
 	h._assert_turn_orb("…and a new turn reads `Outfit` again", _orb_word() == NeedsVocab.WORD_OUTFIT)
 	Probe.close(h._hud)
 	h._hud.close_listing()
 	Probe.set_rows(h._hud, [])
 
 	# A battle at this camp: its card once, then the turn.
-	needs.set_fight(ORB_FIGHT_BAND, ORB_FIGHT_WORDS)
+	needs.set_fights([{"band_id": ORB_FIGHT_BAND, "words": ORB_FIGHT_WORDS}])
 	_pass_pause()
 	h._assert_turn_orb("a battle reads `Fight`, red, with its words over the orb",
 		_orb_word() == NeedsVocab.WORD_FIGHT and orb.line_button().text == ORB_FIGHT_WORDS
@@ -1804,9 +1856,10 @@ func _orb_words() -> void:
 	_orb_press()
 	h._assert_turn_orb("…a double press still ends nothing", _advances[0] == 1)
 	_pass_pause()
+	h._assert_turn_orb("…its card shown, the face is `End turn`", _orb_word() == NeedsVocab.WORD_END)
 	_orb_press()
 	h._assert_turn_orb("…and the next press ends the turn", _advances[0] == 2)
-	needs.set_fight(Probe.controller(h._hud).Turn.NO_BAND, "")
+	needs.set_fights([])
 
 	# A turn never answered: alone the orb takes presses again, with others seated it waits.
 	needs.turn.wait(ORB_NEVER_ANSWERED_SEC)
@@ -1824,10 +1877,192 @@ func _orb_words() -> void:
 		_advances[0] == 3 and _orb_word() == NeedsVocab.WORD_WAITING
 		and orb.line_button().text == NeedsVocab.WAITING_FOR_OTHERS)
 	await h._save("turn_orb_waiting_others")
-	await _answer_turn(ORB_TURN + 4)
+	await _answer_turn(ORB_TURN + 7)
+	needs.turn.others_seated = func() -> bool: return false
+	await _orb_dead_button(needs)
+	await _orb_each_fight(needs)
+	await _orb_low_and_held(needs)
+	await _orb_held_sends(needs)
+	await _orb_not_sent(needs)
 	needs.advance_requested.disconnect(advance)
 	needs.battle_card_requested.disconnect(card)
 	needs.turn.now = was_now
 	needs.turn.others_seated = was_seated
 	h._hud.update_overlay(42, {})
 	await h._settle()
+
+
+# ---- a turn button is never dead -----------------------------------------------------------------------
+
+## Longer than any state may ignore presses.
+const ORB_STUCK_MSEC := 8100
+const ORB_RELOAD_TURN := 60
+
+
+func _orb_dead_button(needs: NeedsController) -> void:
+	await _orb_turn(ORB_RELOAD_TURN)
+	_pass_pause()
+	_orb_press()
+	var sent: int = _advances[0]
+	# A save of the same turn is loaded while the turn is in flight.
+	needs.reset()
+	h._hud.update_overlay(ORB_RELOAD_TURN, {})
+	_pass_pause()
+	_orb_press()
+	h._assert_turn_orb("a new world while `Waiting` leaves a working turn button (%d)" % (_advances[0] - sent),
+		_advances[0] == sent + 1 and _orb_word() == NeedsVocab.WORD_WAITING)
+	await _answer_turn(ORB_RELOAD_TURN + 1)
+	# Whatever leaves the orb turning with nothing on its way.
+	_pass_pause()
+	h._hud.turn_orb.begin_resolving()
+	sent = _advances[0]
+	_orb_press()
+	_clock[0] += ORB_STUCK_MSEC
+	_orb_press()
+	h._assert_turn_orb("no state ignores presses for more than eight seconds (%d)" % (_advances[0] - sent),
+		_advances[0] == sent + 1)
+	await _answer_turn(ORB_RELOAD_TURN + 2)
+	# A word that keeps changing arms the pause again and again.
+	sent = _advances[0]
+	for _step in ORB_STUCK_MSEC / int(NeedsVocab.PRESS_PAUSE_SEC * 500.0) + 2:
+		_clock[0] += int(NeedsVocab.PRESS_PAUSE_SEC * 500.0)
+		needs.set_fights([] if needs.turn.fight_band() == ORB_FIGHT_BAND
+			else [{"band_id": ORB_FIGHT_BAND, "words": ORB_FIGHT_WORDS}])
+	needs.set_fights([])
+	_orb_press()
+	h._assert_turn_orb("…nor a pause armed over and over (%d)" % (_advances[0] - sent), _advances[0] == sent + 1)
+	await _answer_turn(ORB_RELOAD_TURN + 3)
+
+
+# ---- a fight hides nothing -------------------------------------------------------------------------------
+
+const ORB_SECOND_BAND := 8
+
+
+func _orb_each_fight(needs: NeedsController) -> void:
+	await _orb_turn(ORB_RELOAD_TURN + 5)
+	var kit := _need_row(HudAttentionVocab.ATTENTION_KIND_OPENING_LOADOUT, "Choose what they carry")
+	Probe.set_rows(h._hud, [kit, _danger_row()])
+	needs.set_fights([{"band_id": ORB_FIGHT_BAND, "words": ORB_FIGHT_WORDS},
+		{"band_id": ORB_SECOND_BAND, "words": ORB_FIGHT_WORDS}])
+	_asked.clear()
+	var sent: int = _advances[0]
+	var words: Array = []
+	for _press in 5:
+		_pass_pause()
+		words.append(_orb_word())
+		_orb_press()
+		await h._settle()
+		needs.close_panel()
+		h._hud.close_listing()
+	h._assert_turn_orb("each camp's card, then the new danger, then the kit, then the turn (%s, cards %s)"
+		% [str(words), str(_asked)], words == [NeedsVocab.WORD_FIGHT, NeedsVocab.WORD_FIGHT, NeedsVocab.WORD_LOOK,
+			NeedsVocab.WORD_OUTFIT, NeedsVocab.WORD_END] and _asked == [ORB_FIGHT_BAND, ORB_SECOND_BAND]
+		and _advances[0] == sent + 1)
+	needs.set_fights([])
+	Probe.set_rows(h._hud, [])
+	h._hud.stage().reset()
+	await _answer_turn(ORB_RELOAD_TURN + 6)
+
+
+# ---- what counts as the same trouble --------------------------------------------------------------------
+
+func _low_row(band_id: int) -> Dictionary:
+	return _need_row(HudAttentionVocab.ATTENTION_KIND_LOW_MORALE, "Ward %d low" % band_id, {"owner": band_id,
+		HudAttentionVocab.ATTENTION_MEMBER: {"band_id": band_id, "entity": band_id, "name": "Ward %d" % band_id,
+			"ward": true, "output": 50, "left": 0}})
+
+
+func _held_row(at: Vector2i) -> Dictionary:
+	return h._hud._attention._held_row({"holder": 2, "unit": 77,
+		"source": {"kind": HudWarnVocab.SOURCE_HERD, "x": 0, "y": 0, "herd_id": KEPT_HERD_ID}}, at)
+
+
+func _orb_low_and_held(needs: NeedsController) -> void:
+	Probe.set_rows(h._hud, [_low_row(31), _low_row(32)])
+	_pass_pause()
+	_orb_press()
+	await h._settle()
+	needs.close_panel()
+	var seen := _orb_word()
+	Probe.set_rows(h._hud, [_low_row(31)])
+	var fewer := _orb_word()
+	Probe.set_rows(h._hud, [_low_row(31), _low_row(32), _low_row(33)])
+	h._assert_turn_orb("two bands low seen, one of them alone is not news and a third is (%s, %s, %s)"
+		% [seen, fewer, _orb_word()], seen == NeedsVocab.WORD_END and fewer == NeedsVocab.WORD_END
+		and _orb_word() == NeedsVocab.WORD_LOOK)
+	Probe.set_rows(h._hud, [])
+	await _orb_turn(ORB_RELOAD_TURN + 8)
+	await _orb_turn(ORB_RELOAD_TURN + 9)
+	Probe.set_rows(h._hud, [_held_row(Vector2i(3, 4))])
+	_pass_pause()
+	_orb_press()
+	await h._settle()
+	needs.close_panel()
+	await _orb_turn(ORB_RELOAD_TURN + 10)
+	Probe.set_rows(h._hud, [_held_row(Vector2i(6, 4))])
+	h._assert_turn_orb("a held herd that walked is the same trouble (%s)" % _orb_word(),
+		_orb_word() == NeedsVocab.WORD_END)
+	Probe.set_rows(h._hud, [])
+
+
+# ---- what is held goes ahead of the turn -----------------------------------------------------------------
+
+func _orb_held_sends(needs: NeedsController) -> void:
+	await _orb_turn(ORB_RELOAD_TURN + 12)
+	var order: Array = []
+	var on_turn := func() -> void: order.append("turn")
+	needs.advance_requested.connect(on_turn)
+	var typed := LineEdit.new()
+	h._hud.add_child(typed)
+	typed.focus_exited.connect(func() -> void: order.append("typed"))
+	typed.grab_focus()
+	var less := Button.new()
+	var more := Button.new()
+	h._hud.add_child(less)
+	h._hud.add_child(more)
+	StepControl.bind(less, more, {"key": "turn_orb_check", "value": 3,
+		"stepped": func(amount: float) -> void: order.append("max %+d" % int(amount))})
+	var key := InputEventKey.new()
+	key.keycode = KEY_ENTER
+	key.physical_keycode = KEY_ENTER
+	key.pressed = true
+	StepControl._on_input(key, more, StepControl.RAISE)
+	var holding := StepControl.holding()
+	_pass_pause()
+	_orb_press()
+	h._assert_turn_orb("a held stepper and a typed amount go before the turn does (%s)" % str(order),
+		holding and order == ["max +1", "typed", "turn"])
+	StepControl.release()
+	needs.advance_requested.disconnect(on_turn)
+	for node: Node in [typed, less, more]:
+		node.queue_free()
+	await _answer_turn(ORB_RELOAD_TURN + 13)
+
+
+# ---- an order that did not leave -----------------------------------------------------------------------
+
+func _orb_not_sent(needs: NeedsController) -> void:
+	# `Main` with no way to send: the order is refused.
+	var main: Node = MAIN_SCRIPT.new()
+	main.hud = h._hud
+	var refuse := func() -> void: main._on_hud_next_turn(1)
+	needs.advance_requested.connect(refuse)
+	for seated in [false, true]:
+		needs.turn.others_seated = func() -> bool: return seated
+		_pass_pause()
+		_orb_press()
+		await h._settle()
+		var line: Button = h._hud.turn_orb.line_button()
+		h._assert_turn_orb("a refused order says so and the face is `End turn` at once, others seated %s (%s, %s)"
+			% [seated, _orb_word(), line.text], _orb_word() == NeedsVocab.WORD_END
+			and not h._hud.turn_orb.is_resolving() and line.visible and line.text == NeedsVocab.TURN_NOT_SENT)
+	await h._save("turn_orb_not_sent")
+	needs.advance_requested.disconnect(refuse)
+	main.free()
+	needs.turn.others_seated = func() -> bool: return false
+	_pass_pause()
+	_orb_press()
+	h._assert_turn_orb("…the next press sends it again", _orb_word() == NeedsVocab.WORD_WAITING
+		and not h._hud.turn_orb.line_button().visible)
+	await _answer_turn(ORB_RELOAD_TURN + 14)

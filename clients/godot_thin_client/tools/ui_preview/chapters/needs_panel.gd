@@ -36,7 +36,7 @@ func run(harness) -> void:
 	h._hud.update_overlay(TURN, {})
 	var bands := Fx.wards()
 	h._hud.update_band_alerts(bands)
-	var rows: Array = [Fx.first_danger()] + Probe.rows(h._hud) + [_kept_row()]
+	var rows: Array = [Fx.first_danger()] + Probe.handed_over(h._hud) + [_kept_row()]
 	needs.reset()
 	Probe.set_rows(h._hud, rows)
 	await h._settle()
@@ -111,7 +111,7 @@ func run(harness) -> void:
 		h._canvas_size = size
 		await h._ensure_canvas()
 		h._hud.clear_selection()
-		var rest := Probe.rows(h._hud).filter(_is_other_row)
+		var rest := Probe.handed_over(h._hud).filter(_is_other_row)
 		Probe.set_rows(h._hud, [Fx.question_row(), Fx.first_danger()] + rest)
 		_show(V.PROPOSALS_KIND)
 		await h._settle()
@@ -151,7 +151,7 @@ func run(harness) -> void:
 ## the short words where the panel stands there, and never cut.
 func _check_compact(size: Vector2i) -> void:
 	var orb = h._hud.turn_orb
-	var held := Probe.rows(h._hud).duplicate()
+	var held := Probe.handed_over(h._hud).duplicate()
 	Probe.set_rows(h._hud, [Fx.question_row()])
 	h._show_tile(FixturesBase.food_tile_fixture())
 	await h._settle()
@@ -181,7 +181,8 @@ func _check_compact(size: Vector2i) -> void:
 		line.text == whole and line.get_global_rect().size.x >=
 			font.get_string_size(line.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, LookStyle.NAME_SIZE).x)
 	var wide: Array = []
-	var short: Array = V.SHORT_WORDS.values() + [V.SHORT_WAITING, V.SHORT_NEED, V.SHORT_FIGHT, V.SHORT_OTHERS]
+	var short: Array = V.SHORT_WORDS.values() + [V.SHORT_WAITING, V.SHORT_NEED, V.SHORT_FIGHT, V.SHORT_OTHERS,
+		V.SHORT_NOT_SENT]
 	for words: String in short:
 		if font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1.0, LookStyle.NAME_SIZE).x > orb.ORB_SIZE \
 				or words.contains("…"):

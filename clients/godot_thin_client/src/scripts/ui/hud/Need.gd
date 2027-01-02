@@ -32,10 +32,20 @@ class Offer:
 	var promised := ""
 	var road := false
 	var tile := Vector2i(-1, -1)
+	## The hex the offer is about, and where that is from the band (`2 hexes NE`), `""` where it names none.
+	var site := Vector2i(-1, -1)
+	var where := ""
 
-	## What one answer a turn is counted by: a band's chief and its tribe's leader are asked apart.
-	func sent_key() -> Vector2i:
-		return Vector2i(band_id, int(tribe))
+	## What an answer is counted by: who asks, of which band or tribe, and for what.
+	func sent_key() -> String:
+		var who := V.ASKS_CHIEF
+		if advice:
+			who = V.ASKS_ADVICE
+		elif join:
+			who = V.ASKS_JOIN
+		elif tribe:
+			who = V.ASKS_TRIBE
+		return V.SENT_KEY_FORMAT % [who, band_id, title if join else build_key]
 
 
 	## The payload of one of its buttons, as the chief-proposal command reads it.
@@ -64,6 +74,10 @@ var subject := 0
 ## The band it belongs to (entity), -1 for none.
 var owner := -1
 var herd_id := ""
+## What it is about where neither a subject nor a hex names it for good.
+var about := ""
+## For a folded need: the keys of what it holds, each seen or new on its own.
+var marks: Array[String] = []
 ## The word of the link that opens it, `""` where nothing opens.
 var open_word := ""
 ## Opens the owning band's page, then the place.
@@ -74,9 +88,18 @@ var members: Array = []
 ## A supply need's buttons and goods, as `SupplyController` built them.
 var supply: Dictionary = {}
 ## Answered: the choice made, whether it reopens something put away, and a second link.
+## The place in its owner's list (`forage:3,4`), where the need names one outright.
+var place_tail := ""
+## Asks far enough off to stand in one line: that line holds them here.
+var folded: Array = []
 var reopens := false
 var link_word := ""
 var link_tip := ""
+
+
+## What seeing it counts as having seen.
+func sightings() -> Array[String]:
+	return marks if not marks.is_empty() else [key] as Array[String]
 
 
 func locates() -> bool:

@@ -93,7 +93,7 @@ var _battlefield_provider := Callable()
 
 var _threat_card: CampThreatCard = null
 var _caption := ""
-var _caption_band := HudConst.NO_BAND_ID
+var _fights: Array = []
 
 func setup(host: Node, band_labor: HudBandLaborState, stage: StageController) -> void:
 	_host = host
@@ -283,7 +283,7 @@ func refresh() -> void:
 			_stage.withdraw(HudStageVocab.ID_CAMP_WARNING)
 	if shown == "" and _threat_card != null and is_instance_valid(_threat_card):
 		_threat_card.visible = false
-	_sync_caption(gates)
+	_sync_caption()
 	_sync_unanswered_gates()
 	# Every refresh: a row's "Call for help" follows the units (the orb drops an unchanged list).
 	_emit_answers()
@@ -883,20 +883,20 @@ func _emit_answers() -> void:
 func end_turn_caption() -> String:
 	return _caption
 
-## The band of the camp the caption speaks of.
-func caption_band() -> int:
-	return _caption_band
+## Every camp ending the turn would fight, `[{band_id, words}]`.
+func fights() -> Array:
+	return _fights
 
 
-func _sync_caption(gates: Dictionary) -> void:
-	var text := ""
-	_caption_band = HudConst.NO_BAND_ID
-	if not gates.is_empty():
-		text = HudCampStoryVocab.END_TURN_BATTLE_FORMAT % HudFormat.band_name(gates["band"])
-		_caption_band = int((gates["band"] as Dictionary).get("band_id", HudConst.NO_BAND_ID))
-	if text != _caption:
-		_caption = text
-		end_turn_caption_changed.emit(text)
+func _sync_caption() -> void:
+	var fights_now: Array = []
+	for entry in gates_list():
+		fights_now.append({"band_id": int((entry["band"] as Dictionary).get("band_id", HudConst.NO_BAND_ID)),
+			"words": HudCampStoryVocab.END_TURN_BATTLE_FORMAT % HudFormat.band_name(entry["band"])})
+	if fights_now != _fights:
+		_fights = fights_now
+		_caption = "" if _fights.is_empty() else String(_fights[0]["words"])
+		end_turn_caption_changed.emit(_caption)
 
 ## Whether a story card is up: the warning or gates card, or a camp at war.
 func is_busy() -> bool:
@@ -963,6 +963,8 @@ func reset_world_state() -> void:
 		if node != null and is_instance_valid(node):
 			node.visible = false
 	_emit_answers()
-	_sync_caption({})
+	_caption = ""
+	_fights = []
+	end_turn_caption_changed.emit(_caption)
 	_sync_unanswered_gates()
 	_emit_map()

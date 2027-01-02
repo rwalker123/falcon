@@ -66,7 +66,7 @@ const FOLD_WORDS := {
 	"expedition_sent": "%d parties set out", "expedition_arrived": "%d parties arrived",
 	"expedition_recalled": "%d parties called back", "expedition_returned": "%d parties came home",
 	"trade_delivered": "%d deliveries", "band_founded": "%d new bands", "narrative_beat": "%d tales told",
-	"narrative_fork": "%d questions asked", "herd_under_herded": "%d herds under-kept", "born": "%d births",
+	"narrative_fork": "%d questions asked", "herd_under_herded": "%d herds short of hands", "born": "%d births",
 	"died": "%d deaths", "came_of_age": "%d came of age", "aged": "%d joined the elders", "migrated": "%d moves",
 	"band_changed_hands": "%d bands changed hands", "party_defected": "%d parties went over",
 	"starting_loadout": "%d outfits chosen", "band_broke_away": "%d bands broke away",

@@ -175,9 +175,9 @@ const TIP_REFUSE := "Say no."
 const TIP_ACCEPT_PEACE := "End the hostility."
 const LEAVE_CONFIRM_FORMAT := "Leave the %s? Your crew walks home, and you may not come back unless you break your word."
 const LEAVE_CONFIRM_OK := "Leave"
-const ORB_DEMAND_FORMAT := "%s want you to leave"
-const ORB_STAY_FORMAT := "%s offer to pay to stay"
-const ORB_PEACE_FORMAT := "%s offer peace"
+const ORB_DEMAND_FORMAT := "%s wants you to leave"
+const ORB_STAY_FORMAT := "%s offers to pay to stay"
+const ORB_PEACE_FORMAT := "%s offers peace"
 
 # ---- the Peoples tab: hostility, promises and contracts -----------------------------------------------
 const HOSTILE_FORMAT := "Hostile since turn %d · %s attacked first"

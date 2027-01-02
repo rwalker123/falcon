@@ -150,6 +150,14 @@ func _bands_by_id() -> Dictionary:
 	return out
 
 
+## band id -> the hex of every other people's band we know of.
+func _known_places() -> Dictionary:
+	var out: Dictionary = {}
+	for known: Dictionary in _labor.known_foreign_bands():
+		out[int(known["band_id"])] = known["tile"]
+	return out
+
+
 func _draw() -> void:
 	if not _open:
 		return
@@ -159,6 +167,7 @@ func _draw() -> void:
 	var ctx := EventLogModel.Context.new()
 	ctx.words = _dock.words
 	ctx.bands = bands
+	ctx.known = _known_places()
 	ctx.links_of = _dock.links_of
 	ctx.all = _dock.events()
 	ctx.ward = _ward

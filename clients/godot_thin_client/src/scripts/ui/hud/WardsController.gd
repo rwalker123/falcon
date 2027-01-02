@@ -262,6 +262,11 @@ func _on_focus(direction: int) -> void:
 	_draw()
 
 
+## A focus still resting goes out now.
+func send_held() -> void:
+	_send_focus()
+
+
 func _send_focus() -> void:
 	if _pending.is_empty():
 		return

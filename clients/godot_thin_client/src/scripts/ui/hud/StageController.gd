@@ -314,6 +314,9 @@ func not_now(id: String) -> void:
 ## **THE PLAYER WANTS WHAT IS UNDER THE STAGE** (a press on the list): every held question is put off as by
 ## `Not now`, every work screen closes as by its ✕, and no waiting question takes the emptied stage.
 func make_way() -> void:
+	# With nothing held there is nothing to put aside, and nothing to tell anyone.
+	if _history.is_empty() and _queued.is_empty():
+		return
 	for entry: Dictionary in _queued:
 		_parked.append(entry)
 	_queued.clear()

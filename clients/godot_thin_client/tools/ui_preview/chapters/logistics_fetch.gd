@@ -693,6 +693,8 @@ func _press_real(control: Control) -> void:
 
 const CHIEF_TEXT := "Goods wearing out · Mara proposes: Build a storehouse — hide and spears lie in the open"
 const TRIBE_TEXT := "Build it at (33, 9)?"
+## The same, as the player reads it: the place is the band's own camp.
+const TRIBE_TEXT_READ := "Build it in camp?"
 const TRIBE_PURPOSE := "For Ashfell's goods"
 const TRIBE_KEY := "storage:goods_stores:storehouse@33,9"
 
@@ -754,7 +756,7 @@ func _offers() -> void:
 	await h._settle()
 	var tribe_text := _texts(Probe.view(h._hud).find_child("Detail", true, false))
 	h._assert_hud("a tribe's storehouse offer is `Storehouse · <tribe>`, the purpose as its detail and the sim's sentence unprefixed (%s)" % tribe_text,
-		tribe_text.contains("Storehouse · " + TRIBE_NAME) and tribe_text.contains(TRIBE_PURPOSE) and tribe_text.contains(TRIBE_TEXT)
+		tribe_text.contains("Storehouse · " + TRIBE_NAME) and tribe_text.contains(TRIBE_PURPOSE) and tribe_text.contains(TRIBE_TEXT_READ) and not tribe_text.contains("(33")
 		and not tribe_text.contains("proposes") and not tribe_text.contains(TRIBE_NAME + " —")
 		and _popover_buttons("Approve")[0].tooltip_text == "Work starts at once.")
 	await h._save("offer_storehouse_tribe")
@@ -763,7 +765,7 @@ func _offers() -> void:
 	for _wait in range(4):
 		await h._settle()
 	h._assert_hud("a staffing press keeps the tribe leader's storehouse offer on the orb",
-		_texts(Probe.view(h._hud).find_child("Detail", true, false)).contains(TRIBE_TEXT))
+		_texts(Probe.view(h._hud).find_child("Detail", true, false)).contains(TRIBE_TEXT_READ))
 	var tribe_sent: Array = []
 	var tribe_record := func(p: Dictionary) -> void: tribe_sent.append(String(MAIN_SCRIPT.format_chief_proposal(p).get("line", "")))
 	h._hud.chief_proposal_requested.connect(tribe_record)

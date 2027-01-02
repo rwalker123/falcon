@@ -346,6 +346,18 @@ func begin_resolving() -> void:
 	_overlay.queue_redraw()
 
 
+## Nothing is on its way after all: the number stands still at once and presses are taken.
+func drop_resolving() -> void:
+	if not _resolving:
+		return
+	_resolving = false
+	_resolve_answered = false
+	_anim_phase = ANIM_NONE
+	_anim_time = 0.0
+	set_process(false)
+	_overlay.queue_redraw()
+
+
 ## No answer came: the number flies back as it was.
 func give_up_resolving() -> void:
 	if _resolving and _anim_phase != ANIM_REFORM:

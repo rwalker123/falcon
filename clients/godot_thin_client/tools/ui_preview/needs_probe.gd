@@ -13,9 +13,39 @@ static func controller(hud: Node) -> NeedsController:
 	return hud._needs
 
 
-## The producers' rows as they were handed over.
-static func rows(hud: Node) -> Array:
+## The producers' rows as they were handed over, to hand back with `set_rows`. No check reads them: the player
+## never sees these.
+static func handed_over(hud: Node) -> Array:
 	return controller(hud)._rows
+
+
+## The rows that are news: `Needs you` leaves them to All events. For a check of what a producer hands over, which
+## says nothing of what the player sees.
+static func news_rows(hud: Node) -> Array:
+	return handed_over(hud).filter(func(row: Dictionary) -> bool: return V.NEWS_KINDS.has(String(row.get("kind", ""))))
+
+
+## **What `Needs you` shows**, one row a need, in its order: the producer's row with the words the player reads.
+## A folded need is one row. News is not there, nor is anything the model dropped.
+static func rows(hud: Node) -> Array:
+	var ctx := Reads.Context.new()
+	ctx.bands = hud._band_labor.player_bands()
+	ctx.grid_width = hud._band_labor.grid_width()
+	ctx.wraps = hud._band_labor.wrap_horizontal()
+	var out: Array = []
+	for need: Need in controller(hud).needs():
+		if need.group == V.Group.ANSWERED:
+			continue
+		var row := {"kind": need.kind}
+		for raw: Dictionary in handed_over(hud):
+			var read := Reads.needs([raw], [], ctx)
+			if not read.is_empty() and read[0].key == need.key:
+				row = raw.duplicate()
+				break
+		row["label"] = need.title
+		row["detail"] = need.detail
+		out.append(row)
+	return out
 
 
 static func answered(hud: Node) -> Array:
@@ -55,11 +85,13 @@ static func choose(hud: Node, part: String) -> Need:
 
 ## One entry per producer row, news included: `{label, detail, jump, button, need}`. `need` is null for news,
 ## and pressing `button` opens the need as its link does.
-static func entries(hud: Node) -> Array:
+static func entries(hud: Node, of: Variant = null) -> Array:
 	var ctx := Reads.Context.new()
 	ctx.bands = hud._band_labor.player_bands()
+	ctx.grid_width = hud._band_labor.grid_width()
+	ctx.wraps = hud._band_labor.wrap_horizontal()
 	var out: Array = []
-	for row_variant in rows(hud):
+	for row_variant in (rows(hud) if of == null else of as Array):
 		var row: Dictionary = row_variant
 		var read := Reads.needs([row], [], ctx)
 		var need: Need = null if read.is_empty() else read[0]

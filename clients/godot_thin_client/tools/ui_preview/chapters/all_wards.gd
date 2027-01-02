@@ -437,6 +437,20 @@ func _check_commands(roster: Array) -> void:
 		_lines == ["cancel_order 0 %d work" % ward.entry.entity])
 	h._hud.update_band_alerts(roster)
 	await h._settle()
+	# Stepped and the turn ended at once: the order goes first, not after the rest.
+	_lines.clear()
+	var needs: NeedsController = h._hud._needs
+	var on_turn := func() -> void: _lines.append("turn")
+	needs.advance_requested.connect(on_turn)
+	var stepped := _view().content().find_child("Focus", true, false).get_child(1)
+	stepped.prev_button.pressed.emit()
+	needs.turn._advance()
+	await h._settle()
+	_check("a focus stepped just before the turn ends is sent before it (%s)" % str(_lines),
+		_lines.size() == 2 and _lines[0].begins_with("city_focus ") and _lines[1] == "turn")
+	needs.advance_requested.disconnect(on_turn)
+	needs.turn.reset()
+	await h._settle()
 
 
 ## Past the rest a focus is sent after (`V.FOCUS_REST_SECONDS`), on the wall clock: the harness's own is still.
@@ -466,7 +480,8 @@ func _check_held_order(roster: Array) -> void:
 	h._hud._bandpanel.render_city(CITY_ID)
 	await h._settle()
 	await h._settle()
-	_check("…and a new turn sorts them afresh (%s)" % str(_names().slice(0, 3)), _names() != before)
+	_check("…and a new turn sorts them afresh, drawn into the open view (%s)" % str(_names().slice(0, 3)),
+		_names() != before and h._hud._wards.is_open() and _view().is_visible_in_tree())
 	h._hud.close_listing()
 	h._hud._wards.open()
 	await h._settle()

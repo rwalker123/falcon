@@ -234,11 +234,11 @@ static func species_of(detail: String) -> String:
 
 ## The `(x,y)` token of a detail, `(-1, -1)` with none.
 static func detail_hex(detail: String) -> Vector2i:
-	for token in detail.split(" ", false):
-		if _is_coordinate(token):
-			var parts := token.substr(1, token.length() - 2).split(",", false)
-			return Vector2i(int(parts[0]), int(parts[1]))
-	return Vector2i(-1, -1)
+	var token := coordinates_of(detail).replace(" ", "")
+	if not _is_coordinate(token):
+		return Vector2i(-1, -1)
+	var parts := token.substr(1, token.length() - 2).split(",", false)
+	return Vector2i(int(parts[0]), int(parts[1]))
 
 
 ## The `hex=x,y` of an army event, `(-1, -1)` with none.
@@ -401,6 +401,8 @@ func _headline(event: Dictionary) -> String:
 	var detail := String(event["detail"])
 	if is_settle_site(event):
 		return HudEventVocab.SETTLE_SITE_LABEL % label
+	if String(event.get("kind", "")) == HudEventVocab.KIND_HUNT_REPORT:
+		return _hunt_label(label, detail)
 	# "<name>, a Civic Leader, has risen in <place>" reads here as "... has risen in <place> and joined the pool".
 	if String(event.get("kind", "")) == HudLeaderVocab.EVENT_ROSE:
 		for article: String in HudLeaderVocab.EVENT_ROSE_ARTICLES:
@@ -421,6 +423,25 @@ func _headline(event: Dictionary) -> String:
 	if String(event.get("kind", "")) == HudEventVocab.KIND_SCOUTS_SIGHTED:
 		return HudEventVocab.SCOUTS_SIGHTED_LABEL
 	return camp_label if camp_label != raw_label else label
+
+## The hunt's report with a verb: what was killed, or that nothing was. A label that already says what
+## happened, or a row without the figures, keeps the sim's.
+static func _hunt_label(label: String, detail: String) -> String:
+	var found := _pattern(HudEventVocab.HUNT_BARE_LABEL_PATTERN).search(label)
+	var at := detail.find("species=")
+	var killed := detail_token(detail, "killed")
+	if found == null or at < 0 or not killed.is_valid_int():
+		return label
+	var species := detail.substr(at + "species=".length()).strip_edges()
+	var said := HudEventVocab.HUNT_NOTHING_FORMAT % species
+	if int(killed) == 1:
+		said = HudEventVocab.HUNT_KILLED_ONE_FORMAT % species
+	elif int(killed) > 1:
+		said = HudEventVocab.HUNT_KILLED_FORMAT % [int(killed), species]
+	elif detail_token(detail, "fled").to_float() > 0.0:
+		said = HudEventVocab.HUNT_GOT_AWAY_FORMAT % species
+	return said + label.substr(found.get_end())
+
 
 ## **AN ARMY-SIGHTED LABEL IS COMPOSED HERE**, in on-screen words ("2nd Squad sights the Riverfolk Spears
 ## (12 warriors), 3 hexes east"), off the detail tokens `unit= size_low= size_high= near_name= distance= direction=`. The

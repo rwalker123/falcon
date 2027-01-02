@@ -224,7 +224,8 @@ func run(harness) -> void:
 	await h._save("supply_orb")
 	var popover: Node = Probe.view(h._hud)
 	h._assert_hud("the orb names Ashfell's hunger", NodeQuery.has_label_containing(popover, "Ashfell goes hungry next turn"))
-	h._assert_hud("…and the chief's ask", NodeQuery.has_label_containing(popover, "Mara asks for 9 food"))
+	h._assert_hud("…and the chief's ask, naming the good and the count (%s)" % _texts(popover),
+		NodeQuery.has_label_containing(popover, " is short of 9 food"))
 	h._assert_hud("…with Give from the closest band that can give", _texts(popover).contains("Give from Thornhollow") or _texts(popover).contains("Give from Mooreside"))
 	h._assert_hud("…and no standing-answer box (the orb closes up under its rows)",
 		not _texts(popover).contains("Answer chiefs") and _find_all_meta(popover, "supply_answer_box").is_empty())
@@ -495,7 +496,7 @@ func _queued_cases() -> void:
 		String(ashfell_row.get("detail", "")).begins_with("Short 4 stone") or String(ashfell_row.get("detail", "")).begins_with("Short 5 basket"))
 	h._assert_hud("...and its severity is not critical now food is covered", String(ashfell_row.get("severity", "")) != HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL)
 	h._assert_hud("a chief's ask the queue covers has no row, a part-covered one asks for the rest (%d row: `%s`)" % [asks, ask_text],
-		asks == 1 and ask_text.contains("asks for 6 food"))
+		asks == 1 and ask_text.contains("is short of 6 food"))
 	Probe.set_rows(h._hud, rows)
 	Probe.open(h._hud)
 	await h._settle()
@@ -1297,7 +1298,7 @@ func _ask_cases() -> void:
 	var open_ask := _ask_row_of(_isolde_roster([]))
 	h._assert_hud("ask: with nothing on her bench the chief's ask stands, offering 3 (got `%s` / give %d)"
 			% [open_ask.get("label", ""), _give_amount(open_ask)],
-		String(open_ask.get("label", "")) == "Isolde asks for 3 spears" and _give_amount(open_ask) == 3)
+		String(open_ask.get("label", "")) == "Ashwick is short of 3 spears" and _give_amount(open_ask) == 3)
 	var covered := _ask_row_of(_isolde_roster([_spear_order(3, 0, "", "")]))
 	h._assert_hud("ask: her bench making all 3 spears silences the ask (got %s)" % str(covered), covered.is_empty())
 	var waiting := _ask_row_of(_isolde_roster([_spear_order(3, 0, "neutral", "No spare hands this turn")]))
@@ -1305,17 +1306,17 @@ func _ask_cases() -> void:
 	var partly := _ask_row_of(_isolde_roster([_spear_order(3, 1, "", "")]))
 	h._assert_hud("ask: 1 of 3 made leaves 2 owed, so a smaller ask on the title and on Give (got `%s` / give %d)"
 			% [partly.get("label", ""), _give_amount(partly)],
-		String(partly.get("label", "")) == "Isolde asks for 1 spear" and _give_amount(partly) == 1)
+		String(partly.get("label", "")) == "Ashwick is short of 3 spears" and _give_amount(partly) == 1)
 	var stuck := _ask_row_of(_isolde_roster([_spear_order(3, 0, "danger", "Short 2.0 hide")]))
 	h._assert_hud("ask: an order short of materials covers nothing, the ask stays (got `%s`)" % stuck.get("label", ""),
-		String(stuck.get("label", "")) == "Isolde asks for 3 spears" and _give_amount(stuck) == 3)
+		String(stuck.get("label", "")) == "Ashwick is short of 3 spears" and _give_amount(stuck) == 3)
 	var for_neighbour := _ask_row_of(_isolde_roster([_spear_order(3, 0, "", "", HudCraftingVocab.ORDER_PURPOSE_NEIGHBOUR)]))
 	var for_spare := _ask_row_of(_isolde_roster([_spear_order(3, 0, "", "", HudCraftingVocab.ORDER_PURPOSE_SPARE)]))
 	var for_band := _ask_row_of(_isolde_roster([_spear_order(3, 0, "", "", 0, [{"band_id": WHITECRAG_BAND, "units": 3}])]))
 	h._assert_hud("ask: a neighbour's request, spare kit and units owed to another band do not hide her ask",
-		String(for_neighbour.get("label", "")) == "Isolde asks for 3 spears"
-		and String(for_spare.get("label", "")) == "Isolde asks for 3 spears"
-		and String(for_band.get("label", "")) == "Isolde asks for 3 spears")
+		String(for_neighbour.get("label", "")) == "Ashwick is short of 3 spears"
+		and String(for_spare.get("label", "")) == "Ashwick is short of 3 spears"
+		and String(for_band.get("label", "")) == "Ashwick is short of 3 spears")
 	var chiefless := _trap_band([_trap_order(2, 0, "neutral", "No spare hands this turn")])
 	(chiefless["bench"]["orders"][0] as Dictionary)["purpose"] = HudCraftingVocab.ORDER_PURPOSE_SPARE
 	h._assert_hud("ask: the same purpose rule holds for a chiefless band's short row (spare kit does not hide it)",
@@ -1355,9 +1356,9 @@ func _before_bench_cases() -> void:
 	spears["short"] = 2
 	spears["short_before_bench"] = 5
 	var ask_two := _ask_row_of(roster)
-	h._assert_hud("before bench: ask for 5, 3 ordered, wire short 2: Isolde asks for 2 spears, Give 2 (got `%s` / %d)"
+	h._assert_hud("before bench: ask for 5, 3 ordered, wire short 2: Ashwick is short of 2 spears, Give 2 (got `%s` / %d)"
 			% [ask_two.get("label", ""), _give_amount(ask_two)],
-		String(ask_two.get("label", "")) == "Isolde asks for 2 spears" and _give_amount(ask_two) == 2)
+		String(ask_two.get("label", "")) == "Ashwick is short of 2 spears" and _give_amount(ask_two) == 2)
 	var roster_b := _isolde_roster([_spear_order(3, 0, "", "")])
 	var spears_b: Dictionary = (roster_b[0]["store_rows"] as Array)[0]
 	roster_b[0]["open_asks"][0]["want"] = 3
@@ -1369,18 +1370,31 @@ func _before_bench_cases() -> void:
 	spears_c["short"] = 1
 	spears_c["short_before_bench"] = 1
 	var ask_keep := _ask_row_of(roster_c)
-	h._assert_hud("before bench: an ask with nothing ordered keeps its want of 3 whatever the row says (got `%s`)" % ask_keep.get("label", ""),
-		String(ask_keep.get("label", "")) == "Isolde asks for 3 spears")
+	h._assert_hud("before bench: an ask is titled with what the band is short of, as its sheet says (got `%s`)" % ask_keep.get("label", ""),
+		String(ask_keep.get("label", "")) == "Ashwick is short of 1 spear")
+	var far := _isolde_roster([])
+	var hoes: Dictionary = (far[0]["store_rows"] as Array)[0]
+	hoes["short"] = 10
+	hoes["runout"] = 9.0
+	far[0]["open_asks"] = [{"good": "spears", "want": 2, "urgency": 1, "runout": 734.0, "snoozed_until": -1}]
+	var soon := _ask_row_of(far)
+	h._assert_hud("ask: the count and the turns are the sheet's own, the good named (`%s` / `%s`)" % [soon.get("label", ""), soon.get("detail", "")],
+		String(soon.get("label", "")) == "Ashwick is short of 10 spears" and String(soon.get("detail", "")) == "Spears run out in 9 turns"
+		and not bool(soon["supply"][HudStoresVocab.ORB_LATER_KEY]))
+	hoes["runout"] = float(HudStoresVocab.LATER_ASK_TURNS + 1)
+	h._assert_hud("ask: one further off than %d turns waits with the others" % HudStoresVocab.LATER_ASK_TURNS,
+		bool(_ask_row_of(far)["supply"][HudStoresVocab.ORB_LATER_KEY]))
+
 	# A council asks in the plural: `The elders ask for 3 spears`, and many goods read the same way.
 	var council_roster := _isolde_roster([])
 	council_roster[0]["leader_kind"] = HudOrdersVocab.LEADER_KIND_COUNCIL
 	council_roster[0]["leader_name"] = "The council"
 	var council_ask := _ask_row_of(council_roster)
-	h._assert_hud("ask: a council's ask agrees in number (got `%s`)" % council_ask.get("label", ""),
-		String(council_ask.get("label", "")) == "The elders ask for 3 spears")
+	h._assert_hud("ask: a council's ask names the band and the count (got `%s`)" % council_ask.get("label", ""),
+		String(council_ask.get("label", "")) == "Ashwick is short of 3 spears")
 	council_roster[0]["open_asks"].append({"good": "hide", "want": 2, "urgency": 1, "runout": -1.0, "snoozed_until": -1})
-	h._assert_hud("ask: …and for several goods (got `%s`)" % _ask_row_of(council_roster).get("label", ""),
-		String(_ask_row_of(council_roster).get("label", "")).begins_with("The elders ask for"))
+	h._assert_hud("ask: …and several goods say how many more (got `%s`)" % _ask_row_of(council_roster).get("detail", ""),
+		String(_ask_row_of(council_roster).get("detail", "")).ends_with(HudStoresVocab.ORB_ASK_MORE_ONE))
 
 # ---- THE HEADLINE GOOD, `helps growth` AND `out of` (#1079 playtest 019) ----------------------------------------------
 const BASKET_RECIPE := "basket_weave"
@@ -1484,13 +1498,13 @@ func _headline_cases() -> void:
 		_good("provisions", "food", 0.0, 8.0, -8.0, 0.0, 0.0, 80.0, 10, 0.0, 9, 1, 1)], [])
 	ask_band["open_asks"] = [{"good": "provisions", "want": 9, "urgency": 1, "runout": 0.0, "snoozed_until": -1}]
 	var ask := _ask_row_of([ask_band])
-	h._assert_hud("out: a chief's ask for food with none left reads `Coppermere · out of food` (got `%s`)" % ask.get("detail", ""),
-		String(ask.get("detail", "")) == "Coppermere · out of food")
+	h._assert_hud("out: an ask for food with none left reads `Coppermere is out of food` (got `%s`)" % ask.get("detail", ""),
+		String(ask.get("detail", "")) == "Coppermere is out of food")
 	ask_band["open_asks"][0]["runout"] = 1.0
 	(ask_band["store_rows"] as Array)[0]["stock"] = 8.0
 	(ask_band["store_rows"] as Array)[0]["runout"] = 1.0
 	h._assert_hud("out: a runout of 1 on an ask reads `in 1 turn` (got `%s`)" % _ask_row_of([ask_band]).get("detail", ""),
-		String(_ask_row_of([ask_band]).get("detail", "")) == "Coppermere · food runs out in 1 turn")
+		String(_ask_row_of([ask_band]).get("detail", "")) == "Food runs out in 1 turn")
 	# The sheet's head.
 	var sheet: SupplySheet = h._hud._supply.sheet()
 	var out_roster := _headline_roster(HudStoresVocab.STATUS_SHORT, false, false, false, false)

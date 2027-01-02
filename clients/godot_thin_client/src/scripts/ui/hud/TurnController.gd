@@ -1,8 +1,9 @@
 extends RefCounted
 
-## **What a press on the turn orb does**, and so the one word it wears. A question blocks the turn; a fight,
-## an unopened kit and a new danger each take one press first; otherwise it ends the turn. Half a second
-## after the word or its meaning changes, presses are ignored, so a double press cannot end a turn.
+## **What a press on the turn orb does**, and so the one word it wears. A question blocks the turn; each
+## fight, a new danger and an unopened kit take one press first, in that order; otherwise it ends the turn.
+## Half a second after the word or its meaning changes, presses are ignored, so a double press cannot end a
+## turn. Alone at the table no state ignores presses for longer than `RESOLVE_TIMEOUT_SEC`.
 
 const V = preload("res://src/scripts/ui/hud/hud_needs_vocab.gd")
 const Need := preload("res://src/scripts/ui/hud/Need.gd")
@@ -17,6 +18,7 @@ signal changed
 
 ## Seconds a turn may stay unanswered before the orb takes presses again.
 const RESOLVE_TIMEOUT_SEC := 8.0
+const MSEC_PER_SEC := 1000.0
 const NO_BAND := -1
 const NEVER := -1
 
@@ -24,16 +26,28 @@ const NEVER := -1
 var now: Callable = Time.get_ticks_msec
 ## `func() -> bool`: other seats are played, so the turn waits on them and a second order is refused.
 var others_seated: Callable = func() -> bool: return not ClientSettings.fog_off_allowed
+## `func()`: send whatever is held back, called before the turn order goes.
+var flush: Callable = Callable()
 
 var _orb: TurnOrb = null
 var _needs: Array[Need] = []
 var _turn := 0
-var _fight_band := NO_BAND
-## Dangers the player has looked at, by key, while they last.
+## The bands whose camps ending the turn would fight.
+var _fights: Array[int] = []
+## band id -> the turn its battle's card was shown.
+var _fights_shown: Dictionary = {}
+## Dangers the player has seen, by sighting. One is forgotten after a whole turn without it.
 var _seen: Dictionary = {}
+## The sightings any rows of this turn have named: a turn's rows arrive in parts.
+var _present: Dictionary = {}
+## A `Look` press is under way: the danger it draws covers every one of them.
+var _covers_all := false
 var _outfit_turn := NEVER
-var _fight_turn := NEVER
 var _waiting := false
+## The order did not leave, said until the next press or turn.
+var _unsent := false
+var _sent_at := 0
+var _pause_began := 0
 var _waited := 0.0
 var _word := V.WORD_END
 var _meaning := ""
@@ -52,46 +66,76 @@ func _init(orb: TurnOrb) -> void:
 func reset() -> void:
 	_needs = []
 	_seen = {}
+	_present = {}
+	_covers_all = false
 	_outfit_turn = NEVER
-	_fight_turn = NEVER
-	_fight_band = NO_BAND
+	_fights = []
+	_fights_shown = {}
 	_waiting = false
+	_unsent = false
 	_meaning = ""
 	_paused_until = 0
+	_orb.drop_resolving()
 	_update()
 
 
 func set_needs(needs: Array[Need]) -> void:
 	_needs = needs
-	var present: Dictionary = {}
-	for need in needs:
-		if need.danger:
-			present[need.key] = true
-	for key: String in _seen.keys():
-		if not present.has(key):
-			_seen.erase(key)
+	_present.merge(_dangers())
 	_update()
 
 
 func set_turn(turn: int) -> void:
+	if turn != _turn:
+		var standing := _dangers()
+		for sighting: String in _seen.keys():
+			if not _present.has(sighting) and not standing.has(sighting):
+				_seen.erase(sighting)
+		_present = {}
+		_covers_all = false
+		_unsent = false
 	_turn = turn
 	_orb.set_turn(turn)
 	_update()
 
 
-## The band whose camp ending the turn would fight, `NO_BAND` for none.
-func set_fight(band_id: int) -> void:
-	_fight_band = band_id
+## The bands whose camps ending the turn would fight.
+func set_fights(band_ids: Array[int]) -> void:
+	_fights = band_ids
 	_update()
 
 
-## A need the player has been shown: a danger is new no longer, and a kit has been looked at.
+## The band whose battle the next `Fight` press shows, `NO_BAND` for none.
+func fight_band() -> int:
+	for band_id in _fights:
+		if _fights_shown.get(band_id, NEVER) != _turn:
+			return band_id
+	return NO_BAND
+
+
+## A need drawn in front of the player: a danger is new no longer, and a kit has been looked at.
 func looked(need: Need) -> void:
 	if need.danger:
-		_seen[need.key] = true
+		for other in _needs:
+			if other == need or _covers_all:
+				_see(other)
+		_see(need)
+		_covers_all = false
 	if need.kind == HudAttentionVocab.ATTENTION_KIND_OPENING_LOADOUT:
 		_outfit_turn = _turn
 	_update()
+
+
+## The turn order was refused or never left: back to `End turn` at once.
+func refused() -> void:
+	if not _waiting:
+		return
+	_unsent = true
+	_free()
+
+
+func unsent() -> bool:
+	return _unsent
 
 
 func word() -> String:
@@ -108,30 +152,45 @@ func waits_for_others() -> bool:
 
 
 func press() -> void:
-	if _waiting or _orb.is_resolving() or int(now.call()) < _paused_until:
-		return
+	var at := int(now.call())
+	if _waiting or _orb.is_resolving() or at < _paused_until:
+		if not _stuck(at):
+			return
+		var shown := _word
+		_free()
+		_paused_until = 0
+		# The press means what the face said when it was made.
+		if _word != shown:
+			return
+	_unsent = false
 	match _word:
 		V.WORD_ANSWER:
 			need_requested.emit(_first(func(need: Need) -> bool: return need.group == V.Group.BLOCKING))
 		V.WORD_FIGHT:
-			if _fight_turn == _turn:
-				_advance()
-			else:
-				_fight_turn = _turn
-				battle_card_requested.emit(_fight_band)
-		V.WORD_OUTFIT:
-			var kit := _unlooked_kit()
-			looked(kit)
-			need_requested.emit(kit)
+			var band_id := fight_band()
+			_fights_shown[band_id] = _turn
+			battle_card_requested.emit(band_id)
 		V.WORD_LOOK:
-			var first := _first(_is_new_danger)
-			# One press shows the first and covers them all: the next ends the turn.
-			for need in _needs:
-				if need.danger:
-					_seen[need.key] = true
-			need_requested.emit(first)
+			_covers_all = true
+			need_requested.emit(_first(_is_new_danger))
+		V.WORD_OUTFIT:
+			need_requested.emit(_unlooked_kit())
 		_:
 			_advance()
+	_update()
+
+
+## Refusing for longer than the limit, which no state may do unless others are waited for.
+func _stuck(at: int) -> bool:
+	var limit := roundi(RESOLVE_TIMEOUT_SEC * MSEC_PER_SEC)
+	if _waiting or _orb.is_resolving():
+		return at - _sent_at >= limit and not (_waiting and bool(others_seated.call()))
+	return at - _pause_began >= limit
+
+
+func _free() -> void:
+	_waiting = false
+	_orb.drop_resolving()
 	_update()
 
 
@@ -147,8 +206,11 @@ func wait(delta: float) -> void:
 
 
 func _advance() -> void:
+	if flush.is_valid():
+		flush.call()
 	_waiting = true
 	_waited = 0.0
+	_sent_at = int(now.call())
 	_orb.begin_resolving()
 	_update()
 	advance_requested.emit()
@@ -160,7 +222,22 @@ func _on_settled() -> void:
 
 
 func _is_new_danger(need: Need) -> bool:
-	return need.danger and not _seen.has(need.key)
+	return need.danger and need.sightings().any(func(sighting: String) -> bool: return not _seen.has(sighting))
+
+
+func _see(need: Need) -> void:
+	if need.danger:
+		for sighting: String in need.sightings():
+			_seen[sighting] = true
+
+
+func _dangers() -> Dictionary:
+	var out: Dictionary = {}
+	for need in _needs:
+		if need.danger:
+			for sighting: String in need.sightings():
+				out[sighting] = true
+	return out
 
 
 func _unlooked_kit() -> Need:
@@ -182,6 +259,7 @@ func _update() -> void:
 	var blocking := _first(func(need: Need) -> bool: return need.group == V.Group.BLOCKING)
 	var kit := _unlooked_kit()
 	var danger := _first(_is_new_danger)
+	var fight := fight_band()
 	var glow := TurnOrb.Glow.LIT
 	if _waiting:
 		_word = V.WORD_WAITING
@@ -189,23 +267,26 @@ func _update() -> void:
 	elif blocking != null:
 		_word = V.WORD_ANSWER
 		meaning = blocking.key
-	elif _fight_band != NO_BAND:
+	elif fight != NO_BAND:
 		_word = V.WORD_FIGHT
-		meaning = "end" if _fight_turn == _turn else str(_fight_band)
+		meaning = str(fight)
 		glow = TurnOrb.Glow.DANGER
-	elif kit != null:
-		_word = V.WORD_OUTFIT
-		meaning = kit.key
 	elif danger != null:
 		_word = V.WORD_LOOK
 		meaning = danger.key
 		glow = TurnOrb.Glow.DANGER
+	elif kit != null:
+		_word = V.WORD_OUTFIT
+		meaning = kit.key
 	else:
 		_word = V.WORD_END
 	var signature := V.KEY_FORMAT % [_word, meaning]
 	if signature != _meaning:
 		if _meaning != "":
-			_paused_until = int(now.call()) + roundi(V.PRESS_PAUSE_SEC * 1000.0)
+			var at := int(now.call())
+			if at >= _paused_until:
+				_pause_began = at
+			_paused_until = at + roundi(V.PRESS_PAUSE_SEC * MSEC_PER_SEC)
 		_meaning = signature
 	_orb.show_face(_word, glow)
 	changed.emit()

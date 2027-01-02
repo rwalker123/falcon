@@ -73,6 +73,7 @@ const RUNG_FX := preload("res://tools/ui_preview/fixtures_rung.gd")
 const TRADE_TAB_STATES := preload("res://tools/band_panel_trade_tab.gd")
 ## The Family limit row and the split sheet's FAMILY LIMIT block (issue #691), in their own file.
 const FAMILY_LIMIT_STATES := preload("res://tools/band_panel_family_limit.gd")
+const NeedsProbe := preload("res://tools/ui_preview/needs_probe.gd")
 const MILITIA_LOSS_STATES := preload("res://tools/band_panel_militia_loss.gd")
 const SCROLL_CARRY_STATES := preload("res://tools/band_panel_scroll_carry.gd")
 ## The band orders group on the Work tab (#860), in its own file.
@@ -4622,7 +4623,7 @@ func _crew_patches() -> Array:
 
 ## The orb's idle count, read off the registry the orb was handed (`0` when it carries no row).
 func _orb_idle_count() -> int:
-	for item_variant in _hud._needs._rows:
+	for item_variant in NeedsProbe.rows(_hud):
 		var item: Dictionary = item_variant
 		if String(item.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS:
 			return int(String(item.get("label", "0")).split(" ")[0])

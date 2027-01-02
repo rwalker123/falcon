@@ -9,26 +9,60 @@ const Need := preload("res://src/scripts/ui/hud/Need.gd")
 
 static func build(needs: Array[Need]) -> Array[Need]:
 	var out: Array[Need] = []
+	var idle: Array[Need] = []
 	var proposals: Array[Need] = []
 	var low: Array[Need] = []
+	var later: Array[Need] = []
 	for need in needs:
 		if need.group == V.Group.ANSWERED:
 			out.append(need)
+		elif need.kind == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS:
+			idle.append(need)
 		elif V.PROPOSAL_KINDS.has(need.kind) and not need.offers.is_empty() and not need.offers[0].tribe:
 			proposals.append(need)
 		elif need.kind == HudAttentionVocab.ATTENTION_KIND_LOW_MORALE:
 			low.append(need)
+		elif bool(need.supply.get(HudStoresVocab.ORB_LATER_KEY, false)):
+			later.append(need)
 		else:
 			out.append(need)
-	if proposals.size() == 1:
-		out.append(proposals[0])
-	elif proposals.size() > 1:
-		out.append(_proposals(proposals))
+	if idle.size() + proposals.size() > 1:
+		out.append(_hands(idle, proposals))
+	elif idle.size() == 1:
+		out.append(_one_band_hands(idle[0]))
+	else:
+		out.append_array(proposals)
 	if low.size() == 1:
 		out.append(low[0])
 	elif low.size() > 1:
 		out.append(_low(low))
+	# Last of what can wait.
+	if not later.is_empty():
+		out.append(_later(later))
 	return _ordered(out)
+
+
+## `71 hands free, Stagmoor`: one band's count and its name, once.
+static func _one_band_hands(need: Need) -> Need:
+	if not need.members.is_empty():
+		var member: Dictionary = need.members[0]
+		need.title = _one_band_title(int(member["free"]), String(member["name"]))
+		need.detail = ""
+	return need
+
+
+static func _one_band_title(free: int, band_name: String) -> String:
+	return V.ONE_HAND_FREE_IN_FORMAT % band_name if free == 1 \
+		else V.HANDS_FREE_IN_FORMAT % [HudArmyVocab.grouped(free), band_name]
+
+
+static func _later(rows: Array[Need]) -> Need:
+	var need := Need.new()
+	need.kind = V.LATER_KIND
+	need.key = V.KEY_FORMAT % [V.LATER_KIND, ""]
+	need.folded.assign(rows)
+	need.title = V.ONE_LATER if rows.size() == 1 else V.LATER_FORMAT % rows.size()
+	return need
 
 
 ## Group by group, each in the order it was found.
@@ -64,26 +98,42 @@ static func place(needs: Array[Need], key: String, last: int) -> int:
 	return clampi(last, 0, needs.size() - 1)
 
 
-static func _proposals(rows: Array[Need]) -> Need:
+## **Every free hand in one line**: the bands with a chief's offer, then the bands with none.
+static func _hands(idle: Array[Need], proposals: Array[Need]) -> Need:
 	var need := Need.new()
 	need.kind = V.PROPOSALS_KIND
 	need.key = V.KEY_FORMAT % [V.PROPOSALS_KIND, ""]
+	# band (entity) -> {free, name, ward}, each band once.
+	var counted: Dictionary = {}
+	for row: Need in idle:
+		for member: Dictionary in row.members:
+			counted[int(member["entity"])] = member
+			if row.offers.is_empty():
+				need.members.append(member)
+	for row: Need in idle + proposals:
+		if row.offers.is_empty() or row.offers[0].tribe:
+			continue
+		var offer: Need.Offer = row.offers[0]
+		need.offers.append(offer)
+		if not counted.has(offer.entity):
+			counted[offer.entity] = {"free": maxi(offer.free, 0), "name": offer.band_name, "ward": offer.is_ward}
 	var free := 0
 	var with_free := 0
 	var wards := true
-	for row in rows:
-		var offer := row.offers[0]
-		need.offers.append(offer)
-		wards = wards and offer.is_ward
-		if offer.free > 0:
-			free += offer.free
+	var named := ""
+	for band: Dictionary in counted.values():
+		wards = wards and bool(band["ward"])
+		if int(band["free"]) > 0:
+			free += int(band["free"])
 			with_free += 1
-	var noun := V.WARDS if wards else V.BANDS
+			named = String(band["name"])
 	if with_free == 1:
-		noun = V.WARD if wards else V.BAND
-	need.title = V.HANDS_FREE_FORMAT % [HudArmyVocab.grouped(free), with_free, noun] if with_free > 0 \
-		else V.PROPOSALS_IN_FORMAT % [rows.size(), V.WARDS if wards else V.BANDS]
-	need.detail = V.PROPOSALS_TITLE
+		need.title = _one_band_title(free, named)
+	elif with_free > 1:
+		need.title = V.HANDS_FREE_FORMAT % [HudArmyVocab.grouped(free), with_free, V.WARDS if wards else V.BANDS]
+	else:
+		need.title = V.PROPOSALS_IN_FORMAT % [counted.size(), V.WARDS if wards else V.BANDS]
+	need.detail = V.PROPOSALS_TITLE if not need.offers.is_empty() else ""
 	need.open_word = ""
 	return need
 
@@ -100,6 +150,7 @@ static func _low(rows: Array[Need]) -> Need:
 	for row in rows:
 		var member: Dictionary = row.members[0]
 		need.members.append(member)
+		need.marks.append(row.key)
 		wards = wards and bool(member["ward"])
 		output = mini(output, int(member["output"]))
 		left += int(member["left"])

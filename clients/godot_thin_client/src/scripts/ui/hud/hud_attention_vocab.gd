@@ -65,69 +65,22 @@ const ATTENTION_KIND_UNDER_KEPT_RUNG := "under_kept_rung"
 
 const ATTENTION_KIND_UNDER_KEPT_HERD := "under_kept_herd"
 
-# `Tended Patch (31, 18) under-kept` — the rung noun comes from HudComposeVocab.IMPROVEMENT_DONE_LABELS,
-# never retyped, so the alert and the compose sheet's done-state label name the rung identically.
-#
-# **THE `at` IS GONE, and it is a hex the row was always naming that way elsewhere**: the work board
-# writes `Forage (27, 26)` and the map's own labels carry the bare pair. It was the two characters
-# between this label fitting the popover and clipping mid-word, and the whole client already reads a
-# following `(x, y)` as *where*.
-const ATTENTION_UNDER_KEPT_LABEL_FORMAT := "%s (%d, %d) under-kept"
-
-# THE COUNTDOWN CLAUSE, and its three readings. `neglectGraceRemaining` is `(grace + 1) - neglect`:
-# `0` means the ground is reverting NOW, `N > 0` means it starts in N more turns of shortfall. The
-# third case is `hasNeglectGrace == false` — no countdown published — which must render NO number at
-# all, because a false bool beside a `0` would otherwise read as the most urgent state there is.
-#
-# **THEY LOST THEIR SUBJECTS, AND THE ROW IS WHY.** They read `the tending lapses in %d turn%s` and
-# `the ground is reverting now` when the clause was the WHOLE detail and had to say what it was about.
-# It is the second half of a sentence now — the pool and its bill lead — so the subject is already on
-# the row, and every word spent restating it is a word of the countdown that clips off the popover.
-const ATTENTION_LAPSE_SOON_FORMAT := "lapses in %d turn%s"
-
-const ATTENTION_LAPSE_NOW := "reverting now"
-
-# **NOT "nobody is keeping it"** — that named a per-source crew that does not exist, and it read as a
-# contradiction beside a detail already quoting a PARTIAL shortfall. All this case knows is that the
-# source published no countdown, so that is what it says — and it says it in the two words the row
-# has left, this being the longest of the three clauses to sit behind the longest of the two bills.
-const ATTENTION_LAPSE_UNKNOWN := "no countdown"
-
-# `Aurochs Herd under-kept` — the herd's own label; the plant web names its hex instead, which a herd
-# cannot (it migrates).
-const ATTENTION_UNDER_KEPT_HERD_LABEL_FORMAT := "%s under-kept"
-
-# **WHERE THE FACT ENDS AND THE CONSEQUENCE BEGINS**, spelled once and INTERPOLATED into the detail
-# format below rather than typed inside it. A countdown can only appear after it, and the bill before
-# it carries digits of its own — so an assertion that *no countdown is rendered* has to be made about
-# the tail, and it must split on the same string the row was joined with.
-const ATTENTION_CLAUSE_SEPARATOR := " — "
-
-# `Husbandry short 1 work — sheds in 3 turns`, and `Agriculture short 1.5 work — reverting now` on
-# the plant web. ONE format for both webs, because under the pooled model they are one sentence:
-# which POOL is short, by how much WORK, and what happens next.
-#
-# **`a turn` IS DROPPED AND THE RATE IS NOT LOST WITH IT.** Every figure the keeping model states is
-# per turn — the pool card's coverage line, the offered rung's standing price, the sim's own demand —
-# so the unit is the arc's default rather than this row's claim, and the two words it costs are two
-# words of the countdown that would otherwise clip off the popover.
-#
-# **IT QUOTES WORK, AND ITS SUBJECT IS THE SITE'S OWN CREW.** It named a POOL (`Husbandry short 1
-# work`) until `docs/plan_site_crews.md` retired the keeping pools: a patch or a herd is kept by the
-# crew on its own work row now, so the remedy is that row's stepper and the row names the crew. The
-# bill stays in the work units the sim bills it in — hands are the wrong unit once gear moves how many
-# hands a rate takes.
-## The shortfall prints to two decimals, trimmed: a real shortfall can be a few hundredths of a work
-## unit, and the one-decimal `format_work_units` would print it as `0.0`.
-const ATTENTION_UNDER_KEPT_SHORTFALL_DECIMALS := 2
-const ATTENTION_UNDER_KEPT_DETAIL_FORMAT := "Crew short %s work" \
-    + ATTENTION_CLAUSE_SEPARATOR + "%s"
-
-const ATTENTION_SHED_SOON_FORMAT := "sheds in %d turn%s"
-
-# `shedding animals now` — the noun went for the plant clauses' reason: the row above it already names
-# the herd, so *animals* was the third time this card said what was at stake.
-const ATTENTION_SHED_NOW := "shedding now"
+# ---- a place or a herd short of its keeping ----------------------------------------------------
+# The countdown is the label; why, in hands, is the line under it.
+const HERD_LEAVES_FORMAT := "%s: animals leave in %d turns"
+const HERD_LEAVES_ONE_FORMAT := "%s: animals leave in 1 turn"
+const HERD_LEAVING_FORMAT := "%s: animals are leaving"
+const PATCH_LOST_FORMAT := "%s: lost in %d turns"
+const PATCH_LOST_ONE_FORMAT := "%s: lost in 1 turn"
+const PATCH_LOST_NOW_FORMAT := "%s: being lost"
+const PATCH_SHORT_FORMAT := "%s is short of hands"
+const A_LITTLE_SHORT := "a little short of hands"
+const SHORT_OF_TOOLS := "short of tools"
+const SEND_HANDS := "Send hands"
+const TO_THE_PATCH := "To the patch"
+const ATTENTION_KIND_PLACE_LOST := "place_lost"
+## The place in its owner's list, as the list's own link names it.
+const ATTENTION_PLACE_TAIL := "place_tail"
 
 # English plural suffix for the countdown clauses ("in 1 turn" / "in 2 turns"). Spelled once, beside
 # the formats that interpolate it.
@@ -483,6 +436,9 @@ const PROPOSAL_NOT_NOW_LABEL := "Not now"
 const PROPOSAL_APPROVE_TOOLTIP := "The chief declares this build and raises any keep order it names."
 const PROPOSAL_NOT_NOW_TOOLTIP := "Hide this proposal for a while."
 ## The two actions the orb reports, and the payload key naming one.
+## What a row is about where neither its subject nor its hex names that for good.
+const ATTENTION_ABOUT := "about"
+const ATTENTION_ABOUT_HELD_FORMAT := "%d:%s"
 const PROPOSAL_ACTION_KEY := "action"
 const PROPOSAL_ACTION_APPROVE := "approve"
 const PROPOSAL_ACTION_DEFER := "defer"

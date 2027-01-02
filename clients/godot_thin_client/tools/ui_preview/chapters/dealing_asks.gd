@@ -203,7 +203,7 @@ func _assert_goods_icons(frame: String, id: int) -> void:
 		drawn and first_is_food)
 
 
-## `Show on map` is the map picture beside the place, and every answer is a picture on one row, its words on the hover.
+## `Show on map` is the map picture beside the place, and every answer shows its words, on one row.
 func _assert_card_link(frame: String, id: int) -> void:
 	var link := _card(id).find_child(HudAskVocab.NODE_PLACE_LINK, true, false) as Button
 	if link != null:
@@ -212,8 +212,8 @@ func _assert_card_link(frame: String, id: int) -> void:
 	var box := _card(id).find_child(HudAskVocab.NODE_ACTIONS, true, false)
 	var drawn := box is HBoxContainer and box.get_child_count() > 0
 	for child in box.get_children():
-		drawn = drawn and (child as Button).icon != null and (child as Button).text == "" and (child as Button).tooltip_text != ""
-	h._assert_hud("%s: the answers are pictures on one row" % frame, drawn)
+		drawn = drawn and (child as Button).icon == null and (child as Button).text != ""
+	h._assert_hud("%s: the answers show their words on one row" % frame, drawn)
 
 
 ## Is this button a picture whose hover opens with `words`?
@@ -261,22 +261,22 @@ func _last_command() -> Dictionary:
 func _every_kind() -> void:
 	_real_places()
 	var cases := [
-		["demand", _ask(FIRST_ID, "demand"), ["leave", "pay", "refuse"], "want you to leave"],
+		["demand", _ask(FIRST_ID, "demand"), ["leave", "pay", "refuse"], "wants you to leave"],
 		["stay_offer", _ask(FIRST_ID + 1, "stay_offer", {"pay_goods": _goods(PAY_FOOD), "stay_turns": STAY_TURNS, "source": _herd_source()}),
-			["accept", "counter", "refuse"], "offer to pay to stay"],
-		["peace", _ask(FIRST_ID + 2, "peace", {"goods_sent": _empty_goods()}), ["accept", "refuse"], "offer peace"],
+			["accept", "counter", "refuse"], "offers to pay to stay"],
+		["peace", _ask(FIRST_ID + 2, "peace", {"goods_sent": _empty_goods()}), ["accept", "refuse"], "offers peace"],
 		["treaty", _ask(FIRST_ID + 3, "treaty_proposal", {"treaty": {"road_rights": true, "hospitality": true, "bundles": []}}),
-			["accept", "counter", "refuse"], "propose a treaty"],
+			["accept", "counter", "refuse"], "proposes a treaty"],
 		["offer", _ask(FIRST_ID + 4, "offer", {"goods_sent": _goods(PAY_FOOD), "terms": "open"}), ["accept", "refuse"],
-			"offer a trade"],
+			"offers a trade"],
 		["gift", _ask(FIRST_ID + 5, "offer", {"goods_sent": _goods(PAY_FOOD), "terms": HudDealingsVocab.TERMS_GIFT}),
-			["accept", "refuse"], "offer a gift"],
+			["accept", "refuse"], "offers a gift"],
 		["proposal", _ask(FIRST_ID + 6, "proposal", {"goods_sent": _goods(PAY_FOOD), "goods_asked": _goods(PAY_FOOD)}),
-			["accept", "counter", "refuse"], "propose a trade"],
+			["accept", "counter", "refuse"], "proposes a trade"],
 		["counter", _ask(FIRST_ID + 7, "counter", {"goods_sent": _goods(PAY_FOOD), "goods_asked": _goods(PAY_FOOD)}),
-			["accept", "counter", "refuse"], "want a different trade"],
+			["accept", "counter", "refuse"], "wants a different trade"],
 		["reply", _ask(FIRST_ID + 8, "reply", {"goods_sent": _goods(PAY_FOOD), "goods_asked": _goods(PAY_FOOD)}),
-			["accept", "refuse"], "name a return"],
+			["accept", "refuse"], "names a return"],
 	]
 	for case in cases:
 		var dealing: Dictionary = case[1]

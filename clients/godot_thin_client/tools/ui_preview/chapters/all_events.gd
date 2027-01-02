@@ -3,7 +3,7 @@ extends RefCounted
 ## ALL EVENTS (#1237): the log as a big view, fed through the real dock and HUD. One line a kind a turn, summed
 ## against the raw rows; an alert never inside a quiet sum; each link; the filters saved; twenty turns kept.
 
-const EXPECTED_CHECKPOINTS := 34
+const EXPECTED_CHECKPOINTS := 36
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const EventBar := preload("res://tools/ui_preview/event_bar.gd")
@@ -66,12 +66,29 @@ func run(harness) -> void:
 	await _check_links()
 	await _check_kept()
 	await _draw_sizes()
+	await _turn_arrives_while_open()
 	h._hud.close_listing()
 	h._hud.alert_focus_requested.disconnect(place)
 	EventBar.release(h, _bar)
 	for node: CanvasLayer in left_over:
 		node.visible = true
 	await h._settle()
+
+
+## A turn that arrives while the view is open is drawn into it; a hunt the sim names without a verb is said.
+func _turn_arrives_while_open() -> void:
+	var level: String = _bar._detail_level
+	_bar.set_detail_level(HudEventVocab.RUNG_ROUTINE)
+	h._hud._eventlog.open()
+	await h._settle()
+	_bar.ingest_events(_history() + [{"tick": NOW + 1, "kind": "hunt_report", "faction": 0, "seq": SEQ_BASE + 900,
+		"label": "The Wild Boar hunt", "detail": "engaged=2.000 fled=0.000 killed=2 species=Wild Boar"}])
+	await h._settle()
+	await h._settle()
+	_check("a new turn's line is drawn into the open view, with a verb (%s)" % str(_texts(NOW + 1)),
+		h._hud._eventlog.is_open() and _texts(NOW + 1) == ["Hunters killed 2 Wild Boar"])
+	_bar.set_detail_level(level)
+	_check("a herd short of hands is Trouble", HudEventVocab.RUNG_BY_KIND["herd_under_herded"] == HudEventVocab.RUNG_ALERT)
 
 
 func _check(label: String, ok: bool) -> void:
@@ -305,6 +322,9 @@ func _check_filters() -> void:
 	await h._settle()
 	_check("`Battles` off takes the sighting out",
 		_line_with("Spears", NOW) == null and not _bar.channel_enabled("battles"))
+	# The preference is on disk and shared between runs: start from the default, whatever was left there.
+	_bar.set_recent_count(EventDockPanel.DEFAULT_RECENT_COUNT)
+	await h._settle()
 	_pick_part("MapLines").next_button.pressed.emit()
 	await h._settle()
 	var cfg := ConfigFile.new()

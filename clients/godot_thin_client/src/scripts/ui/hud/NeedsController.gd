@@ -35,24 +35,28 @@ var _bandpanel: BandPanelController = null
 var _labor: HudBandLaborState = null
 var _promised: Callable = Callable()
 var _clear: Callable = Callable()
+## `func()`: put a stage screen and the map view aside, before a need is shown.
+var _make_way: Callable = Callable()
 var _rows: Array = []
 var _answered: Array = []
 var _needs: Array[Need] = []
 var _key := ""
 var _index := 0
 var _turn_number := 0
-var _fight_words := ""
+## band id -> the words for the fight ending the turn would start at its camp.
+var _fight_words: Dictionary = {}
 ## `Offer.sent_key` -> what was said to it this turn: one approval a band a turn.
 var _sent: Dictionary = {}
 var _panel_open := false
 var _panel_page := 0
 var _view_open := false
+var _return_to_view := false
 var _view_key := ""
 var _view_page := 0
 var _detail_page := 0
 
 
-## `parts` is `{host, orb, layout, bandpanel, labor, promised, clear}`.
+## `parts` is `{host, orb, layout, bandpanel, labor, promised, clear, make_way, flush}`.
 func setup(parts: Dictionary) -> void:
 	_orb = parts["orb"]
 	_layout = parts["layout"]
@@ -60,12 +64,14 @@ func setup(parts: Dictionary) -> void:
 	_labor = parts["labor"]
 	_promised = parts["promised"]
 	_clear = parts["clear"]
+	_make_way = parts["make_way"]
 	var host: Node = parts["host"]
 	panel = NeedPanel.new()
 	view = NeedsView.new()
 	host.add_child(panel)
 	host.add_child(view)
 	turn = Turn.new(_orb)
+	turn.flush = parts["flush"]
 	turn.changed.connect(_draw_orb)
 	turn.need_requested.connect(_on_turn_need)
 	turn.battle_card_requested.connect(func(band_id: int) -> void: battle_card_requested.emit(band_id))
@@ -95,6 +101,7 @@ func setup(parts: Dictionary) -> void:
 		sink.offers_approved.connect(_on_offers)
 		sink.opened.connect(open_need)
 		sink.band_pressed.connect(_on_band)
+		sink.place_pressed.connect(_on_place)
 		sink.supply_pressed.connect(func(payload: Dictionary) -> void: supply_requested.emit(payload))
 		sink.link_pressed.connect(func(need: Need) -> void:
 			link_requested.emit(need.kind, need.subject)
@@ -117,6 +124,7 @@ func set_rows(rows: Array, answered: Array) -> void:
 
 ## A new world: both surfaces shut and nothing held.
 func reset() -> void:
+	_return_to_view = false
 	close_view()
 	close_panel()
 	_rows = []
@@ -125,7 +133,7 @@ func reset() -> void:
 	_key = ""
 	_index = 0
 	_sent = {}
-	_fight_words = ""
+	_fight_words = {}
 	turn.reset()
 	_draw_orb()
 
@@ -138,10 +146,19 @@ func set_turn(number: int) -> void:
 	turn.set_turn(number)
 
 
-## Ending the turn starts a fight at this band's camp; `NO_BAND` and `""` for none.
-func set_fight(band_id: int, words: String) -> void:
-	_fight_words = words
-	turn.set_fight(band_id)
+## Ending the turn fights at each of these camps: `[{band_id, words}]`.
+func set_fights(fights: Array) -> void:
+	_fight_words = {}
+	var band_ids: Array[int] = []
+	for fight: Dictionary in fights:
+		band_ids.append(int(fight["band_id"]))
+		_fight_words[int(fight["band_id"])] = String(fight["words"])
+	turn.set_fights(band_ids)
+
+
+## The turn order was refused or never left.
+func turn_refused() -> void:
+	turn.refused()
 
 
 func needs() -> Array[Need]:
@@ -156,6 +173,8 @@ func _rebuild() -> void:
 	var ctx := Reads.Context.new()
 	ctx.bands = _labor.player_bands()
 	ctx.promised = _promised
+	ctx.grid_width = _labor.grid_width()
+	ctx.wraps = _labor.wrap_horizontal()
 	_needs = Model.build(Reads.needs(_rows, _answered, ctx))
 	var open := Model.open(_needs)
 	var at := Model.place(open, _key, _index)
@@ -180,12 +199,16 @@ func _draw_orb() -> void:
 	var words := "" if shown == null else shown.title
 	var brief := "" if shown == null else V.short_words(shown.kind)
 	var danger := shown != null and shown.danger
-	if turn.waits_for_others():
+	if turn.unsent():
+		words = V.TURN_NOT_SENT
+		brief = V.SHORT_NOT_SENT
+		danger = false
+	elif turn.waits_for_others():
 		words = V.WAITING_FOR_OTHERS
 		brief = V.SHORT_OTHERS
 		danger = false
 	elif turn.word() == V.WORD_FIGHT:
-		words = _fight_words
+		words = String(_fight_words.get(turn.fight_band(), ""))
 		brief = V.SHORT_FIGHT
 		danger = true
 	_orb.set_arrows_shown(not (_panel_open and _ultrawide()))
@@ -229,12 +252,17 @@ func is_panel_open() -> bool:
 
 
 func show_panel() -> void:
-	var shown := current()
-	if shown == null:
+	if current() == null:
+		return
+	_make_way.call()
+	if current() == null:
 		return
 	_panel_open = true
 	_layout.set_need_open(true)
-	turn.looked(shown)
+	# A card that fills the window leaves the panel no room: `Needs you` shows it instead.
+	if _layout.card_fills():
+		open_view()
+		return
 	_draw_orb()
 	_draw_panel()
 
@@ -264,6 +292,7 @@ func _draw_panel() -> void:
 	var step_words := V.STEP_FORMAT % [_index + 1, Model.open(_needs).size()] if _ultrawide() else ""
 	panel.show_need(shown, _panel_page, _sent, step_words, _painting(shown))
 	_panel_page = panel.page()
+	turn.looked(shown)
 
 
 func _painting(need: Need) -> String:
@@ -325,12 +354,16 @@ func _draw_view() -> void:
 		_view_key = _needs[0].key
 	view.visible = _layout.big_open()
 	view.place(_layout.rect(ScreenLayout.BIG), _layout.big_fit())
-	var chosen := Model.find(_needs, _view_key)
-	if chosen != null and chosen.group != V.Group.ANSWERED:
-		turn.looked(chosen)
 	view.show_needs(_needs, _turn_number, _view_key, _view_page, _detail_page, _sent)
 	_view_page = view.page()
 	_detail_page = view.detail_page()
+	_see_chosen()
+
+
+func _see_chosen() -> void:
+	var chosen := Model.find(_needs, _view_key)
+	if view.visible and chosen != null and chosen.group != V.Group.ANSWERED:
+		turn.looked(chosen)
 
 
 func _on_pick(key: String) -> void:
@@ -346,12 +379,16 @@ func _on_pick(key: String) -> void:
 
 
 func _on_layout() -> void:
+	if _return_to_view and not _layout.stage_showing():
+		_return_to_view = false
+		open_view.call_deferred()
 	if _view_open:
 		if not _layout.big_asked():
 			_yield_view()
 		else:
 			view.visible = _layout.big_open()
 			view.place(_layout.rect(ScreenLayout.BIG), _layout.big_fit())
+			_see_chosen()
 	_draw_orb()
 	_draw_panel()
 
@@ -377,22 +414,27 @@ func _on_turn_need(need: Need) -> void:
 
 ## Where its link goes.
 func open_need(need: Need) -> void:
-	if need.group == V.Group.ANSWERED:
-		close_view()
-		close_panel()
-		change_requested.emit(need.kind, need.subject)
-		return
-	turn.looked(need)
+	var from_view := _view_open
+	_return_to_view = false
 	close_view()
 	close_panel()
+	_make_way.call()
+	if need.group == V.Group.ANSWERED:
+		change_requested.emit(need.kind, need.subject)
+		# Putting the question down again comes back to the list it was opened from.
+		_return_to_view = from_view and _layout.stage_showing()
+		return
 	if need.to_owner:
-		var tail := "%s:%s" % [SourceForecast.LABOR_KIND_HUNT, need.herd_id] if need.herd_id != "" \
+		var tail := need.place_tail if need.place_tail != "" \
+		else "%s:%s" % [SourceForecast.LABOR_KIND_HUNT, need.herd_id] if need.herd_id != "" \
 			else "%s:%d,%d" % [SourceForecast.LABOR_KIND_FORAGE, need.at.x, need.at.y]
 		_bandpanel.show_work_tab(need.owner, BandPanelController.WANT_PLACE + tail)
 	elif need.locates():
 		focus_requested.emit(need.at.x, need.at.y, need.kind, need.subject)
 	else:
 		panel_requested.emit(need.kind, need.subject)
+	# Seen once what it opens is up.
+	turn.looked(need)
 
 
 func _on_band(entity: int) -> void:
@@ -401,11 +443,24 @@ func _on_band(entity: int) -> void:
 	_bandpanel.jump_to_band_entity(entity)
 
 
+## An offer's place, shown on the map.
+func _on_place(offer: Need.Offer) -> void:
+	close_view()
+	close_panel()
+	_make_way.call()
+	focus_requested.emit(offer.site.x, offer.site.y, "", 0)
+
+
 func _on_offer(offer: Need.Offer, action: String) -> void:
 	# A promised place asks before it is approved, and that question may be answered no.
 	if offer.promised == "" or action != HudAttentionVocab.PROPOSAL_ACTION_APPROVE:
-		_sent[offer.sent_key()] = V.SENT_APPROVED if action == HudAttentionVocab.PROPOSAL_ACTION_APPROVE \
-			else V.SENT_LATER
+		match action:
+			HudAttentionVocab.PROPOSAL_ACTION_APPROVE:
+				_sent[offer.sent_key()] = V.SENT_APPROVED
+			HudTribeVocab.ORB_JOIN_ACTION:
+				_sent[offer.sent_key()] = V.SENT_JOINED
+			_:
+				_sent[offer.sent_key()] = V.SENT_LATER
 	proposal_requested.emit(offer.payload(action))
 	_draw_panel()
 	_draw_view()
