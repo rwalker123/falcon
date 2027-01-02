@@ -91,9 +91,18 @@ A press first puts a stage screen and the map view aside (`make_way`). Putting d
 |---|---|
 | blocking question, card put off, kit, dealing, ask, leader, store | opens its panel or card (`ATTENTION_KINDS_WITH_A_PANEL`, `waiting:<surface>`) |
 | a located trouble | goes to the hex, with its kind and subject (`AttentionController.on_turn_orb_focus`) |
-| under-kept land or herd, a herd somebody keeps or hunts | the owning band's Work page at that place (`show_work_tab`); with no owner found, the place itself |
+| a place in somebody's list (under-kept, lost, a herd kept or hunted) | that place's job, with the band that holds it selected (`_go_as_owner`); with no owner found, the place itself |
+| a store falling with no owner | the same, as the first band that can take from it |
 | a band named inside a folded need | jumps to the band |
 | an answered one | reopens the card with the answer outlined |
+
+- **A place the band's leader or the elders run** offers no hands: its link reads `To the herd` / `To the
+  patch` (road, building, material) instead of `Send hands`, and its line adds who runs it (`_leader_runs`).
+- **`Send hands`** opens the job with the `At most` stepper (`JobController.show_hands`).
+- **Asks nobody can cover** fold into one need, last in `When you like`: `N wards are short of goods nobody can
+  spare` (`bands` unless all are wards, as in the goods-later line). Each entry has `Stores` (that band's
+  page) and `Not now`.
+- **A page of the view never ends on a heading**: a heading moves with what stands under it to its first offer.
 
 ## The producers
 

@@ -868,6 +868,8 @@ reads the same wherever it is quoted.
   COMMODITY lines are summed, each on its own account** — `food` and `fodder` each name one
   commodity, and the two totals are floored SEPARATELY (`Main.cargo_wire_amount`) because the server
   checks each token against a different store.
+  An amount both the 32-bit parse and the ×10^6 hold exactly is sent as typed; only an inexact one is backed
+  off and floored.
 
 #### THE ROW IS `Hay  [−] [ 6.0 ] [+] [Max]` — FOUR CONTROLS, THREE OF THEM ADDITIVE (issue #620)
 
@@ -1683,6 +1685,8 @@ are in `tribe-panel.md` -> "A city on screen".
   (`JobModelKind.state`: `HudOrdersVocab.state_of` judged against the Stores goal, its `tip` on
   hover), so the click names what holds the order up (`Falling — 12 hands short of keeping up`).
   A released order has no line.
+- **A dim button on the Supply sheet has its one reason beside it** (`Nobody has <good> to spare`, `Nothing
+  picked yet`). The sheet says `wards` where every other camp is a ward.
 - **The Supply sheet on a good that is not short** (reached through the last rule): the opened
   good stays picked in supply mode while other goods are short, and is listed after the short ones
   reading `below goal` / `filling`. `HudStoresVocab.wanted_of` is the one "how much" (still short;

@@ -3584,6 +3584,10 @@ All wards / All bands, All events, the need in the bottom panel, `Needs you`, an
 Helpers: `tools/ui_preview/event_log.gd`, `needs_probe.gd`, `fixtures_needs.gd`. `turn_orb_click_probe` pushes
 real mouse events. `look_shots` takes `--only=all_wards` / `--only=all_events`.
 
+## `chapters/needs_fixes.gd`: what a need's link does and says
+
+Whose place a link opens, a place a leader runs, an ask nobody can cover, and the words beside them.
+
 ## `chapters/job_hunt.gd`: the herd job
 
 Appended last. A herd's job state by state (worked, new, far with Leave it, cannot hurt, follow hunt,

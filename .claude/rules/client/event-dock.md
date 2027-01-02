@@ -455,13 +455,13 @@ every command failure the sim emits, all of which had been rendering that way.
 **Assert the two as a PAIR** — `event_dock_band_founded` carries a refusal and a founding side by
 side, and the token row is what proves the walk still runs for details that really are the contract.
 
-**STILL OPEN — a band id in a DETAIL is not joined to its roster name.** That founding's detail
-renders `… · Parent 71204 · …`: the `band=` join is `_row_label`'s and is LABEL-scoped, so a second
-band id carried as a detail token reaches the player as a raw durable id. Closing it means teaching
-`detail_phrase` which keys are band-valued and giving it the roster, which it cannot have today —
-it is `static` and takes no roster. The same detail also renders its site as `X 39 · Y 26`, the
-existing treatment of every `x=`/`y=` pair in the corpus rather than anything this kind does
-differently.
+### Lines whose label is the whole story
+
+A line carrying a `status=` token in `DETAIL_SILENT_STATUSES` (`under_herded`, `outrunning`, `bench_short`,
+`wearing`, `starving`, `split`, the build states and others) draws no detail; the dock still reads the tokens
+for rung and links. So `material` / `short` / `held` are never drawn. `herd`, `city`, `camp` and `parent` are
+join keys in `DETAIL_KEY_HIDDEN`. A returning party is the exception that says more than its label:
+`status=returned materials=<n>` reads `brought home 12.5 goods`, and nothing for 0 (`DETAIL_RETURNED_*`).
 
 ## De-duplication is on `seq`, and that fixed a real bug
 
@@ -711,8 +711,8 @@ client-side — **no schema change**.
   stalls and recovers when stock arrives — the difference from `material_shortfall`'s Alert, where an
   investment is already coming apart. Its remedy is a crew gathering the material, sent from the list, and the
   sim writes `band=<BandId>` (`status=bench_short material=<id> short=<n> held=<n> band=<BandId>`), so it
-  is in `DETAIL_STATUS_WORK_LINK`. `material` / `short` / `held` take the generic detail walk exactly as
-  `status=outrunning`'s keys do; none is in `DETAIL_KEY_HIDDEN`.
+  is in `DETAIL_STATUS_WORK_LINK`. `status=bench_short` is a silent status, so its
+  figures are not drawn.
 
 **THE SPLIT RIDES `DETAIL_STATUS_RUNG`, NOT A PARALLEL TABLE.** That table already overrides a kind's
 rung from a whole space-delimited `key=value` fragment, which is exactly the job — so `severity=warn`

@@ -154,7 +154,8 @@ painted; `Take`, `Morale`, `Run by` are written.
   `HUNT_CREW`, …); a larger crew is the same three and the count says how many. Figures stand at one scale: a
   crouched one has a height factor.
 - **The small panel holds only what a player usually sets**: at most two spins (`Take`, `Run by`) and one go
-  button. Most hands, the exact share left standing, the kit and the priority are in the big view.
+  button. Most hands, the exact share left standing, the kit and the priority are in the big view. A job opened
+  by `Send hands` (and not run by a leader) also carries the `At most` stepper, until another job is opened.
 - **A press is named before it is made**: pointing at or focusing a thing rings it gold and its tag says what
   a press does.
 

@@ -34,7 +34,7 @@ It covers such things as:
 - a chief's proposal to build something, or an offer for a band to join a city
 - a leader post that is empty
 
-A band short of goods says so (*Rushford is short of 10 hoes*); asks for goods that will last a long while yet share one line (*3 bands will want goods later*). Opening **Needs you**, **All events** or **All wards** leaves a question waiting and shuts an open screen; the map view (**M**) only hides them until you close it.
+A band short of goods says so (*Rushford is short of 10 hoes*); asks for goods that will last a long while yet share one line (*3 bands will want goods later*), and so do asks nobody can cover (*2 wards are short of goods nobody can spare*). **Send hands** on a short place opens it with **At most** ready to set; a place a leader or the elders run says **To the herd** or **To the patch** instead. Opening **Needs you**, **All events** or **All wards** leaves a question waiting and shuts an open screen; the map view (**M**) only hides them until you close it.
 
 News is not listed there: finished builds, new knowledge and new leaders are in **All events**.
 

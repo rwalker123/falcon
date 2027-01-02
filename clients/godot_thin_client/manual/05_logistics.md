@@ -76,7 +76,7 @@ Press **Supply ›**, or click a row on Stores, to open the **Supply** sheet:
 
 - the left side lists what the band is short of, then the good you opened if it is only below its goal (*Lowfen is 77 food below its goal*)
 - the right side lists every camp of yours in reach that has the selected good, with how much each can give without going short itself
-- set the amounts, or press **Fill** for one good (a good below its goal fills up to the goal) or **Fill every need** for the short ones, then **Move**
+- set the amounts, or press **Fill** for one good (a good below its goal fills up to the goal) or **Fill every need** for the short ones, then **Move**. A button you cannot press says why beside it
 
 Each camp can carry only so much in a turn: 12 for each worker, for every good it sends together. Goods are weighed as in any other carry, so a load of stone fills the packs faster than the same count of fibre (see Bands).
 
@@ -93,7 +93,9 @@ A band with a chief keeps its own stores. Its chief sets a **goal** for each goo
 - **When his bench can't keep up.** If his people would still be short in 5 turns, the closest bench with room and materials makes the kit and sends it to him. That can be another chief's bench, or a bench of one of your own bands. Your bands with no chief never give anything away unless you say so: when a chief wants kit one of their benches could make, it waits under **Make next**, marked for that chief's band, for you to pick, even with **Auto** on. Once you make it, it is sent to him by itself. Crafters there do this only when they have nothing else to do, unless you raise the order's priority.
 - **What a chief gives.** He gives depending on how badly the other band needs it. To a band going hungry, he gives everything above a small safety margin. Otherwise, he gives only what is above his goal. He never gives away kit his workers are carrying.
 
-When no chief can cover an ask, it comes to you in **Needs you** (*Mara is short of 9 food*):
+When no chief can cover an ask, it comes to you in **Needs you** (*Mara is short of 9 food*). Asks that nobody can spare goods for share one line, each with **Stores** and **Not now**.
+
+For an ask someone can cover:
 
 | Button | Does |
 |---|---|
