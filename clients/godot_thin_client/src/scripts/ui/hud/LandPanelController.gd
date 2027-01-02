@@ -1255,8 +1255,9 @@ func _sort_buildings(tile: Dictionary) -> Dictionary:
 			"keeps_amount": true, "name_action": door, "tooltip": tip,
 			"thing": LandPanelModel.lower_first(name)})
 		column["name_tooltip"] = HudTileVocab.refusal_hover(model["refusal"]) if door.is_empty() else ""
-		var rung := HudStorageVocab.pictured_rung(improvement)
-		var raising := HudStorageVocab.raising_rung(improvement) != ""
+		var catalog: Array = _topbar.ladder_rungs() if _topbar != null else []
+		var rung := HudStorageVocab.pictured_rung(improvement, catalog)
+		var raising := HudStorageVocab.raising_rung(improvement, catalog) != ""
 		var rungs: Array = HudObjectVocab.RUNG_IDS.get(branch, [""])
 		var art := HudObjectVocab.rung(branch, rung if rungs.has(rung) else String(rungs[0]))
 		if sacred and rungs.size() > 1 and rung != String(rungs[0]):

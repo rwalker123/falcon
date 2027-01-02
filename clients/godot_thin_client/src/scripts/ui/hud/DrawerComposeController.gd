@@ -3959,7 +3959,7 @@ func store_is_ours(improvement: Dictionary) -> bool:
 ## What the improvement is called: a store by its kind, one being raised by the rung it is raised to, else the rung it stands at.
 func _improvement_name(improvement: Dictionary, ladder: Array[Dictionary], branch: String, x: int, y: int) -> String:
     # While something is raised the thing goes by its new name.
-    var raising := HudStorageVocab.raising_rung(improvement)
+    var raising := HudStorageVocab.raising_rung(improvement, _topbar.ladder_rungs())
     var name := HudStorageVocab.store_kind_name(improvement) if raising == "" \
         else HudRouteVocab.rung_name_in(_topbar.ladder_rungs(), raising)
     if name == "":

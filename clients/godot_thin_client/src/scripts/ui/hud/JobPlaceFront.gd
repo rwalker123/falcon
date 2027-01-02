@@ -64,12 +64,12 @@ static func _store(model: Dictionary, gathered: Dictionary) -> Dictionary:
 	out["good_first"] = true
 	var branch := String(facts["branch"])
 	var improvement: Dictionary = facts.get("improvement", {})
-	var rung := HudStorageVocab.pictured_rung(improvement)
+	var rung := HudStorageVocab.pictured_rung(improvement, gathered.get("ladder", []))
 	var rungs: Array = HudObjectVocab.RUNG_IDS.get(branch, [""])
 	var holds := _column(model, "holds")
 	out["good"] = {"art": HudObjectVocab.rung(branch, rung if rungs.has(rung) else String(rungs[0])),
 		"figure": String(holds.get("figure", "")), "side": String(holds.get("side", "")),
-		"bar": holds.get("bar", {}), "grey": false, "faded": HudStorageVocab.raising_rung(improvement) != "",
+		"bar": holds.get("bar", {}), "grey": false, "faded": HudStorageVocab.raising_rung(improvement, gathered.get("ladder", [])) != "",
 		"tooltip": String(holds.get("tooltip", ""))}
 	var workers := int(facts["workers"])
 	var wants := int(facts["wants"])

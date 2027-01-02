@@ -6,7 +6,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 31
+const EXPECTED_CHECKPOINTS := 32
 
 const Readout := preload("res://tools/ui_preview/readouts.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
@@ -34,6 +34,12 @@ const SMALL_CANVAS := Vector2i(1280, 800)
 const WIDE_CANVAS := Vector2i(3840, 1050)
 
 var h
+
+
+## Views standing in for other things': their titles, and columns enough to take a second page.
+const TALL_TITLE := "Tall"
+const OTHER_TITLE := "Another"
+const TALL_COLUMNS := 24
 
 
 func run(harness) -> void:
@@ -219,6 +225,53 @@ func _own_band() -> void:
 	Readout.assert_columns_written_out(h, "band")
 	Readout.assert_well_formed(h, "band")
 	await h._save("about_band")
+	await _another_thing_in_the_same_frame()
+
+
+## Another thing's view, laid under this one's pages in one frame, is drawn with none of their cuts.
+func _another_thing_in_the_same_frame() -> void:
+	var view := _view()
+	var shown: Dictionary = view.model()
+	view.show_job(_tall(shown, TALL_TITLE, 0))
+	await h._settle()
+	await h._settle()
+	var pages := view.pages()
+	# Taller rows, so the old foot falls inside one of them.
+	view.show_job(_tall(shown, OTHER_TITLE, 1))
+	await RenderingServer.frame_pre_draw
+	var across := _across_the_foot(view)
+	h._assert_hud("another thing's view draws nothing under the cuts of the one before (%d pages, %s)"
+			% [pages, across], pages > 1 and across.is_empty() and Job_readouts.strays(view).is_empty())
+	await h._settle()
+	view.show_job(shown)
+	await h._settle()
+
+
+## The sections drawn across the foot of the page turned to.
+func _across_the_foot(view: BigView) -> Array:
+	var scroll := view.get_node("Scroll") as ScrollContainer
+	if is_zero_approx(scroll.modulate.a):
+		return []
+	var foot := scroll.get_global_rect().end.y
+	return view._order.filter(func(root: Control) -> bool:
+		var rect := root.get_global_rect()
+		return rect.position.y < foot - Job_readouts.STRAY_SLACK and rect.end.y > foot + Job_readouts.STRAY_SLACK
+	).map(func(root: Control) -> String: return String(root.name))
+
+
+## `model` as a thing called `title` with more to say than one page holds: copies of its column `which`
+## ahead of the rest.
+func _tall(model: Dictionary, title: String, which: int) -> Dictionary:
+	var out: Dictionary = model.duplicate(true)
+	out["title"] = title
+	var sections: Array = out["sections"]
+	var column: Dictionary = sections.filter(
+		func(s: Dictionary) -> bool: return s[Job.KIND] == Job.S_COLUMN)[which]
+	for index in TALL_COLUMNS:
+		var copy: Dictionary = column.duplicate(true)
+		copy[Job.ID] = "%s%d" % [title, index]
+		sections.push_front(copy)
+	return out
 
 
 func _rival() -> void:

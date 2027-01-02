@@ -336,17 +336,31 @@ static func _bare_rung(rung_id: String) -> String:
 	return rung_id.split(RUNG_ID_SEPARATOR)[-1]
 
 ## The rung a tile improvement is being raised to, `""` where none is: queued, above what stands, and no repair
-## of a store that is falling in.
-static func raising_rung(improvement: Dictionary) -> String:
+## of it. A queued row that names no destination is raised to the rung after the one it stands at in `catalog`.
+static func raising_rung(improvement: Dictionary, catalog: Array) -> String:
 	if not bool(improvement.get("is_queued", false)) or HudWorkVocab.falls_in(improvement) \
-			or HudWorkVocab.is_falling(improvement):
+			or HudWorkVocab.is_falling(improvement) \
+			or SourceForecast.build_is_repair(improvement, SourceForecast.BARE_SOURCE_PREFIX):
 		return ""
 	var destination := _bare_rung(String(improvement.get(BUILD_DESTINATION_KEY, "")))
-	return "" if destination == _bare_rung(String(improvement.get("current_rung", ""))) else destination
+	var current := _bare_rung(String(improvement.get("current_rung", "")))
+	if destination == "":
+		return _rung_after(catalog, String(improvement.get("branch", "")), current)
+	return "" if destination == current else destination
+
+## The bare key of the rung of `branch` that follows `current` in `catalog`, `""` where it has none.
+static func _rung_after(catalog: Array, branch: String, current: String) -> String:
+	var found := false
+	for entry: Dictionary in HudDepositVocab.branch_ladder(HudTileVocab.tile_ladder(catalog), branch):
+		var rung := _bare_rung(HudDepositVocab.catalog_rung_key(entry))
+		if found:
+			return rung
+		found = rung == current
+	return ""
 
 ## The rung whose picture a tile improvement wears: the one being raised (drawn dimmed), else the one standing.
-static func pictured_rung(improvement: Dictionary) -> String:
-	var raising := raising_rung(improvement)
+static func pictured_rung(improvement: Dictionary, catalog: Array) -> String:
+	var raising := raising_rung(improvement, catalog)
 	return raising if raising != "" else _bare_rung(String(improvement.get("current_rung", "")))
 
 static func is_granary(improvement: Dictionary) -> bool:

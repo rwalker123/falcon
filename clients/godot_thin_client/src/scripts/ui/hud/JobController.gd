@@ -568,7 +568,8 @@ func _gather_tile(facts: Dictionary, land: Dictionary) -> Dictionary:
 		else:
 			_sent = {}
 	return {
-		"facts": facts, "track": track, "rows": JobModelStore.ladder_rows(track, _rung.max_builders_by_rung()),
+		"facts": facts, "ladder": ladder, "track": track,
+		"rows": JobModelStore.ladder_rows(track, _rung.max_builders_by_rung()),
 		"goods": goods, "pending": _store_pending, "names": _item_names, "ground": land.get("heading", ""),
 		"painting": HudPaintingVocab.for_store() if bool(facts["standing"]) and not monument \
 			and HudStorageVocab.is_granary(facts["improvement"]) else land.get("painting", {}),

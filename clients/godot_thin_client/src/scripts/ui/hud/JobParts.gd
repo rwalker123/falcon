@@ -638,7 +638,7 @@ static func _store(parts: Array, model: Dictionary, gathered: Dictionary) -> voi
 				"grey": false, "tooltip": ""})
 		return
 	var improvement: Dictionary = facts.get("improvement", {})
-	var rung := HudStorageVocab.pictured_rung(improvement)
+	var rung := HudStorageVocab.pictured_rung(improvement, gathered.get("ladder", []))
 	var rungs: Array = HudObjectVocab.RUNG_IDS.get(branch, [""])
 	var holds := _column(model, "holds")
 	# A store still going up holds nothing, and its picture is already the one being built.
@@ -646,7 +646,7 @@ static func _store(parts: Array, model: Dictionary, gathered: Dictionary) -> voi
 		parts.append({PART: YIELD, "id": YIELD,
 			"art": HudObjectVocab.rung(branch, rung if rungs.has(rung) else String(rungs[0])),
 			"figure": String(holds.get("figure", "")), "side": String(holds.get("side", "")), "grey": false,
-			"faded": HudStorageVocab.raising_rung(improvement) != "", "tooltip": String(holds.get("tooltip", ""))})
+			"faded": HudStorageVocab.raising_rung(improvement, gathered.get("ladder", [])) != "", "tooltip": String(holds.get("tooltip", ""))})
 	var kept := _kept(model.get("quiet", []))
 	if not kept.is_empty():
 		parts.append(kept)

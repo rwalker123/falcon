@@ -12,7 +12,7 @@ const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 
-const EXPECTED_CHECKPOINTS := 70
+const EXPECTED_CHECKPOINTS := 72
 ## The longest name a band is given.
 const LONG_BAND := "Shepherd's Fold"
 const CANVASES: Array[Vector2i] = [Vector2i(1280, 800), Vector2i(1920, 1080), Vector2i(3840, 1050)]
@@ -437,6 +437,18 @@ func _what_stands() -> void:
 		keepers.get("words") == "2 keeping, 1 building" and _detail().get("name") == "Granary"
 		and bool(_detail().get("dim", false)))
 	await h._save("buildings_raising_panel")
+	# As the server sends it: queued, part built and no destination named.
+	await _stand([_pit({"is_queued": true, "build_destination_rung": "", "build_fraction": 0.875,
+		"builders_staffed": 4})], 0, false, Fx.SACRED_BELIEF + 1.0, true)
+	item = _thing(food).item if _thing(food) != null else {}
+	h._assert_hud("a pit raised with no destination named goes by the ladder's next rung (%s)" % [
+			[item.get("name"), item.get("art"), item.get("dim"), _painting()]],
+		item.get("name") == "Granary" and item.get("art") == granary_art and bool(item.get("dim", false))
+		and _painting() != granary_painting)
+	await _press_thing(food)
+	said = str(h._hud._jobs.model())
+	h._assert_hud("…and its job says so, with its share built", h._hud._jobs.model().get("title") == "Granary"
+		and said.contains("87%"))
 
 
 func _painting() -> String:

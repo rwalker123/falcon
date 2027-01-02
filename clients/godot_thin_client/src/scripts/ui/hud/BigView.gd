@@ -160,8 +160,16 @@ func place(rect: Rect2, fit: Dictionary, room_height: float) -> void:
 
 
 func show_job(model: Dictionary) -> void:
+	var was := _thing_key()
 	_model = model
+	# Another thing's cuts say nothing of this one: none of it is drawn until it has been cut.
+	_fresh = _fresh or _thing_key() != was
 	_layout()
+
+
+## What the view is of: its held subject where it has one, and its title.
+func _thing_key() -> Array:
+	return [_subject_key(), _model.get("title", "")]
 
 
 func model() -> Dictionary:
