@@ -3983,6 +3983,8 @@ static func forward_screen_layout(layout: ScreenLayoutController, map: Node, doc
     if map != null and map.has_method("set_clear_rect"):
         map.call("set_clear_rect", layout.rect(ScreenLayout.CLEAR), layout.covered_rects(),
             layout.rect(ScreenLayout.FRAME))
+    if dock != null and dock.has_method("set_aside"):
+        dock.call("set_aside", layout.map_view_open())
     if dock != null and dock.has_method("set_layout"):
         dock.call("set_layout", layout.rect(ScreenLayout.EVENTS), layout.is_small(),
             layout.card_over_events() or layout.big_open() or layout.map_view_open(), layout.lead())

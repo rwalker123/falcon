@@ -7066,6 +7066,8 @@ func open_map_view() -> void:
 	# Not while a command is being aimed: the order is chosen on the map itself.
 	if map_view_open() or grid_width <= 0 or grid_height <= 0 or _annotations.is_targeting_active():
 		return
+	if _hud_layer != null and _hud_layer.has_method("blocks_map_view") and _hud_layer.blocks_map_view():
+		return
 	_cancel_glide()
 	_end_mouse_pan(mouse_pan_button)
 	_minimap.read()

@@ -2532,8 +2532,15 @@ func screen_layout_rect(key: String) -> Rect2:
 func set_events_extent(height: float, glass: bool) -> void:
     _layout.set_events(height, glass)
 
+## A sheet holds a half-made order over the whole screen: the map view waits for it.
+func blocks_map_view() -> bool:
+    return is_supply_sheet_open() or is_leader_sheet_open()
+
 ## The map view parks the stage screen showing and gives it back, unless a map pick has it aside.
+## The Telling and a unit's card step aside too; what is being written or read aloud goes on.
 func _on_map_view_changed(open: bool) -> void:
+    _telling.visible = not open
+    _order_of_battle.map_view_controller().set_aside(open)
     if open:
         _stage_parked_for_map = _stage.showing_id() != "" and not _stage.is_suspended()
         if _stage_parked_for_map:

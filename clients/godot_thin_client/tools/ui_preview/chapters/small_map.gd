@@ -2,10 +2,16 @@ extends RefCounted
 ## THE SMALL MAP AND THE MAP VIEW on the HUD (issue #1239): the corner stays put as land is found, and
 ## the view takes the screen but for the turn orb and gives it back.
 
-const EXPECTED_CHECKPOINTS := 24
+const EXPECTED_CHECKPOINTS := 37
 
 const InspectorScene := preload("res://src/ui/InspectorLayer.tscn")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
+const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
+const EventBar := preload("res://tools/ui_preview/event_bar.gd")
+const LeaderFx := preload("res://tools/ui_preview/fixtures_leadership.gd")
+const PartyForms := preload("res://tools/ui_preview/chapters/party_forms.gd")
+const TradeCh := preload("res://tools/ui_preview/chapters/trade.gd")
+const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
 const STOPPED_BUTTONS: Array[MouseButton] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_WHEEL_DOWN]
 
 const GRID := Vector2i(56, 36)
@@ -18,6 +24,9 @@ const SMALL_SCALE := 1.5
 const SMALLEST_TEXT := 18
 const LAND_IDS: Array[int] = [0, 1, 4, 6, 7]
 const PIXEL := 1.0
+const LEADER_ID := 7
+## The menu is `Main`'s overlay, which this harness has none of.
+const PAUSE := "the pause menu"
 
 var h
 var _view: Node2D = null
@@ -113,6 +122,7 @@ func run(harness) -> void:
 	await _gives_way()
 	await _aiming()
 	await _small_layout_overlay(layout)
+	await _nothing_stays_drawn()
 	await _developer_picker()
 
 	layout.layout_changed.disconnect(forward)
@@ -223,6 +233,199 @@ func _small_layout_overlay(layout: ScreenLayoutController) -> void:
 	_view.overlay_choice().pick(OverlayChannels.NO_OVERLAY_KEY)
 	layout.set_panel_open(false)
 	await _scale(ClientSettings.UI_SCALE_DEFAULT)
+
+
+## **EVERY SURFACE THAT CAN BE UP WHEN `M` IS PRESSED**: it steps aside and comes back, or `M` is
+## refused. Nothing but the view and the turn orb is drawn.
+func _nothing_stays_drawn() -> void:
+	h._canvas_size = CANVASES[0]
+	h._hud.stage().reset()
+	h._hud.release_selection()
+	var band_panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
+	h.add_child(band_panel)
+	await h.get_tree().process_frame
+	h._hud.set_band_city_panel(band_panel)
+	var bar: EventDockPanel = await EventBar.mount(h)
+	var push := func() -> void:
+		h.MAIN_SCRIPT.forward_screen_layout(h._hud.screen_layout(), _view, bar)
+	h._hud.screen_layout_changed.connect(push)
+	var parties := PartyForms.new()
+	parties.h = h
+	parties._trade = TradeCh.new()
+	parties._trade.h = h
+	await h._settle()
+
+	# What the clean view draws of itself.
+	await _press_m()
+	var clean := _drawn_outside_view()
+	_view.close_map_view()
+	await h._settle()
+
+	var hud: HudLayer = h._hud
+	var stage: StageController = hud.stage()
+	var jobs: Variant = hud._jobs
+	var telling: TellingPanel = hud._telling
+	var army: ArmyMapController = hud._order_of_battle.map_view_controller()
+
+	await _steps_aside("a work screen (knowledge)", clean, hud.open_knowledge_panel, stage.reset)
+	var ask := func() -> void:
+		var forks: Array = DocksLegend.new()._pending_forks_fixture()
+		hud.update_pending_forks(forks)
+		if not hud.is_stage_open():
+			hud._turnorb._open_fork_panel(forks[0]["forks"][0])
+	var answer := func() -> void:
+		hud.update_pending_forks([])
+		stage.reset()
+	await _steps_aside("a question waiting on an answer", clean, ask, answer)
+	for mission: String in ["scout", "trade", "split"]:
+		await _steps_aside("the %s form" % mission, clean, parties._open.bind(mission), parties._close)
+	var open_job := func() -> void:
+		hud.release_selection()
+		h._job_patch(BaseFx.food_tile_fixture())
+	var close_job := func() -> void:
+		jobs.close()
+		hud.release_selection()
+	await _steps_aside("a job and its build panel", clean, open_job, close_job)
+	await _steps_aside("the event list", clean, bar.set_expanded.bind(true), bar.set_expanded.bind(false))
+	var pick_unit := func() -> void:
+		hud.update_army(ArmyFx.tribe_ten())
+		army.show(int((ArmyFx.tribe_ten()[1] as Dictionary)["id"]))
+	var drop_unit := func() -> void:
+		army.close()
+		hud.update_army([])
+	await _steps_aside("a unit's card on the map", clean, pick_unit, drop_unit)
+
+	telling.reset()
+	var tell := func() -> void:
+		telling.ingest_events([{"tick": TellingPanel.OPENING_TICK, "kind": TellingPanel.KIND_NARRATIVE_BEAT,
+			"label": "The first fires are lit along the water, and the old ones begin to name the stars."}], 0)
+	await _steps_aside("the Telling", clean, tell, telling.reset)
+	await _telling_goes_on(telling, tell)
+
+	var roster := [parties._band(), parties._trade._neighbour_band()]
+	var supply := func() -> void:
+		hud._supply.refresh(roster, 1)
+		hud._supply.open_sheet(roster[0], SupplyController.MODE_SUPPLY, "provisions")
+	await _is_refused("the supply sheet", supply, hud.close_supply_sheet)
+	var lead := func() -> void:
+		hud.update_leaders([LeaderFx.leader(LEADER_ID, "Orrin", 0.0, 0, 0, "")])
+		hud._leaders.open_details(LEADER_ID)
+	var unlead := func() -> void:
+		hud.close_leader_sheet()
+		hud.update_leaders([])
+	await _is_refused("the leader sheet", lead, unlead)
+	await _is_refused(PAUSE, _view.set_modal_menu_open.bind(true), _view.set_modal_menu_open.bind(false))
+
+	h._hud.screen_layout_changed.disconnect(push)
+	EventBar.release(h, bar)
+	h._hud.set_band_city_panel(null)
+	band_panel.queue_free()
+	h._hud.update_treaties({"treaties": [], "standing_links": []})
+	h._hud.release_selection()
+	h._canvas_size = CANVASES[1]
+	await h._settle()
+
+
+## The harness stops the clock, so the pause before the first stroke is ended by hand.
+func _telling_goes_on(telling: TellingPanel, tell: Callable) -> void:
+	tell.call()
+	telling.debug_timeout()
+	await _press_m()
+	h._assert_hud("…and it is still being written under the view (state %d, ticking %s)"
+			% [telling.debug_state(), telling.is_processing()], _view.map_view_open()
+		and telling.debug_state() == TellingPanel.State.WRITING and telling.is_processing())
+	_view.close_map_view()
+	telling.reset()
+	await h._settle()
+
+
+func _steps_aside(what: String, clean: Dictionary, open: Callable, shut: Callable) -> void:
+	await open.call()
+	await h._settle()
+	await h._settle()
+	var before := _drawn_outside_view()
+	await _press_m()
+	var over: Array[String] = []
+	var now := _drawn_outside_view()
+	for id: int in now:
+		if not clean.has(id):
+			over.append(now[id])
+	var opened: bool = _view.map_view_open()
+	await h._save("map_over_%s" % what.validate_filename().replace(" ", "_"))
+	_view.close_map_view()
+	await h._settle()
+	await h._settle()
+	var after := _drawn_outside_view()
+	var lost: Array[String] = []
+	for id: int in before:
+		if not after.has(id) and is_instance_id_valid(id):
+			lost.append(before[id])
+	var stood := before.keys().any(func(id: int) -> bool: return not clean.has(id))
+	h._assert_hud("%s steps aside and comes back (stood %s, view %s, over %s, not back %s)" % [what, stood, opened,
+			over.slice(0, 3), lost.slice(0, 3)], stood and opened and over.is_empty() and lost.is_empty())
+	await shut.call()
+	await h._settle()
+
+
+func _is_refused(what: String, open: Callable, shut: Callable) -> void:
+	var clean := _drawn_outside_view()
+	await open.call()
+	await h._settle()
+	var stood := _drawn_outside_view().keys().any(func(id: int) -> bool: return not clean.has(id))
+	await _press_m()
+	h._assert_hud("with %s up (drawn %s), `M` is refused" % [what, stood],
+		(stood or what == PAUSE) and not _view.map_view_open())
+	_view.close_map_view()
+	await shut.call()
+	await h._settle()
+
+
+func _press_m() -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_M
+		event.physical_keycode = KEY_M
+		event.pressed = pressed
+		h.get_viewport().push_input(event)
+		await h.get_tree().process_frame
+	await h._settle()
+	await h._settle()
+
+
+## Everything on screen that paints, outside the view, its panel and the turn orb, by instance id.
+func _drawn_outside_view() -> Dictionary:
+	var out := {}
+	var mine: Array[Node] = [_view, _view._minimap.panel, h._hud.turn_orb]
+	var window: Rect2 = h.get_viewport().get_visible_rect()
+	for node: Node in h.find_children("*", "", true, false):
+		if mine.any(func(root: Node) -> bool: return root == node or root.is_ancestor_of(node)):
+			continue
+		if node is Window:
+			if (node as Window).visible:
+				out[node.get_instance_id()] = String(node.get_path())
+			continue
+		var item := node as CanvasItem
+		if item == null or not item.is_visible_in_tree() or _alpha(item) <= 0.0:
+			continue
+		if item is Control:
+			var box := (item as Control).get_global_rect()
+			if not box.has_area() or not box.intersects(window):
+				continue
+		var paints := (node is Label or node is Button) and (String(node.get("text")) != "" or (node is Button and node.icon != null))
+		paints = paints or (node is TextureRect and node.texture != null) or node is Panel or node is PanelContainer
+		paints = paints or (node.get_script() != null and node.has_method("_draw"))
+		if paints:
+			out[node.get_instance_id()] = "%s %s" % [String(node.get_path()).right(70), node.get("text") if node.get("text") != null else ""]
+	return out
+
+
+func _alpha(item: CanvasItem) -> float:
+	var alpha := item.self_modulate.a
+	var at: Node = item
+	while at is CanvasItem:
+		alpha *= (at as CanvasItem).modulate.a
+		at = at.get_parent()
+	return alpha
 
 
 func _open_view() -> void:

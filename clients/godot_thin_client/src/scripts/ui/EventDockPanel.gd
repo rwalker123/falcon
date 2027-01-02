@@ -138,6 +138,8 @@ var _log_window_turns: int = LOG_WINDOW_TURNS
 ## until a layout arrives, when the block works it out from its own viewport.
 var _layout_rect := Rect2()
 var _under_card := false
+## Stepped aside for the map view, the open log with it.
+var _aside := false
 var _small := false
 ## How far in from the rect's left edge the words start.
 var _lead := ScreenLayout.text_inset(false)
@@ -755,12 +757,18 @@ func set_layout(rect: Rect2, small: bool, under_card: bool = false, beside: floa
 ## The collapsed rows give way to a detail card that stands over them; the open log does not.
 func _apply_root_visible() -> void:
 	if _root != null:
-		_root.visible = not _suppressed and not (_under_card and not _expanded)
+		_root.visible = not _suppressed and not _aside and not (_under_card and not _expanded)
 
 ## The depth the collapsed block takes from the top of the room: 0 while hidden. The open log floats
 ## over the map, so opening it moves nothing.
 func drawn_height() -> float:
 	return 0.0 if _suppressed else _block_height()
+
+func set_aside(aside: bool) -> void:
+	if aside == _aside:
+		return
+	_aside = aside
+	_apply_root_visible()
 
 ## Hide/show the events — the `R` hotkey.
 func set_suppressed(suppressed: bool) -> void:

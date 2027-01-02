@@ -82,6 +82,8 @@ func _room() -> Rect2:
 func _draw() -> void:
 	var room := _room()
 	if not room.has_area():
+		# No room (the map view is up): the form is still hidden or moved.
+		_place()
 		return
 	var state := _bandpanel.form_state()
 	var model: Dictionary
