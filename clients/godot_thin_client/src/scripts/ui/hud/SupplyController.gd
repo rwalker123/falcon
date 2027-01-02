@@ -454,6 +454,12 @@ func _ask_row(band: Dictionary) -> Dictionary:
 	var asks := _uncovered_asks(band, HudStoresVocab.live_asks(band, _turn))
 	if asks.is_empty():
 		return {}
+	# An ask nobody can cover now is not one to press: it is listed apart, and the row speaks of the others.
+	var able := asks.filter(func(a): return SupplyPlan.has_giver(band, String((a as Dictionary).get("good", "")), _bands))
+	var nobody := asks.filter(func(a): return not able.has(a)).map(func(a): return _nobody_entry(band, a as Dictionary))
+	var nobody_only := able.is_empty()
+	if not nobody_only:
+		asks = able
 	var first: Dictionary = asks[0]
 	var good := String(first.get("good", ""))
 	var label := HudStoresVocab.many_label(good, _names, _count_names)
@@ -496,7 +502,21 @@ func _ask_row(band: Dictionary) -> Dictionary:
 	# An ask for a good that lasts a long while yet waits in one line with the others like it.
 	var later := not hungry and not out_of and running and int(ceilf(runout)) > HudStoresVocab.LATER_ASK_TURNS
 	return _row(HudStoresVocab.KIND_ASK, _severity(first), title, detail,
-		{"goods": _goods(asks.slice(1)), "actions": actions, HudStoresVocab.ORB_LATER_KEY: later}, id)
+		{"goods": _goods(asks.slice(1)), "actions": actions, HudStoresVocab.ORB_LATER_KEY: later,
+			HudStoresVocab.ORB_WARD_KEY: TribeRoster.is_ward(band), HudStoresVocab.ORB_NOBODY_KEY: nobody,
+			HudStoresVocab.ORB_NOBODY_ONLY_KEY: nobody_only}, id)
+
+## One ask nobody can cover: the ward, the good and the count it is short.
+func _nobody_entry(band: Dictionary, ask: Dictionary) -> Dictionary:
+	var good := String(ask.get("good", ""))
+	var short := HudStoresVocab.still_short(HudStoresVocab.row_of(HudStoresVocab.with_orders(band), good))
+	var count := short if short > 0 else int(ask.get("want", 0))
+	var id := int(band.get("band_id", -1))
+	return {"band_id": id, "entity": int(band.get("entity", -1)), "name": HudFormat.band_name(band),
+		"ward": TribeRoster.is_ward(band), "good": good,
+		"words": "%d %s" % [count, HudStoresVocab.count_label(good, count, _names, _count_names)],
+		"not_now": _action(HudStoresVocab.ORB_NOT_NOW_BUTTON, "ghost", HudStoresVocab.ORB_NOT_NOW_TIP,
+			ACTION_NOT_NOW, {"band_id": id, "goods": [good]})}
 
 ## The closest leaderless band in reach of `asker` that can give the ask: `{id, name, give}` or `{}`.
 func give_source(asker: Dictionary, ask: Dictionary) -> Dictionary:

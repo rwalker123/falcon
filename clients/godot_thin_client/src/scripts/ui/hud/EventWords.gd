@@ -105,7 +105,11 @@ static func _detail_words(detail: String, kind: String) -> String:
 	var tokens := detail.split(" ", false)
 	# The status-scoped hidden keys, if this line carries one of their `status=` tokens.
 	var status_hidden: Dictionary = {}
+	if tokens.has(HudEventVocab.DETAIL_RETURNED_STATUS):
+		return _brought_home(tokens)
 	for token in tokens:
+		if HudEventVocab.DETAIL_SILENT_STATUSES.has(token):
+			return ""
 		if HudEventVocab.DETAIL_KEY_HIDDEN_BY_STATUS.has(token):
 			status_hidden = HudEventVocab.DETAIL_KEY_HIDDEN_BY_STATUS[token]
 			break
@@ -168,6 +172,15 @@ static func _is_prose_detail(detail: String) -> bool:
 			return false
 		words += 1
 	return words > 1
+
+## What a party home again brought with it, or `""` where it brought nothing.
+static func _brought_home(tokens: PackedStringArray) -> String:
+	for token in tokens:
+		if token.begins_with(HudEventVocab.DETAIL_RETURNED_KEY + "="):
+			var amount := token.get_slice("=", 1)
+			if amount.to_float() > 0.0:
+				return HudEventVocab.DETAIL_RETURNED_FORMAT % _trimmed_number(amount)
+	return ""
 
 ## One `key=value` as prose. A numeric value keeps its key (`Warriors 3`); an enumerated one is the
 ## whole phrase (`Settle site`), because the key restates what the value already says.

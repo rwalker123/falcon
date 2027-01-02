@@ -64,6 +64,7 @@ const SHORT_WORDS := {
 	HudLeaderVocab.ORB_DIED_KIND: "Leader died",
 	PROPOSALS_KIND: "Proposals",
 	LATER_KIND: "Goods later",
+	NOBODY_KIND: "Goods short",
 	HudAttentionVocab.ATTENTION_KIND_PLACE_LOST: "Place lost",
 }
 const SHORT_WAITING := "A card waits"
@@ -107,8 +108,15 @@ const HANDS_FREE_IN_FORMAT := "%s hands free, %s"
 const ONE_HAND_FREE_IN_FORMAT := "1 hand free, %s"
 ## The one line the asks for goods far off fold into.
 const LATER_KIND := "later_asks"
-const LATER_FORMAT := "%d bands will want goods later"
-const ONE_LATER := "1 band will want goods later"
+const LATER_FORMAT := "%d %s will want goods later"
+const ONE_LATER := "1 %s will want goods later"
+## The one line the asks nobody can cover fold into, and its list.
+const NOBODY_KIND := "nobody_asks"
+const NOBODY_FORMAT := "%d %s are short of goods nobody can spare"
+const ONE_NOBODY := "1 %s is short of goods nobody can spare"
+const NOBODY_ENTRY_KIND := "nobody_entry"
+const NOBODY_ENTRY_FORMAT := "%s · %s"
+const STORES := "Stores"
 ## The sim's phrases that name a hex, said without it.
 const THE_PATCH := "the patch"
 const A_PATCH := "a patch"

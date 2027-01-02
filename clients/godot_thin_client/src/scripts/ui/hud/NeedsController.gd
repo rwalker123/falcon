@@ -32,6 +32,7 @@ var panel: NeedPanel = null
 var _orb: TurnOrb = null
 var _layout: ScreenLayoutController = null
 var _bandpanel: BandPanelController = null
+var _jobs: JobController = null
 var _labor: HudBandLaborState = null
 var _promised: Callable = Callable()
 var _clear: Callable = Callable()
@@ -56,11 +57,12 @@ var _view_page := 0
 var _detail_page := 0
 
 
-## `parts` is `{host, orb, layout, bandpanel, labor, promised, clear, make_way, flush}`.
+## `parts` is `{host, orb, layout, bandpanel, jobs, labor, promised, clear, make_way, flush}`.
 func setup(parts: Dictionary) -> void:
 	_orb = parts["orb"]
 	_layout = parts["layout"]
 	_bandpanel = parts["bandpanel"]
+	_jobs = parts["jobs"]
 	_labor = parts["labor"]
 	_promised = parts["promised"]
 	_clear = parts["clear"]
@@ -419,6 +421,10 @@ func open_need(need: Need) -> void:
 	close_view()
 	close_panel()
 	_make_way.call()
+	if need.kind == V.NOBODY_ENTRY_KIND:
+		_bandpanel.jump_to_band_entity(need.owner)
+		_bandpanel.show_stores_tab()
+		return
 	if need.group == V.Group.ANSWERED:
 		change_requested.emit(need.kind, need.subject)
 		# Putting the question down again comes back to the list it was opened from.
@@ -429,12 +435,23 @@ func open_need(need: Need) -> void:
 		else "%s:%s" % [SourceForecast.LABOR_KIND_HUNT, need.herd_id] if need.herd_id != "" \
 			else "%s:%d,%d" % [SourceForecast.LABOR_KIND_FORAGE, need.at.x, need.at.y]
 		_bandpanel.show_work_tab(need.owner, BandPanelController.WANT_PLACE + tail)
+		_jobs.show_hands()
 	elif need.locates():
-		focus_requested.emit(need.at.x, need.at.y, need.kind, need.subject)
+		_go_as_owner(need)
 	else:
 		panel_requested.emit(need.kind, need.subject)
 	# Seen once what it opens is up.
 	turn.looked(need)
+
+
+## To the need's hex, with the band it belongs to as the subject whoever was selected before.
+func _go_as_owner(need: Need) -> void:
+	var owned := not _labor.player_band_by_entity(need.owner).is_empty()
+	if owned:
+		_bandpanel.jump_to_band_entity(need.owner)
+	focus_requested.emit(need.at.x, need.at.y, need.kind, need.subject)
+	if owned and int(_labor.panel_band().get("entity", -1)) != need.owner:
+		_bandpanel.render_band(_labor.player_band_by_entity(need.owner))
 
 
 func _on_band(entity: int) -> void:

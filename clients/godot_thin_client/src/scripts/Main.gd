@@ -2066,6 +2066,8 @@ static func cargo_manifest(cargo: Array) -> Dictionary:
 ##    onto the fixed-point grid alone still reconstructs ABOVE the pile roughly 40% of the time,
 ##    because `parse_f32` and the `×10^6` that follows it each round to nearest.
 ##
+## A figure that survives the 32-bit parse and the ×10^6 exactly (a whole number as typed) needs no backing off.
+##
 ## Answers `0.0` for anything that does not survive as a positive amount, which the caller drops:
 ## a `food 0.000000` token is a command failure with a reason, not an empty shipment.
 static func cargo_wire_amount(amount: float) -> float:
@@ -2073,6 +2075,10 @@ static func cargo_wire_amount(amount: float) -> float:
         return 0.0
     var scale := pow(10.0, SIM_SCALAR_DECIMALS)
     var floored := floorf(amount * scale) / scale
+    # A figure both floats hold exactly reaches the store as typed: `2` is sent as 2.
+    var parsed := PackedFloat32Array([floored])[0]
+    if parsed == floored and PackedFloat32Array([parsed * scale])[0] == floored * scale:
+        return floored
     var backoff := floored * WIRE_FLOAT_EPSILON * WIRE_FLOAT_BACKOFF_STEPS
     return maxf(floorf((floored - backoff) * scale) / scale, 0.0)
 

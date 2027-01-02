@@ -6,7 +6,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk, appended last so no existing frame moves.
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 98
+const EXPECTED_CHECKPOINTS := 102
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
@@ -377,6 +377,7 @@ func _wild_worked() -> void:
 	await _shot("job_gather_wild_one")
 	await _press(_row(Job.S_CARRY, species[1])["action"])
 	h._assert_hud("two of three reads so (%s)" % _quiet(), _quiet().contains("2 of 3 plants"))
+	await _hands_stepper()
 
 
 func _wild_new() -> void:
@@ -507,6 +508,35 @@ func _off_site_leader() -> void:
 		and _sent().contains(" claim "))
 
 
+## A job opened to send hands carries the count stepper in its small panel, where the player sets it.
+func _hands_stepper() -> void:
+	var jobs: JobController = h._hud._jobs
+	h._assert_hud("the small panel has no `At most` of its own", _most_part().is_empty())
+	jobs.show_hands()
+	await h._settle()
+	var most := _most_part()
+	var drawn: Node = h._hud._landpanel.view.find_child("Part_%s" % JobParts.MOST, true, false)
+	await h._save("job_gather_send_hands")
+	h._assert_hud("…opened to send hands it has `At most` with its stepper in sight (%s)" % most.get("value", "none"),
+		String(most.get("label", "")) == Job.FRONT_AT_MOST and drawn != null and (drawn as Control).is_visible_in_tree())
+	_lines.clear()
+	if not (most.get("next", {}) as Dictionary).is_empty():
+		jobs.on_action(most["next"])
+	await h._settle()
+	h._assert_hud("…and a step of it orders that many hands (%s)" % str(_lines),
+		_lines.size() == 1 and _lines[0].begins_with("assign_labor "))
+	jobs._hands_asked = false
+	jobs.redraw()
+	await h._settle()
+
+
+func _most_part() -> Dictionary:
+	for part: Dictionary in _model().get("parts", []):
+		if String(part["id"]) == JobParts.MOST:
+			return part
+	return {}
+
+
 func _led_and_bands() -> void:
 	var tile := _wild()
 	var orders := [{"kind": "food", "target": 10, "priority": "normal", "chief_owned": true, "draw": 1.0,
@@ -518,6 +548,12 @@ func _led_and_bands() -> void:
 	h._assert_hud("run by a leader the columns are facts (%s)" % str(_verbs()),
 		_verbs().is_empty() and _runs() == "Rowan" and (_col("hands")["stepper"] as Dictionary).is_empty()
 		and (_col("stand")["choices"] as Array).is_empty() and (_col("priority")["choices"] as Array).is_empty())
+	h._hud._jobs.show_hands()
+	await h._settle()
+	h._assert_hud("…and a leader's job has no `At most` to send hands with", _most_part().is_empty())
+	h._hud._jobs._hands_asked = false
+	h._hud._jobs.redraw()
+	await h._settle()
 	await _shot("job_gather_led")
 
 	var other := _band(Vector2i(66, 13), tile, false, {"band": {"entity": OTHER_ENTITY, "name": "Bram",

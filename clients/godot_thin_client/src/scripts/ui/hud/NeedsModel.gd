@@ -13,7 +13,11 @@ static func build(needs: Array[Need]) -> Array[Need]:
 	var proposals: Array[Need] = []
 	var low: Array[Need] = []
 	var later: Array[Need] = []
+	var nobody: Array = []
 	for need in needs:
+		nobody.append_array(need.supply.get(HudStoresVocab.ORB_NOBODY_KEY, []))
+		if bool(need.supply.get(HudStoresVocab.ORB_NOBODY_ONLY_KEY, false)):
+			continue
 		if need.group == V.Group.ANSWERED:
 			out.append(need)
 		elif need.kind == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS:
@@ -39,6 +43,8 @@ static func build(needs: Array[Need]) -> Array[Need]:
 	# Last of what can wait.
 	if not later.is_empty():
 		out.append(_later(later))
+	if not nobody.is_empty():
+		out.append(_nobody(nobody))
 	return _ordered(out)
 
 
@@ -61,7 +67,38 @@ static func _later(rows: Array[Need]) -> Need:
 	need.kind = V.LATER_KIND
 	need.key = V.KEY_FORMAT % [V.LATER_KIND, ""]
 	need.folded.assign(rows)
-	need.title = V.ONE_LATER if rows.size() == 1 else V.LATER_FORMAT % rows.size()
+	var wards := rows.all(func(row: Need) -> bool: return bool(row.supply.get(HudStoresVocab.ORB_WARD_KEY, false)))
+	var noun := _noun(wards, rows.size())
+	need.title = V.ONE_LATER % noun if rows.size() == 1 else V.LATER_FORMAT % [rows.size(), noun]
+	return need
+
+
+static func _noun(wards: bool, count: int) -> String:
+	if count == 1:
+		return V.WARD if wards else V.BAND
+	return V.WARDS if wards else V.BANDS
+
+
+## **The asks nobody can cover**, ward, good and count, each with its ward's Stores and `Not now`.
+static func _nobody(entries: Array) -> Need:
+	var need := Need.new()
+	need.kind = V.NOBODY_KIND
+	need.key = V.KEY_FORMAT % [V.NOBODY_KIND, ""]
+	var bands := {}
+	var wards := true
+	for entry: Dictionary in entries:
+		bands[entry["band_id"]] = true
+		wards = wards and bool(entry["ward"])
+		need.marks.append(V.KEY_FORMAT % [V.NOBODY_KIND, "%d:%s" % [entry["band_id"], entry["good"]]])
+		var one := Need.new()
+		one.kind = V.NOBODY_ENTRY_KIND
+		one.title = V.NOBODY_ENTRY_FORMAT % [entry["name"], entry["words"]]
+		one.owner = int(entry["entity"])
+		one.open_word = V.STORES
+		one.supply = {"actions": [entry["not_now"]]}
+		need.folded.append(one)
+	var noun := _noun(wards, bands.size())
+	need.title = V.ONE_NOBODY % noun if bands.size() == 1 else V.NOBODY_FORMAT % [bands.size(), noun]
 	return need
 
 

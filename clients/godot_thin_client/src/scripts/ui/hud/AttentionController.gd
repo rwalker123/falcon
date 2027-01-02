@@ -1274,6 +1274,8 @@ func _under_kept_rung_attention(player_bands: Array) -> Array:
     for c: Dictionary in candidates:
         var at := Vector2i(int(c["x"]), int(c["y"]))
         var keeper := _keeper_of(at, player_bands)
+        var led := _leader_runs(keeper, func(row: Dictionary) -> bool:
+            return int(row.get("target_x", -1)) == at.x and int(row.get("target_y", -1)) == at.y)
         var name := DetailFormat.improvement_done_noun(String(c["rung"]))
         var why := _hands_short_words(c["patch"])
         if not keeper.is_empty():
@@ -1281,6 +1283,8 @@ func _under_kept_rung_attention(player_bands: Array) -> Array:
             if where != "":
                 name = HudWorkListVocab.PLACE_AT % [name, where]
             why = HudWorkListVocab.PLACE_AT % [why, HudFormat.band_name(keeper)]
+        if led:
+            why = _said_run(why, keeper)
         var turns := _neglect_turns(c["patch"])
         var label := HudAttentionVocab.PATCH_SHORT_FORMAT % name if turns < 0 \
             else HudAttentionVocab.PATCH_LOST_NOW_FORMAT % name if turns == 0 \
@@ -1292,13 +1296,40 @@ func _under_kept_rung_attention(player_bands: Array) -> Array:
             "label": label,
             "detail": why,
             "x": at.x, "y": at.y,
-            HudAttentionVocab.ATTENTION_ACTION_TEXT: HudAttentionVocab.SEND_HANDS if not keeper.is_empty() \
-                else HudAttentionVocab.TO_THE_PATCH,
+            HudAttentionVocab.ATTENTION_ACTION_TEXT: HudAttentionVocab.SEND_HANDS \
+                if not keeper.is_empty() and not led else HudAttentionVocab.TO_THE_PATCH,
         }
         if not keeper.is_empty():
             item["owner"] = int(keeper.get("entity", -1))
         items.append(item)
     return items
+
+## Whether the band's leader or elders run the row `matches` names, so its hands are not the player's.
+static func _leader_runs(band: Dictionary, matches: Callable) -> bool:
+    if band.is_empty() or not HudOrdersVocab.has_leader(band):
+        return false
+    for row_variant in HudBandLaborState.labor_assignments_of(band):
+        var row: Dictionary = row_variant
+        if bool(matches.call(row)) and HudOrdersVocab.row_is_chiefs(row):
+            return true
+    return false
+
+## `why`, then who runs it: `1 hand short · The elders run it`.
+static func _said_run(why: String, band: Dictionary) -> String:
+    return HudAttentionVocab.RUN_BY_FORMAT % [why, HudOrdersVocab.who_verb(band, HudAttentionVocab.RUNS)]
+
+## The link of a place whose hands a leader sends: where it goes, and nothing promised.
+static func _to_the(place: WorkReads.Place) -> String:
+    match place.labor_kind:
+        SourceForecast.LABOR_KIND_HUNT:
+            return HudAttentionVocab.TO_THE_HERD
+        SourceForecast.LABOR_KIND_FORAGE:
+            return HudAttentionVocab.TO_THE_PATCH
+        HudConst.LABOR_KIND_ROADWORK:
+            return HudAttentionVocab.TO_THE_ROAD
+        HudConst.LABOR_KIND_EXTRACT:
+            return HudAttentionVocab.TO_THE_MATERIAL % place.material
+    return HudAttentionVocab.TO_THE_BUILDING
 
 ## The band with hands on a hex, `{}` for none.
 static func _keeper_of(at: Vector2i, player_bands: Array) -> Dictionary:
@@ -1372,19 +1403,23 @@ func _lost_place_attention(player_bands: Array, told: Array) -> Array:
             var turns := place.warning_of(WorkReads.Warn.LOST).turns
             var name := WorkModel.place_name(place, options)
             var why := WorkModel.lost_cause(place, options)
+            var said := band.name if why == "" else HudWorkListVocab.PLACE_AT % [why, band.name]
+            if place.chief:
+                said = _said_run(said, _band_labor.player_band_by_entity(band.entity))
             items.append({
                 "kind": HudAttentionVocab.ATTENTION_KIND_PLACE_LOST,
                 "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
                 "label": HudAttentionVocab.PATCH_LOST_NOW_FORMAT % name if turns <= 0 \
                     else HudAttentionVocab.PATCH_LOST_ONE_FORMAT % name if turns == 1 \
                     else HudAttentionVocab.PATCH_LOST_FORMAT % [name, turns],
-                "detail": band.name if why == "" else HudWorkListVocab.PLACE_AT % [why, band.name],
+                "detail": said,
                 "owner": band.entity,
                 "x": place.x, "y": place.y,
                 HudAttentionVocab.ATTENTION_ABOUT: place.work_key(),
                 HudAttentionVocab.ATTENTION_PLACE_TAIL: "%s:%s" % [place.labor_kind, place.herd_id] \
                     if place.herd_id != "" else "%s:%d,%d" % [place.labor_kind, place.x, place.y],
-                HudAttentionVocab.ATTENTION_ACTION_TEXT: HudAttentionVocab.SEND_HANDS,
+                HudAttentionVocab.ATTENTION_ACTION_TEXT: _to_the(place) if place.chief \
+                    else HudAttentionVocab.SEND_HANDS,
             })
     return items
 
@@ -1489,6 +1524,8 @@ func _under_kept_herd_attention(band: Dictionary) -> Array:
             continue
         var name := _herd_label_for_id(herd_id)
         var turns := _neglect_turns(herd)
+        var led := _leader_runs(band, func(row: Dictionary) -> bool:
+            return String(row.get("fauna_id", "")) == herd_id)
         items.append({
             "kind": HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_HERD,
             HudAttentionVocab.ATTENTION_HERD_ID: herd_id,
@@ -1498,11 +1535,12 @@ func _under_kept_herd_attention(band: Dictionary) -> Array:
                 else HudAttentionVocab.HERD_LEAVING_FORMAT % name if turns == 0 \
                 else HudAttentionVocab.HERD_LEAVES_ONE_FORMAT % name if turns == 1 \
                 else HudAttentionVocab.HERD_LEAVES_FORMAT % [name, turns],
-            "detail": _hands_short_words(herd),
+            "detail": _said_run(_hands_short_words(herd), band) if led else _hands_short_words(herd),
             # The HERD's live tile — herds migrate, and the drawer that explains the alert (its
             # husbandry rung row) opens on the animals, not on the keeper band.
             "x": int(herd.get("x", -1)), "y": int(herd.get("y", -1)),
-            HudAttentionVocab.ATTENTION_ACTION_TEXT: HudAttentionVocab.SEND_HANDS,
+            HudAttentionVocab.ATTENTION_ACTION_TEXT: HudAttentionVocab.TO_THE_HERD if led \
+                else HudAttentionVocab.SEND_HANDS,
         })
     return items
 

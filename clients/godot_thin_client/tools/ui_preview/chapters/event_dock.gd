@@ -1405,14 +1405,10 @@ func run(harness) -> void:
 	h._assert_hud("the refusal's prose detail is shown as ONE sentence, not as middot-joined words — got \"%s\""
 			% EventWords.detail_phrase(FOUNDING_REFUSAL_DETAIL),
 		EventWords.detail_phrase(FOUNDING_REFUSAL_DETAIL) == FOUNDING_REFUSAL_SHOWN)
-	# …and the token walk is UNTOUCHED by that branch, which is the half a prose-only claim cannot
-	# make: a detail that IS the machine contract must still be rendered from it. Every token of a
-	# split's detail is numeric — `status=split` aside — so none of them has to be last, and the walk
-	# has to reach ALL of them.
+	# A split's line says what happened; its tokens are ids and figures, so nothing stands under it.
 	var founded_phrase := EventWords.detail_phrase(FOUNDING_DETAIL)
-	h._assert_hud("a split's token detail is still rendered as prose — got \"%s\"" % founded_phrase,
-		not founded_phrase.contains("=") and founded_phrase.contains(
-			HudEventVocab.DETAIL_PHRASE_SEPARATOR))
+	h._assert_hud("a split's line has no ids or figures under it — got \"%s\"" % founded_phrase,
+		founded_phrase == "")
 
 	# ---- A SHORT BAND SHEDS A CREW — the rung, and the way to what it cut -----------------------
 	# **THE DEFECT THIS BLOCK EXISTS FOR IS AN ABSENCE.** `status=trimmed` and `status=pruned` ride

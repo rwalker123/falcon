@@ -212,7 +212,7 @@ func run(harness) -> void:
 	h._assert_hud("Fill <good> is disabled with nobody to give, and says why (`%s`)" % lone_fill.tooltip_text,
 		lone_fill.disabled and lone_fill.tooltip_text.begins_with("No band in reach has"))
 	h._assert_hud("Fill every need is disabled with nobody to give, and says why",
-		lone_all.disabled and lone_all.tooltip_text == HudStoresVocab.FILL_ALL_NO_GIVER)
+		lone_all.disabled and lone_all.tooltip_text == HudStoresVocab.FILL_ALL_NO_GIVER % "band")
 	await h._save("supply_sheet_nobody_to_give")
 	h._hud._supply.close_supply_sheet()
 
@@ -274,7 +274,7 @@ func _sheet_plural_cases() -> void:
 	var fill: Button = _find_all_meta(sheet, "supply_fill_good")[0]
 	h._assert_hud("sheet: the Fill button reads the plural (`%s`)" % fill.text, fill.text == "Fill sleds")
 	h._assert_hud("sheet: the no-giver tooltip reads the plural (`%s`)" % fill.tooltip_text,
-		fill.tooltip_text == HudStoresVocab.FILL_NO_GIVER_FORMAT % "sleds")
+		fill.tooltip_text == HudStoresVocab.FILL_NO_GIVER_FORMAT % ["band", "sleds"])
 	sheet.open(TARNSIDE, SupplyController.MODE_SUPPLY, "hide", [sled_band])
 	await h._settle()
 	var hide_fill: Button = _find_all_meta(sheet, "supply_fill_good")[0]
@@ -1393,6 +1393,9 @@ func _before_bench_cases() -> void:
 	h._assert_hud("ask: a council's ask names the band and the count (got `%s`)" % council_ask.get("label", ""),
 		String(council_ask.get("label", "")) == "Ashwick is short of 3 spears")
 	council_roster[0]["open_asks"].append({"good": "hide", "want": 2, "urgency": 1, "runout": -1.0, "snoozed_until": -1})
+	# Only a good somebody can spare is counted on the ask's row.
+	(council_roster[1]["store_rows"] as Array).append(
+		_good("hide", "material", 9.0, 0.0, 0.0, 9.0, -1.0, 0.0, 0, 0.0, 0, 6, 2, [9, 9, 9]))
 	h._assert_hud("ask: …and several goods say how many more (got `%s`)" % _ask_row_of(council_roster).get("detail", ""),
 		String(_ask_row_of(council_roster).get("detail", "")).ends_with(HudStoresVocab.ORB_ASK_MORE_ONE))
 

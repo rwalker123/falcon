@@ -857,6 +857,11 @@ const DETAIL_KEY_HIDDEN := {
 	# The tribe lines' `tribe=` is a machine handle and `leader=` the person the label already names.
 	"tribe": true,
 	"leader": true,
+	# Ids of a herd, a city, a camp and a band's parent: join keys, never words.
+	"herd": true,
+	"city": true,
+	"camp": true,
+	"parent": true,
 }
 
 ## **KEYS HIDDEN ONLY ON LINES CARRYING ONE `status=` TOKEN** — the rung-decay pair
@@ -873,6 +878,22 @@ const DETAIL_KEY_HIDDEN_BY_STATUS := {
 	# A pen reaching a size tier (`status=tier action=extend_pen tier=ranch herd=... radius=2`): the tier
 	# and the ring count read as the line's detail, and the three machine tokens stay out of it.
 	"status=tier": {"status": true, "action": true, "herd": true},
+}
+
+## A party home again: the label says only that it is back, so the line under it says what it brought.
+const DETAIL_RETURNED_STATUS := "status=returned"
+const DETAIL_RETURNED_KEY := "materials"
+const DETAIL_RETURNED_FORMAT := "brought home %s goods"
+
+## **LINES WHOSE LABEL IS THE WHOLE STORY**: the sim's own sentence says it, and the tokens beside it are its
+## figures, ids and machine states. No detail is drawn for a line carrying one of these; the dock still reads them.
+const DETAIL_SILENT_STATUSES := {
+	"status=under_herded": true, "status=outrunning": true, "status=bench_short": true,
+	"status=wearing": true, "status=store_lost": true, "status=starving": true, "status=escaped": true,
+	"status=left_behind": true, "status=split": true, "status=finished": true,
+	"status=applied": true, "status=queued": true, "status=declared": true, "status=committing": true,
+	"status=committed": true, "status=complete": true, "status=extending": true, "status=extended": true,
+	"status=cancelled": true,
 }
 
 ## **WHOLE `key=value` FRAGMENTS THE LABEL ALREADY SAYS, hidden by exact match** (issue #702). Not

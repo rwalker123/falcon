@@ -12,6 +12,9 @@ const Parts := preload("res://src/scripts/ui/hud/NeedParts.gd")
 const Model := preload("res://src/scripts/ui/hud/NeedsModel.gd")
 
 const LINE_META := &"need_line"
+## Marks a detail block that is a heading, and one that is an offer's row.
+const HEADING_META := &"need_heading"
+const OFFER_META := &"need_offer"
 const LIST_SHARE := 0.32
 const COLUMN_GAP := 40.0
 const TOP := 74.0
@@ -252,7 +255,8 @@ func _blocks(need: Need, width: float) -> Array[Control]:
 		return out
 	if not need.folded.is_empty():
 		for later: Need in need.folded:
-			out.append(_wrapped("Later", later.title + " · " + later.detail, width))
+			var said := later.title if later.detail == "" else later.title + " · " + later.detail
+			out.append(_wrapped("Later", said, width))
 			var acts := _block(OFFER_HEIGHT, width)
 			acts.name = "Acts"
 			var flow := Parts.links(later, sink)
@@ -296,6 +300,7 @@ func _member_row(member: Dictionary, width: float) -> Control:
 func _single_head(offer: Need.Offer, need: Need, width: float) -> Array[Control]:
 	var head := _block(LIKE_HEIGHT, width)
 	head.name = "Like"
+	head.set_meta(HEADING_META, true)
 	var title := LookStyle.heading(offer.title)
 	title.add_theme_font_size_override("font_size", LookStyle.NAME_SIZE)
 	title.position.y = LINE_PAD
@@ -329,6 +334,7 @@ func _wrapped(node_name: String, words: String, width: float) -> Control:
 func _like_head(alike: Array, width: float) -> Control:
 	var block := _block(LIKE_HEIGHT, width)
 	block.name = "Like"
+	block.set_meta(HEADING_META, true)
 	var first: Need.Offer = alike[0]
 	var words := FormParts.line(LookStyle.PICK_GAP)
 	var title := LookStyle.heading(first.title)
@@ -354,6 +360,7 @@ func _like_head(alike: Array, width: float) -> Control:
 func _offer_row(offer: Need.Offer, width: float) -> Control:
 	var block := _block(OFFER_HEIGHT, width)
 	block.name = "Offer"
+	block.set_meta(OFFER_META, true)
 	var named := offer.band_name if offer.band_name != "" else offer.title
 	var who := Parts.band_link(offer, named + "," if offer.where != "" else named, sink)
 	who.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -407,13 +414,26 @@ func _offer_row(offer: Need.Offer, width: float) -> Control:
 	return block
 
 
+## A heading's height with what stands under it down to its first offer, so no page ends on a heading.
+static func _with_its_first_row(blocks: Array[Control], from: int) -> float:
+	var tall := blocks[from].custom_minimum_size.y
+	if not blocks[from].has_meta(HEADING_META):
+		return tall
+	for index in range(from + 1, blocks.size()):
+		tall += blocks[index].custom_minimum_size.y
+		if blocks[index].has_meta(OFFER_META):
+			break
+	return tall
+
+
 static func _paged(blocks: Array[Control], room: float) -> Array:
 	var out: Array = []
 	var here: Array = []
 	var used := 0.0
-	for block: Control in blocks:
+	for index in blocks.size():
+		var block := blocks[index]
 		var tall := block.custom_minimum_size.y
-		if used + tall > room and not here.is_empty():
+		if used + _with_its_first_row(blocks, index) > room and not here.is_empty():
 			out.append(here)
 			here = []
 			used = 0.0

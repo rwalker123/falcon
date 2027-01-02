@@ -220,7 +220,7 @@ func _places_and_counts() -> void:
 	await h._settle()
 	var shown := needs.needs()
 	h._assert_hud("two far asks are one line, last (%s)" % str(shown.map(func(n: Need) -> String: return n.title)),
-		shown.size() == 2 and shown.back().title == V.LATER_FORMAT % 2)
+		shown.size() == 2 and shown.back().title == V.LATER_FORMAT % [2, V.BANDS])
 	Probe.choose(h._hud, "want goods later")
 	await h._settle()
 	var pressed: Array = []

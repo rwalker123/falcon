@@ -54,6 +54,7 @@ var _declaring := ""
 var _goal_held: Dictionary = {}
 ## `Run by` (true for the leader) and an order's priority, pressed and not yet answered.
 var _run_by_held := HeldPress.new()
+var _hands_asked := false
 var _priority_held := HeldPress.new()
 ## A store's goals pressed and not yet in a snapshot (`{good: value}`), the improvement row they were
 ## pressed on, and the order its full goods list opened in.
@@ -334,6 +335,14 @@ func facts() -> Dictionary:
 	return _gathered.get("facts", {})
 
 
+## The open job was asked for to send hands: its small panel carries the count stepper, where the player sets it.
+func show_hands() -> void:
+	if _subject == "":
+		return
+	_hands_asked = true
+	redraw()
+
+
 func open(subject: String) -> void:
 	# The same job opened for itself leaves the buildings panel that was showing it.
 	if subject != _subject or _hosted != _hosting_next:
@@ -378,6 +387,7 @@ func _take(subject: String) -> void:
 	_declaring = ""
 	_goal_held = {}
 	_run_by_held.forget()
+	_hands_asked = false
 	_priority_held.forget()
 	_all_places = false
 	_store_pending = {}
@@ -829,7 +839,7 @@ func _kind_painting(band: Dictionary, kind: String, most: Dictionary) -> Diction
 func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 	_model = JobNotes.say(_model)
 	var type := _job_type()
-	JobParts.apply(_model, _gathered, type, land, _compose.run_by_leader(_subject))
+	JobParts.apply(_model, _gathered, type, land, _compose.run_by_leader(_subject), _hands_asked)
 	if type != JobParts.TYPE_KIND:
 		RungStops.shape(_model, _gathered, type, _wild.catalog(), _stop, _crop, _subject)
 	var run_by := JobParts.run_by_of(_model)

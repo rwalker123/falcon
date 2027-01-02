@@ -78,6 +78,14 @@ const A_LITTLE_SHORT := "a little short of hands"
 const SHORT_OF_TOOLS := "short of tools"
 const SEND_HANDS := "Send hands"
 const TO_THE_PATCH := "To the patch"
+const TO_THE_HERD := "To the herd"
+const TO_THE_ROAD := "To the road"
+const TO_THE_BUILDING := "To the building"
+## A working, by its material: `To the stone`.
+const TO_THE_MATERIAL := "To the %s"
+## Why, then who runs the place: its hands are not the player's to send.
+const RUN_BY_FORMAT := "%s · %s it"
+const RUNS := "runs"
 const ATTENTION_KIND_PLACE_LOST := "place_lost"
 ## The place in its owner's list, as the list's own link names it.
 const ATTENTION_PLACE_TAIL := "place_tail"

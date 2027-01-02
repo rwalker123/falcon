@@ -11,6 +11,8 @@ extends Control
 signal move_requested(moves: Array)
 signal closed
 
+const NeedsWords := preload("res://src/scripts/ui/hud/hud_needs_vocab.gd")
+
 var _subject_id := -1
 var _mode := SupplyPlan.MODE_SUPPLY
 var _good := ""
@@ -129,6 +131,15 @@ func _focus_kind(subject: Dictionary) -> String:
 		if String((store as Dictionary)["key"]) == _store_focus and String((store as Dictionary)["kind"]) != "":
 			return String((store as Dictionary)["kind"]).to_lower()
 	return HudStoresVocab.STORE_HEAD_FALLBACK
+
+## What the other camps are called: wards where every one of them is.
+func _noun(many: bool) -> String:
+	var others := _others()
+	var wards := not others.is_empty() and others.all(func(b: Dictionary) -> bool: return TribeRoster.is_ward(b))
+	if wards:
+		return NeedsWords.WARDS if many else NeedsWords.WARD
+	return NeedsWords.BANDS if many else NeedsWords.BAND
+
 
 func _others() -> Array:
 	return _bands.filter(func(b): return int((b as Dictionary).get("band_id", -1)) != _subject_id)
@@ -351,13 +362,15 @@ func _right_column(subject: Dictionary) -> Control:
 	for store in stores:
 		list.add_child(_store_row(subject, store as Dictionary))
 	if in_reach.is_empty() and stores.is_empty():
-		list.add_child(_label(HudStoresVocab.NO_GIVERS if _mode == SupplyPlan.MODE_SUPPLY else HudStoresVocab.NO_TAKERS,
+		list.add_child(_label((HudStoresVocab.NO_GIVERS if _mode == SupplyPlan.MODE_SUPPLY
+			else HudStoresVocab.NO_TAKERS) % _noun(true),
 			HudStoresVocab.BODY_FONT_SIZE, HudStyle.INK_DIM, true))
 	for entry in in_reach:
 		list.add_child(_giver_row(subject, entry as Dictionary))
 	if out_of_reach > 0:
-		list.add_child(_label(HudStoresVocab.OUT_OF_REACH_ONE if out_of_reach == 1
-			else HudStoresVocab.OUT_OF_REACH_MANY % out_of_reach, HudStoresVocab.SMALL_FONT_SIZE, HudStyle.INK_FAINT))
+		list.add_child(_label(HudStoresVocab.OUT_OF_REACH_ONE % _noun(false) if out_of_reach == 1
+			else HudStoresVocab.OUT_OF_REACH_MANY % [out_of_reach, _noun(true)], HudStoresVocab.SMALL_FONT_SIZE,
+			HudStyle.INK_FAINT))
 	return column
 
 ## `store_held` >= 0: nothing is wanted, so the bar fills toward what the focused store holds.
@@ -498,13 +511,17 @@ func _footer(subject: Dictionary, left: Array) -> Control:
 	fill_one.focus_mode = Control.FOCUS_NONE
 	var supplying := _mode == SupplyPlan.MODE_SUPPLY
 	var fill_one_empty := _good != "" and _plan(subject, _good).is_empty()
+	var reason := ""
 	fill_one.disabled = _good == "" or fill_one_empty
 	if fill_one_empty:
 		var good_words := HudStoresVocab.many_label(_good, _names, _count_names)
 		if supplying and HudStoresVocab.wanted_of(HudStoresVocab.row_of(subject, _good)) <= 0:
 			fill_one.tooltip_text = HudStoresVocab.FILL_NOT_NEEDED_FORMAT % [HudFormat.band_name(subject), good_words]
+			reason = fill_one.tooltip_text
 		else:
 			fill_one.tooltip_text = (HudStoresVocab.FILL_NO_GIVER_FORMAT if supplying else HudStoresVocab.FILL_NO_TAKER_FORMAT) \
+				% [_noun(false), good_words]
+			reason = (HudStoresVocab.NOBODY_TO_SPARE_FORMAT if supplying else HudStoresVocab.NOBODY_NEEDS_FORMAT) \
 				% good_words
 	HudStyle.apply_button(fill_one, "ghost")
 	fill_one.set_meta("supply_fill_good", true)
@@ -514,6 +531,7 @@ func _footer(subject: Dictionary, left: Array) -> Control:
 		var take_plan := SupplyPlan.take_all(subject, _store_focus, _good, _amounts)
 		fill_one.disabled = take_plan.is_empty()
 		fill_one.tooltip_text = HudStoresVocab.TAKE_ALL_FULL_TIP if take_plan.is_empty() else ""
+		reason = fill_one.tooltip_text
 	fill_one.pressed.connect(func() -> void:
 		_amounts[_good] = SupplyPlan.take_all(subject, _store_focus, _good, _amounts) if take_all else _plan(subject, _good)
 		_rebuild())
@@ -535,7 +553,8 @@ func _footer(subject: Dictionary, left: Array) -> Control:
 				break
 	fill_all.disabled = left.is_empty() or fill_all_empty
 	if fill_all_empty:
-		fill_all.tooltip_text = HudStoresVocab.FILL_ALL_NO_GIVER if supplying else HudStoresVocab.FILL_ALL_NO_TAKER
+		fill_all.tooltip_text = (HudStoresVocab.FILL_ALL_NO_GIVER if supplying else HudStoresVocab.FILL_ALL_NO_TAKER) \
+			% _noun(false)
 	HudStyle.apply_button(fill_all, "ghost")
 	fill_all.set_meta("supply_fill_all", true)
 	fill_all.pressed.connect(func() -> void:
@@ -564,8 +583,22 @@ func _footer(subject: Dictionary, left: Array) -> Control:
 	HudStyle.apply_button(move, "primary")
 	move.set_meta("supply_move", true)
 	move.pressed.connect(_on_move)
+	# A dim button has its one reason beside it; one reason speaks for the row.
+	if reason == "" and move.disabled:
+		reason = HudStoresVocab.NOTHING_PICKED
+	if reason != "":
+		spacer.add_child(_reason_label(reason))
 	row.add_child(move)
 	return row
+
+## The footer's reason, across the room between the fill buttons and `Move`.
+func _reason_label(reason: String) -> Label:
+	var said := _label(reason, LookStyle.NOTE_SIZE, HudStyle.INK_DIM, true)
+	said.name = "Reason"
+	said.set_anchors_preset(Control.PRESET_FULL_RECT)
+	said.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	said.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return said
 
 func _plan(subject: Dictionary, good_id: String) -> Dictionary:
 	return SupplyPlan.fill_supply(subject, good_id, _others(), _amounts) if _mode == SupplyPlan.MODE_SUPPLY \

@@ -19,6 +19,7 @@ const TYPE_KIND := "kind"
 const PART := "part"
 ## A part carrying this is never dropped for room.
 const HELD := "held"
+const MOST := "most"
 const CREW := "crew"
 const YIELD := "yield"
 const SPIN := "spin"
@@ -39,9 +40,10 @@ const RUNG_PASTORAL := "pastoral"
 const DROP_ORDER: Array[String] = [NEXT, RUNG, J.RUN_BY_ID, WORDS, YIELD]
 
 
-## `draft` is true where a new job has been set to be started by the band's leader.
+## `draft` is true where a new job has been set to be started by the band's leader; `hands` where the job was
+## opened to send hands.
 static func apply(model: Dictionary, gathered: Dictionary, type: String, land: Dictionary,
-		draft: bool) -> void:
+		draft: bool, hands: bool = false) -> void:
 	var facts: Dictionary = gathered.get("facts", {})
 	var band: Dictionary = facts.get("band", {})
 	var verbs: Array = (model.get("verbs", []) as Array).duplicate(true)
@@ -97,6 +99,8 @@ static func apply(model: Dictionary, gathered: Dictionary, type: String, land: D
 			if String(parts[index]["id"]) == CREW:
 				parts[index] = (parts[index] as Dictionary).merged({"tooltip": HudFormat.join_tooltip_lines(
 					[why, String(parts[index].get("tooltip", ""))])}, true)
+	if hands and (run_by.is_empty() or not bool(run_by.get("led", false))):
+		_add_most(parts, model)
 	model["parts"] = parts
 	var heading := _quiet(model.get("quiet", []))
 	if type == TYPE_HERD:
@@ -110,6 +114,31 @@ static func apply(model: Dictionary, gathered: Dictionary, type: String, land: D
 		heading.erase(entry)
 		heading.insert(0, entry)
 	model["panel_quiet"] = heading
+
+
+## The big view's `At most` beside the people, on the small panel. Nothing where the job has no stepper.
+static func _add_most(parts: Array, model: Dictionary) -> void:
+	var most := {}
+	for section: Dictionary in model.get("sections", []):
+		if String(section[J.KIND]) == J.S_CREW:
+			most = section.get("stepper", {})
+	var at := 0
+	for index in parts.size():
+		if String(parts[index]["id"]) == CREW:
+			at = index + 1
+	if most.is_empty():
+		return
+	var action: Dictionary = most["action"]
+	var value := int(most["value"])
+	parts.insert(at, {PART: SPIN, "id": MOST, HELD: true, "label": J.FRONT_AT_MOST,
+		"value": str(value) if value > 0 else J.ANY_MAX,
+		"prev": action.merged({"direction": -1}, true) if bool(most["can_lower"]) else {},
+		"next": action.merged({"direction": 1}, true) if bool(most["can_raise"]) else {},
+		"glyphs": [LookStyle.LOWER_GLYPH, LookStyle.RAISE_GLYPH], "widest": [J.ANY_MAX, J.FIGURE_WIDEST],
+		"count": {"action": action, "key": "panel_max", "value": value, "least": action.get("floor", -INF),
+			"most": action.get("upper", INF),
+			"format": func(shown: float) -> String: return str(int(shown)) if shown > 0.0 else J.ANY_MAX},
+		"tooltip": ""})
 
 
 ## `From` stands directly before the button, and the heading no longer says who goes or how far.

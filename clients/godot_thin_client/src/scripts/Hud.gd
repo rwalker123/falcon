@@ -1263,7 +1263,7 @@ func _ready() -> void:
     _eventlog.place_wanted.connect(func(x: int, y: int) -> void: alert_focus_requested.emit(x, y))
     # WHAT NEEDS THE PLAYER: beside the orb, in the bottom panel and in `Needs you`.
     _needs = NeedsController.new()
-    _needs.setup({"host": self, "orb": turn_orb, "layout": _layout, "bandpanel": _bandpanel, "labor": _band_labor,
+    _needs.setup({"host": self, "orb": turn_orb, "layout": _layout, "bandpanel": _bandpanel, "jobs": _jobs, "labor": _band_labor,
         "promised": _promised_people, "clear": _clear_for_listing, "make_way": _make_way,
         "flush": _send_held})
     _turnorb.set_needs_controller(_needs)

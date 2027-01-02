@@ -55,6 +55,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/turn_orb.gd",
 	"res://tools/ui_preview/chapters/needs_panel.gd",
 	"res://tools/ui_preview/chapters/needs_view.gd",
+	"res://tools/ui_preview/chapters/needs_fixes.gd",
 	"res://tools/ui_preview/chapters/docks_legend.gd",
 	"res://tools/ui_preview/chapters/telling.gd",
 	"res://tools/ui_preview/chapters/compose_rungs.gd",

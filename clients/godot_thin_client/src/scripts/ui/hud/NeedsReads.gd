@@ -64,9 +64,12 @@ static func _need(row: Dictionary, ctx: Context) -> Need:
 		if need.owner < 0:
 			need.owner = _owner_of(need.at, ctx.bands)
 		need.to_owner = need.owner >= 0
-	# A herd somebody keeps is a place in that band's list.
-	elif need.herd_id != "" and need.owner >= 0:
+	# A place in somebody's list, and a herd somebody keeps, open in that band's.
+	elif need.owner >= 0 and (need.herd_id != "" or need.place_tail != ""):
 		need.to_owner = true
+	# A store is saved by a band that can take from it.
+	if need.kind == HudAttentionVocab.ATTENTION_KIND_STORE_FALLING and need.owner < 0:
+		need.owner = _store_reacher(need.at, ctx.bands)
 	var block: Variant = row.get(HudAttentionVocab.ATTENTION_PROPOSAL, null)
 	if block is Dictionary:
 		need.offers.append(_offer(block as Dictionary, row, ctx))
@@ -115,6 +118,16 @@ static func _key(need: Need) -> String:
 	if not need.offers.is_empty() and need.offers[0].tribe:
 		about = V.TRIBE_KEY_FORMAT % about
 	return V.KEY_FORMAT % [need.kind, about]
+
+
+## The first band that can take from the store on a hex, -1 for none.
+static func _store_reacher(at: Vector2i, bands: Array) -> int:
+	for band_variant in bands:
+		var band: Dictionary = band_variant
+		for ref in band.get("open_stores", []):
+			if int((ref as Dictionary).get("x", NONE)) == at.x and int((ref as Dictionary).get("y", NONE)) == at.y:
+				return int(band.get("entity", NONE))
+	return NONE
 
 
 ## The band with hands on a hex, -1 for none.

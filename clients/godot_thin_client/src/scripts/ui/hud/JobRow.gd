@@ -82,7 +82,9 @@ func show_parts(parts: Array, width: float, key: Array = []) -> void:
 	for data: Dictionary in parts:
 		if String(data["id"]) == JobParts.FROM:
 			names = data.get("widest", [])
-	var asked := [key, width, names]
+	# A job opened to send hands is laid out anew for its count.
+	var counted := parts.any(func(data: Dictionary) -> bool: return String(data["id"]) == JobParts.MOST)
+	var asked := [key, width, names, counted]
 	if asked != _asked:
 		_asked = asked.duplicate(true)
 		_left_out = []
