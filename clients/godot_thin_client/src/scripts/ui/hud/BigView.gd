@@ -23,6 +23,9 @@ const PAGE_META := &"big_page"
 const CHART_META := &"job_chart"
 
 ## `ScreenLayout.big_fit` of where it stands.
+## What `_held` keeps the panel's height under.
+const HEIGHT_KEPT := "height"
+
 var _fit: Dictionary = {}
 var _model: Dictionary = {}
 var _heading: Label = null
@@ -59,6 +62,8 @@ var _repage_queued := false
 ## Page one of a source's view (`BigFront`), and how many pages it takes: 0 where the model has none, 2
 ## where its halves do not fit side by side.
 var _front: BigFront = null
+## The height and block sizes of this opening: a press changes neither.
+var _held := HeldSlots.new()
 var _front_pages := 0
 var _grid_pages := 1
 ## The foot: why the button is dim or what is wrong, and the one button.
@@ -328,7 +333,9 @@ func _repage() -> void:
 	if _model.is_empty() or _fit.is_empty():
 		return
 	var foot := _foot_height()
-	var room := _room_height - _grid_top - J.PAD_FOOT - foot
+	var standing := _held.has(HEIGHT_KEPT)
+	var ceiling: float = _held.keep(HEIGHT_KEPT, 0.0) if standing else _room_height
+	var room := ceiling - _grid_top - J.PAD_FOOT - foot
 	var front_height := 0.0
 	_front_pages = 0
 	if _model.has("front"):
@@ -337,6 +344,7 @@ func _repage() -> void:
 		_front_pages = 2 if halved else 1
 		for half: int in ([0, 1] if halved else [-1]):
 			_front.show_half(half)
+			_front.hold()
 			front_height = maxf(front_height, _front.get_combined_minimum_size().y)
 	var heights: Array[float] = []
 	for root in _order:
@@ -375,6 +383,11 @@ func _repage() -> void:
 	_page = clampi(_page, 0, maxi(pages() - 1, 0))
 	var foot_room := maxf(foot, J.PAGER_HEIGHT) if pages() > 1 else foot
 	_wanted = minf(ceilf(_grid_top + maxf(tallest, front_height) + foot_room + J.PAD_FOOT), _room_height)
+	if standing:
+		_wanted = ceiling
+	elif _model.has(V.HELD_KEY) and not bool(_model.get("awaited", false)):
+		# The opening's height, with room for the lines a press may add.
+		_wanted = _held.keep(HEIGHT_KEPT, minf(_wanted + J.HELD_SLACK, _room_height))
 	_show_page()
 	height_wanted.emit(_wanted)
 
@@ -634,6 +647,8 @@ func _set_foot() -> void:
 func _layout() -> void:
 	if _model.is_empty() or _fit.is_empty() or size.x <= 0.0:
 		return
+	# An opening with no key of its own (the people's pages) is measured as it comes.
+	_held.begin([_model.get(V.HELD_KEY, _model.hash()), _fit, _room_height])
 	var pad := float(_fit[ScreenLayout.FIT_PAD])
 	var gap := float(_fit[ScreenLayout.FIT_GAP])
 	var two: bool = _fit[ScreenLayout.FIT_TWO]
@@ -656,7 +671,7 @@ func _layout() -> void:
 		_front.add_theme_constant_override("separation", roundi(gap))
 		_front_pages = maxi(_front_pages, 1)
 		var redrawn := _front.show_front(front,
-			minf((width - gap) * 0.5, J.COLUMN_WIDTH) if two else width, two)
+			minf((width - gap) * 0.5, J.COLUMN_WIDTH) if two else width, two, _held)
 		if redrawn and (front["crew_section"] as Dictionary).has(J.RUN_BY_ID):
 			_fill_run_by(_front.left, front["crew_section"])
 		# Page one's sections are written by the same code the later pages use.
@@ -986,6 +1001,12 @@ func _fill_run_by(root: Control, data: Dictionary) -> void:
 	var stepper := row.get_child(1) as LookStyle.LookStepper
 	stepper.set_meta(ACTION_META, run_by)
 	stepper.set_value(String(run_by["value"]))
+	# Room for either name, so the arrows stay under the mouse.
+	var font := stepper.value_label.get_theme_font("font")
+	var size_px := stepper.value_label.get_theme_font_size("font_size")
+	for word: Variant in run_by.get("widest", []):
+		stepper.value_label.custom_minimum_size.x = maxf(stepper.value_label.custom_minimum_size.x,
+			ceilf(font.get_string_size(String(word), HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).x))
 	stepper.set_bounds(not (run_by["prev"] as Dictionary).is_empty(), not (run_by["next"] as Dictionary).is_empty())
 	stepper.tooltip_text = String(run_by["tooltip"])
 

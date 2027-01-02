@@ -94,9 +94,21 @@ func _draw() -> void:
 			model = SplitFormModel.build(state)
 	_drawn_room = room.size
 	_bandpanel.begin_form_rebuild()
-	view.show_model(model, room.size)
+	view.show_model(model, room.size, _tallest(state))
 	_bandpanel.end_form_rebuild()
 	_place()
+
+
+## The form's fuller choices, which it opens tall enough for: a scouting party that gives goods shows
+## their list, and a trade that proposes shows what it asks for.
+func _tallest(state: Dictionary) -> Array:
+	match _bandpanel.form_mission():
+		HudComposeVocab.COMPOSE_MISSION_SCOUT:
+			return [ScoutFormModel.build(_bandpanel.form_state_if(HudDealingsVocab.STRANGERS_GIVE, ""))]
+		HudComposeVocab.COMPOSE_MISSION_TRADE:
+			if bool(state.get("knows_any", false)) and String(state.get("propose_reason", "")) == "":
+				return [TradeFormModel.build(_bandpanel.form_state_if("", HudDealingsVocab.TRADE_MODE_PROPOSE))]
+	return []
 
 
 ## The window, the dock or the interface scale moved: drawn again where the room changed, else only moved.

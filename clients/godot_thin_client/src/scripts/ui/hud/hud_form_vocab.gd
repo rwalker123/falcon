@@ -14,6 +14,8 @@ const OF_IDLE := "go, of %d idle"
 const SEES := "sees %d hexes"
 const SEES_ONE := "sees 1 hex"
 const KIT_READY := "%d of %d ready"
+## The count a line's room is measured with.
+const WIDEST_COUNT := 999
 
 const STRANGERS_TITLE := "If they meet strangers"
 const STRANGERS_KEEP_WORD := "Keep the pack"

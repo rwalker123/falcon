@@ -90,9 +90,13 @@ static func _add_things(model: Dictionary, facts: Dictionary, page: int, room: f
 	var space := room - (head + V.THINGS_HEAD_GAP if wide else 0.0) \
 		- (LookStyle.CLOSE_HIT.x + V.CLOSE_GAP if wide else 0.0)
 	var ordered: Array = order.map(func(index: int) -> Dictionary: return items[index])
-	var pages := ThingsRow.pages(ordered, not wide, space)
+	# The panel has grown as far as it may: the pictures shrink, and only then does the row turn into pages.
+	var tall := ThingsRow.fitted_height(ordered, not wide, space)
+	var pages := ThingsRow.pages(ordered, not wide, space, tall)
 	if pages.size() > 1:
-		pages = ThingsRow.pages(ordered, not wide, space - V.THINGS_PAGER_WIDTH)
+		tall = ThingsRow.art_height(true)
+		pages = ThingsRow.pages(ordered, not wide, space - V.THINGS_PAGER_WIDTH, tall)
+	model["art_tall"] = tall
 	var shown := clampi(page, 0, maxi(pages.size() - 1, 0))
 	var on_page: Array = pages[shown] if not pages.is_empty() else []
 	model[V.LAYOUT] = V.LAYOUT_THINGS
@@ -105,6 +109,12 @@ static func _add_things(model: Dictionary, facts: Dictionary, page: int, room: f
 	model["more"] = items.size() - on_page.size()
 	model["page"] = shown
 	model["pages"] = pages.size()
+
+
+## The px of words' width the hex's row takes in one piece, its heading beside it.
+static func things_wanted_width(heading: String, quiet: Array, items: Array) -> float:
+	return things_head_width(heading, quiet) + V.THINGS_HEAD_GAP + ThingsRow.row_width(items, false) \
+		+ LookStyle.CLOSE_HIT.x + V.CLOSE_GAP
 
 
 ## The wide heading's column: its name, and the quiet line under it.

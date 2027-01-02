@@ -25,6 +25,9 @@ var _chart_root: VBoxContainer = null
 var _chart_node: JobFloorChart = null
 ## What is drawn, so an unchanged snapshot touches nothing.
 var _drawn: Array = []
+## The sizes this opening's blocks have been, which none goes back under; and the blocks drawn now.
+var _slots: HeldSlots = null
+var _blocks: Dictionary = {}
 
 
 func _init() -> void:
@@ -54,11 +57,13 @@ func _init() -> void:
 
 
 ## Draw `data` in columns of `column` px, both at once where `two`. Answers false where nothing changed.
-func show_front(data: Dictionary, column: float, two: bool) -> bool:
+func show_front(data: Dictionary, column: float, two: bool, slots: HeldSlots) -> bool:
+	_slots = slots
 	var wanted := [data.hash(), column, two]
 	if wanted == _drawn:
 		return false
 	_drawn = wanted
+	_blocks.clear()
 	var focused := _focus_at()
 	roots.clear()
 	_clear(left)
@@ -83,11 +88,38 @@ func show_front(data: Dictionary, column: float, two: bool) -> bool:
 	if not chart.is_empty():
 		roots[J.S_CHART] = _chart_root
 		_chart(chart, column)
+	if not chart.is_empty():
+		_keep("chart/head", _head)
 	if focused >= 0:
 		var buttons := find_children("*", "Button", true, false)
 		if focused < buttons.size():
 			(buttons[focused] as Control).grab_focus.call_deferred()
 	return true
+
+
+## `block` stands at least as large as it has been since the panel was opened.
+func _keep(id: String, block: Control) -> void:
+	_blocks[id] = block
+	block.custom_minimum_size = block.custom_minimum_size.max(Vector2(_slots.at(id + "/x"), _slots.at(id + "/y")))
+
+
+## Remember the size of every block, once its words have been laid out.
+func hold() -> void:
+	for id: String in _blocks:
+		var block: Control = _blocks[id]
+		if not is_instance_valid(block) or not block.visible:
+			continue
+		var taken := block.get_combined_minimum_size()
+		block.custom_minimum_size = Vector2(_slots.most(id + "/x", taken.x), _slots.most(id + "/y", taken.y))
+
+
+## The px the widest of `words` takes as a spin's word.
+static func _widest(words: Array) -> float:
+	var out := 0.0
+	for word: Variant in words:
+		out = maxf(out, ceilf(LookStyle.text_font().get_string_size(String(word), HORIZONTAL_ALIGNMENT_LEFT,
+			-1.0, LookStyle.NAME_SIZE).x))
+	return out
 
 
 ## Which of the front's buttons holds the keyboard, -1 for none.
@@ -119,6 +151,17 @@ static func _clear(box: Container) -> void:
 		child.queue_free()
 
 
+## A stepper whose value may be any of `words` without its arrows moving.
+static func _stepper(words: Array) -> LookStyle.LookStepper:
+	var stepper := LookStyle.stepper()
+	var wide := stepper.value_label.custom_minimum_size.x
+	for word: String in words:
+		wide = maxf(wide, ceilf(LookStyle.strong_font().get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+			LookStyle.NAME_SIZE).x))
+	stepper.value_label.custom_minimum_size.x = wide
+	return stepper
+
+
 func _button(mark: String, node_name: String, action: Dictionary, reason: String = "") -> Button:
 	var button := FormParts.glyph(mark, node_name, not action.is_empty(), reason)
 	button.focus_mode = Control.FOCUS_ALL
@@ -128,13 +171,18 @@ func _button(mark: String, node_name: String, action: Dictionary, reason: String
 
 
 ## `title` over `‹ word ›`.
-func _spin(title: String, word: String, tooltip: String, previous: Dictionary, next: Dictionary) -> VBoxContainer:
+func _spin(title: String, word: String, tooltip: String, previous: Dictionary, next: Dictionary,
+		words: Array = []) -> VBoxContainer:
 	var box := FormParts.stack(2.0)
 	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if title != "":
 		box.add_child(FormParts.words(title))
-	box.add_child(FormParts.spinner(_button(LookStyle.PREV_GLYPH, "Previous", previous), word, tooltip,
-		_button(LookStyle.NEXT_GLYPH, "Next", next)))
+	var row := FormParts.spinner(_button(LookStyle.PREV_GLYPH, "Previous", previous), word, tooltip,
+		_button(LookStyle.NEXT_GLYPH, "Next", next))
+	# Room for the widest word, so the arrows stay under the mouse.
+	var said := row.get_child(1) as Control
+	said.custom_minimum_size.x = _widest(words + [word])
+	box.add_child(row)
 	return box
 
 
@@ -160,7 +208,8 @@ func _choice_spin(title: String, choices: Array, fallback: String, every: bool =
 			if String(entry.get("tooltip", "")) != "":
 				blocks.append("%s\n%s" % [entry["word"], entry["tooltip"]])
 		hover = "\n\n".join(blocks)
-	var box := _spin(title, word, hover, previous, next)
+	var box := _spin(title, word, hover, previous, next,
+		choices.map(func(entry: Dictionary) -> String: return String(entry["word"])) + [fallback])
 	box.name = title
 	for button: Node in box.find_children("*", "Button", true, false):
 		button.set_meta(LookStyle.CHOICE_META, button.get_meta(BigView.ACTION_META))
@@ -180,15 +229,19 @@ func _crew(data: Dictionary) -> void:
 	var drawn := mini(int(crew["count"]), arts.size())
 	# The crew and the words beside it fit the column: wide people stand shorter.
 	var room := left.custom_minimum_size.x - J.FRONT_CREW_WORDS - J.FRONT_BESIDE
+	# Room for the most people the job draws; fewer stand at its right, against the figure.
+	var all: Array = crew.get("all", arts)
 	var wide := 0.0
-	for index in drawn:
-		wide += ObjectPicture.width_for(String(arts[index]), J.FRONT_CREW_ART, HudFormVocab.ART_MOST)
+	for index in mini(HudObjectVocab.CREW_MOST, all.size()):
+		wide += ObjectPicture.width_for(String(all[index]), J.FRONT_CREW_ART, HudFormVocab.ART_MOST)
 	var tall := J.FRONT_CREW_ART if wide <= room else floorf(J.FRONT_CREW_ART * room / wide)
 	for index in drawn:
 		var picture := FormParts.picture(String(arts[index]), tall)
 		picture.missing = index >= int(crew["lit"])
 		people.add_child(picture)
 	people.name = "People"
+	people.alignment = BoxContainer.ALIGNMENT_END
+	people.custom_minimum_size = Vector2(minf(wide, room), tall)
 	# What the crew is called stands first on hover: hands, or herders.
 	people.tooltip_text = String(data["crew_title"])
 	people.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -217,11 +270,13 @@ func _crew(data: Dictionary) -> void:
 	if String(crew.get("warn", "")) != "":
 		side.add_child(FormParts.words(String(crew["warn"]),
 			LookStyle.Tone.DANGER if bool(crew.get("danger", false)) else LookStyle.Tone.INK))
+	_keep("crew/side", side)
+	_keep("crew", root)
 	var most: Dictionary = data["most"]
 	if most.is_empty():
 		return
 	side.add_child(FormParts.words(J.FRONT_AT_MOST))
-	var stepper := LookStyle.stepper()
+	var stepper := _stepper([J.ANY_MAX, J.FIGURE_WIDEST])
 	stepper.lower_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	stepper.set_meta(BigView.ACTION_META, most["action"])
 	var value := int(most["value"])
@@ -233,6 +288,8 @@ func _crew(data: Dictionary) -> void:
 	stepper.lowered.connect(press.bind(-1))
 	stepper.raised.connect(press.bind(1))
 	side.add_child(stepper)
+	_keep("crew/side", side)
+	_keep("crew", root)
 
 
 func _good(data: Dictionary) -> void:
@@ -276,6 +333,8 @@ func _good(data: Dictionary) -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_PASS
 	root.add_child(side)
 	left.add_child(root)
+	_keep("good/side", side)
+	_keep("good", root)
 
 
 ## The goods a store holds, each a picture over its amount.
@@ -301,6 +360,7 @@ func _held(data: Dictionary) -> void:
 		cell.add_child(count)
 		flow.add_child(cell)
 	left.add_child(flow)
+	_keep("held", flow)
 
 
 func _kit(data: Dictionary) -> void:
@@ -311,12 +371,21 @@ func _kit(data: Dictionary) -> void:
 		var root := FormParts.line(J.FRONT_BESIDE)
 		root.set_meta(KitRoster.KIT_PICKER_META, true)
 		roots[J.S_KIT] = root
+		# The picture's place is kept for a kit with none, so the spin stays under the mouse.
+		var place := Control.new()
+		place.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		place.custom_minimum_size = Vector2.ONE * J.FRONT_KIT_ART
 		if String(kit["lead"]) != "":
-			root.add_child(FormParts.picture(HudFormVocab.ART_ITEM_PREFIX + String(kit["lead"]), J.FRONT_KIT_ART))
+			var lead := FormParts.picture(HudFormVocab.ART_ITEM_PREFIX + String(kit["lead"]), J.FRONT_KIT_ART)
+			place.custom_minimum_size.x = maxf(J.FRONT_KIT_ART, lead.custom_minimum_size.x)
+			place.add_child(lead)
+		_keep("kit/picture", place)
+		root.add_child(place)
 		var side := FormParts.stack(2.0)
 		side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		if String(kit["name"]) != "":
-			side.add_child(_spin("", String(kit["name"]), String(kit["tooltip"]), kit["previous"], kit["next"]))
+			side.add_child(_spin("", String(kit["name"]), String(kit["tooltip"]), kit["previous"], kit["next"],
+				kit.get("widest", [])))
 		if String(kit["short"]) != "":
 			var short := FormParts.words(String(kit["short"]), LookStyle.Tone.DANGER)
 			short.name = "Short"
@@ -326,11 +395,13 @@ func _kit(data: Dictionary) -> void:
 			side.add_child(short)
 		root.add_child(side)
 		row.add_child(root)
+		_keep("kit", root)
 	if not priority.is_empty():
 		row.add_child(_choice_spin(J.PRIORITY, priority, String(data["priority_word"])))
 	elif String(data["priority_word"]) != "":
 		row.add_child(_spin(J.PRIORITY, String(data["priority_word"]), "", {}, {}))
 	left.add_child(row)
+	_keep("settings", row)
 
 
 func _chart(data: Dictionary, width: float) -> void:
@@ -345,7 +416,7 @@ func _chart(data: Dictionary, width: float) -> void:
 		var title := FormParts.words(J.LEAVE_TITLE)
 		title.size_flags_horizontal = Control.SIZE_SHRINK_END
 		leave.add_child(title)
-		var stepper := LookStyle.stepper()
+		var stepper := _stepper([J.LEAVE_PERCENT % 100])
 		stepper.size_flags_horizontal = Control.SIZE_SHRINK_END
 		stepper.raise_button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		stepper.set_meta(BigView.ACTION_META, value)

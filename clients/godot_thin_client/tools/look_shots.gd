@@ -8,6 +8,7 @@ extends Node
 const MAIN_SCENE := preload("res://src/Main.tscn")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const UiScalerScript := preload("res://src/scripts/ui_scaler.gd")
+const J := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const TAG := "look_shots"
 const FAIL_FORMAT := "%s: FAIL — %s"
 const OUT_ARG := "--out="
@@ -84,6 +85,9 @@ const STORE_JOB_ON := {STORE_JOB: "store", STORE_JOB_BIG: "store", NEW_STORE: "b
 	NEW_STORE_BIG: "bare_land"}
 const STORE_BRANCHES: Array[String] = ["goods_stores", "food_stores"]
 ## A road's job (`road:<x>,<y>:<index>`): over a road built or kept, else over any hex with one.
+## The buildings panel, on the hex with a store: what stands there, and what may be built.
+const BUILDINGS := "buildings"
+const BUILD := "build"
 const ROAD_JOB := "job_road"
 const ROAD_JOB_BIG := "job_road_big"
 const RAISED_ROAD := "raised_road"
@@ -109,7 +113,7 @@ const KINDS: Array[String] = [
 	PATCH_JOB, PATCH_JOB_BIG, NEW_PATCH, NEW_PATCH_BIG, FARM_JOB, FARM_JOB_BIG, NEW_FARM, NEW_FARM_BIG,
 	KIND_JOB, KIND_JOB_BIG, KIND_JOB_FOOD_BIG, KIND_JOB_FODDER_BIG,
 	STORE_JOB, STORE_JOB_BIG, NEW_STORE, NEW_STORE_BIG,
-	ROAD_JOB, ROAD_JOB_BIG,
+	ROAD_JOB, ROAD_JOB_BIG, BUILDINGS, BUILD,
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY, "about_army",
 ]
@@ -284,15 +288,21 @@ func _find_selections() -> Dictionary:
 	for job: String in HERD_JOB_ON:
 		if found.has(HERD_JOB_ON[job]):
 			found[job] = found[HERD_JOB_ON[job]]
+	# An order's job is on the first own band that holds that order: not every band has one.
 	for job: String in KIND_JOB_OF:
-		if found.has("own_band"):
-			found[job] = found["own_band"]
+		for band: Dictionary in snapshot.get("populations", []):
+			if HudConst.is_player_unit(band) and not HudOrdersVocab.order_of(band, KIND_JOB_OF[job]).is_empty():
+				found[job] = Vector2i(int(band.get("current_x", -1)), int(band.get("current_y", -1)))
+				break
 	for job: String in PATCH_JOB_ON:
 		if found.has(PATCH_JOB_ON[job]):
 			found[job] = found[PATCH_JOB_ON[job]]
 	for job: String in STORE_JOB_ON:
 		if found.has(STORE_JOB_ON[job]):
 			found[job] = found[STORE_JOB_ON[job]]
+	for job: String in [BUILDINGS, BUILD]:
+		if found.has("store"):
+			found[job] = found["store"]
 	for job: String in [ROAD_JOB, ROAD_JOB_BIG]:
 		if found.has(RAISED_ROAD) or found.has(ANY_ROAD):
 			found[job] = found.get(RAISED_ROAD, found.get(ANY_ROAD))
@@ -420,6 +430,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 			"own_band" if KIND_JOB_OF.has(kind) else kind)))))))
 		if kind == ROAD_JOB or kind == ROAD_JOB_BIG:
 			subject = LAND
+		elif kind == BUILDINGS or kind == BUILD:
+			subject = "store"
 		_select(tile, String(OCCUPANT_OF.get(subject, LAND)), subject)
 	await _settle()
 	_clear_the_screen()
@@ -445,6 +457,8 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 		await _open_store_job(hud, kind.ends_with("_big"))
 	elif kind == ROAD_JOB or kind == ROAD_JOB_BIG:
 		await _open_road_job(hud, kind == ROAD_JOB_BIG)
+	elif kind == BUILDINGS or kind == BUILD:
+		await _open_buildings(hud, J.SIDE_STANDING if kind == BUILDINGS else J.SIDE_BUILD)
 	elif HERD_JOB_ON.has(kind):
 		await _open_herd_job(hud, kind == HUNT_JOB_BIG or kind == NEW_HUNT_BIG or kind == PEN_JOB_BIG)
 	await _settle()
@@ -629,6 +643,14 @@ func _open_store_job(hud: HudLayer, big: bool) -> void:
 		return
 	if big:
 		jobs.open_big()
+
+
+func _open_buildings(hud: HudLayer, side: String) -> void:
+	var jobs := hud.get("_jobs") as JobController
+	jobs.open_buildings(side)
+	await _settle()
+	if not jobs.buildings.view.is_visible_in_tree():
+		_fail("no buildings panel on this hex")
 
 
 func _open_road_job(hud: HudLayer, big: bool) -> void:

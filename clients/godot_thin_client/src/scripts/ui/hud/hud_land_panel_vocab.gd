@@ -240,6 +240,8 @@ const PIPS_WORDS := "%d of %d"
 
 # ---- things: the hex's pictures ------------------------------------------------
 const LAYOUT := "layout"
+## What the panel shows and in what state, carried with its facts: see `HeldSlots`.
+const HELD_KEY := "held_key"
 const LAYOUT_THINGS := "things"
 const LAYOUT_JOB := "job"
 ## Our own band: a person for each kind of work.
@@ -274,6 +276,8 @@ const THING_ART_HEIGHT := 110.0
 const THING_ART_TOP_NARROW := 206.0
 const THING_ART_HEIGHT_NARROW := 72.0
 const THING_ART_MOST := 170.0
+## How much of a picture shows before the next of its stack covers the rest.
+const THING_STACK_STEP := 0.55
 const THING_CAPTION_ROW := 28.0
 const THING_WARN_ROW := 24.0
 const THING_CAPTION_SIZE := 20
@@ -312,8 +316,7 @@ const HERD_NOT_HUNTED := "cannot be hunted"
 const HERD_NO_BAND := "no band to send"
 const HERD_HERE := "%s here"
 const HERD_OF_FEEDS := "%s of the %s this land feeds"
-const ACT_BUILD_OPEN := "build_open"
-const ACT_BUILD_BACK := "build_back"
+const ACT_BUILDINGS := "buildings"
 const IDLE_ONE := "idle hand"
 const IDLE_MANY := "idle hands"
 const AT_WORK := "at work"
@@ -332,4 +335,16 @@ const TIP_LOOK_AFTER := "Look after the %s"
 const TIP_CHANGE := "Change this job"
 const TIP_LOOK := "Look at %s"
 const TIP_BUILD := "Build %s"
-const TIP_BUILD_ANY := "Build something here"
+const TIP_BUILD_MANY := "Build one of %d things"
+const OR_JOIN := "%s or %s"
+## More things than this and the `Build` hover counts them instead of naming them.
+const BUILD_NAMED_MOST := 4
+## The branches `BUILD_LINKS` does not name, and every branch's name in the buildings panel.
+const BUILD_LINKS_MORE := {"belief": "a monument", "camp_stores": "a drying rack"}
+const BUILD_NAMES := {"food_stores": "Food store", "goods_stores": "Goods store", "belief": "Monument",
+	"camp_stores": "Drying rack"}
+## From this many buildings of ours the row shows them as one thing.
+const BUNDLE_FROM := 3
+const BUNDLE_ID := "buildings"
+const BUILDINGS_WORD := "buildings"
+const BUILDINGS_COUNT := "%d buildings"

@@ -13,6 +13,10 @@ signal height_wanted(height: float)
 const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
 const F = preload("res://src/scripts/ui/hud/hud_form_vocab.gd")
 const FOCUS_META := &"form_focus"
+## What `_held` keeps them under.
+const KEPT_CLOSE := "close"
+const KEPT_SPLIT := "split"
+const KEPT_HEIGHT := "height"
 ## On a list's box: the block's kind.
 const LIST_META := &"form_list"
 
@@ -27,6 +31,9 @@ var _m: Dictionary = F.ROOMY
 var _form_split := false
 var _form_page := 0
 var _drawn_height := 0.0
+## This opening's measures, height and rows a list shows: a press changes none of them.
+var _held := HeldSlots.new()
+var _held_room := Vector2.ZERO
 ## Each list's page and how many it has, by the block's kind, in drawing order. Two lists page apart, each
 ## under itself; one list pages from the foot.
 var _page_of: Dictionary = {}
@@ -45,8 +52,9 @@ func _init() -> void:
 	visible = false
 
 
-## Draw `model` in `room` px (the most it may take).
-func show_model(model: Dictionary, room: Vector2) -> void:
+## Draw `model` in `room` px (the most it may take). `tallest` are the form's other choices as models, each
+## measured on opening so the form opens as tall as the tallest of them.
+func show_model(model: Dictionary, room: Vector2, tallest: Array = []) -> void:
 	var fresh := String(model["mission"]) != _mission or not visible
 	_mission = String(model["mission"])
 	_model = model
@@ -55,6 +63,13 @@ func show_model(model: Dictionary, room: Vector2) -> void:
 		_page_of.clear()
 		_form_page = 0
 	var held := "" if fresh else _focused_id()
+	if fresh or room != _held_room:
+		_held = HeldSlots.new()
+		_held_room = room
+		for other: Dictionary in tallest:
+			_model = other
+			_rebuild()
+		_model = model
 	_rebuild()
 	visible = true
 	_take_focus.call_deferred(held, fresh)
@@ -279,14 +294,16 @@ static func _mark(control: Control, id: String) -> void:
 # ---- layout ----------------------------------------------------------------------
 
 func _rebuild() -> void:
-	_m = F.ROOMY
-	_form_split = false
-	if _draw_form() > _room.y:
-		_m = F.CLOSE_FIT
-		if _draw_form() > _room.y and _has_lists():
-			_form_split = true
-			_draw_form()
-	height_wanted.emit(minf(_drawn_height, _room.y))
+	_m = F.CLOSE_FIT if _held.has(KEPT_CLOSE) else F.ROOMY
+	_form_split = _held.has(KEPT_SPLIT)
+	var tall := _draw_form()
+	if tall > _room.y and not _held.has(KEPT_CLOSE):
+		_m = _held.keep(KEPT_CLOSE, F.CLOSE_FIT)
+		tall = _draw_form()
+	if tall > _room.y and _has_lists() and not _form_split:
+		_form_split = _held.keep(KEPT_SPLIT, true)
+		tall = _draw_form()
+	height_wanted.emit(_held.most(KEPT_HEIGHT, minf(tall, _room.y)))
 
 
 func _has_lists() -> bool:
@@ -337,7 +354,8 @@ func _draw_form() -> float:
 			lists += 1 if block.has("rows") else 0
 	# On a split form the foot's pager turns the form, so each list pages under itself.
 	var apart := lists > 1 or _form_split
-	var list_rows := _rows_that_fit(drawn, _room.y - at - foot, column_width, apart)
+	var list_rows := int(_held.least("rows%d" % _form_page,
+		_rows_that_fit(drawn, _room.y - at - foot, column_width, apart)))
 	_pages_of.clear()
 	for blocks: Array in drawn:
 		for block: Dictionary in blocks:
@@ -357,7 +375,9 @@ func _draw_form() -> float:
 		column.position = Vector2(pad + index * (column_width + F.COLUMN_GAP), at)
 		column.size = Vector2(column_width, column.get_combined_minimum_size().y)
 		bottom = maxf(bottom, at + column.size.y)
-	_drawn_height = _foot(pad, width, bottom + gap)
+	# The foot stands where this opening's height puts it, however short this choice is.
+	var least: float = _held.at(KEPT_HEIGHT) - (_m["go"] as Vector2).y - float(_m["pad_foot"])
+	_drawn_height = _foot(pad, width, maxf(bottom + gap, least))
 	return _drawn_height
 
 
@@ -408,9 +428,13 @@ func _listed(block: Dictionary, per_page: int, width: float, paged_apart: bool) 
 func _pager(list: String, prefix: String) -> HBoxContainer:
 	var at := page(list)
 	var count := pages(list)
-	return FormParts.pager(_glyph(LookStyle.PREV_GLYPH, prefix + "page_previous", at > 0, "",
+	var pager := FormParts.pager(_glyph(LookStyle.PREV_GLYPH, prefix + "page_previous", at > 0, "",
 		func() -> void: _turn(list, -1)), at, count,
 		_glyph(LookStyle.NEXT_GLYPH, prefix + "page_next", at < count - 1, "", func() -> void: _turn(list, 1)))
+	var words := pager.get_child(1) as Label
+	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	words.custom_minimum_size.x = _wide(F.PAGE_OF % [F.WIDEST_COUNT, F.WIDEST_COUNT], LookStyle.SIDE_SIZE)
+	return pager
 
 
 func _form_pager() -> HBoxContainer:
@@ -597,24 +621,39 @@ func _spinner(id: String, word: String, tooltip: String, can_step: bool, on_step
 
 func _kit(block: Dictionary) -> Control:
 	var box := FormParts.line(F.BLOCK_GAP)
-	box.add_child(FormParts.picture(String(block["art"]), F.KIT_ART_HEIGHT * float(_m["art"])))
+	# The picture, the name and the lines each keep the room of their widest, so no press moves an arrow.
+	var tall := F.KIT_ART_HEIGHT * float(_m["art"])
+	var art := FormParts.picture(String(block["art"]), tall)
+	for other: String in block.get("arts", []):
+		if other != "":
+			art.custom_minimum_size.x = maxf(art.custom_minimum_size.x, ObjectPicture.width_for(other, tall, F.ART_MOST))
+	box.add_child(art)
 	var side := FormParts.stack(2.0)
 	side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var spinner := _spinner("kit", String(block["name"]), String(block["tooltip"]), int(block["count"]) > 1,
 		func(direction: int) -> void: _act("kit", direction))
 	spinner.set_meta(KitRoster.KIT_PICKER_META, true)
+	var name_label := spinner.get_node("Word") as Label
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for word: String in block.get("names", []):
+		name_label.custom_minimum_size.x = maxf(name_label.custom_minimum_size.x,
+			_wide(word, LookStyle.NAME_SIZE))
 	side.add_child(spinner)
-	if String(block["line"]) != "":
-		var line := FormParts.words(String(block["line"]))
+	for word: String in block.get("widest", []):
+		side.custom_minimum_size.x = maxf(side.custom_minimum_size.x, _wide(word, LookStyle.SIDE_SIZE))
+	for key: String in ["line", "short"]:
+		var line := FormParts.words(String(block[key]),
+			LookStyle.Tone.DANGER if key == "short" else LookStyle.Tone.QUIET)
 		line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		if key == "short" and String(block[key]) != "":
+			line.set_meta(KitRoster.KIT_HINT_META, true)
 		side.add_child(line)
-	if String(block["short"]) != "":
-		var short := FormParts.words(String(block["short"]), LookStyle.Tone.DANGER)
-		short.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		short.set_meta(KitRoster.KIT_HINT_META, true)
-		side.add_child(short)
 	box.add_child(side)
 	return box
+
+
+static func _wide(word: String, size_px: int) -> float:
+	return ceilf(LookStyle.text_font().get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).x)
 
 
 ## A spinner over the choices that may be taken; the others' reasons are on its hover.
@@ -643,6 +682,12 @@ func _pick(block: Dictionary) -> Control:
 			var index := open.find(chosen)
 			_act(op, (open[posmod(index + direction, open.size())] as Dictionary)["id"]))
 	spinner.set_meta(HudDealingsVocab.CHOICE_META, block["chosen"])
+	# Room for the longest choice, so the arrows stay under the mouse.
+	var word := spinner.get_node("Word") as Label
+	word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for option: Dictionary in block["options"]:
+		word.custom_minimum_size.x = maxf(word.custom_minimum_size.x,
+			_wide(String(option["word"]), LookStyle.NAME_SIZE))
 	box.add_child(spinner)
 	return box
 

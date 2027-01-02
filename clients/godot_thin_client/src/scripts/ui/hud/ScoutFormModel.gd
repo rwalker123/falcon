@@ -23,7 +23,12 @@ static func build(state: Dictionary) -> Dictionary:
 			"art": "" if String(kit["lead_item"]) == "" else F.ART_ITEM_PREFIX + String(kit["lead_item"]),
 			"count": int(kit["count"]), "index": int(kit["index"]),
 			"line": "" if sight <= 0 else (F.SEES_ONE if sight == 1 else F.SEES % sight),
-			"short": F.KIT_READY % [held, crew] if held < crew else "", "tooltip": kit["tooltip"]})
+			"short": F.KIT_READY % [held, crew] if held < crew else "", "tooltip": kit["tooltip"],
+			"names": kit.get("names", []),
+			"arts": (kit.get("leads", []) as Array).map(func(lead: String) -> String:
+				return "" if lead == "" else F.ART_ITEM_PREFIX + lead),
+			# The longest the lines under the name can read.
+			"widest": [F.SEES % F.WIDEST_COUNT, F.KIT_READY % [F.WIDEST_COUNT, F.WIDEST_COUNT]]})
 	blocks.append({"kind": "pick", "side": 1, "id": "strangers", "title": F.STRANGERS_TITLE, "chosen": strangers,
 		"options": [
 			_option(HudDealingsVocab.STRANGERS_KEEP, F.STRANGERS_KEEP_WORD, HudDealingsVocab.SCOUT_STRANGERS_KEEP_HINT),

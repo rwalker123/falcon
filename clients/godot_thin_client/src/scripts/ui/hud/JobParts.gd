@@ -314,6 +314,7 @@ static func _crew(figure: String, working: bool, row: Dictionary, arts: Array, l
 	var count := int(hands.get("count", 0))
 	var shown := clampi(count, 1, arts.size())
 	var out := {PART: CREW, "id": CREW, "arts": arts.slice(shown - 1, shown) if shown == 1 else arts.slice(0, shown),
+		"all": arts,
 		"count": shown, "lit": mini(count, shown), "figure": figure,
 		"side": J.AT_WORK if working else J.WILL_GO, "warn": "", "danger": false,
 		"action": JobModel.action(J.OP_BIG, {"section": J.S_CREW}), "link": false,
@@ -351,6 +352,12 @@ static func _words(label: String, figure: String, action: Dictionary, tooltip: S
 		"tooltip": tooltip}
 
 
+## What the crew brings has not been answered yet: its place is kept, with nothing said.
+static func _awaited(account: String) -> Dictionary:
+	return {PART: YIELD, "id": YIELD, "art": HudObjectVocab.goods(account), "figure": "", "side": "",
+		"grey": true, "tooltip": "", "rest": [], "awaited": true}
+
+
 ## What the crew brings a turn: the main good, the rest on hover; greyed `0` and why when nothing comes.
 static func _yield(gathered: Dictionary, type: String) -> Dictionary:
 	var facts: Dictionary = gathered["facts"]
@@ -360,12 +367,12 @@ static func _yield(gathered: Dictionary, type: String) -> Dictionary:
 	match type:
 		TYPE_PATCH:
 			if not JobModelGather._has_answer(gathered):
-				return {}
+				return _awaited(HudObjectVocab.FOOD_ACCOUNT)
 			goods = JobModelGather._goods(gathered)
 			none = JobModelGather._no_goods_words(gathered)
 		TYPE_HERD:
 			if not JobModelHunt._has_answer(gathered):
-				return {}
+				return _awaited("meat")
 			goods = JobModelHunt._goods(gathered)
 			none = JobModelHunt._no_goods_words(gathered)
 		TYPE_DEPOSIT:
@@ -373,7 +380,7 @@ static func _yield(gathered: Dictionary, type: String) -> Dictionary:
 			var take := JobModel._take_of(gathered["take"], account, facts["party_view"])
 			var value := float(take["value"])
 			if value < 0.0:
-				return {}
+				return _awaited(account)
 			goods = [[account, value]] if value > 0.0 else []
 			none = String(take["text"])
 	# `rest` is what the crew brings besides the good shown.
@@ -430,7 +437,7 @@ static func _take(floor_value: float, enabled: bool, tooltip: String) -> Diction
 		elif percent > at and percent < best_above:
 			best_above = percent
 			above = JobModel.action(J.OP_FLOOR, {"value": floor_of, "committed": true})
-	return {PART: SPIN, "id": "take", "label": J.TAKE_LABEL, "value": value, "widest": J.FLOOR_WORDS.values(),
+	return {PART: SPIN, "id": "take", "label": J.TAKE_LABEL, "value": value, "widest": J.FLOOR_WORDS.values() + [J.LEAVES % 100],
 		"prev": below if enabled else {}, "next": above if enabled else {}, "tooltip": tooltip}
 
 

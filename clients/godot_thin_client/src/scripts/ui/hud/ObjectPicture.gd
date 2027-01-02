@@ -83,6 +83,10 @@ static func width_for(art: String, height: float, most: float) -> float:
 	return minf(ceilf(height * texture.get_width() / float(texture.get_height())), most)
 
 
+func texture() -> Texture2D:
+	return _texture
+
+
 func show_art(art: String, box: Vector2) -> void:
 	key = art
 	_texture = HudObjectVocab.texture(art) if art != "" else null

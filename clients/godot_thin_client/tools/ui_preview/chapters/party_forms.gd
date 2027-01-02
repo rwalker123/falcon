@@ -6,7 +6,7 @@ extends RefCounted
 
 
 ## The checkpoints this chapter owes the walk, as a floor (`ui_preview.gd`, `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 176
+const EXPECTED_CHECKPOINTS := 179
 
 const TradeCh := preload("res://tools/ui_preview/chapters/trade.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
@@ -16,6 +16,9 @@ const LONG_NAME := "Redwaterfordcrossingfolk"
 const MANY_HANDS := 72
 const MANY_CHILDREN := 46
 const BIG_AMOUNT := 1234.0
+## Presses a form is given, and how many each control takes.
+const HOLD_PRESSES := 60
+const HOLD_SHARE := 3
 const LEAST_FONT := 18
 ## The party picked, the idle hands a later snapshot leaves, and the hex a scout is sent to.
 const PICKED_HANDS := 5
@@ -88,6 +91,7 @@ func run(harness) -> void:
 		h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, 0.0, false)
 	panel.set_dock(SIDE_BOTTOM)
 	h.MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", SIDE_BOTTOM, panel.current_reservation_size(), false)
+	await _holds()
 	await _keys()
 	await _picks()
 	await _pick_across_snapshots()
@@ -156,6 +160,61 @@ func _key(code: Key) -> void:
 func _focused() -> Control:
 	var owner: Control = h.get_viewport().gui_get_focus_owner()
 	return owner if owner != null and _forms().view.is_ancestor_of(owner) else null
+
+
+## Every press of each form, and what stood before it compared with what stands after.
+func _holds() -> void:
+	for mission: String in ["scout", "trade", "split"]:
+		await _open(mission)
+		var moved: Array = []
+		var pressed := {}
+		var count := 0
+		for turn in HOLD_PRESSES:
+			var next := _unpressed(pressed)
+			if next == null:
+				break
+			var id := String(next.get_meta(BandFormView.FOCUS_META, next.name))
+			pressed[id] = int(pressed.get(id, 0)) + 1
+			var before := _places()
+			next.pressed.emit()
+			await h._settle()
+			await h._settle()
+			count += 1
+			if not _forms().is_open():
+				break
+			var after := _places()
+			for key: String in before:
+				if after.has(key) and not (before[key] as Rect2).is_equal_approx(after[key]):
+					moved.append("%s pressing %s: %s -> %s" % [key, id, before[key], after[key]])
+			if not moved.is_empty():
+				break
+		h._assert_hud("%s: %d presses move no part and keep the panel's height %s" % [mission, count,
+			moved.slice(0, 3)], count > 0 and moved.is_empty())
+		await _close()
+
+
+## The view and every press on it, by name.
+func _places() -> Dictionary:
+	var view := _forms().view
+	var out := {"view": view.get_global_rect()}
+	for button: Node in view.find_children("*", "Button", true, false):
+		var id := String(button.get_meta(BandFormView.FOCUS_META, ""))
+		if id != "" and not button.is_queued_for_deletion() and (button as Button).is_visible_in_tree():
+			out[id] = (button as Button).get_global_rect()
+	return out
+
+
+## The next setting not yet pressed its share: none that sends, closes or turns a page.
+func _unpressed(pressed: Dictionary) -> Button:
+	for button: Node in _forms().view.find_children("*", "Button", true, false):
+		var press := button as Button
+		var id := String(press.get_meta(BandFormView.FOCUS_META, press.name))
+		if press.is_queued_for_deletion() or not press.is_visible_in_tree() or press.disabled \
+				or press.name == &"Go" or id == "to" or id.to_lower().contains("close") or id.contains("page") \
+				or int(pressed.get(id, 0)) >= HOLD_SHARE:
+			continue
+		return press
+	return null
 
 
 ## Focus starts on a setting, the arrows move it, Enter presses it.

@@ -10389,6 +10389,16 @@ func form_state() -> Dictionary:
             _form_trade_state(band, idle, state)
     return state
 
+## The state the open form would have with another choice made, for measuring it. Changes nothing.
+func form_state_if(strangers: String, trade_mode: String) -> Dictionary:
+    var was := [_strangers_order, _trade_mode]
+    _strangers_order = strangers if strangers != "" else _strangers_order
+    _trade_mode = trade_mode if trade_mode != "" else _trade_mode
+    var state := form_state()
+    _strangers_order = was[0]
+    _trade_mode = was[1]
+    return state
+
 func _form_trade_state(band: Dictionary, idle: int, state: Dictionary) -> void:
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     state["knows_any"] = not _band_labor.known_bands(band_id).is_empty()
@@ -10479,6 +10489,13 @@ func _form_kit(band: Dictionary) -> Dictionary:
         lead = DetailFormat.KIT_DURABILITY_KEY_WAYFINDING
     var covered := KitRoster.coverage(kit, band, KitRoster.JOB_EXPEDITION, _send_expedition_count)
     return {"name": KitRoster.kit_display_name(kit), "lead_item": lead,
+        # Every name and picture a press can bring, for the view to leave room for.
+        "names": offered.map(func(other: Dictionary) -> String: return KitRoster.kit_display_name(other)),
+        "leads": offered.map(func(other: Dictionary) -> String:
+            var carried := KitRoster.kit_item_ids(other)
+            if carried.has(DetailFormat.KIT_DURABILITY_KEY_WAYFINDING):
+                return DetailFormat.KIT_DURABILITY_KEY_WAYFINDING
+            return "" if carried.is_empty() else String(carried[0])),
         "count": offered.size(), "index": index,
         "sight": int(kit.get(KitRoster.KIT_EXPEDITION_SIGHT_KEY, 0)),
         "held": int(covered.get(KitRoster.COVERAGE_HELD, _send_expedition_count)),

@@ -3613,6 +3613,9 @@ func tile_branch_models(tile_info: Dictionary) -> Array[Dictionary]:
             "crew": HudWorkVocab.site_crew(crew, builders),
             "crew_words": HudWorkVocab.site_crew_words(crew, builders, HudWorkVocab.TILE_CREW_NOUN),
             "refusal": HudTileVocab.site_refusal(entry, tile_info),
+            "verb": HudDepositVocab.catalog_verb(entry),
+            "build_name": HudDepositVocab.catalog_display_name(entry),
+            "store_row": not card_store.is_empty(),
             "door": _tile_build_available(tile_info, branch) or has_store_page(x, y, branch),
         })
     return models

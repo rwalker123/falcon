@@ -147,6 +147,7 @@ static func _kit(section: Dictionary) -> Dictionary:
 		previous = (open[posmod(at - 1, open.size())] as Dictionary)["action"]
 		next = (open[posmod(at + 1, open.size())] as Dictionary)["action"]
 	return {"name": chosen["name"], "lead": chosen["lead"],
+		"widest": rows.map(func(row: Dictionary) -> String: return String(row["name"])),
 		"short": HudFormVocab.KIT_READY % [held, crew] if short == "" and least >= 0 else short,
 		"tooltip": "\n".join(tips), "previous": previous, "next": next}
 

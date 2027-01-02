@@ -1358,19 +1358,23 @@ func _words_and_numbers() -> void:
 	if one_build != null:
 		one_build.pressed.emit()
 	await h._settle()
-	var named: Array = _panel().things_row().things().map(func(thing: ThingsRow.Thing) -> String:
-		return String(thing.item["name"]))
+	var buildings: BuildingsView = h._hud._jobs.buildings.view
+	var cells: Array = buildings.find_children("*", "Button", true, false).filter(
+		func(button: Button) -> bool: return button.has_meta(BuildingsView.CELL_META))
+	var named: Array = buildings.model().get("cells", []).map(
+		func(cell: Dictionary) -> String: return String(cell["name"]))
 	h._assert_hud("…which is one thing, `Build`, opening onto each of them %s" % [named],
-		one_build != null and words_of.all(func(word: String) -> bool: return named.has(word)))
-	var drawn: ThingsRow.Thing = null
-	for thing: ThingsRow.Thing in _panel().things_row().things():
-		if String(thing.item["name"]) == String(words_of.front()):
-			drawn = thing
+		one_build != null and buildings.visible and cells.size() == words_of.size()
+		and named.has(HudLandPanelVocab.BUILD_NAMES["food_stores"])
+		and named.has(HudLandPanelVocab.BUILD_NAMES["goods_stores"]))
+	var drawn: Button = cells.back() if not cells.is_empty() else null
+	var branch := String(drawn.get_meta(BuildingsView.CELL_META)) if drawn != null else ""
 	if drawn != null:
 		drawn.pressed.emit()
 	await h._settle()
-	h._assert_hud("pressing a `Build` link opens its job (%s / %s)" % [words_of.front(), h._hud._jobs.subject_key()],
-		drawn != null and h._hud._jobs.subject_key().begins_with("tile:"))
+	h._assert_hud("pressing a `Build` choice opens its job (%s / %s)" % [branch, h._hud._jobs.subject_key()],
+		branch != "" and h._hud._jobs.subject_key().begins_with("tile:")
+		and h._hud._jobs.subject_key().ends_with(branch))
 	h._hud._jobs.close()
 	await h._settle()
 	h._hud.update_ladder_rungs(rungs)

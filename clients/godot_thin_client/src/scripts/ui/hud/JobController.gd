@@ -62,6 +62,12 @@ var _sent: Dictionary = {}
 var _gathered: Dictionary = {}
 var _model: Dictionary = {}
 var _compose: ComposeState = null
+## The buildings panel, which draws a tile job in `view`'s place while it hosts it.
+var buildings: BuildingsController = null
+var _hosted := false
+var _hosting_next := false
+## Jobs opened so far: each opening is measured afresh.
+var _opened := 0
 
 
 ## `parts` is every collaborator by name: the HUD builds it once.
@@ -88,6 +94,11 @@ func setup(parts: Dictionary) -> void:
 	view.visible = false
 	view.action_requested.connect(on_action)
 	view.closed.connect(close_big)
+	buildings = BuildingsController.new()
+	buildings.setup(self, _panel, _selection)
+	hud.add_child(buildings.view)
+	hud.move_child(buildings.view, view.get_index() + 1)
+	buildings.view.height_wanted.connect(_on_height)
 	_layout.layout_changed.connect(_place)
 
 
@@ -131,6 +142,53 @@ func _is_tile() -> bool:
 
 func _is_road() -> bool:
 	return _subject.begins_with(J.ROAD_SUBJECT)
+
+
+# ---- the buildings panel --------------------------------------------------------
+
+func open_buildings(side: String) -> void:
+	close()
+	buildings.open(side)
+
+
+## What a row's layout is held against: this opening of the job that is open, `""` for none.
+func held_subject() -> String:
+	return "%d:%s" % [_opened, _subject] if is_open() else ""
+
+
+func is_hosted() -> bool:
+	return is_open() and _hosted
+
+
+## The job `subject` names, drawn by the buildings panel. It is opened as its own row press opens it.
+func host(subject: String) -> void:
+	_hosting_next = true
+	if subject.begins_with(J.TILE_SUBJECT):
+		# A tile job composes on the band that works it, which its own opening picks.
+		_dcc.open_tile_job(_selection.tile_info(), subject.get_slice(":", 2))
+	else:
+		open(subject)
+	_hosting_next = false
+	_panel.refresh()
+
+
+## The panel over the hex with no job of its own: what is picked cannot be built here.
+func host_refused() -> void:
+	var tile := _selection.tile_info()
+	_hosting_next = true
+	open(J.BUILDINGS_SUBJECT + "%d,%d" % [int(tile.get("x", -1)), int(tile.get("y", -1))])
+	_hosting_next = false
+	_panel.refresh()
+
+
+## The hosted job made large on its own, with everything it can set.
+func open_full() -> void:
+	if not is_hosted():
+		return
+	_hosted = false
+	buildings.leave()
+	view.to_top()
+	_panel.refresh()
 
 
 func open_herd(herd_id: String) -> void:
@@ -196,9 +254,13 @@ func is_picked_herd() -> bool:
 
 
 func _take(subject: String) -> void:
+	_opened += 1
 	_subject = subject
 	_picked = []
-	_big = false
+	if _hosted and not _hosting_next:
+		buildings.leave()
+	_hosted = _hosting_next
+	_big = _hosting_next
 	_section = ""
 	_dragging = false
 	_declaring = ""
@@ -210,6 +272,7 @@ func _take(subject: String) -> void:
 	_store_order = []
 	_sent = {}
 	var at := subject.trim_prefix(J.PATCH_SUBJECT).trim_prefix(J.TILE_SUBJECT).trim_prefix(J.ROAD_SUBJECT) \
+		.trim_prefix(J.BUILDINGS_SUBJECT) \
 		.get_slice(":", 0).split(",")
 	_hex = Vector2i(int(at[0]), int(at[1])) if at.size() == 2 else Vector2i(-1, -1)
 
@@ -271,6 +334,9 @@ func close() -> void:
 	_compose.forget_run_by()
 	_subject = ""
 	_big = false
+	if _hosted:
+		_hosted = false
+		buildings.leave()
 	_gathered = {}
 	_model = {}
 	view.visible = false
@@ -296,6 +362,9 @@ func close_big() -> void:
 		close()
 		return
 	if not _big:
+		return
+	if _hosted:
+		close()
 		return
 	_big = false
 	_declaring = ""
@@ -378,6 +447,9 @@ func _holds_pick() -> bool:
 ## `LandPanelModel`'s facts for the open job over the hex's own (`land`) and the panel's for what is picked
 ## (`panel`), `{}` once it cannot be shown.
 func panel_facts(land: Dictionary, panel: Dictionary) -> Dictionary:
+	if _subject.begins_with(J.BUILDINGS_SUBJECT):
+		_show_refused()
+		return {}
 	if _is_herd():
 		return _herd_panel_facts(land, panel)
 	if _is_kind():
@@ -432,7 +504,10 @@ func _patch_panel_facts(land: Dictionary) -> Dictionary:
 func _tile_panel_facts(land: Dictionary) -> Dictionary:
 	var facts := _dcc.tile_facts(_subject)
 	if facts.is_empty():
-		close()
+		if _hosted:
+			buildings.lost.call_deferred()
+		else:
+			close()
 		return {}
 	_gathered = _gather_tile(facts, land)
 	_model = JobModelStore.store(_gathered)
@@ -793,16 +868,39 @@ func _gather_patch(facts: Dictionary, land: Dictionary) -> Dictionary:
 	}
 
 
+func _show_refused() -> void:
+	_gathered = {}
+	_model = {}
+	view.visible = false
+	buildings.show_job({}, {})
+	_place()
+
+
 func _show_big() -> void:
 	if not is_big_open():
 		view.visible = false
 		return
+	if _hosted:
+		view.visible = false
+		buildings.show_job(_gathered, _model)
+		_place()
+		return
 	view.visible = true
+	# The people's own pages are not a job: nothing on them is set, and each is measured as it comes.
+	if not is_about():
+		_model[V.HELD_KEY] = [held_subject(), JobRow.state_of(_model.get("parts", []))]
+	_model["awaited"] = (_model.get("parts", []) as Array).any(func(part: Dictionary) -> bool:
+		return bool(part.get("awaited", false)))
 	view.show_job(_model)
 	_place()
 
 
 func _place() -> void:
+	if view != null and is_hosted():
+		view.visible = false
+		buildings.place(_layout.rect(ScreenLayout.BIG), _layout.big_fit(), _layout.big_room().size.y,
+			_layout.big_open())
+		return
 	if view == null or not is_big_open():
 		if view != null:
 			view.visible = false
@@ -812,7 +910,7 @@ func _place() -> void:
 
 
 func _on_height(height: float) -> void:
-	if view.visible and is_big_open():
+	if (view.visible or (is_hosted() and buildings.view.visible)) and is_big_open():
 		_layout.set_big_height(height)
 
 

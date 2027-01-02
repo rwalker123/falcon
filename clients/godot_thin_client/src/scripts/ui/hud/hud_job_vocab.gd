@@ -502,7 +502,6 @@ const SPIN_LABEL_TOP := 42.0
 const SPIN_ROW_TOP := 74.0
 const SPIN_VALUE_SIZE := 30
 ## The most room a spin keeps beyond its word so its arrows hold still while stepping, in px.
-const SPIN_RESERVE_MOST := 40.0
 ## A fact with no picture stands its figure a little over the spins' row.
 const WORDS_FIGURE_LIFT := 6.0
 ## The widest goal a `Keep` can be stepped to, for the room its arrows keep.
@@ -564,3 +563,44 @@ const STOCK_STANDING := "%s of %s standing"
 const STOCK_HERE := "%s of %s here"
 const GO_REASON_WIDTH := 300.0
 const GO_REASON_WIDTH_SMALL := 220.0
+## Less free room than this beside the button and its reason stands over it.
+const GO_REASON_LEAST := 150.0
+## Room an opening's height keeps over what it first holds, for a line a press may add.
+const HELD_SLACK := 60.0
+## The widest a crew's figure and a yield's may come to, which a slot is measured for.
+const FIGURE_WIDEST := "000"
+const YIELD_FIGURE_WIDEST := "+00.0"
+
+# ---- the buildings panel ----------------------------------------------------------
+## The subject of a panel with nothing of its own open: a picked building this hex refuses.
+const BUILDINGS_SUBJECT := "buildings:"
+const SIDE_STANDING := "standing"
+const SIDE_BUILD := "build"
+const SIDE_WORDS := {SIDE_STANDING: "Standing", SIDE_BUILD: "Build"}
+const N_BUILDINGS := "%d buildings"
+const ONE_BUILDING := "1 building"
+const NEXT_WORD := "Next"
+const IMPROVE_GO := "Improve"
+const LOOKS_AFTER_ONE := "%d looks after it"
+const LOOK_AFTER_MANY := "%d look after it"
+const IDLE_COUNT := "%d idle"
+## The panel's height, cut to the room.
+const BUILDINGS_HEIGHT := 700.0
+const DETAIL_WIDTH := 340.0
+const DETAIL_SHARE := 0.42
+const GRID_COLUMNS := 4
+## This many or fewer stand larger.
+const GRID_FEW := 3
+const CELL := Vector2(172, 158)
+const CELL_ART := 92.0
+const CELL_FEW := Vector2(220, 210)
+const CELL_FEW_ART := 130.0
+const CHOSEN_LINE := 3.0
+const DETAIL_ART := 150.0
+const DETAIL_ART_LEAST := 64.0
+## What the detail's words and presses take under its picture.
+const DETAIL_REST := 330.0
+const DETAIL_GAP := 12.0
+const DETAIL_PERSON_ART := 96.0
+const DETAIL_SMALL_ART := 66.0
+const REFUSED_ALPHA := 0.4

@@ -675,6 +675,7 @@ func set_modal_menu_open(open: bool) -> void:
     if _jobs == null:
         return
     _jobs.view.set_modal_menu_open(open)
+    _jobs.buildings.view.set_modal_menu_open(open)
     _jobs.forms.view.set_modal_menu_open(open)
 
 ## The stage, for the harnesses' assertions.
@@ -3021,6 +3022,7 @@ func close_land_panel() -> void:
 ## Let go of the selected hex: no tile, no occupant, nothing shown; the map drops its outline.
 func release_selection() -> void:
     _selection.clear()
+    _landpanel.forget_layout()
     _bandpanel.note_selection_tile({})
     _bandpanel.note_selection_occupant({})
     _hide_selection_card()

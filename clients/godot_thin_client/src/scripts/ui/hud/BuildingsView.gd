@@ -1,0 +1,401 @@
+class_name BuildingsView
+extends Control
+
+## **The buildings panel**: a heading, the two sides' words and `✕`; on the left the buildings as pictures,
+## a page of them at a time; on the right the picked one, with the go button at the foot. It draws
+## `BuildingsModel`'s Dictionary and reports presses.
+
+signal picked(id: String)
+signal side_chosen(side: String)
+signal paged(page: int)
+signal pressed(action: Dictionary)
+signal job_opened
+signal closed
+signal height_wanted(height: float)
+
+const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
+const J = preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+## Marks a cell with its entry's id, a side word with its side, and a press with its action.
+const CELL_META := &"building_cell"
+const SIDE_META := &"building_side"
+const ACTION_META := &"building_action"
+
+var _model: Dictionary = {}
+var _page := 0
+var _pages := 1
+var _fit: Dictionary = {}
+var _room := 0.0
+var _content: Control = null
+var _modal_menu_open := false
+
+
+func _init() -> void:
+	name = "BuildingsView"
+	theme = LookStyle.theme()
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_force_pass_scroll_events = false
+
+
+## A panel opened afresh keeps nothing of the last one.
+func forget() -> void:
+	_model = {}
+
+
+func place(rect: Rect2, fit: Dictionary, room: float) -> void:
+	var same := rect == get_rect() and fit == _fit and room == _room and _content != null
+	position = rect.position
+	size = rect.size
+	_fit = fit
+	_room = room
+	if not same:
+		_draw_model()
+	height_wanted.emit(minf(J.BUILDINGS_HEIGHT, _room))
+
+
+func show_panel(model: Dictionary, page_wanted: int) -> void:
+	# An unchanged panel keeps its nodes, so a press in progress is not lost under a snapshot.
+	var same := model == _model and page_wanted == _page and _content != null
+	_model = model
+	_page = page_wanted
+	if not same:
+		_draw_model()
+
+
+func model() -> Dictionary:
+	return _model
+
+
+func page() -> int:
+	return _page
+
+
+func pages() -> int:
+	return _pages
+
+
+func turn(direction: int) -> void:
+	var next := clampi(_page + direction, 0, _pages - 1)
+	if next != _page:
+		paged.emit(next)
+
+
+func set_modal_menu_open(open: bool) -> void:
+	_modal_menu_open = open
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or _pages < 2:
+		return
+	var direction := KeyboardArbiter.page_direction(event)
+	var owner := KeyboardArbiter.owner_for(get_viewport(), _modal_menu_open)
+	if direction == 0 or not KeyboardArbiter.allows(owner, KeyboardArbiter.CLASS_PAGE):
+		return
+	turn(direction)
+	get_viewport().set_input_as_handled()
+
+
+func _gui_input(event: InputEvent) -> void:
+	var press := event as InputEventMouseButton
+	if press != null and press.pressed and press.button_index in [MOUSE_BUTTON_WHEEL_UP,
+			MOUSE_BUTTON_WHEEL_DOWN]:
+		turn(1 if press.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+		accept_event()
+
+
+# ---- drawing ------------------------------------------------------------------------
+
+func _draw_model() -> void:
+	if _content != null:
+		remove_child(_content)
+		_content.queue_free()
+		_content = null
+	if _model.is_empty() or _fit.is_empty() or size.x <= 0.0:
+		return
+	_content = Control.new()
+	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_content)
+	var pad := float(_fit[ScreenLayout.FIT_PAD])
+	var gap := float(_fit[ScreenLayout.FIT_GAP])
+	var column := float(_fit[ScreenLayout.FIT_COLUMN])
+	var width := column * 2.0 + gap if bool(_fit[ScreenLayout.FIT_TWO]) else column
+	var right := pad + width
+	_draw_heading(pad, right)
+	var top := J.PAD_TOP + J.HEADING_ROW + J.UNDER_HEADING
+	var foot := size.y - J.PAD_FOOT - J.FOOT_GO.y
+	var room := foot - J.FRONT_GAP * 0.5 - top
+	var detail_wide := floorf(minf(J.DETAIL_WIDTH, width * J.DETAIL_SHARE))
+	_draw_grid(Rect2(pad, top, width - detail_wide - gap, room), foot)
+	_draw_detail(Rect2(right - detail_wide, top, detail_wide, room))
+	_draw_go(right, foot)
+
+
+func _draw_heading(pad: float, right: float) -> void:
+	var title := LookStyle.heading(String(_model["title"]))
+	title.name = "Heading"
+	title.add_theme_font_size_override("font_size", J.HEADING_FONT)
+	title.position = Vector2(pad, J.PAD_TOP)
+	_content.add_child(title)
+	var ground := LookStyle.link(String(_model["ground"]), _press.bind(JobModel.action(J.OP_BACK)),
+		LookStyle.SIDE_SIZE)
+	ground.name = "Ground"
+	ground.focus_mode = Control.FOCUS_NONE
+	ground.position = Vector2(pad + title.get_combined_minimum_size().x + J.ROW_GAP * 2,
+		J.PAD_TOP + J.HEADING_FONT * 0.3)
+	_content.add_child(ground)
+	var close := LookStyle.close_button(func() -> void: closed.emit())
+	close.name = "Close"
+	close.focus_mode = Control.FOCUS_NONE
+	close.position = Vector2(right - LookStyle.CLOSE_HIT.x, J.PAD_TOP)
+	_content.add_child(close)
+	var words := FormParts.line(J.ROW_GAP * 2)
+	words.name = "Sides"
+	for side_id: String in _model["sides"]:
+		var word := LookStyle.link(String(J.SIDE_WORDS[side_id]),
+			func() -> void: side_chosen.emit(side_id), LookStyle.NAME_SIZE)
+		word.marked = side_id == String(_model["side"])
+		word.plain = not word.marked
+		word.set_meta(SIDE_META, side_id)
+		words.add_child(word)
+	_content.add_child(words)
+	words.position = Vector2(close.position.x - J.ROW_GAP * 2 - words.get_combined_minimum_size().x, J.PAD_TOP)
+
+
+## The buildings, as many to a row as `box` takes and as many rows as fit; the rest are pages.
+func _draw_grid(box: Rect2, foot: float) -> void:
+	var cells: Array = _model["cells"]
+	var few := cells.size() <= J.GRID_FEW
+	var cell := J.CELL_FEW if few else J.CELL
+	var art := J.CELL_FEW_ART if few else J.CELL_ART
+	var columns := clampi(int(box.size.x / cell.x), 1, J.GRID_FEW if few else J.GRID_COLUMNS)
+	cell.x = floorf(box.size.x / columns)
+	var per := columns * maxi(int(box.size.y / cell.y), 1)
+	_pages = maxi(ceili(float(cells.size()) / per), 1)
+	_page = clampi(_page, 0, _pages - 1)
+	for index in range(_page * per, mini((_page + 1) * per, cells.size())):
+		var at := index - _page * per
+		var node := _cell(cells[index], cell, art)
+		node.position = box.position + Vector2((at % columns) * cell.x, int(at / columns) * cell.y)
+		_content.add_child(node)
+	if _pages < 2:
+		return
+	var previous := LookStyle.link(LookStyle.PREV_GLYPH, turn.bind(-1), LookStyle.SIDE_SIZE)
+	var next := LookStyle.link(LookStyle.NEXT_GLYPH, turn.bind(1), LookStyle.SIDE_SIZE)
+	for button: Button in [previous, next]:
+		button.custom_minimum_size = Vector2.ONE * LookStyle.HIT_HEIGHT
+		button.focus_mode = Control.FOCUS_NONE
+	previous.disabled = _page == 0
+	next.disabled = _page == _pages - 1
+	var pager := FormParts.pager(previous, _page, _pages, next)
+	pager.add_theme_constant_override("separation", J.ROW_GAP * 2)
+	pager.position = Vector2(box.position.x, foot + (J.FOOT_GO.y - LookStyle.HIT_HEIGHT) * 0.5)
+	_content.add_child(pager)
+
+
+func _cell(data: Dictionary, box: Vector2, art_tall: float) -> Button:
+	var button := Button.new()
+	for style in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+		button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
+	var ring := StyleBoxFlat.new()
+	ring.draw_center = false
+	ring.border_color = LookStyle.GOLD
+	ring.set_border_width_all(LookStyle.FOCUS_BORDER)
+	button.add_theme_stylebox_override("focus", ring)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.size = box
+	button.name = "Cell_%s" % String(data["id"]).validate_node_name()
+	button.set_meta(CELL_META, String(data["id"]))
+	var stack := FormParts.stack(0.0)
+	stack.size = box
+	var picture := FormParts.picture(String(data["art"]), art_tall)
+	picture.modulate.a = J.REFUSED_ALPHA if bool(data["dim"]) else 1.0
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(picture)
+	var chosen := String(data["id"]) == String(_model["pick"])
+	var named := FormParts.line(J.ROW_GAP * 0.5)
+	named.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	named.add_child(FormParts.words(String(data["name"]),
+		LookStyle.Tone.QUIET if bool(data["dim"]) else LookStyle.Tone.INK))
+	if String(data["hands"]) != "":
+		var hands := FormParts.words(String(data["hands"]), LookStyle.Tone.INK)
+		hands.add_theme_font_override("font", LookStyle.strong_font())
+		named.add_child(hands)
+	stack.add_child(named)
+	var line := ColorRect.new()
+	line.color = LookStyle.GOLD if chosen else Color.TRANSPARENT
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.custom_minimum_size = Vector2(named.get_combined_minimum_size().x, J.CHOSEN_LINE)
+	line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stack.add_child(line)
+	if String(data["warn"]) != "":
+		var warn := FormParts.words(String(data["warn"]),
+			LookStyle.Tone.DANGER if bool(data["danger"]) else LookStyle.Tone.INK, LookStyle.NOTE_SIZE)
+		warn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		stack.add_child(warn)
+	button.add_child(stack)
+	button.pressed.connect(func() -> void: picked.emit(String(data["id"])))
+	return button
+
+
+func _draw_detail(box: Rect2) -> void:
+	var detail: Dictionary = _model["detail"]
+	if detail.is_empty():
+		return
+	var stack := FormParts.stack(J.DETAIL_GAP)
+	stack.name = "Detail"
+	stack.position = box.position
+	stack.size = Vector2(box.size.x, 0.0)
+	stack.tooltip_text = String(detail.get("tooltip", ""))
+	stack.mouse_filter = Control.MOUSE_FILTER_PASS
+	_content.add_child(stack)
+	var tall := clampf(box.size.y - J.DETAIL_REST, J.DETAIL_ART_LEAST, J.DETAIL_ART)
+	var big := FormParts.picture(String(detail["art"]), tall)
+	big.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	stack.add_child(big)
+	if bool(detail.get("link", false)):
+		var name_link := LookStyle.link(String(detail["name"]), func() -> void: job_opened.emit(),
+			LookStyle.HEADING_SIZE)
+		name_link.name = "Name"
+		name_link.add_theme_font_override("font", LookStyle.heading_font())
+		name_link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		stack.add_child(name_link)
+	else:
+		var name_words := LookStyle.heading(String(detail["name"]))
+		name_words.name = "Name"
+		stack.add_child(name_words)
+	if String(detail.get("figure", "")) != "" or String(detail.get("side", "")) != "":
+		var said := FormParts.line(J.ROW_GAP)
+		said.name = "Figure"
+		said.add_child(LookStyle.figure(String(detail.get("figure", ""))))
+		var side_words := FormParts.words(String(detail.get("side", "")))
+		side_words.size_flags_vertical = Control.SIZE_SHRINK_END
+		said.add_child(side_words)
+		stack.add_child(said)
+	var bar: Dictionary = detail.get("bar", {})
+	if not bar.is_empty():
+		var shown := LookStyle.bar(float(bar["value"]), float(bar["max"]))
+		shown.custom_minimum_size = Vector2(box.size.x, LookStyle.BAR_MARK_SIZE.y)
+		stack.add_child(shown)
+	_draw_materials(stack, detail.get("materials", []))
+	var note := String(detail.get("note", ""))
+	if note != "":
+		var label := FormParts.words(note, LookStyle.Tone.DANGER if bool(detail.get("note_danger", false))
+			else LookStyle.Tone.INK)
+		label.name = "Note"
+		_wrap(label, box.size.x)
+		stack.add_child(label)
+	var keepers: Dictionary = detail.get("keepers", {})
+	if not keepers.is_empty():
+		var row := _beside(HudObjectVocab.STORE_CREW[0], J.DETAIL_PERSON_ART)
+		row.name = "Keepers"
+		var words := FormParts.stack(0.0)
+		words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		words.add_child(FormParts.words(String(keepers["words"]), LookStyle.Tone.INK))
+		if String(keepers["short"]) != "":
+			words.add_child(FormParts.words(String(keepers["short"])))
+		row.add_child(words)
+		stack.add_child(row)
+	_draw_next(stack, detail.get("next", {}), box.size.x)
+	_draw_who(stack, detail.get("who", {}), box.size.x)
+
+
+func _draw_materials(stack: Control, materials: Array) -> void:
+	if materials.is_empty():
+		return
+	var row := FormParts.line(J.ROW_GAP * 2)
+	row.name = "Materials"
+	for entry: Dictionary in materials:
+		var one := _beside(String(entry["art"]), J.DETAIL_SMALL_ART)
+		one.tooltip_text = String(entry["name"])
+		one.mouse_filter = Control.MOUSE_FILTER_PASS
+		var count := LookStyle.figure(String(entry["count"]))
+		count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		one.add_child(count)
+		row.add_child(one)
+	stack.add_child(row)
+
+
+func _draw_next(stack: Control, next: Dictionary, wide: float) -> void:
+	if next.is_empty():
+		return
+	var row := _beside(String(next["art"]), J.DETAIL_SMALL_ART)
+	row.name = "Next"
+	row.tooltip_text = String(next.get("tooltip", ""))
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	var words := FormParts.stack(0.0)
+	words.add_child(FormParts.words(J.NEXT_WORD))
+	words.add_child(FormParts.words(String(next["name"]), LookStyle.Tone.INK, LookStyle.NAME_SIZE))
+	var cost := FormParts.words(String(next["cost"]))
+	_wrap(cost, wide - J.DETAIL_SMALL_ART * 2.0)
+	words.add_child(cost)
+	row.add_child(words)
+	stack.add_child(row)
+
+
+func _draw_who(stack: Control, who: Dictionary, wide: float) -> void:
+	if who.is_empty():
+		return
+	var row := _beside(HudObjectVocab.PERSON_BUILD, J.DETAIL_PERSON_ART)
+	row.name = "Who"
+	var words := FormParts.stack(0.0)
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var arrows: Array[Button] = []
+	for step: Array in [[LookStyle.PREV_GLYPH, "previous"], [LookStyle.NEXT_GLYPH, "next"]]:
+		var action: Dictionary = who[step[1]]
+		var arrow := FormParts.glyph(String(step[0]), "Who_%s" % step[1], not action.is_empty())
+		arrow.visible = not action.is_empty()
+		arrow.set_meta(ACTION_META, action)
+		arrow.pressed.connect(_press.bind(action))
+		arrows.append(arrow)
+	words.add_child(FormParts.spinner(arrows[0], String(who["word"]), "", arrows[1]))
+	var under := FormParts.words(String(who["under"]))
+	_wrap(under, wide - J.DETAIL_PERSON_ART)
+	words.add_child(under)
+	var fold: Dictionary = who["fold"]
+	if not fold.is_empty():
+		var link := LookStyle.link(String(fold["word"]), _press.bind(fold["action"]), LookStyle.NOTE_SIZE)
+		link.name = "Fold"
+		link.set_meta(ACTION_META, fold["action"])
+		link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		words.add_child(link)
+	row.add_child(words)
+	stack.add_child(row)
+
+
+func _draw_go(right: float, foot: float) -> void:
+	var go: Dictionary = _model["go"]
+	if go.is_empty():
+		return
+	var button := Button.new()
+	button.name = "Go"
+	button.text = String(go["word"])
+	FormParts.dress_go(button, J.FOOT_GO_FONT)
+	button.disabled = not bool(go["enabled"])
+	button.tooltip_text = String(go.get("reason", "")) if button.disabled else ""
+	button.size = J.FOOT_GO
+	button.position = Vector2(right - J.FOOT_GO.x, foot)
+	button.set_meta(ACTION_META, go.get("action", {}))
+	button.pressed.connect(_press.bind(go.get("action", {})))
+	_content.add_child(button)
+	var said := String(go.get("said", ""))
+	if said == "":
+		return
+	var why := FormParts.reason(said, true, Vector2(J.GO_REASON_WIDTH, J.FOOT_GO.y))
+	why.name = "Why"
+	why.position = Vector2(button.position.x - J.ROW_GAP * 2 - J.GO_REASON_WIDTH, foot)
+	_content.add_child(why)
+
+
+static func _beside(art: String, tall: float) -> HBoxContainer:
+	var row := FormParts.line(J.ROW_GAP * 2)
+	row.add_child(FormParts.picture(art, tall))
+	return row
+
+
+static func _wrap(label: Label, wide: float) -> void:
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = wide
+
+
+func _press(action: Dictionary) -> void:
+	if not action.is_empty():
+		pressed.emit(action)

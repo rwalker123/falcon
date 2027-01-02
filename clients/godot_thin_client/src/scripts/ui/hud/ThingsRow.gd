@@ -58,6 +58,26 @@ static func caption_of(item: Dictionary) -> Array:
 	return [name_words, String(item.get("figure", "")), String(item.get("side", ""))]
 
 
+## The caption's words in the order they stand: a counted thing says its figure first.
+static func in_order(item: Dictionary, parts: Array) -> Array:
+	return [parts[1], parts[0], parts[2]] if bool(item.get("figure_first", false)) else parts
+
+
+static func _arts(item: Dictionary) -> Array:
+	var key := String(item.get("art", ""))
+	return item.get("arts", [key] if key != "" else [])
+
+
+## The px the pictures of `item` take side by side, each over the last by `THING_STACK_STEP`.
+static func art_width(item: Dictionary, tall: float) -> float:
+	var total := 0.0
+	var arts := _arts(item)
+	for index in arts.size():
+		var wide := ObjectPicture.width_for(String(arts[index]), tall, V.THING_ART_MOST)
+		total += wide if index == arts.size() - 1 else wide * V.THING_STACK_STEP
+	return total
+
+
 static func caption_size(item: Dictionary) -> int:
 	return int(item.get("caption_size", V.THING_CAPTION_SIZE))
 
@@ -79,21 +99,22 @@ static func _caption_width(name_words: String, item: Dictionary) -> float:
 	return total
 
 
-## The px `item` takes of the row, its gap not counted.
-static func slot_width(item: Dictionary, narrow: bool) -> float:
+## The px `item` takes of the row, its gap not counted, with pictures `tall` px (0: the row's own height).
+static func slot_width(item: Dictionary, narrow: bool, tall: float = 0.0) -> float:
 	var words := caption_of(item)
-	var key := String(item.get("art", ""))
-	var art := ObjectPicture.width_for(key, art_height(narrow), V.THING_ART_MOST) if key != "" else 0.0
-	var warn := _wide_of(String(item.get("warn", "")), LookStyle.text_font(), V.THING_WARN_SIZE)
+	var art := art_width(item, tall if tall > 0.0 else art_height(narrow))
+	var warn := 0.0
+	for key: String in ["warn", "under"]:
+		warn = maxf(warn, _wide_of(String(item.get(key, "")), LookStyle.text_font(), V.THING_WARN_SIZE))
 	return maxf(maxf(art, _caption_width(words[0], item)), maxf(warn, V.THING_MIN_WIDTH))
 
 
 ## `items` split into pages that each fit `space` px.
-static func pages(items: Array, narrow: bool, space: float) -> Array:
+static func pages(items: Array, narrow: bool, space: float, tall: float = 0.0) -> Array:
 	var out: Array = []
 	var used := 0.0
 	for item: Dictionary in items:
-		var wide := slot_width(item, narrow)
+		var wide := slot_width(item, narrow, tall)
 		if out.is_empty() or used + wide > space:
 			out.append([])
 			used = 0.0
@@ -103,16 +124,27 @@ static func pages(items: Array, narrow: bool, space: float) -> Array:
 
 
 ## The px `items` take side by side.
-static func row_width(items: Array, narrow: bool) -> float:
+static func row_width(items: Array, narrow: bool, tall: float = 0.0) -> float:
 	var total := 0.0
 	for item: Dictionary in items:
-		total += slot_width(item, narrow) + (V.THING_GAP if total > 0.0 else 0.0)
+		total += slot_width(item, narrow, tall) + (V.THING_GAP if total > 0.0 else 0.0)
 	return total
 
 
+## The picture height at which `items` stand on one page of `space` px: the row's own where they fit, else
+## the largest down to the narrow one; the narrow one where nothing fits.
+static func fitted_height(items: Array, narrow: bool, space: float) -> float:
+	var tall := art_height(narrow)
+	while tall > V.THING_ART_HEIGHT_NARROW and row_width(items, narrow, tall) > space:
+		tall = maxf(tall - 1.0, V.THING_ART_HEIGHT_NARROW)
+	return tall
+
+
 ## Stand `items` from the row's left edge, `room` px wide; without `warns` no line is kept under the captions.
-func show_things(items: Array, narrow: bool, room: float, warns: bool = true) -> void:
+func show_things(items: Array, narrow: bool, room: float, warns: bool = true, tall: float = 0.0,
+		slots: HeldSlots = null) -> void:
 	_narrow = narrow
+	var shrunk := tall if tall > 0.0 else art_height(narrow)
 	_tag.visible = false
 	var height: float = V.THING_CAPTION_ROW + (V.THING_WARN_ROW if warns else 0) + art_height(narrow)
 	size = Vector2(room, height)
@@ -130,9 +162,12 @@ func show_things(items: Array, narrow: bool, room: float, warns: bool = true) ->
 		thing.visible = index < items.size()
 		if not thing.visible:
 			continue
-		var wide := slot_width(items[index], narrow)
+		var wide := slot_width(items[index], narrow, shrunk)
+		# A figure that loses a digit moves nothing beside it.
+		if slots != null:
+			wide = slots.most(String(items[index].get("id", "")), wide)
 		thing.position = Vector2(at, 0.0)
-		thing.show_item(items[index], Vector2(wide, height), art_height(narrow))
+		thing.show_item(items[index], Vector2(wide, height), art_height(narrow), shrunk)
 		at += wide + V.THING_GAP
 		if thing.openable:
 			reachable.append(thing)
@@ -180,6 +215,8 @@ class Thing:
 	var item: Dictionary = {}
 	var openable := false
 	var picture: ObjectPicture = null
+	## The pictures after the first of a thing that is several.
+	var _more: Array[ObjectPicture] = []
 	var _name: Label = null
 	var _figure: Label = null
 	var _side: Label = null
@@ -232,8 +269,33 @@ class Thing:
 
 	func set_lit(on: bool) -> void:
 		picture.set_lit(on)
+		for other in _more:
+			other.set_lit(on)
 
-	func show_item(data: Dictionary, box: Vector2, art_tall: float) -> void:
+	## The pictures, `tall` px and standing on the row's foot line `art_tall` px down.
+	func _show_art(data: Dictionary, box: Vector2, art_tall: float, tall: float) -> void:
+		var arts := ThingsRow._arts(data)
+		while _more.size() < arts.size() - 1:
+			var other := ObjectPicture.new()
+			add_child(other)
+			move_child(other, _more.size() + 1)
+			_more.append(other)
+		var lit := bool(data.get("lit", false)) or (openable and is_looked_at())
+		var at := 0.0 if arts.size() < 2 else (box.x - ThingsRow.art_width(data, tall)) * 0.5
+		for index in _more.size() + 1:
+			var node := picture if index == 0 else _more[index - 1]
+			node.visible = index == 0 or index < arts.size()
+			if not node.visible:
+				continue
+			var art := String(arts[index]) if index < arts.size() else ""
+			var wide := box.x if arts.size() < 2 else ObjectPicture.width_for(art, tall, V.THING_ART_MOST)
+			node.set_lit(lit)
+			node.faded = bool(data.get("dim", false))
+			node.position = Vector2(at, art_tall - tall)
+			node.show_art(art, Vector2(wide, tall))
+			at += wide * V.THING_STACK_STEP
+
+	func show_item(data: Dictionary, box: Vector2, art_tall: float, shrunk: float) -> void:
 		item = data
 		name = "Thing_%s" % String(data.get("id", "")).validate_node_name()
 		openable = not (data.get("action", {}) as Dictionary).is_empty()
@@ -248,10 +310,7 @@ class Thing:
 		tooltip_text = String(data.get("tooltip", ""))
 		if ThingsRow._wide_of(whole, LookStyle.text_font(), V.THING_CAPTION_SIZE) > V.THING_NAME_MOST:
 			tooltip_text = HudFormat.join_tooltip_lines([whole, tooltip_text] as Array[String])
-		picture.set_lit(bool(data.get("lit", false)) or (openable and is_looked_at()))
-		picture.faded = bool(data.get("dim", false))
-		picture.position = Vector2.ZERO
-		picture.show_art(String(data.get("art", "")), Vector2(box.x, art_tall))
+		_show_art(data, box, art_tall, shrunk)
 		var words := ThingsRow.caption_of(data)
 		var labels: Array[Label] = [_name, _figure, _side]
 		var total := 0.0
@@ -271,7 +330,7 @@ class Thing:
 				total += wide + (V.THING_CAPTION_GAP if shown > 0 else 0)
 				shown += 1
 		var at := (box.x - total) * 0.5
-		for index in labels.size():
+		for index: int in ThingsRow.in_order(data, [0, 1, 2]):
 			if not labels[index].visible:
 				continue
 			labels[index].position = Vector2(at, art_tall)
@@ -279,15 +338,16 @@ class Thing:
 			at += widths[index] + V.THING_CAPTION_GAP
 		_figure.add_theme_color_override("font_color",
 			LookStyle.DANGER if bool(data.get("danger_figure", false)) else LookStyle.INK)
-		_warn.text = String(data.get("warn", ""))
+		var warned := String(data.get("warn", ""))
+		_warn.text = warned if warned != "" else String(data.get("under", ""))
 		_warn.visible = _warn.text != ""
-		_warn.add_theme_color_override("font_color",
-			LookStyle.DANGER if bool(data.get("danger", false)) else LookStyle.INK)
+		_warn.add_theme_color_override("font_color", LookStyle.QUIET if warned == ""
+			else LookStyle.DANGER if bool(data.get("danger", false)) else LookStyle.INK)
 		_warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_warn.position = Vector2(0.0, art_tall + V.THING_CAPTION_ROW)
 		_warn.size = Vector2(box.x, V.THING_WARN_ROW)
 		var said := PackedStringArray()
-		for part: String in words:
+		for part: String in ThingsRow.in_order(data, words):
 			if part != "":
 				said.append(part)
 		var line := " ".join(said)

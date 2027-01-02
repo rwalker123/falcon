@@ -17,9 +17,11 @@ var jobs: JobController = null
 
 var _page := 0
 ## `Build` is open on the hex: the builds it offers stand as things.
-var _build_open := false
 var _page_hex := Vector2i(-1, -1)
 ## The subject the page belongs to: another one starts at the first.
+## The widest the panel's row has asked for in this selection.
+var _width_held := HeldSlots.new()
+var _sizing := false
 var _page_subject: Array = []
 
 var _hud: CanvasLayer = null
@@ -191,7 +193,6 @@ func refresh() -> void:
 		if hex != _page_hex:
 			_page_hex = hex
 			_page = 0
-			_build_open = false
 		var subject := [hex, _selection.subject(), _selection.unit().get("entity", -1),
 			_selection.herd().get("id", ""), ArmyTree.occupant_key(_selection.army()),
 			_selection.battle().get("id", 0), jobs.subject_key() if jobs != null else ""]
@@ -211,6 +212,15 @@ func refresh() -> void:
 			var herd_job := jobs.panel_facts(_land_facts(_selection.tile_info()), _facts)
 			if not herd_job.is_empty():
 				_facts = herd_job
+		# It grows while a selection lasts, so a figure changing never moves its edge.
+		var held_key := [_selection.tile_info().get("x", -1), _selection.tile_info().get("y", -1),
+			_selection.subject(), _selection.unit().get("entity", -1), _selection.herd().get("id", ""),
+			jobs.held_subject(), JobRow.state_of(_facts.get("parts", [])), _layout.rect(ScreenLayout.ROOM)]
+		_facts[V.HELD_KEY] = held_key
+		_width_held.begin(held_key)
+		_sizing = true
+		_layout.set_panel_width(_width_held.most("width", view.wanted_width(_facts)))
+		_sizing = false
 		_layout.set_panel_columns(not (_facts.get("columns", []) as Array).is_empty()
 			or not (_facts.get(V.ITEMS, []) as Array).is_empty(),
 			[V.LAYOUT_JOB, V.LAYOUT_CREW].has(String(_facts.get(V.LAYOUT, ""))),
@@ -232,9 +242,17 @@ func refresh() -> void:
 	_place()
 
 
+## The selection was let go: the next one is measured afresh.
+func forget_layout() -> void:
+	_width_held.begin(null)
+	if view != null:
+		view.forget_layout()
+
+
 ## The rects moved, or the facts did.
 func _place() -> void:
-	if view == null:
+	# A width asked for in the middle of a refresh is laid out by that refresh.
+	if view == null or _sizing:
 		return
 	var shown := not _selection.tile_info().is_empty() and _layout.panel_drawn()
 	view.visible = shown
@@ -248,6 +266,7 @@ func _place() -> void:
 	_layout.glass().set_pane(V.PANE, panel, _layout.panel_fades())
 	var built := LandPanelModel.build(_facts, view.column_limit(_layout.is_small()), _page, view.text_width())
 	built[V.SMALL] = _layout.is_small()
+	built[V.HELD_KEY] = _facts.get(V.HELD_KEY, [])
 	view.show_model(built)
 	# Only a page that can be drawn is kept, so a press past the last one is not owed back.
 	_page = view.shown_page()
@@ -396,24 +415,11 @@ func _as_things(facts: Dictionary, names: Array) -> void:
 			items.append((column["thing"] as Dictionary).merged({"rank": int(column["rank"])}))
 		if String(column["id"]) == V.BUILD_ID:
 			links = column["links"]
-	if links.is_empty() or links.size() == 1:
-		_build_open = false
-	if _build_open:
-		items = []
-		for link: Dictionary in links:
-			items.append(_build_item(link, String(link["text"]), V.TIP_BUILD % String(link["text"])))
-		quiet.append(_quiet(V.BACK, LookStyle.Tone.QUIET, "", {V.ACTION: V.ACT_BUILD_BACK}))
-	else:
-		if not links.is_empty():
-			var one: Dictionary = links[0]
-			var build := _build_item(one, V.BUILD,
-				V.TIP_BUILD % String(one["text"]) if links.size() == 1 else V.TIP_BUILD_ANY)
-			if links.size() > 1:
-				build["action"] = {V.ACTION: V.ACT_BUILD_OPEN}
-			build["rank"] = V.RANK_BUILD
-			items.append(build)
-		var others := _name_items(names)
-		items = others + items
+	if not remembered:
+		items = _bundle_buildings(items)
+	if not links.is_empty():
+		items.append(_build_item(links))
+	items = _name_items(names) + items
 	for entry: Dictionary in facts.get("quiet", []):
 		if entry.get("tone", LookStyle.Tone.QUIET) == LookStyle.Tone.DANGER or entry.has("color") \
 				or not (entry.get("action", {}) as Dictionary).is_empty() or String(entry["text"]) == V.REMEMBERED:
@@ -430,12 +436,48 @@ func _as_things(facts: Dictionary, names: Array) -> void:
 	facts["panel_quiet"] = quiet
 
 
-func _build_item(link: Dictionary, name: String, tip: String) -> Dictionary:
-	var branch := String(link["branch"])
-	var rungs: Array = HudObjectVocab.RUNG_IDS.get(branch, [""])
-	return {"id": V.BUILD_ID if name == V.BUILD else "%s:%s" % [V.BUILD_ID, branch], "name": name,
-		"art": HudObjectVocab.rung(branch, String(rungs[0])), "action": link["action"], "hover": tip,
-		"tooltip": String(link.get("tooltip", ""))}
+## The one `Build`, which opens the buildings panel on what can be built.
+func _build_item(links: Array) -> Dictionary:
+	var words: Array = links.map(func(link: Dictionary) -> String: return String(link["text"]))
+	var tip := V.TIP_BUILD_MANY % words.size()
+	if words.size() <= V.BUILD_NAMED_MOST:
+		var last: String = words.pop_back()
+		tip = V.TIP_BUILD % (last if words.is_empty() else V.OR_JOIN % [", ".join(PackedStringArray(words)), last])
+	return {"id": V.BUILD_ID, "name": V.BUILD, "art": HudObjectVocab.PERSON_BUILD, "rank": V.RANK_BUILD,
+		"action": {V.ACTION: V.ACT_BUILDINGS, "side": HudJobVocabRef.SIDE_BUILD}, "hover": tip}
+
+
+## From three buildings of ours, one thing for them all; one in trouble also stands on its own after it.
+func _bundle_buildings(items: Array) -> Array:
+	var standing: Array = hex_buildings(_selection.tile_info())["standing"]
+	if standing.size() < V.BUNDLE_FROM:
+		return items
+	var ids := {}
+	var arts: Array = []
+	for entry: Dictionary in standing:
+		ids["store:%s" % entry["id"]] = true
+		if arts.size() < V.BUNDLE_FROM:
+			arts.append(entry["art"])
+	var out: Array = []
+	var troubled: Array = []
+	var at := -1
+	for item: Dictionary in items:
+		if not ids.has(String(item.get("id", ""))):
+			out.append(item)
+			continue
+		if at < 0:
+			at = out.size()
+		if String(item.get("warn", "")) != "":
+			troubled.append(item.merged({"rank": V.RANK_PLAIN}, true))
+	var bundle := {"id": V.BUNDLE_ID, "name": V.BUILDINGS_WORD, "figure": str(standing.size()),
+		"figure_first": true, "art": arts[0], "arts": arts, "rank": V.RANK_PLAIN,
+		"action": {V.ACTION: V.ACT_BUILDINGS, "side": HudJobVocabRef.SIDE_STANDING},
+		"hover": V.TIP_LOOK % (V.BUILDINGS_COUNT % standing.size())}
+	var stands := out.size() if at < 0 else at
+	out.insert(stands, bundle)
+	for index in troubled.size():
+		out.insert(stands + 1 + index, troubled[index])
+	return out
 
 
 ## The idle hands of the band a job on this hex would open with.
@@ -1074,30 +1116,65 @@ func _has_food_store(tile: Dictionary) -> bool:
 
 
 func _store_columns(tile: Dictionary) -> Array:
-	var out: Array = []
+	var sorted := _sort_buildings(tile)
+	var out: Array = sorted["columns"]
+	if not (sorted["links"] as Array).is_empty():
+		out.append(LandPanelModel.column(V.BUILD_ID, V.BUILD, {"links": sorted["links"], "rank": V.RANK_BUILD}))
+	return out
+
+
+## The ground's name, as the hex's heading says it.
+func land_heading(tile: Dictionary) -> String:
+	return _land_heading(tile)
+
+
+## What the hex has of ours that stands, is being built or is falling in, and what can be built on it:
+## `{standing: [{id, subject, name, art, crew, warn, danger, amount}], choices: [{id, subject, name, art,
+## refused}]}`, the choices this hex refuses last.
+func hex_buildings(tile: Dictionary) -> Dictionary:
+	var sorted := _sort_buildings(tile)
+	return {"standing": sorted["standing"], "choices": sorted["choices"]}
+
+
+func _sort_buildings(tile: Dictionary) -> Dictionary:
+	var columns: Array = []
 	var links: Array = []
+	var standing: Array = []
+	var choices: Array = []
+	var refused: Array = []
+	var x := int(tile.get("x", -1))
+	var y := int(tile.get("y", -1))
 	for model: Dictionary in _dcc.tile_branch_models(tile):
-		var row_key := String(model["row_key"])
-		if row_key == DetailFormat.SACRED_GROUND_ROW:
-			continue
 		var branch := String(model["branch"])
+		var sacred := String(model["row_key"]) == DetailFormat.SACRED_GROUND_ROW
 		var crew := int(model["crew"])
 		var store := _drawer.own_store_at(tile, branch)
-		var improvement := _band_labor.tile_improvement_at(int(tile.get("x", -1)), int(tile.get("y", -1)), branch)
+		var improvement := _band_labor.tile_improvement_at(x, y, branch)
 		var door := {}
 		if bool(model["door"]):
 			door = {V.ACTION: V.ACT_DOOR, "meta": HudDisclosureVocab.door_meta(
 				HudDisclosureVocab.DOOR_KIND_TILE, branch)}
-		# Nothing built and nobody on it: a line under `Build`, and only where the hex takes one today.
+		# Nothing built and nobody on it: something to build, where the hex takes one today.
 		if improvement.is_empty() and crew <= 0:
+			var refusal: Dictionary = model["refusal"]
+			var choice := {"id": branch, "subject": DrawerComposeController.tile_job_subject(x, y, branch),
+				"art": _choice_art(branch, String(model["verb"])),
+				"name": String(V.BUILD_NAMES.get(branch, String(model["build_name"]))), "refused": "",
+				"blocker": "", "why": ""}
 			if not door.is_empty():
-				links.append({"text": String(V.BUILD_LINKS.get(branch, row_key.to_lower())), "action": door,
-					"branch": branch,
-					"tooltip": String(model.get("crew_words", ""))})
+				links.append({"text": _build_words(branch, String(model["row_key"])), "action": door,
+					"branch": branch, "tooltip": String(model.get("crew_words", ""))})
+				choices.append(choice)
+			elif not refusal.is_empty():
+				choice["refused"] = HudTileVocab.refusal_hover(refusal)
+				choice["blocker"] = String(refusal.get("short", choice["refused"]))
+				refused.append(choice)
 			continue
-		var side := String(model["rung_name"])
+		var name := String(model["row_key"]) if bool(model["store_row"]) and not sacred else String(model["rung_name"])
+		var side := name
 		var amount := ""
 		var amount_side := ""
+		var held_line := ""
 		var warn := ""
 		var lost := -1
 		var tip := String(model.get("crew_words", ""))
@@ -1107,37 +1184,54 @@ func _store_columns(tile: Dictionary) -> Array:
 			tip = HudWorkVocab.store_card_hover(held, String(store["owner_name"]), float(store["shelf_life"]))
 			if int(held.get("store_capacity", 0.0)) > 0:
 				amount = HudArmyVocab.grouped(HudWorkVocab.stored_amount(held))
-				amount_side = "%s %s" % [V.OF % _whole(float(held["store_capacity"])),
+				var capacity := V.OF % _whole(float(held["store_capacity"]))
+				amount_side = "%s %s" % [capacity,
 					V.UNIT_GOODS if HudWorkVocab.is_goods_store(held) else V.UNIT_FOOD]
 				side = "%s %s" % [amount, amount_side]
+				held_line = "%s %s" % [amount, capacity]
 			if HudWorkVocab.falls_in(held):
 				lost = HudWorkVocab.turns_until_lost(held)
 		# With hands on it, what it holds stands under them.
-		var column := LandPanelModel.job_column({"id": "store:%s" % branch, "name": row_key, "crew": crew,
-			"amount": amount, "amount_side": amount_side, "note": side if crew > 0 and amount != "" else "",
+		var column := LandPanelModel.job_column({"id": "store:%s" % branch, "name": String(model["row_key"]),
+			"crew": crew, "amount": amount, "amount_side": amount_side,
+			"note": side if crew > 0 and amount != "" else "",
 			"stock": "" if amount != "" else LandPanelModel.lower_first(side), "lost": lost, "warn": warn,
 			"keeps_amount": true, "name_action": door, "tooltip": tip,
-			"thing": LandPanelModel.lower_first(String(model["rung_name"]))})
+			"thing": LandPanelModel.lower_first(name)})
 		column["name_tooltip"] = HudTileVocab.refusal_hover(model["refusal"]) if door.is_empty() else ""
 		var rung := String(improvement.get("rung", ""))
 		var rungs: Array = HudObjectVocab.RUNG_IDS.get(branch, [""])
-		var item := {"id": "store:%s" % branch, "name": String(model["rung_name"]),
-			"art": HudObjectVocab.rung(branch, rung if rungs.has(rung) else String(rungs[0])),
-			"figure": "%s %s" % [amount, V.OF % amount_side.get_slice(" ", 1)] if amount != "" else "",
-			"action": door, "tooltip": column["tooltip"] if door.is_empty() else tip,
-			"hover": V.TIP_LOOK_AFTER % String(model["rung_name"]).to_lower()}
-		if amount != "":
-			item["figure"] = "%s %s" % [amount, amount_side.get_slice(" %s" % (
-				V.UNIT_GOODS if HudWorkVocab.is_goods_store(store["improvement"]) else V.UNIT_FOOD), 0)]
-		if crew > 0:
-			item["side"] = V.AT_WORK_COUNT % crew
-			item["hover"] = V.TIP_CHANGE
+		var art := HudObjectVocab.rung(branch, rung if rungs.has(rung) else String(rungs[0]))
+		if sacred and rungs.size() > 1 and rung != String(rungs[0]):
+			art = _choice_art(branch, String(model["verb"]))
+		var item := {"id": "store:%s" % branch, "name": name, "art": art,
+			"figure": str(crew) if crew > 0 else "", "under": held_line, "action": door,
+			"tooltip": column["tooltip"] if door.is_empty() else HudFormat.join_tooltip_lines(
+				[V.AT_WORK_COUNT % crew if crew > 0 else "", tip] as Array[String]),
+			"hover": V.TIP_CHANGE if crew > 0 else V.TIP_LOOK_AFTER % name.to_lower()}
 		_mark_alert(item, column)
 		column["thing"] = item
-		out.append(column)
-	if not links.is_empty():
-		out.append(LandPanelModel.column(V.BUILD_ID, V.BUILD, {"links": links, "rank": V.RANK_BUILD}))
-	return out
+		if not door.is_empty() and _dcc.has_store_page(x, y, branch):
+			standing.append({"id": branch, "subject": DrawerComposeController.tile_job_subject(x, y, branch), "name": name, "art": art, "crew": crew,
+				"warn": String(item.get("warn", "")), "danger": bool(item.get("danger", false)),
+				"amount": held_line})
+		# A monument stands in the row as the ground itself.
+		if not sacred:
+			columns.append(column)
+	return {"columns": columns, "links": links, "standing": standing, "choices": choices + refused}
+
+
+## `a monument`, `a food store`: one thing to build, as the `Build` hover names it.
+static func _build_words(branch: String, row_key: String) -> String:
+	return String(V.BUILD_LINKS.get(branch, V.BUILD_LINKS_MORE.get(branch, row_key.to_lower())))
+
+
+static func _choice_art(branch: String, verb: String) -> String:
+	var art := HudObjectVocab.rung_of_verb(verb)
+	if art != "":
+		return art
+	var rungs: Array = HudObjectVocab.RUNG_IDS.get(branch, [""])
+	return HudObjectVocab.rung(branch, String(rungs[0]))
 
 
 func _sacred_column(tile: Dictionary) -> Dictionary:
@@ -1676,14 +1770,8 @@ func _on_action(action: Dictionary, source: Control) -> void:
 			_card.choose_name(String(action["kind"]), action.get("payload"))
 		V.ACT_PEOPLE:
 			_card.press_people(int(action["people"]), action["hex"])
-		V.ACT_BUILD_OPEN:
-			_build_open = true
-			_page = 0
-			refresh()
-		V.ACT_BUILD_BACK:
-			_build_open = false
-			_page = 0
-			refresh()
+		V.ACT_BUILDINGS:
+			jobs.open_buildings(String(action["side"]))
 		V.ACT_DOOR:
 			_dcc.open_door(String(action["meta"]))
 		V.ACT_ROAD:

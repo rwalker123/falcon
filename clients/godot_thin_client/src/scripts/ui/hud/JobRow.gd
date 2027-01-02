@@ -14,12 +14,29 @@ const KEYS_META := &"job_row_keys"
 
 ## By part id.
 var _parts: Dictionary = {}
+## Where each part stands and how wide, decided once per job.
+var _slots := HeldSlots.new()
+var _go_id := ""
 var _shown: Array = []
 
 
 func _init() -> void:
 	name = "JobRow"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## The px the row's slots take at their usual gap.
+func parts_width() -> float:
+	var total := 0.0
+	var ids: Array = _slots.keep("order", []) + ([_go_id] if _go_id != "" else [])
+	for id: String in ids:
+		total += _slots.at(id)
+	return total + J.PARTS_GAP * maxi(ids.size() - 1, 0)
+
+
+## The selection was let go: what it was measured as goes with it.
+func forget() -> void:
+	_slots.begin(null)
 
 
 ## The parts drawn, left to right.
@@ -32,14 +49,23 @@ func part(id: String) -> Part:
 	return found if found != null and found.visible else null
 
 
-## Every part at the full heights where they fit; else the pictures shrink, and only then do parts leave,
-## the least needed first.
-func show_parts(parts: Array, width: float) -> void:
+## What of a job's parts makes it another job to lay out: the word its one button says, `""` once it runs.
+static func state_of(parts: Array) -> String:
+	for data: Dictionary in parts:
+		if String(data["id"]) == JobParts.GO:
+			return String(data["word"])
+	return ""
+
+
+## Draw `parts`. The layout is decided when `key` or the row's width is new: every part at the full heights
+## where they fit, else the pictures shrink, and only then do parts leave, the least needed first. After
+## that each part keeps its place, whatever its words come to say.
+func show_parts(parts: Array, width: float, key: Array = []) -> void:
 	size = Vector2(width, J.PARTS_HEIGHT)
 	var small := width < V.THINGS_WIDE_FROM
+	var fresh := _slots.begin([key, width])
 	var made: Array[Part] = []
 	var by_data: Dictionary = {}
-	var wanted := {}
 	for data: Dictionary in parts:
 		var id := String(data["id"])
 		var node: Part = _parts.get(id)
@@ -50,47 +76,102 @@ func show_parts(parts: Array, width: float) -> void:
 				pressed.emit(action, source))
 			add_child(node)
 			_parts[id] = node
+			for control: Node in [node] + node.find_children("*", "Control", true, false):
+				HoverAbove.attach(control as Control, self)
 		node.id = id
 		by_data[id] = data
-		wanted[id] = true
 		made.append(node)
 	for id: String in _parts:
-		(_parts[id] as Part).visible = wanted.has(id)
-	var droppables: Array[String] = [""]
-	droppables.append_array(JobParts.DROP_ORDER)
-	for droppable: String in droppables:
-		for index in range(made.size() - 1, -1, -1):
-			var id: String = made[index].id
-			if droppable != "" and (id == droppable or id.begins_with("%s:" % droppable)):
-				made[index].visible = false
-				made.remove_at(index)
-		var fits := false
-		for scale: float in J.PART_SCALES:
-			for node in made:
-				node.show_part(by_data[node.id], small, scale)
-			fits = _width_of(made, J.PARTS_GAP_MIN) <= width
-			if fits:
-				break
-		if fits:
-			break
-	var between := maxi(made.size() - 1, 1)
-	var gap := clampf((width - _width_of(made, 0.0)) / between, J.PARTS_GAP_MIN, J.PARTS_GAP)
+		(_parts[id] as Part).visible = false
+	if fresh:
+		_decide(made, by_data, small, width)
+	var scale: float = _slots.keep("scale", J.PART_SCALES[0])
+	var order: Array = _slots.keep("order", [])
+	var dropped: Array = _slots.keep("dropped", [])
+	var go: Part = null
+	for node in made:
+		if node.id == JobParts.GO:
+			go = node
+		if dropped.has(node.id):
+			continue
+		node.slots = _slots
+		node.visible = true
+		node.show_part(by_data[node.id], small, scale)
+		_slots.most(node.id, node.size.x)
+	if go != null:
+		_go_id = go.id
+	var gap: float = _slots.keep("gap", J.PARTS_GAP)
+	# One that became true since takes free room before the button, or none.
+	for node in made:
+		if node.id == JobParts.GO or order.has(node.id) or dropped.has(node.id):
+			continue
+		var end := 0.0
+		for id: String in order:
+			end += _slots.at(id) + gap
+		if end + _slots.at(node.id) + gap + _slots.at(_go_id) <= width:
+			order.append(node.id)
+		else:
+			dropped.append(node.id)
+			node.visible = false
 	var at := 0.0
 	var keys: Array[Control] = []
 	_shown = []
-	for node in made:
-		if node.id == JobParts.GO:
-			at = width - node.size.x
-		node.position = Vector2(at, 0.0)
-		at += node.size.x + gap
-		_shown.append(node.id)
-		keys.append_array(node.keys())
+	for id: String in order:
+		var node := self.part(id)
+		if node != null:
+			node.position = Vector2(at, 0.0)
+			_shown.append(id)
+			keys.append_array(node.keys())
+		at += _slots.at(id) + gap
+	if go != null and go.visible:
+		go.position = Vector2(width - go.size.x, 0.0)
+		(go as Go).place_reason(go.position.x - maxf(at - gap, 0.0))
+		_shown.append(go.id)
+		keys.append_array(go.keys())
+	var said := PackedStringArray()
+	for id: String in _shown:
+		said.append((_parts[id] as Part).said())
+	for id: String in _shown:
+		(_parts[id] as Part).drop_said_hover(" ".join(said))
 	for index in keys.size():
 		var button := keys[index]
 		button.set_meta(KEYS_META, true)
 		button.focus_mode = Control.FOCUS_ALL
 		button.focus_neighbor_left = button.get_path_to(keys[maxi(index - 1, 0)])
 		button.focus_neighbor_right = button.get_path_to(keys[mini(index + 1, keys.size() - 1)])
+
+
+## The scale, which parts are drawn, their order and the gap between them, from the widest each can say.
+func _decide(made: Array[Part], by_data: Dictionary, small: bool, width: float) -> void:
+	var fitting: Array[Part] = made.duplicate()
+	var dropped: Array = []
+	var droppables: Array[String] = [""]
+	droppables.append_array(JobParts.DROP_ORDER)
+	var at_scale: float = J.PART_SCALES[0]
+	for droppable: String in droppables:
+		for index in range(fitting.size() - 1, -1, -1):
+			var id: String = fitting[index].id
+			if droppable != "" and (id == droppable or id.begins_with("%s:" % droppable)):
+				dropped.append(id)
+				fitting.remove_at(index)
+		var fits := false
+		for scale: float in J.PART_SCALES:
+			at_scale = scale
+			for node in fitting:
+				node.slots = HeldSlots.new()
+				node.show_part(by_data[node.id], small, scale)
+			fits = _width_of(fitting, J.PARTS_GAP_MIN) <= width
+			if fits:
+				break
+		if fits:
+			break
+	var between := maxi(fitting.size() - 1, 1)
+	_slots.keep("scale", at_scale)
+	_slots.keep("dropped", dropped)
+	_slots.keep("gap", clampf((width - _width_of(fitting, 0.0)) / between, J.PARTS_GAP_MIN, J.PARTS_GAP))
+	_slots.keep("order", fitting.filter(func(node: Part) -> bool: return node.id != JobParts.GO).map(
+		func(node: Part) -> String: return node.id))
+	_go_id = ""
 
 
 static func _width_of(made: Array[Part], gap: float) -> float:
@@ -143,6 +224,32 @@ class Part:
 
 	var id := ""
 	var data: Dictionary = {}
+	## What this part's pieces have been as wide as.
+	var slots: HeldSlots = null
+
+	## The px kept for `piece`: at least `wanted`, and what any of `words` would take.
+	func _held(piece: String, wanted: float, words: Array = [], font: Font = null, size_px: int = 0) -> float:
+		for said_word: Variant in words:
+			wanted = maxf(wanted, JobRow._wide(String(said_word), font, size_px))
+		return slots.most("%s/%s" % [id, piece], wanted)
+
+	## Every word this part shows.
+	func said() -> String:
+		var out := PackedStringArray()
+		for child: Node in get_children():
+			if child is Label and (child as Label).visible:
+				out.append((child as Label).text)
+			elif child is Button and (child as Button).visible:
+				out.append((child as Button).text)
+		return " ".join(out)
+
+	## A hover says nothing the row already shows.
+	func drop_said_hover(shown: String) -> void:
+		tooltip_text = HoverAbove.unsaid(String(data.get("tooltip", "")), shown)
+		for child: Node in find_children("*", "Button", true, false):
+			var button := child as Button
+			if button.tooltip_text != "":
+				button.tooltip_text = HoverAbove.unsaid(button.tooltip_text, shown)
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_PASS
@@ -246,7 +353,10 @@ class Crew:
 		super(new_data, small, scale)
 		var arts: Array = data["arts"]
 		var count := int(data["count"])
-		var at := 0.0
+		# Room for the most people the job draws; fewer stand at its right, against the figure.
+		var room := _held("people", maxf(_people_width(data.get("all", arts), HudObjectVocab.CREW_MOST, scale),
+			_people_width(arts, count, scale)))
+		var at := room - _people_width(arts, count, scale)
 		for index in pictures.size():
 			var picture := pictures[index]
 			picture.visible = index < count and index < arts.size()
@@ -259,15 +369,13 @@ class Crew:
 			picture.position = Vector2(at, J.PART_ART_HEIGHT - tall)
 			picture.show_art(art, Vector2(wide, tall))
 			at += wide - J.CREW_OVERLAP * scale
-		var art_width := at + J.CREW_OVERLAP * scale
-		var x := art_width + J.PART_BESIDE_GAP
+		var x := room + J.PART_BESIDE_GAP
 		var figure := _put(_figure, String(data["figure"]), x, J.BESIDE_TOP)
 		# With no figure the words stand where it would, level with the people.
 		var under := J.BESIDE_TOP + (J.BESIDE_FIGURE if figure > 0.0 else J.BESIDE_FIGURE * 0.5)
 		var side := _put(_side, String(data["side"]), x, under)
 		var warn := _put(_warn, String(data.get("warn", "")), x, under + J.PART_LINE)
 		_tint(_warn, bool(data.get("danger", false)))
-		var words := maxf(figure, side)
 		var underlined := bool(data.get("link", false))
 		_rule.visible = underlined
 		_rule.position = Vector2(x, under + J.PART_LINE - 1.0)
@@ -275,7 +383,19 @@ class Crew:
 		var said := "%s %s" % [data["figure"], data["side"]]
 		if _warn.visible:
 			said += ", %s" % data["warn"]
-		_dress(Vector2(x + maxf(words, warn), J.PARTS_HEIGHT), said.strip_edges())
+		var words := _held("words", maxf(maxf(figure, side), warn), [J.AT_WORK, J.WILL_GO, J.BUILDING, J.CAME],
+			LookStyle.text_font(), J.PART_WORD_SIZE)
+		words = _held("words", words, [J.FIGURE_WIDEST], LookStyle.strong_font(), J.PART_FIGURE_SIZE)
+		_dress(Vector2(x + words, J.PARTS_HEIGHT), said.strip_edges())
+
+	## The px the first `count` of `arts` take side by side.
+	static func _people_width(arts: Array, count: int, scale: float) -> float:
+		var total := 0.0
+		for index in mini(count, arts.size()):
+			var art := String(arts[index])
+			total += ObjectPicture.width_for(art, J.PART_ART_HEIGHT * scale * HudObjectVocab.height_factor(art),
+				J.CREW_ART_MOST * scale) - J.CREW_OVERLAP * scale
+		return total + J.CREW_OVERLAP * scale if total > 0.0 else 0.0
 
 
 class Yield:
@@ -299,16 +419,20 @@ class Yield:
 		var art := String(data["art"])
 		var tall := J.PART_GOODS_HEIGHT * scale
 		var art_width := ObjectPicture.width_for(art, tall, V.THING_ART_MOST * scale)
-		var x := art_width + J.PART_BESIDE_GAP
+		var room := _held("art", art_width)
+		var x := room + J.PART_BESIDE_GAP
 		var figure := _put(_figure, String(data["figure"]), x, J.BESIDE_TOP)
 		var under := J.BESIDE_TOP + (J.BESIDE_FIGURE if figure > 0.0 else J.BESIDE_FIGURE * 0.5)
 		var side := _put(_side, String(data["side"]), x, under)
 		var warn := _put(_warn, String(data.get("warn", "")), x, under + J.PART_LINE)
 		_tint(_warn, bool(data.get("danger", false)))
 		picture.missing = bool(data.get("grey", false))
-		picture.position = Vector2(0.0, J.PART_ART_HEIGHT - tall)
+		picture.position = Vector2(room - art_width, J.PART_ART_HEIGHT - tall)
 		picture.show_art(art, Vector2(art_width, tall))
-		_fit(Vector2(x + maxf(maxf(figure, side), warn), J.PARTS_HEIGHT))
+		var words := _held("words", maxf(maxf(figure, side), warn), [J.NOTHING_YET, J.YIELD_TOO_FAR],
+			LookStyle.text_font(), J.PART_WORD_SIZE)
+		words = _held("words", words, [J.YIELD_FIGURE_WIDEST], LookStyle.strong_font(), J.PART_FIGURE_SIZE)
+		_fit(Vector2(x + words, J.PARTS_HEIGHT))
 
 
 ## `label` over `‹ value ›`.
@@ -354,14 +478,9 @@ class Spin:
 		var next: Dictionary = data.get("next", {})
 		var steps := not (prev.is_empty() and next.is_empty())
 		var value := String(data["value"])
-		# The arrows hug the word. Room for the widest value is kept only where that moves them little.
-		var own := JobRow._wide(value, LookStyle.strong_font(), J.SPIN_VALUE_SIZE)
-		var wide := own
-		for said: Variant in data.get("widest", []) as Array:
-			wide = maxf(wide, JobRow._wide(String(said), LookStyle.strong_font(), J.SPIN_VALUE_SIZE))
-		if wide - own > J.SPIN_RESERVE_MOST:
-			wide = own
-		wide += V.PICK_AIR
+		# Room for the widest value, so the arrows stay under the mouse.
+		var wide := _held("value", JobRow._wide(value, LookStyle.strong_font(), J.SPIN_VALUE_SIZE),
+			data.get("widest", []), LookStyle.strong_font(), J.SPIN_VALUE_SIZE) + V.PICK_AIR
 		var hit := LookStyle.STEPPER_HIT
 		var title := _put(_title, String(data["label"]), 0.0, J.SPIN_LABEL_TOP)
 		# The `‹` glyph's own left edge stands under the label's, its press reaching a little further.
@@ -391,7 +510,7 @@ class Spin:
 		_open.size = value_label.size
 		_open.accessibility_name = "%s %s" % [data["label"], value]
 		raise.position = Vector2(left + wide, J.SPIN_ROW_TOP)
-		var total := maxf(left + wide + (hit.x if steps else 0.0), title)
+		var total := _held("all", maxf(left + wide + (hit.x if steps else 0.0), title))
 		_fit(Vector2(total, J.PARTS_HEIGHT))
 
 
@@ -426,7 +545,8 @@ class Next:
 		var named := _put(_name, String(data["name"]), x, J.SPIN_ROW_TOP)
 		_rule.position = Vector2(x, J.SPIN_ROW_TOP + _name.get_minimum_size().y - 1.0)
 		_rule.size = Vector2(named, 1.0)
-		_dress(Vector2(x + maxf(top, named), J.PARTS_HEIGHT), "%s %s" % [data["label"], data["name"]])
+		_dress(Vector2(_held("all", x + maxf(top, named)), J.PARTS_HEIGHT),
+			"%s %s" % [data["label"], data["name"]])
 
 
 ## A fact with no picture: a small label over its figure.
@@ -451,7 +571,7 @@ class Words:
 			J.SPIN_ROW_TOP - J.WORDS_FIGURE_LIFT + (J.BESIDE_FIGURE if figure > 0.0 else 0.0))
 		_tint(_figure, bool(data.get("danger", false)) and _under.text == "")
 		_tint(_under, bool(data.get("danger", false)))
-		_dress(Vector2(maxf(maxf(top, figure), under), J.PARTS_HEIGHT),
+		_dress(Vector2(_held("all", maxf(maxf(top, figure), under)), J.PARTS_HEIGHT),
 			"%s %s %s" % [data["label"], data["figure"], data.get("under", "")])
 
 
@@ -462,6 +582,7 @@ class Go:
 	var button: Button = null
 	## Why the button is dim, in words beside it.
 	var why: Label = null
+	var _why_wide := 0.0
 
 	func _init() -> void:
 		super()
@@ -501,20 +622,26 @@ class Go:
 		button.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
 		button.tooltip_text = String(data.get("reason", "")) if not enabled else tooltip_text
 		button.accessibility_name = button.text
-		var wide := maxf(J.GO_MIN_WIDTH_SMALL if small else J.GO_MIN_WIDTH,
-			JobRow._wide(button.text, LookStyle.heading_font(), size_px) + J.GO_PAD * 2.0)
+		var wide := _held("button", maxf(J.GO_MIN_WIDTH_SMALL if small else J.GO_MIN_WIDTH,
+			JobRow._wide(button.text, LookStyle.heading_font(), size_px) + J.GO_PAD * 2.0))
 		var tall := J.GO_HEIGHT_SMALL if small else J.GO_HEIGHT
 		var reason := "" if enabled else String(data.get("reason", ""))
 		why.visible = reason != ""
-		var said := 0.0
-		if why.visible:
-			said = J.GO_REASON_WIDTH_SMALL if small else J.GO_REASON_WIDTH
-			why.text = reason
-			why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			why.custom_minimum_size.x = said
-			why.position = Vector2(0.0, 0.0)
-			why.size = Vector2(said, J.PARTS_HEIGHT)
-			said += J.PART_BESIDE_GAP
-		button.position = Vector2(said, J.PART_ART_HEIGHT - J.GO_LIFT - tall)
+		why.text = reason
+		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# The button is the part; its reason stands outside it, so the button never moves for it.
+		_why_wide = J.GO_REASON_WIDTH_SMALL if small else J.GO_REASON_WIDTH
+		button.position = Vector2(0.0, J.PART_ART_HEIGHT - J.GO_LIFT - tall)
 		button.size = Vector2(wide, tall)
-		_fit(Vector2(said + wide, J.PARTS_HEIGHT))
+		_fit(Vector2(wide, J.PARTS_HEIGHT))
+
+	## Stand the reason left of the button where `free` px allow it, else over the button.
+	func place_reason(free: float) -> void:
+		if not why.visible:
+			return
+		var room := minf(_why_wide, free - J.PART_BESIDE_GAP * 2)
+		var beside := room >= J.GO_REASON_LEAST
+		var wide := room if beside else size.x
+		why.custom_minimum_size.x = wide
+		why.position = Vector2(-wide - J.PART_BESIDE_GAP, 0.0) if beside else Vector2(0.0, -button.position.y)
+		why.size = Vector2(wide, J.PARTS_HEIGHT if beside else button.position.y * 2.0)

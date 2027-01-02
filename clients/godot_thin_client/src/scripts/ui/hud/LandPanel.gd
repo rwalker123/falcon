@@ -63,6 +63,10 @@ var _close: Button = null
 var _columns: Array[Column] = []
 var _things: ThingsRow = null
 var _job: JobRow = null
+## A row never shown, which measures a job's parts.
+var _gauge: JobRow = null
+## The hex row's picture height and widths, as this selection has held them.
+var _slots := HeldSlots.new()
 var _band_row: BandRow = null
 
 
@@ -165,6 +169,31 @@ func _has_painting_room() -> bool:
 	return size.y >= ScreenLayout.PANEL_HEIGHT
 
 
+## The selection was let go: the next one is measured afresh, whatever it is.
+func forget_layout() -> void:
+	_slots.begin(null)
+	for row: JobRow in [_job, _gauge]:
+		if row != null:
+			row.forget()
+
+
+## The words' width `facts` would take with nothing shrunk or left out, 0 where its layout does not ask.
+func wanted_width(facts: Dictionary) -> float:
+	match String(facts.get(V.LAYOUT, "")):
+		V.LAYOUT_THINGS:
+			return LandPanelModel.things_wanted_width(String(facts.get("heading", "")),
+				facts.get("panel_quiet", []), facts.get(V.ITEMS, []))
+		V.LAYOUT_JOB:
+			if _gauge == null:
+				_gauge = JobRow.new()
+				_gauge.visible = false
+				add_child(_gauge)
+			_gauge.show_parts(facts.get("parts", []), ScreenLayout.BAND_TEXT_WIDTH * 2.0,
+				facts.get(V.HELD_KEY, []))
+			return _gauge.parts_width()
+	return 0.0
+
+
 ## The words' width, in px.
 func text_width() -> float:
 	return _text_width
@@ -228,7 +257,10 @@ func _set_things(shown: bool) -> void:
 	var wide := bool(_model.get("wide", false))
 	var left := _text_left + (float(_model.get("head_width", 0.0)) + V.THINGS_HEAD_GAP if wide else 0.0)
 	_things.position = Vector2(left, ThingsRow.art_top(not wide))
-	_things.show_things(_model.get(V.ITEMS, []), not wide, float(_model.get("things_room", 0.0)))
+	_slots.begin([_model.get(V.HELD_KEY, []), _model.get("page", 0), float(_model.get("things_room", 0.0))])
+	var tall := float(_model.get("art_tall", 0.0))
+	_things.show_things(_model.get(V.ITEMS, []), not wide, float(_model.get("things_room", 0.0)), true,
+		_slots.least("tall", tall) if tall > 0.0 else 0.0, _slots)
 
 
 func _set_job(shown: bool) -> void:
@@ -239,7 +271,7 @@ func _set_job(shown: bool) -> void:
 		_content.add_child(_job)
 	_job.visible = shown
 	_job.position = Vector2(_text_left, HudJobVocabRef.PARTS_TOP)
-	_job.show_parts(_model.get("parts", []) if shown else [], _text_width)
+	_job.show_parts(_model.get("parts", []) if shown else [], _text_width, _model.get(V.HELD_KEY, []))
 
 
 func set_work_groups(data: Dictionary) -> void:
@@ -640,6 +672,10 @@ var _shown_page := 0
 
 ## `‹ 1 of 2 ›` at the right end of the names' row, under `✕`; answers its width, `0` when there is none.
 ## The page the drawn pager stands on, held within its pages; 0 where nothing pages.
+func page_count() -> int:
+	return int(_model.get("pages", 1))
+
+
 func shown_page() -> int:
 	return _shown_page
 
