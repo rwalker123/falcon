@@ -1234,7 +1234,7 @@ func _ready() -> void:
     _wards = WardsController.new()
     _wards.setup({"hud": self, "layout": _layout, "bandpanel": _bandpanel, "labor": _band_labor,
         "turn": func() -> int: return turn_orb.turn_number(),
-        "worklist": _worklist, "clear": _clear_for_listing})
+        "worklist": _worklist, "clear": _clear_for_wards})
     _wards.lit.connect(func(tile: Vector2i) -> void: ward_lit.emit(tile))
     _eventlog = EventLogController.new()
     _eventlog.setup({"hud": self, "layout": _layout, "labor": _band_labor, "clear": _clear_for_listing,
@@ -3070,6 +3070,11 @@ func close_views() -> void:
 func _clear_for_listing() -> void:
     _jobs.close()
     _bandpanel.close_verb_form()
+
+## All wards also puts away what stands on the stage, which would leave it open and unseen.
+func _clear_for_wards() -> void:
+    _stage.make_way()
+    _clear_for_listing()
 
 ## Injected by `Main`: All events reads what this holds.
 func set_event_dock(dock: EventDockPanel) -> void:

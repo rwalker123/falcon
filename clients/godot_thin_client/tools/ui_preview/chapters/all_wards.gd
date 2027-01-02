@@ -4,7 +4,7 @@ extends RefCounted
 ## bands over three tribes and one lone band; each line's leading thing against its own page's; every sort; the
 ## commands compared whole; the held order; the names that go to a page.
 
-const EXPECTED_CHECKPOINTS := 38
+const EXPECTED_CHECKPOINTS := 51
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -29,6 +29,7 @@ const STAGES := ["camp", "village", "town"]
 const OFFERED := {"rung": "camp_stores:drying_rack", "lesson_known": true, "tile_kept": false, "declared": false}
 const LONE_NAME := "Saltmarch"
 const LONE_ENTITY := 2999
+const QUESTION_ID := &"all_wards_question"
 const SIZES := [Vector2i(1280, 800), Vector2i(1920, 1080), Vector2i(3840, 1050)]
 const BANNED := ["worker", "crew", "tile", "source", "/turn"]
 
@@ -67,6 +68,7 @@ func run(harness) -> void:
 	await _check_sorts(roster)
 	await _check_commands(roster)
 	await _check_held_order(roster)
+	await _check_over_question()
 	await _check_names(panel, roster)
 	await _check_tribes(panel)
 	await _check_faction(panel)
@@ -217,9 +219,15 @@ func _check_city(panel: BandCityPanel, roster: Array) -> void:
 		if page.rule != line.entry.trouble.rule or page.red != line.danger:
 			disagree.append(line.entry.name)
 	_check("every line leads with what its own page leads with (%s)" % str(disagree), disagree.is_empty())
-	var food: Array = _entries().map(func(line: Model.Line) -> String: return line.food)
-	_check("the food column says what it counts (%s)" % str(food.slice(0, 2)),
-		food.all(func(words: String) -> bool: return words.ends_with(" of food")))
+	var ordered := _ward(0, {"labor_assignments": _ordered_work(), "leader_kind": 1, "leader_name": "Orrin", "band_orders": [
+		{"kind": HudOrdersVocab.KIND_FOOD, "target": 20, "priority": "high", "chief_owned": true, "on_hand": 30.0}]})
+	var short := _ward(1, {"morale": 0.8, "idle_workers": 0, "labor_assignments": [
+		{"kind": "forage", "workers": 20, "target_x": 5, "target_y": 5, "useful_crew": 52, "max_workers": 52,
+			"actual_yield": 3.0, "realized_yield": 3.0, "sustainable_yield": 3.0}]})
+	for case: Array in [["an order", ordered], ["a place short of hands", short]]:
+		_page_and_line(context, String(case[0]), case[1])
+	_check("the food column is the food's picture and the figure as the list says it, with no bar",
+		_view().content().find_child("FoodBar", true, false) == null and _entries().all(_food_drawn))
 	_check("no foot until a line is picked", _model().foot == null
 		and _view().content().find_child("Unassign", true, false) == null)
 	var cells: Array = (_entries()[0] as Model.Line).entry.cells
@@ -245,6 +253,73 @@ func _point(at: Vector2) -> void:
 	motion.position = at
 	motion.global_position = at
 	h.get_viewport().push_input(motion, true)
+
+
+## A leader's food order over two kinds, and a quarry of the player's own.
+func _ordered_work() -> Array:
+	var base := {"actual_yield": 3.0, "realized_yield": 3.0, "sustainable_yield": 3.0, "chief_owned": true,
+		"order_kind": HudOrdersVocab.KIND_FOOD}
+	var forage := {"kind": "forage", "workers": 24, "target_x": 5, "target_y": 5}
+	var second := {"kind": "forage", "workers": 18, "target_x": 6, "target_y": 5}
+	forage.merge(base)
+	second.merge(base)
+	return [forage, second, {"kind": "extract", "workers": 5, "target_x": 7, "target_y": 5, "material": "stone"}]
+
+
+## All wards' line for `band` against the page the band has of its own: the same words and figures.
+func _page_and_line(context: WorkListReads.Context, what: String, band: Dictionary) -> void:
+	var entry := Reads.read_entry(context, band)
+	var one: Array = [band]
+	var options := ListModel.Options.new()
+	options.item_names = context.item_names
+	options.rungs = context.rungs
+	var page := ListModel.build(WorkListReads.read_bands(context, one), options)
+	var line := Model._line(entry, V.SORT_NEEDS)
+	var rows: Array = page.items.filter(func(item: ListModel.Item) -> bool:
+		return item is ListModel.Row and (item as ListModel.Row).hands > 0).map(
+		func(row: ListModel.Row) -> String: return "%s %s" % [row.name, row.figure])
+	var cells: Array = entry.cells.map(func(cell: Reads.Cell) -> String: return "%s %d" % [cell.name, cell.hands])
+	rows.sort()
+	cells.sort()
+	_check("%s: its work is its page's rows (%s, %s)" % [what, str(cells), str(rows)], cells == rows)
+	if what.contains("order"):
+		_check("…the order's two kinds standing as one `Food` (%s)" % str(cells), cells.has("Food 42"))
+	else:
+		_check("%s: led in its page's words (%s, %s)" % [what, line.words, page.heading.rule],
+			page.heading.rule == Trouble.Rule.PLACES_SHORT
+				and line.words == "%s: %s" % [page.heading.name, page.heading.status]
+				and Model.group_of(entry) == V.GROUP_SHORT)
+
+
+## The line's food column: the figure `WorkListModel` writes beside a picture of food.
+func _food_drawn(line: Model.Line) -> bool:
+	var node := _view().content().find_child("Line_%d" % line.entry.entity, true, false)
+	if node == null or line.food != ListModel.turns_text(line.entry.read.food.turns):
+		return false
+	var box := node.find_child("Food", true, false)
+	if box == null:
+		return false
+	var pictures := box.get_children().filter(func(child: Node) -> bool: return child is ObjectPicture)
+	return pictures.size() == 1 and (box.find_child("FoodFigure", false, false) as Label).text == line.food
+
+
+## What the line leads with under `sort`, as its figure and words.
+func _leads(line: Model.Line, sort: String) -> bool:
+	var entry := line.entry
+	var said := "%s %s" % [line.big, line.words]
+	match sort:
+		V.SORT_HANDS:
+			return said == "%d of %d hands free" % [entry.idle, entry.working_age]
+		V.SORT_MORALE:
+			return line.big == "%d%%" % roundi(entry.read.morale * 100.0) and line.words.begins_with("morale")
+		V.SORT_FOOD:
+			return line.big == ListModel.turns_text(entry.read.food.turns) and line.words.begins_with("of food") \
+				and line.food == ""
+		V.SORT_WORKING:
+			return said == "%s working" % HudArmyVocab.grouped(entry.working_age - entry.idle)
+		V.SORT_PEOPLE:
+			return said == "%s people" % HudArmyVocab.grouped(entry.people)
+	return false
 
 
 func _words(root: Node) -> String:
@@ -285,6 +360,9 @@ func _check_sorts(roster: Array) -> void:
 		sorted.sort()
 		_check("`Sort ‹ %s ›` orders by it, with no group heads (%s)" % [V.SORT_WORDS[sort], str(keys.slice(0, 4))],
 			_model().sort == sort and keys == sorted and _heads().is_empty() and keys.size() == WARD_COUNT)
+		var other: Array = _entries().filter(func(line: Model.Line) -> bool: return not _leads(line, sort)).map(
+			func(line: Model.Line) -> String: return "%s: %s %s" % [line.entry.name, line.big, line.words])
+		_check("…and every line leads with that figure (%s)" % str(other.slice(0, 3)), other.is_empty())
 	var pick := _view().content().find_child("Sort", true, false).get_child(1) as LookStyle.LookPick
 	_check("the arrow does not move as the word changes (%s, %s)" % [at, pick.next_button.global_position],
 		pick.next_button.global_position.is_equal_approx(at))
@@ -345,6 +423,13 @@ func _check_commands(roster: Array) -> void:
 	var dialogs: Array = h._hud._bandpanel._host.find_children("*", "ConfirmationDialog", true, false)
 	_check("`Unassign all work` asks first and sends nothing (%d, %s)" % [dialogs.size(), str(_lines)],
 		dialogs.size() == 1 and _lines.is_empty())
+	# The ward's quarry row stays: only its gathering is counted.
+	var rows: Array = (ward.entry.dict["labor_assignments"] as Array).filter(
+		func(row: Dictionary) -> bool: return String(row["kind"]) == "forage")
+	var asked: String = (dialogs[0] as ConfirmationDialog).dialog_text if not dialogs.is_empty() else ""
+	_check("…naming the ward, its hands and its places (%s)" % asked, rows.size() == 1
+		and asked.begins_with("Take %d hands of %s off 1 place of gathering and hunting?" % [
+			int(rows[0]["workers"]), ward.entry.name]))
 	if not dialogs.is_empty():
 		(dialogs[0] as ConfirmationDialog).confirmed.emit()
 	await h._settle()
@@ -387,6 +472,24 @@ func _check_held_order(roster: Array) -> void:
 	await h._settle()
 	_check("…as does opening it again", _names() != before)
 	h._hud.update_band_alerts(roster)
+	await h._settle()
+
+
+## A question standing on the stage is left waiting, so what was pressed for is seen.
+func _check_over_question() -> void:
+	h._hud.close_listing()
+	var stage: StageController = h._hud.stage()
+	var question := Control.new()
+	h._hud.add_child(question)
+	stage.ask(QUESTION_ID, question, "A question", func() -> void: question.visible = true,
+		func() -> void: question.visible = false)
+	await h._settle()
+	h._hud._wards.open()
+	await h._settle()
+	_check("opening it over a question leaves the question waiting and the listing in sight",
+		_view().is_visible_in_tree() and stage.is_waiting(QUESTION_ID))
+	stage.withdraw(QUESTION_ID)
+	question.queue_free()
 	await h._settle()
 
 

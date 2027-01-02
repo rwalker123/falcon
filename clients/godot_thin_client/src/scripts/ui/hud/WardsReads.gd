@@ -46,7 +46,7 @@ class Entry:
 	var people := 0
 	var working_age := 0
 	var idle := 0
-	## Places and jobs with hands on them.
+	## Places `Unassign all work` would clear.
 	var worked := 0
 	var spare := 0
 	var at := Vector2i(-1, -1)
@@ -124,15 +124,15 @@ static func read_entry(ctx: Reads.Context, dict: Dictionary) -> Entry:
 	out.working_age = out.read.working_age
 	out.idle = out.read.idle
 	out.spare = ctx.labor.effective_idle(dict)
-	out.worked = HudBandLaborState.labor_assignments_of(dict).filter(
-		func(row: Dictionary) -> bool: return int(row.get("workers", 0)) > 0).size()
+	out.worked = HudBandLaborState.worked_food_rows(dict).size()
 	out.at = Vector2i(int(dict.get("current_x", -1)), int(dict.get("current_y", -1)))
 	out.trouble = Trouble.of(read)
 	var options := Model.Options.new()
 	options.item_names = ctx.item_names
 	options.rungs = ctx.rungs
-	out.heading = Model.build(read, options).heading
-	out.cells = _cells(read, options)
+	var page := Model.build(read, options)
+	out.heading = page.heading
+	out.cells = _cells(page)
 	return out
 
 
@@ -144,19 +144,18 @@ static func _stage_art(dict: Dictionary) -> String:
 	return HudObjectVocab.place(stage)
 
 
-## Its work by kind, most hands first.
-static func _cells(read: Array[Reads.Band], options: Model.Options) -> Array[Cell]:
+## The rows of its own page that have hands on them, most first: an order's kinds are one there, so here too.
+static func _cells(page: Model) -> Array[Cell]:
 	var out: Array[Cell] = []
-	var kinds := Reads.kinds_of(read, false)
-	for id: String in kinds:
-		var kind: Reads.Kind = kinds[id]
-		if kind.hands <= 0:
+	for item: Model.Item in page.items:
+		var row := item as Model.Row
+		if row == null or row.hands <= 0:
 			continue
 		var cell := Cell.new()
-		cell.kind_id = id
-		cell.hands = kind.hands
-		cell.art = Model.art_of(id, kind.places)
-		cell.name = Model.kind_name(id, options)
+		cell.kind_id = row.id
+		cell.hands = row.hands
+		cell.art = row.art
+		cell.name = row.name
 		out.append(cell)
 	out.sort_custom(func(a: Cell, b: Cell) -> bool:
 		return a.hands > b.hands if a.hands != b.hands else a.kind_id < b.kind_id)

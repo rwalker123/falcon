@@ -290,20 +290,27 @@ func _line(line: WardsModel.Line, width: float) -> Control:
 	if narrow:
 		return button
 	if line.food != "":
-		var food := FormParts.words(line.food, LookStyle.Tone.QUIET, LookStyle.NOTE_SIZE)
-		food.name = "Food"
-		food.position = Vector2(V.FOOD_X, 10)
-		button.add_child(food)
-	var bar := LookStyle.bar(line.food_fraction, 1.0, LookStyle.BAR_NO_MARK,
-		LookStyle.Tone.DANGER if line.food_danger else LookStyle.Tone.INK)
-	bar.name = "FoodBar"
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.custom_minimum_size = Vector2(V.FOOD_WIDTH, LookStyle.BAR_MARK_SIZE.y)
-	bar.size = bar.custom_minimum_size
-	bar.position = Vector2(V.FOOD_X, 34)
-	button.add_child(bar)
+		_food(button, line)
 	_cells(button, entry, width - V.CELLS_X)
 	return button
+
+
+## The food it holds, in turns: its picture and the figure.
+func _food(button: Button, line: WardsModel.Line) -> void:
+	var box := Control.new()
+	box.name = "Food"
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.position = Vector2(V.FOOD_X, 0)
+	box.size = Vector2(V.FOOD_WIDTH, V.LINE_HEIGHT)
+	var art := _art(HudObjectVocab.goods(HudObjectVocab.FOOD_ACCOUNT), V.FOOD_ART)
+	art.position = Vector2(0, (V.LINE_HEIGHT - V.FOOD_ART.y) * 0.5)
+	box.add_child(art)
+	var figure := LookStyle.text(LookStyle.SIDE_SIZE,
+		LookStyle.Tone.DANGER if line.food_danger else LookStyle.Tone.INK, line.food)
+	figure.name = "FoodFigure"
+	figure.position = Vector2(V.FOOD_ART.x + J.ROW_GAP, (V.LINE_HEIGHT - LookStyle.SIDE_SIZE * 1.4) * 0.5)
+	box.add_child(figure)
+	button.add_child(box)
 
 
 func _quiet_word(button: Button, node_name: String, text: String, at: Vector2) -> Label:

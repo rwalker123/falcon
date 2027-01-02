@@ -797,7 +797,4 @@ func unassign_all(band_entity: int) -> void:
 
 ## How many places `Unassign all` clears: its scope is gathering and hunting.
 func _worked(band: Dictionary) -> int:
-	return HudBandLaborState.labor_assignments_of(band).filter(func(row: Dictionary) -> bool:
-		var kind := String(row.get("kind", "")).to_lower()
-		return (kind == SourceForecast.LABOR_KIND_FORAGE or kind == SourceForecast.LABOR_KIND_HUNT) \
-			and (int(row.get("workers", 0)) > 0 or bool(row.get("move_with_herd", false)))).size()
+	return HudBandLaborState.worked_food_rows(band).size()

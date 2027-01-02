@@ -74,6 +74,8 @@ class Row extends Item:
 	var name := ""
 	var quiet := ""
 	var figure := ""
+	## The hands `figure` counts, 0 where it counts none.
+	var hands := 0
 	var note := ""
 	var note_tone: int = LookStyle.Tone.QUIET
 	var art := ""
@@ -639,6 +641,7 @@ static func _work_row(kind: Reads.Kind, bands: Array[Reads.Band], options: Optio
 	out.art = art_of(kind.id, kind.places)
 	out.quiet = _places_text(works)
 	out.figure = HudArmyVocab.grouped(kind.hands)
+	out.hands = kind.hands
 	out.action.kind_id = kind.id
 	out.action.places = kind.places
 	_aim(out.action, bands, options)
@@ -750,6 +753,7 @@ static func _order_row(sum: Reads.OrderSum, places: Array[Reads.Place], bands: A
 	var hands := _hands_of(places)
 	if sum.any_chief() or not places.is_empty():
 		out.figure = HudArmyVocab.grouped(hands)
+		out.hands = hands
 	out.hover = warnings_hover(places, bands, options)
 	if not sum.any_chief():
 		out.section = Section.WORK
@@ -899,6 +903,7 @@ static func _building_row(kind: Reads.Kind, bands: Array[Reads.Band], options: O
 	out.quiet = V.OF_FORMAT % [figure_text(floorf(only.stored)), figure_text(only.capacity)] \
 		if works == 1 and only.capacity > 0.0 else _places_text(works)
 	out.figure = HudArmyVocab.grouped(kind.hands)
+	out.hands = kind.hands
 	out.action.kind_id = kind.id
 	out.action.branch = only.branch
 	out.action.places = kind.places
@@ -952,6 +957,7 @@ static func _roads_row(kind: Reads.Kind, bands: Array[Reads.Band], options: Opti
 	else:
 		out.quiet = V.ROADS_ONE if count == 1 else V.ROADS_MANY % HudArmyVocab.grouped(count)
 	out.figure = HudArmyVocab.grouped(kind.hands)
+	out.hands = kind.hands
 	out.action.kind_id = Reads.KIND_ROADS
 	out.action.places = kind.places
 	_aim(out.action, bands, options)

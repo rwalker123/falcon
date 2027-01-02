@@ -2296,6 +2296,13 @@ static func labor_assignments_of(band: Dictionary) -> Array:
 	var v: Variant = band.get("labor_assignments", [])
 	return v if v is Array else []
 
+## The rows `cancel_order work` drops: gathering and hunting with hands on them, or a hunt still following.
+static func worked_food_rows(band: Dictionary) -> Array:
+	return labor_assignments_of(band).filter(func(row: Dictionary) -> bool:
+		var kind := String(row.get("kind", "")).to_lower()
+		return (kind == SourceForecast.LABOR_KIND_FORAGE or kind == SourceForecast.LABOR_KIND_HUNT) \
+			and (int(row.get("workers", 0)) > 0 or bool(row.get("move_with_herd", false))))
+
 ## The wire's per-`(pool, item)` TOE row (`docs/plan_pool_toe.md` §4), decoded onto the band dict by
 ## `native/src/dict/population.rs` as `pool_toe`.
 const POOL_TOE_KEY := "pool_toe"

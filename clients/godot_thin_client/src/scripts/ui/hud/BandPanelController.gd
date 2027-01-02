@@ -7685,7 +7685,16 @@ func _on_work_unassign_all_pressed(band: Dictionary, count: int) -> void:
         return
     var places := HudWorkVocab.WORK_UNASSIGN_PLACES_ONE if count == 1 \
         else HudWorkVocab.WORK_UNASSIGN_PLACES_MANY % count
-    _confirm_destructive(HudWorkVocab.WORK_UNASSIGN_CONFIRM_FORMAT % places, HudWorkVocab.WORK_UNASSIGN_CONFIRM_OK,
+    var hands := 0
+    for row: Dictionary in HudBandLaborState.worked_food_rows(band):
+        hands += int(row.get("workers", 0))
+    var named := HudFormat.band_name(band)
+    var asked := HudWorkVocab.WORK_UNASSIGN_CONFIRM_FOLLOWING % [named, places]
+    if hands > 0:
+        var said := HudWorkVocab.WORK_UNASSIGN_HANDS_ONE if hands == 1 \
+            else HudWorkVocab.WORK_UNASSIGN_HANDS_MANY % HudArmyVocab.grouped(hands)
+        asked = HudWorkVocab.WORK_UNASSIGN_CONFIRM_FORMAT % [said, named, places]
+    _confirm_destructive(asked, HudWorkVocab.WORK_UNASSIGN_CONFIRM_OK,
         func() -> void: _emit_cancel_order(band, HudComposeVocab.CANCEL_SCOPE_WORK))
 
 ## Clear labor for a band at `scope` (`all` / `work` / `roles`). Main formats the

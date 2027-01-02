@@ -37,9 +37,8 @@ class Line extends Item:
 	var big := ""
 	var words := ""
 	var danger := false
-	## The food column: a figure (`""` where the lead already says it) and its bar.
+	## The food column's figure, `""` where the lead already says it.
 	var food := ""
-	var food_fraction := 0.0
 	var food_danger := false
 	## A ward's focus, `""` for none, and why it does nothing now.
 	var focus := ""
@@ -136,8 +135,10 @@ static func group_of(entry: Reads.Entry) -> String:
 			return V.GROUP_OUTPUT
 		Trouble.Rule.PLACE_LOST:
 			return V.GROUP_LOST
-		Trouble.Rule.ORDER_SHORT:
+		Trouble.Rule.ORDER_SHORT, Trouble.Rule.PLACES_SHORT:
 			return V.GROUP_SHORT
+		Trouble.Rule.BUILD_IDLE:
+			return V.GROUP_BUILDS
 		Trouble.Rule.HANDS_FREE:
 			return V.GROUP_HANDS
 	return V.GROUP_WELL
@@ -263,14 +264,7 @@ static func _line(entry: Reads.Entry, sort: String) -> Line:
 	var heading := entry.heading
 	var food := entry.read.food
 	out.danger = entry.trouble.is_danger()
-	var food_led := rule == Trouble.Rule.FOOD_OUT or rule == Trouble.Rule.FOOD_FALLING
 	match rule:
-		Trouble.Rule.FOOD_OUT, Trouble.Rule.FOOD_FALLING:
-			if rule == Trouble.Rule.FOOD_OUT and (food.hungry or floori(food.turns) < 1):
-				out.words = heading.status
-			else:
-				out.big = Model.turns_text(food.turns)
-				out.words = V.OF_FOOD if rule == Trouble.Rule.FOOD_OUT else V.OF_FOOD_FALLING
 		Trouble.Rule.MORALE:
 			out.big = W.PERCENT % roundi(entry.read.morale * 100.0)
 			var trend := heading.status.trim_prefix(W.STATUS_LOW).trim_prefix(", ")
@@ -280,15 +274,15 @@ static func _line(entry: Reads.Entry, sort: String) -> Line:
 			out.words = V.OUTPUT_BELOW
 		Trouble.Rule.PLACE_LOST:
 			out.words = V.LEAD_NAMED % [heading.name, heading.status]
-		Trouble.Rule.ORDER_SHORT:
-			out.words = V.LEAD_SHORT % [heading.name, heading.status]
 		Trouble.Rule.HANDS_FREE:
-			out.big = HudArmyVocab.grouped(entry.idle)
-			out.words = V.HANDS_FREE_OF % HudArmyVocab.grouped(entry.working_age)
-	if not food_led:
-		out.food = V.FOOD_OF % Model.turns_text(food.turns)
-	if _lead_sorted(out, entry, sort) and food_led:
-		out.food = V.FOOD_OF % Model.turns_text(food.turns)
+			_lead_hands(out, entry)
+		Trouble.Rule.CALM:
+			pass
+		_:
+			out.words = V.LEAD_SHORT % [heading.name, heading.status]
+	# The food column says the food on every line but one already leading with it.
+	if not (_lead_sorted(out, entry, sort) and sort == V.SORT_FOOD):
+		out.food = Model.turns_text(food.turns)
 	if entry.is_ward and entry.focus != HudTribeVocab.WARD_FOCUS_NONE:
 		for spec: Dictionary in HudTribeVocab.WARD_FOCUSES:
 			if int(spec["focus"]) == entry.focus:
@@ -296,15 +290,20 @@ static func _line(entry: Reads.Entry, sort: String) -> Line:
 		if entry.spare <= 0:
 			out.focus_nobody = String(V.FOCUS_NOBODY_WORDS.get(entry.focus, ""))
 			out.focus_nobody_tip = String(HudTribeVocab.WARD_FOCUS_NOBODY_TIPS.get(entry.focus, ""))
-	var goal := float(food.goal_turns) if food.goal_turns > 0 else BandFoodStatus.warn_turns()
-	out.food_fraction = clampf(food.turns / goal, 0.0, 1.0)
 	out.food_danger = food.critical or food.hungry
 	return out
 
 
-## Sorted by people, hands at work or morale, the line leads with that figure. Whether it did.
+## Sorted by anything but need, the line leads with that figure. Whether it did.
 static func _lead_sorted(out: Line, entry: Reads.Entry, sort: String) -> bool:
 	match sort:
+		V.SORT_HANDS:
+			_lead_hands(out, entry)
+			out.danger = false
+		V.SORT_FOOD:
+			out.danger = out.danger and entry.trouble.rule == Trouble.Rule.FOOD_OUT
+			out.big = Model.turns_text(entry.read.food.turns)
+			out.words = V.OF_FOOD_FALLING if entry.heading.status == W.STATUS_RUNNING_DOWN else V.OF_FOOD
 		V.SORT_PEOPLE:
 			out.big = HudArmyVocab.grouped(entry.people)
 			out.words = V.PERSON_LEAD if entry.people == 1 else V.PEOPLE_LEAD
@@ -322,6 +321,11 @@ static func _lead_sorted(out: Line, entry: Reads.Entry, sort: String) -> bool:
 		_:
 			return false
 	return true
+
+
+static func _lead_hands(out: Line, entry: Reads.Entry) -> void:
+	out.big = HudArmyVocab.grouped(entry.idle)
+	out.words = V.HANDS_FREE_OF % HudArmyVocab.grouped(entry.working_age)
 
 
 static func _foot(entry: Reads.Entry) -> Foot:

@@ -1667,7 +1667,11 @@ const WORK_ROW_BUILD_STATE_META := "work_row_build_state"
 
 # **`WORK_TRADE_TOTAL_TOOLTIP` IS RETIRED** (arc #527) with the head's trade total.
 
-const WORK_UNASSIGN_CONFIRM_FORMAT := "Set the hands free from %s of gathering and hunting? Standing roles and parties are untouched."
+const WORK_UNASSIGN_CONFIRM_FORMAT := "Take %s of %s off %s of gathering and hunting? Standing roles and parties are untouched."
+## Where the only rows left are hunts following a herd, with no hands on them.
+const WORK_UNASSIGN_CONFIRM_FOLLOWING := "Take %s off %s of gathering and hunting? Standing roles and parties are untouched."
+const WORK_UNASSIGN_HANDS_ONE := "1 hand"
+const WORK_UNASSIGN_HANDS_MANY := "%s hands"
 const WORK_UNASSIGN_PLACES_ONE := "1 place"
 const WORK_UNASSIGN_PLACES_MANY := "%d places"
 

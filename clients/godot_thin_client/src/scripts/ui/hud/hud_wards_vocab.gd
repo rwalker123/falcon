@@ -31,20 +31,20 @@ const GROUP_MORALE := "morale"
 const GROUP_OUTPUT := "output"
 const GROUP_LOST := "lost"
 const GROUP_SHORT := "short"
+const GROUP_BUILDS := "builds"
 const GROUP_HANDS := "hands"
 const GROUP_WELL := "well"
-const GROUPS: Array[String] = [GROUP_FOOD, GROUP_MORALE, GROUP_OUTPUT, GROUP_LOST, GROUP_SHORT, GROUP_HANDS,
-	GROUP_WELL]
+const GROUPS: Array[String] = [GROUP_FOOD, GROUP_MORALE, GROUP_OUTPUT, GROUP_LOST, GROUP_SHORT, GROUP_BUILDS,
+	GROUP_HANDS, GROUP_WELL]
 const GROUP_TITLES := {
 	GROUP_FOOD: "Short of food", GROUP_MORALE: "Low morale", GROUP_OUTPUT: "Output below full",
-	GROUP_LOST: "Losing places", GROUP_SHORT: "Orders short", GROUP_HANDS: "Hands free", GROUP_WELL: "All well",
+	GROUP_LOST: "Losing places", GROUP_SHORT: "Short of hands or kit",
+	GROUP_BUILDS: "Nobody building", GROUP_HANDS: "Hands free", GROUP_WELL: "All well",
 }
 const COUNT_WARDS := ["1 ward", "%d wards"]
 const COUNT_BANDS := ["1 band", "%d bands"]
 
 # ---- a line's words ---------------------------------------------------------------------------------
-## The food column: `37 turns of food`, `plenty of food`.
-const FOOD_OF := "%s of food"
 const OF_FOOD := "of food"
 const OF_FOOD_FALLING := "of food, running down"
 const MORALE := "morale"
@@ -85,6 +85,7 @@ const LEAD_OVER_FOCUS := 40.0
 const LEAD_WIDTH := 300.0
 const FOOD_X := 604.0
 const FOOD_WIDTH := 130.0
+const FOOD_ART := Vector2(34, 34)
 const CELLS_X := 760.0
 const CELL_WIDTH := 96.0
 const CELL_ART := Vector2(46, 46)
